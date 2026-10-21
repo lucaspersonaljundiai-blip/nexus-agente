@@ -126,6 +126,20 @@ def seal_menu_context(menu: dict, *, clinic_id: str, contact_reference: str,
     return encoded + "." + signature
 
 
+def _unique_token_fields(pairs: list[tuple[str, object]]) -> dict:
+    """Reject duplicate signed JSON claims even with a matching HMAC."""
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("Campo repetido em enquete assinada")
+        result[name] = value
+    return result
+
+
+def _reject_nonfinite_token_number(value: str):
+    raise ValueError("Número não finito em enquete assinada")
+
+
 def validate_menu_context(token: str, menu: dict, reply_id: str, *,
                           clinic_id: str, contact_reference: str,
                           now: datetime, secret: bytes) -> dict:
@@ -141,7 +155,8 @@ def validate_menu_context(token: str, menu: dict, reply_id: str, *,
         raise PermissionError("Enquete adulterada")
     try:
         decoded = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
-        data = json.loads(decoded)
+        data = json.loads(decoded, object_pairs_hook=_unique_token_fields,
+                          parse_constant=_reject_nonfinite_token_number)
         if (type(data) is not dict
                 or set(data) != {"v", "clinic", "contact", "menu", "issued", "expires", "nonce"}
                 or type(data["v"]) is not int or data["v"] != 2
