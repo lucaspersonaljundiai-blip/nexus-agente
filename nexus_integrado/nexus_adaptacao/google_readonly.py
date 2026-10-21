@@ -16,7 +16,7 @@ from json import loads
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPRedirectHandler
 from zoneinfo import ZoneInfo
 
 from .rules import Appointment, _ensure_aware
@@ -52,10 +52,34 @@ class GoogleBusySnapshot:
 PageLoader = Callable[[str, Mapping[str, str]], dict[str, Any]]
 
 
+class _NoGoogleRedirect(HTTPRedirectHandler):
+    """Block ALL redirects: never forward a provider bearer token to a new URL.
+
+    urllib's default redirect handler can preserve user-supplied headers.
+    With a bearer token, even a single redirected GET must be denied.
+    Google provider readers must be explicitly configured with one endpoint.
+    """
+
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        return None
+
+
 def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
+    # Fixed external endpoint is the ONLY permitted target for this transport.
+    # URL construction is internal; never accept a caller-controlled redirect.
+    from urllib.parse import urlsplit
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or parsed.hostname != "www.googleapis.com"
+            or parsed.username is not None or parsed.password is not None
+            or parsed.port not in (None, 443)
+            or not parsed.path.startswith("/calendar/v3/calendars/")):
+        raise CalendarReadOnlyError("Destino da agenda não autorizado")
     try:
         request = Request(url, headers=dict(headers), method="GET")
-        with urlopen(request, timeout=15) as response:
+        opener = build_opener(_NoGoogleRedirect())
+        with opener.open(request, timeout=15) as response:
+            if getattr(response, "status", None) != 200:
+                raise CalendarReadOnlyError("Resposta HTTP não integral")
             payload = response.read(3_000_001)
         if len(payload) > 3_000_000:
             raise CalendarReadOnlyError("Resposta da agenda excede limite")
@@ -64,7 +88,9 @@ def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
             raise CalendarReadOnlyError("Resposta da agenda inválida")
         return obj
     except HTTPError as err:
-        # Não registrar corpo, URLs, cabeçalhos ou credenciais em erros/logs.
+        # Do not expose redirected URLs, error body, tokens or response headers.
+        if err.code in (301, 302, 303, 307, 308):
+            raise CalendarReadOnlyError("Redirecionamento de agenda recusado") from None
         raise CalendarReadOnlyError(f"Google Agenda indisponível (HTTP {err.code})") from None
     except (URLError, TimeoutError, OSError, ValueError) as err:
         if isinstance(err, CalendarReadOnlyError):
