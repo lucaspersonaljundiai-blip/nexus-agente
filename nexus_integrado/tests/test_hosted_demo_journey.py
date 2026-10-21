@@ -65,7 +65,7 @@ class GuidedFictionalDemoTests(unittest.TestCase):
         body=request("/simulacao/clinica")["body"]
         self.assertIn(b"assinatura por cl",body)
         self.assertIn(b"pacientes",body)
-        self.assertIn(b"NÃO".decode().encode(),body)
+        self.assertIn("NÃO".encode(),body)
         self.assertNotIn(b"R$ 697",body)
         self.assertNotIn(b"R$ 1.197",body)
 
