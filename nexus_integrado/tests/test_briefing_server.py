@@ -1,4 +1,4 @@
-"""Integração do briefing com o banco, a API local e as seis abas (fictício)."""
+"""Integração do briefing com o banco, a API local e abas isoladas (fictício)."""
 import json
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
@@ -48,7 +48,7 @@ class TestBriefingServer(unittest.TestCase):
     def test_viewer_forbidden(self):
         self.assertEqual(self.request('/api/appointments',token=self.viewer.secret)[0],403)
 
-    def test_all_six_tabs_and_short_from_same_source(self):
+    def test_seven_separate_tabs_and_three_fields_from_same_source(self):
         code,hd,raw=self.request('/api/briefing?appointment_ref=maria_proxima',token=self.doc.secret)
         self.assertEqual(code,200)
         self.assertIn('no-store',hd['Cache-Control'])
@@ -62,6 +62,27 @@ class TestBriefingServer(unittest.TestCase):
         self.assertEqual(data['painel']['historico']['consultas_reagendadas'],1)
         self.assertEqual(len(data['painel']['observacoes']),1)
         self.assertEqual(set(data['painel']),{'resumo','historico','consultas','alteracoes','exames','convenio','observacoes'})
+
+    def test_html_places_metrics_inside_history_tab_only(self):
+        page=HTML.read_text(encoding="utf-8")
+        self.assertIn("['historico','Histórico']",page)
+        self.assertIn("if(tab==='historico')",page)
+        self.assertIn("const h=p.historico",page)
+        self.assertNotIn("p.resumo.historico",page)
+        self.assertNotIn('id="metrics"',page)
+        self.assertNotIn("Observações anteriores disponíveis:",page)
+
+    def test_api_never_includes_history_or_notes_in_briefing(self):
+        code,_,raw=self.request('/api/briefing?appointment_ref=maria_proxima',
+                                token=self.doc.secret)
+        self.assertEqual(code,200)
+        data=json.loads(raw)
+        for scope in (data['resumo_whatsapp'],data['painel']['resumo']):
+            self.assertEqual(set(scope),{'motivo','retorno','exames'})
+            self.assertNotIn('convenio',str(scope).lower())
+            self.assertNotIn('consultas_realizadas',str(scope))
+        self.assertIn('consultas_realizadas',data['painel']['historico'])
+        self.assertIn('observacoes',data['painel'])
 
     def test_two_patients_different_history(self):
         code,_,raw=self.request('/api/appointments',token=self.doc.secret)
