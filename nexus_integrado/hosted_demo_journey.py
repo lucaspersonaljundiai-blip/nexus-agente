@@ -100,8 +100,78 @@ _EXAMPLE["/simulacao/clinica"] = (
     "Mensagens e tokens influenciam o custo interno, mas NÃO são cobrados "
     "individualmente do cliente. Nenhum preço foi aprovado nem fatura emitida.",
     (("Voltar ao começo", "/simulacao"),
-     ("Ver informações da demonstração", "/")),
+     ("Ver informações da demonstração", "/"),
+     ("Conhecer recuperação fictícia de vagas", "/simulacao/vaga")),
 )
+
+
+
+# Additional static walk-through: a cancellation may create an earlier opportunity,
+# but this site NEVER identifies real patients, reads an agenda, contacts a waiting
+# list, offers a real slot, or books any appointment. All choices are illustrative.
+_EXAMPLE["/simulacao/vaga"] = (
+    "Recuperação fictícia de vagas após cancelamento",
+    "Cenário inventado: o cancelamento de uma consulta criou opções ilustrativas "
+    "em Dia A e Dia B, às 09h ou 14h. Em uma clínica real, antes de convidar alguém "
+    "o NEXUS teria de confirmar disponibilidade, elegibilidade e autorização para "
+    "contato. Esta página não consulta nenhuma agenda nem envia convites.",
+    (("Minha prioridade é o dia", "/simulacao/vaga/dia"),
+     ("Minha prioridade é o horário", "/simulacao/vaga/horario"),
+     ("Não tenho preferência", "/simulacao/vaga/livre")),
+)
+_EXAMPLE["/simulacao/vaga/dia"] = (
+    "Antecipação fictícia: preferência pelo dia",
+    "O assistente apresentaria apenas dias com vaga realmente verificada. "
+    "Aqui, Dia A e Dia B são inventados; escolher não dispara contato.",
+    (("Dia A (exemplo)", "/simulacao/vaga/dia-a"),
+     ("Dia B (exemplo)", "/simulacao/vaga/dia-b")),
+)
+_EXAMPLE["/simulacao/vaga/horario"] = (
+    "Antecipação fictícia: preferência pelo horário",
+    "O assistente procuraria os dias em que o horário solicitado está livre. "
+    "Os horários e dias desta simulação não correspondem a nenhum calendário.",
+    (("09h (exemplo)", "/simulacao/vaga/hora-09"),
+     ("14h (exemplo)", "/simulacao/vaga/hora-14")),
+)
+_EXAMPLE["/simulacao/vaga/livre"] = (
+    "Antecipação fictícia: sem preferência",
+    "Com consentimento, o produto poderia propor alternativas verificadas. "
+    "Estas quatro opções são apenas exemplos, não convites enviados.",
+    (("Dia A — 09h (exemplo)", "/simulacao/vaga/revisar-a-09"),
+     ("Dia A — 14h (exemplo)", "/simulacao/vaga/revisar-a-14"),
+     ("Dia B — 09h (exemplo)", "/simulacao/vaga/revisar-b-09"),
+     ("Dia B — 14h (exemplo)", "/simulacao/vaga/revisar-b-14")),
+)
+for _day in ("a", "b"):
+    _EXAMPLE[f"/simulacao/vaga/dia-{_day}"] = (
+        f"Horários fictícios de antecipação no Dia {_day.upper()}",
+        "A preferência pelo dia determina quais horários o NEXUS consultaria. "
+        "Nenhuma disponibilidade ou paciente real foi consultado.",
+        (("09h (exemplo)", f"/simulacao/vaga/revisar-{_day}-09"),
+         ("14h (exemplo)", f"/simulacao/vaga/revisar-{_day}-14")),
+    )
+for _hour in ("09", "14"):
+    _EXAMPLE[f"/simulacao/vaga/hora-{_hour}"] = (
+        f"Dias fictícios com opção às {_hour}h",
+        "A preferência pelo horário determina quais dias seriam consultados. "
+        "A simulação não garante vagas nem lê calendários.",
+        (("Dia A (exemplo)", f"/simulacao/vaga/revisar-a-{_hour}"),
+         ("Dia B (exemplo)", f"/simulacao/vaga/revisar-b-{_hour}")),
+    )
+for _day in ("a", "b"):
+    for _hour in ("09", "14"):
+        _EXAMPLE[f"/simulacao/vaga/revisar-{_day}-{_hour}"] = (
+            "Revisão fictícia da oportunidade de antecipação",
+            f"Exemplo: Dia {_day.upper()} às {_hour}h. Nenhum convite foi enviado, "
+            "nenhum paciente foi selecionado e nenhuma consulta foi alterada. "
+            "No NEXUS real, seria necessário verificar novamente a vaga e a "
+            "permissão de contato, apresentar a opção à pessoa elegível e exigir "
+            "confirmação explícita em etapa separada antes de alterar a agenda. "
+            "Esta é somente uma página de revisão, NÃO uma confirmação.",
+            (("Ver briefing fictício", "/simulacao/briefing"),
+             ("Rever preferências", "/simulacao/vaga"),
+             ("Ver cobrança por clínica", "/simulacao/clinica")),
+        )
 
 
 def _page(path: str, title: str, description: str,
