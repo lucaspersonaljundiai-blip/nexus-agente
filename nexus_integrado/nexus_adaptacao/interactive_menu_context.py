@@ -16,6 +16,7 @@ import re
 from .channel_presentation import validate_menu_reply
 
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_CHOICE_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,160}$")
 _TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]+\.[0-9a-f]{64}$")
 _MAX_TOKEN_SIZE = 2048
 
@@ -53,13 +54,19 @@ def _fingerprint(menu: dict) -> str:
     ids = menu.get("choice_ids")
     if (not isinstance(ids, list) or not 1 <= len(ids) <= 8
             or len(ids) != len(set(ids))
-            or any(not isinstance(x, str) or not _IDENTIFIER.fullmatch(x)
+            or any(not isinstance(x, str) or not _CHOICE_ID.fullmatch(x)
                    for x in ids)):
         raise ValueError("Escolhas inválidas")
     nav = menu.get("navigation_ids", {})
     if menu["kind"] == "button":
         if nav or "page" in menu or len(ids) > 3:
             raise ValueError("Botões inválidos")
+        buttons = menu.get("buttons")
+        if (not isinstance(buttons, list) or len(buttons) != len(ids)
+                or any(not isinstance(b, dict) or not isinstance(b.get("id"), str)
+                       or not isinstance(b.get("title"), str) for b in buttons)
+                or [b["id"] for b in buttons] != ids):
+            raise ValueError("Botões e escolhas inconsistentes")
     else:
         if type(menu.get("page")) is not int or menu["page"] < 0:
             raise ValueError("Página inválida")
@@ -75,17 +82,23 @@ def _fingerprint(menu: dict) -> str:
                 or not isinstance(rows[0], dict)
                 or not isinstance(rows[0].get("rows"), list)):
             raise ValueError("Linhas inválidas")
-        visible = [r.get("id") for r in rows[0]["rows"] if isinstance(r, dict)]
-        if len(visible) != len(rows[0]["rows"]) or set(visible) != set(ids) | {
-                x for x in nav.values() if x is not None}:
+        if any(not isinstance(r, dict) or not isinstance(r.get("id"), str)
+               or not isinstance(r.get("title"), str) for r in rows[0]["rows"]):
+            raise ValueError("Linhas inválidas")
+        visible = [r["id"] for r in rows[0]["rows"]]
+        expected_visible = set(ids) | {x for x in nav.values() if x is not None}
+        if (len(visible) != len(expected_visible) or set(visible) != expected_visible):
             raise ValueError("Linhas inconsistentes com escolhas")
     body = menu.get("body")
     if not isinstance(body, str) or not body.strip() or len(body) > 1024:
         raise ValueError("Pergunta inválida")
-    data = {"kind": menu["kind"], "body": body, "choices": ids,
-            "page": menu.get("page"), "nav": nav}
-    raw = json.dumps(data, sort_keys=True, separators=(",", ":"),
-                     ensure_ascii=True).encode()
+    # Sign all visible text and metadata, not just IDs: a changed label could
+    # otherwise misrepresent which time or day the patient selected.
+    try:
+        raw = json.dumps(menu, sort_keys=True, separators=(",", ":"),
+                         ensure_ascii=True, allow_nan=False).encode()
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Menu não serializável") from exc
     return hashlib.sha256(raw).hexdigest()
 
 
