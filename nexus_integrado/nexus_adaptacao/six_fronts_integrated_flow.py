@@ -24,6 +24,7 @@ from .five_fronts_operational_gate import (
     assess_fictional_patient_offer, assess_fictional_b2b_demo,
 )
 from .message_cost_ledger import MessageCostLedger
+from .lead_tenant_binding import validate_mock_lead_scope
 from .six_fronts_demo_gate import assess_six_fronts_fictional_demo
 
 _REQUIRED = frozenset({
@@ -63,6 +64,7 @@ def assess_integrated_six_fronts_offline(
         operator: ClinicOperator, internal_cost_ledger: MessageCostLedger,
         month: str, estimated_patient_message_brl: object,
         patient_contact_authorized: bool,
+        mock_lead_scope_token: str, mock_lead_scope_secret: bytes,
         priority: str = "day", chosen: str | None = None,
         request_kind: str = "new_booking",
         verified_cancel_bridge=None,
@@ -91,6 +93,14 @@ def assess_integrated_six_fronts_offline(
         raise ValueError("Autorização fictícia de contato inválida")
     if request_kind != "new_booking" and request_kind != "cancelled_slot":
         raise ValueError("Fluxo de agendamento não suportado")
+
+    # A B2B lead itself has no tenant_id. Before looking at qualification,
+    # bind its opaque identifier to this clinic with a short-lived mock HMAC.
+    # These claims are NOT real tenant authentication or business consent.
+    validate_mock_lead_scope(
+        token=mock_lead_scope_token, clinic_id=clinic_id,
+        lead_id=fictional_preflight_args["lead"].lead_id,
+        now=fictional_preflight_args["now"], secret=mock_lead_scope_secret)
 
     base = assess_five_fronts_pilot_preflight(**fictional_preflight_args)
     sixth = assess_six_fronts_fictional_demo(
@@ -134,6 +144,8 @@ def assess_integrated_six_fronts_offline(
         "three_field_briefing_valid": sixth["briefing_exactly_three_fields"],
         "briefing_answers_complete": sixth["essential_clinician_briefing_complete"],
         "b2b_demo_consented": sales.get("fictional_demo_may_be_reviewed") is True,
+        "b2b_lead_bound_to_same_mock_clinic": True,
+        "b2b_lead_binding_is_not_real_consent": True,
         "internal_budget_checked_not_reserved": True,
         "one_subscription_per_clinic": True,
         "billable_unit": "unique_patients_served_not_messages_or_professionals",
