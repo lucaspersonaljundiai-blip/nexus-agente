@@ -325,5 +325,81 @@ class ConfirmSandboxTests(unittest.TestCase):
             self.receive(raw,sig)
 
 
+    def test_second_click_before_prompt_issuance_is_rejected(self):
+        self.prepare()
+        stale = self.signed(at=NOW-timedelta(seconds=60))
+        with self.assertRaisesRegex(ValueError, 'outside prompt lifetime'):
+            self.receive(*stale)
+        self.assertEqual(self.intent_count(), 0)
+        self.assertEqual(self.bridge.summary(), {})
+        self.assertEqual(self.agenda.active_count(), 0)
+
+    def test_second_click_at_issuance_second_is_accepted(self):
+        self.prepare()
+        result = self.receive(*self.signed(at=NOW))
+        self.assertTrue(result['confirmed_in_mock'])
+        self.assertEqual(self.intent_count(), 1)
+
+    def test_second_click_after_issuance_within_window_is_accepted(self):
+        self.prepare()
+        later = NOW + timedelta(seconds=30)
+        result = self.receive(*self.signed(at=later), now=later)
+        self.assertTrue(result['confirmed_in_mock'])
+        self.assertEqual(self.agenda.active_count(), 1)
+
+    def test_future_dated_click_after_prompt_expiry_denied_before_expiry(self):
+        self.prepare()
+        # Simulated provider clock skew within the allowed five minutes is NOT
+        # a license to accept a click dated after the prompt expired.
+        future_event = NOW + timedelta(minutes=10)
+        current_time = NOW + timedelta(minutes=9)
+        with self.assertRaisesRegex(ValueError, 'outside prompt lifetime'):
+            self.receive(*self.signed(at=future_event), now=current_time)
+        self.assertEqual(self.intent_count(), 0)
+        self.assertEqual(self.bridge.summary(), {})
+
+    def test_missing_issuance_timestamp_is_not_backfilled_or_authorized(self):
+        self.prepare()
+        with sqlite3.connect(self.path) as db:
+            db.execute('UPDATE whatsapp_mock_confirmation_prompts SET issued_at=NULL')
+        with self.assertRaises(PermissionError):
+            self.receive()
+        self.assertEqual(self.intent_count(), 0)
+        with self.assertRaises(PermissionError):
+            self.confirm.prepare_prompt(self.offer_id, now=NOW)
+
+    def test_repeat_prompt_does_not_restart_click_lifetime(self):
+        self.prepare()
+        with sqlite3.connect(self.path) as db:
+            first=db.execute('SELECT issued_at,expires_at FROM '
+                'whatsapp_mock_confirmation_prompts').fetchone()
+        result=self.confirm.prepare_prompt(self.offer_id, now=NOW+timedelta(seconds=30))
+        self.assertEqual(result['status'], 'mock_confirmation_prompt_prepared')
+        with sqlite3.connect(self.path) as db:
+            second=db.execute('SELECT issued_at,expires_at FROM '
+                'whatsapp_mock_confirmation_prompts').fetchone()
+        self.assertEqual(first,second)
+
+    def test_same_confirmed_callback_can_be_reconciled_after_prompt_expiry(self):
+        self.prepare()
+        signed=self.signed()
+        original=self.receive(*signed)
+        later=self.receive(*signed,now=NOW+timedelta(minutes=12))
+        self.assertEqual(original,later)
+        self.assertEqual(self.intent_count(),1)
+        self.assertEqual(self.agenda.active_count(),1)
+
+    def test_unauthorized_older_click_remains_rejected_after_reopen(self):
+        self.prepare()
+        forged=self.signed(at=NOW-timedelta(minutes=5))
+        other=WhatsAppConfirmationSandbox(self.path,'clinic-a',
+            phone_number_id=PHONE, app_secret=KEY,
+            bridge=BookingBridge(self.path,'clinic-a',
+                CalendarSaga(self.saga_path,SQLiteMockCalendar(self.provider_path))))
+        with self.assertRaisesRegex(ValueError,'outside prompt lifetime'):
+            other.receive_confirmation_fixture(*forged,now=NOW)
+        self.assertEqual(self.intent_count(),0)
+        self.assertEqual(self.agenda.active_count(),0)
+
 if __name__=='__main__':
     unittest.main()
