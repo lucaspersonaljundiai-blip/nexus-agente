@@ -16,6 +16,7 @@ import hmac
 import json
 import re
 
+from .integration_envelope import _reject_duplicate_json_fields
 from .cascade_outbox import CascadeOutbox
 from .durable_agenda import DurableAgenda
 from .operational_safety import assert_running_in_transaction
@@ -153,7 +154,7 @@ class WhatsAppSandbox:
         _ensure_aware(now)
         self.verify_signature(raw_body, signature)
         try:
-            document = json.loads(raw_body)
+            document = json.loads(raw_body, object_pairs_hook=_reject_duplicate_json_fields)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError('Invalid signed webhook JSON') from exc
         if not isinstance(document, dict) or document.get('object') != 'whatsapp_business_account':
