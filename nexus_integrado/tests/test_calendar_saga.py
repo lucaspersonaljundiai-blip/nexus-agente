@@ -296,9 +296,14 @@ class CalendarSagaTests(unittest.TestCase):
             self.assertEqual(db.execute('SELECT COUNT(*) FROM saga_locks').fetchone()[0],0)
 
     def external_mutation(self, *, kind='move', end=END):
+        # External cancellation must reference the ORIGINAL event interval;
+        # only a move supplies its newly desired start/end. Both are valid
+        # mutations for testing post-commit divergence against local mirrors.
+        original_start = START if kind == 'cancel' else end
+        original_end = END if kind == 'cancel' else end+timedelta(hours=1)
         return self.provider.change(operation=kind,calendar_id='cal-A',
             event_id='ev-A',professional_id=self.c.professional_id,
-            unit_id=self.c.unit_id,start=end,end=end+timedelta(hours=1),
+            unit_id=self.c.unit_id,start=original_start,end=original_end,
             idempotency_key=f'outside-{kind}',expected_revision=1,
             expected_event_version=1)
 
