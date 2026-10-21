@@ -50,7 +50,16 @@ class WhatsAppConfirmationSandbox:
             clinic_id TEXT NOT NULL, offer_id TEXT NOT NULL,
             confirmation_context TEXT NOT NULL, selected_slot_id TEXT NOT NULL,
             sender_digest TEXT NOT NULL, expires_at TEXT NOT NULL,
+            issued_at TEXT NOT NULL,
             PRIMARY KEY(clinic_id,offer_id), UNIQUE(clinic_id,confirmation_context))''')
+        # Existing offline databases can have prompts without issuance evidence.
+        # Their legacy rows stay NULL and are *not* backfilled from expiry:
+        # an inferred timestamp would wrongly authorize a stale click.
+        columns = {row[1] for row in db.execute(
+            'PRAGMA table_info(whatsapp_mock_confirmation_prompts)')}
+        if 'issued_at' not in columns:
+            db.execute('''ALTER TABLE whatsapp_mock_confirmation_prompts
+                ADD COLUMN issued_at TEXT''')
         db.execute('''CREATE TABLE IF NOT EXISTS whatsapp_mock_confirmation_intents (
             clinic_id TEXT NOT NULL, offer_id TEXT NOT NULL,
             inbound_id TEXT NOT NULL, request_id TEXT NOT NULL,
@@ -101,20 +110,25 @@ class WhatsAppConfirmationSandbox:
                     or agenda.slots.get(selection[0])!=offer.slot_snapshots.get(selection[0])):
                 raise ValueError('Cannot prepare an eligible NEW-appointment confirmation')
             context=self._context(offer_id,selection[1],selection[0])
-            prior=db.execute('''SELECT confirmation_context,selected_slot_id,sender_digest,expires_at
+            prior=db.execute('''SELECT confirmation_context,selected_slot_id,sender_digest,expires_at,issued_at
                 FROM whatsapp_mock_confirmation_prompts WHERE clinic_id=? AND offer_id=?''',
                 (self.clinic,offer_id)).fetchone()
             if prior:
                 if prior[:3]!=(context,selection[0],recipient[0]):
                     raise PermissionError('Mock confirmation prompt changed')
+                if prior[4] is None:
+                    raise PermissionError('Legacy prompt lacks verified issuance; refresh')
+                issued=datetime.fromisoformat(prior[4])
                 expires=datetime.fromisoformat(prior[3])
-                if now>=expires:
-                    raise ValueError('Confirmation prompt expired')
+                if now < issued or now >= expires:
+                    raise ValueError('Confirmation prompt outside issuance window')
             else:
                 expires=min(now+timedelta(minutes=10),offer.expires_at)
                 db.execute('''INSERT INTO whatsapp_mock_confirmation_prompts
-                    VALUES (?,?,?,?,?,?)''',(self.clinic,offer_id,context,selection[0],
-                                             recipient[0],expires.isoformat()))
+                    (clinic_id,offer_id,confirmation_context,selected_slot_id,
+                     sender_digest,expires_at,issued_at) VALUES (?,?,?,?,?,?,?)''',
+                    (self.clinic,offer_id,context,selection[0],
+                     recipient[0],expires.isoformat(),now.isoformat()))
             return {'status':'mock_confirmation_prompt_prepared','mock_context_id':context,
                     'expires_at':expires.isoformat(),'messages_sent':0,'demo_only':True}
 
@@ -202,13 +216,13 @@ class WhatsAppConfirmationSandbox:
             assert_running_in_transaction(agenda)
             db=agenda.lock.db
             self._bootstrap(db)
-            row=db.execute('''SELECT offer_id,selected_slot_id,sender_digest,expires_at
+            row=db.execute('''SELECT offer_id,selected_slot_id,sender_digest,expires_at,issued_at
                 FROM whatsapp_mock_confirmation_prompts
                 WHERE clinic_id=? AND confirmation_context=?''',
                 (self.clinic,context)).fetchone()
             if not row or not hmac.compare_digest(row[2],sender_digest):
                 raise PermissionError('Unknown prompt or sender mismatch')
-            offer_id,slot_id,_,expires_at=row
+            offer_id,slot_id,_,expires_at,issued_at=row
             if not hmac.compare_digest(self._button(offer_id,context,slot_id),button):
                 raise PermissionError('Confirmation button does not match prompt')
             prior=db.execute('''SELECT inbound_id,request_id,payload_digest
@@ -219,8 +233,19 @@ class WhatsAppConfirmationSandbox:
                     raise ValueError('Offer already has a different confirmation intent')
                 request_id=prior[1]
             else:
-                if now>=datetime.fromisoformat(expires_at):
-                    raise ValueError('Mock confirmation prompt expired')
+                # A valid Meta HMAC authenticates the envelope, not a click's
+                # chronology. A previously sent signed callback must not be
+                # reinterpreted as acceptance of a confirmation prompt that
+                # did not exist when that callback was timestamped.
+                if issued_at is None:
+                    raise PermissionError('Legacy confirmation prompt lacks issuance evidence')
+                issued=datetime.fromisoformat(issued_at)
+                expires=datetime.fromisoformat(expires_at)
+                event_second=int(stamp)
+                if (now < issued or now >= expires or
+                        event_second < int(issued.timestamp()) or
+                        event_second >= int(expires.timestamp())):
+                    raise ValueError('Confirmation click outside prompt lifetime')
                 offer=agenda.offers.get(offer_id)
                 patient=agenda.patients.get(offer.patient_token) if offer else None
                 selection=db.execute('''SELECT slot_id,outbound_id FROM whatsapp_mock_selections
