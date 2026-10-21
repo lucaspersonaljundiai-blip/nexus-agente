@@ -20,11 +20,15 @@ from nexus_adaptacao.clinic_economics import plan_operating_budget
 from nexus_adaptacao.lead_pipeline import B2BLead
 from nexus_adaptacao.lead_qualification import ClinicProfile
 from nexus_adaptacao.message_cost_ledger import MessageCostLedger
+from nexus_adaptacao.lead_tenant_binding import (
+    seal_mock_lead_scope, validate_mock_lead_scope,
+)
 from nexus_adaptacao.six_fronts_integrated_flow import (
     assess_integrated_six_fronts_offline,
 )
 
 NOW = datetime(2026, 10, 21, 10, tzinfo=timezone(timedelta(hours=-3)))
+MOCK_B2B_KEY=b"fictional-tenant-lead-hmac-test-secret-"+b"k"*32
 PLAN=ClinicPlan("essencial",Decimal("697.00"),300,Decimal("2.50"))
 COSTS=dict(
     provider_per_message_brl=".01",ai_per_patient_brl=".05",
@@ -94,6 +98,12 @@ class EndToEndSixFrontsTests(unittest.TestCase):
             operator=self.operator,internal_cost_ledger=self.ledger,
             month="2026-10",estimated_patient_message_brl="0.030000",
             patient_contact_authorized=True,priority="day",
+            mock_lead_scope_secret=MOCK_B2B_KEY,
+            mock_lead_scope_token=seal_mock_lead_scope(
+                clinic_id="clinicA",
+                lead_id=(config if config is not None else self.params)["lead"].lead_id,
+                now=(config if config is not None else self.params)["now"],
+                secret=MOCK_B2B_KEY),
         )
         options.update(kwargs)
         return assess_integrated_six_fronts_offline(**options)
@@ -271,6 +281,66 @@ class EndToEndSixFrontsTests(unittest.TestCase):
         self.assertFalse(out["fictional_integrated_review_ready"])
         self.assertIn("no_mock_slots",out["blockers"])
         self.assertIsNone(out["mock_poll"])
+
+    def test_31_clinic_bound_b2b_token_allows_only_its_tenant(self):
+        out=self.check()
+        self.assertTrue(out["b2b_lead_bound_to_same_mock_clinic"])
+        self.assertTrue(out["b2b_lead_binding_is_not_real_consent"])
+        self.assertFalse(out["real_pilot_authorized"])
+
+    def test_32_lead_token_signed_for_other_clinic_denied(self):
+        cross=seal_mock_lead_scope(clinic_id="clinicB",lead_id="leadA",
+                                  now=NOW,secret=MOCK_B2B_KEY)
+        with self.assertRaises(PermissionError):
+            self.check(mock_lead_scope_token=cross)
+
+    def test_33_lead_token_signed_for_other_lead_denied(self):
+        wrong=seal_mock_lead_scope(clinic_id="clinicA",lead_id="leadB",
+                                  now=NOW,secret=MOCK_B2B_KEY)
+        with self.assertRaises(PermissionError):
+            self.check(mock_lead_scope_token=wrong)
+
+    def test_34_signature_tampering_denied(self):
+        valid=seal_mock_lead_scope(clinic_id="clinicA",lead_id="leadA",
+                                  now=NOW,secret=MOCK_B2B_KEY)
+        bad=valid[:-1]+("1" if valid[-1]!="1" else "0")
+        with self.assertRaises(PermissionError):
+            self.check(mock_lead_scope_token=bad)
+
+    def test_35_wrong_key_denied(self):
+        with self.assertRaises(PermissionError):
+            self.check(mock_lead_scope_secret=b"other-fictional-32-byte-secret-"+b"x"*32)
+
+    def test_36_expired_lead_token_denied_without_expired_session(self):
+        expired=seal_mock_lead_scope(clinic_id="clinicA",lead_id="leadA",
+                                    now=NOW-timedelta(minutes=10),
+                                    lifetime_seconds=120,secret=MOCK_B2B_KEY)
+        with self.assertRaises(ValueError):
+            self.check(mock_lead_scope_token=expired)
+
+    def test_37_recent_signature_cannot_be_used_before_issuance(self):
+        future=seal_mock_lead_scope(clinic_id="clinicA",lead_id="leadA",
+                                   now=NOW+timedelta(minutes=1),
+                                   secret=MOCK_B2B_KEY)
+        with self.assertRaises(ValueError):
+            self.check(mock_lead_scope_token=future)
+
+    def test_38_unauthorized_lead_remains_blocked_despite_valid_binding(self):
+        lead=replace(self.params["lead"],business_contact_permission=False)
+        out=self.check(config=self.with_field("lead",lead))
+        self.assertIn("business_contact_not_permitted",out["blockers"])
+        self.assertFalse(out["fictional_integrated_review_ready"])
+
+    def test_39_bound_lead_does_not_override_patient_contact_optout(self):
+        out=self.check(patient_contact_authorized=False)
+        self.assertIn("patient_contact_not_permitted",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_40_lead_binding_does_not_change_cost_database(self):
+        before=self.ledger.month_summary(clinic_id="clinicA",month="2026-10")
+        self.check()
+        after=self.ledger.month_summary(clinic_id="clinicA",month="2026-10")
+        self.assertEqual(before,after)
 
     def test_30_repeated_same_view_is_decision_only(self):
         self.assertEqual(self.check(),self.check())
