@@ -150,6 +150,20 @@ def slots_for_choice(view: CalendarView, *, now: datetime, mode: str,
     return result
 
 
+def _unique_selection_json_fields(pairs: list[tuple[str, object]]) -> dict:
+    """Even a validly signed mock capability cannot contain ambiguous claims."""
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('Campo duplicado no token de seleção')
+        obj[key] = value
+    return obj
+
+
+def _reject_nonfinite_selection_constant(value: str):
+    raise ValueError('Número não finito no token de seleção')
+
+
 def _secret(value: bytes) -> bytes:
     if not isinstance(value, bytes) or len(value) < 32:
         raise ValueError('Segredo insuficiente')
@@ -199,7 +213,9 @@ def revalidate_slot_selection(token: str, view: CalendarView, *, patient_referen
             raise ValueError('Token inválido')
         if not hmac.compare_digest(hmac.new(secret, payload.encode('ascii'), hashlib.sha256).hexdigest(), signature):
             raise PermissionError('Assinatura inválida')
-        data = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
+        data = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)),
+                          object_pairs_hook=_unique_selection_json_fields,
+                          parse_constant=_reject_nonfinite_selection_constant)
         if type(data) is not dict or set(data) != {'v', 'clinic', 'patient', 'slot', 'professional', 'start', 'end', 'issued', 'snapshot', 'expires'} or data['v'] != 3:
             raise ValueError('Formato inválido')
         if data['clinic'] != view.clinic_id or not hmac.compare_digest(data['patient'], _patient_digest(secret, view.clinic_id, patient_reference)):
