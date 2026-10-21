@@ -336,6 +336,96 @@ class EndToEndSixFrontsTests(unittest.TestCase):
         self.assertIn("patient_contact_not_permitted",out["blockers"])
         self.assertIsNone(out["mock_poll"])
 
+    def recovered_vacancy(self):
+        """Construct a real OFFLINE booking/cancel saga bound to our fake clinic."""
+        from nexus_adaptacao.booking_bridge import BookingBridge
+        from nexus_adaptacao.cancel_bridge import CancelBridge
+        from nexus_adaptacao.calendar_saga import CalendarSaga
+        from nexus_adaptacao.durable_agenda import DurableAgenda
+        from nexus_adaptacao.mock_calendar_writer import SQLiteMockCalendar
+        from test_confirmed_vacancy_preflight import mock_agenda, START
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base=Path(tmp.name)
+        path=base/"agenda.sqlite"
+        external=SQLiteMockCalendar(base/"mock-google.sqlite")
+        saga=CalendarSaga(base/"mock-saga.sqlite",external)
+        agenda=DurableAgenda.create(path,"clinicA",mock_agenda())
+        booking=BookingBridge(path,"clinicA",saga)
+        cancel=CancelBridge(path,"clinicA",saga)
+        first=agenda.create_offer("p0",now=NOW)
+        active=booking.submit(first.offer_id,"slotA","original",now=NOW)
+        self.assertEqual(active.status,"confirmed")
+        current=CalendarView("clinicA",NOW,(
+            CalendarSlot("slotA","dr",START,START+timedelta(hours=1)),
+            CalendarSlot("slotB","dr",START+timedelta(hours=1),
+                         START+timedelta(hours=2)),
+        ))
+        config=dict(self.params,view=current)
+        return cancel,active.booking_id,config,agenda
+
+    def recovery_check(self, cancel, config):
+        return self.check(config=config,request_kind="cancelled_slot",
+                          verified_cancel_bridge=cancel,
+                          cancellation_request_id="cancel-1",priority="any")
+
+    def test_41_pending_cancellation_cannot_create_recovery_menu(self):
+        cancel,booking_id,config,agenda=self.recovered_vacancy()
+        self.assertEqual(cancel.stage(booking_id,"cancel-1",now=NOW).status,
+                         "pending_external")
+        result=self.recovery_check(cancel,config)
+        self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertIsNone(result["mock_poll"])
+        self.assertIn("cancellation_not_committed",result["blockers"])
+        self.assertEqual(agenda.active_count(),1)
+        self.assertEqual(result["messages_sent"],0)
+
+    def test_42_confirmed_cancel_offers_only_one_recovered_slot(self):
+        cancel,booking_id,config,agenda=self.recovered_vacancy()
+        self.assertEqual(cancel.submit(booking_id,"cancel-1",now=NOW).status,
+                         "confirmed")
+        result=self.recovery_check(cancel,config)
+        self.assertTrue(result["fictional_integrated_review_ready"])
+        self.assertEqual(result["mock_poll"]["slot_ids"],["slotA"])
+        self.assertNotIn("slotB",repr(result["mock_poll"]))
+        self.assertFalse(result["booking_performed"])
+        self.assertEqual(result["google_events_written"],0)
+
+    def test_43_mid_cancellation_crash_does_not_unlock_before_commit(self):
+        from nexus_adaptacao.calendar_saga import SimulatedInterruption
+        cancel,booking_id,config,agenda=self.recovered_vacancy()
+        cancel.stage(booking_id,"cancel-1",now=NOW)
+        with self.assertRaises(SimulatedInterruption):
+            cancel.process("cancel-1",interrupt_at="after_external")
+        result=self.recovery_check(cancel,config)
+        self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertIsNone(result["mock_poll"])
+        self.assertIn("cancellation_not_committed",result["blockers"])
+        self.assertEqual(agenda.active_count(),1)
+
+    def test_44_safe_recovery_after_crash_releases_exact_one_slot(self):
+        from nexus_adaptacao.calendar_saga import SimulatedInterruption
+        cancel,booking_id,config,agenda=self.recovered_vacancy()
+        cancel.stage(booking_id,"cancel-1",now=NOW)
+        with self.assertRaises(SimulatedInterruption):
+            cancel.process("cancel-1",interrupt_at="after_external")
+        self.assertEqual(cancel.recover()[0].status,"confirmed")
+        result=self.recovery_check(cancel,config)
+        self.assertTrue(result["fictional_integrated_review_ready"])
+        self.assertEqual(result["mock_poll"]["slot_ids"],["slotA"])
+        self.assertEqual(agenda.active_count(),0)
+        self.assertEqual(result["patients_billed"],0)
+
+    def test_45_recovered_slot_denied_if_cost_uncertain(self):
+        cancel,booking_id,config,agenda=self.recovered_vacancy()
+        cancel.submit(booking_id,"cancel-1",now=NOW)
+        self.ledger.hold_uncertain(clinic_id="clinicA",
+                                   intent_id="op-"+"1"*32)
+        result=self.recovery_check(cancel,config)
+        self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertIn("budget_not_ready",result["blockers"])
+        self.assertIsNone(result["mock_poll"])
+
     def test_40_lead_binding_does_not_change_cost_database(self):
         before=self.ledger.month_summary(clinic_id="clinicA",month="2026-10")
         self.check()
