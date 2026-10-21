@@ -61,6 +61,16 @@ class AccessStore:
               );
               CREATE INDEX IF NOT EXISTS ix_credential_clinic
                 ON access_credentials(clinic_id,expires_at);
+              CREATE TABLE IF NOT EXISTS access_admin_audit (
+                event_id TEXT PRIMARY KEY,
+                clinic_id TEXT NOT NULL,
+                actor_credential_id TEXT NOT NULL,
+                target_credential_id TEXT NOT NULL,
+                action TEXT NOT NULL CHECK(action IN ('issue','revoke')),
+                occurred_at INTEGER NOT NULL
+              );
+              CREATE INDEX IF NOT EXISTS ix_access_admin_audit_clinic
+                ON access_admin_audit(clinic_id,occurred_at);
             ''')
 
     @contextmanager
@@ -141,4 +151,116 @@ class AccessStore:
                              expires_at,revoked_at FROM access_credentials
                              WHERE clinic_id = ? ORDER BY issued_at,credential_id''',
                              (clinic_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def _authorized_admin(self, db, admin_token: str, *, timestamp: int):
+        """Authenticate the actual bearer inside the SAME SQLite transaction.
+
+        Never trust a caller-created AccessIdentity, role or clinic ID for
+        credential-management operations. This remains local/demo-only auth.
+        """
+        if type(admin_token) is not str or not TOKEN_PATTERN.fullmatch(admin_token):
+            raise PermissionError('Credencial administrativa necessária')
+        digest = hashlib.sha256(admin_token.encode('ascii')).hexdigest()
+        admin = db.execute('''SELECT credential_id,clinic_id,role,token_digest,
+                                     issued_at,expires_at,revoked_at
+                              FROM access_credentials WHERE token_digest=?''',
+                           (digest,)).fetchone()
+        if (admin is None or not hmac.compare_digest(admin['token_digest'],digest)
+                or admin['role'] != 'clinic_admin'
+                or admin['revoked_at'] is not None
+                or not admin['issued_at'] <= timestamp < admin['expires_at']):
+            raise PermissionError('Credencial administrativa necessária')
+        return admin
+
+    def list_scoped_credentials(self, *, admin_token: str,
+                                now: datetime | None = None) -> list[dict]:
+        """Only an authenticated current admin may list their own clinic.
+
+        No client-supplied clinic filter or raw bearer/token digest is accepted.
+        """
+        timestamp = self._seconds(now)
+        with self._connect() as db:
+            admin = self._authorized_admin(db, admin_token, timestamp=timestamp)
+            rows = db.execute('''SELECT credential_id,clinic_id,role,issued_at,
+                                expires_at,revoked_at FROM access_credentials
+                                WHERE clinic_id=?
+                                ORDER BY issued_at,credential_id''',
+                              (admin['clinic_id'],)).fetchall()
+        return [dict(row) for row in rows]
+
+    def issue_scoped_credential(self, *, admin_token: str, role: str = 'viewer',
+                                ttl_minutes: int = 60,
+                                now: datetime | None = None) -> IssuedCredential:
+        """Mint one secret only for the authenticated admin's own clinic.
+
+        Direct issue() remains an internal fixture/bootstrap method and must
+        NEVER be exposed to public callers. The new scoped method is the only
+        path suitable for wiring a future authenticated admin facade.
+        """
+        if type(role) is not str or role not in ROLES:
+            raise ValueError('Papel não permitido')
+        if type(ttl_minutes) is not int or not 1 <= ttl_minutes <= 90*24*60:
+            raise ValueError('Prazo inválido')
+        stamp = self._seconds(now)
+        expiry = stamp + ttl_minutes * 60
+        secret = 'nx_' + secrets.token_urlsafe(32)
+        if not TOKEN_PATTERN.fullmatch(secret):
+            raise RuntimeError('Emissão local inválida')
+        digest = hashlib.sha256(secret.encode('ascii')).hexdigest()
+        credential_id = uuid4().hex
+        with self._connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            admin = self._authorized_admin(db, admin_token, timestamp=stamp)
+            db.execute('''INSERT INTO access_credentials
+                          (credential_id,token_digest,clinic_id,role,issued_at,expires_at)
+                          VALUES (?,?,?,?,?,?)''',
+                       (credential_id,digest,admin['clinic_id'],role,stamp,expiry))
+            db.execute('''INSERT INTO access_admin_audit VALUES (?,?,?,?,?,?)''',
+                       (uuid4().hex,admin['clinic_id'],admin['credential_id'],
+                        credential_id,'issue',stamp))
+        return IssuedCredential(credential_id,secret,
+                                datetime.fromtimestamp(expiry,UTC))
+
+    def revoke_scoped_credential(self, *, admin_token: str,
+                                 credential_id: str,
+                                 now: datetime | None = None) -> bool:
+        """Atomic clinic-bound revoke; indistinguishable unknown/foreign IDs."""
+        if type(credential_id) is not str or not re.fullmatch(r'[a-f0-9]{32}',credential_id):
+            raise ValueError('Identificador de credencial inválido')
+        stamp = self._seconds(now)
+        with self._connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            admin = self._authorized_admin(db, admin_token, timestamp=stamp)
+            target = db.execute('''SELECT revoked_at FROM access_credentials
+                                   WHERE clinic_id=? AND credential_id=?''',
+                                (admin['clinic_id'],credential_id)).fetchone()
+            if target is None:
+                # A foreign tenant's credential must look exactly like one
+                # that does not exist. No ID/clinic disclosure in the error.
+                raise LookupError('Credencial indisponível nesta clínica')
+            if target['revoked_at'] is not None:
+                return False
+            changed = db.execute('''UPDATE access_credentials SET revoked_at=?
+                                    WHERE clinic_id=? AND credential_id=?
+                                      AND revoked_at IS NULL''',
+                                 (stamp,admin['clinic_id'],credential_id)).rowcount
+            if changed != 1:
+                raise RuntimeError('Conflito na revogação de credencial')
+            db.execute('''INSERT INTO access_admin_audit VALUES (?,?,?,?,?,?)''',
+                       (uuid4().hex,admin['clinic_id'],admin['credential_id'],
+                        credential_id,'revoke',stamp))
+        return True
+
+    def list_scoped_admin_audit(self, *, admin_token: str,
+                                now: datetime | None = None) -> list[dict]:
+        """Tenant-local audit with opaque credential IDs, never token hashes."""
+        stamp = self._seconds(now)
+        with self._connect() as db:
+            admin = self._authorized_admin(db,admin_token,timestamp=stamp)
+            rows = db.execute('''SELECT event_id,clinic_id,actor_credential_id,
+                                       target_credential_id,action,occurred_at
+                                FROM access_admin_audit WHERE clinic_id=?
+                                ORDER BY occurred_at,event_id''',
+                              (admin['clinic_id'],)).fetchall()
         return [dict(row) for row in rows]
