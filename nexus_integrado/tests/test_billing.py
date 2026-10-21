@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from nexus_adaptacao.billing import ClinicPlan, SIMULATION_PLANS, BillingLedger, quote
+from nexus_adaptacao.billing import ClinicPlan, SIMULATION_PLANS, BillingLedger, quote, suggest_plan
 
 BR = ZoneInfo("America/Sao_Paulo")
 DAY = datetime(2026, 10, 20, 9, 30, tzinfo=BR)
@@ -37,6 +37,21 @@ class TestQuote(unittest.TestCase):
         with self.assertRaises(ValueError): ClinicPlan('x', Decimal('2'), True, Decimal('0.1'))
     def test_negative_count_rejected(self):
         with self.assertRaises(ValueError): quote(SIMULATION_PLANS['essencial'], -1)
+    def test_plan_adviser_below_threshold(self):
+        self.assertEqual(suggest_plan(300)['suggested_plan'], 'essencial')
+
+    def test_plan_adviser_above_threshold(self):
+        self.assertEqual(suggest_plan(600)['suggested_plan'], 'avancado')
+
+    def test_plan_adviser_at_same_price_prefers_lower_base(self):
+        self.assertEqual(suggest_plan(500)['suggested_plan'], 'essencial')
+
+    def test_plan_adviser_respects_founder_discount(self):
+        self.assertEqual(suggest_plan(450, base_discount=Decimal('.5'))['suggested_plan'], 'avancado')
+
+    def test_plan_adviser_never_changes_contract(self):
+        self.assertFalse(suggest_plan(1000)['changes_contract'])
+
     def test_bad_discount_rejected(self):
         with self.assertRaises(ValueError): quote(SIMULATION_PLANS['essencial'], 1, base_discount=Decimal('1.01'))
 
