@@ -72,8 +72,23 @@ class MetaMockDurableInboxTests(unittest.TestCase):
         self.assertEqual(output["duplicate_mock_items"], 1)
         self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-A"), 1)
 
-    def test_conflicting_replay_is_denied(self):
+    def test_regrouped_signed_retry_is_idempotent_per_item(self):
+        first = self.receive(fixture(MID1))
+        self.assertEqual(first["recorded_mock_items"], 1)
+        later = self.receive(fixture(MID1, MID2))
+        self.assertEqual(later["recorded_mock_items"], 1)
+        self.assertEqual(later["duplicate_mock_items"], 1)
+        self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-A"), 2)
+        another = self.receive(fixture(MID2))
+        self.assertEqual(another["recorded_mock_items"], 0)
+        self.assertEqual(another["duplicate_mock_items"], 1)
+
+    def test_conflicting_persisted_item_digest_is_denied_atomically(self):
         self.receive(fixture(MID1))
+        # Simulates collision/tampering with the receipt fingerprint in the DB.
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE meta_mock_inbox SET content_digest=?",
+                       ("0"*64,))
         with self.assertRaises(ValueError):
             self.receive(fixture(MID1, MID2))
         self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-A"), 1)
