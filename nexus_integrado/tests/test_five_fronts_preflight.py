@@ -155,6 +155,34 @@ class SignedMenuTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             verify(menu_token(menu),edited)
 
+    def test_changed_button_label_is_rejected(self):
+        menu=quick_menu()
+        token=menu_token(menu)
+        edited=deepcopy(menu)
+        edited["buttons"][0]["title"]="Quinta"
+        with self.assertRaises(PermissionError):
+            verify(token, edited)
+
+    def test_changed_list_label_is_rejected(self):
+        menu=many_menu(page=0)
+        token=menu_token(menu)
+        edited=deepcopy(menu)
+        edited["sections"][0]["rows"][0]["title"]="Dia diferente"
+        with self.assertRaises(PermissionError):
+            verify(token, edited, "option:0")
+
+    def test_menu_claiming_send_completed_is_rejected(self):
+        menu=quick_menu()
+        menu["send_performed"]=True
+        with self.assertRaises(ValueError):
+            menu_token(menu)
+
+    def test_manipulated_button_mapping_rejected_before_sealing(self):
+        menu=quick_menu()
+        menu["buttons"][0]["id"]="different_id"
+        with self.assertRaises(ValueError):
+            menu_token(menu)
+
     def test_offpage_reply_rejected(self):
         menu=many_menu(page=0)
         with self.assertRaises(ValueError):
