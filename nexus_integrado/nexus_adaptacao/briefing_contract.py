@@ -8,13 +8,18 @@ _UNINFORMATIVE_EXAM_ANSWERS = frozenset({
     "sim", "tenho", "tenho exame", "tenho exames", "vou levar",
     "vou levar exames", "vou apresentar exames", "nao sei",
     "nao", "nenhum", "sem exames", "a confirmar", "talvez",
+    "sim tenho exame", "sim tenho exames", "tenho uns exames",
+    "vou levar alguns exames", "vou apresentar alguns exames",
+    "nao tenho exames", "nao possuo exames", "nao vou levar exames",
 })
 
 
 def _normalized_answer(value: str) -> str:
     decomposed = unicodedata.normalize("NFKD", value.casefold())
     no_accents = "".join(c for c in decomposed if not unicodedata.combining(c))
-    return " ".join(no_accents.strip(" .!?;,").split())
+    for punctuation in ",;:!?.":
+        no_accents = no_accents.replace(punctuation, " ")
+    return " ".join(no_accents.split())
 
 
 def professional_briefing(record: dict, *, require_complete: bool = False) -> dict:
