@@ -152,6 +152,7 @@ class SignedMenuTests(unittest.TestCase):
         menu=quick_menu()
         edited=deepcopy(menu)
         edited["choice_ids"][0]="day:99"
+        edited["buttons"][0]["id"]="day:99"
         with self.assertRaises(PermissionError):
             verify(menu_token(menu),edited)
 
