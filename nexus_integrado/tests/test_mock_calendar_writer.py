@@ -106,6 +106,108 @@ class MockWritesTests(unittest.TestCase):
         with self.assertRaises(CalendarWriteRejected):self.p.change(operation='delete',**self.base)
     def test_24_nonmatching_event_version_on_create(self):
         with self.assertRaises(CalendarWriteRejected):self.create(expected_event_version=1)
+    def cancel_new(self, **kwargs):
+        params=self.base|dict(
+            idempotency_key='cancel-new',expected_revision=1,
+            expected_event_version=1)
+        return self.p.change(operation='cancel',**(params|kwargs))
+
+    def test_26_wrong_cancel_start_cannot_mutate_event(self):
+        self.create()
+        with self.assertRaises(CalendarWriteConflict):
+            self.cancel_new(start=S+timedelta(minutes=5))
+        self.assertEqual(self.p.revision('test-calendar'),1)
+        self.assertEqual(self.p.event_state('test-calendar','evt1')[-1],1)
+
+    def test_27_wrong_cancel_end_cannot_mutate_event(self):
+        self.create()
+        with self.assertRaises(CalendarWriteConflict):
+            self.cancel_new(end=E+timedelta(minutes=5))
+        self.assertEqual(self.p.revision('test-calendar'),1)
+        self.assertEqual(len(self.p.events('test-calendar')),1)
+
+    def test_28_wrong_cancel_both_boundaries_cannot_mutate_event(self):
+        self.create()
+        with self.assertRaises(CalendarWriteConflict):
+            self.cancel_new(start=S+timedelta(hours=1),
+                            end=E+timedelta(hours=1))
+        self.assertEqual(self.p.event_state('test-calendar','evt1')[4:],(1,1))
+
+    def test_29_shifted_timezone_representation_cannot_cancel(self):
+        self.create()
+        offset=timezone(timedelta(hours=-3))
+        with self.assertRaises(CalendarWriteConflict):
+            self.cancel_new(start=S.astimezone(offset),end=E.astimezone(offset))
+        self.assertEqual(self.p.revision('test-calendar'),1)
+
+    def test_30_rejected_cancel_key_can_be_retried_with_original_window(self):
+        self.create()
+        with self.assertRaises(CalendarWriteConflict):
+            self.cancel_new(start=S+timedelta(minutes=5))
+        result=self.cancel_new()
+        self.assertEqual(result.revision,2)
+        self.assertEqual(self.p.events('test-calendar'),())
+        self.assertEqual(self.cancel_new(),result)
+
+    def test_31_after_move_old_cancel_interval_is_rejected(self):
+        self.create()
+        updated_start=E
+        updated_end=E+timedelta(hours=1)
+        self.p.change(operation='move',**(self.base|dict(
+            idempotency_key='move-event',expected_revision=1,
+            expected_event_version=1,start=updated_start,end=updated_end)))
+        with self.assertRaises(CalendarWriteConflict):
+            self.cancel_new(idempotency_key='cancel-stale',
+                            expected_revision=2,expected_event_version=2)
+        self.assertEqual(self.p.revision('test-calendar'),2)
+        self.assertEqual(self.p.event_state('test-calendar','evt1')[-1],1)
+        applied=self.cancel_new(idempotency_key='cancel-fresh',
+                                expected_revision=2,expected_event_version=2,
+                                start=updated_start,end=updated_end)
+        self.assertEqual(applied.revision,3)
+
+    def test_32_parallel_cancel_and_move_same_revision_one_winner(self):
+        self.create()
+        def run(op):
+            params=self.base|dict(
+                idempotency_key=f'intent-{op}',expected_revision=1,
+                expected_event_version=1)
+            if op=='move':
+                params.update(start=E,end=E+timedelta(hours=1))
+            try:
+                self.p.change(operation=op,**params)
+                return 'success'
+            except CalendarWriteConflict:
+                return 'conflict'
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(run,('cancel','move')))
+        self.assertEqual(results.count('success'),1)
+        self.assertEqual(results.count('conflict'),1)
+        self.assertEqual(self.p.revision('test-calendar'),2)
+
+    def test_33_parallel_double_cancel_single_winner(self):
+        self.create()
+        def run(n):
+            try:
+                self.cancel_new(idempotency_key=f'cancel-{n}')
+                return 'ok'
+            except CalendarWriteConflict:
+                return 'conflict'
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            result=list(pool.map(run,range(8)))
+        self.assertEqual(result.count('ok'),1)
+        self.assertEqual(result.count('conflict'),7)
+        self.assertEqual(self.p.revision('test-calendar'),2)
+        self.assertEqual(self.p.events('test-calendar'),())
+
+    def test_34_double_cancel_same_idempotent_key_reuses_receipt(self):
+        self.create()
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            result=list(pool.map(lambda _:self.cancel_new(),range(8)))
+        self.assertEqual(len({x.revision for x in result}),1)
+        self.assertEqual(self.p.revision('test-calendar'),2)
+        self.assertEqual(self.p.events('test-calendar'),())
+
     def test_25_wrong_event_identity_on_move_refused(self):
         self.create()
         with self.assertRaises(CalendarWriteConflict):self.p.change(operation='move',**(self.base|dict(
