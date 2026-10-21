@@ -148,6 +148,7 @@ def complete_mock_google_oauth(*, preflight: GoogleOAuthReadOnlyPreflight,
         clinic_consented_upstream=True,
         operator_authorized_upstream=True,
         integration_paused=False,
+        fixture_only=True,
     )
     return MockGoogleActivationResult(
         test_grant=grant, state_consumed=True,
