@@ -41,9 +41,17 @@ def read_six_fronts_offline_clinic_dashboard(
         disputes_resolved=disputes_resolved)
     if accounting["clinic_id"] != requested_clinic_id or accounting["month"] != month:
         raise ValueError("Resultado financeiro de outro escopo")
-    # Suppress small cohorts everywhere patient COUNT would be displayed.
-    # BillingLedger counts are always financial evidence, not real charges.
-    suppressed = aggregated["metrics"] is None
+    # Schedule volume and unique service patients are DIFFERENT cohorts.
+    # A clinic can have 100 available slots while only 1 patient has been
+    # served. Suppress displayed financial/patient figures independently
+    # when either cohort is small. This does not change the private ledger,
+    # the contract, or the operator's ability to review reconciliation.
+    if (type(accounting["patients_unique"]) is not int or
+            accounting["patients_unique"] < 0):
+        raise ValueError("Contagem de pacientes inválida")
+    schedule_suppressed = aggregated["metrics"] is None
+    patient_suppressed = accounting["patients_unique"] < minimum_cohort
+    suppressed = schedule_suppressed or patient_suppressed
     return {
         "clinic_id": requested_clinic_id,
         "month": month,
@@ -65,6 +73,8 @@ def read_six_fronts_offline_clinic_dashboard(
         "subscription_is_one_per_clinic": True,
         "additional_unit_is_unique_patients_served": True,
         "small_patient_cohort_suppressed": suppressed,
+        "actual_unique_patient_cohort_below_threshold": patient_suppressed,
+        "patient_count_and_estimate_suppressed": suppressed,
         "medical_briefing_included": False,
         "patient_identifiers_included": False,
         "notes_and_exam_text_included": False,
