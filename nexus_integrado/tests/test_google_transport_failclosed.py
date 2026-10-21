@@ -159,7 +159,11 @@ class NoBearerLeakTransportTests(unittest.TestCase):
         self.assertEqual(len(opener.calls),1)
 
     def test_http_endpoint_must_be_https(self):
-        self.guarded(MockOpener(),url=GOOGLE.replace("https://","http://"))
+        opener=MockOpener()
+        with patch("nexus_adaptacao.google_readonly.build_opener") as builder:
+            with self.assertRaises(CalendarReadOnlyError):
+                _http_get_json(GOOGLE.replace("https://","http://"),HEADER)
+            builder.assert_not_called()
 
     def test_external_redirect_destination_never_accepted_as_input(self):
         self.guarded(MockOpener(),url="https://evil.example/steal")
