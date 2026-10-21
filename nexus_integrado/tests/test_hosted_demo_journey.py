@@ -71,7 +71,7 @@ class GuidedFictionalDemoTests(unittest.TestCase):
 
     def test_every_path_is_finite_and_internal(self):
         routes=build_journey_routes()
-        self.assertEqual(len(routes),14)
+        self.assertEqual(len(routes),26)
         self.assertEqual(set(routes),set(demo_journey_inventory()["routes"]))
         for path, (content_type, body) in routes.items():
             with self.subTest(path=path):
