@@ -172,8 +172,12 @@ def seal_slot_selection(view: CalendarView, *, slot_id: str, patient_reference: 
     slot = next((s for s in slots if s.slot_id == slot_id), None)
     if slot is None:
         raise ValueError('Opção indisponível')
-    data = {'v': 2, 'clinic': view.clinic_id, 'patient': _patient_digest(secret, view.clinic_id, patient_reference),
-            'slot': slot.slot_id, 'start': slot.begins_at.astimezone(timezone.utc).isoformat(),
+    # v3 binds the *professional* too. Previously a provider reassignment
+    # keeping slot ID/time unchanged could pass post-click revalidation.
+    # Old v2 first-click capabilities must be rejected and reissued.
+    data = {'v': 3, 'clinic': view.clinic_id, 'patient': _patient_digest(secret, view.clinic_id, patient_reference),
+            'slot': slot.slot_id, 'professional': slot.professional_id,
+            'start': slot.begins_at.astimezone(timezone.utc).isoformat(),
             'end': slot.ends_at.astimezone(timezone.utc).isoformat(),
             'issued': now.astimezone(timezone.utc).isoformat(),
             'snapshot': view.fetched_at.astimezone(timezone.utc).isoformat(),
@@ -196,7 +200,7 @@ def revalidate_slot_selection(token: str, view: CalendarView, *, patient_referen
         if not hmac.compare_digest(hmac.new(secret, payload.encode('ascii'), hashlib.sha256).hexdigest(), signature):
             raise PermissionError('Assinatura inválida')
         data = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
-        if type(data) is not dict or set(data) != {'v', 'clinic', 'patient', 'slot', 'start', 'end', 'issued', 'snapshot', 'expires'} or data['v'] != 2:
+        if type(data) is not dict or set(data) != {'v', 'clinic', 'patient', 'slot', 'professional', 'start', 'end', 'issued', 'snapshot', 'expires'} or data['v'] != 3:
             raise ValueError('Formato inválido')
         if data['clinic'] != view.clinic_id or not hmac.compare_digest(data['patient'], _patient_digest(secret, view.clinic_id, patient_reference)):
             raise PermissionError('Clínica ou paciente diferente')
@@ -213,7 +217,8 @@ def revalidate_slot_selection(token: str, view: CalendarView, *, patient_referen
             raise ValueError('Agenda não atualizada após a escolha')
         slots = _fresh_slots(view, now=now, max_age_seconds=300)
         current = next((s for s in slots if s.slot_id == data['slot']), None)
-        if (current is None or current.begins_at.astimezone(timezone.utc).isoformat() != data['start']
+        if (current is None or current.professional_id != data['professional']
+                or current.begins_at.astimezone(timezone.utc).isoformat() != data['start']
                 or current.ends_at.astimezone(timezone.utc).isoformat() != data['end']):
             raise ValueError('Horário modificado ou indisponível')
         return {'slot_id': current.slot_id, 'first_click_valid': True,
