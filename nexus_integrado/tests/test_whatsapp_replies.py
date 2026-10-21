@@ -90,7 +90,7 @@ class WhatsAppRepliesTests(unittest.TestCase):
 
     def test_signature_missing_and_altered(self):
         raw,sig=self.signed()
-        for invalid in ('',sig.replace('sha256=','sha1='),sig[:-1]+'f'):
+        for invalid in ('',sig.replace('sha256=','sha1='),sig[:-1]+('0' if sig[-1]!='0' else '1')):
             with self.subTest(invalid=invalid),self.assertRaises(PermissionError):
                 self.receive(raw,invalid)
         with self.assertRaises(PermissionError):
