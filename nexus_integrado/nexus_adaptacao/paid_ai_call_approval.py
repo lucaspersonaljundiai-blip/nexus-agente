@@ -23,6 +23,8 @@ import sqlite3
 _CLINIC_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}\Z")
 _OPERATION_ID = re.compile(r"ai-[0-9a-f]{32}\Z")
 _PROVIDER = "anthropic"
+_PURPOSE_CODES = frozenset(("administrative_faq", "interpret_scheduling", "draft_admin_reply"))
+_MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}\Z")
 _FACTOR = Decimal("1000000")
 _MAX_SINGLE_CALL_USD = Decimal("5")
 
@@ -71,6 +73,8 @@ class PaidAICallApproval:
                     clinic_id TEXT NOT NULL,
                     operation_id TEXT NOT NULL,
                     provider TEXT NOT NULL CHECK(provider='anthropic'),
+                    purpose_code TEXT NOT NULL,
+                    model_id TEXT NOT NULL,
                     max_micro_usd INTEGER NOT NULL CHECK(max_micro_usd > 0),
                     expires_at TEXT NOT NULL,
                     state TEXT NOT NULL CHECK(state IN ('approved','claimed','revoked')),
@@ -97,7 +101,8 @@ class PaidAICallApproval:
                 raise
 
     def approve(self, *, clinic_id: str, operation_id: str,
-                provider: str, max_cost_usd: object,
+                provider: str, purpose_code: str, model_id: str,
+                max_cost_usd: object,
                 now: datetime, expires_at: datetime,
                 owner_explicitly_authorized_upstream: bool) -> dict:
         """Record one separate prior approval from a trusted owner flow.
@@ -111,6 +116,9 @@ class PaidAICallApproval:
         operation = _id(operation_id, _OPERATION_ID, "Operação")
         if provider != _PROVIDER:
             raise ValueError("Provedor não aprovado")
+        if purpose_code not in _PURPOSE_CODES:
+            raise ValueError("Finalidade não aprovada")
+        model = _id(model_id, _MODEL_ID, "Modelo")
         cap = _micro_usd(max_cost_usd)
         now, expires_at = _time(now), _time(expires_at)
         if not now < expires_at <= now + timedelta(hours=24):
@@ -118,8 +126,9 @@ class PaidAICallApproval:
         with self._write() as db:
             try:
                 db.execute("""
-                    INSERT INTO paid_ai_approvals VALUES (?, ?, ?, ?, ?, 'approved')
-                """, (clinic, operation, provider, cap, expires_at.isoformat()))
+                    INSERT INTO paid_ai_approvals VALUES (?, ?, ?, ?, ?, ?, ?, 'approved')
+                """, (clinic, operation, provider, purpose_code, model,
+                      cap, expires_at.isoformat()))
             except sqlite3.IntegrityError as exc:
                 raise ValueError("Uma aprovação não pode ser reutilizada") from exc
         return {"state": "approved", "max_cost_usd": str(Decimal(cap) / _FACTOR),
@@ -127,6 +136,7 @@ class PaidAICallApproval:
                 "simulation_only": True}
 
     def claim(self, *, clinic_id: str, operation_id: str, provider: str,
+              purpose_code: str, model_id: str,
               estimated_max_cost_usd: object, now: datetime) -> dict:
         """Atomically consume exactly one grant BEFORE a future paid request.
 
@@ -137,18 +147,22 @@ class PaidAICallApproval:
         operation = _id(operation_id, _OPERATION_ID, "Operação")
         if provider != _PROVIDER:
             raise PermissionError("Provedor sem autorização")
+        if purpose_code not in _PURPOSE_CODES:
+            raise PermissionError("Finalidade sem autorização")
+        model = _id(model_id, _MODEL_ID, "Modelo")
         estimate = _micro_usd(estimated_max_cost_usd)
         now = _time(now)
         with self._write() as db:
             row = db.execute("""
-                SELECT provider, max_micro_usd, expires_at, state
+                SELECT provider, purpose_code, model_id, max_micro_usd, expires_at, state
                 FROM paid_ai_approvals
                 WHERE clinic_id=? AND operation_id=?
             """, (clinic, operation)).fetchone()
             if row is None:
                 raise PermissionError("Sem autorização prévia para operação paga")
-            permitted_provider, cap, deadline, state = row
+            permitted_provider, permitted_purpose, permitted_model, cap, deadline, state = row
             if (state != "approved" or permitted_provider != provider or
+                    permitted_purpose != purpose_code or permitted_model != model or
                     now >= datetime.fromisoformat(deadline) or estimate > cap):
                 raise PermissionError("Operação paga bloqueada por política")
             db.execute("""
