@@ -115,6 +115,10 @@ class BookingBridge:
             slot=agenda.slots.get(slot_id)
             if not slot:
                 raise BridgeRejected('Unknown slot')
+            # Freeze the exact slot whose calendar revision is about to be
+            # read outside the local transaction. A concurrent operator can
+            # edit the slot (even updating its offer snapshot) in that gap.
+            source_slot=slot
             calendar_id='cal-' + hashlib.sha256((self.clinic+'\0'+slot.professional_id+
                          '\0'+slot.unit_id).encode()).hexdigest()[:48]
         revision=self.saga.provider.revision(calendar_id)
@@ -127,6 +131,8 @@ class BookingBridge:
                     raise BridgeRejected('Request ID reused with a different click')
                 if prior[5] != 'requested':
                     return BridgeProgress(request_id, prior[5],prior[6],prior[7])
+            if agenda.slots.get(slot_id) != source_slot:
+                raise BridgeRejected('Slot changed while provider revision was read')
             row=agenda.lock.db.execute('''SELECT request_id FROM booking_bridge
                 WHERE clinic_id=? AND offer_id=?''',(self.clinic,offer_id)).fetchone()
             if row and row[0] != request_id:
@@ -241,9 +247,36 @@ class BookingBridge:
             raise LookupError('Request not found')
         if row[5]!='pending_external':
             return self.status(request_id)
-        command=self.saga._deserialize(row[3])
+        try:
+            command=self.saga._deserialize(row[3])
+        except (ValueError, TypeError, KeyError, OverflowError):
+            return self._set_review(request_id,'MALFORMED_COMMAND')
         if command.clinic_id != self.clinic or command.request_id!=request_id:
             return self._set_review(request_id,'COMMAND_IDENTITY_MISMATCH')
+        # The durable command is not a trusted external instruction. Rebind
+        # its calendar, event ID and immutable time interval to the accepted
+        # clinic/slot BEFORE allowing any mock provider mutation. This guards
+        # against corrupted SQLite rows and mistaken adapter composition.
+        with agenda.lock:
+            live=self._row(agenda,request_id)
+            if live[5] != 'pending_external':
+                return BridgeProgress(request_id,live[5],live[6],live[7])
+            original_slot=agenda.slots.get(live[1])
+            if original_slot is None:
+                return self._set_review(request_id,'COMMAND_SLOT_MISSING')
+            original_service=agenda.services.get(original_slot.service_id)
+            expected_calendar='cal-'+hashlib.sha256((self.clinic+'\\0'+
+                original_slot.professional_id+'\\0'+original_slot.unit_id).encode()).hexdigest()[:48]
+            expected_event='evt-'+hashlib.sha256((self.clinic+'\\0'+request_id).encode()).hexdigest()[:48]
+            expected_end=(original_slot.start+timedelta(
+                minutes=original_service.duration_minutes)) if original_service else None
+            if (command.operation!='create' or command.calendar_id!=expected_calendar
+                    or command.event_id!=expected_event
+                    or command.professional_id!=original_slot.professional_id
+                    or command.unit_id!=original_slot.unit_id
+                    or command.start!=original_slot.start or command.end!=expected_end
+                    or command.expected_event_version is not None):
+                return self._set_review(request_id,'COMMAND_SLOT_BINDING_MISMATCH')
         saga_stage = None if interrupt_at=='after_saga' else interrupt_at
         # Caller may retry after an ambiguous timeout using the same request ID.
         progress=self.saga.submit(command,interrupt_at=saga_stage)
