@@ -10,7 +10,7 @@ O módulo nexus_adaptacao/paid_ai_call_approval.py implementa um contrato de sim
 
 Passos de uma futura integração:
 1. Gerar um identificador opaco único de operação (ai- seguido de 32 caracteres hexadecimais).
-2. Exibir estimativa conservadora e máximo permitido para essa chamada. A aprovação do proprietário deve ser separada para cada operação, com prazo máximo de 24 horas e limite inicial de US$ 5 por chamada.
+2. Exibir estimativa conservadora, modelo escolhido, finalidade permitida e máximo permitido para essa chamada. A aprovação do proprietário deve ser separada para cada operação, com prazo máximo de 24 horas e limite inicial de US$ 5 por chamada. O contrato registra apenas três finalidades administrativas: administrative_faq, interpret_scheduling e draft_admin_reply. Não autoriza decisões clínicas.
 3. O backend autenticado registra aprovação e reivindica atomicamente uma única tentativa.
 4. Após uma tentativa (inclusive resultado ambíguo), a autorização não pode ser reutilizada; conciliação deve verificar qualquer cobrança sem repetição automática.
 
@@ -18,7 +18,7 @@ Atenção: o parâmetro booleano owner_explicitly_authorized_upstream é uma ate
 
 ## Testes e limites
 
-O teste tests/test_paid_ai_call_approval.py aborda padrão bloqueado, consentimento explícito, segregação por clínica, custo, validade, concorrência, reabertura do banco, ausência de campos clínicos e de chaves.
+O teste tests/test_paid_ai_call_approval.py aborda padrão bloqueado, consentimento explícito, finalidade e modelo vinculados a cada autorização, segregação por clínica, custo, validade, concorrência, reabertura do banco, ausência de campos clínicos e de chaves.
 
 NÃO há integração com a API Anthropic, não há checagem de saldo real e nenhuma chamada foi realizada. A reivindicação claimed significa apenas que a autorização local foi consumida, não que o provedor cobrou.
 
