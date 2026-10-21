@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from hashlib import sha256
 
 from .durable_agenda import DurableAgenda
 from .incident_review import IncidentInbox
@@ -116,6 +117,75 @@ class OperationalSafety:
             result['admin_attention_required']=(
                 held > 0 or review_total > 0 or result['state']=='paused')
             return result
+
+    def review_queue(self, *, limit=30) -> dict:
+        """Read-only, clinic-scoped triage of uncertain offline handoffs.
+
+        Case references are deterministic opaque hashes, never the underlying
+        request/offer identifiers. No patient identifiers, dates, clinical text,
+        raw error reason or provider secrets are returned. Only an explicitly
+        authenticated administrator may call this through SchedulingService.
+
+        Crucially: listing a case cannot resolve it, replay a request, change
+        its hold or establish that Google/WhatsApp accepted an operation.
+        """
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid review queue limit')
+        agenda=self._open()
+        definitions=(
+            ('booking_bridge','request_id','booking',
+             'verify_external_create_and_local_hold'),
+            ('advance_bridge','request_id','advancement',
+             'verify_external_move_and_original_booking'),
+            ('cancel_bridge','request_id','cancellation',
+             'verify_external_cancel_before_releasing_slot'),
+            ('cascade_outbox','offer_id','message_handoff',
+             'verify_delivery_or_explicitly_discard'),
+        )
+        cases=[]
+        total=0
+        with agenda.lock:
+            db=agenda.lock.db
+            for table,id_column,kind,next_action in definitions:
+                if not db.execute('''SELECT 1 FROM sqlite_master WHERE
+                    type='table' AND name=?''',(table,)).fetchone():
+                    continue
+                count=db.execute('SELECT COUNT(*) FROM '+table+
+                    " WHERE clinic_id=? AND status='review_required'",
+                    (self.clinic,)).fetchone()[0]
+                total+=count
+                for (identifier,) in db.execute(
+                        'SELECT '+id_column+' FROM '+table+
+                        " WHERE clinic_id=? AND status='review_required' "
+                        'ORDER BY '+id_column+' LIMIT ?', (self.clinic,limit)):
+                    if type(identifier) is not str or not identifier:
+                        # A broken case identity is not safe to display or
+                        # reconcile using guesses; surface only a count.
+                        continue
+                    digest=sha256(
+                        (self.clinic+'\0'+kind+'\0'+identifier).encode()
+                    ).hexdigest()[:24]
+                    cases.append({
+                        'case_ref':'nexus-case-'+digest,
+                        'kind':kind,
+                        'next_action':next_action,
+                        'external_outcome_verified':False,
+                        'automatic_retry_allowed':False,
+                        'automatic_slot_release_allowed':False,
+                    })
+        # The per-type limit above bounds reads; the final limit bounds the
+        # response even if all four queues have hundreds of disputed rows.
+        cases.sort(key=lambda item:(item['kind'],item['case_ref']))
+        return {
+            'count':total,
+            'cases':cases[:limit],
+            'more_cases':total>len(cases[:limit]),
+            'resolution_requires_independent_evidence':True,
+            'review_only':True,
+            'demo_only':True,
+            'google_written':False,
+            'messages_sent':0,
+        }
 
     def history(self, *, limit=20) -> list[dict]:
         if type(limit) is not int or not 1 <= limit <= 100:
