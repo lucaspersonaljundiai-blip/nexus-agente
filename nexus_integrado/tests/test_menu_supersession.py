@@ -87,7 +87,7 @@ class LatestMenuTests(unittest.TestCase):
 
     def test_new_menu_deactivates_old_menu(self):
         older=make_token()
-        newer=make_token()
+        newer=make_token(at=NOW+timedelta(microseconds=1))
         self.activate(older)
         self.assertTrue(self.activate(newer)["supersedes_previous"])
         with self.assertRaises(PermissionError):
@@ -96,7 +96,7 @@ class LatestMenuTests(unittest.TestCase):
 
     def test_old_token_cannot_be_reactivated(self):
         older=make_token()
-        newer=make_token()
+        newer=make_token(at=NOW+timedelta(microseconds=1))
         self.activate(older)
         self.activate(newer)
         with self.assertRaises(PermissionError):
@@ -104,7 +104,7 @@ class LatestMenuTests(unittest.TestCase):
 
     def test_old_token_reactivation_denied_after_restart(self):
         older=make_token()
-        newer=make_token()
+        newer=make_token(at=NOW+timedelta(microseconds=1))
         self.activate(older)
         self.activate(newer)
         self.ledger=DemoMenuReplyLedger(self.path,digest_key=DIGEST)
@@ -113,7 +113,7 @@ class LatestMenuTests(unittest.TestCase):
 
     def test_old_token_duplicate_reply_denied_after_replacement(self):
         older=make_token()
-        newer=make_token()
+        newer=make_token(at=NOW+timedelta(microseconds=1))
         self.activate(older)
         self.receive(older)
         self.activate(newer)
@@ -167,14 +167,16 @@ class LatestMenuTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.activate(earlier,at=NOW+timedelta(seconds=3))
 
-    def test_old_and_new_menus_same_timestamp_are_distinct(self):
+    def test_equal_timestamp_distinct_menus_cannot_supersede(self):
         first=make_token()
         second=make_token()
         self.assertNotEqual(first,second)
         self.activate(first)
-        self.activate(second)
+        with self.assertRaises(ValueError):
+            self.activate(second)
+        self.assertTrue(self.receive(first)["first_reply_registered"])
         with self.assertRaises(PermissionError):
-            self.receive(first)
+            self.receive(second)
 
     def test_navigation_remains_non_booking(self):
         opts=plan_interactive_menu("Qual horário?",tuple(
@@ -224,7 +226,7 @@ class LatestMenuTests(unittest.TestCase):
 
     def test_no_contact_pii_in_ledger_even_after_supersession(self):
         a=make_token(for_contact="PRIVATE-CONTACT-ORIGINAL")
-        b=make_token(for_contact="PRIVATE-CONTACT-ORIGINAL")
+        b=make_token(for_contact="PRIVATE-CONTACT-ORIGINAL",at=NOW+timedelta(microseconds=1))
         self.activate(a,contact="PRIVATE-CONTACT-ORIGINAL")
         self.activate(b,contact="PRIVATE-CONTACT-ORIGINAL")
         self.receive(b,contact="PRIVATE-CONTACT-ORIGINAL")
