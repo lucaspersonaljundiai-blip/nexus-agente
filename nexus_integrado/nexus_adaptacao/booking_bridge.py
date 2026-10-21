@@ -283,6 +283,57 @@ class BookingBridge:
         # holding the durable agenda's BEGIN IMMEDIATE write transaction.
         if binding_error is not None:
             return self._set_review(request_id,binding_error)
+        # A staged request may be replayed much later, after patient consent,
+        # offer state, or its protective hold has changed. Revalidate BEFORE
+        # the first/retried mock provider CREATE, not only after it commits.
+        # An already recorded external receipt/commit must instead proceed to
+        # mirror reconciliation: the external action may already have happened.
+        try:
+            saga_state=self.saga.status(self.clinic,request_id).status
+        except LookupError:
+            saga_state=None
+        prewrite_error=None
+        try:
+            accepted=datetime.fromisoformat(row[4])
+            _ensure_aware(accepted)
+        except (TypeError, ValueError, OverflowError):
+            accepted=None
+            prewrite_error='INVALID_ACCEPTED_AT'
+        if saga_state in (None,'pending') and prewrite_error is None:
+            with agenda.lock:
+                latest=self._row(agenda,request_id)
+                if latest[5] != 'pending_external':
+                    return BridgeProgress(request_id,latest[5],latest[6],latest[7])
+                offer=agenda.offers.get(latest[0])
+                slot=agenda.slots.get(latest[1])
+                service=agenda.services.get(slot.service_id) if slot else None
+                patient=agenda.patients.get(latest[2])
+                hold_id='bridge-'+hashlib.sha256((self.clinic+'\0'+request_id).encode()).hexdigest()[:48]
+                held=agenda.internal_holds.get(hold_id)
+                if (offer is None or slot is None or service is None or
+                    offer.status!='awaiting_external' or
+                    offer.patient_token!=latest[2] or
+                    offer.original_booking_id is not None or
+                    latest[1] not in offer.option_ids or
+                    offer.slot_snapshots.get(latest[1])!=slot or
+                    not offer.created_at<=accepted<offer.expires_at):
+                    prewrite_error='PREWRITE_OFFER_INVALID'
+                elif (patient is None or not patient.contact_authorized or
+                      not patient.waiting_for_new_appointment or
+                      agenda._active_booking(latest[2]) is not None):
+                    prewrite_error='PREWRITE_PATIENT_INELIGIBLE'
+                else:
+                    expected_hold=Appointment(
+                        hold_id,latest[2],slot.professional_id,slot.unit_id,
+                        slot.start,slot.start+timedelta(minutes=service.duration_minutes),
+                        slot.resource_ids,service.buffer_before_minutes,
+                        service.buffer_after_minutes)
+                    if held!=expected_hold:
+                        prewrite_error='PREWRITE_HOLD_MISMATCH'
+        # Do not open a second SQLite write connection under agenda.lock.
+        # A disputed external outcome keeps its local hold for human review.
+        if prewrite_error is not None:
+            return self._set_review(request_id,prewrite_error)
         saga_stage = None if interrupt_at=='after_saga' else interrupt_at
         # Caller may retry after an ambiguous timeout using the same request ID.
         progress=self.saga.submit(command,interrupt_at=saga_stage)
