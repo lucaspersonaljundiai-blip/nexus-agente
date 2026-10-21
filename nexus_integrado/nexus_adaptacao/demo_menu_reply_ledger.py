@@ -182,8 +182,12 @@ class DemoMenuReplyLedger:
                     (clinic_id, digest)).fetchone()
                 if seen is not None:
                     raise PermissionError("Enquete antiga não pode voltar a ser ativa")
-                if current is not None and issued < current[1]:
-                    raise ValueError("Enquete emitida antes da ativa")
+                # Two different tokens with identical issue instants have
+                # no trustworthy temporal order. Reject the replacement rather
+                # than allowing arrival order to revive an older selection.
+                # Re-activating the exact active token is handled above.
+                if current is not None and issued <= current[1]:
+                    raise ValueError("Nova enquete não é posterior à ativa")
                 # An old token used through the legacy local API must never be
                 # later adopted as a fresh generation.
                 previous_reply = db.execute(
