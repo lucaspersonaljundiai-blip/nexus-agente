@@ -7,7 +7,7 @@ logs auditáveis, controles LGPD e revisão de segurança.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -36,7 +36,7 @@ class AccessIdentity:
 @dataclass(frozen=True)
 class IssuedCredential:
     credential_id: str
-    secret: str  # Mostrar uma única vez; jamais salvar em logs ou no código.
+    secret: str = field(repr=False, compare=False)  # Mostrar uma única vez; nunca registrar.
     expires_at: datetime
 
 
