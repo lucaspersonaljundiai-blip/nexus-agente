@@ -24,6 +24,7 @@ from .five_fronts_operational_gate import (
     assess_fictional_patient_offer, assess_fictional_b2b_demo,
 )
 from .message_cost_ledger import MessageCostLedger
+from .lead_pipeline import B2BLead
 from .lead_tenant_binding import validate_mock_lead_scope
 from .six_fronts_demo_gate import assess_six_fronts_fictional_demo
 
@@ -93,6 +94,12 @@ def assess_integrated_six_fronts_offline(
         raise ValueError("Autorização fictícia de contato inválida")
     if request_kind != "new_booking" and request_kind != "cancelled_slot":
         raise ValueError("Fluxo de agendamento não suportado")
+
+    # Validate the typed CRM object before reading its ID. Reject arbitrary
+    # objects, lazy properties and forged dictionaries before any other module
+    # can interpret their fields. This is not real tenant authentication.
+    if type(fictional_preflight_args["lead"]) is not B2BLead:
+        raise ValueError("Oportunidade comercial fictícia inválida")
 
     # A B2B lead itself has no tenant_id. Before looking at qualification,
     # bind its opaque identifier to this clinic with a short-lived mock HMAC.
