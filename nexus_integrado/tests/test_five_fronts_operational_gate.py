@@ -113,11 +113,11 @@ class OperationalFiveFrontsTests(unittest.TestCase):
         out=self.patient(priority="time",chosen="time:14:00")
         self.assertEqual(out["mock_menu"]["slot_ids"],["slotB"])
 
-    def test_cancellation_recovery_remains_never_confirmed(self):
+    def test_cancellation_without_durable_proof_is_blocked(self):
         self.fund()
         out=self.patient(priority="any",request_kind="cancelled_slot")
-        self.assertTrue(out["fictional_options_may_be_displayed"])
-        self.assertTrue(out["calendar_must_be_refreshed_before_booking"])
+        self.assertFalse(out["fictional_options_may_be_displayed"])
+        self.assertEqual(out["blockers"],["verified_cancellation_bridge_required"])
         self.assertEqual(out["google_events_written"],0)
 
     def test_patient_consent_missing_blocks_before_options(self):
