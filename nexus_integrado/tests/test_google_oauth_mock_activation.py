@@ -3,7 +3,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from urllib.parse import urlencode
+from urllib.parse import urlencode, unquote
 import unittest
 
 from nexus_adaptacao.google_oauth_readonly_preflight import GoogleOAuthReadOnlyPreflight
@@ -114,7 +114,8 @@ class OfflineGoogleMockActivationTests(unittest.TestCase):
         query=urlencode({"state":self.start.state,"error":"access_denied"})
         with self.assertRaises(PermissionError):
             self.activation(raw_query=query)
-        self.assertTrue(self.activation().state_consumed)
+        with self.assertRaises(PermissionError):
+            self.activation()
 
     def test_real_auth_code_is_never_accepted(self):
         raw=urlencode({"state":self.start.state,"code":"4/REAL_GOOGLE_CODE_EXAMPLE"})
@@ -167,16 +168,15 @@ class OfflineGoogleMockActivationTests(unittest.TestCase):
             replace(self.receipt,expires_in=3601),
             replace(self.receipt,access_token="real-provider-token"),
         ):
-            # Test each invalid receipt against a distinct fresh broker/state.
             with self.subTest(receipt=repr(receipt)):
-                if not hasattr(self, "_first_invalid"):
-                    self._first_invalid=1
-                    with self.assertRaises(PermissionError):
-                        self.activation(receipt=receipt)
-                else:
-                    # One-time state already used: this is also fail-closed.
-                    with self.assertRaises(PermissionError):
-                        self.activation(receipt=receipt)
+                self.start=self.broker.begin(
+                    clinic_id="clinic-a",calendar_id=CALA,now=NOW,
+                    operator_authorized_upstream=True)
+                with self.assertRaises(PermissionError):
+                    self.activation(receipt=receipt)
+                # Invalid receipt burns the issued consent; cannot retry it.
+                with self.assertRaises(PermissionError):
+                    self.activation()
 
     def test_owner_or_clinic_consent_denied(self):
         for changes in (
@@ -192,7 +192,7 @@ class OfflineGoogleMockActivationTests(unittest.TestCase):
     def test_calendar_professional_unit_mapping_is_complete(self):
         for scopes in ((SA,), (SA, SA),
                        (SA,CalendarScope(CALB,"practitioner-a","unit-a")),
-                       (SA,CalendarScope("primary","practitioner-b","unit-b")),
+                       (SA,CalendarScope("other-calendar","practitioner-b","unit-b")),
                        [SA,SB]):
             with self.subTest(scopes=scopes),self.assertRaises(
                     (ValueError,PermissionError)):
@@ -220,9 +220,10 @@ class OfflineGoogleMockActivationTests(unittest.TestCase):
         def fake_pages(url, headers):
             calls.append(url)
             self.assertEqual(headers["Authorization"],"Bearer "+TOKEN)
-            if CALA in url:
+            decoded_url=unquote(url)
+            if CALA in decoded_url:
                 return {"items":[busy]}
-            if CALB in url:
+            if CALB in decoded_url:
                 return {"items":[]}
             raise AssertionError("Unknown calendar")
         report=refresh_scoped_google_fixtures(
