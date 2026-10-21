@@ -17,6 +17,35 @@ from urllib.parse import parse_qsl
 _ALLOWED = frozenset({"hub.mode", "hub.verify_token", "hub.challenge"})
 _CHALLENGE = re.compile(r"[0-9]{1,128}\Z")
 
+_HEX = frozenset("0123456789abcdefABCDEF")
+
+
+def _validate_raw_query_fields(raw_query: str) -> None:
+    """Require canonical literal hub keys and valid percent-encoded values.
+
+    Lenient decoders may accept malformed escapes or ignore an empty field,
+    while an upstream proxy could interpret the same query differently.
+    """
+    if "#" in raw_query or any(ord(char) < 33 or ord(char) > 126
+                               for char in raw_query):
+        raise ValueError("Consulta de verificação malformada")
+    parts = raw_query.split("&")
+    if len(parts) != 3:
+        raise ValueError("Número incorreto de parâmetros")
+    raw_keys = []
+    for part in parts:
+        name, separator, value = part.partition("=")
+        if separator != "=" or name not in _ALLOWED:
+            raise ValueError("Nome de parâmetro ambíguo")
+        raw_keys.append(name)
+        for index, char in enumerate(value):
+            if char == "%" and (index + 2 >= len(value)
+                               or value[index + 1] not in _HEX
+                               or value[index + 2] not in _HEX):
+                raise ValueError("Escape de parâmetro inválido")
+    if len(set(raw_keys)) != len(_ALLOWED):
+        raise ValueError("Parâmetros duplicados")
+
 
 def verify_meta_subscription_query(*, raw_query: str,
                                    configured_verify_token: str) -> dict:
@@ -34,6 +63,7 @@ def verify_meta_subscription_query(*, raw_query: str,
     if (type(raw_query) is not str or not raw_query or
             len(raw_query) > 4096 or raw_query.startswith("?")):
         raise ValueError("Consulta de verificação inválida")
+    _validate_raw_query_fields(raw_query)
     try:
         pairs = parse_qsl(raw_query, keep_blank_values=True,
                           strict_parsing=True, max_num_fields=3,
