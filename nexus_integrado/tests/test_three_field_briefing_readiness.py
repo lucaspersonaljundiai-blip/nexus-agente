@@ -48,6 +48,18 @@ class ThreeFieldBriefingReadinessTests(unittest.TestCase):
             with self.subTest(word=word),self.assertRaises(ValueError):
                 professional_briefing(record(exams=[word]))
 
+    def test_21_punctuated_bare_confirmation_is_not_exam_name(self):
+        for word in ("Sim, tenho exames", "Sim: tenho exame!", "Tenho uns exames",
+                     "Vou levar alguns exames", "Vou apresentar alguns exames"):
+            with self.subTest(word=word), self.assertRaises(ValueError):
+                professional_briefing(record(exams=[word]),require_complete=True)
+
+    def test_22_punctuated_denial_cannot_claim_named_exams(self):
+        for word in ("Não tenho exames", "Não possuo exames",
+                     "Não vou levar exames"):
+            with self.subTest(word=word), self.assertRaises(ValueError):
+                professional_briefing(record(exams=[word]),require_complete=True)
+
     def test_08_uncertain_exam_answer_rejected(self):
         for word in ("talvez","A confirmar","Não sei","nao sei"):
             with self.subTest(word=word),self.assertRaises(ValueError):
