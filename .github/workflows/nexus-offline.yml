@@ -18,6 +18,9 @@ jobs:
       - name: Install pinned offline security dependency
         working-directory: nexus_integrado
         run: python -m pip install --disable-pip-version-check -r requirements-security-offline.txt
+      - name: Install pinned official Google OAuth SDK for mocked compatibility checks
+        working-directory: nexus_integrado
+        run: python -m pip install --disable-pip-version-check -r requirements-google-oauth-web.txt
       - name: Executar suítes históricas e atuais
         working-directory: nexus_integrado
         run: python run_tests.py
