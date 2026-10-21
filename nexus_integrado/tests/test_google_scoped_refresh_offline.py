@@ -233,5 +233,64 @@ class ScopedGoogleRefreshIntegrationTests(unittest.TestCase):
             self.assertFalse(self.agenda.offers)
 
 
+    def test_cross_tenant_target_agenda_rejected_before_provider_read(self):
+        beta = DurableAgenda.create(self.path, "beta", make_state())
+        with self.assertRaisesRegex(PermissionError, "outra clínica"):
+            self.refresh(agenda=beta)
+        self.assertFalse(self.pages.calls)
+        with beta.lock:
+            self.assertFalse(beta.external_blockers)
+            self.assertEqual(len(beta.slots), 2)
+
+    def test_cross_tenant_refresh_cannot_erase_existing_busy_snapshot(self):
+        beta = DurableAgenda.create(self.path, "beta", make_state())
+        beta_grant = replace(self.grant, clinic_id="beta")
+        self.pages.responses[S1.calendar_id] = {
+            "items": [fake_busy("already-busy-beta")]}
+        refresh_scoped_google_fixtures(
+            agenda=beta, clinic_id="beta", grant=beta_grant,
+            scopes=self.scope_map, now=NOW, page_loader=self.pages)
+        with beta.lock:
+            previous = tuple(sorted(beta.external_blockers))
+        self.pages.calls.clear()
+        self.pages.responses[S1.calendar_id] = {"items": []}
+        with self.assertRaises(PermissionError):
+            self.refresh(agenda=beta)
+        self.assertFalse(self.pages.calls)
+        with beta.lock:
+            self.assertEqual(tuple(sorted(beta.external_blockers)), previous)
+
+    def test_caller_cannot_swap_clinic_name_to_match_wrong_agenda(self):
+        beta_grant = replace(self.grant, clinic_id="beta")
+        with self.assertRaises(PermissionError):
+            self.refresh(clinic_id="beta", grant=beta_grant)
+        self.assertFalse(self.pages.calls)
+        self.assertFalse(self.blocker_ids())
+
+    def test_correctly_bound_second_clinic_remains_operational_in_mock(self):
+        beta = DurableAgenda.create(self.path, "beta", make_state())
+        beta_grant = replace(self.grant, clinic_id="beta")
+        self.pages.responses[S1.calendar_id] = {
+            "items": [fake_busy("beta-busy")]}
+        outcome = self.refresh(agenda=beta, clinic_id="beta", grant=beta_grant)
+        self.assertEqual(outcome.blockers_loaded, 1)
+        with beta.lock:
+            self.assertEqual(len(beta.external_blockers), 1)
+        self.assertFalse(self.blocker_ids())
+
+    def test_identical_scope_ids_do_not_override_tenant_binding(self):
+        beta = DurableAgenda.create(self.path, "beta", make_state())
+        # Same professional, unit, calendar and SQLite file do not prove
+        # tenant identity; only durable agenda's tenant binding qualifies.
+        self.assertEqual(
+            {(s.professional_id, s.unit_id) for s in beta.slots.values()},
+            {(s.professional_id, s.unit_id) for s in self.agenda.slots.values()},
+        )
+        with self.assertRaises(PermissionError):
+            self.refresh(agenda=beta)
+        self.assertEqual(len(self.pages.calls), 0)
+
+
+
 if __name__=="__main__":
     unittest.main()
