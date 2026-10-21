@@ -257,26 +257,32 @@ class BookingBridge:
         # its calendar, event ID and immutable time interval to the accepted
         # clinic/slot BEFORE allowing any mock provider mutation. This guards
         # against corrupted SQLite rows and mistaken adapter composition.
+        binding_error=None
         with agenda.lock:
             live=self._row(agenda,request_id)
             if live[5] != 'pending_external':
                 return BridgeProgress(request_id,live[5],live[6],live[7])
             original_slot=agenda.slots.get(live[1])
             if original_slot is None:
-                return self._set_review(request_id,'COMMAND_SLOT_MISSING')
-            original_service=agenda.services.get(original_slot.service_id)
-            expected_calendar='cal-'+hashlib.sha256((self.clinic+'\\0'+
-                original_slot.professional_id+'\\0'+original_slot.unit_id).encode()).hexdigest()[:48]
-            expected_event='evt-'+hashlib.sha256((self.clinic+'\\0'+request_id).encode()).hexdigest()[:48]
-            expected_end=(original_slot.start+timedelta(
-                minutes=original_service.duration_minutes)) if original_service else None
-            if (command.operation!='create' or command.calendar_id!=expected_calendar
-                    or command.event_id!=expected_event
-                    or command.professional_id!=original_slot.professional_id
-                    or command.unit_id!=original_slot.unit_id
-                    or command.start!=original_slot.start or command.end!=expected_end
-                    or command.expected_event_version is not None):
-                return self._set_review(request_id,'COMMAND_SLOT_BINDING_MISMATCH')
+                binding_error='COMMAND_SLOT_MISSING'
+            else:
+                original_service=agenda.services.get(original_slot.service_id)
+                expected_calendar='cal-'+hashlib.sha256((self.clinic+'\0'+
+                    original_slot.professional_id+'\0'+original_slot.unit_id).encode()).hexdigest()[:48]
+                expected_event='evt-'+hashlib.sha256((self.clinic+'\0'+request_id).encode()).hexdigest()[:48]
+                expected_end=(original_slot.start+timedelta(
+                    minutes=original_service.duration_minutes)) if original_service else None
+                if (command.operation!='create' or command.calendar_id!=expected_calendar
+                        or command.event_id!=expected_event
+                        or command.professional_id!=original_slot.professional_id
+                        or command.unit_id!=original_slot.unit_id
+                        or command.start!=original_slot.start or command.end!=expected_end
+                        or command.expected_event_version is not None):
+                    binding_error='COMMAND_SLOT_BINDING_MISMATCH'
+        # Never open a new SQLite connection (via _set_review) while still
+        # holding the durable agenda's BEGIN IMMEDIATE write transaction.
+        if binding_error is not None:
+            return self._set_review(request_id,binding_error)
         saga_stage = None if interrupt_at=='after_saga' else interrupt_at
         # Caller may retry after an ambiguous timeout using the same request ID.
         progress=self.saga.submit(command,interrupt_at=saga_stage)
