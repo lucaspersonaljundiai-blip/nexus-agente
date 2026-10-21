@@ -13,6 +13,7 @@ import hmac
 import json
 import re
 
+from .integration_envelope import _reject_duplicate_json_fields
 from .durable_agenda import DurableAgenda
 from .operational_safety import assert_running_in_transaction
 from .rules import _ensure_aware
@@ -149,7 +150,7 @@ class WhatsAppReplySandbox:
             raise ValueError('Invalid webhook size')
         self.status.verify_signature(raw,signature)
         try:
-            document=json.loads(raw)
+            document=json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
             if document.get('object')!='whatsapp_business_account':
                 raise ValueError('Unexpected webhook object')
             entries=document['entry']
