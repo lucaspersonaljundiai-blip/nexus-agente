@@ -9,6 +9,8 @@ notes, contact details and insurance must remain in dedicated panel areas.
 """
 from __future__ import annotations
 
+from .briefing_view import BARE_YES, EXAMS_UNCERTAIN, _fold
+
 
 _SUMMARY_KEYS = frozenset({"motivo", "retorno", "exames"})
 _ALLOWED_VIEWS = frozenset({"pronto", "aguardando_informacoes"})
@@ -33,9 +35,9 @@ def assess_six_fronts_fictional_demo(*, five_front_preflight: dict,
             p.get("mode") != "offline_fictional_preflight" or
             p.get("real_pilot_authorized") is not False or
             p.get("requires_human_approval") is not True or
-            p.get("provider_actions") != 0 or
-            p.get("appointments_created") != 0 or
-            p.get("patients_invoiced") != 0 or
+            type(p.get("provider_actions")) is not int or p.get("provider_actions") != 0 or
+            type(p.get("appointments_created")) is not int or p.get("appointments_created") != 0 or
+            type(p.get("patients_invoiced")) is not int or p.get("patients_invoiced") != 0 or
             type(p.get("mock_demo_blockers")) is not list or
             any(type(b) is not str or b not in _FIVE_CODES
                 for b in p["mock_demo_blockers"]) or
@@ -73,7 +75,9 @@ def assess_six_fronts_fictional_demo(*, five_front_preflight: dict,
         summary == short and
         isinstance(summary["motivo"], str) and bool(summary["motivo"].strip()) and
         summary["retorno"] in ("Sim", "Não") and
-        isinstance(summary["exames"], str) and bool(summary["exames"].strip())
+        isinstance(summary["exames"], str) and bool(summary["exames"].strip()) and
+        _fold(summary["exames"]) not in BARE_YES and
+        _fold(summary["exames"]) not in EXAMS_UNCERTAIN
     )
     if not complete:
         reasons.append("briefing_requires_essential_patient_answers")
