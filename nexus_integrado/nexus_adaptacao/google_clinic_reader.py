@@ -39,6 +39,9 @@ class ClinicGoogleReadGrant:
     clinic_consented_upstream: bool = False
     operator_authorized_upstream: bool = False
     integration_paused: bool = True
+    # Trusted operator must bind each allowlisted calendar to exactly one
+    # professional/unit. Calendar IDs alone cannot authorize a read scope.
+    calendar_scopes: tuple[CalendarScope, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.clinic_id, str) or not _ID.fullmatch(self.clinic_id):
@@ -51,6 +54,17 @@ class ClinicGoogleReadGrant:
                        for c in self.calendar_ids)
                 or len(set(self.calendar_ids)) != len(self.calendar_ids)):
             raise ValueError("Agendas autorizadas inválidas")
+        if (type(self.calendar_scopes) is not tuple or
+                not self.calendar_scopes or len(self.calendar_scopes) > 100 or
+                any(type(scope) is not CalendarScope
+                    for scope in self.calendar_scopes) or
+                len({scope.calendar_id for scope in self.calendar_scopes}) !=
+                    len(self.calendar_scopes) or
+                len({(scope.professional_id, scope.unit_id)
+                     for scope in self.calendar_scopes}) != len(self.calendar_scopes) or
+                {scope.calendar_id for scope in self.calendar_scopes} !=
+                    set(self.calendar_ids)):
+            raise ValueError("Vínculo calendário/profissional/unidade incompleto")
         if (type(self.granted_scopes) is not tuple or
                 self.granted_scopes != (_READ_SCOPE,)):
             raise PermissionError("Exige exclusivamente o escopo de leitura de eventos")
@@ -91,6 +105,11 @@ def read_scoped_google_busy(*, grant: ClinicGoogleReadGrant,
         raise PermissionError("Autorização da clínica incompleta ou pausada")
     if scope.calendar_id not in grant.calendar_ids:
         raise PermissionError("Agenda fora dos recursos autorizados")
+    if (scope.calendar_id, scope.professional_id, scope.unit_id) not in {
+            (bound.calendar_id, bound.professional_id, bound.unit_id)
+            for bound in grant.calendar_scopes
+    }:
+        raise PermissionError("Profissional ou unidade não autorizados para esta agenda")
     if (not isinstance(now, datetime) or now.tzinfo is None or
             now.utcoffset() is None):
         raise ValueError("Relógio inválido")
