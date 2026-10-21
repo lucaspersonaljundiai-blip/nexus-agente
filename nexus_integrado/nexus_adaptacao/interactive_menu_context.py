@@ -53,9 +53,9 @@ def _fingerprint(menu: dict) -> str:
         raise ValueError("Menu não é uma seleção segura")
     ids = menu.get("choice_ids")
     if (not isinstance(ids, list) or not 1 <= len(ids) <= 8
-            or len(ids) != len(set(ids))
             or any(not isinstance(x, str) or not _CHOICE_ID.fullmatch(x)
-                   for x in ids)):
+                   for x in ids)
+            or len(ids) != len(set(ids))):
         raise ValueError("Escolhas inválidas")
     nav = menu.get("navigation_ids", {})
     if menu["kind"] == "button":
@@ -99,6 +99,8 @@ def _fingerprint(menu: dict) -> str:
                          ensure_ascii=True, allow_nan=False).encode()
     except (TypeError, ValueError) as exc:
         raise ValueError("Menu não serializável") from exc
+    if len(raw) > 8192:
+        raise ValueError("Menu excessivamente grande")
     return hashlib.sha256(raw).hexdigest()
 
 
