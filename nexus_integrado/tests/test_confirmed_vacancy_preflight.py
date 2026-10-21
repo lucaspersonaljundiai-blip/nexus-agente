@@ -101,9 +101,86 @@ class VerifiedCancellationPreflightTests(unittest.TestCase):
         self.assertTrue(out["fictional_options_may_be_displayed"])
         self.assertTrue(out["confirmed_mock_vacancy_rechecked"])
         self.assertTrue(out["does_not_prove_google_cancellation"])
-        self.assertIn("slotA",out["mock_menu"]["slot_ids"])
+        self.assertEqual(out["mock_menu"]["slot_ids"],["slotA"])
+        self.assertTrue(out["offer_scope_is_exactly_one_recovered_vacancy"])
         self.assertEqual(out["google_events_written"],0)
         self.assertEqual(out["patients_billed"],0)
+
+    def test_recovered_slot_scope_excludes_other_available_slots(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="any")
+        self.assertEqual(out["mock_menu"]["slot_ids"],["slotA"])
+        self.assertEqual(out["mock_menu"]["total_matching_slots"],1)
+        self.assertNotIn("slotB",str(out["mock_menu"]))
+
+    def test_recovered_day_priority_lists_only_confirmed_day(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="day",chosen=None)
+        self.assertEqual(out["mock_menu"]["choice_ids"],["day:2026-10-23"])
+
+    def test_recovered_time_priority_lists_only_confirmed_hour(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="time",chosen=None)
+        self.assertEqual(out["mock_menu"]["choice_ids"],["time:10:00"])
+
+    def test_clicking_proven_day_returns_only_recovered_slot(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="day",chosen="day:2026-10-23")
+        self.assertEqual(out["mock_menu"]["slot_ids"],["slotA"])
+        self.assertTrue(out["mock_menu"]["requires_separate_confirmation"])
+
+    def test_clicking_proven_time_returns_only_recovered_slot(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="time",chosen="time:10:00")
+        self.assertEqual(out["mock_menu"]["slot_ids"],["slotA"])
+
+    def test_unrelated_hour_is_not_offered_as_recovered(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="time",chosen="time:11:00")
+        self.assertFalse(out["fictional_options_may_be_displayed"])
+        self.assertEqual(out["blockers"],["selected_preference_has_no_mock_slots"])
+        self.assertIsNone(out["mock_menu"])
+
+    def test_unrelated_day_is_not_offered_as_recovered(self):
+        self.confirm_cancel()
+        out=self.evaluate(priority="day",chosen="day:2026-10-24")
+        self.assertFalse(out["fictional_options_may_be_displayed"])
+        self.assertEqual(out["blockers"],["selected_preference_has_no_mock_slots"])
+
+    def test_booked_unrelated_slot_cannot_leak_through_recovery(self):
+        other=self.agenda.create_offer("p1",now=NOW)
+        booked=self.booking.submit(other.offer_id,"slotB","other-booking",now=NOW)
+        self.assertEqual(booked.status,"confirmed")
+        self.confirm_cancel()
+        out=self.evaluate(priority="any")
+        self.assertEqual(out["mock_menu"]["slot_ids"],["slotA"])
+        self.assertNotIn("slotB",str(out["mock_menu"]))
+
+    def test_preview_never_creates_booking_or_billable_patient(self):
+        self.confirm_cancel()
+        agenda_before=DurableAgenda.open(self.agenda_path,"clinicA")
+        existing=len(agenda_before.bookings)
+        for mode in ("any","day","time"):
+            self.assertTrue(self.evaluate(priority=mode)["fictional_options_may_be_displayed"])
+        agenda_after=DurableAgenda.open(self.agenda_path,"clinicA")
+        self.assertEqual(len(agenda_after.bookings),existing)
+        self.assertEqual(self.ledger.month_summary(
+            clinic_id="clinicA",month="2026-10")["patients_billed"],0)
+
+    def test_preview_is_still_not_google_confirmation(self):
+        self.confirm_cancel()
+        out=self.evaluate()
+        self.assertTrue(out["does_not_prove_google_cancellation"])
+        self.assertTrue(out["calendar_must_be_refreshed_before_booking"])
+        self.assertTrue(out["separate_explicit_booking_confirmation_required"])
+        self.assertFalse(out["real_contact_permitted_by_this_module"])
+        self.assertEqual(out["outbound_messages_sent"],0)
+
+    def test_recovered_vacancy_respects_expensive_message_block(self):
+        self.confirm_cancel()
+        out=self.evaluate(expected_message_cost_brl="2.000000")
+        self.assertEqual(out["blockers"],["internal_cost_cap_reached"])
+        self.assertIsNone(out["mock_menu"])
 
     def test_uncommitted_without_cancel_request_returns_unknown(self):
         out=self.evaluate()
