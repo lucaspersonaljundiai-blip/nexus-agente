@@ -98,3 +98,21 @@ Foram adicionados **24 testes** em `test_meta_encrypted_preview_worker_20261021.
 ### Critérios para ativação futura
 
 Antes de conectar seu WhatsApp Business real: identificar aplicativo/WABA/Phone Number ID na conta Meta existente, configurar segredos fora do repositório, verificar callback público HTTPS, implantar e auditar fila criptografada com KMS, preparar consumidor autorizado e confirmar regras de opt-in, templates e cobrança. Toda operação que possa enviar mensagens ou consumir crédito pago exige autorização antes de habilitar.
+
+
+## 9. Permissões por clínica e por evento para trabalhadores offline
+
+O protótipo `meta_offline_worker_authorization.py` introduz um **registro durável de permissões temporárias** para a fase de triagem das mensagens criptografadas. Ele atende somente a testes locais; não é servidor de autenticação de produção.
+
+A `OfflineMetaWorkerPermitAuthority` recebe, por configuração privada, uma chave de 32 bytes **diferente** da chave de criptografia e da chave de índice da fila, além da lista explícita de trabalhadores fictícios autorizados a cada clínica. O método `issue_test_permit` é **somente para preparação confiável de testes**, sem rota HTTP ou permissão para clientes finais. Antes de autorizar a operação, confere a clínica e a identidade da lista permitida. A autorização contém token aleatório e prazo curto (10 a 300 segundos). O banco SQLite guarda somente o **HMAC-SHA256 do token**, escopo e data, jamais a autorização em texto aberto.
+
+Existem somente dois escopos:
+
+1. `claim_preview`: reservar para triagem um evento criptografado na própria clínica.
+2. `inspect_preview`: analisar exatamente **um** evento já reservado, identificado por referência HMAC de 64 caracteres.
+
+O objeto `AuthorizedOfflineMetaPreview` exige e consome uma permissão **nova para cada operação**, de maneira transacional. Uma permissão não pode ser reutilizada, transferida a outra clínica, elevada de escopo, transferida a outro evento nem utilizada depois de vencer. Tokens antigos da própria reserva de processamento permanecem inválidos após falha e recuperação. Qualquer verificação concluída continua sendo **apenas triagem**, com revisão humana obrigatória. Não envia WhatsApp, não registra consulta e não responde 200 ao webhook da Meta.
+
+**Limite de segurança:** como a emissão `issue_test_permit` pertence ao laboratório, ela **não autentica um operador real**. Essa interface e o `EncryptedMetaPreviewWorker` de baixo nível **não devem ser publicados como API** nem usados por clientes. Para produção ainda será preciso emitir permissões exclusivamente em serviço interno autenticado por mTLS ou identidade gerenciada, com contas separadas, auditoria protegida, KMS e acesso mínimo por clínica.
+
+Foram adicionados **24 testes** em `test_meta_offline_worker_authorization_20261021.py`: trabalhador não listado, clínica incorreta, vínculo exato ao evento, formato/expiração da autorização, adulteração, reinício, consumo único concorrente e ausência de efeitos reais. GitHub Actions **#293, run 39690247037: 3.131 testes aprovados, zero falhas**.
