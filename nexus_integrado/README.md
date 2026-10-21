@@ -1,3 +1,24 @@
+# Estado consolidado — 21/10/2026: 1.750 testes offline aprovados
+
+**Versão integrada para revisão, não produção:** inclui as cinco frentes do NEXUS
+e o demonstrador web estritamente fictício do PR #8. Evidência do CI:
+https://github.com/lucaspersonaljundiai-blip/nexus-agente/actions/runs/39580100182
+(1.750 testes em 57 módulos, seis grupos, sem falhas no commit inicial da
+consolidação). Mudanças posteriores apenas de documentação requerem nova
+checagem do workflow antes do merge.
+
+Guia atual: `docs/CONSOLIDACAO_REVIEW_2026-10-21.md`.
+Checklist obrigatório: `docs/CHECKLIST_PUBLICACAO_2026-10-21.md`.
+Regressão: `python scripts/run_test_shards.py`.
+
+**Google Agenda e WhatsApp reais não estão conectados; a hospedagem Render não
+está confirmada; os nove gates de produção não estão concluídos.**
+Nenhuma cobrança ou interação com paciente real está autorizada.
+
+---
+
+## Histórico preservado (não representa o status atual)
+
 # Estado de desenvolvimento — 21/10/2026: 1.503 testes offline
 
 Nova rodada das dez frentes: consulte `RELATORIO_10_FRENTES_1503_TESTES_2026-10-21.md`,
