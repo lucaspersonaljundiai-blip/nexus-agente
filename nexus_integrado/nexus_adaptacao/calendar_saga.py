@@ -165,7 +165,7 @@ class CalendarSaga:
                         (command.clinic_id, command.calendar_id, command.event_id)).fetchone()
                     if lock:
                         raise SagaRejected('Another operation on this event is pending or under review')
-                    prior = db.execute('''SELECT professional_id,unit_id,event_version,active
+                    prior = db.execute('''SELECT professional_id,unit_id,event_version,active,starts,ends
                         FROM saga_mirrors WHERE clinic_id=? AND calendar_id=? AND event_id=?''',
                         (command.clinic_id,command.calendar_id,command.event_id)).fetchone()
                     if command.operation == 'create':
@@ -175,6 +175,12 @@ class CalendarSaga:
                           prior[:2] != (command.professional_id, command.unit_id) or
                           prior[2] != command.expected_event_version):
                         raise SagaRejected('Missing, inactive or stale local event mirror; manual reconciliation required')
+                    if command.operation == 'cancel' and (
+                            datetime.fromisoformat(prior[4]) != command.start or
+                            datetime.fromisoformat(prior[5]) != command.end):
+                        # Catch stale/misaddressed cancellation before any
+                        # provider call or durable destructive intent.
+                        raise SagaRejected('Original event interval differs from cancellation')
                     db.execute('''INSERT INTO saga_locks VALUES (?,?,?,?)''',
                         (command.clinic_id,command.calendar_id,command.event_id,command.request_id))
                     db.execute('''INSERT INTO saga_intents VALUES (?,?,?,?,?,?,?)''',
