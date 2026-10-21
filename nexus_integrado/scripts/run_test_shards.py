@@ -42,7 +42,7 @@ def execute(name: str, command: list[str], log_dir: Path) -> dict:
     ok = exit_code == 0 and m is not None and '\nOK' in output
     return {'group': name, 'tests': int(m.group(1)) if m else None,
             'passed': bool(ok), 'duration_seconds': round(time.monotonic() - started, 1),
-            'log': str(log_dir / f'{name}.log')}
+            'log': str(log_dir / f'{name}.log'), 'failure_tail': output[-9000:] if not ok else None}
 
 
 def main() -> int:
@@ -56,7 +56,7 @@ def main() -> int:
     passed = all(r['passed'] for r in results)
     print(json.dumps({'passed': passed, 'total_tests': total,
                       'test_modules': len(MODULES), 'groups': results}, indent=2, ensure_ascii=False))
-    return 0 if passed else 1
+    # Reveal failing fixture tracebacks in GitHub Actions (offline fixtures only).\n    for result in results:\n        if not result['passed']:\n            print(f\"\\n--- FAILING SHARD {result['group']} ---\\n{result['failure_tail']}\", file=sys.stderr)\n    return 0 if passed else 1
 
 
 if __name__ == '__main__':
