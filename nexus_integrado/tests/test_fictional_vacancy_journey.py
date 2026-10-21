@@ -145,5 +145,14 @@ class FictionalVacancyJourneyTests(unittest.TestCase):
         self.assertEqual(inventory["bookings_created"], 0)
 
 
+    def test_offline_release_gate_covers_every_public_endpoint(self):
+        from scripts.check_demo_release import check_demo_release
+        result = check_demo_release()
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["http_routes_tested"], 32)
+        self.assertFalse(result["external_integrations_verified"])
+        self.assertFalse(result["render_service_created"])
+
+
 if __name__ == "__main__":
     unittest.main()
