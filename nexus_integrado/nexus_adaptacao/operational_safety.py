@@ -174,6 +174,23 @@ class OperationalSafety:
         with agenda.lock:
             db=agenda.lock.db
             previous=self._read(db)
+            if previous.state == 'paused':
+                # An acknowledgement is NOT reconciliation. A reviewed
+                # booking, advancement, cancellation or WhatsApp handoff may
+                # have reached an external provider with an unknown outcome.
+                # Until each durable dispute is explicitly resolved, a resume
+                # could permit conflicting new work. Query only this tenant
+                # and refuse without exposing case or patient identifiers.
+                for table in ('booking_bridge','advance_bridge',
+                              'cancel_bridge','cascade_outbox'):
+                    exists=db.execute('''SELECT 1 FROM sqlite_master WHERE
+                        type='table' AND name=?''',(table,)).fetchone()
+                    if exists and db.execute(
+                            'SELECT 1 FROM '+table+
+                            " WHERE clinic_id=? AND status='review_required' LIMIT 1",
+                            (self.clinic,)).fetchone():
+                        raise OperationsPaused(
+                            'Unresolved operational dispute; manual reconciliation required')
             # Conservative upgrade safeguard: older databases might already
             # contain Google blockers but lack the new registration table.
             # Explicitly configured empty calendars still require startup
