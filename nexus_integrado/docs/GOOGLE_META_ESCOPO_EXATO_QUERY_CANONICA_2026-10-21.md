@@ -27,6 +27,15 @@ A biblioteca padrão `parse_qsl` pode aceitar escapes percentuais inválidos ou 
 - Não altera o webhook POST, não publica servidor HTTPS, não conecta app/conta Meta e não envia mensagens.
 - `tests/test_meta_handshake_query_canonical.py`: 13 testes de aceitação canônica e rejeição de escapes, chaves codificadas, separadores extras, fragmentos e segredo errado.
 
+## Problema 3: evento Google com mesmo ID e horários divergentes durante paginação
+
+O leitor `fetch_google_busy_snapshot` já paginava completamente e mantinha bloqueios por hash de ID e horário. Contudo, o mesmo ID de evento com **início diferente** produzia hashes distintos, sendo interpretado como dois eventos independentes, sem detectar que o fornecedor poderia ter alterado a agenda durante a leitura.
+
+- Agora `source_events_by_id` conserva a identidade original do evento durante toda a leitura; se o mesmo ID reaparece com intervalo diferente, a leitura falha **fechada** (nenhum snapshot confiável retornado).
+- A reaparição exatamente idêntica permanece idempotente e é deduplicada. Eventos distintos continuam bloqueando independentemente.
+- `tests/test_google_pagination_event_identity.py` acrescenta 7 verificações com transportes falsos de mudança de início/fim, repetição íntegra, IDs diferentes e erro sem dados privados.
+- **Limite:** isso detecta contradições observáveis, não transforma a paginação Google em leitura atômica nem evita alterações invisíveis entre páginas. Continua proibido tratar bloqueios lidos como autorização de agendamento.
+
 ## Aplicação às seis frentes
 
 1. **Segurança:** identidades de agenda exatas e callback sem parsing ambíguo; credenciais preservadas fora do repositório.
