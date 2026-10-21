@@ -27,7 +27,7 @@ _SKEW=timedelta(seconds=30)
 
 # Only parse a narrow, synthetic subset of Meta inbound for window eligibility.
 # Other encrypted events remain available for manual review, not automatic reply.
-_WAMID = re.compile(r'wamid\.[A-Za-z0-9_.:-]{4,512}\Z')
+_WAMID = re.compile(r'wamid\.[A-Za-z0-9_.:/+=-]{4,512}\Z')
 _CHOICE = re.compile(r'[A-Za-z0-9_.:-]{1,160}\Z')
 
 
