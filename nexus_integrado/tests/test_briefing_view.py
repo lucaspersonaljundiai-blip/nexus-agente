@@ -59,8 +59,9 @@ class BriefingViewTests(unittest.TestCase):
         self.assertEqual(out['resumo_whatsapp']['motivo'], 'Dor no joelho')
         self.assertEqual(out['resumo_whatsapp']['exames'], 'Raio-X e ultrassom')
         self.assertEqual(out['resumo_whatsapp']['retorno'], 'Sim')
-        self.assertEqual(set(out['painel']), {'resumo', 'consultas', 'alteracoes',
+        self.assertEqual(set(out['painel']), {'resumo', 'historico', 'consultas', 'alteracoes',
                          'exames', 'convenio', 'observacoes'})
+        self.assertEqual(set(out['painel']['resumo']), {'motivo', 'retorno', 'exames'})
 
     def test_explicit_no_exams_does_not_request_names(self):
         self.context('motivo_informado', 'Retorno de rotina', 'm1')
@@ -69,12 +70,67 @@ class BriefingViewTests(unittest.TestCase):
         self.assertEqual(out['resumo_whatsapp']['exames'], 'Não')
         self.assertEqual(out['coleta_pendente'], [])
 
+    def test_ambiguous_yes_with_no_exam_names_requires_follow_up(self):
+        for phrase in ('Tenho exames', 'Sim, tenho exames',
+                       'Vou levar exames', 'Vou apresentar alguns exames',
+                       'Tenho uns exames'):
+            with self.subTest(phrase=phrase):
+                # Only the most recent patient statement is considered.
+                self.context('motivo_informado', 'Acompanhamento', 'm-' +
+                             str(len(phrase)) + phrase.replace(' ', '_')[:40])
+                self.context('exames_previstos', phrase,
+                             'exam-' + phrase.replace(' ', '_')[:40])
+                out = build_briefing_view(self.s, self.doc, 'c2')
+                self.assertIsNone(out['resumo_whatsapp'])
+                self.assertEqual(out['status'], 'aguardando_informacoes')
+                self.assertIn('Quais exames você pretende apresentar?',
+                              out['coleta_pendente'])
+                self.assertIsNone(out['painel']['resumo']['exames'])
+
+    def test_uncertain_exam_answers_are_not_presented_as_exam_types(self):
+        self.context('motivo_informado', 'Acompanhamento', 'reason-uncertain')
+        for phrase in ('Talvez', 'Não sei', 'Ainda não sei', 'A confirmar',
+                       'Preciso verificar'):
+            with self.subTest(phrase=phrase):
+                self.context('exames_previstos', phrase,
+                             'uncertain-' + phrase.replace(' ', '_'))
+                out = build_briefing_view(self.s, self.doc, 'c2')
+                self.assertIsNone(out['resumo_whatsapp'])
+                self.assertIsNone(out['painel']['resumo']['exames'])
+                self.assertIn(
+                    'Você tem algum exame para apresentar ao profissional?',
+                    out['coleta_pendente'])
+
+    def test_briefing_summary_has_exactly_three_fields_even_with_history(self):
+        self.context('motivo_informado', 'Dores nas costas', 'm-summary')
+        self.context('exames_previstos', 'Ressonância magnética', 'e-summary')
+        self.s.record_context(
+            self.doc, entry_ref='note-summary', appointment_ref='c1',
+            occurred_at=d(5, 12), kind='observacao_retorno',
+            content='Informação restrita ao histórico',
+            source='profissional')
+        out = build_briefing_view(self.s, self.doc, 'c2')
+        self.assertEqual(set(out['resumo_whatsapp']), {'motivo','retorno','exames'})
+        self.assertEqual(set(out['painel']['resumo']), {'motivo','retorno','exames'})
+        self.assertEqual(out['painel']['historico']['consultas_realizadas'], 1)
+        self.assertNotIn('historico', out['painel']['resumo'])
+        self.assertNotIn('Informação restrita ao histórico',
+                         str(out['painel']['resumo']))
+        self.assertEqual(len(out['painel']['observacoes']), 1)
+
+    def test_specific_exam_names_remain_in_briefing(self):
+        self.context('motivo_informado', 'Dor no ombro', 'reason-specific')
+        self.context('exames_previstos', 'Ultrassom e raio-X', 'exam-specific')
+        out = build_briefing_view(self.s, self.doc, 'c2')
+        self.assertEqual(out['resumo_whatsapp']['exames'], 'Ultrassom e raio-X')
+        self.assertEqual(out['coleta_pendente'], [])
+
     def test_history_counts_do_not_double_count_reschedules(self):
         self.s.change(self.reception, event_ref='move', appointment_ref='c2',
                       occurred_at=d(7, 10), actor='paciente', action='remarcacao',
                       starts_at=d(23, 14), ends_at=d(23, 15))
         out = build_briefing_view(self.s, self.doc, 'c2')
-        hist = out['painel']['resumo']['historico']
+        hist = out['painel']['historico']
         self.assertEqual(hist['consultas_realizadas'], 1)
         self.assertEqual(hist['consultas_reagendadas'], 1)
         self.assertEqual(len(out['painel']['consultas']), 2)
