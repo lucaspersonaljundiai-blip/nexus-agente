@@ -496,4 +496,123 @@ class BookingBridgeTests(unittest.TestCase):
         self.assertFalse(result['google_written'])
         self.assertEqual(result['messages_sent'],0)
 
+
+    def _forge_pending_command(self, **changes):
+        from dataclasses import replace
+        self.stage()
+        command=self._command()
+        forged=replace(command,**changes)
+        with sqlite3.connect(self.path) as db:
+            db.execute('''UPDATE booking_bridge SET command_json=?
+                WHERE clinic_id=? AND request_id=?''',
+                (self.saga._serialize(forged),'fictional-a','request-a'))
+        return command,forged
+
+    def _assert_binding_rejected_without_external_effects(self, expected_reason):
+        state=self.bridge.process('request-a')
+        self.assertEqual((state.status,state.reason),('review_required',expected_reason))
+        self.assertEqual(self.agenda.active_count(),0)
+        with self.agenda.lock:
+            self.assertEqual(len(self.agenda.internal_holds),1)
+        self.assertEqual(self.saga.summary('fictional-a'),{})
+        self.assertEqual(self.bridge.recover(),())
+
+    def test_55_slot_changes_unit_during_revision_read_fails_closed(self):
+        from dataclasses import replace
+        genuine=self.provider.revision
+        def replace_slot(calendar_id):
+            revision=genuine(calendar_id)
+            with self.agenda.lock:
+                slot=self.agenda.slots['slot10']
+                changed=replace(slot,unit_id='other-unit')
+                self.agenda.slots['slot10']=changed
+                self.agenda.offers[self.offer.offer_id].slot_snapshots['slot10']=changed
+            return revision
+        with patch.object(self.provider,'revision',side_effect=replace_slot):
+            with self.assertRaisesRegex(BridgeRejected,'while provider revision'):
+                self.stage()
+        self.assertEqual(self.bridge.summary(),{})
+        self.assertEqual(self.agenda.internal_holds,{})
+        self.assertEqual(self.saga.summary('fictional-a'),{})
+
+    def test_56_slot_source_version_changes_during_revision_read_is_rejected(self):
+        from dataclasses import replace
+        genuine=self.provider.revision
+        def replace_slot(calendar_id):
+            revision=genuine(calendar_id)
+            with self.agenda.lock:
+                slot=self.agenda.slots['slot10']
+                changed=replace(slot,source_version='fresh-v2')
+                self.agenda.slots['slot10']=changed
+                self.agenda.offers[self.offer.offer_id].slot_snapshots['slot10']=changed
+            return revision
+        with patch.object(self.provider,'revision',side_effect=replace_slot):
+            with self.assertRaises(BridgeRejected):
+                self.stage()
+        self.assertEqual(self.bridge.summary(),{})
+        self.assertEqual(self.agenda.active_count(),0)
+
+    def test_57_forged_calendar_before_saga_write_enters_review(self):
+        self._forge_pending_command(calendar_id='cal-wrong')
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+        self.assertEqual(self.provider.revision('cal-wrong'),0)
+
+    def test_58_forged_operation_cannot_turn_booking_into_cancel(self):
+        self._forge_pending_command(operation='cancel',expected_event_version=1)
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+
+    def test_59_forged_event_identity_cannot_write_other_event(self):
+        self._forge_pending_command(event_id='evt-other-fixture')
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+
+    def test_60_forged_professional_id_cannot_write_other_calendar(self):
+        self._forge_pending_command(professional_id='unrelated-provider')
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+
+    def test_61_forged_start_time_cannot_create_mismatched_booking(self):
+        self._forge_pending_command(start=START+timedelta(minutes=15))
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+
+    def test_62_forged_end_time_cannot_extend_provider_booking(self):
+        self._forge_pending_command(end=START+timedelta(hours=2))
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+
+    def test_63_forged_event_version_on_create_is_rejected(self):
+        self._forge_pending_command(expected_event_version=1)
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_BINDING_MISMATCH')
+
+    def test_64_corrupted_json_is_quarantined_without_provider_write(self):
+        self.stage()
+        with sqlite3.connect(self.path) as db:
+            db.execute('''UPDATE booking_bridge SET command_json=?
+                WHERE clinic_id=? AND request_id=?''',
+                ('{"untrusted":true', 'fictional-a','request-a'))
+        self._assert_binding_rejected_without_external_effects('MALFORMED_COMMAND')
+
+    def test_65_missing_slot_enters_review_without_provider_write(self):
+        self.stage()
+        with self.agenda.lock:
+            del self.agenda.slots['slot10']
+        self._assert_binding_rejected_without_external_effects('COMMAND_SLOT_MISSING')
+
+    def test_66_stage_without_race_keeps_correct_calendar_binding(self):
+        stage=self.stage()
+        self.assertEqual(stage.status,'pending_external')
+        command=self._command()
+        import hashlib
+        expected='cal-'+hashlib.sha256(
+            ('fictional-a'+'\0'+'prof-a'+'\0'+'unit').encode()).hexdigest()[:48]
+        self.assertEqual(command.calendar_id,expected)
+        self.assertEqual(self.bridge.process('request-a').status,'confirmed')
+        self.assertEqual(self.agenda.active_count(),1)
+
+    def test_67_retry_staged_request_remains_idempotent_after_slot_change(self):
+        from dataclasses import replace
+        self.stage()
+        with self.agenda.lock:
+            self.agenda.slots['slot10']=replace(self.agenda.slots['slot10'],
+                                                source_version='new')
+        self.assertEqual(self.stage().status,'pending_external')
+        self.assertEqual(self.bridge.summary(),{'pending_external':1})
+
 if __name__ == '__main__':unittest.main()
