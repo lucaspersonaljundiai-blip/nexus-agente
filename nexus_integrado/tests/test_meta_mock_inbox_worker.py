@@ -219,6 +219,73 @@ class SyntheticMetaInboxWorkerTests(unittest.TestCase):
                     ("clinic-a", "b"*64, "d"*64, NOW.isoformat()))
         self.assertEqual(self.worker.counts(clinic_id="clinic-a")["claimed"], 0)
 
+
+    def test_exhausted_leases_are_quarantined_not_retried(self):
+        self.receive(MID_A)
+        a = self.claim(seconds=10)
+        b = self.claim(now=NOW+timedelta(seconds=10),seconds=10)
+        c = self.claim(now=NOW+timedelta(seconds=20),seconds=10)
+        self.assertEqual([a.generation,b.generation,c.generation],[1,2,3])
+        self.assertIsNone(self.claim(now=NOW+timedelta(seconds=30)))
+        stats=self.worker.counts(clinic_id="clinic-a")
+        self.assertEqual(stats["quarantined"],1)
+        self.assertEqual(stats["claimed"],0)
+        self.assertEqual(stats["done"],0)
+        self.assertEqual(stats["unclaimed"],0)
+        self.assertTrue(stats["manual_review_required"])
+        with self.assertRaises(PermissionError):
+            self.finish(c,now=NOW+timedelta(seconds=30))
+        self.assertIsNone(self.claim(now=NOW+timedelta(hours=3)))
+        self.assertFalse(self.worker.counts(clinic_id="clinic-b")
+                         ["manual_review_required"])
+
+    def test_quarantine_survives_restart_and_new_work_flows(self):
+        self.receive(MID_A)
+        for seconds in (0,10,20):
+            self.assertIsNotNone(self.claim(
+                now=NOW+timedelta(seconds=seconds), seconds=10))
+        self.assertIsNone(self.claim(now=NOW+timedelta(seconds=30)))
+        self.inbox=MockMetaDurableInbox(self.path,**self.kwargs)
+        self.worker=SyntheticMetaInboxWorker(self.inbox,max_attempts=10)
+        self.assertIsNone(self.claim(now=NOW+timedelta(seconds=40)))
+        self.receive(MID_B)
+        new=self.claim(now=NOW+timedelta(seconds=41))
+        self.assertIsNotNone(new)
+        self.assertEqual(new.generation,1)
+        self.finish(new,now=NOW+timedelta(seconds=42))
+        stats=self.worker.counts(clinic_id="clinic-a")
+        self.assertEqual(stats["quarantined"],1)
+        self.assertEqual(stats["done"],1)
+        self.assertEqual(stats["received_synthetic"],2)
+
+    def test_max_attempts_one_quarantines_at_first_expiry(self):
+        self.worker=SyntheticMetaInboxWorker(self.inbox,max_attempts=1)
+        self.receive(MID_A)
+        first=self.claim(seconds=10)
+        self.assertIsNotNone(first)
+        self.assertIsNone(self.claim(now=NOW+timedelta(seconds=10)))
+        self.assertEqual(self.worker.counts(clinic_id="clinic-a")
+                         ["quarantined"],1)
+
+    def test_invalid_retry_policy_is_rejected(self):
+        for attempts in (True,False,0,11,None,"3",1.0):
+            with self.subTest(attempts=attempts),self.assertRaises(ValueError):
+                SyntheticMetaInboxWorker(self.inbox,max_attempts=attempts)
+
+    def test_quarantine_contains_no_plaintext_or_payload(self):
+        self.worker=SyntheticMetaInboxWorker(self.inbox,max_attempts=1)
+        self.receive(MID_A)
+        self.claim(seconds=10)
+        self.claim(now=NOW+timedelta(seconds=10))
+        raw=self.path.read_bytes()
+        self.assertNotIn(MID_A.encode(),raw)
+        self.assertNotIn(b"551199998888",raw)
+        with sqlite3.connect(self.path) as db:
+            item=db.execute("SELECT clinic_id,item_digest,reason FROM meta_mock_quarantine").fetchone()
+        self.assertEqual(item[0],"clinic-a")
+        self.assertEqual(len(item[1]),64)
+        self.assertEqual(item[2],"lease_expiry_limit")
+
     def test_worker_cannot_accept_other_inbox_objects(self):
         with self.assertRaises(TypeError):
             SyntheticMetaInboxWorker(object())
