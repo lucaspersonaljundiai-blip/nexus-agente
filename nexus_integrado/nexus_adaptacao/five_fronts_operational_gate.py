@@ -134,6 +134,12 @@ def assess_fictional_patient_offer(*, operator: ClinicOperator,
                         actual_agenda)._physical_status(
                             progress.freed_slot_id, now) != "available"):
                 return _blocked("cancellation_slot_not_current")
+        # The caller's full calendar can also contain unrelated options
+        # (including slots booked locally since the external view was taken).
+        # A recovery offer is tied to ONE confirmed cancellation; do not
+        # accidentally publish unchecked alternative slots in that menu.
+        # Other options require independent per-slot authorization elsewhere.
+        view = CalendarView(view.clinic_id, view.fetched_at, (candidate,))
     elif verified_cancel_bridge is not None or cancellation_request_id is not None:
         raise ValueError("Comprovante de cancelamento só no fluxo de vaga recuperada")
     calendar = prepare_readonly_offer(
@@ -160,12 +166,15 @@ def assess_fictional_patient_offer(*, operator: ClinicOperator,
     else:
         # These existing contracts reject forged day/time IDs and stale slots.
         menu = slots_for_choice(view, now=now, mode=priority, chosen=chosen)
+    if menu.get("kind") == "no_availability":
+        return _blocked("selected_preference_has_no_mock_slots")
     return {
         "mock_menu": menu,
         "fictional_options_may_be_displayed": True,
         "blockers": [],
         "request_kind": request_kind,
         "confirmed_mock_vacancy_rechecked": request_kind == "cancelled_slot",
+        "offer_scope_is_exactly_one_recovered_vacancy": request_kind == "cancelled_slot",
         "does_not_prove_google_cancellation": True,
         "agenda_provider": "offline_mock",
         "calendar_read_is_caller_attested": True,
