@@ -96,7 +96,7 @@ class WhatsAppSandboxTests(unittest.TestCase):
         msg=self.mock()['mock_message_id']
         raw,sig=self.bridge.signed_status_fixture(mock_message_id=msg,status='sent',
                                                   timestamp=int(NOW.timestamp()))
-        for candidate in ('',sig.upper(),sig[:-1]+'0','sha1='+sig[7:]):
+        for candidate in ('',sig.upper(),sig[:-1]+('0' if sig[-1]!='0' else '1'),'sha1='+sig[7:]):
             with self.subTest(candidate=candidate):
                 with self.assertRaises(PermissionError):
                     self.bridge.receive_status_fixture(raw,candidate,now=NOW)
