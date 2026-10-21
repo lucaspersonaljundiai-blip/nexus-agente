@@ -57,10 +57,11 @@ class TestBriefingServer(unittest.TestCase):
         self.assertEqual(data['nome_exemplo'],'Maria Oliveira')
         self.assertEqual(data['resumo_whatsapp']['exames'],'Raio-X e ressonância do joelho')
         self.assertEqual(data['resumo_whatsapp']['exames'],data['painel']['resumo']['exames'])
-        self.assertEqual(data['painel']['resumo']['historico']['consultas_realizadas'],1)
-        self.assertEqual(data['painel']['resumo']['historico']['consultas_reagendadas'],1)
+        self.assertEqual(set(data['painel']['resumo']), {'motivo','retorno','exames'})
+        self.assertEqual(data['painel']['historico']['consultas_realizadas'],1)
+        self.assertEqual(data['painel']['historico']['consultas_reagendadas'],1)
         self.assertEqual(len(data['painel']['observacoes']),1)
-        self.assertEqual(set(data['painel']),{'resumo','consultas','alteracoes','exames','convenio','observacoes'})
+        self.assertEqual(set(data['painel']),{'resumo','historico','consultas','alteracoes','exames','convenio','observacoes'})
 
     def test_two_patients_different_history(self):
         code,_,raw=self.request('/api/appointments',token=self.doc.secret)
@@ -71,7 +72,7 @@ class TestBriefingServer(unittest.TestCase):
         data=json.loads(raw)
         self.assertEqual(data['resumo_whatsapp']['exames'],'Não')
         self.assertEqual(data['resumo_whatsapp']['retorno'],'Não')
-        self.assertEqual(data['painel']['resumo']['historico']['consultas_realizadas'],0)
+        self.assertEqual(data['painel']['historico']['consultas_realizadas'],0)
 
     def test_note_saved_to_same_source_and_visible_next_read(self):
         code,_,_=self.request('/api/observations',method='POST',token=self.doc.secret,
