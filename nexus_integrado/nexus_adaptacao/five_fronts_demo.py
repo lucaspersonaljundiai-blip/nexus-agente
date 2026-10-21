@@ -7,6 +7,7 @@ No patient identity, appointment write, invoice or outbound message is accepted.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from .aggregate_metrics import PeriodTotals
 from .availability_contract import CalendarView, preference_prompt
@@ -26,12 +27,21 @@ def _verify_budget(budget: dict) -> None:
         raise ValueError("Orçamento não é uma simulação aprovada para demonstração")
     if type(budget.get("review_required")) is not bool:
         raise ValueError("Revisão financeira ausente")
-    if not isinstance(budget.get("monthly_revenue_brl"), str):
+    revenue = budget.get("monthly_revenue_brl")
+    if not isinstance(revenue, str):
         raise ValueError("Receita estimada não informada")
+    try:
+        amount = Decimal(revenue)
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("Receita estimada inválida") from exc
+    if not amount.is_finite() or amount < 0:
+        raise ValueError("Receita estimada inválida")
     warnings = budget.get("warning_codes")
     if not isinstance(warnings, list) or any(not isinstance(code, str) or
-                                             len(code) > 80 for code in warnings):
+                                             not code or len(code) > 80 for code in warnings):
         raise ValueError("Códigos de risco inválidos")
+    if bool(warnings) != budget["review_required"]:
+        raise ValueError("Avisos e revisão financeira inconsistentes")
 
 
 def coordinate_fictional_demo(*, clinic_id: str, view: CalendarView,
