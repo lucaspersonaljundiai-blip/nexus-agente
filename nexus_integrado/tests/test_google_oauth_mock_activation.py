@@ -91,6 +91,7 @@ class OfflineGoogleMockActivationTests(unittest.TestCase):
         self.assertEqual(grant.granted_scopes,(SCOPE,))
         self.assertEqual(grant.bearer_token,TOKEN)
         self.assertFalse(grant.integration_paused)
+        self.assertTrue(grant.fixture_only)
         self.assertNotIn(TOKEN,repr(result))
         self.assertNotIn(TOKEN,repr(self.receipt))
 
