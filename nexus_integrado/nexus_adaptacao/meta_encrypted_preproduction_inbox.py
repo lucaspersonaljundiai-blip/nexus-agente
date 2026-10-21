@@ -236,10 +236,19 @@ class WhatsAppEncryptedIngress:
                 (clinic,)).fetchall())
 
     def expire(self, *, now: datetime) -> int:
-        """Explicit ciphertext retention cleanup; backups need separate policy."""
+        """Fail closed: unprocessed ciphertext MUST NOT be silently erased.
+
+        This prototype has no independently authorized resolution or deletion
+        protocol. Expired records require a privacy/operational review rather
+        than automatic deletion, including after a crash. A production system
+        must implement an audited retention and erasure workflow that considers
+        consumer state, pending obligations, backups, and LGPD requirements.
+        """
         _ensure_aware(now)
         with self._write() as db:
-            cursor=db.execute('''DELETE FROM meta_encrypted_ingress
+            due=db.execute('''SELECT COUNT(*) FROM meta_encrypted_ingress
                 WHERE expires_at<=?''',
-                (now.astimezone(timezone.utc).isoformat(),))
-            return cursor.rowcount
+                (now.astimezone(timezone.utc).isoformat(),)).fetchone()[0]
+            if due:
+                raise RuntimeError('Expired encrypted messages require supervised retention review')
+            return 0
