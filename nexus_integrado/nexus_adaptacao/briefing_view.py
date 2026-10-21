@@ -16,7 +16,19 @@ EXPLICIT_NO_EXAMS = frozenset({
     'nao vou levar exames', 'nao vou apresentar exames',
     'nao tenho exame', 'sem exames', 'nao possuo exames',
 })
-BARE_YES = frozenset({'sim', 'tenho', 'vou levar', 'vou apresentar'})
+BARE_YES = frozenset({
+    'sim', 'tenho', 'vou levar', 'vou apresentar',
+    'tenho exames', 'tenho exame', 'tenho uns exames',
+    'sim tenho exames', 'sim tenho exame',
+    'vou levar exames', 'vou levar alguns exames',
+    'vou apresentar exames', 'vou apresentar alguns exames',
+})
+EXAMS_UNCERTAIN = frozenset({
+    'talvez', 'nao sei', 'ainda nao sei', 'acho que sim',
+    'acho que nao', 'preciso verificar', 'nao tenho certeza',
+    'vou conferir', 'tenho que verificar', 'nao lembro',
+    'a confirmar', 'nao informado',
+})
 
 
 def _fold(value: str) -> str:
@@ -64,8 +76,13 @@ def build_briefing_view(store: PatientHistoryStore, principal: HistoryPrincipal,
     elif _fold(raw_exams) in BARE_YES:
         exames = None
         pending.append('Quais exames você pretende apresentar?')
+    elif not raw_exams.strip() or _fold(raw_exams) in EXAMS_UNCERTAIN:
+        exames = None
+        pending.append('Você tem algum exame para apresentar ao profissional?')
     else:
-        exames = raw_exams
+        # Only retain the patient's actual free-text description; never
+        # interpret ambiguous "sim/tenho" as an exam name.
+        exames = raw_exams.strip()
 
     retorno = 'Sim' if target['visit_kind'] == 'retorno' or target['return_of_ref'] else (
         'Não' if target['visit_kind'] == 'primeira_consulta' else 'A confirmar')
@@ -87,8 +104,10 @@ def build_briefing_view(store: PatientHistoryStore, principal: HistoryPrincipal,
         and n['source'] == 'profissional'
     ]
     painel = {
-        'resumo': {'motivo': motivo, 'retorno': retorno, 'exames': exames,
-                   'historico': resumo_historico},
+        # STRICT three-field briefing. Administrative/history metrics belong
+        # in their own panel tab and must never be mixed into the summary.
+        'resumo': {'motivo': motivo, 'retorno': retorno, 'exames': exames},
+        'historico': resumo_historico,
         'consultas': timeline['appointments'],
         'alteracoes': [e for e in eventos if e['kind'] in
                        ('remarcacao', 'cancelamento', 'falta')],
