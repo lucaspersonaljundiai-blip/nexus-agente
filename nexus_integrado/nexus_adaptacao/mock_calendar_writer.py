@@ -153,6 +153,15 @@ class SQLiteMockCalendar:
                     raise CalendarWriteConflict('Versão do evento mudou')
                 if existing[0] != professional_id or existing[1] != unit_id:
                     raise CalendarWriteConflict('Profissional ou unidade do evento mudou')
+                # A cancellation must target EXACTLY the event originally
+                # committed, including its time interval. Otherwise an old or
+                # corrupted cancellation command could delete a different
+                # appointment and discover the drift only *after* the write.
+                # Move operations intentionally supply a NEW interval.
+                if operation == 'cancel' and (
+                        datetime.fromisoformat(existing[2]) != start or
+                        datetime.fromisoformat(existing[3]) != end):
+                    raise CalendarWriteConflict('Intervalo original do cancelamento mudou')
                 event_version = existing[4] + 1
             if operation != 'cancel':
                 # Exigir não apenas calendário igual, mas o mesmo profissional
