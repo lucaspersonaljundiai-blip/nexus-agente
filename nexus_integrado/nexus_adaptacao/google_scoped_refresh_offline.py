@@ -41,6 +41,13 @@ def refresh_scoped_google_fixtures(
         raise TypeError("Agenda local durável obrigatória")
     if type(clinic_id) is not str or not clinic_id:
         raise ValueError("Clínica obrigatória")
+    # The target SQLite tenant is a separate authority from the caller's
+    # clinic_id and the Google grant. Bind all THREE identities before reading
+    # a provider page or altering any appointment blocker. Without this, a
+    # scoped grant for clinic A could refresh a clinic B agenda that happens
+    # to use the same practitioner/unit IDs.
+    if agenda.lock.clinic_id != clinic_id:
+        raise PermissionError("Agenda local pertence a outra clínica")
     if type(grant) is not ClinicGoogleReadGrant:
         raise TypeError("Credencial de testes por clínica obrigatória")
     if grant.clinic_id != clinic_id:
