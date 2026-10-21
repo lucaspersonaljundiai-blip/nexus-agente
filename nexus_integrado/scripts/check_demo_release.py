@@ -28,7 +28,7 @@ CONFIG_LINES = (
     "    name: nexus-demo-ficticia",
     "    runtime: python",
     "    plan: free",
-    "    branch: feature/nexus-guided-demo-render-blueprint-20261021",
+    "    branch: feature/nexus-vacancy-guided-demo-20261021",
     "    autoDeployTrigger: off",
     "    buildCommand: python nexus_integrado/scripts/check_demo_release.py && pip install -r nexus_integrado/requirements-hosted-demo.txt",
     "    startCommand: gunicorn --chdir nexus_integrado hosted_demo:application --bind 0.0.0.0:$PORT --workers 1 --threads 2 --timeout 30 --limit-request-line 2048 --limit-request-field_size 4096",
