@@ -143,7 +143,7 @@ class GoogleOAuthCallbackOfflineTests(unittest.TestCase):
     def test_malformed_percent_encoding_is_blocked(self):
         for q in (self.query()+"&bad=%ZZ",
                   self.query()+"&bad=%0",
-                  self.query(code="abc%"),
+                  self.query().replace("code=4%2F","code=4%ZZ"),
                   self.query()+"#evil",
                   "?"+self.query()):
             with self.subTest(q=q[-20:]),self.assertRaises(ValueError):
@@ -219,7 +219,6 @@ class GoogleOAuthCallbackOfflineTests(unittest.TestCase):
     def test_expired_callback_denied(self):
         with self.assertRaises(PermissionError):
             self.consume(now=NOW+timedelta(minutes=10))
-        self.assertIsNone(self.broker._connection if False else None)
 
     def test_big_or_non_ascii_query_rejected(self):
         for q in ("", "A"*8193, "☃", self.query()+"&new="+("A"*8192)):
