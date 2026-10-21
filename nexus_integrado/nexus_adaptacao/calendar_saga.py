@@ -235,7 +235,8 @@ class CalendarSaga:
                     unit_id=command.unit_id,start=command.start,end=command.end,
                     idempotency_key=self._key(clinic_id,request_id),
                     expected_revision=command.expected_revision,
-                    expected_event_version=command.expected_event_version)
+                    expected_event_version=command.expected_event_version,
+                    clinic_id=command.clinic_id)
             except (CalendarWriteConflict, CalendarWriteRejected):
                 self._mark_review(command,'EXTERNAL_REJECTED')
                 return self.status(clinic_id,request_id)
