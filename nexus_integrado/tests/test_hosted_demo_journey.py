@@ -55,11 +55,16 @@ class GuidedFictionalDemoTests(unittest.TestCase):
 
     def test_professional_briefing_contains_only_three_info_types(self):
         body=request("/simulacao/briefing")["body"]
-        for required in ("Motivo da consulta","Primeira consulta ou retorno",
-                         "Exames:","separadas"):
-            self.assertIn(required.encode(),body)
-        for forbidden in ("CPF:","Nome do paciente:","Telefone:","Endereço:"):
-            self.assertNotIn(forbidden.encode(),body)
+        # Check just the briefing paragraph; navigation and page warnings are separate.
+        briefing=body.split(b"<section><p>",1)[1].split(b"</p>",1)[0]
+        for required in ("Motivo da consulta:", "Primeira consulta ou retorno:",
+                         "Exames:", "ultrassonografia abdominal"):
+            self.assertIn(required.encode(),briefing)
+        # Each clinical item is labelled as a separate fictional example.
+        self.assertEqual(briefing.count(b"(exemplo fict"),3)
+        for forbidden in ("CPF:", "Nome do paciente:", "Telefone:", "Endereço:",
+                          "Histórico:", "Observações:", "Cadastro:"):
+            self.assertNotIn(forbidden.encode(),briefing)
 
     def test_pricing_page_describes_per_clinic_no_official_prices(self):
         body=request("/simulacao/clinica")["body"]
