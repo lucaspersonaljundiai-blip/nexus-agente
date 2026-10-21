@@ -135,7 +135,22 @@ class CalendarSaga:
 
     @staticmethod
     def _deserialize(raw):
-        obj = json.loads(raw)
+        # A fingerprint only attests bytes, not a unique interpretation.
+        # Duplicated JSON keys and nonfinite constants are not commands.
+        def unique_pairs(pairs):
+            data={}
+            for key,value in pairs:
+                if key in data:
+                    raise SagaRejected('Ambiguous saga command JSON')
+                data[key]=value
+            return data
+
+        def bad_constant(value):
+            raise SagaRejected('Invalid saga command constant')
+
+        obj=json.loads(raw,object_pairs_hook=unique_pairs,parse_constant=bad_constant)
+        if type(obj) is not dict:
+            raise SagaRejected('Invalid saga command JSON')
         obj['start'] = datetime.fromisoformat(obj['start'])
         obj['end'] = datetime.fromisoformat(obj['end'])
         return SagaCommand(**obj)
@@ -229,8 +244,11 @@ class CalendarSaga:
                 set(data) != {'event_id','revision','event_version',
                               'simulated','google_written'} or
                 data['event_id'] != command.event_id or
-                type(data['revision']) is not int or data['revision'] < 1 or
-                type(data['event_version']) is not int or data['event_version'] < 1 or
+                type(data['revision']) is not int or
+                data['revision'] != command.expected_revision+1 or
+                type(data['event_version']) is not int or
+                data['event_version'] != (1 if command.operation=='create'
+                                        else command.expected_event_version+1) or
                 data['simulated'] is not True or data['google_written'] is not False):
                 raise MirrorDivergence('Invalid mock receipt')
             return MockWriteReceipt(**data)
