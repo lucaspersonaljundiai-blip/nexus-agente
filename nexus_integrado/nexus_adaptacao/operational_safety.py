@@ -1,0 +1,254 @@
+"""Durable, clinic-scoped LOCAL emergency stop for the NEXUS pilot.
+
+This is a defense-in-depth service guard, not a distributed kill switch for
+external Google/WhatsApp workers. The caller must authenticate users and must
+never publish the administrative controls without production hardening.
+Only enumerated, non-identifying reason codes are stored (no clinical text).
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from .durable_agenda import DurableAgenda
+from .incident_review import IncidentInbox
+from .integrity import inspect_agenda, LocalIntegrityError
+from .rules import _ensure_aware
+
+
+class OperationsPaused(LocalIntegrityError):
+    """New scheduling work is suspended for the selected clinic."""
+
+
+_REASONS = frozenset({'manual_pause', 'calendar_unavailable', 'integrity_issue',
+                      'provider_conflict', 'operator_review'})
+
+
+@dataclass(frozen=True)
+class SafetyState:
+    state: str
+    reason: str | None
+    since: str | None
+    changes: int
+    demo_only: bool = True
+    external_workers_covered: bool = False
+
+
+class OperationalSafety:
+    """Persist stop/resume decisions in the SAME SQLite as the local agenda."""
+
+    def __init__(self, db_path: str, clinic_id: str):
+        if not isinstance(clinic_id, str) or not clinic_id or len(clinic_id) > 128:
+            raise ValueError('Invalid clinic')
+        self.path, self.clinic = str(db_path), clinic_id
+
+    def _open(self):
+        return DurableAgenda.open(self.path, self.clinic)
+
+    @staticmethod
+    def _bootstrap(db):
+        db.execute('''CREATE TABLE IF NOT EXISTS operational_safety (
+            clinic_id TEXT PRIMARY KEY, state TEXT NOT NULL CHECK(state IN ('running','paused')),
+            reason TEXT, changed_at TEXT NOT NULL, changes INTEGER NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS operational_safety_events (
+            clinic_id TEXT NOT NULL, sequence INTEGER NOT NULL, event TEXT NOT NULL,
+            reason TEXT NOT NULL, changed_at TEXT NOT NULL,
+            PRIMARY KEY(clinic_id,sequence))''')
+        # Sticky by clinic: reconfiguring a server cannot bypass revalidation.
+        db.execute('''CREATE TABLE IF NOT EXISTS operational_calendar_policy (
+            clinic_id TEXT PRIMARY KEY, revalidate_on_resume INTEGER NOT NULL
+            CHECK(revalidate_on_resume=1))''')
+
+    def _read(self, db):
+        self._bootstrap(db)
+        row = db.execute('''SELECT state,reason,changed_at,changes
+            FROM operational_safety WHERE clinic_id=?''', (self.clinic,)).fetchone()
+        if row is not None and row[0] == 'paused':
+            IncidentInbox._opened(db,self.clinic,row[3],row[1],row[2])
+        return SafetyState(row[0], row[1], row[2], row[3]) if row else SafetyState('running',None,None,0)
+
+    @staticmethod
+    def _requires_calendar(db, clinic):
+        return db.execute('''SELECT 1 FROM operational_calendar_policy
+            WHERE clinic_id=?''', (clinic,)).fetchone() is not None
+
+    def require_calendar_revalidation(self) -> None:
+        """Permanently bind the clinic to calendar-validated reactivation."""
+        agenda=self._open()
+        with agenda.lock:
+            self._bootstrap(agenda.lock.db)
+            agenda.lock.db.execute('''INSERT OR IGNORE INTO operational_calendar_policy
+                (clinic_id,revalidate_on_resume) VALUES (?,1)''',(self.clinic,))
+
+    def status(self) -> dict:
+        agenda=self._open()
+        with agenda.lock:
+            db=agenda.lock.db
+            result=vars(self._read(db)).copy()
+            result['calendar_revalidation_required']=self._requires_calendar(db,self.clinic)
+            # Surface unresolved handoffs without revealing patient identifiers.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cascade_outbox'").fetchone():
+                held=db.execute('''SELECT COUNT(*) FROM cascade_outbox
+                    WHERE clinic_id=? AND status='review_required' ''',(self.clinic,)).fetchone()[0]
+            else:
+                held=0
+            result['held_handoff_count']=held
+            result['admin_attention_required']=held > 0 or result['state']=='paused'
+            return result
+
+    def history(self, *, limit=20) -> list[dict]:
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid history limit')
+        agenda=self._open()
+        with agenda.lock:
+            self._bootstrap(agenda.lock.db)
+            rows=agenda.lock.db.execute('''SELECT sequence,event,reason,changed_at
+                FROM operational_safety_events WHERE clinic_id=? ORDER BY sequence DESC LIMIT ?''',
+                (self.clinic,limit)).fetchall()
+            return [dict(sequence=n,event=e,reason=r,changed_at=t) for n,e,r,t in rows]
+
+    def _change(self, agenda, *, state, reason, now):
+        _ensure_aware(now)
+        db=agenda.lock.db
+        previous=self._read(db)
+        if previous.state == state:
+            # Keep the FIRST cause of a halt; do not erase the evidence with
+            # subsequent transient errors or inflate the incident count.
+            return previous
+        changes=previous.changes+1
+        db.execute('''INSERT INTO operational_safety
+            (clinic_id,state,reason,changed_at,changes) VALUES (?,?,?,?,?)
+            ON CONFLICT(clinic_id) DO UPDATE SET state=excluded.state,
+            reason=excluded.reason,changed_at=excluded.changed_at,changes=excluded.changes''',
+            (self.clinic,state,reason,now.isoformat(),changes))
+        db.execute('''INSERT INTO operational_safety_events
+            (clinic_id,sequence,event,reason,changed_at) VALUES (?,?,?,?,?)''',
+            (self.clinic,changes,state,reason,now.isoformat()))
+        if state == 'paused':
+            IncidentInbox._opened(db,self.clinic,changes,reason,now.isoformat())
+            # Every leased message handoff may have been sent already; never
+            # silently retry it after a clinic pause. Same SQLite transaction.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cascade_outbox'").fetchone():
+                db.execute('''UPDATE cascade_outbox SET status='review_required',
+                    claim_token=NULL,lease_until=NULL,next_attempt_at=NULL,updated_at=?
+                    WHERE clinic_id=? AND status='leased' ''',
+                    (now.isoformat(),self.clinic))
+        elif previous.state == 'paused':
+            IncidentInbox._resolved(db,self.clinic,previous.changes,now.isoformat())
+        return SafetyState(state,reason,now.isoformat(),changes)
+
+    def pause(self, *, reason, now) -> dict:
+        if reason not in _REASONS:
+            raise ValueError('Only non-identifying operational reason codes allowed')
+        agenda=self._open()
+        with agenda.lock:
+            state=self._change(agenda,state='paused',reason=reason,now=now)
+            return vars(state).copy()
+
+    def resume(self, *, now, review_acknowledged: bool, calendar_refresh=None) -> dict:
+        if review_acknowledged is not True:
+            raise ValueError('Explicit administrator review is required')
+        _ensure_aware(now)
+        agenda=self._open()
+        with agenda.lock:
+            db=agenda.lock.db
+            previous=self._read(db)
+            # Conservative upgrade safeguard: older databases might already
+            # contain Google blockers but lack the new registration table.
+            # Explicitly configured empty calendars still require startup
+            # registration via SchedulingService.
+            legacy_google = any(k.startswith('google:')
+                                for k in agenda.external_blockers)
+            if legacy_google and not self._requires_calendar(db,self.clinic):
+                db.execute('''INSERT OR IGNORE INTO operational_calendar_policy
+                    (clinic_id,revalidate_on_resume) VALUES (?,1)''' ,(self.clinic,))
+            if previous.state == 'paused' and self._requires_calendar(db,self.clinic):
+                # Arbitrary callbacks are not proof. Configuration is durable.
+                from .google_gate import GoogleReadOnlyRefresh, RefreshSummary
+                if not isinstance(calendar_refresh,GoogleReadOnlyRefresh):
+                    raise OperationsPaused('Configured Google calendar revalidation required')
+                try:
+                    summary=calendar_refresh.for_resume(
+                        agenda,now,paused_since=datetime.fromisoformat(previous.since))
+                except Exception:
+                    # Credentials, URLs and patient data must not leak in errors.
+                    raise OperationsPaused('Fresh full calendar revalidation failed') from None
+                if (not isinstance(summary,RefreshSummary) or
+                        summary.calendars_checked != len(calendar_refresh.scopes) or
+                        len(summary.fingerprints) != len(calendar_refresh.scopes)):
+                    raise OperationsPaused('Incomplete calendar revalidation')
+            if inspect_agenda(agenda)['issues']:
+                raise OperationsPaused('Unresolved local integrity problems')
+            state=self._change(agenda,state='running',reason='review_completed',now=now)
+            return {**vars(state),'calendar_revalidation_required':
+                    self._requires_calendar(db,self.clinic)}
+
+    def held_handoffs(self, *, limit=30) -> dict:
+        """Administrative review list, no patient contact details or messages."""
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('Invalid review limit')
+        agenda=self._open()
+        with agenda.lock:
+            db=agenda.lock.db
+            self._bootstrap(db)
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cascade_outbox'").fetchone():
+                return {'handoffs': [], 'count': 0, 'demo_only': True, 'messages_sent': 0}
+            count=db.execute('''SELECT COUNT(*) FROM cascade_outbox
+                WHERE clinic_id=? AND status='review_required' ''',(self.clinic,)).fetchone()[0]
+            rows=db.execute('''SELECT offer_id,attempts,updated_at FROM cascade_outbox
+                WHERE clinic_id=? AND status='review_required'
+                ORDER BY updated_at,offer_id LIMIT ?''',(self.clinic,limit)).fetchall()
+            return {'handoffs':[dict(offer_id=i,attempts=a,held_since=stamp)
+                                for i,a,stamp in rows],
+                    'count':count,'demo_only':True,'messages_sent':0}
+
+    def discard_held_handoff(self, offer_id, *, review_acknowledged, now) -> dict:
+        """Manually retire an uncertain handoff; never infer non-delivery."""
+        if review_acknowledged is not True or not isinstance(offer_id,str) or not offer_id or len(offer_id)>128:
+            raise ValueError('Administrator acknowledgement and offer reference required')
+        _ensure_aware(now)
+        agenda=self._open()
+        with agenda.lock:
+            db=agenda.lock.db
+            self._bootstrap(db)
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cascade_outbox'").fetchone():
+                raise LookupError('No held handoff exists')
+            row=db.execute('''SELECT status FROM cascade_outbox WHERE clinic_id=? AND offer_id=?''',
+                           (self.clinic,offer_id)).fetchone()
+            if row is None or row[0] not in ('review_required','discarded_after_pause'):
+                raise LookupError('Held handoff not available for review')
+            if row[0]=='review_required':
+                db.execute('''UPDATE cascade_outbox SET status='discarded_after_pause',
+                    claim_token=NULL,lease_until=NULL,next_attempt_at=NULL,updated_at=?
+                    WHERE clinic_id=? AND offer_id=? AND status='review_required' ''',
+                    (now.isoformat(),self.clinic,offer_id))
+            return {'status':'discarded_after_pause','offer_id':offer_id,
+                    'was_sent_externally':'unknown','retry_scheduled':False,
+                    'messages_sent':0,'demo_only':True}
+
+    def guard(self, *, now, check_integrity=True) -> None:
+        """Inspect before service work, commit trip, then raise OUTSIDE lock.
+
+        This prevents rolling back the trip with the rejected operation. A
+        service-level guard alone cannot guarantee atomicity with external APIs.
+        """
+        _ensure_aware(now)
+        agenda=self._open()
+        with agenda.lock:
+            state=self._read(agenda.lock.db)
+            if state.state == 'paused':
+                blocked=True
+            elif check_integrity and inspect_agenda(agenda)['issues']:
+                self._change(agenda,state='paused',reason='integrity_issue',now=now)
+                blocked=True
+            else:
+                blocked=False
+        if blocked:
+            raise OperationsPaused('Clinic scheduling paused; administrator review required')
+
+
+def assert_running_in_transaction(agenda: DurableAgenda) -> None:
+    """Second guard for callers ALREADY holding agenda.lock."""
+    safety=OperationalSafety(agenda.lock.path,agenda.lock.clinic_id)
+    if safety._read(agenda.lock.db).state == 'paused':
+        raise OperationsPaused('Clinic scheduling paused; administrator review required')

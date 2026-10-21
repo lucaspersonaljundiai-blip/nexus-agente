@@ -1,0 +1,37 @@
+{
+  "data": "2026-10-20",
+  "base_anterior": 1169,
+  "novos_testes": 23,
+  "total_aprovados": 1192,
+  "execucoes": [
+    {
+      "log": "RESULTADO_FENCING_FINAL_HISTORICOS.txt",
+      "tests": 231,
+      "result": "OK"
+    },
+    {
+      "log": "RESULTADO_FENCING_FINAL_GRUPO1.txt",
+      "tests": 340,
+      "result": "OK"
+    },
+    {
+      "log": "RESULTADO_FENCING_FINAL_GRUPO2.txt",
+      "tests": 197,
+      "result": "OK"
+    },
+    {
+      "log": "RESULTADO_FENCING_FINAL_GRUPO3.txt",
+      "tests": 181,
+      "result": "OK"
+    },
+    {
+      "log": "RESULTADO_FENCING_FINAL_GRUPO4.txt",
+      "tests": 243,
+      "result": "OK"
+    }
+  ],
+  "escopo": "somente local, dados ficticios",
+  "google_real": false,
+  "whatsapp_real": false,
+  "nexus_only": true
+}

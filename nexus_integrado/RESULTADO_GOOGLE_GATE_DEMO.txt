@@ -1,0 +1,3 @@
+Enquete local: o paciente recebeu 10h como opção, sem mensagem externa.
+Alteração externa simulada: 10h ocupado. Aceite REJEITADO.
+Consulta original preservada, bloqueio persistido. Zero escritas Google; zero mensagens.

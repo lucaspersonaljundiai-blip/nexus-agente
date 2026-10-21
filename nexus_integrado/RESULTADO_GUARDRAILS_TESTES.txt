@@ -1,0 +1,10 @@
+NEXUS — RESULTADO VERIFICADO
+Data: 2026-10-20
+Suíte histórica: 231 testes — OK
+Suíte atual: 567 testes — OK
+TOTAL: 798 testes — 798 aprovados
+11 testes de retentativa e 14 de integridade incluídos no total.
+Executado por: python run_tests.py
+Escopo: dados fictícios em ambiente LOCAL; sem canais externos.
+Atenção: foram observados avisos ResourceWarning em componentes preexistentes.
+Código de saída: 0.

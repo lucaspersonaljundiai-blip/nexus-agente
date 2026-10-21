@@ -1,0 +1,137 @@
+[
+  {
+    "file": "teste_motor.py",
+    "sha256": "e1fb41d9dc4f3f976002bc03fdcae59120adef8c9c76aabf6575aecb77cb28b9",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_conecta.py",
+    "sha256": "0089b6c631b9299a595506108a5f9c1025fc284ccf1b0c544bb8776d97ed145a",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_agenda_google.py",
+    "sha256": "e8dac751c544dda658430bb90a3b16d0061536556506c0df895983f4cd44741f",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_operacao.py",
+    "sha256": "17f989b8c15ff533c5f41476ab23345fac65733a08167afee18779e3c8e723f0",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_agenda_google.py",
+    "sha256": "371da09740acc93bb403f80f6e2f32801ed445a34d3e75edce7b090b165334c0",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_engine.py",
+    "sha256": "d3c3364c773a89b9977624e3fa58185d950f27ab9ee19346bffe82bb678d0b9c",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_sincronizacao_v08.py",
+    "sha256": "a11b844e762ad5256af883c2bbe7bfd05593938298fe03384a5c2037b8601e41",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_monitor_agenda.py",
+    "sha256": "dc81c20c28f1bc6bbc52be7c03d53bc186d55a88918055aaf02735b48f2288ba",
+    "original_preserved": true
+  },
+  {
+    "file": "monitorar_google_uma_vez.py",
+    "sha256": "01b1979f438fc0822977dcdbc2667ea90f2e0b6761ddf8cb3c766cd835edf25e",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_operacao.py",
+    "sha256": "3b9d4574aabc2a8cb3e9b8d9941586eefeefb7f56956307640352479d1aec8ef",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_resiliencia.py",
+    "sha256": "1ac5893561ab11898e0d1b3cbc74acbe86cdda68405b427e07c2585d6525b34a",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_recuperacao.py",
+    "sha256": "c35c28aca165862a138d144ce111671a349a6128a0988fddb3106b8406f7e9d5",
+    "original_preserved": true
+  },
+  {
+    "file": "demonstracao.py",
+    "sha256": "d7a6ae9c951e5559b81ab693d6e20f4a7b58b48268f84800bc3e9502880a9e56",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_monitor_agenda.py",
+    "sha256": "a6db47d93c96c0b95a7f617c1b2debe57cb68ed3a2342ea939616c488366d13e",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_conecta.py",
+    "sha256": "20fb8d5f10e6281a091ebe7619193904897013a00396782cc7abd73a7e42f5de",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_operacao.py",
+    "sha256": "a2992f467603ff59de8db089fb782b066a0104b634c0d064182ae590bd2a79f9",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_conecta.py",
+    "sha256": "c3f3205e351a215fac9b1f77d012ab02b8eb977992a651a39201f4461e0dc416",
+    "original_preserved": true
+  },
+  {
+    "file": "criar_agenda_teste.py",
+    "sha256": "0a2158b2c63b1e19b0695d6c8e1b17a4b577a3fb17e4cf9ef0cc2bb3171ed348",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_agenda_google.py",
+    "sha256": "918e136771878d46f610c4f605ef253fd90c51dc4a99cf480ac72f0dc70c9d16",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_integracao_v07.py",
+    "sha256": "36dc9ea36118392892e739bea007dd23a62c09d21938059486425ddd8d8fe62f",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_sincronizacao_v08.py",
+    "sha256": "f550c146790f7fd5a0aa33704600de42ceb79277c098f986d4d6899120a8764b",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_monitor_agenda.py",
+    "sha256": "ef0e99d6a34bad3422cd144e0746fca210473c9b3c602b8e158ff8fdc33cbc36",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_sincronizacao_v08.py",
+    "sha256": "1f5e8b911d33d4eda945aa32d2d28026820640baf224366296a4149c0b60c4bc",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_integracao_v07.py",
+    "sha256": "ac58f99c106eb71e2db76ff14a5b42bfa16506c8ab2834e0c20c03e54496bea0",
+    "original_preserved": true
+  },
+  {
+    "file": "demo_integracao_v07.py",
+    "sha256": "41509c6feb13b595dc0281f731338cf26b544c54128199fa75a3e47d58b108e0",
+    "original_preserved": true
+  },
+  {
+    "file": "teste_google_v09.py",
+    "sha256": "5b97b46fe18f36c872b483a9aa5ab72593623d13e5b970eae4fbd9862c8c94d8",
+    "original_preserved": true
+  },
+  {
+    "file": "nexus_google_v09.py",
+    "sha256": "d1297186a9e6472909f45d61fa7443b5ccd69ec8ddf1c112bc365a839663a0a4",
+    "original_preserved": true
+  }
+]

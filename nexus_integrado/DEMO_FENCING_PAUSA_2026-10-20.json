@@ -1,0 +1,14 @@
+{
+  "preflight_before_pause": true,
+  "status_during_pause": {
+    "review_required": 1
+  },
+  "held_count": 1,
+  "resumed": "running",
+  "preflight_of_old_token_rejected": true,
+  "final_status": "discarded_after_pause",
+  "external_workers_fenced": false,
+  "google_written": false,
+  "messages_sent": 0,
+  "demo_only": true
+}

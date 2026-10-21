@@ -1,0 +1,207 @@
+"""Consulta CONSERVADORA ao Google Calendar Events API (somente leitura).
+
+O módulo não faz autenticação OAuth nem gera token. Recebe um bearer token de
+provedor externo aprovado e só executa GET. O token nunca é armazenado em disco,
+logs ou mensagens. Em qualquer resposta parcial/inválida falha FECHADO.
+
+NUNCA transforme ausência de bloqueios em vagas automaticamente: só use as
+vagas explicitamente configuradas e validadas pelo motor de regras NEXUS.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone
+from hashlib import sha256
+from json import loads
+from typing import Any, Callable, Mapping
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode, quote
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+from .rules import Appointment, _ensure_aware
+
+
+class CalendarReadOnlyError(ValueError):
+    """Falha na leitura completa: nunca inferir horários livres."""
+
+
+@dataclass(frozen=True)
+class GoogleBusySnapshot:
+    calendar_id: str
+    professional_id: str
+    unit_id: str
+    period_start: datetime
+    period_end: datetime
+    fetched_at: datetime
+    blockers: tuple[Appointment, ...]
+    fingerprint: str
+
+    def require_fresh(self, *, now: datetime, max_age: timedelta = timedelta(minutes=5)) -> None:
+        _ensure_aware(now)
+        if max_age <= timedelta(0) or not timedelta(0) <= now - self.fetched_at <= max_age:
+            raise CalendarReadOnlyError("Snapshot expirado: reler agenda antes de agir")
+
+    def covers(self, start: datetime, end: datetime) -> bool:
+        _ensure_aware(start)
+        _ensure_aware(end)
+        return self.period_start <= start < end <= self.period_end
+
+
+# Contrato para testes e hospedagem: (url, headers) -> JSON API decodificado.
+PageLoader = Callable[[str, Mapping[str, str]], dict[str, Any]]
+
+
+def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
+    try:
+        request = Request(url, headers=dict(headers), method="GET")
+        with urlopen(request, timeout=15) as response:
+            payload = response.read(3_000_001)
+        if len(payload) > 3_000_000:
+            raise CalendarReadOnlyError("Resposta da agenda excede limite")
+        obj = loads(payload)
+        if not isinstance(obj, dict):
+            raise CalendarReadOnlyError("Resposta da agenda inválida")
+        return obj
+    except HTTPError as err:
+        # Não registrar corpo, URLs, cabeçalhos ou credenciais em erros/logs.
+        raise CalendarReadOnlyError(f"Google Agenda indisponível (HTTP {err.code})") from None
+    except (URLError, TimeoutError, OSError, ValueError) as err:
+        if isinstance(err, CalendarReadOnlyError):
+            raise
+        raise CalendarReadOnlyError("Não foi possível concluir leitura do Google Agenda") from None
+
+
+def _aware_event_boundary(boundary: Any, zone: ZoneInfo) -> datetime:
+    if not isinstance(boundary, dict):
+        raise CalendarReadOnlyError("Evento sem horário válido")
+    if "dateTime" in boundary:
+        raw = boundary["dateTime"]
+        if not isinstance(raw, str):
+            raise CalendarReadOnlyError("Horário inválido")
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            _ensure_aware(dt)
+            return dt
+        except (ValueError, TypeError) as err:
+            raise CalendarReadOnlyError("Horário sem fuso confiável") from err
+    if "date" in boundary:
+        raw = boundary["date"]
+        if not isinstance(raw, str):
+            raise CalendarReadOnlyError("Data inválida")
+        try:
+            parsed = date.fromisoformat(raw)
+        except ValueError as err:
+            raise CalendarReadOnlyError("Data inválida") from err
+        return datetime.combine(parsed, time.min, tzinfo=zone)
+    raise CalendarReadOnlyError("Evento sem limite temporal")
+
+
+def _event_blocker(event: dict[str, Any], zone: ZoneInfo, *, calendar_id: str,
+                   professional_id: str, unit_id: str) -> Appointment | None:
+    # Cancelamentos e eventos explicitamente livres não bloqueiam.
+    # Estados desconhecidos ficam ocupados por segurança.
+    if event.get("status") == "cancelled" or event.get("transparency") == "transparent":
+        return None
+    event_id = event.get("id")
+    if not isinstance(event_id, str) or not event_id:
+        raise CalendarReadOnlyError("Evento sem identificador")
+    start_field, end_field = event.get("start"), event.get("end")
+    if not isinstance(start_field, dict) or not isinstance(end_field, dict):
+        raise CalendarReadOnlyError("Evento sem início ou fim")
+    if ("date" in start_field) != ("date" in end_field):
+        raise CalendarReadOnlyError("Mistura de horário e dia inteiro")
+    start = _aware_event_boundary(start_field, zone)
+    end = _aware_event_boundary(end_field, zone)
+    if not start < end:
+        raise CalendarReadOnlyError("Evento com intervalo inválido")
+    # Não conter nomes, títulos, descrições, emails nem dados clínicos.
+    digest = sha256((calendar_id + "|" + event_id + "|" + start.isoformat()).encode()).hexdigest()[:28]
+    return Appointment(
+        appointment_id="google:" + digest,
+        patient_token="bloqueio-google:" + digest,
+        professional_id=professional_id,
+        unit_id=unit_id,
+        start=start,
+        end=end,
+        status="confirmed",
+    )
+
+
+def fetch_google_busy_snapshot(
+    *, calendar_id: str, professional_id: str, unit_id: str,
+    period_start: datetime, period_end: datetime, bearer_token: str,
+    calendar_timezone: str = "America/Sao_Paulo",
+    fetched_at: datetime | None = None, page_loader: PageLoader | None = None,
+    max_pages: int = 50,
+) -> GoogleBusySnapshot:
+    """Lê TODOS os eventos de período limitado, paginando ou falhando fechado.
+
+    Consulta eventos expandidos (`singleEvents=true`), incluindo recorrências.
+    Não cria, altera ou apaga compromissos. Token deve ter escopo SOMENTE leitura.
+    Não pode ser usado como confirmação transacional de vaga em produção.
+    """
+    if not all(isinstance(v, str) and v.strip() for v in (
+        calendar_id, professional_id, unit_id, bearer_token)):
+        raise CalendarReadOnlyError("Calendário, IDs e autorização são obrigatórios")
+    _ensure_aware(period_start)
+    _ensure_aware(period_end)
+    if not period_start < period_end:
+        raise CalendarReadOnlyError("Período inválido")
+    if period_end - period_start > timedelta(days=366):
+        raise CalendarReadOnlyError("Janela muito grande")
+    if not isinstance(max_pages, int) or not 1 <= max_pages <= 100:
+        raise CalendarReadOnlyError("Limite de páginas inválido")
+    try:
+        zone = ZoneInfo(calendar_timezone)
+    except (KeyError, ValueError) as err:
+        raise CalendarReadOnlyError("Fuso da clínica inválido") from err
+    stamp = fetched_at or datetime.now(timezone.utc)
+    _ensure_aware(stamp)
+    loader = page_loader or _http_get_json
+    base = "https://www.googleapis.com/calendar/v3/calendars/" + quote(calendar_id, safe="") + "/events"
+    params: dict[str, str] = {
+        "timeMin": period_start.isoformat(),
+        "timeMax": period_end.isoformat(),
+        "singleEvents": "true",
+        "showDeleted": "false",
+        "orderBy": "startTime",
+        "maxResults": "2500",
+        # Pedir campos mínimos: sem nome do paciente ou descrição do evento.
+        "fields": "nextPageToken,items(id,status,transparency,start,end)",
+    }
+    seen_tokens: set[str] = set()
+    blockers_by_id: dict[str, Appointment] = {}
+    for _ in range(max_pages):
+        url = base + "?" + urlencode(params)
+        try:
+            page = loader(url, {"Authorization": "Bearer " + bearer_token,
+                                "Accept": "application/json"})
+        except CalendarReadOnlyError:
+            raise
+        except Exception:
+            raise CalendarReadOnlyError("Falha de transporte: leitura incompleta") from None
+        if not isinstance(page, dict) or not isinstance(page.get("items"), list):
+            raise CalendarReadOnlyError("Resposta incompleta do Google Agenda")
+        for event in page["items"]:
+            if not isinstance(event, dict):
+                raise CalendarReadOnlyError("Evento malformado")
+            block = _event_blocker(event, zone, calendar_id=calendar_id,
+                                   professional_id=professional_id, unit_id=unit_id)
+            if block is None:
+                continue
+            prior = blockers_by_id.get(block.appointment_id)
+            if prior is not None and prior != block:
+                raise CalendarReadOnlyError("Evento duplicado conflitante")
+            blockers_by_id[block.appointment_id] = block
+        next_token = page.get("nextPageToken")
+        if next_token is None:
+            ordered = tuple(sorted(blockers_by_id.values(), key=lambda e: (e.start, e.appointment_id)))
+            fingerprint = sha256("|".join(f"{b.appointment_id}:{b.start.isoformat()}:{b.end.isoformat()}" for b in ordered).encode()).hexdigest()
+            return GoogleBusySnapshot(calendar_id, professional_id, unit_id, period_start,
+                                      period_end, stamp, ordered, fingerprint)
+        if not isinstance(next_token, str) or not next_token or next_token in seen_tokens:
+            raise CalendarReadOnlyError("Paginação inválida, leitura incompleta")
+        seen_tokens.add(next_token)
+        params["pageToken"] = next_token
+    raise CalendarReadOnlyError("Limite de páginas: leitura incompleta")

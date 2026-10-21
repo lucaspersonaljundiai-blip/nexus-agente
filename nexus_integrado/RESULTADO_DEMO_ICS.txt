@@ -1,0 +1,12 @@
+Eventos externos ocupados reconhecidos: 3
+Bloqueado: 22/10/2026 09:00
+Bloqueado: 22/10/2026 10:00
+Bloqueado: 29/10/2026 14:00
+Opções de antecipação válidas: 1
+Disponível: 22/10/2026 11:00
+Mensagem simulada:
+Surgiram opções de antecipação:
+1. 22/10 às 11:00
+Qual você prefere? Sujeito à confirmação da agenda.
+Resposta simulada: confirmed | vaga liberada: dia30_14h
+Nenhum calendário real ou aplicativo de mensagem foi modificado.

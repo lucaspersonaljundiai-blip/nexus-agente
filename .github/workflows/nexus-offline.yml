@@ -1,0 +1,20 @@
+name: NEXUS — validação offline
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nexus-offline-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Executar suítes históricas e atuais
+        working-directory: nexus_integrado
+        run: python run_tests.py

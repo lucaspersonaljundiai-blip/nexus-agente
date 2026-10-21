@@ -1,0 +1,25 @@
+----------------------------------------------------------------------
+Ran 231 tests in 1.405s
+
+OK
+/usr/lib/python3.13/email/feedparser.py:59: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f3c19aa7970>
+  self._lines = deque()
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_work_20261020/nexus_integrado/nexus_adaptacao/durable_agenda.py:58: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f3c198ca6b0>
+  return cls(_decode(v) for v in value['items'])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_work_20261020/nexus_integrado/nexus_adaptacao/durable_agenda.py:58: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f3c193ae6b0>
+  return cls(_decode(v) for v in value['items'])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=8037) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  self.pid = os.fork()
+/usr/lib/python3.13/dataclasses.py:1323: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f3c193ae980>
+  return tuple(f for f in fields.values() if f._field_type is _FIELD)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_work_20261020/nexus_integrado/nexus_adaptacao/durable_agenda.py:58: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7f3c192b55d0>
+  return cls(_decode(v) for v in value['items'])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+----------------------------------------------------------------------
+Ran 605 tests in 20.031s
+
+OK

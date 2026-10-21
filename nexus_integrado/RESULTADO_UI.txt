@@ -1,0 +1,4 @@
+PASS: node --check scheduling_ui/app.js
+PASS: jsdom + HTTP local + SQLite: login, preferência, 3 opções, confirmação local e logout.
+PASS: não usar armazenamento persistente do navegador para credencial.
+NÃO EXECUTADO: validação visual com Chromium; instalação do navegador falhou.

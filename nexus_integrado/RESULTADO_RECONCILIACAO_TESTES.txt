@@ -1,0 +1,43 @@
+----------------------------------------------------------------------
+Ran 231 tests in 1.799s
+
+OK
+/usr/lib/python3.13/dataclasses.py:1323: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2ddfcb80>
+  return tuple(f for f in fields.values() if f._field_type is _FIELD)
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:58: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2ddfde40>
+  return cls(_decode(v) for v in value['items'])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:58: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2d8f3790>
+  return cls(_decode(v) for v in value['items'])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/usr/lib/python3.13/multiprocessing/popen_fork.py:67: DeprecationWarning: This process (pid=9026) is multi-threaded, use of fork() may lead to deadlocks in the child.
+  self.pid = os.fork()
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:58: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2d8f36a0>
+  return cls(_decode(v) for v in value['items'])
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:46: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2c81b790>
+  def _decode(value):
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:61: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2db9e980>
+  return _TYPES[tag](**{k: _decode(v) for k, v in value['fields'].items()})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:61: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2db9f5b0>
+  return _TYPES[tag](**{k: _decode(v) for k, v in value['fields'].items()})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:61: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2c81a5c0>
+  return _TYPES[tag](**{k: _decode(v) for k, v in value['fields'].items()})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:61: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2d8f0b80>
+  return _TYPES[tag](**{k: _decode(v) for k, v in value['fields'].items()})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:61: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2d8f1120>
+  return _TYPES[tag](**{k: _decode(v) for k, v in value['fields'].items()})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+/mnt/data/nexus_reconciliation_work/nexus_integrado/nexus_adaptacao/durable_agenda.py:61: ResourceWarning: unclosed database in <sqlite3.Connection object at 0x7fee2d8f08b0>
+  return _TYPES[tag](**{k: _decode(v) for k, v in value['fields'].items()})
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+----------------------------------------------------------------------
+Ran 650 tests in 20.414s
+
+OK

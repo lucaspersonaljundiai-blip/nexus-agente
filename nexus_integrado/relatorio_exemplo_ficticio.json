@@ -1,0 +1,217 @@
+{
+  "clinic_id": "horizonte",
+  "specialty": "todas",
+  "from": "2026-09-20T13:11:12.881237+00:00",
+  "until_exclusive": "2026-10-20T13:11:12.881237+00:00",
+  "new_bookings": 60,
+  "recovered": 60,
+  "direct_or_preexisting": 0,
+  "by_origin": {
+    "cancelamento": 45,
+    "cascata": 15,
+    "vaga_preexistente": 0
+  },
+  "advances": 42,
+  "cancellations": 87,
+  "offers_prepared": 87,
+  "offers_declined": 0,
+  "offers_expired": 0,
+  "human_escalations": 0,
+  "free_slots": 30,
+  "occupied_slots": 54,
+  "blocked_slots": 12,
+  "slots_sampled": 96,
+  "potential_brl": "14600.00",
+  "priced_new_bookings": 60,
+  "without_price": 0,
+  "timeline": [
+    {
+      "date": "2026-09-21",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-09-22",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-09-23",
+      "offers": 3,
+      "advances": 0,
+      "new": 0
+    },
+    {
+      "date": "2026-09-24",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-09-25",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-09-26",
+      "offers": 3,
+      "advances": 3,
+      "new": 0
+    },
+    {
+      "date": "2026-09-27",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-09-28",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-09-29",
+      "offers": 3,
+      "advances": 0,
+      "new": 0
+    },
+    {
+      "date": "2026-09-30",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-01",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-10-02",
+      "offers": 3,
+      "advances": 3,
+      "new": 0
+    },
+    {
+      "date": "2026-10-03",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-10-04",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-05",
+      "offers": 3,
+      "advances": 0,
+      "new": 0
+    },
+    {
+      "date": "2026-10-06",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-07",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-10-08",
+      "offers": 3,
+      "advances": 3,
+      "new": 0
+    },
+    {
+      "date": "2026-10-09",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-10-10",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-11",
+      "offers": 3,
+      "advances": 0,
+      "new": 0
+    },
+    {
+      "date": "2026-10-12",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-13",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-10-14",
+      "offers": 3,
+      "advances": 3,
+      "new": 0
+    },
+    {
+      "date": "2026-10-15",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    },
+    {
+      "date": "2026-10-16",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-17",
+      "offers": 3,
+      "advances": 0,
+      "new": 0
+    },
+    {
+      "date": "2026-10-18",
+      "offers": 3,
+      "advances": 3,
+      "new": 3
+    },
+    {
+      "date": "2026-10-19",
+      "offers": 3,
+      "advances": 0,
+      "new": 3
+    }
+  ],
+  "demo_only": true,
+  "notes": [
+    "Protótipo local alimentado por dados fictícios; não conectado ao Google.",
+    "Encaixes novos e antecipações são contagens diferentes; antecipações não geram receita adicional por si.",
+    "Valor bruto potencial não é receita realizada nem lucro líquido.",
+    "Horários livres são amostras do snapshot local; não garantem vagas disponíveis.",
+    "Snapshot ausente ou antigo requer atualização antes de qualquer oferta."
+  ],
+  "snapshot_as_of": "2026-10-20T13:11:09.048247+00:00",
+  "snapshot_missing": false,
+  "snapshot_stale": false,
+  "snapshot_horizon_days": 7,
+  "source": "sqlite-local-ficticio",
+  "automated_sync_enabled": false
+}

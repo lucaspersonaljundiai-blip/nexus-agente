@@ -1,0 +1,57 @@
+test_43_medical_consultation (test_rules.OtherSpecialtiesTests.test_43_medical_consultation) ... ok
+test_44_dentistry_equipment (test_rules.OtherSpecialtiesTests.test_44_dentistry_equipment) ... ok
+test_45_psychology (test_rules.OtherSpecialtiesTests.test_45_psychology) ... ok
+test_46_aesthetic_human_approval (test_rules.OtherSpecialtiesTests.test_46_aesthetic_human_approval) ... ok
+test_47_nutrition (test_rules.OtherSpecialtiesTests.test_47_nutrition) ... ok
+test_01_available (test_rules.ScheduleRulesTest.test_01_available) ... ok
+test_02_no_consent (test_rules.ScheduleRulesTest.test_02_no_consent) ... ok
+test_03_wrong_service_request (test_rules.ScheduleRulesTest.test_03_wrong_service_request) ... ok
+test_04_wrong_service_slot (test_rules.ScheduleRulesTest.test_04_wrong_service_slot) ... ok
+test_05_inactive_professional (test_rules.ScheduleRulesTest.test_05_inactive_professional) ... ok
+test_06_wrong_professional (test_rules.ScheduleRulesTest.test_06_wrong_professional) ... ok
+test_07_wrong_specialty (test_rules.ScheduleRulesTest.test_07_wrong_specialty) ... ok
+test_08_permitted_services (test_rules.ScheduleRulesTest.test_08_permitted_services) ... ok
+test_09_patient_professional_choice (test_rules.ScheduleRulesTest.test_09_patient_professional_choice) ... ok
+test_10_patient_unit_choice (test_rules.ScheduleRulesTest.test_10_patient_unit_choice) ... ok
+test_11_reserved (test_rules.ScheduleRulesTest.test_11_reserved) ... ok
+test_12_minimum_notice (test_rules.ScheduleRulesTest.test_12_minimum_notice) ... ok
+test_13_first_visit (test_rules.ScheduleRulesTest.test_13_first_visit) ... ok
+test_14_resource_missing (test_rules.ScheduleRulesTest.test_14_resource_missing) ... ok
+test_15_too_short (test_rules.ScheduleRulesTest.test_15_too_short) ... ok
+test_16_outside_start (test_rules.ScheduleRulesTest.test_16_outside_start) ... ok
+test_17_outside_end (test_rules.ScheduleRulesTest.test_17_outside_end) ... ok
+test_18_professional_busy (test_rules.ScheduleRulesTest.test_18_professional_busy) ... ok
+test_19_same_patient_other_professional (test_rules.ScheduleRulesTest.test_19_same_patient_other_professional) ... ok
+test_20_shared_room_busy (test_rules.ScheduleRulesTest.test_20_shared_room_busy) ... ok
+test_21_different_room_other_professional (test_rules.ScheduleRulesTest.test_21_different_room_other_professional) ... ok
+test_22_different_unit_resource_id (test_rules.ScheduleRulesTest.test_22_different_unit_resource_id) ... ok
+test_23_cancelled (test_rules.ScheduleRulesTest.test_23_cancelled) ... ok
+test_24_pending_cancellation_busy (test_rules.ScheduleRulesTest.test_24_pending_cancellation_busy) ... ok
+test_25_approval_required (test_rules.ScheduleRulesTest.test_25_approval_required) ... ok
+test_26_buffer_collision (test_rules.ScheduleRulesTest.test_26_buffer_collision) ... ok
+test_27_back_to_back (test_rules.ScheduleRulesTest.test_27_back_to_back) ... ok
+test_28_existing_buffer (test_rules.ScheduleRulesTest.test_28_existing_buffer) ... ok
+test_29_invalid_duration (test_rules.ScheduleRulesTest.test_29_invalid_duration) ... ok
+test_30_invalid_negative_buffer (test_rules.ScheduleRulesTest.test_30_invalid_negative_buffer) ... ok
+test_31_naive_dates_rejected (test_rules.ScheduleRulesTest.test_31_naive_dates_rejected) ... ok
+test_32_invalid_slot_window (test_rules.ScheduleRulesTest.test_32_invalid_slot_window) ... ok
+test_33_invalid_request_window (test_rules.ScheduleRulesTest.test_33_invalid_request_window) ... ok
+test_34_all_valid_options_sorted (test_rules.ScheduleRulesTest.test_34_all_valid_options_sorted) ... ok
+test_35_no_duplicate_same_time (test_rules.ScheduleRulesTest.test_35_no_duplicate_same_time) ... ok
+test_36_no_unknown_professional (test_rules.ScheduleRulesTest.test_36_no_unknown_professional) ... ok
+test_37_all_options_in_message (test_rules.ScheduleRulesTest.test_37_all_options_in_message) ... ok
+test_38_no_options_message (test_rules.ScheduleRulesTest.test_38_no_options_message) ... ok
+test_39_naive_now_rejected (test_rules.ScheduleRulesTest.test_39_naive_now_rejected) ... ok
+test_40_timezone_aware_utc (test_rules.ScheduleRulesTest.test_40_timezone_aware_utc) ... ok
+test_41_many_options_not_limited (test_rules.ScheduleRulesTest.test_41_many_options_not_limited) ... ok
+test_42_zero_notice_at_now (test_rules.ScheduleRulesTest.test_42_zero_notice_at_now) ... ok
+test_48_buffer_after_must_fit_available_window (test_rules.ScheduleRulesTest.test_48_buffer_after_must_fit_available_window) ... ok
+test_49_disambiguate_same_hour_other_professional (test_rules.ScheduleRulesTest.test_49_disambiguate_same_hour_other_professional) ... ok
+test_50_options_do_not_offer_approval_needed (test_rules.ScheduleRulesTest.test_50_options_do_not_offer_approval_needed) ... ok
+test_51_expired_slot_not_offered (test_rules.ScheduleRulesTest.test_51_expired_slot_not_offered) ... ok
+test_52_other_timezone_requested_period (test_rules.ScheduleRulesTest.test_52_other_timezone_requested_period) ... ok
+
+----------------------------------------------------------------------
+Ran 52 tests in 0.004s
+
+OK

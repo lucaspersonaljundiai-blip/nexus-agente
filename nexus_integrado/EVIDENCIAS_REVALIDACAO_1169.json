@@ -1,0 +1,43 @@
+{
+  "data": "2026-10-20",
+  "base_anterior": 1147,
+  "testes_adicionados": 22,
+  "total_atual": 1169,
+  "grupos": [
+    {
+      "grupo": "históricos",
+      "testes": 231,
+      "aprovado": true,
+      "evidencia": "historicos.log"
+    },
+    {
+      "grupo": "atuais_1",
+      "testes": 340,
+      "aprovado": true,
+      "evidencia": "grupo1.log"
+    },
+    {
+      "grupo": "atuais_2",
+      "testes": 197,
+      "aprovado": true,
+      "evidencia": "grupo2.log"
+    },
+    {
+      "grupo": "atuais_3",
+      "testes": 181,
+      "aprovado": true,
+      "evidencia": "grupo3.log"
+    },
+    {
+      "grupo": "atuais_4",
+      "testes": 220,
+      "aprovado": true,
+      "evidencia": "grupo4.log"
+    }
+  ],
+  "execucao": "local simulada; sem Google ou WhatsApp reais",
+  "observacoes": [
+    "O comando único excedeu o limite temporal do executor; rodou-se a suíte em quatro grupos sem omitir arquivos, mais o legado",
+    "ResourceWarning de conexões SQLite pré-existente; sem falhas de asserção"
+  ]
+}

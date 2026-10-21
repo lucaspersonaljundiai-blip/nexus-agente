@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<title>Assistente NEXUS — Painel de demonstração</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#10253a;background:#f3f6fa;--navy:#112a42;--green:#0fbc8d;--muted:#64768b;--line:#e4e9ef;--card:#fff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh}.shell{display:flex;min-height:100vh}.sidebar{flex:0 0 232px;background:#10273d;color:#d3e1ed;padding:29px 18px;display:flex;flex-direction:column;gap:26px}
+.brand{display:flex;align-items:center;gap:11px;font-weight:800;font-size:21px;color:white;letter-spacing:1.5px;padding:0 8px}.logo{width:34px;height:34px;border-radius:11px;background:linear-gradient(140deg,#41edba,#05a77c);display:grid;place-items:center;color:#05382d;font-size:24px;box-shadow:0 8px 25px #04ac7f4d}.brand small{display:block;font-size:10px;font-weight:500;letter-spacing:1px;color:#9bb5c7;margin-top:1px}
+.nav-label{color:#839cad;font-size:10px;letter-spacing:1.7px;font-weight:800;text-transform:uppercase;margin:10px 12px 8px}.nav-item{padding:13px 13px;display:flex;align-items:center;gap:10px;font-size:14px;color:#b8d0dc;border-radius:10px}.nav-item.active{background:#214059;color:#fff;font-weight:650;box-shadow:inset 3px 0 #28d4a5}.nav-ico{width:20px;text-align:center;font-size:16px}.sidebar-bottom{margin-top:auto;padding:15px;border:1px solid #3a5365;border-radius:13px;background:#19354a}.sidebar-bottom strong{display:block;color:white;font-size:13px;margin-bottom:7px}.sidebar-bottom p{font-size:12px;color:#a5b9c9;line-height:1.6;margin:0}
+.main{flex:1;min-width:0;padding:31px clamp(20px,3.4vw,52px) 35px;max-width:1700px;margin:auto}.top{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}.eyebrow{color:#119475;text-transform:uppercase;font-size:11px;font-weight:800;letter-spacing:2px}.top h1{font-size:clamp(24px,2.6vw,35px);margin:6px 0 4px;letter-spacing:-.9px;color:#142d45}.sub{font-size:13px;color:#728197;margin:0}.actions{display:flex;gap:9px}.btn{background:#fff;border:1px solid #d8e0e8;padding:11px 14px;cursor:pointer;font-weight:650;border-radius:10px;color:#263c50;box-shadow:0 3px 7px #172d4010}.btn:hover{background:#ecf8f4}.btn:focus-visible,select:focus-visible{outline:3px solid #10aa8c99;outline-offset:2px}.btn-dark{background:#142c43;color:#fff;border-color:#142c43}.btn-dark:hover{background:#1f465a}
+.notice{margin-top:22px;display:flex;align-items:center;gap:10px;background:#e8f6f0;border:1px solid #bfdfd3;color:#17694f;padding:13px 16px;border-radius:12px;font-size:12px;line-height:1.5}.notice b{white-space:nowrap}.filters{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:25px 0 22px;align-items:end}.filter-group{display:flex;gap:12px;flex-wrap:wrap}.filter{display:flex;flex-direction:column;gap:7px}.filter label{color:#748396;font-size:11px;font-weight:750;letter-spacing:.6px}.filter select{border:1px solid #dce4ec;border-radius:11px;padding:11px 35px 11px 13px;background:#fff;color:#18354a;font-size:13px;font-weight:650;min-width:155px}.period-label{font-size:12px;color:#688095;padding-bottom:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}.kpi{border:1px solid var(--line);padding:20px 20px 17px;border-radius:16px;background:#fff;box-shadow:0 9px 22px #18314907;min-height:166px}.kpi-head{display:flex;align-items:center;justify-content:space-between;color:#687d90;font-size:12px;font-weight:700;gap:10px}.kpi-ico{height:36px;width:36px;flex:0 0 36px;border-radius:12px;display:grid;place-items:center;background:#e9f6ef;color:#12996f;font-size:19px}.kpi-ico.blue{background:#e8f1fc;color:#317cd3}.kpi-ico.orange{background:#fff3e8;color:#db8a32}.kpi-number{font-size:clamp(26px,2.6vw,39px);font-weight:820;color:#1a3247;letter-spacing:-1.2px;margin:15px 0 8px;line-height:1}.kpi-note{font-size:11px;line-height:1.5;color:#8192a3}.grid2{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(290px,1fr);gap:18px;margin-top:19px}.panel{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 6px 24px #17324a08;padding:23px;min-width:0}.panel-title{font-weight:780;font-size:16px;color:#18324a;letter-spacing:-.25px;margin:0}.panel-sub{font-size:12px;color:#8190a1;margin-top:5px}.panel-head{display:flex;justify-content:space-between;gap:10px;align-items:start}.legend{display:flex;gap:14px;flex-wrap:wrap;color:#63778b;font-size:11px}.legend i{width:8px;height:8px;display:inline-block;margin-right:6px;border-radius:2px;background:#08bb89}.legend i.blue{background:#4d93dd}.chart{display:flex;align-items:end;gap:6px;height:210px;padding:22px 0 8px;position:relative;border-bottom:1px solid #e6edf1;overflow:hidden}.chart:before{content:"";position:absolute;inset:18px 0 8px;background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),#edf0f3 calc(25% - 1px),#edf0f3 25%);pointer-events:none}.barcol{flex:1;display:flex;align-items:end;gap:2px;height:100%;z-index:1;min-width:3px}.bar{flex:1;min-height:0;background:#10bb91;border-radius:4px 4px 0 0;transition:height .2s}.bar.blue{background:#4b99df}.chart-labels{display:flex;justify-content:space-between;margin-top:10px;color:#8998a9;font-size:11px}.metric-list{display:grid;gap:20px;margin-top:28px}.metricline{display:grid;grid-template-columns:1fr auto;gap:9px}.metricline label{font-size:12px;font-weight:650;color:#425a70}.metricline strong{font-size:12px}.track{height:8px;grid-column:1/-1;border-radius:9px;background:#eef2f5;overflow:hidden}.track span{display:block;height:100%;background:linear-gradient(90deg,#0eba8d,#63dcc0);border-radius:9px;transition:width .2s}.track span.alt{background:linear-gradient(90deg,#5b9dde,#a9d3f6)}
+.grid-bottom{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:19px}.rowline{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid #edf0f3;padding:15px 0;font-size:13px;color:#50657a}.rowline b{color:#203a51;font-variant-numeric:tabular-nums}.rowline:last-child{border:0}.foot{margin:22px 2px 0;font-size:11px;color:#8897a7;line-height:1.7}.pill{background:#edf8f3;color:#078c68;padding:7px 10px;border-radius:8px;font-size:11px;font-weight:750}.tag{display:inline-block;font-size:10px;color:#795817;background:#fff2d9;border-radius:6px;padding:5px 8px;margin-top:10px}#no-data{display:none;padding:24px 0;text-align:center;color:#8595a4}#no-data.active{display:block}abbr{cursor:help;text-decoration:underline dotted}
+@media(max-width:1170px){.sidebar{flex-basis:190px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}}@media(max-width:710px){.shell{display:block}.sidebar{padding:14px 17px;display:flex;flex-direction:row;justify-content:space-between;align-items:center}.nav-area,.sidebar-bottom{display:none}.main{padding:20px 14px 35px}.kpis{gap:10px}.kpi{min-height:142px;padding:15px}.kpi-head{font-size:11px}.kpi-number{font-size:30px}.grid-bottom{grid-template-columns:1fr}.filters{margin-top:18px}.filter select{min-width:115px;max-width:155px}.notice{align-items:start;flex-wrap:wrap}.top h1{font-size:24px}.chart{height:165px}.panel{padding:17px}.actions{width:100%}.actions .btn{flex:1}}
+@media print{.sidebar,.filters,.actions,.notice{display:none!important}.main{padding:0}.kpis{grid-template-columns:repeat(4,1fr)}.panel,.kpi{break-inside:avoid;box-shadow:none}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="sidebar" aria-label="Menu de demonstração"><div class="brand"><span class="logo">N</span><span>NEXUS<small>ASSISTENTE INTELIGENTE</small></span></div><div class="nav-area"><div class="nav-label">VISÃO GERAL</div><div class="nav-item active"><span class="nav-ico">▥</span>Painel operacional</div><div class="nav-item"><span class="nav-ico">◷</span>Agenda simulada</div><div class="nav-item"><span class="nav-ico">◎</span>Indicadores</div><div class="nav-label">GESTÃO</div><div class="nav-item"><span class="nav-ico">▦</span>Clínicas fictícias</div></div><div class="sidebar-bottom"><strong>Modo demonstração</strong><p>Sem dados reais, integração ativa ou envio de mensagens.</p></div></aside>
+<main class="main">
+<div class="top"><div><div class="eyebrow">INTELIGÊNCIA OPERACIONAL</div><h1>Painel de desempenho</h1><p class="sub">Acompanhe o aproveitamento da agenda do Assistente NEXUS.</p></div><div class="actions"><button type="button" class="btn" id="export">↓ Exportar CSV</button><button type="button" class="btn btn-dark" id="print">▤ Imprimir</button></div></div>
+<div class="notice" role="note"><b>● DEMONSTRAÇÃO FICTÍCIA</b><span>Os números abaixo são gerados para teste. Não representam consultas reais, receita recebida ou uma conexão ativa com o Google Agenda.</span></div>
+<div class="filters"><div class="filter-group"><div class="filter"><label for="clinic">CLÍNICA</label><select id="clinic"><option value="todas">Todas as clínicas</option></select></div><div class="filter"><label for="specialty">ESPECIALIDADE</label><select id="specialty"><option value="todas">Todas as áreas</option></select></div><div class="filter"><label for="period">PERÍODO SIMULADO</label><select id="period"><option value="7">Últimos 7 dias</option><option value="14">Últimos 14 dias</option><option value="30" selected>Últimos 30 dias</option></select></div></div><span class="period-label" id="window">—</span></div>
+<section class="kpis" aria-label="Resumo de indicadores">
+<div class="kpi"><div class="kpi-head"><span>Encaixes novos</span><span class="kpi-ico">↗</span></div><div class="kpi-number" id="new">—</div><div class="kpi-note">Novos agendamentos confirmados na simulação</div></div>
+<div class="kpi"><div class="kpi-head"><span>Vagas recuperadas</span><span class="kpi-ico blue">◷</span></div><div class="kpi-number" id="recovered">—</div><div class="kpi-note">Preenchidas após cancelamento ou cascata</div></div>
+<div class="kpi"><div class="kpi-head"><span>Antecipações</span><span class="kpi-ico orange">⟳</span></div><div class="kpi-number" id="advances">—</div><div class="kpi-note">Remarcações; não são consultas adicionais</div></div>
+<div class="kpi"><div class="kpi-head"><span>Valor bruto potencial</span><span class="kpi-ico">R$</span></div><div class="kpi-number" id="revenue" style="font-size:clamp(21px,2.3vw,31px)">—</div><div class="kpi-note" id="valued">Somente novos agendamentos com preço informado</div></div>
+</section>
+<div class="grid2"><section class="panel"><div class="panel-head"><div><h2 class="panel-title">Atividade ao longo do tempo</h2><p class="panel-sub">Eventos confirmados por dia na simulação</p></div><div class="legend"><span><i></i> Novos</span><span><i class="blue"></i> Antecipações</span></div></div><div class="chart" id="chart" role="img" aria-label="Gráfico diário"></div><div class="chart-labels"><span id="chart-first"></span><span id="chart-last"></span></div><div id="no-data">Nenhum evento neste filtro.</div></section>
+<section class="panel"><h2 class="panel-title">Origem dos novos encaixes</h2><p class="panel-sub">Sem contar antecipações como atendimentos extras</p><div class="metric-list" id="origin-bars"></div><span class="tag">Sem inferência de lucro ou receita recebida</span></section></div>
+<div class="grid-bottom"><section class="panel"><div class="panel-head"><div><h2 class="panel-title">Movimento da operação</h2><p class="panel-sub">Ações registradas na simulação</p></div><span class="pill">Automação em teste</span></div><div class="rowline"><span>Cancelamentos registrados</span><b id="cancellations">—</b></div><div class="rowline"><span>Ofertas preparadas (não enviadas)</span><b id="offers">—</b></div><div class="rowline"><span>Ofertas recusadas</span><b id="declined">—</b></div><div class="rowline"><span>Ofertas vencidas</span><b id="expired">—</b></div><div class="rowline"><span>Encaminhamentos humanos</span><b id="human">—</b></div></section>
+<section class="panel"><div class="panel-head"><div><h2 class="panel-title">Visão das vagas</h2><p class="panel-sub">Contagem de amostras fictícias no período, não vagas atuais</p></div></div><div class="rowline"><span>Amostras de horários livres</span><b id="free">—</b></div><div class="rowline"><span>Amostras de horários ocupados</span><b id="occupied">—</b></div><div class="rowline"><span>Amostras de horários bloqueados</span><b id="blocked">—</b></div><div class="rowline"><span>Encaixes em vagas já existentes</span><b id="preexisting">—</b></div><div class="rowline"><span>Novos encaixes sem preço</span><b id="unpriced">—</b></div></section></div>
+<p class="foot">Assistente NEXUS • Protótipo offline para clínicas de atendimento especializado. Valores e clínicas inteiramente fictícios. O valor bruto potencial refere-se somente a novos agendamentos com preço informado; não desconta custos, cancelamentos futuros nem inadimplência. Sem conexão de produção, dados pessoais ou pacientes reais.</p>
+</main></div>
+<script>
+'use strict';
+const DATA=/*__DEMO_DATA__*/null;
+const clinic=document.getElementById('clinic');
+const specialty=document.getElementById('specialty');
+const period=document.getElementById('period');
+Object.entries(DATA.clinics).forEach(([value,label])=>clinic.add(new Option(label+' (fictícia)',value)));
+DATA.specialties.forEach(label=>specialty.add(new Option(label,label)));
+const id=x=>document.getElementById(x);
+const int=n=>new Intl.NumberFormat('pt-BR').format(n);
+const brl=x=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL',minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(x));
+const short=d=>new Date(d+'T12:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'short'});
+function current(){return DATA.matrix[[clinic.value,specialty.value,period.value].join('|')]}
+function display(){
+ const r=current(); if(!r)return;
+ [['new',r.new_bookings],['recovered',r.recovered],['advances',r.advances],['cancellations',r.cancellations],['offers',r.offers_prepared],['declined',r.offers_declined],['expired',r.offers_expired],['human',r.human_escalations],['free',r.free_slots],['occupied',r.occupied_slots],['blocked',r.blocked_slots],['preexisting',r.direct_or_preexisting],['unpriced',r.without_price]].forEach(([key,val])=>id(key).textContent=int(val));
+ id('revenue').textContent=brl(r.potential_brl);
+ id('valued').textContent=`${int(r.priced_new_bookings)} agendamento(s) com valor; ${int(r.without_price)} sem preço`;
+ let end=new Date(DATA.end); let begin=new Date(end.valueOf()-Number(period.value)*86400000);
+ id('window').textContent=`${begin.toLocaleDateString('pt-BR')} – ${new Date(end.valueOf()-86400000).toLocaleDateString('pt-BR')}`;
+ const barInfo=[['Cancelamentos preenchidos',r.by_origin.cancelamento,false],['Antecipações em cascata',r.by_origin.cascata,true],['Vagas preexistentes',r.by_origin.vaga_preexistente,false]];
+ const largest=Math.max(1,...barInfo.map(x=>x[1]));
+ const group=id('origin-bars');group.replaceChildren();
+ barInfo.forEach(([name,n,blue])=>{
+   const el=document.createElement('div');el.className='metricline';
+   const caption=document.createElement('label'); caption.textContent=name;
+   const number=document.createElement('strong');number.textContent=int(n);
+   const track=document.createElement('div');track.className='track';
+   const fill=document.createElement('span');if(blue)fill.className='alt';fill.style.width=(n/largest*100)+'%';track.append(fill);el.append(caption,number,track);group.append(el);
+ });
+ const dayRows=r.timeline;
+ const max=Math.max(1,...dayRows.map(row=>Math.max(row.new,row.advances)));
+ const canvas=id('chart');canvas.replaceChildren();
+ dayRows.forEach(row=>{
+    const b=document.createElement('div');b.className='barcol';b.title=`${row.date}: ${row.new} novos, ${row.advances} antecipações`;
+    for(const [n,isBlue] of [[row.new,false],[row.advances,true]]){
+      const line=document.createElement('div');line.className='bar'+(isBlue?' blue':'');line.style.height=(n/max*96)+'%'; b.append(line);
+    }canvas.append(b);
+ });
+ id('chart-first').textContent=dayRows.length?short(dayRows[0].date):'—';
+ id('chart-last').textContent=dayRows.length?short(dayRows[dayRows.length-1].date):'—';
+ id('no-data').classList.toggle('active',dayRows.length===0);
+ canvas.setAttribute('aria-label',`Gráfico: ${r.new_bookings} novos encaixes e ${r.advances} antecipações fictícias`);
+}
+[clinic,specialty,period].forEach(el=>el.addEventListener('change',display));
+id('print').addEventListener('click',()=>window.print());
+id('export').addEventListener('click',()=>{
+ const r=current();const fields=[['Clínica',clinic.options[clinic.selectedIndex].text],['Especialidade',specialty.value],['Período (dias)',period.value],['Encaixes novos',r.new_bookings],['Vagas recuperadas',r.recovered],['Antecipações',r.advances],['Cancelamentos',r.cancellations],['Ofertas preparadas',r.offers_prepared],['Vagas livres - amostra',r.free_slots],['Valor bruto potencial (R$)',r.potential_brl],['Novos sem preço',r.without_price],['Fonte','DADOS FICTÍCIOS - NÃO FINANCEIRO REAL']];
+ const esc=x=>'"'+String(x).replaceAll('"','""')+'"';
+ const csv='\uFEFFCampo;Valor\r\n'+fields.map(x=>x.map(esc).join(';')).join('\r\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download='nexus_indicadores_ficticios.csv';document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+display();
+</script>
+</body>
+</html>

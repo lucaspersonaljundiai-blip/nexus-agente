@@ -1,0 +1,13 @@
+{
+  "scope": "offline_demo_only",
+  "simulated_event": "worker_restart_after_unknown_provider_result",
+  "claim_retries_after_lease_expiry": 0,
+  "strict_policy_persisted": true,
+  "administrator_attention_required": true,
+  "held_count": 1,
+  "manual_resolution": "discarded_after_pause",
+  "provider_delivery": "unknown",
+  "messages_sent": 0,
+  "google_calendar_writes": 0,
+  "patient_details_in_report": false
+}
