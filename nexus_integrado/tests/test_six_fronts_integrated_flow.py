@@ -101,8 +101,8 @@ class EndToEndSixFrontsTests(unittest.TestCase):
             mock_lead_scope_secret=MOCK_B2B_KEY,
             mock_lead_scope_token=seal_mock_lead_scope(
                 clinic_id="clinicA",
-                lead_id=(config if config is not None else self.params)["lead"].lead_id,
-                now=(config if config is not None else self.params)["now"],
+                lead_id=self.params["lead"].lead_id,
+                now=NOW,
                 secret=MOCK_B2B_KEY),
         )
         options.update(kwargs)
