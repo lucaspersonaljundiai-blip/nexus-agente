@@ -191,12 +191,17 @@ class MetaEncryptedPreproductionInboxTests(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError):
                 WhatsAppEncryptedIngress(self.path,**{**base,**change})
 
-    def test_16_expiry_removes_only_elapsed_ciphertext(self):
+    def test_16_expiry_quarantines_retention_decision_without_erasure(self):
         self.store(batch(messages=[mock_message()]))
         self.assertEqual(self.inbox.expire(now=NOW+timedelta(days=6)),0)
         self.assertEqual(len(self.row()),1)
-        self.assertEqual(self.inbox.expire(now=NOW+timedelta(days=7)),1)
-        self.assertEqual(self.row(),[])
+        with self.assertRaisesRegex(RuntimeError,'supervised retention review'):
+            self.inbox.expire(now=NOW+timedelta(days=7))
+        self.assertEqual(len(self.row()),1)
+        self.inbox=self.reopen()
+        with self.assertRaisesRegex(RuntimeError,'supervised retention review'):
+            self.inbox.expire(now=NOW+timedelta(days=8))
+        self.assertEqual(len(self.row()),1)
 
     def test_17_counts_cannot_access_unconfigured_clinic(self):
         with self.assertRaises(PermissionError):
