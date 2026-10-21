@@ -9,6 +9,30 @@ from nexus_adaptacao.google_readonly import CalendarReadOnlyError
 from nexus_adaptacao.integrity import LocalIntegrityError
 
 
+def _unique_json_fields(pairs):
+    """Reject duplicate JSON keys at every depth before tenant/action routing."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Campo JSON duplicado')
+        result[key] = value
+    return result
+
+
+def _reject_nonfinite_json(value):
+    raise ValueError('Número JSON não finito')
+
+
+def _decode_request_json(raw):
+    """Strict JSON object for offline scheduler; never accept ambiguous fields."""
+    payload = json.loads(raw.decode('utf-8'),
+                         object_pairs_hook=_unique_json_fields,
+                         parse_constant=_reject_nonfinite_json)
+    if type(payload) is not dict:
+        raise ValueError('Objeto JSON obrigatório')
+    return payload
+
+
 def make_handler(service, access, clock=lambda: datetime.now(timezone.utc)):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -51,7 +75,8 @@ def make_handler(service, access, clock=lambda: datetime.now(timezone.utc)):
                 '/api/incident_queue','/api/incident_ack','/api/incident_audit'}:
                 return self.reply({'error':'Rota inexistente'},404)
             auth=self.headers.get('Authorization','')
-            identity=access.authenticate(auth[7:],now=clock()) if auth.startswith('Bearer ') else None
+            token=auth[7:] if auth.startswith('Bearer ') else None
+            identity=access.authenticate(token,now=clock()) if token else None
             if identity is None:return self.reply({'error':'Autenticação necessária'},401)
             if self.headers.get('Content-Type','').split(';')[0].strip()!='application/json':
                 return self.reply({'error':'Envie JSON'},415)
@@ -60,8 +85,16 @@ def make_handler(service, access, clock=lambda: datetime.now(timezone.utc)):
             try:
                 size=int(self.headers.get('Content-Length',''))
                 if not 0<size<=4096:return self.reply({'error':'Tamanho inválido'},413)
-                payload=json.loads(self.rfile.read(size).decode('utf-8'))
-                result=service.execute(identity,route.path.rsplit('/',1)[1],payload,now=clock())
+                payload=_decode_request_json(self.rfile.read(size))
+                # A token can expire or be revoked while the request body is
+                # being read. Revalidate the exact clinic, role and credential
+                # immediately before any action reaches SchedulingService.
+                execution_now=clock()
+                current=access.authenticate(token,now=execution_now)
+                if current != identity:
+                    return self.reply({'error':'Autenticação necessária'},401)
+                result=service.execute(current,route.path.rsplit('/',1)[1],payload,
+                                       now=execution_now)
             except PermissionError:return self.reply({'error':'Permissão insuficiente'},403)
             except LookupError:return self.reply({'error':'Registro indisponível'},404)
             except CalendarReadOnlyError:return self.reply({'error':'Agenda indisponível; nenhuma confirmação'},503)
