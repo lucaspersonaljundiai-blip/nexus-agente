@@ -17,7 +17,7 @@ Arquivos: `nexus_adaptacao/five_fronts_demo.py`, `nexus_adaptacao/cost_stress.py
 
 ## Validação
 
-- **27 novos testes direcionados**, cobrindo os cinco tópicos e a regressão da condição terminal do funil. O número de testes aprovados nesta rodada só deve ser relatado após o CI terminar.
+- **27 novos testes direcionados**, cobrindo os cinco tópicos, condições terminais de leads e simulação de pico de custos. **CI remoto aprovado: 1.579 testes** sem sobreposição (1.552 base + 27 novos), em seis grupos. Evidência: https://github.com/lucaspersonaljundiai-blip/nexus-agente/actions/runs/39572220938 (log do job 119128966471, passed=true, total_tests=1579).
 - Base anterior comprovada em PR #7: 1.552 testes remotos aprovados.
 - Caso o CI do novo PR não rode automaticamente, testar de forma direcionada:
   `cd nexus_integrado && python -m unittest discover -s tests -p 'test_five_fronts_demo.py' -v` e `python -m unittest discover -s tests -p 'test_cost_stress.py' -v`
