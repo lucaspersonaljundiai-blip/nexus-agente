@@ -122,6 +122,9 @@ class EncryptedSyntheticInboxVault:
         with closing(sqlite3.connect(
                 str(self.path), timeout=15, isolation_level=None)) as db:
             db.execute("PRAGMA busy_timeout=15000")
+            # Reduce SQLite deleted-page remnants. Not a secure-erase
+            # guarantee: backups, WAL, replicas and snapshots remain separate.
+            db.execute("PRAGMA secure_delete=ON")
             yield db
 
     @contextmanager
@@ -249,3 +252,43 @@ class EncryptedSyntheticInboxVault:
                 SELECT COUNT(*) FROM encrypted_synthetic_inbox
                 WHERE clinic_id=?
             """, (clinic_id,)).fetchone()[0]
+
+
+    def purge_expired_mock(self, *, clinic_id: str, now: datetime,
+                           max_items: int = 100,
+                           operator_authorized_upstream: bool) -> dict:
+        """Delete expired fixture ciphertext for one explicitly scoped clinic.
+
+        Caller bool is a TEST attestation, not authentication. Production must
+        independently verify identity/legal retention, review backup policies,
+        perform reliable auditing and handle WAL/snapshot deletion.
+        """
+        if operator_authorized_upstream is not True:
+            raise PermissionError("Revisão do operador obrigatória")
+        if type(clinic_id) is not str or not _CLINIC.fullmatch(clinic_id):
+            raise ValueError("Clínica fictícia inválida")
+        self._keyset(clinic_id)
+        instant = _utc(now)
+        if type(max_items) is not int or not 1 <= max_items <= 500:
+            raise ValueError("Limite de expurgo inválido")
+        with self._write() as db:
+            rows = db.execute("""
+                SELECT reference_digest
+                FROM encrypted_synthetic_inbox
+                WHERE clinic_id=? AND expires_at<=?
+                ORDER BY expires_at, reference_digest LIMIT ?
+            """, (clinic_id, instant.isoformat(), max_items)).fetchall()
+            for (digest,) in rows:
+                db.execute("""
+                    DELETE FROM encrypted_synthetic_inbox
+                    WHERE clinic_id=? AND reference_digest=? AND expires_at<=?
+                """, (clinic_id, digest, instant.isoformat()))
+            outstanding = db.execute("""
+                SELECT COUNT(*) FROM encrypted_synthetic_inbox
+                WHERE clinic_id=? AND expires_at<=?
+            """, (clinic_id, instant.isoformat())).fetchone()[0]
+        return {"deleted_fictional_items": len(rows),
+                "expired_fictional_items_remaining": outstanding,
+                "other_clinics_unchanged": True,
+                "backup_and_wal_erasure_not_guaranteed": True,
+                "provider_calls": 0, "simulation_only": True}
