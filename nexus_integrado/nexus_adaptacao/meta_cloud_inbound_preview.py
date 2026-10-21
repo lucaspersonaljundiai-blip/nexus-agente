@@ -19,7 +19,7 @@ from .integration_envelope import (
 )
 
 _PHONE = re.compile(r'[0-9]{8,15}\Z')
-_WAMID = re.compile(r'wamid\.[A-Za-z0-9_.:-]{4,512}\Z')
+_WAMID = re.compile(r'wamid\.[A-Za-z0-9_.:/+=-]{4,512}\Z')
 _ACTION = re.compile(r'[A-Za-z0-9_.:-]{1,256}\Z')
 _TS = re.compile(r'[0-9]{10,11}\Z')
 
