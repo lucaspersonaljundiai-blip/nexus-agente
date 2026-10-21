@@ -251,3 +251,30 @@ class MetaActivePollBindingTests(unittest.TestCase):
         self.receive()
         for forbidden in ('send','post','ack_meta','book','confirm_booking'):
             self.assertFalse(hasattr(self.bridge,forbidden))
+
+    def test_22_same_signed_menu_cannot_bind_a_second_outbound_message(self):
+        self.register()
+        with self.assertRaises(PermissionError):
+            self.register(outbound='wamid.other.outbound.1234')
+        self.assertTrue(self.receive()['first_reply_registered'])
+
+    def test_23_reused_outbound_id_does_not_replace_original_active_menu(self):
+        self.register()
+        newer=self.seal(at=NOW+timedelta(seconds=1))
+        with self.assertRaises(PermissionError):
+            self.register(token=newer,outbound=OUT,
+                          at=NOW+timedelta(seconds=2))
+        # A rejected mock provider collision must leave the first menu active.
+        self.assertTrue(self.receive(at=NOW+timedelta(seconds=3))[
+            'first_reply_registered'])
+
+    def test_24_new_generation_can_bind_a_different_provider_message(self):
+        self.register()
+        newer=self.seal(at=NOW+timedelta(seconds=1))
+        self.register(token=newer,outbound='wamid.new.outbound.1234',
+                      at=NOW+timedelta(seconds=2))
+        self.assertTrue(self.receive(token=newer,
+            outbound='wamid.new.outbound.1234',
+            inbound='wamid.new.inbound.1234',
+            instant=NOW+timedelta(seconds=3),
+            at=NOW+timedelta(seconds=4))['first_reply_registered'])
