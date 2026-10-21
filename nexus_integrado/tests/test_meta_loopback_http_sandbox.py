@@ -187,6 +187,31 @@ class LocalWebhookHTTPTests(unittest.TestCase):
         self.assertEqual(self.call(drop=("Content-Length",))[0],411)
         self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-a"),0)
 
+    def test_unbounded_content_length_digits_fail_closed(self):
+        # Never call int() with thousands of untrusted digits.
+        for value in ("9"*5000, "0"*5000, "000000001", "123456789"):
+            with self.subTest(length=value[:15]):
+                code, _, _ = self.call(
+                    drop=("Content-Length",),
+                    headers=(("Content-Length", value),))
+                self.assertEqual(code, 411)
+        self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-a"), 0)
+
+    def test_absolute_and_network_path_requests_denied(self):
+        for path in ("http://example.org"+ROUTE,
+                     "https://example.org"+ROUTE,
+                     "//example.org"+ROUTE):
+            with self.subTest(path=path):
+                self.assertEqual(self.call(path=path)[0], 404)
+        self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-a"), 0)
+
+    def test_expect_100_continue_is_rejected_before_body_or_ack(self):
+        code, body, _ = self.call(
+            headers=(("Expect", "100-continue"),))
+        self.assertEqual(code, 417)
+        self.assertEqual(body, b"blocked")
+        self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-a"), 0)
+
     def test_transfer_encoding_is_not_accepted(self):
         self.assertEqual(self.call(headers=(("Transfer-Encoding","chunked"),))[0],403)
         self.assertEqual(self.inbox.mock_counts(clinic_id="clinic-a"),0)
