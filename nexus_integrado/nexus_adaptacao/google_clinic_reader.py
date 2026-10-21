@@ -42,6 +42,9 @@ class ClinicGoogleReadGrant:
     # Trusted operator must bind each allowlisted calendar to exactly one
     # professional/unit. Calendar IDs alone cannot authorize a read scope.
     calendar_scopes: tuple[CalendarScope, ...] = ()
+    # A grant created by mock OAuth MUST require an injected fixture transport.
+    # Default is false to preserve externally authorized, reviewed grants.
+    fixture_only: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.clinic_id, str) or not _ID.fullmatch(self.clinic_id):
@@ -79,7 +82,8 @@ class ClinicGoogleReadGrant:
             raise ValueError("Token de fornecedor inválido")
         if any(type(flag) is not bool for flag in (
                 self.clinic_consented_upstream,
-                self.operator_authorized_upstream, self.integration_paused)):
+                self.operator_authorized_upstream, self.integration_paused,
+                self.fixture_only)):
             raise ValueError("Estado de autorização inválido")
 
 
@@ -115,6 +119,9 @@ def read_scoped_google_busy(*, grant: ClinicGoogleReadGrant,
         raise ValueError("Relógio inválido")
     if now + timedelta(minutes=2) >= grant.expires_at:
         raise PermissionError("Credencial vencida ou perto de vencer")
+    if grant.fixture_only and page_loader is None:
+        raise PermissionError(
+            "Credencial de testes não pode usar transporte Google externo")
     # A single transport read must be bounded: token has a limited lifetime
     # and provider cursor pagination is separately bounded in google_readonly.
     if (not isinstance(period_start, datetime) or
