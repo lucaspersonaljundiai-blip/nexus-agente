@@ -18,6 +18,7 @@ import hmac
 import json
 import re
 
+from .integration_envelope import _reject_duplicate_json_fields
 from .booking_bridge import BookingBridge, BridgeRejected
 from .durable_agenda import DurableAgenda
 from .operational_safety import assert_running_in_transaction
@@ -158,7 +159,7 @@ class WhatsAppConfirmationSandbox:
             raise ValueError('Invalid mock webhook size')
         self.replies.status.verify_signature(raw,signature)
         try:
-            payload=json.loads(raw)
+            payload=json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
             if payload.get('object')!='whatsapp_business_account':
                 raise ValueError('Wrong webhook object')
             entries=payload['entry']
