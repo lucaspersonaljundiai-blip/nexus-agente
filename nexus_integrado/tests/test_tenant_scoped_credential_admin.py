@@ -255,6 +255,15 @@ class ScopedCredentialAdminTests(unittest.TestCase):
         self.assertNotIn("token_digest",fields)
         self.assertNotIn("secret",fields)
 
+    def test_scoped_issued_secret_does_not_appear_in_repr(self):
+        issued = self.issue()
+        self.assertNotIn(issued.secret, repr(issued))
+        self.assertIn(issued.credential_id, repr(issued))
+
+    def test_legacy_bootstrap_secret_does_not_appear_in_repr(self):
+        issued = self.store.issue("clinic-a", role="operator", now=NOW)
+        self.assertNotIn(issued.secret, repr(issued))
+
     def test_legacy_trusted_bootstrap_is_unchanged(self):
         self.assertIsNotNone(
             self.store.authenticate(self.viewer_a.secret,now=NOW))
