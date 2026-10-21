@@ -33,6 +33,26 @@ _MAX_AGE = timedelta(hours=24)
 _FUTURE_TOLERANCE = timedelta(seconds=30)
 
 
+def mock_message_id_for_intent(*, fixture_signing_key: bytes,
+                               clinic_id: str, operation_id: str) -> str:
+    """Bind one test message to one clinic + immutable opaque cost intent.
+
+    This is strictly a deterministic fixture identifier, not a Meta wamid.
+    Only trusted test code should hold the key. Reusing a valid HMAC envelope
+    with a message belonging to a different operation must fail closed.
+    """
+    if (type(fixture_signing_key) is not bytes or
+            len(fixture_signing_key) < 32 or
+            not isinstance(clinic_id, str) or not _CLINIC.fullmatch(clinic_id) or
+            not isinstance(operation_id, str) or
+            not _OPERATION.fullmatch(operation_id)):
+        raise ValueError("Identidade fictícia inválida")
+    data = ("nexus.mock.transport-message.v1\\0" + clinic_id + "\\0" +
+            operation_id).encode("utf-8")
+    digest = hmac.new(fixture_signing_key, data, hashlib.sha256).hexdigest()[:32]
+    return "mock-msg-" + digest
+
+
 def _reject_duplicate_fields(pairs: list[tuple[str, object]]) -> dict:
     record = {}
     for key, value in pairs:
@@ -98,6 +118,11 @@ class OfflineCostReceiptGateway:
         if (not isinstance(data["message_id"], str) or
                 not _MESSAGE.fullmatch(data["message_id"])):
             raise ValueError("Exige identificador de mensagem fictícia")
+        expected_message = mock_message_id_for_intent(
+            fixture_signing_key=self._key, clinic_id=self._clinic,
+            operation_id=data["operation_id"])
+        if not hmac.compare_digest(data["message_id"], expected_message):
+            raise PermissionError("Mensagem fictícia não corresponde à operação")
         if data["status"] not in ("accepted", "failed_before_send", "unknown"):
             raise ValueError("Resultado fictício desconhecido")
         if type(data["actual_brl"]) is not str or not _MONEY.fullmatch(data["actual_brl"]):
