@@ -159,8 +159,8 @@ class SQLiteMockCalendar:
                 # appointment and discover the drift only *after* the write.
                 # Move operations intentionally supply a NEW interval.
                 if operation == 'cancel' and (
-                        datetime.fromisoformat(existing[2]) != start or
-                        datetime.fromisoformat(existing[3]) != end):
+                        existing[2] != start.isoformat() or
+                        existing[3] != end.isoformat()):
                     raise CalendarWriteConflict('Intervalo original do cancelamento mudou')
                 event_version = existing[4] + 1
             if operation != 'cancel':
