@@ -172,7 +172,7 @@ def inspect_meta_acceptance(raw: bytes, *, expected_recipient: str) -> dict:
         if contact.get('wa_id')!=expected_recipient:
             raise ValueError('Resposta de destinatário diferente')
         wamid=msg.get('id')
-        if type(wamid) is not str or not re.fullmatch(r'wamid\.[A-Za-z0-9_.:-]{4,512}',wamid):
+        if type(wamid) is not str or not re.fullmatch(r'wamid\.[A-Za-z0-9_.:/+=-]{4,512}',wamid):
             raise ValueError('ID de mensagem inválido')
         return {'provider_message_id':wamid,
                 'provider_acceptance_recorded':True,
