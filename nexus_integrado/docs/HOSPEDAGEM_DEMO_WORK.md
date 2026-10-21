@@ -23,3 +23,14 @@ Seis testes de fronteira: saúde sem falsas integrações, métodos de gravaçã
 Após implantação: confirmar estado `live`, GET /healthz, GET /api/demo, POST bloqueado e ausência de erro de inicialização. Não considerar criação do serviço como implantação concluída.
 
 Próxima etapa real: backend autenticado e armazenamento apropriado antes de OAuth Google, webhook Meta ou pacientes. Este adaptador não implementa essas funcionalidades e não libera nenhum dos nove gates de produção.
+
+
+## Atualização de interface clicável (21/10/2026)
+
+O serviço existente no workspace **My Workspace** é `nexus-demo-sandbox`, plano do serviço `free`, URL `https://nexus-demo-sandbox.onrender.com`, branch `work/hosted-demo-20261021`, auto-deploy **desligado**. A implantação anterior do commit `eaeb33c1173849087918fb2dfed83bd5737a1743` foi confirmada como `live` no Render. O registro da aplicação mostra `GET /` e `GET /healthz` com HTTP 200. O verificador externo de URLs pode não alcançar hosts `onrender.com`; nesse caso a fonte da evidência são os logs oficiais do Render, não uma resposta HTTP externa suposta.
+
+Nesta atualização, `hosted_demo.py` passou a carregar `hosted_demo_contract.py` (validação rígida da fixture ao iniciar) e `hosted_demo_journey.py` (links GET puramente estáticos para escolher **dia** ou **horário**, chegar à página de revisão, briefing fictício e modelo comercial). Incluídos `tests/test_hosted_demo_contract.py` e `tests/test_hosted_demo_journey.py`. O site não recebe nomes, telefone, exames reais, pagamentos nem confirmações; as novas páginas são apenas uma demonstração visual.
+
+**Importante:** o serviço do Render permanece atrelado a esta branch e com publicação automática desligada. *Salvar código no GitHub não faz deploy*. Antes de acionar uma única publicação manual do serviço existente, confirmar CI nesta branch e checar que `hosted_demo.py` é o único aplicativo de entrada. Não criar outro serviço e não trocar para plano pago. Depois do deploy, confirmar no Render o commit e o estado `live`, e verificar `GET /simulacao` além dos endpoints antigos.
+
+O Blueprint experimental em outra branch não altera a configuração já existente deste serviço; especificamente, seu `buildCommand` atual instala as dependências e **não executa automaticamente** o gate de build do Blueprint. A validação do GitHub e a checagem estática da fixture na inicialização são as proteções atuais. Migração a backend autenticado é trabalho separado, dependente dos nove gates de produção.
