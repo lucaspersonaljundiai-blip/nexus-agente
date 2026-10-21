@@ -52,7 +52,13 @@ def make_handler(service, access, clock=lambda: datetime.now(timezone.utc)):
 
         def same_site(self):
             hosts=[f'127.0.0.1:{self.server.server_port}',f'localhost:{self.server.server_port}']
-            return self.headers.get('Host') in hosts and self.headers.get('Origin') in [None]+['http://'+h for h in hosts]
+            # Never choose the first of two Host/Origin headers: reverse
+            # proxies and HTTP parsers can disagree on the authoritative one.
+            if len(self.headers.get_all('Host', [])) != 1 or len(self.headers.get_all('Origin', [])) > 1:
+                return False
+            host=self.headers.get('Host')
+            origin=self.headers.get('Origin')
+            return host in hosts and (origin is None or origin == 'http://'+host)
 
         def do_GET(self):
             if not self.same_site(): return self.reply({'error':'Origem bloqueada'},403)
@@ -67,6 +73,12 @@ def make_handler(service, access, clock=lambda: datetime.now(timezone.utc)):
 
         def do_POST(self):
             if not self.same_site(): return self.reply({'error':'Origem bloqueada'},403)
+            # Reject ambiguous HTTP framing and authentication; always treat
+            # Transfer-Encoding as forbidden, even if the header value is empty.
+            if (any(len(self.headers.get_all(name, [])) > 1 for name in
+                    ('Authorization', 'Content-Type', 'Content-Length'))
+                    or self.headers.get_all('Transfer-Encoding', [])):
+                return self.reply({'error':'Cabeçalhos ambíguos'},400)
             route=urlsplit(self.path)
             if route.query or route.path not in {'/api/begin','/api/filters','/api/options','/api/click','/api/decline','/api/cancel','/api/cascade','/api/retry_vacancy','/api/outbox_status','/api/outbox_claim',
                 '/api/outbox_ack','/api/outbox_preflight','/api/outbox_release','/api/integrity',
@@ -80,8 +92,7 @@ def make_handler(service, access, clock=lambda: datetime.now(timezone.utc)):
             if identity is None:return self.reply({'error':'Autenticação necessária'},401)
             if self.headers.get('Content-Type','').split(';')[0].strip()!='application/json':
                 return self.reply({'error':'Envie JSON'},415)
-            if self.headers.get('Transfer-Encoding'):
-                return self.reply({'error':'Formato não permitido'},400)
+            # Transfer-Encoding is already refused above, before reading.
             try:
                 size=int(self.headers.get('Content-Length',''))
                 if not 0<size<=4096:return self.reply({'error':'Tamanho inválido'},413)
