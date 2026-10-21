@@ -56,6 +56,11 @@ class SQLiteMockCalendar:
                calendar_id TEXT NOT NULL, idem_key TEXT NOT NULL,
                fingerprint TEXT NOT NULL, receipt TEXT NOT NULL,
                PRIMARY KEY(calendar_id,idem_key))''')
+            # Explicit calendar ownership avoids false collisions across tenants
+            # whose local professional IDs happen to be identical. Unscoped
+            # legacy events remain conservatively conflicting.
+            conn.execute('''CREATE TABLE IF NOT EXISTS mock_calendar_scopes (
+               calendar_id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL)''')
 
     def _connect(self):
         return sqlite3.connect(self.path, timeout=20)
@@ -99,7 +104,8 @@ class SQLiteMockCalendar:
 
     def change(self, *, operation, calendar_id, event_id, professional_id,
                unit_id, start, end, idempotency_key, expected_revision,
-               expected_event_version=None, fail_before_commit=False):
+               expected_event_version=None, fail_before_commit=False,
+               clinic_id=None):
         """Cria, move ou cancela um evento fictício se a versão esperada valer.
 
         A validação de revisão acontece NA MESMA transação que a escrita.
@@ -110,6 +116,8 @@ class SQLiteMockCalendar:
             raise CalendarWriteRejected('Operação não suportada')
         for field in (calendar_id, event_id, professional_id, unit_id, idempotency_key):
             self._valid_id(field)
+        if clinic_id is not None:
+            self._valid_id(clinic_id)
         _ensure_aware(start); _ensure_aware(end)
         if start >= end:
             raise CalendarWriteRejected('Intervalo inválido')
@@ -126,6 +134,21 @@ class SQLiteMockCalendar:
         db = self._connect()
         try:
             db.execute('BEGIN IMMEDIATE')
+            scope_row = db.execute('''SELECT clinic_id FROM mock_calendar_scopes
+                WHERE calendar_id=?''', (calendar_id,)).fetchone()
+            if scope_row and clinic_id is not None and scope_row[0] != clinic_id:
+                raise CalendarWriteRejected('Calendar belongs to another clinic')
+            effective_clinic = scope_row[0] if scope_row else clinic_id
+            if not scope_row and clinic_id is not None:
+                # Same transaction as the write: failed operations cannot
+                # establish a phantom calendar/clinic ownership binding.
+                # Refuse claiming a legacy calendar containing unknown events.
+                existing_unscoped = db.execute('''SELECT 1 FROM mock_events
+                    WHERE calendar_id=? LIMIT 1''', (calendar_id,)).fetchone()
+                if existing_unscoped:
+                    raise CalendarWriteRejected('Legacy calendar requires manual scope review')
+                db.execute('''INSERT INTO mock_calendar_scopes VALUES (?,?)''',
+                           (calendar_id, clinic_id))
             prior = db.execute('SELECT fingerprint,receipt FROM mock_operations WHERE calendar_id=? AND idem_key=?',
                                (calendar_id,idempotency_key)).fetchone()
             if prior:
@@ -166,10 +189,18 @@ class SQLiteMockCalendar:
             if operation != 'cancel':
                 # Exigir não apenas calendário igual, mas o mesmo profissional
                 # ou recurso de unidade compartilhado entre os calendários mock.
-                for (cal, eid, prof, unit, starts, ends) in db.execute('''
-                    SELECT calendar_id,event_id,professional_id,unit_id,starts,ends
-                    FROM mock_events WHERE active=1'''):
+                for (cal, eid, prof, unit, starts, ends, other_clinic) in db.execute('''
+                    SELECT e.calendar_id,e.event_id,e.professional_id,e.unit_id,
+                           e.starts,e.ends,sc.clinic_id
+                    FROM mock_events e LEFT JOIN mock_calendar_scopes sc
+                      ON e.calendar_id=sc.calendar_id WHERE e.active=1'''):
                     if cal == calendar_id and eid == event_id:
+                        continue
+                    # Never infer shared professionals from tenant-local IDs:
+                    # distinct verified clinic scopes are independent.
+                    # An unknown legacy scope conflicts conservatively.
+                    if (effective_clinic is not None and other_clinic is not None
+                            and effective_clinic != other_clinic):
                         continue
                     if (prof == professional_id or (cal == calendar_id and unit == unit_id)) and \
                             _overlap(start, end, datetime.fromisoformat(starts), datetime.fromisoformat(ends)):
