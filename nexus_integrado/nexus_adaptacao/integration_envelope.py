@@ -13,6 +13,16 @@ _PH = re.compile(r"^[0-9]{5,40}$")
 _SIGN = re.compile(r"^sha256=[0-9a-fA-F]{64}$")
 
 
+def _reject_duplicate_json_fields(pairs: list[tuple[str, object]]) -> dict:
+    """A signed Meta-like body must have ONE interpretation at every depth."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Webhook com chave JSON duplicada")
+        result[key] = value
+    return result
+
+
 def inspect_signed_webhook(raw: bytes, signature: str, *, app_secret: bytes,
                            clinic_phone_ids: dict[str, str]) -> dict:
     """Return only a validated clinic route and content count (never identifiers)."""
@@ -33,7 +43,11 @@ def inspect_signed_webhook(raw: bytes, signature: str, *, app_secret: bytes,
            for k, v in clinic_phone_ids.items()):
         raise ValueError("Rota inválida")
     try:
-        payload = json.loads(raw)
+        # Signature verification is already complete. Reject duplicated
+        # object keys at ALL nested levels before any router or ledger parses
+        # the same signed bytes again. Otherwise JSON parsers can disagree on
+        # clinic routing, message status, IDs or whether patient data exists.
+        payload = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
         if type(payload) is not dict or payload.get("object") != "whatsapp_business_account":
             raise ValueError("Objeto inesperado")
         entries = payload["entry"]
