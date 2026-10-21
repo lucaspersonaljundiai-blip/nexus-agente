@@ -505,4 +505,144 @@ class CalendarSagaTests(unittest.TestCase):
         self.assertEqual(self.saga.summary(self.c.clinic_id),{})
 
 
+    def _corrupt_command(self, raw, *, matching_fingerprint=False):
+        import hashlib
+        with sqlite3.connect(self.local) as db:
+            if matching_fingerprint:
+                db.execute('''UPDATE saga_intents
+                    SET command_json=?,fingerprint=?
+                    WHERE clinic_id=? AND request_id=?''',
+                    (raw,hashlib.sha256(raw.encode()).hexdigest(),
+                     self.c.clinic_id,self.c.request_id))
+            else:
+                db.execute('''UPDATE saga_intents SET command_json=?
+                    WHERE clinic_id=? AND request_id=?''',
+                    (raw,self.c.clinic_id,self.c.request_id))
+
+    def _receipt_pending(self):
+        with self.assertRaises(SimulatedInterruption):
+            self.saga.submit(self.c,interrupt_at='after_receipt')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def _corrupt_receipt(self, value):
+        with sqlite3.connect(self.local) as db:
+            db.execute('''UPDATE saga_intents SET receipt_json=?
+                WHERE clinic_id=? AND request_id=?''',
+                (value,self.c.clinic_id,self.c.request_id))
+
+    def _assert_quarantined(self, code):
+        progress=self.saga.process(self.c.clinic_id,self.c.request_id)
+        self.assertEqual((progress.status,progress.review_reason),
+                         ('review_required',code))
+        self.assertIsNone(self.saga.mirror(self.c.clinic_id,'cal-A','ev-A'))
+        self.assertEqual(self.saga.recover(self.c.clinic_id),())
+        with sqlite3.connect(self.local) as db:
+            self.assertEqual(db.execute(
+                'SELECT COUNT(*) FROM saga_locks WHERE clinic_id=?',
+                (self.c.clinic_id,)).fetchone()[0],1)
+
+    def test_67_invalid_command_json_keeps_lock_and_never_writes(self):
+        self.saga.prepare(self.c)
+        self._corrupt_command('{invalid')
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_68_changed_valid_command_with_stale_fingerprint_is_rejected(self):
+        self.saga.prepare(self.c)
+        altered=self.saga._serialize(replace(self.c,start=START+timedelta(minutes=15)))
+        self._corrupt_command(altered)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_69_wrong_tenant_command_even_with_recomputed_hash_is_rejected(self):
+        self.saga.prepare(self.c)
+        altered=self.saga._serialize(replace(self.c,clinic_id='foreign-clinic'))
+        self._corrupt_command(altered,matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_70_wrong_request_id_even_with_recomputed_hash_is_rejected(self):
+        self.saga.prepare(self.c)
+        altered=self.saga._serialize(replace(self.c,request_id='foreign-request'))
+        self._corrupt_command(altered,matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_71_invalid_operation_even_with_recomputed_hash_is_rejected(self):
+        self.saga.prepare(self.c)
+        altered=self.saga._serialize(replace(self.c,operation='delete'))
+        self._corrupt_command(altered,matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_72_recovery_batch_isolates_corrupt_command(self):
+        other=replace(self.c,request_id='second',calendar_id='cal-B',
+                      event_id='ev-B',professional_id='doctor-B',unit_id='unit-B')
+        self.saga.prepare(self.c)
+        self.saga.prepare(other)
+        self._corrupt_command('{broken')
+        result=self.saga.recover(self.c.clinic_id)
+        self.assertEqual([x.status for x in result],['review_required','committed'])
+        self.assertEqual(self.provider.revision('cal-A'),0)
+        self.assertEqual(self.provider.revision('cal-B'),1)
+        self.assertEqual(self.saga.summary(self.c.clinic_id),
+                         {'review_required':1,'committed':1})
+
+    def test_73_malformed_receipt_cannot_become_local_confirmation(self):
+        self._receipt_pending()
+        self._corrupt_receipt('not-json')
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_74_null_receipt_keeps_external_booking_for_review(self):
+        self._receipt_pending()
+        self._corrupt_receipt(None)
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_75_receipt_duplicate_keys_are_not_interpreted_as_success(self):
+        self._receipt_pending()
+        self._corrupt_receipt(
+            '{"event_id":"ev-A","event_id":"ev-A","revision":1,'
+            '"event_version":1,"simulated":true,"google_written":false}')
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_76_receipt_cannot_claim_google_write_or_fake_success(self):
+        self._receipt_pending()
+        self._corrupt_receipt(json.dumps({
+            'event_id':'ev-A','revision':1,'event_version':1,
+            'simulated':True,'google_written':True}))
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_77_invalid_receipt_version_cannot_create_local_mirror(self):
+        self._receipt_pending()
+        self._corrupt_receipt(json.dumps({
+            'event_id':'ev-A','revision':1,'event_version':999,
+            'simulated':True,'google_written':False}))
+        self._assert_quarantined('EXTERNAL_DRIFT_AFTER_COMMIT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_78_receipt_changed_after_external_check_rolls_back_mirror(self):
+        self._receipt_pending()
+        original=self.provider.event_state
+        def drift_between_checks(calendar,event):
+            result=original(calendar,event)
+            with sqlite3.connect(self.local) as db:
+                db.execute('''UPDATE saga_intents SET receipt_json=?
+                    WHERE clinic_id=? AND request_id=?''',
+                    (json.dumps({'event_id':'ev-A','revision':2,'event_version':1,
+                                 'simulated':True,'google_written':False}),
+                     self.c.clinic_id,self.c.request_id))
+            return result
+        with patch.object(self.provider,'event_state',side_effect=drift_between_checks):
+            progress=self.saga.process(self.c.clinic_id,self.c.request_id)
+        self.assertEqual((progress.status,progress.review_reason),
+                         ('review_required','LOCAL_MIRROR_DIVERGED'))
+        self.assertIsNone(self.saga.mirror(self.c.clinic_id,'cal-A','ev-A'))
+        self.assertEqual(self.provider.revision('cal-A'),1)
+        self.assertEqual(self.saga.recover(self.c.clinic_id),())
+
+
 if __name__=='__main__':unittest.main()
