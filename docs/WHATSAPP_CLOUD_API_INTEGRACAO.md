@@ -1,0 +1,47 @@
+# Assistente NEXUS — Integração WhatsApp Cloud API (Meta)
+
+**Escopo exclusivo desta etapa:** canal WhatsApp Business oficial. A automação de conversas reais **não foi ativada**. Nenhuma conta Meta foi conectada, nenhum token foi obtido, nenhum destinatário real foi contatado e nenhum endpoint HTTP foi publicado.
+
+## 1. Partes construídas e verificadas
+
+- `meta_webhook_handshake.py`: autenticação da requisição GET de confirmação da assinatura.
+- `integration_envelope.py` e `meta_webhook_http_contract.py`: HMAC-SHA256 sobre o corpo bruto do POST, identificação do canal/clínica e falha segura sem confirmar o webhook ao provedor.
+- `meta_mock_durable_inbox.py` e `meta_loopback_http_sandbox.py`: fila de testes **somente com eventos sintéticos**, sem dados reais nem publicação.
+- `channel_presentation.py`: validação de opções, navegação e segundo clique para escolher horário.
+- **Novo:** `meta_cloud_interactive_draft.py`: preparação de payloads oficiais de botões e listas para `POST https://graph.facebook.com/{version}/{phone-number-id}/messages`, sem HTTP. Valida destinatário, escopo da clínica, confirmação explícita de consentimento fornecida pelo chamador, janela recente de mensagem verificada e limites dos componentes interativos. Decodifica resposta de aceitação do provedor sem confundi-la com entrega.
+- **Novo:** `meta_cloud_inbound_preview.py`: prévia somente em memória de mensagens `text` e respostas `button_reply`/`list_reply`, obrigatoriamente assinadas; rejeita misturas de status, eventos desconhecidos e lotes não previstos. **Nunca responde ACK, armazena dados, reserva horários ou envia respostas.**
+
+Os dois últimos módulos são contratos de integração preparados para serem ligados à camada durável **somente após revisão**. O atributo `contact_authorized=True` ou `last_verified_inbound_at` passado pelo chamador **não prova** consentimento real nem origem da mensagem: essa prova depende de registro confiável em uma futura fila segura.
+
+## 2. Requisitos oficiais para conectar uma clínica
+
+1. Criar ou utilizar uma **Meta Business Portfolio** e **WhatsApp Business Account (WABA)** sob responsabilidade da clínica; obter app da Meta com o produto WhatsApp.
+2. Confirmar, com o responsável, o **número comercial**, a propriedade/uso autorizado, a identidade da clínica e como os pacientes consentirão em ser contatados.
+3. Obter identificadores `WABA_ID` e `PHONE_NUMBER_ID`; registrar o telefone conforme o fluxo oficial, incluindo a proteção de duas etapas quando requerida.
+4. Criar credencial adequada com permissão `whatsapp_business_messaging`, usando armazenamento seguro de segredos — nunca no repositório, em capturas públicas ou nesta conversa.
+5. Disponibilizar um callback HTTPS de produção isolado por clínica, configurar no painel Meta o `VERIFY_TOKEN` e habilitar a assinatura dos eventos `messages` da WABA.
+6. Guardar **APP_SECRET** separadamente do token de verificação. Validar `X-Hub-Signature-256` em cada POST antes de interpretar seu corpo.
+7. Implantar uma fila **criptografada, durável, com controle de acesso, retenção, exclusão, deduplicação e auditoria**, apta a receber dados pessoais reais; só retornar sucesso à Meta **depois** que o evento validado estiver preservado.
+8. Implementar envio supervisionado com trava durável de intenção, antifraude de destinatário, limitação por clínica, prevenção de duplicidade, tratamento de timeout como **resultado incerto**, correlação do `wamid` e webhooks de status.
+9. Fora da janela de atendimento ao cliente, usar **modelos de mensagem aprovados pela Meta**, não texto/botões livres. Aplicar regras de opt-in, opt-out, privacidade e LGPD antes de enviar.
+10. Realizar teste com **telefone/número de teste e destinatários expressamente autorizados**, sem pacientes. Antes disso, obter aprovação para custos, pois a Meta pode cobrar conforme o tipo de mensagem e a configuração da conta.
+
+## 3. Fatos importantes de protocolo
+
+- Endpoint de mensagens: `POST /{PHONE_NUMBER_ID}/messages` da **Graph API oficial da Meta**.
+- Payload interativo de botão: `type=interactive`, `interactive.type=button`, `action.buttons[]` com `type=reply` e `reply{id,title}`. Até três botões por mensagem.
+- Payload interativo de lista: `interactive.type=list`, `action.button` e `sections[].rows[].{id,title}`; limitar as linhas oferecidas a dez por mensagem.
+- O `wamid` retornado indica **aceitação pela plataforma**, não entrega, leitura nem marcação de consulta. Status de entrega chegam por webhook.
+- Receber uma resposta não autoriza agendar: vincular remetente autenticado + mensagem de oferta + opção específica; rever disponibilidade; pedir confirmação explícita separada.
+
+## 4. O que NÃO foi feito
+
+Nenhuma chamada de envio a `graph.facebook.com`, login no painel da Meta, criação de WABA, cobrança, alteração no Render, callback público ou recebimento de mensagem de paciente real. Não é correto afirmar que a conexão com o WhatsApp esteja ativa apenas porque o código cria payloads oficiais.
+
+O próximo marco técnico bloqueador é construir e revisar a **fila criptografada durável de entrada real** e a ligação segura com o identificador do paciente. O marco operacional é a **autorização da clínica e configuração manual da conta Meta**. Até esses requisitos serem concluídos, o NEXUS permanece em testes sem envios reais.
+
+## Fontes oficiais
+
+- Meta / WhatsApp Business Platform: https://whatsappbusiness.com/developers/developer-hub/
+- Coleção oficial da Meta no Postman, Mensagens: https://www.postman.com/meta/whatsapp-business-platform/folder/o48mro7/messages
+- Coleção oficial da Meta no Postman, Webhooks: https://www.postman.com/meta/whatsapp-business-platform/folder/lboq68h/webhooks
