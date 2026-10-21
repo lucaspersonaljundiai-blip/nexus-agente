@@ -621,7 +621,7 @@ class CalendarSagaTests(unittest.TestCase):
         self._corrupt_receipt(json.dumps({
             'event_id':'ev-A','revision':1,'event_version':999,
             'simulated':True,'google_written':False}))
-        self._assert_quarantined('EXTERNAL_DRIFT_AFTER_COMMIT')
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
         self.assertEqual(self.provider.revision('cal-A'),1)
 
     def test_78_receipt_changed_after_external_check_rolls_back_mirror(self):
@@ -643,6 +643,86 @@ class CalendarSagaTests(unittest.TestCase):
         self.assertIsNone(self.saga.mirror(self.c.clinic_id,'cal-A','ev-A'))
         self.assertEqual(self.provider.revision('cal-A'),1)
         self.assertEqual(self.saga.recover(self.c.clinic_id),())
+
+
+    def test_79_saga_command_duplicate_json_field_quarantined(self):
+        self.saga.prepare(self.c)
+        raw=self.saga._serialize(self.c)
+        tampered=raw.replace('"operation":"create"',
+                             '"operation":"cancel","operation":"create"')
+        self.assertNotEqual(raw,tampered)
+        self._corrupt_command(tampered,matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_80_saga_command_duplicate_identity_quarantined(self):
+        self.saga.prepare(self.c)
+        raw=self.saga._serialize(self.c)
+        tampered=raw.replace('"clinic_id":"fictional-clinic-A"',
+                             '"clinic_id":"another","clinic_id":"fictional-clinic-A"')
+        self.assertNotEqual(raw,tampered)
+        self._corrupt_command(tampered,matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_81_saga_command_nonfinite_constant_quarantined(self):
+        self.saga.prepare(self.c)
+        raw=self.saga._serialize(self.c).replace(
+            '"expected_revision":0','"expected_revision":NaN')
+        self._corrupt_command(raw,matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_82_saga_command_nonobject_quarantined(self):
+        self.saga.prepare(self.c)
+        self._corrupt_command('["not","a","command"]',matching_fingerprint=True)
+        self._assert_quarantined('INVALID_SAGA_COMMAND')
+        self.assertEqual(self.provider.revision('cal-A'),0)
+
+    def test_83_receipt_must_match_expected_calendar_revision(self):
+        self._receipt_pending()
+        self._corrupt_receipt(json.dumps({
+            'event_id':'ev-A','revision':5,'event_version':1,
+            'simulated':True,'google_written':False}))
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_84_receipt_zero_revision_is_rejected(self):
+        self._receipt_pending()
+        self._corrupt_receipt(json.dumps({
+            'event_id':'ev-A','revision':0,'event_version':1,
+            'simulated':True,'google_written':False}))
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_85_receipt_boolean_revision_is_rejected(self):
+        self._receipt_pending()
+        self._corrupt_receipt(json.dumps({
+            'event_id':'ev-A','revision':True,'event_version':1,
+            'simulated':True,'google_written':False}))
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_86_receipt_wrong_event_version_is_rejected(self):
+        self._receipt_pending()
+        self._corrupt_receipt(json.dumps({
+            'event_id':'ev-A','revision':1,'event_version':2,
+            'simulated':True,'google_written':False}))
+        self._assert_quarantined('INVALID_EXTERNAL_RECEIPT')
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_87_valid_receipt_after_revision_one_can_still_recover(self):
+        unrelated=replace(self.c, request_id='earlier',event_id='ev-earlier',
+            professional_id='other-prof',unit_id='other-unit',
+            start=START-timedelta(hours=2),end=START-timedelta(hours=1))
+        self.assertEqual(self.saga.submit(unrelated).status,'committed')
+        latest=replace(self.c,expected_revision=1)
+        with self.assertRaises(SimulatedInterruption):
+            self.saga.submit(latest,interrupt_at='after_receipt')
+        self.assertEqual(self.saga.recover(self.c.clinic_id)[0].status,'committed')
+        self.assertEqual(self.provider.revision('cal-A'),2)
+        self.assertEqual(len(self.provider.events('cal-A')),2)
+
 
 
 if __name__=='__main__':unittest.main()
