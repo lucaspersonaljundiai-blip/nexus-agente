@@ -437,5 +437,71 @@ class EndToEndSixFrontsTests(unittest.TestCase):
         self.assertFalse(self.check()["real_pilot_authorized"])
 
 
+    def test_46_untyped_lead_dictionary_rejected_before_scope_check(self):
+        fake={"lead_id":"leadA","stage":"pilot_proposed",
+              "business_contact_permission":True}
+        with self.assertRaises(ValueError):
+            self.check(config=self.with_field("lead",fake))
+
+    def test_47_none_lead_rejected_before_scope_check(self):
+        with self.assertRaises(ValueError):
+            self.check(config=self.with_field("lead",None))
+
+    def test_48_forged_lazy_lead_property_not_evaluated(self):
+        class HostileLead:
+            @property
+            def lead_id(self):
+                raise AssertionError("Untrusted property should never be accessed")
+        with self.assertRaises(ValueError):
+            self.check(config=self.with_field("lead",HostileLead()))
+
+    def test_49_revoked_b2b_permission_blocks_even_with_valid_scope(self):
+        withdrawn=replace(self.params["lead"],
+                          business_contact_permission=False)
+        result=self.check(config=self.with_field("lead",withdrawn))
+        self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertIsNone(result["mock_poll"])
+        self.assertIn("business_contact_not_permitted",result["blockers"])
+        self.assertEqual(result["business_contacts_sent"],0)
+
+    def test_50_missing_diagnosis_prevents_commercial_demo(self):
+        withdrawn=replace(self.params["lead"],diagnosed_problem=False)
+        result=self.check(config=self.with_field("lead",withdrawn))
+        self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertEqual(result["contracts_created"],0)
+        self.assertIsNone(result["mock_poll"])
+
+    def test_51_missing_pilot_readiness_prevents_commercial_demo(self):
+        withdrawn=replace(self.params["lead"],readiness_for_pilot=False)
+        result=self.check(config=self.with_field("lead",withdrawn))
+        self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertEqual(result["patients_billed"],0)
+        self.assertIsNone(result["mock_poll"])
+
+    def test_52_cross_front_failures_cannot_reserve_internal_spend(self):
+        before=self.ledger.month_summary(clinic_id="clinicA",month="2026-10")
+        variants=(
+            self.with_field("lead",replace(self.params["lead"],
+                                            business_contact_permission=False)),
+            self.with_field("lead",replace(self.params["lead"],
+                                            diagnosed_problem=False)),
+        )
+        for config in variants:
+            result=self.check(config=config)
+            self.assertFalse(result["fictional_integrated_review_ready"])
+        self.assertEqual(before,self.ledger.month_summary(
+            clinic_id="clinicA",month="2026-10"))
+
+    def test_53_full_six_front_result_contains_no_customer_charge(self):
+        out=self.check()
+        self.assertTrue(out["one_subscription_per_clinic"])
+        self.assertEqual(out["billable_unit"],
+                         "unique_patients_served_not_messages_or_professionals")
+        self.assertEqual(out["patients_billed"],0)
+        self.assertEqual(out["invoices_issued"],0)
+        self.assertEqual(out["messages_sent"],0)
+        self.assertTrue(out["requires_separate_booking_confirmation"])
+
+
 if __name__ == "__main__":
     unittest.main()
