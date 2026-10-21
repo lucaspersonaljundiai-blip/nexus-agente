@@ -40,7 +40,9 @@ Módulo: `nexus_adaptacao/commercial_pipeline.py`.
 - `tests/test_billing_forecast.py`: 14 testes novos.
 - `tests/test_commercial_pipeline.py`: 23 testes novos.
 - **58 novos**, com execução e aprovação verificadas.
-- Regressão direcionada de módulos existentes também executada (ver arquivo de evidências).
+- Regressão dirigida dos módulos relacionados: 235 testes, OK.
+- **Regressão integral em lotes independentes**: 1.148 testes atuais distribuídos igualmente em quatro lotes de 287 testes, todos **OK**; 231 testes históricos, também **OK**. **Total comprovado nesta rodada: 1.379 testes aprovados.**
+- O quarto lote foi interrompido por timeout da invocação inicial; foi reexecutado isoladamente com saída nominal, concluindo `Ran 287 tests ... OK`.
 - Os alertas antigos de `ResourceWarning` por conexões SQLite em partes históricas ainda não foram resolvidos; requerem revisão antes de produção.
 
 ## Demonstração
@@ -51,6 +53,11 @@ python demo_three_tracks.py
 python -m unittest discover -s tests -p 'test_billing_gateway.py' -q
 python -m unittest discover -s tests -p 'test_billing_forecast.py' -q
 python -m unittest discover -s tests -p 'test_commercial_pipeline.py' -q
+python -m unittest discover -s . -p 'teste*.py' -q
+python run_regression_shards.py 0
+python run_regression_shards.py 1
+python run_regression_shards.py 2
+python run_regression_shards.py 3
 ```
 
 **O fluxo de observação não está ligado a agendas reais**. Não utilizar dados pessoais ou sensíveis, nem apresentar métricas de simulação como receita real recuperada.
