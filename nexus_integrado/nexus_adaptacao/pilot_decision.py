@@ -12,7 +12,13 @@ def decide_fictional_pilot(*, profile: ClinicProfile, lead: B2BLead,
     if not isinstance(budget, dict) or budget.get('simulation_only') is not True or type(budget.get('review_required')) is not bool:
         raise ValueError('Orçamento simulado verificável obrigatório')
     score = qualify(profile)
-    if not lead.business_contact_permission or not profile.decision_maker_opted_in:
+    # Terminal CRM states override any previous opt-in or readiness flags.
+    # A disqualified organization must never receive another proposed approach.
+    if lead.stage == 'disqualified':
+        action = 'nao_contatar_lead_desqualificado'
+    elif lead.stage == 'contracted':
+        action = 'cliente_ja_contratado_sem_prospeccao'
+    elif not lead.business_contact_permission or not profile.decision_maker_opted_in:
         action = 'aguardar_consentimento_empresarial'
     elif budget['review_required']:
         action = 'revisar_custos_antes_da_proposta'
