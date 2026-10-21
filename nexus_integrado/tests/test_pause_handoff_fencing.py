@@ -62,6 +62,10 @@ class PausedHandoffTests(unittest.TestCase):
     def test_resume_does_not_reactivate_old_token(self):
         item=self.claimed()
         self.paused()
+        with self.assertRaises(OperationsPaused):
+            self.call('safety_resume',{'review_acknowledged':True})
+        self.call('safety_discard_handoff',{
+            'offer_id':item.offer_id,'review_acknowledged':True})
         self.call('safety_resume',{'review_acknowledged':True})
         with self.assertRaises(ValueError):
             self.engine.acknowledge_handoff(item.offer_id,item.claim_token,now=NOW)
@@ -70,13 +74,20 @@ class PausedHandoffTests(unittest.TestCase):
         self.assertEqual(self.engine.claim_outbox(now=NOW),())
 
     def test_no_silent_retry_even_after_lease_expiration_and_restart(self):
-        self.claimed()
+        item=self.claimed()
         self.paused()
-        self.call('safety_resume',{'review_acknowledged':True})
+        with self.assertRaises(OperationsPaused):
+            self.call('safety_resume',{'review_acknowledged':True})
         reopened=CascadeEngine(DurableAgenda.open(self.db,'clinic-a'),refresh=lambda n:None)
         future=NOW+timedelta(minutes=3)
         self.assertEqual(reopened.claim_outbox(now=future),())
         self.assertEqual(reopened.outbox_status(now=future),{'review_required':1})
+        self.call('safety_discard_handoff',{
+            'offer_id':item.offer_id,'review_acknowledged':True})
+        self.call('safety_resume',{'review_acknowledged':True})
+        self.assertEqual(reopened.claim_outbox(now=future),())
+        self.assertEqual(reopened.outbox_status(now=future),
+                         {'discarded_after_pause':1})
 
     def test_queued_offer_is_preserved_while_only_leased_is_quarantined(self):
         self.engine.cancel('ba',now=NOW)
@@ -200,6 +211,10 @@ class PausedHandoffTests(unittest.TestCase):
     def test_preflight_rejects_stale_token_after_resuming(self):
         item=self.claimed()
         self.paused()
+        with self.assertRaises(OperationsPaused):
+            self.call('safety_resume',{'review_acknowledged':True})
+        self.call('safety_discard_handoff',{
+            'offer_id':item.offer_id,'review_acknowledged':True})
         self.call('safety_resume',{'review_acknowledged':True})
         with self.assertRaises(ValueError):
             self.call('outbox_preflight',{'offer_id':item.offer_id,'claim_token':item.claim_token})
