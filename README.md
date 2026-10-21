@@ -1,25 +1,21 @@
 # Assistente NEXUS para Clínicas de Atendimento Especializado
 
-Código existente preservado em `nexus_integrado/`, importado do pacote WhatsApp Sandbox de 1.231 testes (20/10/2026).
+O protótipo preservado em `nexus_integrado/` foi atualizado para a rodada de 10 frentes.
 
-O total de testes é o resultado documentado no pacote de origem; não foi repetido nesta importação.
+**Última regressão local verificada:** 1.434 testes (1.203 atuais + 231 históricos), em grupos sem sobreposição, conforme `nexus_integrado/RELATORIO_10_FRENTES_1434_TESTES_2026-10-20.md`.
 
-## Estado operacional
-- Google Agenda NEXUS — TESTES: leitura confirmada pelo conector do ChatGPT; não equivale a OAuth do servidor NEXUS.
-- WhatsApp: sandbox offline, sem mensagens reais ou webhook publicado.
-- Render: conta conectada; aplicação ainda não implantada.
-- NÁUTILOS não faz parte deste repositório.
+**Estado:** sistema **offline**, não apto a atender pacientes reais. WhatsApp Meta e Google Calendar não estão conectados em produção; 9 gates técnicos e autorização humana ainda pendentes.
 
-## Execução local
-Python 3.11+. Consulte os arquivos em `nexus_integrado/`.
+## Executar os testes
 
-## Integração contínua
-Workflow manual `NEXUS — validação offline`, sem credenciais e sem disparo automático na importação. Não é evidência de integração externa.
+```bash
+cd nexus_integrado
+python run_tests.py
+# Para ambientes com limite de tempo, executar separadamente:
+python run_test_shard.py 0  # até 4, sem sobreposição
+python -m unittest discover -s . -p 'teste*.py' -q
+```
 
-## Próximos passos
-1. Preparar entrada HTTP adequada à hospedagem e persistência compatível; não expor diretamente o servidor de demonstração.
-2. Configurar OAuth próprio de leitura restrita à agenda NEXUS — TESTES.
-3. Configurar Meta oficial, webhook e adaptador inbound de botões.
-4. Validar fluxo fictício ponta a ponta; solicitar autorização específica antes de escrever no Google Agenda.
+Leia `nexus_integrado/docs/RODADA_2_10_FRENTES_2026-10-20.md`.
 
-Adaptação de código e novos testes ficam delegados ao ChatGPT convencional conforme divisão de trabalho; Work executa configurações externas e implantação.
+**Nenhuma implantação, faturamento, atendimento real ou alteração no NÁUTILOS foi realizada por este pacote.**
