@@ -197,6 +197,9 @@ def fetch_google_busy_snapshot(
         "fields": "nextPageToken,items(id,status,transparency,start,end)",
     }
     seen_tokens: set[str] = set()
+    # Duplicated Google IDs with DIFFERENT intervals indicate a mixed or
+    # changing pagination snapshot. Do not interpret such a read as complete.
+    source_events_by_id: dict[str, Appointment] = {}
     blockers_by_id: dict[str, Appointment] = {}
     for _ in range(max_pages):
         url = base + "?" + urlencode(params)
@@ -216,6 +219,11 @@ def fetch_google_busy_snapshot(
                                    professional_id=professional_id, unit_id=unit_id)
             if block is None:
                 continue
+            source_id = event["id"]
+            prior_source = source_events_by_id.get(source_id)
+            if prior_source is not None and prior_source != block:
+                raise CalendarReadOnlyError("Evento mudou durante a paginação")
+            source_events_by_id[source_id] = block
             prior = blockers_by_id.get(block.appointment_id)
             if prior is not None and prior != block:
                 raise CalendarReadOnlyError("Evento duplicado conflitante")
