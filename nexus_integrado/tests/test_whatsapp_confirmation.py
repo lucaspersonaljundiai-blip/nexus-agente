@@ -360,8 +360,21 @@ class ConfirmSandboxTests(unittest.TestCase):
 
     def test_missing_issuance_timestamp_is_not_backfilled_or_authorized(self):
         self.prepare()
+        # Rebuild the exact pre-migration six-column schema with an old row,
+        # rather than setting NULL in a modern NOT NULL column.
         with sqlite3.connect(self.path) as db:
-            db.execute('UPDATE whatsapp_mock_confirmation_prompts SET issued_at=NULL')
+            db.execute('''ALTER TABLE whatsapp_mock_confirmation_prompts
+                          RENAME TO legacy_confirmation_prompts''')
+            db.execute('''CREATE TABLE whatsapp_mock_confirmation_prompts (
+                clinic_id TEXT NOT NULL, offer_id TEXT NOT NULL,
+                confirmation_context TEXT NOT NULL, selected_slot_id TEXT NOT NULL,
+                sender_digest TEXT NOT NULL, expires_at TEXT NOT NULL,
+                PRIMARY KEY(clinic_id,offer_id),
+                UNIQUE(clinic_id,confirmation_context))''')
+            db.execute('''INSERT INTO whatsapp_mock_confirmation_prompts
+                SELECT clinic_id,offer_id,confirmation_context,selected_slot_id,
+                       sender_digest,expires_at FROM legacy_confirmation_prompts''')
+            db.execute('DROP TABLE legacy_confirmation_prompts')
         with self.assertRaises(PermissionError):
             self.receive()
         self.assertEqual(self.intent_count(), 0)
