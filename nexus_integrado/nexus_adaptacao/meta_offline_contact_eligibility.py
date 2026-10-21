@@ -72,14 +72,28 @@ class OfflineMetaContactEligibility:
         self._fingerprint(evidence_sha256)
         key=self._contact(clinic_id,recipient)
         with self.inbox._write() as db:
-            row=db.execute('''SELECT allowed,updated_at
+            row=db.execute('''SELECT allowed,attestation_sha256,updated_at
                 FROM meta_offline_contact_consent WHERE clinic_id=?
                 AND contact_digest=?''',(clinic_id,key)).fetchone()
             if row:
-                old_allowed,old_time=row
+                old_allowed,old_evidence,old_time=row
                 last=datetime.fromisoformat(old_time)
-                if now.astimezone(timezone.utc)<last:
+                stamp=now.astimezone(timezone.utc)
+                if stamp<last:
                     raise PermissionError('Consent history must be monotonic')
+                if stamp==last:
+                    # Retries of the SAME local attestation are idempotent.
+                    # Different evidence or decisions at an identical instant
+                    # are unordered: do not allow re-enabling after revocation.
+                    if (old_allowed!=int(allowed) or
+                            not hmac.compare_digest(old_evidence,evidence_sha256)):
+                        raise PermissionError('Conflicting consent at same timestamp')
+                    return {
+                        'clinic_id':clinic_id,'consent_claim_recorded':True,
+                        'contact_authorized_in_offline_fixture':allowed,
+                        'consent_independently_verified':False,
+                        'messages_sent':0,'production_ready':False,
+                    }
             db.execute('''INSERT INTO meta_offline_contact_consent
                 (clinic_id,contact_digest,allowed,attestation_sha256,updated_at)
                 VALUES (?,?,?,?,?)
@@ -156,7 +170,7 @@ class OfflineMetaContactEligibility:
         _ensure_aware(now)
         contact=self._contact(clinic_id,recipient)
         with self.inbox._connection() as db:
-            consent=db.execute('''SELECT allowed FROM meta_offline_contact_consent
+            consent=db.execute('''SELECT allowed,updated_at FROM meta_offline_contact_consent
                 WHERE clinic_id=? AND contact_digest=?''',
                 (clinic_id,contact)).fetchone()
             window=db.execute('''SELECT last_inbound_at FROM meta_offline_contact_window
@@ -164,6 +178,10 @@ class OfflineMetaContactEligibility:
                 (clinic_id,contact)).fetchone()
         if consent is None or consent[0]!=1:
             raise PermissionError('Opt-in missing or revoked')
+        # A future-dated local attestation cannot authorize an earlier draft.
+        # No real identity or legal consent is inferred from this sandbox check.
+        if datetime.fromisoformat(consent[1])>now.astimezone(timezone.utc):
+            raise PermissionError('Opt-in attestation not yet effective')
         if window is None:
             raise PermissionError('No verified signed inbound window')
         inbound=datetime.fromisoformat(window[0])
