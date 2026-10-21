@@ -65,3 +65,17 @@ No painel do seu aplicativo em [Meta for Developers](https://developers.facebook
 Esses são **identificadores**, não senhas. Não envie aqui o *App Secret*, o token de acesso ou outros segredos. Os segredos devem ser provisionados diretamente em variáveis de ambiente protegidas após aprovação explícita da ativação.
 
 Se o aplicativo Meta ainda não tiver o produto/caso de uso WhatsApp habilitado, isso é uma etapa de configuração da conta existente — não exige criar outra conta de desenvolvedor.
+
+
+## 7. Contrato de webhook e vínculo de conta existente
+
+**Recepção fim a fim somente em pré-produção.** O módulo `meta_preproduction_ingress_contract.py` exercita o handshake GET e a sequência POST assinado → validação HMAC → roteamento por clínica → gravação durável AES-256-GCM via `meta_encrypted_preproduction_inbox.py`. O resultado POST **sempre bloqueia ACK de sucesso à Meta**, mesmo após a gravação local: retorna `http_status=503` e `provider_post_ack_authorized=false` porque ainda faltam o consumidor com controle de acesso, KMS, tratamento de resultados incertos e revisão de produção. **Não disponibilizar esse contrato como endpoint público.** O handshake GET também é só um ensaio interno até que haja hospedagem/HTTPS real. Foram acrescentados 20 testes para validação de rota/HTTPS, assinatura, duplicação, isolamento e indisponibilidade do banco. GitHub Actions #283: 3.068 testes aprovados.
+
+**Vinculação sem criar outra conta Meta.** O módulo `meta_account_binding_preflight.py` recebe identificadores *não secretos* para um cadastro estrutural: `app_id`, `waba_id`, `phone_number_id`, `graph_version` e `https_callback_url` para cada `clinic_id`. Rejeita IDs malformados, callback não HTTPS ou fora da rota esperada, configuração em que duas clínicas compartilham o mesmo Phone Number ID e dois callbacks diferentes para o mesmo aplicativo Meta. Permite compartilhar a mesma conta WABA entre clínicas **somente quando cada clínica possui um Phone Number ID próprio**. Os vínculos podem existir na mesma conta de desenvolvedor Meta que já esteja aberta.
+
+A validação de forma **não comprova** titularidade, autorização, conexão efetiva, assinatura do WABA, DNS público ou TLS válido. As URLs geradas são referências da API oficial Meta, **não chamadas reais**:
+- `GET /{WABA-ID}/phone_numbers` — conferir o ID de número;
+- `POST /{WABA-ID}/subscribed_apps` — assinar o aplicativo na WABA (não executar sem autorização);
+- `POST /{PHONE_NUMBER_ID}/messages` — enviar mensagens (não executar sem autorização).
+
+A ativação precisa de App Secret e token com permissões adequadas no gerenciador de segredos (não no GitHub e não em chat), HTTPS confiável, consentimento, autorização de cobrança, número comercial escolhido e ensaio com contatos fictícios autorizados. Quando qualquer propriedade estiver em dúvida, **não enviar nem confirmar webhooks**.
