@@ -12,6 +12,7 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
 
 from .channel_presentation import validate_menu_reply
 
@@ -112,7 +113,8 @@ def seal_menu_context(menu: dict, *, clinic_id: str, contact_reference: str,
     if not _aware(issued_at) or type(lifetime_seconds) is not int or not 1 <= lifetime_seconds <= 300:
         raise ValueError("Relógio ou validade inválidos")
     payload = {
-        "v": 1, "clinic": clinic_id,
+        "v": 2, "clinic": clinic_id,
+        "nonce": secrets.token_hex(16),
         "contact": _identity(clinic_id, contact_reference, secret),
         "menu": _fingerprint(menu),
         "issued": issued_at.astimezone(timezone.utc).isoformat(),
@@ -141,8 +143,10 @@ def validate_menu_context(token: str, menu: dict, reply_id: str, *,
         decoded = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
         data = json.loads(decoded)
         if (type(data) is not dict
-                or set(data) != {"v", "clinic", "contact", "menu", "issued", "expires"}
-                or type(data["v"]) is not int or data["v"] != 1):
+                or set(data) != {"v", "clinic", "contact", "menu", "issued", "expires", "nonce"}
+                or type(data["v"]) is not int or data["v"] != 2
+                or not isinstance(data["nonce"], str)
+                or not re.fullmatch(r"[0-9a-f]{32}", data["nonce"])):
             raise ValueError("Formato inválido")
         if (data["clinic"] != clinic_id or not isinstance(data["contact"], str)
                 or not hmac.compare_digest(data["contact"],
