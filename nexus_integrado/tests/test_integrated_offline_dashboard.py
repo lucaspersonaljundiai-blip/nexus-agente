@@ -132,10 +132,121 @@ class IntegratedManagementTests(unittest.TestCase):
                 message_id=mid,delivered_at=stamp,status="delivered",
                 message_kind="patient_service_reply")
         out=self.dashboard()
-        self.assertEqual(out["unique_patients_served_in_mock_month"],1)
-        self.assertEqual(out["simulated_statement_estimate_brl"],"697.00")
+        # 100 slots are NOT proof of 10 distinct service patients.
+        # The sensitive tiny patient cohort must remain suppressed.
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertIsNone(out["simulated_statement_estimate_brl"])
+        self.assertTrue(out["actual_unique_patient_cohort_below_threshold"])
         self.assertEqual(out["internal_cost_used_brl"],"0.030000")
         self.assertNotIn("fake_patient",repr(out))
+
+    def record_patients(self, count):
+        stamp=datetime(2026,10,21,12,tzinfo=timezone.utc)
+        for i in range(count):
+            self.billing.record_delivery(
+                clinic_id="clinicA",
+                patient_external_id=f"synthetic-patient-{i}",
+                message_id=f"synthetic-service-{i}",
+                delivered_at=stamp,status="delivered",
+                message_kind="patient_service_reply")
+
+    def test_21_large_agenda_zero_patients_suppresses_financial_count(self):
+        self.settle()
+        out=self.dashboard()
+        self.assertEqual(out["agenda_metrics_status"],"aggregate_only")
+        self.assertEqual(out["agenda_metrics"]["utilization_pct"],"60.00")
+        self.assertTrue(out["actual_unique_patient_cohort_below_threshold"])
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertIsNone(out["simulated_statement_estimate_brl"])
+
+    def test_22_one_patient_with_large_calendar_does_not_reveal_count(self):
+        self.settle()
+        self.record_patients(1)
+        out=self.dashboard()
+        self.assertEqual(out["agenda_metrics_status"],"aggregate_only")
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertIsNone(out["simulated_statement_estimate_brl"])
+        self.assertTrue(out["small_patient_cohort_suppressed"])
+
+    def test_23_nine_patients_is_below_default_threshold(self):
+        self.settle()
+        self.record_patients(9)
+        out=self.dashboard()
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertTrue(out["actual_unique_patient_cohort_below_threshold"])
+
+    def test_24_ten_patients_passes_default_threshold(self):
+        self.settle()
+        self.record_patients(10)
+        out=self.dashboard()
+        self.assertEqual(out["unique_patients_served_in_mock_month"],10)
+        self.assertEqual(out["simulated_statement_estimate_brl"],"697.00")
+        self.assertFalse(out["small_patient_cohort_suppressed"])
+        self.assertFalse(out["actual_unique_patient_cohort_below_threshold"])
+
+    def test_25_duplicate_messages_never_inflate_patient_cohort(self):
+        self.settle()
+        self.record_patients(9)
+        self.billing.record_delivery(
+            clinic_id="clinicA",patient_external_id="synthetic-patient-0",
+            message_id="second-delivery-for-same-person",
+            delivered_at=datetime(2026,10,21,12,tzinfo=timezone.utc),
+            status="delivered",message_kind="patient_service_reply")
+        out=self.dashboard()
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertTrue(out["actual_unique_patient_cohort_below_threshold"])
+
+    def test_26_cohort_threshold_can_be_configured_higher(self):
+        self.settle()
+        self.record_patients(10)
+        out=self.dashboard(minimum_cohort=20)
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertTrue(out["actual_unique_patient_cohort_below_threshold"])
+
+    def test_27_cohort_threshold_can_be_configured_lower(self):
+        self.settle()
+        self.record_patients(5)
+        out=self.dashboard(minimum_cohort=5)
+        self.assertEqual(out["unique_patients_served_in_mock_month"],5)
+        self.assertFalse(out["actual_unique_patient_cohort_below_threshold"])
+
+    def test_28_ten_patients_with_tiny_agenda_still_suppressed(self):
+        self.settle()
+        self.record_patients(10)
+        tiny=PeriodTotals(4,3,0,0,0,0,2,0,0)
+        out=self.dashboard(totals=tiny)
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertIsNone(out["simulated_statement_estimate_brl"])
+        self.assertFalse(out["actual_unique_patient_cohort_below_threshold"])
+        self.assertTrue(out["small_patient_cohort_suppressed"])
+
+    def test_29_suppressed_patient_cohort_does_not_bypass_cost_reconciliation(self):
+        self.record_patients(1)
+        out=self.dashboard()
+        self.assertIsNone(out["unique_patients_served_in_mock_month"])
+        self.assertIn("unsettled_message_cost_reservations",out["accounting_blockers"])
+        self.assertFalse(out["accounting_ready_for_human_review"])
+
+    def test_30_cohort_suppression_does_not_change_private_billing_ledger(self):
+        self.settle()
+        self.record_patients(9)
+        before=self.billing.monthly_summary("clinicA","2026-10")
+        self.assertIsNone(self.dashboard()["unique_patients_served_in_mock_month"])
+        after=self.billing.monthly_summary("clinicA","2026-10")
+        self.assertEqual(before,after)
+        self.assertEqual(after["patients_served"],9)
+
+    def test_31_financial_summary_does_not_include_patient_identifiers(self):
+        self.settle()
+        self.record_patients(10)
+        report=repr(self.dashboard())
+        self.assertNotIn("synthetic-patient-",report)
+        self.assertNotIn("synthetic-service-",report)
+
+    def test_32_cross_clinic_access_still_denied_with_suppressed_cohort(self):
+        self.record_patients(1)
+        with self.assertRaises(PermissionError):
+            self.dashboard(requested_clinic_id="clinicB")
 
     def test_15_month_incomplete_blocks_close_but_not_aggregate_kpi(self):
         self.settle()
