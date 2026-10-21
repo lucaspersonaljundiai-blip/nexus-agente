@@ -88,3 +88,55 @@ expiração, rejeição de JSON malformado, privacidade e ausência de envio/cob
 Continuam proibidos nesta fase: credenciais reais, contato com pacientes,
 ativação de webhook, HTTP 200 automático para eventos Meta, agendamento no
 Google Agenda e uso de API de IA paga.
+
+
+## Trabalhador outbound: controle de tentativa e recuperação (simulado)
+
+O módulo \`nexus_adaptacao/meta_offline_outbound_attempt.py\`
+(\`OfflineMetaOutboundAttemptGate\`) implementa **controle local** de quem pode
+assumir uma intenção preparada, sem qualquer transporte HTTP:
+
+1. Um \`worker_id\` deve estar em uma lista permitida por clínica. Esta é uma
+   **lista fictícia do ambiente de teste**, não autenticação de um processo real.
+2. \`claim_local_attempt\` só emite um lease para uma intenção já registrada
+   e ainda \`prepared\`. O registro é exclusivo por clínica/intenção sob
+   \`BEGIN IMMEDIATE\`, persistindo apenas HMACs da intenção, do trabalhador
+   e do segredo aleatório do lease.
+3. Um segundo trabalhador recebe ausência de lease; não duplica a tentativa.
+   Após queda/reinício, o lease original permanece. Se vencer, a tentativa
+   passa para \`review_required\` com razão
+   \`outcome_unknown_after_timeout\`: **não é reenviada**.
+4. \`finalize_local_attempt\` exige o lease completo e ainda válido. Para
+   marcar \`observed_acceptance\`, o recibo fictício deve já constar como
+   aceito no registro durável de intenções. Um resultado incerto, uma ausência
+   de recibo ou lease vencido exige revisão manual.
+5. Nenhum método do gate faz POST HTTP, envio Meta, cobrança, agendamento,
+   retry automático ou reconhecimento de identidade de paciente.
+
+**O gate é uma simulação e não é a fila autorizada de produção.** O método
+legado \`record_trusted_mock_acceptance\` ainda pode ser chamado diretamente
+pelos testes, e não depende deste gate. Isso é intencional enquanto os
+componentes são protótipos isolados. Antes do piloto real será obrigatório
+substituir essa interface por uma fronteira única e autenticada de trabalhador
+de saída, com intenções imutáveis, registro dos resultados de rede, prova
+auditável da resposta do fornecedor, isolamento de locatários, replay fencing
+distribuído e procedimento operacional para decidir casos desconhecidos.
+**Nunca** tratar timeout HTTP como certeza de que o fornecedor não recebeu a
+mensagem; reenvio sem revisão pode duplicar contato ao paciente.
+
+### Validação adicional
+
+\`\`\`bash
+cd nexus_integrado
+python -m unittest discover -s tests -p 'test_meta_offline_outbound_attempt_20261021.py' -v
+\`\`\`
+
+20 novos casos cobrem concorrência, worker distinto, lease único,
+token falsificado, expiração, ausência de intenção, resultado incerto,
+registro de aceite fictício, duplicidade, persistência após reinício,
+isolamento por clínica e ausência de dados em texto claro.
+
+GitHub Actions **#317 / run 39696628205**, commit
+\`475a66856857012821066ece63c29b89d2856a09\`:
+**3.255 testes aprovados, zero falhas** (contagem de todo o ramo NEXUS,
+não apenas do WhatsApp). Nenhum crédito de API de IA foi consumido.
