@@ -1,0 +1,40 @@
+{
+  "demo": "offline_fictional_only",
+  "calendar": {
+    "clinic_id": "clinicA",
+    "available_count": 1,
+    "revision": "v1",
+    "provider": "offline_mock",
+    "calendar_source_is_upstream_attested": true,
+    "verified_by_google_here": false,
+    "read_only": true,
+    "requires_fresh_provider_read_before_second_click": true,
+    "booking_performed": false
+  },
+  "initial_menu_kind": "button",
+  "day_menu_kind": "button",
+  "choice_slot_ids": [
+    "slotA"
+  ],
+  "first_click_valid": true,
+  "second_click_performed": false,
+  "briefing_keys": [
+    "motivo_consulta",
+    "possui_exames",
+    "quais_exames",
+    "tipo_consulta"
+  ],
+  "dashboard_state": "aggregate_only",
+  "founder_simulated_brl": "348.50",
+  "month_close_blockers": [
+    "month_not_complete",
+    "dispute_window_open"
+  ],
+  "billable_patients": 0,
+  "messages_sent": 0,
+  "google_events_written": 0,
+  "patients_confirmed": 0,
+  "real_leads_contacted": 0,
+  "invoices_issued": 0,
+  "external_api_calls": 0
+}

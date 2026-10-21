@@ -1,0 +1,55 @@
+{
+  "passed": true,
+  "total_tests": 1552,
+  "test_modules": 47,
+  "groups": [
+    {
+      "group": "current_0",
+      "tests": 255,
+      "passed": true,
+      "duration_seconds": 18.6,
+      "log": "/tmp/nexus-test-shards-e_dqj3zr/current_0.log",
+      "failure_tail": null
+    },
+    {
+      "group": "current_1",
+      "tests": 261,
+      "passed": true,
+      "duration_seconds": 7.0,
+      "log": "/tmp/nexus-test-shards-e_dqj3zr/current_1.log",
+      "failure_tail": null
+    },
+    {
+      "group": "current_2",
+      "tests": 295,
+      "passed": true,
+      "duration_seconds": 9.1,
+      "log": "/tmp/nexus-test-shards-e_dqj3zr/current_2.log",
+      "failure_tail": null
+    },
+    {
+      "group": "current_3",
+      "tests": 281,
+      "passed": true,
+      "duration_seconds": 6.1,
+      "log": "/tmp/nexus-test-shards-e_dqj3zr/current_3.log",
+      "failure_tail": null
+    },
+    {
+      "group": "current_4",
+      "tests": 229,
+      "passed": true,
+      "duration_seconds": 6.3,
+      "log": "/tmp/nexus-test-shards-e_dqj3zr/current_4.log",
+      "failure_tail": null
+    },
+    {
+      "group": "historical",
+      "tests": 231,
+      "passed": true,
+      "duration_seconds": 2.3,
+      "log": "/tmp/nexus-test-shards-e_dqj3zr/historical.log",
+      "failure_tail": null
+    }
+  ]
+}

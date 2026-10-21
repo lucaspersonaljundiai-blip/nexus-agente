@@ -56,7 +56,8 @@ def main() -> int:
     passed = all(r['passed'] for r in results)
     print(json.dumps({'passed': passed, 'total_tests': total,
                       'test_modules': len(MODULES), 'groups': results}, indent=2, ensure_ascii=False))
-    # Print only offline fixture failures; this is not production patient data.
+    # Print failing fixture logs in CI, which cannot read the runner's /tmp files.
+    # All these tests use fictitious offline fixtures only; no credentials.
     for result in results:
         if not result['passed']:
             print(f"\n--- FAILING SHARD {result['group']} ---\n{result['failure_tail']}", file=sys.stderr)
