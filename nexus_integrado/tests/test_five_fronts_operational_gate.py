@@ -113,6 +113,21 @@ class OperationalFiveFrontsTests(unittest.TestCase):
         out=self.patient(priority="time",chosen="time:14:00")
         self.assertEqual(out["mock_menu"]["slot_ids"],["slotB"])
 
+    def test_new_booking_unmatched_day_never_claims_an_offer(self):
+        self.fund()
+        out=self.patient(priority="day",chosen="day:2026-10-31")
+        self.assertFalse(out["fictional_options_may_be_displayed"])
+        self.assertEqual(out["blockers"],["selected_preference_has_no_mock_slots"])
+        self.assertIsNone(out["mock_menu"])
+        self.assertEqual(out["outbound_messages_sent"],0)
+
+    def test_new_booking_unmatched_time_never_claims_an_offer(self):
+        self.fund()
+        out=self.patient(priority="time",chosen="time:22:00")
+        self.assertFalse(out["fictional_options_may_be_displayed"])
+        self.assertEqual(out["blockers"],["selected_preference_has_no_mock_slots"])
+        self.assertIsNone(out["mock_menu"])
+
     def test_cancellation_without_durable_proof_is_blocked(self):
         self.fund()
         out=self.patient(priority="any",request_kind="cancelled_slot")
