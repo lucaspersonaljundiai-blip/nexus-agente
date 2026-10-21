@@ -167,3 +167,13 @@ class MetaInboundPreviewTests(unittest.TestCase):
         bad['entry'][0]['changes'][0]['value']['messages'][0]['from']='+55119999'
         with self.assertRaises(ValueError):
             self.preview(bad)
+
+
+    def test_19_base64_meta_ids_are_not_rejected_as_invalid_context(self):
+        realistic='wamid.HBgLMTQxMjU1NTA4MjkVAgASGBQzQUNCNjk5RDUwNUZGMUZEM0VBRAA='
+        message=button_message()
+        message['id']=realistic
+        message['context']['id']=realistic
+        result=self.preview(event(message))
+        self.assertEqual(result.outbound_context_id,realistic)
+        self.assertFalse(result.may_ack_provider)
