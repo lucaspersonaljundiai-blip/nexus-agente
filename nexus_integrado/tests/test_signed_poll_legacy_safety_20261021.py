@@ -139,7 +139,7 @@ class LegacyPollSupersessionTests(unittest.TestCase):
         self.assertEqual(self.ledger.count(clinic_id=CLINIC), 1)
 
     def test_12_old_token_cannot_use_legacy_receiver_after_supersession(self):
-        old, current = sign(), sign()
+        old, current = sign(), sign(at=NOW+timedelta(microseconds=1))
         self.activate(old)
         self.activate(current)
         with self.assertRaises(PermissionError):
@@ -148,7 +148,7 @@ class LegacyPollSupersessionTests(unittest.TestCase):
         self.assertTrue(self.receive(current)["first_reply_registered"])
 
     def test_13_old_token_identical_replay_denied_after_supersession(self):
-        old, current = sign(), sign()
+        old, current = sign(), sign(at=NOW+timedelta(microseconds=1))
         self.activate(old)
         self.receive(old)
         self.activate(current)
@@ -157,7 +157,7 @@ class LegacyPollSupersessionTests(unittest.TestCase):
         self.assertEqual(self.ledger.count(clinic_id=CLINIC), 1)
 
     def test_14_stale_legacy_reply_denied_after_database_reopen(self):
-        old, current = sign(), sign()
+        old, current = sign(), sign(at=NOW+timedelta(microseconds=1))
         self.activate(old)
         self.activate(current)
         restarted = DemoMenuReplyLedger(self.path, digest_key=DIGEST_KEY)
@@ -168,12 +168,14 @@ class LegacyPollSupersessionTests(unittest.TestCase):
                 now=NOW+timedelta(seconds=2), signing_secret=SIGN_KEY)
         self.assertEqual(restarted.count(clinic_id=CLINIC), 0)
 
-    def test_15_same_timestamp_old_generation_denied_by_legacy_route(self):
+    def test_15_equal_timestamp_cannot_displace_active_legacy_route(self):
         first, second = sign(at=NOW), sign(at=NOW)
         self.activate(first)
-        self.activate(second)
+        with self.assertRaises(ValueError):
+            self.activate(second)
+        self.assertTrue(self.receive(first)["first_reply_registered"])
         with self.assertRaises(PermissionError):
-            self.receive(first)
+            self.receive(second)
 
     def test_16_invalid_signed_duplicate_does_not_record_first_reply(self):
         token = sign()
