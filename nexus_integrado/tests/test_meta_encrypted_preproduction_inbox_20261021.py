@@ -254,5 +254,13 @@ class MetaEncryptedPreproductionInboxTests(unittest.TestCase):
         self.assertEqual(self.store(p2)['duplicates'],1)
 
 
+    def test_25_base64_style_provider_ids_survive_encrypted_deduplication(self):
+        provider_id='wamid.HBgLMTQxMjU1NTA4MjkVAgASGBQzQUNCNjk5RDUwNUZGMUZEM0VBRAA='
+        event=batch(messages=[mock_message(event_id=provider_id)])
+        self.assertEqual(self.store(event)['new_events'],1)
+        self.assertEqual(self.store(event)['duplicates'],1)
+        self.assertEqual(self.inbox.counts('clinic-a'),{'message':1})
+
+
 if __name__=='__main__':
     unittest.main()
