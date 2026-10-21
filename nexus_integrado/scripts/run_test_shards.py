@@ -56,7 +56,11 @@ def main() -> int:
     passed = all(r['passed'] for r in results)
     print(json.dumps({'passed': passed, 'total_tests': total,
                       'test_modules': len(MODULES), 'groups': results}, indent=2, ensure_ascii=False))
-    # Reveal failing fixture tracebacks in GitHub Actions (offline fixtures only).\n    for result in results:\n        if not result['passed']:\n            print(f\"\\n--- FAILING SHARD {result['group']} ---\\n{result['failure_tail']}\", file=sys.stderr)\n    return 0 if passed else 1
+    # Print only offline fixture failures; this is not production patient data.
+    for result in results:
+        if not result['passed']:
+            print(f"\n--- FAILING SHARD {result['group']} ---\n{result['failure_tail']}", file=sys.stderr)
+    return 0 if passed else 1
 
 
 if __name__ == '__main__':
