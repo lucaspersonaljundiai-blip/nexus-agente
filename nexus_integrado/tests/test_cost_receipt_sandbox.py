@@ -8,7 +8,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from nexus_adaptacao.cost_receipt_sandbox import OfflineCostReceiptGateway
+from nexus_adaptacao.cost_receipt_sandbox import (
+    OfflineCostReceiptGateway, mock_message_id_for_intent,
+)
 from nexus_adaptacao.message_cost_ledger import MessageCostLedger
 
 
@@ -24,12 +26,15 @@ def op(i=1):
 def fixture(*, key=KEY_A, clinic_id="clinicA", operation_id=None,
             message_id=None, status="accepted", actual_brl=None,
             occurred_at=None, **extra):
+    linked_op = operation_id if operation_id is not None else op(1)
     body = {
         "kind": "nexus.mock.transport_cost.v1",
         "clinic_id": clinic_id,
-        "operation_id": operation_id if operation_id is not None else op(1),
+        "operation_id": linked_op,
         "message_id": message_id if message_id is not None else
-                      "mock-msg-" + "a"*32,
+                      mock_message_id_for_intent(
+                          fixture_signing_key=key, clinic_id=clinic_id,
+                          operation_id=linked_op),
         "status": status,
         "actual_brl": actual_brl if actual_brl is not None else
                       ("0.030000" if status == "accepted" else "0.000000"),
@@ -171,6 +176,58 @@ class SignedCostSandboxTests(unittest.TestCase):
         raw,sig=fixture(key=KEY_B,clinic_id="clinicB")
         with self.assertRaises(LookupError):
             self.ingest(raw=raw,signature=sig,gateway=b)
+
+    def test_valid_signature_but_unlinked_mock_message_is_rejected(self):
+        raw, signature = fixture(message_id="mock-msg-"+"b"*32)
+        with self.assertRaises(PermissionError):
+            self.ingest(raw=raw,signature=signature)
+        self.assertEqual(self.month()["reserved"],1)
+        self.assertEqual(self.month()["settled"],0)
+
+    def test_other_valid_operation_message_cannot_reconcile_intent(self):
+        other_message=mock_message_id_for_intent(
+            fixture_signing_key=KEY_A,clinic_id="clinicA",operation_id=op(2))
+        with self.assertRaises(PermissionError):
+            self.ingest(overrides={"message_id":other_message})
+        self.assertEqual(self.month()["used_brl"],"0.050000")
+
+    def test_same_signed_mock_message_cannot_apply_to_second_cost_intent(self):
+        self.ledger.reserve(
+            clinic_id="clinicA",month="2026-10",intent_id=op(2),
+            estimated_brl="0.040000",monthly_cap_brl="0.100000")
+        msg_for_one=mock_message_id_for_intent(
+            fixture_signing_key=KEY_A,clinic_id="clinicA",operation_id=op(1))
+        with self.assertRaises(PermissionError):
+            self.ingest(overrides={"operation_id":op(2),
+                                   "message_id":msg_for_one})
+        self.assertEqual(self.month()["settled"],0)
+        self.assertEqual(self.month()["reserved"],2)
+
+    def test_each_operation_gets_distinct_mock_message(self):
+        one=mock_message_id_for_intent(
+            fixture_signing_key=KEY_A,clinic_id="clinicA",operation_id=op(1))
+        two=mock_message_id_for_intent(
+            fixture_signing_key=KEY_A,clinic_id="clinicA",operation_id=op(2))
+        self.assertNotEqual(one,two)
+        self.assertTrue(one.startswith("mock-msg-"))
+        self.assertEqual(len(one),41)
+        self.assertEqual(self.ingest()["ledger_state"],"settled")
+
+    def test_same_operation_in_other_clinic_gets_distinct_mock_message(self):
+        one=mock_message_id_for_intent(
+            fixture_signing_key=KEY_A,clinic_id="clinicA",operation_id=op(1))
+        other=mock_message_id_for_intent(
+            fixture_signing_key=KEY_A,clinic_id="clinicB",operation_id=op(1))
+        self.assertNotEqual(one,other)
+
+    def test_invalid_message_binding_inputs_fail_closed(self):
+        for kw in (
+            dict(fixture_signing_key=b"weak",clinic_id="clinicA",operation_id=op(1)),
+            dict(fixture_signing_key=KEY_A,clinic_id="other tenant",operation_id=op(1)),
+            dict(fixture_signing_key=KEY_A,clinic_id="clinicA",operation_id="patient-1"),
+        ):
+            with self.subTest(kwargs=kw),self.assertRaises(ValueError):
+                mock_message_id_for_intent(**kw)
 
     def test_real_meta_message_id_not_accepted(self):
         with self.assertRaises(ValueError):
