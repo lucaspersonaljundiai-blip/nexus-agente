@@ -126,14 +126,14 @@ class OfflineAIBudgetTests(unittest.TestCase):
         self.assertEqual(self.budget.snapshot(month=MONTH)["global_used_usd"],
                          "0.000000")
         self.assertTrue(self.reserve(operation_id=OP2,estimate="0.040000")["allowed"])
-        self.assertFalse(self.reserve()["allowed"])
+        self.assertFalse(self.reserve(estimate="0.040000")["allowed"])
 
     def test_uncertain_operation_holds_budget_and_blocks_release(self):
         self.setup_caps()
         self.reserve(estimate="0.050000")
         result = self.budget.hold_uncertain_mock(clinic_id=A, operation_id=OP)
         self.assertEqual(result["state"], "review_required")
-        self.assertFalse(self.reserve()["allowed"])
+        self.assertFalse(self.reserve(estimate="0.050000")["allowed"])
         with self.assertRaises(PermissionError):
             self.budget.release_mock(clinic_id=A, operation_id=OP,
                                      confirmed_no_provider_call=True)
