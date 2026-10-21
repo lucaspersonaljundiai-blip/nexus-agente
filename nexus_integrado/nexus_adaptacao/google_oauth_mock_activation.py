@@ -96,9 +96,16 @@ def complete_mock_google_oauth(*, preflight: GoogleOAuthReadOnlyPreflight,
     parsed = parse_google_callback_query(raw_query)
     if type(trusted_state) is not str or not secrets.compare_digest(parsed.state, trusted_state):
         raise PermissionError("Estado não pertence à sessão confiável")
-    if (not parsed.received_code or parsed.provider_declined or
-            type(parsed._code) is not str or
-            not _MOCK_CODE.fullmatch(parsed._code)):
+    if parsed.provider_declined:
+        # A refused Google consent also invalidates its one-time CSRF state.
+        preflight.consume_callback(
+            state=parsed.state, pkce_verifier=server_pkce_verifier,
+            clinic_id=clinic_id, calendar_id=selected_calendar,
+            now=now, code_received=False, callback_error=True,
+        )
+        raise PermissionError("Consentimento fictício recusado")
+    if (not parsed.received_code or type(parsed._code) is not str
+            or not _MOCK_CODE.fullmatch(parsed._code)):
         raise PermissionError("Somente código OAuth sintético permitido")
 
     # From here onward, a malformed/mock provider response burns the grant;
