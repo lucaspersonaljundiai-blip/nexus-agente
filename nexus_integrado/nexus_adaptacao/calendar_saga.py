@@ -201,12 +201,41 @@ class CalendarSaga:
         return SagaProgress(request_id, status, receipt is not None,
                             status == 'committed', reason)
 
-    def _mark_review(self, command, reason):
-        # Fail closed; retain lock. Only fixed reason codes, never raw patient data.
+    def _mark_review_for_id(self, clinic_id, request_id, reason):
+        # Fail closed even if command JSON cannot be decoded. Retain the
+        # event lock and do not leak any journal/provider payload in reasons.
         with closing(self._connect()) as db, db:
             db.execute('''UPDATE saga_intents SET status='review_required',review_reason=?
                 WHERE clinic_id=? AND request_id=? AND status IN ('pending','external_applied')''',
-                (reason,command.clinic_id,command.request_id))
+                (reason,clinic_id,request_id))
+
+    def _mark_review(self, command, reason):
+        self._mark_review_for_id(command.clinic_id,command.request_id,reason)
+
+    @staticmethod
+    def _read_receipt(raw, command):
+        # The mock write receipt is durable security evidence, not arbitrary
+        # JSON. Reject duplicate keys, missing/extra fields and fake success.
+        def pairs_unique(pairs):
+            data={}
+            for key,value in pairs:
+                if key in data:
+                    raise MirrorDivergence('Duplicated receipt key')
+                data[key]=value
+            return data
+        try:
+            data=json.loads(raw,object_pairs_hook=pairs_unique)
+            if (type(data) is not dict or
+                set(data) != {'event_id','revision','event_version',
+                              'simulated','google_written'} or
+                data['event_id'] != command.event_id or
+                type(data['revision']) is not int or data['revision'] < 1 or
+                type(data['event_version']) is not int or data['event_version'] < 1 or
+                data['simulated'] is not True or data['google_written'] is not False):
+                raise MirrorDivergence('Invalid mock receipt')
+            return MockWriteReceipt(**data)
+        except (TypeError,ValueError,KeyError,AttributeError):
+            raise MirrorDivergence('Invalid mock receipt') from None
 
     def process(self, clinic_id, request_id, *, interrupt_at=None):
         """Idempotent resumed action. A crash can happen at each fault injection point.
@@ -218,14 +247,25 @@ class CalendarSaga:
                                 'after_receipt','before_local_commit'}:
             raise ValueError('Unknown simulated interruption')
         with closing(self._connect()) as db:
-            row = db.execute('''SELECT command_json,status,receipt_json FROM saga_intents
+            row = db.execute('''SELECT fingerprint,command_json,status,receipt_json FROM saga_intents
                 WHERE clinic_id=? AND request_id=?''',(clinic_id,request_id)).fetchone()
         if not row:
             raise LookupError('No matching intent')
-        command = self._deserialize(row[0])
-        if row[1] in {'committed','review_required'}:
+        fingerprint,raw,status,_=row
+        if status in {'committed','review_required'}:
             return self.status(clinic_id,request_id)
-        if row[1] == 'pending':
+        try:
+            if (type(raw) is not str or type(fingerprint) is not str or
+                hashlib.sha256(raw.encode()).hexdigest() != fingerprint):
+                raise SagaRejected('Corrupted command fingerprint')
+            command=self._deserialize(raw)
+            self._validate(command)
+            if command.clinic_id != clinic_id or command.request_id != request_id:
+                raise SagaRejected('Command does not match journal identity')
+        except (TypeError,ValueError,KeyError,OverflowError,UnicodeError):
+            self._mark_review_for_id(clinic_id,request_id,'INVALID_SAGA_COMMAND')
+            return self.status(clinic_id,request_id)
+        if status == 'pending':
             if interrupt_at == 'before_external':
                 raise SimulatedInterruption('Crash after intent commit, before external call')
             try:
@@ -258,7 +298,11 @@ class CalendarSaga:
                 WHERE clinic_id=? AND request_id=?''',
                 (clinic_id,request_id)).fetchone()
         if receipt_row[1] == 'external_applied':
-            saved_receipt=MockWriteReceipt(**json.loads(receipt_row[0]))
+            try:
+                saved_receipt=self._read_receipt(receipt_row[0],command)
+            except MirrorDivergence:
+                self._mark_review(command,'INVALID_EXTERNAL_RECEIPT')
+                return self.status(clinic_id,request_id)
             state=self.provider.event_state(command.calendar_id,command.event_id)
             expected=(command.professional_id,command.unit_id,
                       command.start.isoformat(),command.end.isoformat(),
@@ -278,9 +322,9 @@ class CalendarSaga:
                     return self.status(clinic_id,request_id)
                 if not row[1]:
                     raise MirrorDivergence('Missing receipt')
-                receipt = MockWriteReceipt(**json.loads(row[1]))
-                if receipt.event_id != command.event_id:
-                    raise MirrorDivergence('Unexpected receipt identity')
+                receipt = self._read_receipt(row[1],command)
+                if row[1] != receipt_row[0]:
+                    raise MirrorDivergence('Receipt changed during recovery')
                 existing = db.execute('''SELECT professional_id,unit_id,event_version,active
                     FROM saga_mirrors WHERE clinic_id=? AND calendar_id=? AND event_id=?''',
                     (clinic_id,command.calendar_id,command.event_id)).fetchone()
