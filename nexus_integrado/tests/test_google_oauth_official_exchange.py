@@ -231,7 +231,6 @@ class ExchangeAdapterTests(unittest.TestCase):
         self.response.refresh_token=None
         with self.assertRaises(PermissionError):
             self.call()
-        self.assertFalse(self.call if False else False)
 
     def test_invalid_access_or_refresh_token_rejected(self):
         for bad in ("", "tiny", "has spaces in token",
