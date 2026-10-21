@@ -20,6 +20,8 @@ from .availability_contract import (
     CalendarView, preference_options, slots_for_choice,
 )
 from .calendar_source_gate import CalendarSource, prepare_readonly_offer
+from .cancel_bridge import CancelBridge
+from .cascade import CascadeEngine
 from .clinic_access import ClinicOperator
 from .lead_pipeline import B2BLead
 from .lead_qualification import ClinicProfile
@@ -58,7 +60,9 @@ def assess_fictional_patient_offer(*, operator: ClinicOperator,
                                   contact_authorized: bool,
                                   request_kind: str = "new_booking",
                                   priority: str = "day",
-                                  chosen: str | None = None) -> dict:
+                                  chosen: str | None = None,
+                                  verified_cancel_bridge: CancelBridge | None = None,
+                                  cancellation_request_id: str | None = None) -> dict:
     """Show fictional click options only after fail-closed checks.
 
     - All data must be synthetic; an asserted Google source is rejected.
@@ -91,6 +95,47 @@ def assess_fictional_patient_offer(*, operator: ClinicOperator,
         return _blocked("operator_not_authorized")
     if not contact_authorized:
         return _blocked("patient_contact_not_permitted")
+    if request_kind == "cancelled_slot":
+        # A label "cancelled_slot" must never turn an uncommitted cancellation
+        # into an apparent free slot. Read the durable MOCK cancellation journal
+        # and the current local occupancy, rather than trusting a caller-built
+        # progress dataclass or a claimed callback status.
+        if type(verified_cancel_bridge) is not CancelBridge:
+            return _blocked("verified_cancellation_bridge_required")
+        if verified_cancel_bridge.clinic != clinic_id:
+            raise PermissionError("Cancelamento pertence a outra clínica")
+        if (not isinstance(cancellation_request_id, str) or
+                not cancellation_request_id.strip() or
+                len(cancellation_request_id) > 128):
+            raise ValueError("Requisição de cancelamento inválida")
+        try:
+            progress = verified_cancel_bridge.status(cancellation_request_id)
+        except LookupError:
+            return _blocked("cancellation_not_found")
+        if (progress.status != "confirmed" or
+                not progress.freed_slot_id or
+                not progress.booking_id or
+                progress.demo_only is not True or
+                progress.google_written is not False):
+            return _blocked("cancellation_not_committed")
+        candidate = next((slot for slot in view.slots
+                          if slot.slot_id == progress.freed_slot_id), None)
+        if candidate is None:
+            return _blocked("cancellation_slot_not_in_mock_view")
+        actual_agenda = verified_cancel_bridge._agenda()
+        with actual_agenda.lock:
+            local = actual_agenda.slots.get(progress.freed_slot_id)
+            # The view cannot invent an available time, identity or duration
+            # different from the local mock cancellation's current slot.
+            if (local is None or local.start != candidate.begins_at or
+                    local.end != candidate.ends_at or
+                    local.professional_id != candidate.professional_id or
+                    CascadeEngine.attach_existing_transaction(
+                        actual_agenda)._physical_status(
+                            progress.freed_slot_id, now) != "available"):
+                return _blocked("cancellation_slot_not_current")
+    elif verified_cancel_bridge is not None or cancellation_request_id is not None:
+        raise ValueError("Comprovante de cancelamento só no fluxo de vaga recuperada")
     calendar = prepare_readonly_offer(
         view, source, clinic_id=clinic_id,
         allowed_calendar_ids=allowed_calendar_ids, now=now)
@@ -120,6 +165,8 @@ def assess_fictional_patient_offer(*, operator: ClinicOperator,
         "fictional_options_may_be_displayed": True,
         "blockers": [],
         "request_kind": request_kind,
+        "confirmed_mock_vacancy_rechecked": request_kind == "cancelled_slot",
+        "does_not_prove_google_cancellation": True,
         "agenda_provider": "offline_mock",
         "calendar_read_is_caller_attested": True,
         "calendar_must_be_refreshed_before_booking": True,
