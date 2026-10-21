@@ -25,6 +25,44 @@ _DIGEST = re.compile(r'[0-9a-f]{64}\Z')
 _WINDOW=timedelta(hours=24)
 _SKEW=timedelta(seconds=30)
 
+# Only parse a narrow, synthetic subset of Meta inbound for window eligibility.
+# Other encrypted events remain available for manual review, not automatic reply.
+_WAMID = re.compile(r'wamid\\.[A-Za-z0-9_.:-]{4,512}\\Z')
+_CHOICE = re.compile(r'[A-Za-z0-9_.:-]{1,160}\\Z')
+
+
+def _validate_window_message(event: dict) -> None:
+    """A signature proves transport integrity, not that a payload is usable."""
+    if type(event) is not dict:
+        raise ValueError('Inbound item must be an object')
+    event_type=event.get('type')
+    if event_type=='text':
+        content=event.get('text')
+        if (type(content) is not dict or
+                type(content.get('body')) is not str or
+                not 1<=len(content['body'])<=4096 or
+                not content['body'].strip()):
+            raise ValueError('Invalid inbound text for reply window')
+        return
+    if event_type=='interactive':
+        context=event.get('context')
+        interactive=event.get('interactive')
+        if (type(context) is not dict or
+                type(context.get('id')) is not str or
+                not _WAMID.fullmatch(context['id']) or
+                type(interactive) is not dict):
+            raise ValueError('Unbound interactive reply')
+        kind=interactive.get('type')
+        if kind not in ('button_reply','list_reply'):
+            raise ValueError('Unsupported interactive choice')
+        reply=interactive.get(kind)
+        if (type(reply) is not dict or
+                type(reply.get('id')) is not str or
+                not _CHOICE.fullmatch(reply['id'])):
+            raise ValueError('Malformed interactive choice')
+        return
+    raise ValueError('Only supported inbound message opens mock window')
+
 
 class OfflineMetaContactEligibility:
     """No PII in SQLite: keyed contact digests, audit fingerprints, UTC times."""
@@ -127,8 +165,7 @@ class OfflineMetaContactEligibility:
                 raise ValueError('Delivery status cannot open reply window')
             doc=json.loads(canonical)
             event=doc['entry'][0]['changes'][0]['value']['messages'][0]
-            if type(event) is not dict or event.get('type') not in ('text','interactive'):
-                raise ValueError('Only supported inbound message opens mock window')
+            _validate_window_message(event)
             contact=self._contact(clinic,event.get('from'))
             timestamp=event.get('timestamp')
             if (type(timestamp) is not str or not
