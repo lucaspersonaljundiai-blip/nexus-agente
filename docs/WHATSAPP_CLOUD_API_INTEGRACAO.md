@@ -116,3 +116,34 @@ O objeto `AuthorizedOfflineMetaPreview` exige e consome uma permissão **nova pa
 **Limite de segurança:** como a emissão `issue_test_permit` pertence ao laboratório, ela **não autentica um operador real**. Essa interface e o `EncryptedMetaPreviewWorker` de baixo nível **não devem ser publicados como API** nem usados por clientes. Para produção ainda será preciso emitir permissões exclusivamente em serviço interno autenticado por mTLS ou identidade gerenciada, com contas separadas, auditoria protegida, KMS e acesso mínimo por clínica.
 
 Foram adicionados **24 testes** em `test_meta_offline_worker_authorization_20261021.py`: trabalhador não listado, clínica incorreta, vínculo exato ao evento, formato/expiração da autorização, adulteração, reinício, consumo único concorrente e ausência de efeitos reais. GitHub Actions **#293, run 39690247037: 3.131 testes aprovados, zero falhas**.
+
+
+## 10. Identidade de serviço assinada e janela de atendimento derivada
+
+Esta etapa acrescenta **dois contratos internos de pré-produção**, sem conexão real à Meta, envio de mensagem ou autorização para produção.
+
+### Identidade do trabalhador de processamento
+
+`meta_offline_signed_service_gate.py` simula autenticação entre serviços com declarações JSON assinadas por **HMAC-SHA256**, usando chave diferente para cada trabalhador fictício autorizado. A declaração vincula clínica, trabalhador, ação (reservar ou inspecionar evento), referência exata de evento quando aplicável, nonce e prazos.
+
+- A assinatura é verificada sobre os bytes exatos recebidos; campos JSON duplicados e parâmetros adicionais são rejeitados.
+- Nonce consumido em transação SQLite, sem persistir a declaração nem a chave. Reenvio idêntico, credencial vencida e uso em outra clínica são recusados.
+- Após autenticação e consumo do nonce, emite somente uma permissão temporária **offline** para `AuthorizedOfflineMetaPreview`; não emite token para WhatsApp e não pode enviar mensagens.
+- A emissão direta de laboratório `issue_test_permit` ainda existe no objeto subjacente, e a chave HMAC é entregue por configuração privada em memória. **Portanto, esta implementação não é um serviço IAM, mTLS nem uma fronteira segura publicável.** Exige migração para identidade autenticada e gerência de segredos com KMS antes de qualquer produção.
+
+### Janela recente de mensagem e opt-in separados
+
+`meta_offline_contact_eligibility.py` registra, sem salvar telefone em texto claro, o **hash HMAC por clínica do contato** e o horário da última mensagem de texto/interativa recebida com assinatura verificada pela Meta e registrada na fila criptografada. Nenhum evento de status (sent/delivered/read) pode abrir a janela. Novas mensagens com timestamp válido só atualizam a janela de forma monotônica; mensagens antigas ou artificialmente futuras não a estendem.
+
+O rascunho do menu interativo é autorizado estruturalmente apenas quando **ambas as condições** existem:
+
+1. Janela de atendimento calculada de mensagem recebida/assinada dentro de 24 horas, nunca de um horário livremente afirmado pelo chamador.
+2. Registro **separado** de opt-in válido para a mesma clínica e número; uma revogação registrada bloqueia novos rascunhos, mesmo se o contato enviou mensagem recentemente.
+
+O método `attest_opt_in` exige declaração explícita e impressão digital SHA-256 de evidência, mas só possui um sinal de operador **fictício**, não um login real. Essa declaração **não é comprovação independente de consentimento LGPD**, nem substitui o fluxo de revogação ou os templates da Meta. O método `prepare_interactive` só devolve um objeto de **prévia** com `ready_for_automatic_send=false`. Ainda não existe validação real de cadastro/identidade do paciente, resposta automática ou disparo de mensagens.
+
+**Testes:** 20 regressões em `test_meta_offline_signed_service_gate_20261021.py` e 24 em `test_meta_offline_contact_eligibility_20261021.py`, cobrindo assinatura, replay/concorrência, escopo, consentimento, revogação, idade da janela, status Meta e isolamento entre clínicas. GitHub Actions #298: **3.175 testes aprovados, zero falhas.**
+
+### Bloqueios reais restantes
+
+Antes de ativar o número já cadastrado na Meta: obter WABA ID/Phone Number ID, instalar callback HTTPS com supervisão e ACK transacional seguro, segredos geridos/rotacionados, identidade de serviço autenticada, consentimento comprovado, opt-out efetivo, armazenamento e eliminação LGPD, templates Meta, autorização de custos e testes com destinatário explicitamente autorizado. Nenhum destes componentes de laboratório, isoladamente, libera tráfego real.
