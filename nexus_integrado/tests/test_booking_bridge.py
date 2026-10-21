@@ -742,4 +742,42 @@ class BookingBridgeTests(unittest.TestCase):
         self.assertEqual(self.bridge.summary(),{'confirmed':1})
         self.assertEqual(self.agenda.active_count(),1)
 
+
+    def test_80_conflicting_saga_journal_is_quarantined_not_retried(self):
+        from dataclasses import replace
+        self.stage()
+        legitimate=self._command()
+        forged=replace(legitimate,expected_revision=legitimate.expected_revision+1)
+        self.saga.prepare(forged)
+        progress=self.bridge.process('request-a')
+        self.assertEqual((progress.status,progress.reason),
+                         ('review_required','SAGA_COMMAND_REJECTED'))
+        self.assertEqual(self.provider.revision(legitimate.calendar_id),0)
+        self.assertTrue(self.agenda.internal_holds)
+        self.assertEqual(self.bridge.recover(),())
+
+    def test_81_other_pending_booking_recovers_after_journal_mismatch(self):
+        from dataclasses import replace
+        other=self.agenda.create_offer('patient-b',now=NOW)
+        self.stage()
+        self.bridge.stage(other.offer_id,'slot11','request-b',now=NOW)
+        original=self._command()
+        self.saga.prepare(replace(original,expected_revision=1))
+        recovered=self.bridge.recover()
+        self.assertEqual([p.status for p in recovered],
+                         ['review_required','confirmed'])
+        self.assertEqual(self.bridge.status('request-a').reason,'SAGA_COMMAND_REJECTED')
+        self.assertEqual(self.bridge.status('request-b').status,'confirmed')
+        self.assertEqual(self.agenda.active_count(),1)
+        self.assertEqual(len(self.agenda.internal_holds),1)
+        self.assertEqual(self.bridge.recover(),())
+
+    def test_82_identical_existing_saga_intent_recovers_normally(self):
+        self.stage()
+        original=self._command()
+        self.saga.prepare(original)
+        self.assertEqual(self.bridge.recover()[0].status,'confirmed')
+        self.assertEqual(self.agenda.active_count(),1)
+        self.assertEqual(self.provider.revision(original.calendar_id),1)
+
 if __name__ == '__main__':unittest.main()
