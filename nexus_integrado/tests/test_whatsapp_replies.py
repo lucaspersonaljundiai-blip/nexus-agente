@@ -97,6 +97,34 @@ class WhatsAppRepliesTests(unittest.TestCase):
             self.receive(raw+b' ',sig)
         self.assertEqual(self.db_count(),0)
 
+    def test_validly_signed_duplicate_reply_fields_cannot_select(self):
+        raw,_=self.signed()
+        candidates=[
+            (b'"type":"interactive"',b'"type":"text","type":"interactive"'),
+            (b'"phone_number_id":"'+PHONE.encode()+b'"',
+             b'"phone_number_id":"999999999999","phone_number_id":"'+PHONE.encode()+b'"'),
+            (b'"id":"'+INBOUND.encode()+b'"',
+             b'"id":"mock.inbound.'+b'0'*32+b'","id":"'+INBOUND.encode()+b'"'),
+        ]
+        for before,after in candidates:
+            with self.subTest(field=before):
+                self.assertIn(before,raw)
+                changed=raw.replace(before,after,1)
+                sig='sha256='+hmac.new(KEY,changed,hashlib.sha256).hexdigest()
+                with self.assertRaises(ValueError):
+                    self.receive(changed,sig)
+                self.assertEqual(self.db_count(),0)
+
+    def test_nested_duplicate_interactive_reply_key_is_rejected(self):
+        raw,_=self.signed()
+        before=b'"button_reply":{'
+        self.assertIn(before,raw)
+        changed=raw.replace(before,b'"button_reply":{},"button_reply":{',1)
+        sig='sha256='+hmac.new(KEY,changed,hashlib.sha256).hexdigest()
+        with self.assertRaises(ValueError):
+            self.receive(changed,sig)
+        self.assertEqual(self.db_count(),0)
+
     def test_wrong_sender_rejected_without_data_change(self):
         raw,sig=self.signed(sender='mock.sender.attacker')
         with self.assertRaises(PermissionError):
