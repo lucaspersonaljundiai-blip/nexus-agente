@@ -98,6 +98,21 @@ class SixFrontsMockGateTests(unittest.TestCase):
         x=self.gate(v=v)
         self.assertFalse(x["essential_clinician_briefing_complete"])
 
+    def test_falsely_ready_yes_without_exam_names_is_rejected(self):
+        v=view()
+        v["painel"]["resumo"]["exames"]="Sim, tenho exames"
+        v["resumo_whatsapp"]["exames"]="Sim, tenho exames"
+        x=self.gate(v=v)
+        self.assertFalse(x["essential_clinician_briefing_complete"])
+        self.assertFalse(x["fictional_six_front_demo_ready_for_human_review"])
+        self.assertNotIn("Sim, tenho exames",repr(x))
+
+    def test_boolean_cannot_pretend_to_be_zero_provider_actions(self):
+        p=five()
+        p["provider_actions"]=False
+        with self.assertRaises(ValueError):
+            self.gate(p=p)
+
     def test_mismatched_whatsapp_summary_blocks(self):
         v=view()
         v["resumo_whatsapp"]["exames"]="Exame não corresponde"
