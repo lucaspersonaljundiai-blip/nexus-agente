@@ -105,7 +105,8 @@ def verify_mock_operator_grant(token: str, *, clinic_id: str, action: str,
     except (ValueError, TypeError, KeyError, OverflowError, UnicodeDecodeError) as exc:
         raise PermissionError("Concessão inválida") from exc
     return {"clinic_id": clinic_id, "role": data["role"],
-            "action": action, "mock_grant_only": True,
+            "action": action, "issued_at": issued.astimezone(timezone.utc).isoformat(),
+            "mock_grant_only": True,
             "upstream_authentication_verified_here": False}
 
 
@@ -120,7 +121,30 @@ class OfflineDemoPauseRegistry:
                 CREATE TABLE IF NOT EXISTS nexus_demo_pause (
                     clinic_id TEXT PRIMARY KEY,
                     paused INTEGER NOT NULL CHECK(paused IN (0, 1)),
-                    changed_at TEXT NOT NULL
+                    changed_at TEXT NOT NULL,
+                    revision INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            # A legacy sandbox database might lack the new revision column.
+            cols = {item[1] for item in db.execute("PRAGMA table_info(nexus_demo_pause)")}
+            if "revision" not in cols:
+                db.execute("ALTER TABLE nexus_demo_pause "
+                           "ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS nexus_demo_pause_grants_used (
+                    clinic_id TEXT NOT NULL,
+                    grant_digest TEXT NOT NULL,
+                    PRIMARY KEY(clinic_id, grant_digest)
+                )
+            """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS nexus_demo_pause_audit (
+                    clinic_id TEXT NOT NULL,
+                    revision INTEGER NOT NULL,
+                    paused INTEGER NOT NULL CHECK(paused IN (0, 1)),
+                    changed_at TEXT NOT NULL,
+                    grant_digest TEXT NOT NULL,
+                    PRIMARY KEY(clinic_id, revision)
                 )
             """)
 
@@ -137,24 +161,47 @@ class OfflineDemoPauseRegistry:
                      now: datetime, secret: bytes) -> dict:
         if type(paused) is not bool:
             raise ValueError("Estado da pausa inválido")
-        verify_mock_operator_grant(grant, clinic_id=clinic_id,
-                                   action="manage_pause", now=now, secret=secret)
+        claims = verify_mock_operator_grant(
+            grant, clinic_id=clinic_id, action="manage_pause",
+            now=now, secret=secret)
+        # The grant contains a random nonce and the database stores only its
+        # digest. A state-changing grant is single-use, including after restart.
+        digest = hashlib.sha256(grant.encode("ascii")).hexdigest()
+        changed_at = now.astimezone(timezone.utc).isoformat()
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
+                if db.execute(
+                    "SELECT 1 FROM nexus_demo_pause_grants_used "
+                    "WHERE clinic_id=? AND grant_digest=?", (clinic_id, digest)
+                ).fetchone():
+                    raise PermissionError("Concessão administrativa já utilizada")
+                previous = db.execute(
+                    "SELECT changed_at, revision FROM nexus_demo_pause "
+                    "WHERE clinic_id=?", (clinic_id,)
+                ).fetchone()
+                if previous is not None and claims["issued_at"] < previous[0]:
+                    raise PermissionError("Concessão emitida antes da última mudança")
+                revision = previous[1] + 1 if previous else 1
+                db.execute("INSERT INTO nexus_demo_pause_grants_used VALUES (?,?)",
+                           (clinic_id, digest))
                 db.execute(
-                    "INSERT INTO nexus_demo_pause VALUES (?,?,?) "
+                    "INSERT INTO nexus_demo_pause VALUES (?,?,?,?) "
                     "ON CONFLICT(clinic_id) DO UPDATE SET "
-                    "paused=excluded.paused, changed_at=excluded.changed_at",
-                    (clinic_id, int(paused), now.astimezone(timezone.utc).isoformat()))
+                    "paused=excluded.paused, changed_at=excluded.changed_at, "
+                    "revision=excluded.revision",
+                    (clinic_id, int(paused), changed_at, revision))
+                db.execute(
+                    "INSERT INTO nexus_demo_pause_audit VALUES (?,?,?,?,?)",
+                    (clinic_id, revision, int(paused), changed_at, digest))
                 db.commit()
             except Exception:
                 db.rollback()
                 raise
         return {
-            "clinic_id": clinic_id, "paused": paused,
-            "changed_locally": True, "production_controls_modified": False,
-            "external_calls_made": 0,
+            "clinic_id": clinic_id, "paused": paused, "revision": revision,
+            "changed_locally": True, "one_time_management_grant_consumed": True,
+            "production_controls_modified": False, "external_calls_made": 0,
         }
 
     def require_active(self, *, clinic_id: str, grant: str,
@@ -163,8 +210,9 @@ class OfflineDemoPauseRegistry:
             grant, clinic_id=clinic_id, action="review_demo",
             now=now, secret=secret)
         with self._db() as db:
-            row = db.execute("SELECT paused FROM nexus_demo_pause WHERE clinic_id=?",
-                             (clinic_id,)).fetchone()
+            row = db.execute(
+                "SELECT paused, revision FROM nexus_demo_pause WHERE clinic_id=?",
+                (clinic_id,)).fetchone()
         # Unregistered clinics are paused by default (fail-closed).
         if row is None or row[0] != 0:
             raise PermissionError("Demonstração pausada ou não habilitada")
@@ -173,6 +221,7 @@ class OfflineDemoPauseRegistry:
             "operator_claims_signed": True,
             "login_or_identity_provider_verified_here": False,
             "emergency_paused": False,
+            "pause_revision": row[1],
             "allowed_action": "review_demo",
         }
 
@@ -192,6 +241,13 @@ def guarded_fictional_preflight(*, operator_grant: str,
     checks = registry.require_active(clinic_id=clinic_id, grant=operator_grant,
                                      now=now, secret=grant_secret)
     result = assess_five_fronts_pilot_preflight(**preflight_args)
+    # The read-only demo must not return a stale "allowed" result if an
+    # emergency stop or even a stop-and-resume happened during evaluation.
+    after = registry.require_active(
+        clinic_id=clinic_id, grant=operator_grant, now=now,
+        secret=grant_secret)
+    if after["pause_revision"] != checks["pause_revision"]:
+        raise PermissionError("Estado de emergência mudou durante a avaliação")
     result["operator_access"] = checks
     result["security_screen"]["operator_identity_verified"] = False
     result["real_pilot_authorized"] = False
