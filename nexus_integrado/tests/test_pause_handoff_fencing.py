@@ -80,7 +80,8 @@ class PausedHandoffTests(unittest.TestCase):
             self.call('safety_resume',{'review_acknowledged':True})
         reopened=CascadeEngine(DurableAgenda.open(self.db,'clinic-a'),refresh=lambda n:None)
         future=NOW+timedelta(minutes=3)
-        self.assertEqual(reopened.claim_outbox(now=future),())
+        with self.assertRaises(OperationsPaused):
+            reopened.claim_outbox(now=future)
         self.assertEqual(reopened.outbox_status(now=future),{'review_required':1})
         self.call('safety_discard_handoff',{
             'offer_id':item.offer_id,'review_acknowledged':True})
