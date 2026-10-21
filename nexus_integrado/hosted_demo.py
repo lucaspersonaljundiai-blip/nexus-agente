@@ -6,6 +6,7 @@ It is not a clinical backend and must never accept patient data.
 import json
 from pathlib import Path
 from hosted_demo_contract import validate_fictional_fixture, build_fictional_overview
+from hosted_demo_journey import build_journey_routes
 
 ROOT = Path(__file__).resolve().parent
 # Fail at boot, rather than ever serve a fixture containing an extra personal
@@ -27,7 +28,7 @@ PAGE = '''<!doctype html><html lang="pt-BR"><meta charset="utf-8">
 Todos os exemplos são fictícios. Não há atendimento de pacientes neste ambiente.</p></section>
 <section><h2>O que está disponível</h2><p>Resultado da simulação de agenda, seleção
 de horário e briefing restrito a motivo da consulta, primeira consulta ou retorno e exames.</p>
-<p><a href="/api/demo">Ver resultado da simulação</a> · <a href="/api/overview">Ver cinco frentes</a> · <a href="/healthz">Verificar funcionamento</a></p></section>
+<p><a href="/simulacao">Experimentar escolhas fictícias por cliques</a> · <a href="/api/demo">Dados fictícios</a> · <a href="/api/overview">Ver cinco frentes</a> · <a href="/healthz">Verificar funcionamento</a></p></section>
 <section><h2>As cinco frentes do NEXUS</h2>
 <p><strong>Segurança:</strong> ambiente somente de leitura, com dados sintéticos.</p>
 <p><strong>Atendimento:</strong> horários e enquetes fictícios, sem marcação.</p>
@@ -43,7 +44,8 @@ ROUTES = {'/': ('text/html; charset=utf-8', PAGE),
           '/healthz': ('application/json', HEALTH),
           '/api/demo': ('application/json; charset=utf-8', DEMO),
           '/api/overview': ('application/json; charset=utf-8', OVERVIEW),
-          '/robots.txt': ('text/plain', b'User-agent: *\nDisallow: /\n')}
+          '/robots.txt': ('text/plain', b'User-agent: *\nDisallow: /\n'),
+          **build_journey_routes()}
 
 
 def application(environ, start_response):
