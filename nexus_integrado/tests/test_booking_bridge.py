@@ -615,4 +615,131 @@ class BookingBridgeTests(unittest.TestCase):
         self.assertEqual(self.stage().status,'pending_external')
         self.assertEqual(self.bridge.summary(),{'pending_external':1})
 
+
+    def _assert_prewrite_review(self, code):
+        progress=self.bridge.process('request-a')
+        self.assertEqual((progress.status,progress.reason),('review_required',code))
+        self.assertEqual(self.agenda.active_count(),0)
+        self.assertEqual(self.bridge.recover(),())
+        self.assertTrue(DurableAgenda.open(self.path,'fictional-a').internal_holds)
+        self.assertEqual(self.provider.events(self._calendar_id('request-a')),())
+
+    def test_68_revoked_contact_after_stage_cannot_create_mock_event(self):
+        from dataclasses import replace
+        self.stage()
+        with self.agenda.lock:
+            original=self.agenda.patients['patient-a']
+            self.agenda.patients['patient-a']=replace(original,contact_authorized=False)
+        self._assert_prewrite_review('PREWRITE_PATIENT_INELIGIBLE')
+
+    def test_69_patient_no_longer_waiting_after_stage_is_quarantined(self):
+        from dataclasses import replace
+        self.stage()
+        with self.agenda.lock:
+            original=self.agenda.patients['patient-a']
+            self.agenda.patients['patient-a']=replace(original,waiting_for_new_appointment=False)
+        self._assert_prewrite_review('PREWRITE_PATIENT_INELIGIBLE')
+
+    def test_70_offer_marked_stale_after_stage_blocks_first_external_write(self):
+        self.stage()
+        with self.agenda.lock:
+            self.agenda.offers[self.offer.offer_id].status='stale'
+        self._assert_prewrite_review('PREWRITE_OFFER_INVALID')
+
+    def test_71_missing_hold_blocks_provider_creation(self):
+        self.stage()
+        with self.agenda.lock:
+            self.agenda.internal_holds.clear()
+        progress=self.bridge.process('request-a')
+        self.assertEqual((progress.status,progress.reason),
+                         ('review_required','PREWRITE_HOLD_MISMATCH'))
+        self.assertEqual(self.saga.summary('fictional-a'),{})
+        self.assertEqual(self.agenda.active_count(),0)
+
+    def test_72_tampered_hold_time_blocks_provider_creation(self):
+        from dataclasses import replace
+        self.stage()
+        with self.agenda.lock:
+            key=next(iter(self.agenda.internal_holds))
+            before=self.agenda.internal_holds[key]
+            self.agenda.internal_holds[key]=replace(
+                before,start=before.start+timedelta(minutes=1))
+        self._assert_prewrite_review('PREWRITE_HOLD_MISMATCH')
+
+    def test_73_tampered_hold_resources_blocks_provider_creation(self):
+        from dataclasses import replace
+        self.stage()
+        with self.agenda.lock:
+            key=next(iter(self.agenda.internal_holds))
+            old=self.agenda.internal_holds[key]
+            self.agenda.internal_holds[key]=replace(
+                old,resource_ids=frozenset({'unapproved-test-resource'}))
+        self._assert_prewrite_review('PREWRITE_HOLD_MISMATCH')
+
+    def test_74_changed_offer_snapshot_after_stage_blocks_retry(self):
+        from dataclasses import replace
+        self.stage()
+        with self.agenda.lock:
+            offer=self.agenda.offers[self.offer.offer_id]
+            offer.slot_snapshots['slot10']=replace(
+                offer.slot_snapshots['slot10'],source_version='tampered')
+        self._assert_prewrite_review('PREWRITE_OFFER_INVALID')
+
+    def test_75_malformed_accepted_at_is_quarantined_before_external_write(self):
+        self.stage()
+        with sqlite3.connect(self.path) as db:
+            db.execute('''UPDATE booking_bridge SET accepted_at='not-a-date'
+                WHERE clinic_id=? AND request_id=?''',('fictional-a','request-a'))
+        self._assert_prewrite_review('INVALID_ACCEPTED_AT')
+
+    def test_76_accepted_at_outside_offer_lifetime_is_quarantined(self):
+        self.stage()
+        with self.agenda.lock:
+            expired=self.agenda.offers[self.offer.offer_id].expires_at
+        with sqlite3.connect(self.path) as db:
+            db.execute('''UPDATE booking_bridge SET accepted_at=?
+                WHERE clinic_id=? AND request_id=?''',
+                (expired.isoformat(),'fictional-a','request-a'))
+        self._assert_prewrite_review('PREWRITE_OFFER_INVALID')
+
+    def test_77_interrupted_external_commit_then_revoked_consent_is_review(self):
+        from dataclasses import replace
+        self.stage()
+        with self.assertRaises(SimulatedInterruption):
+            self.bridge.process('request-a',interrupt_at='after_external')
+        command=self._command()
+        self.assertEqual(self.provider.revision(command.calendar_id),1)
+        with self.agenda.lock:
+            p=self.agenda.patients['patient-a']
+            self.agenda.patients['patient-a']=replace(p,contact_authorized=False)
+        p=self.bridge.process('request-a')
+        self.assertEqual((p.status,p.reason),
+                         ('review_required','PREWRITE_PATIENT_INELIGIBLE'))
+        self.assertEqual(self.provider.revision(command.calendar_id),1)
+        self.assertEqual(self.agenda.active_count(),0)
+        self.assertEqual(self.bridge.recover(),())
+
+    def test_78_provider_receipt_committed_before_consent_revoked_fails_local(self):
+        from dataclasses import replace
+        self.stage()
+        with self.assertRaises(BridgeInterruption):
+            self.bridge.process('request-a',interrupt_at='after_saga')
+        command=self._command()
+        with self.agenda.lock:
+            p=self.agenda.patients['patient-a']
+            self.agenda.patients['patient-a']=replace(p,contact_authorized=False)
+        p=self.bridge.process('request-a')
+        self.assertEqual(p.status,'review_required')
+        self.assertEqual(self.provider.revision(command.calendar_id),1)
+        self.assertEqual(self.agenda.active_count(),0)
+
+    def test_79_unmodified_stage_continues_after_restart(self):
+        self.stage()
+        self.reboot()
+        result=self.bridge.recover()
+        self.assertEqual(len(result),1)
+        self.assertEqual(result[0].status,'confirmed')
+        self.assertEqual(self.bridge.summary(),{'confirmed':1})
+        self.assertEqual(self.agenda.active_count(),1)
+
 if __name__ == '__main__':unittest.main()
