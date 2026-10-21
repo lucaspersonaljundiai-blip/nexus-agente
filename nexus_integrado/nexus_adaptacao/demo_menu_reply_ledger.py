@@ -91,9 +91,19 @@ class DemoMenuReplyLedger:
             contact_reference=contact_reference, now=now, secret=signing_secret)
         token_digest = self._digest("token", clinic_id, token)
         reply_digest = self._digest("reply", clinic_id, reply_id)
+        contact_digest = self._digest("contact", clinic_id, contact_reference)
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
+                # A caller using this legacy endpoint must NOT bypass an active
+                # newer menu. Keep the generation check and receipt in the SAME
+                # transaction to close the concurrent supersession race.
+                active = db.execute(
+                    "SELECT token_digest FROM nexus_demo_menu_active "
+                    "WHERE clinic_id=? AND contact_digest=?",
+                    (clinic_id, contact_digest)).fetchone()
+                if active is not None and not hmac.compare_digest(active[0], token_digest):
+                    raise PermissionError("Enquete antiga substituída por outra ativa")
                 previous = db.execute(
                     "SELECT reply_digest FROM nexus_demo_menu_replies "
                     "WHERE clinic_id=? AND token_digest=?",
