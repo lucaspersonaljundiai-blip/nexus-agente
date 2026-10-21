@@ -11,14 +11,16 @@ Branch incremental derivada de `integracao/10-frentes-1364-20261020` (PR #7). A 
 4. **Cobrança/custos:** exige orçamento oriundo de simulação com revisão humana e sem fatura, cobra conceitualmente uma assinatura por clínica, e impede recomendação comercial direta quando o cenário excede teto de custo. Tarifas/preços não foram validados.
 5. **Captação de clínicas:** `pilot_decision.py` agora impede recomendar prospecção para lead desqualificado ou cliente já contratado, mesmo se flags antigas de permissão e prontidão estiverem verdadeiras. Sem envio de contato.
 
-Arquivos: `nexus_adaptacao/five_fronts_demo.py`, `tests/test_five_fronts_demo.py`, correção pontual em `nexus_adaptacao/pilot_decision.py`.
+Arquivos: `nexus_adaptacao/five_fronts_demo.py`, `nexus_adaptacao/cost_stress.py`, `tests/test_five_fronts_demo.py`, `tests/test_cost_stress.py`, correção pontual em `nexus_adaptacao/pilot_decision.py`.
+
+**Estresse de custos:** um simulador adicional compara a mesma franquia de pacientes com uso normal versus elevado de mensagens, sem variar a receita cobrada da clínica. Um cenário de custo elevado exige revisão financeira; o preço oficial continua não definido.
 
 ## Validação
 
-- **17 novos testes direcionados**, cobrindo os cinco tópicos e a regressão da condição terminal do funil. O número de testes aprovados nesta rodada só deve ser relatado após o CI terminar.
+- **27 novos testes direcionados**, cobrindo os cinco tópicos e a regressão da condição terminal do funil. O número de testes aprovados nesta rodada só deve ser relatado após o CI terminar.
 - Base anterior comprovada em PR #7: 1.552 testes remotos aprovados.
 - Caso o CI do novo PR não rode automaticamente, testar de forma direcionada:
-  `cd nexus_integrado && python -m unittest discover -s tests -p test_five_fronts_demo.py -v`
+  `cd nexus_integrado && python -m unittest discover -s tests -p 'test_five_fronts_demo.py' -v` e `python -m unittest discover -s tests -p 'test_cost_stress.py' -v`
 - Antes de mesclar, rodar a regressão sobre o commit proposto e revisar segurança com outros módulos do sistema.
 - Não alterar NÁUTILOS ou usar pacientes, telefones, credenciais ou reais.
 
