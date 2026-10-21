@@ -266,6 +266,76 @@ class EncryptedSyntheticInboxVaultTests(unittest.TestCase):
             other.read_mock(clinic_id="clinic-a",reference=REF,now=NOW)
         self.assertEqual(self.read(),LABEL1)
 
+    def test_expiry_purge_requires_trusted_operator_attestation(self):
+        self.put()
+        for flag in (False,None,1,"yes"):
+            with self.subTest(flag=flag),self.assertRaises(PermissionError):
+                self.vault.purge_expired_mock(
+                    clinic_id="clinic-a",now=NOW+timedelta(days=2),
+                    operator_authorized_upstream=flag)
+        self.assertEqual(self.vault.count_mock(clinic_id="clinic-a"),1)
+
+    def test_purge_removes_only_expired_items_of_requested_clinic(self):
+        self.put()
+        self.put(clinic="clinic-b",label=LABEL2)
+        self.put(ref=REF2,now=NOW+timedelta(days=2))
+        outcome=self.vault.purge_expired_mock(
+            clinic_id="clinic-a",now=NOW+timedelta(days=2),
+            operator_authorized_upstream=True)
+        self.assertEqual(outcome["deleted_fictional_items"],1)
+        self.assertTrue(outcome["backup_and_wal_erasure_not_guaranteed"])
+        self.assertEqual(self.vault.count_mock(clinic_id="clinic-a"),1)
+        self.assertEqual(self.vault.count_mock(clinic_id="clinic-b"),1)
+        self.assertEqual(self.read(ref=REF2,now=NOW+timedelta(days=2)),LABEL1)
+        with self.assertRaises(LookupError):
+            self.read()
+
+    def test_purge_is_idempotent_and_exact_expiry_is_deleted(self):
+        self.put()
+        outcome=self.vault.purge_expired_mock(
+            clinic_id="clinic-a",now=NOW+timedelta(days=1),
+            operator_authorized_upstream=True)
+        self.assertEqual(outcome["deleted_fictional_items"],1)
+        self.assertEqual(outcome["expired_fictional_items_remaining"],0)
+        duplicate=self.vault.purge_expired_mock(
+            clinic_id="clinic-a",now=NOW+timedelta(days=2),
+            operator_authorized_upstream=True)
+        self.assertEqual(duplicate["deleted_fictional_items"],0)
+
+    def test_purge_bounded_batch_and_no_early_deletion(self):
+        self.put()
+        self.put(ref=REF2)
+        first=self.vault.purge_expired_mock(
+            clinic_id="clinic-a",now=NOW+timedelta(hours=1),
+            max_items=1,operator_authorized_upstream=True)
+        self.assertEqual(first["deleted_fictional_items"],0)
+        second=self.vault.purge_expired_mock(
+            clinic_id="clinic-a",now=NOW+timedelta(days=2),
+            max_items=1,operator_authorized_upstream=True)
+        self.assertEqual(second["deleted_fictional_items"],1)
+        self.assertEqual(second["expired_fictional_items_remaining"],1)
+        third=self.vault.purge_expired_mock(
+            clinic_id="clinic-a",now=NOW+timedelta(days=2),
+            max_items=1,operator_authorized_upstream=True)
+        self.assertEqual(third["deleted_fictional_items"],1)
+        self.assertEqual(third["expired_fictional_items_remaining"],0)
+
+    def test_purge_rejects_invalid_batch_clinic_and_clock(self):
+        self.put()
+        base={"clinic_id":"clinic-a","now":NOW+timedelta(days=2),
+              "max_items":1,"operator_authorized_upstream":True}
+        for bad in (False,0,-1,501,None,1.1,"1"):
+            with self.subTest(max_items=bad),self.assertRaises(ValueError):
+                self.vault.purge_expired_mock(**{**base,"max_items":bad})
+        for clinic in ("clinic-unknown","clinic-a;DROP TABLE"):
+            with self.subTest(clinic=clinic),self.assertRaises(
+                    (PermissionError,ValueError)):
+                self.vault.purge_expired_mock(**{**base,"clinic_id":clinic})
+        with self.assertRaises(ValueError):
+            self.vault.purge_expired_mock(
+                **{**base,"now":datetime(2026,10,22)})
+        self.assertEqual(self.vault.count_mock(clinic_id="clinic-a"),1)
+
     def test_wrong_clinic_key_cannot_decrypt(self):
         self.put()
         wrong={"clinic-a":FictionalClinicKeySet("v1",{"v1":B_V1}),
