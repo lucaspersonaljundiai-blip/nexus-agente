@@ -30,7 +30,7 @@ from .rules import _ensure_aware
 
 _CLINIC = re.compile(r'[a-z0-9][a-z0-9_-]{1,63}\Z')
 _PHONE = re.compile(r'[0-9]{5,40}\Z')
-_EVENT_ID = re.compile(r'[A-Za-z0-9_.:-]{4,512}\Z')
+_EVENT_ID = re.compile(r'[A-Za-z0-9_.:/+=-]{4,512}\Z')
 _STATUS = frozenset(('sent', 'delivered', 'read', 'failed', 'deleted'))
 _SCHEMA = b'nexus-meta-preproduction-envelope-v1'
 _MAX_BYTES = 64 * 1024
