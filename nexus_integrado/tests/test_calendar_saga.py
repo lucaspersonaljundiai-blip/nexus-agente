@@ -409,6 +409,85 @@ class CalendarSagaTests(unittest.TestCase):
         self.assertEqual(len(self.provider.events('cal-A')),60)
         self.assertEqual(self.saga.summary(self.c.clinic_id),{'committed':60})
 
+    def cancellation(self, request='safe-cancel', **updates):
+        return replace(self.c,request_id=request,operation='cancel',
+                       expected_revision=1,expected_event_version=1,**updates)
+
+    def test_60_stale_cancel_start_refused_before_provider_call(self):
+        self.created()
+        command=self.cancellation(start=START+timedelta(minutes=10))
+        with self.assertRaises(SagaRejected):
+            self.saga.submit(command)
+        self.assertEqual(self.provider.revision('cal-A'),1)
+        self.assertTrue(self.provider.event_state('cal-A','ev-A')[-1])
+        self.assertEqual(self.saga.summary(self.c.clinic_id),{'committed':1})
+
+    def test_61_stale_cancel_end_refused_before_journal_intent(self):
+        self.created()
+        command=self.cancellation(end=END+timedelta(minutes=10))
+        with self.assertRaises(SagaRejected):
+            self.saga.prepare(command)
+        self.assertEqual(self.provider.revision('cal-A'),1)
+        self.assertEqual(self.saga.summary(self.c.clinic_id),{'committed':1})
+
+    def test_62_cancellation_with_same_instant_other_timezone_is_reissued(self):
+        self.created()
+        offset=timezone(timedelta(hours=-3))
+        command=self.cancellation(start=START.astimezone(offset),
+                                  end=END.astimezone(offset))
+        with self.assertRaises(SagaRejected):
+            self.saga.prepare(command)
+        self.assertEqual(self.provider.revision('cal-A'),1)
+
+    def test_63_rejected_cancel_has_no_lock_and_correct_cancel_can_finish(self):
+        self.created()
+        with self.assertRaises(SagaRejected):
+            self.saga.submit(self.cancellation(start=START+timedelta(minutes=1)))
+        progress=self.saga.submit(self.cancellation())
+        self.assertEqual(progress.status,'committed')
+        self.assertEqual(self.provider.revision('cal-A'),2)
+        self.assertEqual(self.provider.events('cal-A'),())
+
+    def test_64_old_event_window_after_saga_move_denied(self):
+        self.created()
+        self.saga.submit(replace(self.c,request_id='mv-race',
+                                 operation='move',start=END,
+                                 end=END+timedelta(hours=1),
+                                 expected_revision=1,expected_event_version=1))
+        stale=self.cancellation(request='stale-after-move',
+                                expected_revision=2,
+                                expected_event_version=2)
+        with self.assertRaises(SagaRejected):
+            self.saga.submit(stale)
+        self.assertTrue(self.provider.event_state('cal-A','ev-A')[-1])
+        self.assertEqual(self.provider.revision('cal-A'),2)
+
+    def test_65_external_move_during_cancel_pending_does_not_cancel(self):
+        self.created()
+        cmd=self.cancellation()
+        self.saga.prepare(cmd)
+        self.provider.change(operation='move',calendar_id='cal-A',
+                             event_id='ev-A',professional_id='physician-A',
+                             unit_id='unit-A',start=END,
+                             end=END+timedelta(hours=1),
+                             idempotency_key='external-move',
+                             expected_revision=1,expected_event_version=1)
+        result=self.saga.process(cmd.clinic_id,cmd.request_id)
+        self.assertEqual(result.status,'review_required')
+        self.assertEqual(self.provider.revision('cal-A'),2)
+        self.assertEqual(len(self.provider.events('cal-A')),1)
+
+    def test_66_safe_cancel_replay_after_external_commit_only_once(self):
+        self.created()
+        cmd=self.cancellation()
+        with self.assertRaises(SimulatedInterruption):
+            self.saga.submit(cmd,interrupt_at='after_external')
+        self.reboot()
+        self.assertEqual(self.saga.recover(cmd.clinic_id)[0].status,'committed')
+        self.assertEqual(self.provider.revision('cal-A'),2)
+        self.assertEqual(self.saga.submit(cmd).status,'committed')
+        self.assertEqual(self.provider.revision('cal-A'),2)
+
     def test_59_parallel_cross_clinic_independent_calendars(self):
         commands=[replace(self.c,clinic_id=f'c{i}',request_id='shared-request',
             calendar_id=f'calendar{i}',event_id=f'event{i}',
