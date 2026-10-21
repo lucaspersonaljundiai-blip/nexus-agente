@@ -163,7 +163,7 @@ class WhatsAppEncryptedIngress:
                         'field':'messages',
                         'value':{'messaging_product':'whatsapp',
                                  'metadata':data['metadata'],
-                                 kind+'s':[item]},
+                                 ('messages' if kind=='message' else 'statuses'):[item]},
                     }
                     canonical=json.dumps(
                         {'object':'whatsapp_business_account',
