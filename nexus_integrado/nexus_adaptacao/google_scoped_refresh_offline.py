@@ -58,6 +58,10 @@ def refresh_scoped_google_fixtures(
         raise TypeError("Somente transporte simulado injetado")
     if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
         raise ValueError("Horário da leitura com fuso obrigatório")
+    # Stop BEFORE entering the read/sync transaction if the provider grant
+    # has already expired or has under two minutes remaining.
+    if now + timedelta(minutes=2) >= grant.expires_at:
+        raise PermissionError("Credencial Google fictícia vencida ou prestes a vencer")
 
     def scope_reader(scope: CalendarScope, instant: datetime):
         # Called under the durable agenda lock by GoogleReadOnlyGate. Read
