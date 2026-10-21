@@ -21,6 +21,7 @@ from test_booking_bridge import fixture, NOW
 
 PROOF_A='a'*64
 PROOF_B='b'*64
+_ABSENT=object()
 
 
 class ReviewAttestationTests(unittest.TestCase):
@@ -55,8 +56,8 @@ class ReviewAttestationTests(unittest.TestCase):
         return self.call('safety_review_checklist',
                          {'case_ref':ref or self.case_ref},identity)
 
-    def record(self,code,proof=None,ack=True,ref=None,identity=None):
-        data={'case_ref':ref or self.case_ref,'check_code':code,
+    def record(self,code,proof=None,ack=True,ref=_ABSENT,identity=None):
+        data={'case_ref':self.case_ref if ref is _ABSENT else ref,'check_code':code,
               'review_acknowledged':ack}
         if proof is not None:
             data['evidence_sha256']=proof
@@ -64,6 +65,8 @@ class ReviewAttestationTests(unittest.TestCase):
 
     def count_db(self,clinic='clinic-a'):
         with sqlite3.connect(self.db) as db:
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='review_evidence_attestations'").fetchone():
+                return 0
             return db.execute('''SELECT COUNT(*) FROM review_evidence_attestations
                                  WHERE clinic_id=?''',(clinic,)).fetchone()[0]
 
