@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler
+import socket
 from urllib.parse import urlsplit
 
 from .meta_mock_durable_inbox import MockMetaDurableInbox
@@ -75,10 +76,22 @@ def make_local_meta_webhook_handler(inbox: MockMetaDurableInbox, *,
             return True
 
         def _path(self):
+            # Reject absolute-form and protocol-relative targets; upstream
+            # proxies can interpret their authority differently from Host.
+            if not self.path.startswith("/") or self.path.startswith("//"):
+                return None
             try:
-                return urlsplit(self.path)
+                parsed = urlsplit(self.path)
             except ValueError:
                 return None
+            if parsed.scheme or parsed.netloc:
+                return None
+            return parsed
+
+        def handle_expect_100(self):
+            # Never send an interim 100 before method/path/header validation.
+            self._send(417)
+            return False
 
         def do_GET(self):
             if not self._local_origin_and_host():
@@ -108,7 +121,10 @@ def make_local_meta_webhook_handler(inbox: MockMetaDurableInbox, *,
                     self.headers.get("Content-Type") != "application/json"):
                 return self._send(415)
             lengths = self.headers.get_all("Content-Length", [])
-            if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
+            if (len(lengths) != 1 or not lengths[0].isascii()
+                    or not lengths[0].isdigit() or len(lengths[0]) > 8):
+                # Bound digits BEFORE int conversion (Python 4300-digit guard)
+                # and reject padded/huge lengths without throwing from handler.
                 return self._send(411)
             size = int(lengths[0])
             if not 0 < size <= _MAX_BODY:
@@ -116,7 +132,13 @@ def make_local_meta_webhook_handler(inbox: MockMetaDurableInbox, *,
             signatures = self.headers.get_all("X-Hub-Signature-256", [])
             if len(signatures) != 1:
                 return self._send(403)
-            body = self.rfile.read(size)
+            # An incomplete request must not tie up a thread indefinitely.
+            # This is a local test harness, not a production network server.
+            try:
+                self.connection.settimeout(3)
+                body = self.rfile.read(size)
+            except (socket.timeout, TimeoutError, OSError):
+                return self._send(408)
             if len(body) != size:
                 return self._send(400)
             try:
