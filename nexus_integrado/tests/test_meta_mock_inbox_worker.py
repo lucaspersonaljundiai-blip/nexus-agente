@@ -208,6 +208,17 @@ class SyntheticMetaInboxWorkerTests(unittest.TestCase):
         self.finish(lease)
         self.assertEqual(self.worker.counts(clinic_id="clinic-a")["done"],1)
 
+    def test_worker_foreign_key_blocks_orphaned_claims(self):
+        with self.inbox._connection() as db:
+            self.assertEqual(db.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            with self.assertRaises(sqlite3.IntegrityError):
+                db.execute("""INSERT INTO meta_mock_work_items
+                    (clinic_id,item_digest,state,generation,
+                     lease_secret_hash,lease_expires,completed_at)
+                    VALUES (?,?, 'claimed',1,?,?,NULL)""",
+                    ("clinic-a", "b"*64, "d"*64, NOW.isoformat()))
+        self.assertEqual(self.worker.counts(clinic_id="clinic-a")["claimed"], 0)
+
     def test_worker_cannot_accept_other_inbox_objects(self):
         with self.assertRaises(TypeError):
             SyntheticMetaInboxWorker(object())
