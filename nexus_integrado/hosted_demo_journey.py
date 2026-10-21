@@ -83,11 +83,9 @@ for _day in ("a", "b"):
 
 _EXAMPLE["/simulacao/briefing"] = (
     "Briefing fictício para o profissional",
-    "Somente três informações: (1) Motivo da consulta: avaliação inicial "
-    "(exemplo inventado); (2) Primeira consulta ou retorno: primeira consulta "
-    "(exemplo); (3) Exames: não informados (exemplo). Cadastro, contatos, "
-    "observações e histórico ficariam em áreas separadas. "
-    "Nenhum atendimento ou agendamento real ocorreu.",
+    "Motivo da consulta: avaliação inicial (exemplo fictício). "
+    "Primeira consulta ou retorno: primeira consulta (exemplo fictício). "
+    "Exames: sim — ultrassonografia abdominal (exemplo fictício).",
     (("Recomeçar", "/simulacao"),
      ("Como funciona o modelo comercial", "/simulacao/clinica")),
 )
