@@ -180,7 +180,7 @@ class ReadOnlyReconciliationQueueTests(unittest.TestCase):
         self.assertEqual(self.bridge.status(rq).status,'review_required')
         self.assertEqual(self.saga.summary('clinic-a'),{})
         self.assertEqual(self.mock.revision('cal-nothing'),0)
-        self.assertEqual(len(self.agenda.internal_holds),1)
+        self.assertEqual(len(DurableAgenda.open(self.path,'clinic-a').internal_holds),1)
 
     def test_13_malformed_private_identifier_is_omitted_but_counted(self):
         with sqlite3.connect(self.path) as db:
