@@ -6,7 +6,7 @@
 
 **Uma assinatura por clínica/unidade** (e não por médico), com todos os profissionais dessa unidade compartilhando a franquia mensal de **pacientes únicos atendidos pelo NEXUS**. Cada unidade física independente deve ter contrato próprio, salvo condição empresarial futura. Serviços e recursos são definidos contratualmente, mas **o número de médicos não é a unidade de cobrança**.
 
-O cliente escolhe, antes de contratar, o plano que corresponde ao volume mensal esperado. O valor adicional por paciente excedente é previamente informado, e o painel deve alertar em 80%, 100% e acima de 100% da franquia, oferecendo alteração de plano para o ciclo seguinte. Não alterar o plano no meio do ciclo sem autorização expressa.
+O cliente escolhe, antes de contratar, o plano que corresponde ao volume mensal esperado. O valor adicional por paciente excedente é previamente informado, e o painel deve alertar em 80%, 100% e acima de 100% da franquia, oferecendo alteração de plano para o ciclo seguinte. Não alterar o plano no meio do ciclo sem autorização expressa. O simulador `suggest_plan` poderá apresentar a alternativa financeiramente mais barata para o volume previsto, sem modificar contratos automaticamente.
 
 ## Cotações exclusivamente hipotéticas
 
