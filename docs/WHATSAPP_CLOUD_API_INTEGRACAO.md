@@ -79,3 +79,22 @@ A validação de forma **não comprova** titularidade, autorização, conexão e
 - `POST /{PHONE_NUMBER_ID}/messages` — enviar mensagens (não executar sem autorização).
 
 A ativação precisa de App Secret e token com permissões adequadas no gerenciador de segredos (não no GitHub e não em chat), HTTPS confiável, consentimento, autorização de cobrança, número comercial escolhido e ensaio com contatos fictícios autorizados. Quando qualquer propriedade estiver em dúvida, **não enviar nem confirmar webhooks**.
+
+
+## 8. Recuperação de mensagens após falha — trabalhador criptografado
+
+O módulo `meta_encrypted_preview_worker.py` complementa a fila durável criptografada de pré-produção, **apenas para eventos fictícios**. Um trabalhador local pode reservar um evento com token aleatório de uso único, verificar sua integridade AES-256-GCM e classificar seu tipo **sem revelar nome, telefone, conteúdo de mensagem ou informação clínica ao chamador**. Após a leitura, o evento é marcado como `review_required` — não como atendimento concluído.
+
+- **Concorrência:** um evento não pode ser reservado simultaneamente por dois trabalhadores; o controle é realizado em transação SQLite `BEGIN IMMEDIATE`.
+- **Reinício/timeout:** qualquer reserva expirada passa a revisão obrigatória; o token de processamento antigo não pode concluir uma ação nem reativar o evento automaticamente.
+- **Integridade:** falha na autenticação AES-GCM, chave trocada ou envelope inválido é registrada com motivo técnico genérico, sem incluir dados pessoais.
+- **Multi-clínica:** cada reserva é vinculada à clínica previamente configurada; não permite consultar o conteúdo de outra clínica.
+- **Retenção:** `WhatsAppEncryptedIngress.expire` foi alterado para **recusar apagar eventos vencidos ainda sem fluxo de resolução e eliminação aprovado**. Isso evita perda operacional, mas **não implementa uma política de descarte compatível com produção/LGPD**. É necessário um fluxo de eliminação autorizado e auditável, incluindo backups, antes de ativar dados reais.
+
+O trabalhador não tem acesso à API de envio, não gera respostas automáticas, não confirma agendamentos e **nunca autoriza ACK ao webhook Meta**. Até haver autenticação real dos workers, gestão de chaves por KMS, reconciliação de mensagens e política de retenção operacional, continua restrito ao laboratório offline.
+
+Foram adicionados **24 testes** em `test_meta_encrypted_preview_worker_20261021.py` (repetição, token antigo, restart, concorrência, adulteração de ciphertext, chave inválida, multi-clínica e revisão obrigatória). O teste de retenção antigo foi atualizado para a política de não apagar evidência não resolvida. GitHub Actions **#290: 3.107 testes aprovados, 0 falhas**.
+
+### Critérios para ativação futura
+
+Antes de conectar seu WhatsApp Business real: identificar aplicativo/WABA/Phone Number ID na conta Meta existente, configurar segredos fora do repositório, verificar callback público HTTPS, implantar e auditar fila criptografada com KMS, preparar consumidor autorizado e confirmar regras de opt-in, templates e cobrança. Toda operação que possa enviar mensagens ou consumir crédito pago exige autorização antes de habilitar.
