@@ -98,7 +98,7 @@ def preference_prompt(view: CalendarView, *, now: datetime) -> dict:
     return menu
 
 
-def preference_options(view: CalendarView, *, now: datetime, mode: str) -> dict:
+def preference_options(view: CalendarView, *, now: datetime, mode: str, page: int = 0) -> dict:
     options = _fresh_slots(view, now=now, max_age_seconds=300)
     if not options:
         return {'kind': 'no_availability', 'booking_performed': False}
@@ -112,14 +112,14 @@ def preference_options(view: CalendarView, *, now: datetime, mode: str) -> dict:
         question = 'Qual horário fica melhor para você?'
     else:
         raise ValueError('Prioridade inválida')
-    result = plan_interactive_menu(question, menu_choices)
+    result = plan_interactive_menu(question, menu_choices, page=page)
     result['availability_is_caller_supplied'] = True
     result['booking_performed'] = False
     return result
 
 
 def slots_for_choice(view: CalendarView, *, now: datetime, mode: str,
-                     chosen: str) -> dict:
+                     chosen: str, page: int = 0) -> dict:
     """Make clickable slots from a fresh view, not from an old poll.
 
     Do not call this with a stale provider snapshot or treat the returned IDs as
@@ -140,8 +140,10 @@ def slots_for_choice(view: CalendarView, *, now: datetime, mode: str,
     if not relevant:
         return {'kind': 'no_availability', 'booking_performed': False, 'must_refresh': True}
     result = plan_interactive_menu('Escolha uma vaga disponível. A confirmação virá em seguida.',
-                                   tuple(MenuChoice(s.slot_id, label(s)) for s in relevant))
-    result['slot_ids'] = [s.slot_id for s in relevant]
+                                   tuple(MenuChoice(s.slot_id, label(s)) for s in relevant), page=page)
+    # Off-page IDs are never selectable replies.
+    result['slot_ids'] = list(result['choice_ids'])
+    result['total_matching_slots'] = len(relevant)
     result['fetched_at'] = view.fetched_at.isoformat()
     result['booking_performed'] = False
     result['requires_separate_confirmation'] = True
