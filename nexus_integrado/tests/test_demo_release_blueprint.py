@@ -65,7 +65,7 @@ class SandboxDeploymentSafetyTests(unittest.TestCase):
 
     def test_wrong_branch_is_rejected(self):
         altered=self.blueprint.replace(
-            "branch: feature/nexus-guided-demo-render-blueprint-20261021",
+            "branch: feature/nexus-vacancy-guided-demo-20261021",
             "branch: main")
         with self.assertRaises(ValueError):
             validate_blueprint_text(altered)
