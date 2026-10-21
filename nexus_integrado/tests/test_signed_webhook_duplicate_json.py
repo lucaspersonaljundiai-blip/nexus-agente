@@ -121,7 +121,7 @@ class SignedWebhookAmbiguityTests(unittest.TestCase):
 
     def test_duplicate_message_id_denied(self):
         raw=self.duplicate(b'"id":"'+MID.encode()+b'"',
-            b'id' if False else b'"id":"'+MID.encode()+b'","id":"'+MID.encode()+b'"')
+            b'"id":"'+MID.encode()+b'","id":"'+MID.encode()+b'"')
         with self.assertRaises(ValueError):
             self.inspect(raw)
 
