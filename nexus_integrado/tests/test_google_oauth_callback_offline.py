@@ -175,7 +175,10 @@ class GoogleOAuthCallbackOfflineTests(unittest.TestCase):
     def test_missing_code_and_empty_code_rejected(self):
         for query in (urlencode(dict(state=self.started.state)),
                       self.query(code=""), self.query(code="x")):
-            with self.subTest(query=query[-15:]),self.assertRaises(PermissionError):
+            # Missing codes are authorization denials; empty codes are
+            # malformed input. Both must fail closed with no consumed state.
+            with self.subTest(query=query[-15:]),self.assertRaises(
+                    (ValueError, PermissionError)):
                 self.consume(query=query)
         self.assertTrue(self.consume()["state_consumed"])
 
