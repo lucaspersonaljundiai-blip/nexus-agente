@@ -51,12 +51,19 @@ class SyntheticWorkLease:
 
 
 class SyntheticMetaInboxWorker:
-    """Local SQLite one-consumer-per-item lease and commit, no business acts."""
+    """Local SQLite one-consumer-per-item lease, capped retries and commit.
 
-    def __init__(self, inbox: MockMetaDurableInbox):
+    At the retry limit, an expired fixture goes to a persistent review queue
+    without deletion. This does not silently discard unknown real outcomes.
+    """
+
+    def __init__(self, inbox: MockMetaDurableInbox, *, max_attempts: int = 3):
         if type(inbox) is not MockMetaDurableInbox:
             raise TypeError("Inbox de simulação obrigatório")
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 10:
+            raise ValueError("Limite de tentativas inválido")
         self.inbox = inbox
+        self.max_attempts = max_attempts
         with self.inbox._connection() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS meta_mock_work_items (
@@ -72,6 +79,17 @@ class SyntheticMetaInboxWorker:
                         REFERENCES meta_mock_inbox(clinic_id,item_digest)
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS meta_mock_quarantine (
+                    clinic_id TEXT NOT NULL,
+                    item_digest TEXT NOT NULL,
+                    reason TEXT NOT NULL CHECK(reason='lease_expiry_limit'),
+                    blocked_at TEXT NOT NULL,
+                    PRIMARY KEY(clinic_id, item_digest),
+                    FOREIGN KEY(clinic_id, item_digest)
+                        REFERENCES meta_mock_inbox(clinic_id,item_digest)
+                )
+            """)
 
     def claim_next(self, *, clinic_id: str, now: datetime,
                    lease_seconds: int = 60) -> SyntheticWorkLease | None:
@@ -83,19 +101,33 @@ class SyntheticMetaInboxWorker:
             raise PermissionError("Clínica não configurada")
         with self.inbox._write() as db:
             rows = db.execute("""
-                SELECT i.item_digest, w.state, w.generation, w.lease_expires
+                SELECT i.item_digest, w.state, w.generation, w.lease_expires,
+                       q.item_digest
                 FROM meta_mock_inbox i LEFT JOIN meta_mock_work_items w
                   ON i.clinic_id=w.clinic_id AND i.item_digest=w.item_digest
+                LEFT JOIN meta_mock_quarantine q
+                  ON i.clinic_id=q.clinic_id AND i.item_digest=q.item_digest
                 WHERE i.clinic_id=?
                 ORDER BY i.received_at, i.item_digest
             """, (clinic,)).fetchall()
-            for item_digest, status, generation, deadline in rows:
+            for item_digest, status, generation, deadline, quarantined in rows:
+                if quarantined is not None:
+                    continue
                 if (status == "done" or
                         (status == "claimed" and
                          datetime.fromisoformat(deadline) > instant)):
                     continue
                 if type(item_digest) is not str or not _DIGEST.fullmatch(item_digest):
                     raise ValueError("Referência de item inválida")
+                if status == "claimed" and generation >= self.max_attempts:
+                    # Exhausted LEASE expirations, not a confirmed application
+                    # failure. Keep the digest for human review; no auto-delete
+                    # and no attempt to ACK a real provider message.
+                    db.execute("""
+                        INSERT INTO meta_mock_quarantine VALUES
+                            (?,?,'lease_expiry_limit',?)
+                    """, (clinic, item_digest, instant.isoformat()))
+                    continue
                 next_generation = 1 if generation is None else generation + 1
                 secret = secrets.token_urlsafe(32)
                 expiration = instant + timedelta(seconds=lease_seconds)
@@ -129,13 +161,18 @@ class SyntheticMetaInboxWorker:
             raise PermissionError("Reserva inválida")
         with self.inbox._write() as db:
             row = db.execute("""
-                SELECT state,generation,lease_secret_hash,lease_expires
-                FROM meta_mock_work_items WHERE clinic_id=? AND item_digest=?
+                SELECT w.state,w.generation,w.lease_secret_hash,w.lease_expires,
+                       q.item_digest
+                FROM meta_mock_work_items w
+                LEFT JOIN meta_mock_quarantine q
+                  ON w.clinic_id=q.clinic_id AND w.item_digest=q.item_digest
+                WHERE w.clinic_id=? AND w.item_digest=?
             """, (lease.clinic_id,lease.item_digest)).fetchone()
             if row is None:
                 raise PermissionError("Reserva inexistente")
-            status, generation, saved_hash, expiry = row
-            if (status != "claimed" or generation != lease.generation
+            status, generation, saved_hash, expiry, quarantined = row
+            if (quarantined is not None or status != "claimed"
+                    or generation != lease.generation
                     or not compare_digest(saved_hash,
                         sha256(lease.secret.encode()).hexdigest())
                     or instant >= datetime.fromisoformat(expiry)):
@@ -164,8 +201,16 @@ class SyntheticMetaInboxWorker:
                 SELECT state,COUNT(*) FROM meta_mock_work_items
                 WHERE clinic_id=? GROUP BY state
             """, (clinic,)).fetchall())
+            quarantined = db.execute("""
+                SELECT COUNT(*) FROM meta_mock_quarantine
+                WHERE clinic_id=?
+            """, (clinic,)).fetchone()[0]
+        active = rows.get("claimed",0) - quarantined
+        done = rows.get("done",0)
         return {"clinic_id":clinic, "received_synthetic":total,
-                "claimed":rows.get("claimed",0), "done":rows.get("done",0),
-                "unclaimed":total-sum(rows.values()),
+                "claimed":active, "done":done,
+                "quarantined":quarantined,
+                "manual_review_required":quarantined > 0,
+                "unclaimed":total-active-done-quarantined,
                 "patient_data_processed":False, "provider_calls_made":0,
                 "simulation_only":True}
