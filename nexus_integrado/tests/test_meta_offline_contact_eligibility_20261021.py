@@ -382,5 +382,21 @@ class SignedMetaContactEligibilityTests(unittest.TestCase):
         self.assertFalse(self.draft().ready_for_automatic_send)
 
 
+    def test_37_realistic_base64_wamid_context_remains_draft_only(self):
+        identifier='wamid.HBgLMTQxMjU1NTA4MjkVAgASGBQzQUNCNjk5RDUwNUZGMUZEM0VBRAA='
+        msg=mock_message(event_id=identifier)
+        msg.pop('text')
+        msg['type']='interactive'
+        msg['context']={'id':identifier}
+        msg['interactive']={'type':'button_reply',
+                            'button_reply':{'id':'slot.one','title':'09:00'}}
+        raw,sig=signed(batch(messages=[msg]))
+        report=self.elig.record_signed_inbound(raw,sig,now=NOW)
+        self.optin()
+        self.assertEqual(report['signed_inbound_windows_recorded'],1)
+        self.assertFalse(report['send_authorized'])
+        self.assertFalse(self.draft().ready_for_automatic_send)
+
+
 if __name__=='__main__':
     unittest.main()
