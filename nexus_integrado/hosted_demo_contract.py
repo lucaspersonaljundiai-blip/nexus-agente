@@ -75,14 +75,17 @@ def validate_fictional_fixture(document: object) -> dict:
             or document["second_click_performed"] is not False):
         raise ValueError("Demonstração não pode confirmar consulta")
     keys = document["briefing_keys"]
-    if type(keys) is not list or len(keys) != 4 or set(keys) != _BRIEFING:
+    if (type(keys) is not list or len(keys) != 4
+            or any(type(k) is not str for k in keys)
+            or set(keys) != _BRIEFING):
         raise ValueError("Briefing fora da lista de três informações")
     if document["dashboard_state"] != "aggregate_only":
         raise ValueError("Painel não pode mostrar dados individuais")
     blockers = document["month_close_blockers"]
-    if (type(blockers) is not list or len(blockers) != len(set(blockers))
-            or not blockers or not all(type(x) is str and
+    if (type(blockers) is not list or not blockers
+            or not all(type(x) is str and
             x in _ALLOWED_MONTH_BLOCKERS for x in blockers)
+            or len(blockers) != len(set(blockers))
             or not {"month_not_complete", "dispute_window_open"}.issubset(blockers)):
         raise ValueError("Faturamento fictício perdeu bloqueios")
     for field in _ZERO_FIELDS:
