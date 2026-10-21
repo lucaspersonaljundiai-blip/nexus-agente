@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from base64 import urlsafe_b64encode
 from pathlib import Path
+from types import MappingProxyType
 from urllib.parse import urlencode, urlsplit
 import re
 import secrets
@@ -89,7 +90,7 @@ class GoogleOAuthReadOnlyPreflight:
         self.redirect_uri = _validate_redirect(redirect_uri)
         if not allowed_calendars_by_clinic:
             raise ValueError("Calendários de testes não configurados")
-        self.allowed = {}
+        permitted = {}
         for clinic, calendar_ids in allowed_calendars_by_clinic.items():
             if (not isinstance(clinic, str) or not _CLINIC.fullmatch(clinic)
                     or type(calendar_ids) is not tuple or not calendar_ids
@@ -100,7 +101,8 @@ class GoogleOAuthReadOnlyPreflight:
                            or len(cid) > 250 for cid in calendar_ids)
                     or len(set(calendar_ids)) != len(calendar_ids)):
                 raise ValueError("Clínica/agendas permitidas inválidas")
-            self.allowed[clinic] = frozenset(calendar_ids)
+            permitted[clinic] = frozenset(calendar_ids)
+        self.allowed = MappingProxyType(permitted)
         self.path = Path(db_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as db:
