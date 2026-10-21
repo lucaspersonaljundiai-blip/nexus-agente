@@ -172,9 +172,11 @@ def seal_slot_selection(view: CalendarView, *, slot_id: str, patient_reference: 
     slot = next((s for s in slots if s.slot_id == slot_id), None)
     if slot is None:
         raise ValueError('Opção indisponível')
-    data = {'v': 1, 'clinic': view.clinic_id, 'patient': _patient_digest(secret, view.clinic_id, patient_reference),
+    data = {'v': 2, 'clinic': view.clinic_id, 'patient': _patient_digest(secret, view.clinic_id, patient_reference),
             'slot': slot.slot_id, 'start': slot.begins_at.astimezone(timezone.utc).isoformat(),
             'end': slot.ends_at.astimezone(timezone.utc).isoformat(),
+            'issued': now.astimezone(timezone.utc).isoformat(),
+            'snapshot': view.fetched_at.astimezone(timezone.utc).isoformat(),
             'expires': (now.astimezone(timezone.utc) + timedelta(seconds=lifetime_seconds)).isoformat()}
     payload = base64.urlsafe_b64encode(json.dumps(data, sort_keys=True, separators=(',', ':')).encode()).rstrip(b'=').decode()
     sig = hmac.new(secret, payload.encode('ascii'), hashlib.sha256).hexdigest()
@@ -194,13 +196,21 @@ def revalidate_slot_selection(token: str, view: CalendarView, *, patient_referen
         if not hmac.compare_digest(hmac.new(secret, payload.encode('ascii'), hashlib.sha256).hexdigest(), signature):
             raise PermissionError('Assinatura inválida')
         data = json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
-        if type(data) is not dict or set(data) != {'v', 'clinic', 'patient', 'slot', 'start', 'end', 'expires'} or data['v'] != 1:
+        if type(data) is not dict or set(data) != {'v', 'clinic', 'patient', 'slot', 'start', 'end', 'issued', 'snapshot', 'expires'} or data['v'] != 2:
             raise ValueError('Formato inválido')
         if data['clinic'] != view.clinic_id or not hmac.compare_digest(data['patient'], _patient_digest(secret, view.clinic_id, patient_reference)):
             raise PermissionError('Clínica ou paciente diferente')
+        issued = datetime.fromisoformat(data['issued'])
+        original_snapshot = datetime.fromisoformat(data['snapshot'])
         expires = datetime.fromisoformat(data['expires'])
-        if not _aware(expires) or now >= expires:
-            raise ValueError('Seleção vencida')
+        if (not all(_aware(t) for t in (issued, original_snapshot, expires))
+                or original_snapshot > issued or now < issued or now >= expires
+                or expires <= issued or expires - issued > timedelta(minutes=10)):
+            raise ValueError('Seleção vencida ou inconsistente')
+        # A fresh-by-age cache is not proof of a read after the first click.
+        if (view.fetched_at.astimezone(timezone.utc) <= issued.astimezone(timezone.utc)
+                or view.fetched_at.astimezone(timezone.utc) <= original_snapshot.astimezone(timezone.utc)):
+            raise ValueError('Agenda não atualizada após a escolha')
         slots = _fresh_slots(view, now=now, max_age_seconds=300)
         current = next((s for s in slots if s.slot_id == data['slot']), None)
         if (current is None or current.begins_at.astimezone(timezone.utc).isoformat() != data['start']
