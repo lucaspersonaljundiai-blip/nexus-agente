@@ -93,7 +93,28 @@ class OperationalSafety:
             else:
                 held=0
             result['held_handoff_count']=held
-            result['admin_attention_required']=held > 0 or result['state']=='paused'
+            # Operator visibility must cover *all* disputed calendar bridges,
+            # not only WhatsApp handoffs. Aggregate counts avoid returning
+            # patient identities, appointment times or clinical notes.
+            review_tables=(
+                ('booking_bridge','booking_review_count'),
+                ('advance_bridge','advancement_review_count'),
+                ('cancel_bridge','cancellation_review_count'),
+            )
+            review_total=0
+            for table,key in review_tables:
+                if db.execute('''SELECT 1 FROM sqlite_master WHERE
+                    type='table' AND name=?''',(table,)).fetchone():
+                    count=db.execute('SELECT COUNT(*) FROM '+table+
+                        " WHERE clinic_id=? AND status='review_required'",
+                        (self.clinic,)).fetchone()[0]
+                else:
+                    count=0
+                result[key]=count
+                review_total+=count
+            result['calendar_review_count']=review_total
+            result['admin_attention_required']=(
+                held > 0 or review_total > 0 or result['state']=='paused')
             return result
 
     def history(self, *, limit=20) -> list[dict]:
