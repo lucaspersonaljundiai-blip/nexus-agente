@@ -79,7 +79,7 @@ class SchedulingService:
                 raise ValueError('Administrator acknowledgement required')
             return inbox.acknowledge(pause_sequence=payload['pause_sequence'],now=now)
         if action in {'safety_status','safety_history','safety_pause','safety_resume',
-                      'safety_held_handoffs','safety_discard_handoff'}:
+                      'safety_held_handoffs','safety_discard_handoff','safety_review_queue'}:
             if action == 'safety_status':
                 if payload: raise ValueError('Unexpected safety status fields')
                 return safety.status()
@@ -91,6 +91,9 @@ class SchedulingService:
             if action == 'safety_held_handoffs':
                 if set(payload)-{'limit'}: raise ValueError('Unexpected handoff review fields')
                 return safety.held_handoffs(limit=payload.get('limit',30))
+            if action == 'safety_review_queue':
+                if set(payload)-{'limit'}: raise ValueError('Unexpected reconciliation fields')
+                return safety.review_queue(limit=payload.get('limit',30))
             if action == 'safety_discard_handoff':
                 if set(payload)!={'offer_id','review_acknowledged'}:
                     raise ValueError('Explicit handoff review required')
