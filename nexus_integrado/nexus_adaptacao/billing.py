@@ -214,6 +214,44 @@ class BillingLedger:
                 db.rollback()
                 raise
 
+    def record_verified_digest(self, *, clinic_id: str, patient_digest: str,
+                               message_id: str, delivered_at: datetime) -> dict:
+        """Internal bridge hook; NEVER expose as HTTP or untrusted plugin action.
+
+        Caller must validate signed provider receipt and a pre-registered
+        immutable service reply mapping before passing the ledger-derived digest.
+        """
+        _id(clinic_id)
+        _id(message_id)
+        if (not isinstance(patient_digest,str) or
+                not re.fullmatch(r"[0-9a-f]{64}",patient_digest)):
+            raise ValueError("Digest inválido")
+        if (not isinstance(delivered_at,datetime) or delivered_at.tzinfo is None
+                or delivered_at.utcoffset() is None):
+            raise ValueError("Entrega requer timestamp com fuso")
+        month=delivered_at.astimezone(_TZ).strftime("%Y-%m")
+        with self._connection() as db:
+            db.execute('BEGIN IMMEDIATE')
+            try:
+                prior=db.execute('SELECT patient_digest FROM service_deliveries '
+                    'WHERE clinic_id=? AND message_id=?',(clinic_id,message_id)).fetchone()
+                if prior:
+                    if prior[0]!=patient_digest:
+                        raise ValueError("Mensagem anteriormente vinculada a outro paciente")
+                    result={'counted':False,'reason':'duplicate_message','month':month,'simulation_only':True}
+                else:
+                    db.execute('INSERT INTO service_deliveries VALUES (?,?,?,?,?)',
+                               (clinic_id,message_id,patient_digest,month,delivered_at.isoformat()))
+                    inserted=db.execute('INSERT OR IGNORE INTO patients_served VALUES(?,?,?,?)',
+                                        (clinic_id,month,patient_digest,message_id)).rowcount
+                    result={'counted':bool(inserted),'reason':'new_patient' if inserted else 'already_served',
+                            'month':month,'simulation_only':True}
+                db.commit()
+                return result
+            except Exception:
+                db.rollback()
+                raise
+
     def count(self, clinic_id: str, month: str) -> int:
         _id(clinic_id)
         _month(month)
