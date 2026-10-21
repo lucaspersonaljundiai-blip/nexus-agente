@@ -45,3 +45,23 @@ O próximo marco técnico bloqueador é construir e revisar a **fila criptografa
 - Meta / WhatsApp Business Platform: https://whatsappbusiness.com/developers/developer-hub/
 - Coleção oficial da Meta no Postman, Mensagens: https://www.postman.com/meta/whatsapp-business-platform/folder/o48mro7/messages
 - Coleção oficial da Meta no Postman, Webhooks: https://www.postman.com/meta/whatsapp-business-platform/folder/lboq68h/webhooks
+
+
+## 5. Fila pré-produção criptografada
+
+A versão desenvolvida na branch inclui `meta_encrypted_preproduction_inbox.py`, com armazenamento local de eventos **fictícios no formato Meta** usando AES-256-GCM (chaves externas ao SQLite) e índices de deduplicação HMAC-SHA256 por clínica. Suporta mensagens de entrada e status de entrega, transação atômica de lotes, retenção limitada e expiração explícita. Em caso de repetição conflitante de identidade, rejeita o lote inteiro e preserva o registro anterior.
+
+**Limites cruciais:** a fila não está conectada a HTTPS real; seu resultado contém `provider_ack_allowed=false` e não autoriza retornar sucesso à Meta. Não há leitor autorizado de mensagens reais, gestão de chaves por KMS, rotação, recuperação de desastres, rastreio confiável de consentimento ou worker real de envio. O módulo só pode ser exercitado com eventos sintéticos até revisão de segurança, autorização do responsável e validação LGPD.
+
+Foram acrescentados 24 testes adversariais em `test_meta_encrypted_preproduction_inbox_20261021.py`: HMAC, texto cifrado, repetição idempotente, conflito, rollback transacional, concorrência, status, isolamento por clínica, mensagens falsas, expiração e configuração de chaves. **GitHub Actions #280: 3.048 testes aprovados, 0 falhas.**
+
+## 6. Próximos dados públicos da conta Meta
+
+No painel do seu aplicativo em [Meta for Developers](https://developers.facebook.com/apps/), encontre a área WhatsApp (frequentemente chamada *API Setup* ou *Configuração da API*). Localize apenas:
+
+- **WhatsApp Business Account ID (WABA ID):** identifica a conta comercial para assinatura de webhooks.
+- **Phone Number ID:** identifica o número da clínica usado pela API de mensagens.
+
+Esses são **identificadores**, não senhas. Não envie aqui o *App Secret*, o token de acesso ou outros segredos. Os segredos devem ser provisionados diretamente em variáveis de ambiente protegidas após aprovação explícita da ativação.
+
+Se o aplicativo Meta ainda não tiver o produto/caso de uso WhatsApp habilitado, isso é uma etapa de configuração da conta existente — não exige criar outra conta de desenvolvedor.
