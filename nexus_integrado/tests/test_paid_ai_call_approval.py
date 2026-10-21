@@ -22,6 +22,7 @@ class PaidAICallApprovalTests(unittest.TestCase):
 
     def approve(self, **overrides):
         values = dict(clinic_id="clinica-A", operation_id=OP, provider="anthropic",
+                      purpose_code="interpret_scheduling", model_id="claude-haiku-sim",
                       max_cost_usd="0.020000", now=NOW,
                       expires_at=NOW + timedelta(minutes=30),
                       owner_explicitly_authorized_upstream=True)
@@ -30,6 +31,7 @@ class PaidAICallApprovalTests(unittest.TestCase):
 
     def claim(self, **overrides):
         values = dict(clinic_id="clinica-A", operation_id=OP, provider="anthropic",
+                      purpose_code="interpret_scheduling", model_id="claude-haiku-sim",
                       estimated_max_cost_usd="0.010000", now=NOW)
         values.update(overrides)
         return self.gate.claim(**values)
@@ -55,6 +57,7 @@ class PaidAICallApprovalTests(unittest.TestCase):
         reopened = PaidAICallApproval(self.path)
         with self.assertRaises(PermissionError):
             reopened.claim(clinic_id="clinica-A", operation_id=OP, provider="anthropic",
+                           purpose_code="interpret_scheduling", model_id="claude-haiku-sim",
                            estimated_max_cost_usd="0.010000", now=NOW)
 
     def test_cross_clinic_claim_is_blocked(self):
@@ -69,6 +72,26 @@ class PaidAICallApprovalTests(unittest.TestCase):
         self.approve()
         with self.assertRaises(PermissionError):
             self.claim(provider="openai")
+
+    def test_approval_is_pinned_to_exact_purpose_and_model(self):
+        self.approve()
+        with self.assertRaises(PermissionError):
+            self.claim(purpose_code="administrative_faq")
+        with self.assertRaises(PermissionError):
+            self.claim(model_id="claude-sonnet-sim")
+        self.assertEqual(self.claim()["state"], "claimed")
+
+    def test_unknown_purpose_or_invalid_model_is_denied(self):
+        with self.assertRaises(ValueError):
+            self.approve(purpose_code="clinical_diagnosis")
+        with self.assertRaises(ValueError):
+            self.approve(model_id="invalid model with spaces")
+        self.approve()
+        with self.assertRaises(PermissionError):
+            self.claim(purpose_code="clinical_diagnosis")
+        with self.assertRaises(ValueError):
+            self.claim(model_id="invalid model with spaces")
+        self.assertEqual(self.claim()["state"], "claimed")
 
     def test_over_estimate_does_not_consume_grant(self):
         self.approve()
@@ -156,7 +179,8 @@ class PaidAICallApprovalTests(unittest.TestCase):
             columns = [row[1] for row in db.execute(
                 "PRAGMA table_info(paid_ai_approvals)")]
         self.assertEqual(columns, ["clinic_id", "operation_id", "provider",
-                                   "max_micro_usd", "expires_at", "state"])
+                                   "purpose_code", "model_id", "max_micro_usd",
+                                   "expires_at", "state"])
 
 
 if __name__ == "__main__":
