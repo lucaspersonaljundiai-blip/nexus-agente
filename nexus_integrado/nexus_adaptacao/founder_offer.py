@@ -12,6 +12,8 @@ def founder_simulation(*, lead: B2BLead, founder_position: int, plan: ClinicPlan
                        projected_unique_patients: int, paid_month_number: int) -> dict:
     if not isinstance(lead, B2BLead) or not lead.business_contact_permission:
         raise PermissionError('Contato comercial sem permissão')
+    if lead.stage in ('disqualified', 'contracted'):
+        raise PermissionError('Clínica encerrada no funil não pode receber proposta fundadora')
     if type(founder_position) is not int or not 1 <= founder_position <= 3:
         raise ValueError('Apenas três clínicas fundadoras na hipótese')
     if type(paid_month_number) is not int or paid_month_number < 0:
