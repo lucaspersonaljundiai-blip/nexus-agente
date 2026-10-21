@@ -101,6 +101,37 @@ class WhatsAppSandboxTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     self.bridge.receive_status_fixture(raw,candidate,now=NOW)
 
+    def test_signed_duplicate_status_keys_do_not_advance_delivery(self):
+        msg=self.mock()['mock_message_id']
+        raw,_=self.bridge.signed_status_fixture(
+            mock_message_id=msg,status='delivered',timestamp=int(NOW.timestamp()))
+        for before,after in [
+            (b'"status":"delivered"',b'"status":"read","status":"delivered"'),
+            (b'"phone_number_id":"'+PHONE.encode()+b'"',
+             b'"phone_number_id":"000000000000","phone_number_id":"'+PHONE.encode()+b'"'),
+            (b'"object":"whatsapp_business_account"',
+             b'"object":"other","object":"whatsapp_business_account"'),
+        ]:
+            with self.subTest(field=before):
+                self.assertIn(before,raw)
+                changed=raw.replace(before,after,1)
+                sig='sha256='+hmac.new(KEY,changed,hashlib.sha256).hexdigest()
+                with self.assertRaises(ValueError):
+                    self.bridge.receive_status_fixture(changed,sig,now=NOW)
+                self.assertEqual(self.bridge.stats()['states'],{'mock_handoff':1})
+
+    def test_signed_duplicate_status_metadata_does_not_create_receipt(self):
+        msg=self.mock()['mock_message_id']
+        raw,_=self.bridge.signed_status_fixture(
+            mock_message_id=msg,status='sent',timestamp=int(NOW.timestamp()))
+        before=b'"metadata":{'
+        self.assertIn(before,raw)
+        changed=raw.replace(before,b'"metadata":{},"metadata":{',1)
+        sig='sha256='+hmac.new(KEY,changed,hashlib.sha256).hexdigest()
+        with self.assertRaises(ValueError):
+            self.bridge.receive_status_fixture(changed,sig,now=NOW)
+        self.assertEqual(self.bridge.stats()['states'],{'mock_handoff':1})
+
     def test_duplicate_callback_deduplicated_after_restart(self):
         msg=self.mock()['mock_message_id']
         self.assertEqual(self.callback(msg)['recorded'],1)
