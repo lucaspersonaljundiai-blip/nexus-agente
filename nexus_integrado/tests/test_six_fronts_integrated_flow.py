@@ -1,0 +1,281 @@
+"""Six-front real module composition in a no-provider-actions offline clinic.
+
+Unlike isolated mocked gate outputs, this test constructs typed clinic, CRM,
+economics, schedule, an actual SQLite cost ledger and a clinician panel report.
+No real patient, Google OAuth, WhatsApp, billing invoice or outbound contact.
+"""
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+import tempfile
+import unittest
+
+from nexus_adaptacao.aggregate_metrics import PeriodTotals
+from nexus_adaptacao.availability_contract import CalendarSlot, CalendarView
+from nexus_adaptacao.billing import ClinicPlan
+from nexus_adaptacao.calendar_source_gate import CalendarSource
+from nexus_adaptacao.clinic_access import ClinicOperator
+from nexus_adaptacao.clinic_economics import plan_operating_budget
+from nexus_adaptacao.lead_pipeline import B2BLead
+from nexus_adaptacao.lead_qualification import ClinicProfile
+from nexus_adaptacao.message_cost_ledger import MessageCostLedger
+from nexus_adaptacao.six_fronts_integrated_flow import (
+    assess_integrated_six_fronts_offline,
+)
+
+NOW = datetime(2026, 10, 21, 10, tzinfo=timezone(timedelta(hours=-3)))
+PLAN=ClinicPlan("essencial",Decimal("697.00"),300,Decimal("2.50"))
+COSTS=dict(
+    provider_per_message_brl=".01",ai_per_patient_brl=".05",
+    infra_brl="10",support_brl="25",tax_rate=".1",
+    monthly_variable_cost_cap_brl="100",
+)
+
+
+def clinician():
+    summary={"motivo":"Avaliação sintética sigilosa",
+             "retorno":"Não","exames":"Ultrassom de teste"}
+    return {
+        "demo_only":True,"status":"pronto","coleta_pendente":[],
+        "resumo_whatsapp":dict(summary),
+        "painel":{
+            "resumo":dict(summary),
+            "historico":{"consultas_realizadas":3,"consultas_canceladas":1},
+            "consultas":[],"observacoes":[{"texto":"nota médica secreta"}],
+            "convenio":{"operadora":"convenio ficticio"},
+        },
+        "paciente_contato":"nao_publicar_contato",
+    }
+
+
+class EndToEndSixFrontsTests(unittest.TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.ledger=MessageCostLedger(Path(temp.name)/"budget.sqlite")
+        self.ledger.reserve(
+            clinic_id="clinicA",month="2026-10",
+            intent_id="op-"+"1"*32,
+            estimated_brl="0.020000",monthly_cap_brl="1.000000")
+        view=CalendarView(
+            "clinicA",NOW,(
+                CalendarSlot("slotA","prof1",
+                    NOW+timedelta(days=1),NOW+timedelta(days=1,hours=1)),
+                CalendarSlot("slotB","prof1",
+                    NOW+timedelta(days=2,hours=2),
+                    NOW+timedelta(days=2,hours=3)),
+            ))
+        source=CalendarSource("clinicA","calendarA","offline_mock","rev1",True,NOW)
+        self.params={
+            "clinic_id":"clinicA","view":view,"source":source,
+            "allowed_calendar_ids":("calendarA",),
+            "profile":ClinicProfile("fisioterapia",250,3,True,True,True,True),
+            "lead":B2BLead("leadA",stage="diagnosis_completed",
+                           business_contact_permission=True,
+                           diagnosed_problem=True,readiness_for_pilot=True),
+            "agenda_totals":PeriodTotals(100,60,10,5,20,10,6,4,2),
+            "budget":plan_operating_budget(
+                plan=PLAN,expected_patients=150,
+                expected_messages_per_patient="5",**COSTS),
+            "plans":{"essencial":PLAN},
+            "cost_assumptions":dict(COSTS),
+            "average_messages_per_patient":"5",
+            "stressed_messages_per_patient":"40",
+            "now":NOW,
+        }
+        self.operator=ClinicOperator("clinicA","owner",True,True)
+        self.briefing=clinician()
+
+    def check(self, *, config=None, view=None, **kwargs):
+        options=dict(
+            fictional_preflight_args=config if config is not None else self.params,
+            clinician_briefing_view=view if view is not None else self.briefing,
+            operator=self.operator,internal_cost_ledger=self.ledger,
+            month="2026-10",estimated_patient_message_brl="0.030000",
+            patient_contact_authorized=True,priority="day",
+        )
+        options.update(kwargs)
+        return assess_integrated_six_fronts_offline(**options)
+
+    def with_field(self, key, value):
+        return {**self.params,key:value}
+
+    def test_01_real_six_modules_agree_to_fictional_day_poll(self):
+        out=self.check()
+        self.assertTrue(out["fictional_integrated_review_ready"])
+        self.assertEqual(len(out["workstreams"]),6)
+        self.assertEqual(out["mock_poll"]["choice_ids"],[
+            "day:2026-10-22","day:2026-10-23"])
+        self.assertTrue(out["three_field_briefing_valid"])
+        self.assertTrue(out["briefing_answers_complete"])
+
+    def test_02_patient_day_click_shows_only_matching_slots(self):
+        out=self.check(chosen="day:2026-10-22")
+        self.assertTrue(out["fictional_integrated_review_ready"])
+        self.assertEqual(out["mock_poll"]["slot_ids"],["slotA"])
+        self.assertTrue(out["mock_poll"]["requires_separate_confirmation"])
+
+    def test_03_patient_time_preference_show_times_instead_of_days(self):
+        out=self.check(priority="time")
+        self.assertEqual(out["mock_poll"]["choice_ids"],["time:10:00","time:12:00"])
+
+    def test_04_time_choice_returns_days_with_matching_time(self):
+        out=self.check(priority="time",chosen="time:12:00")
+        self.assertEqual(out["mock_poll"]["slot_ids"],["slotB"])
+
+    def test_05_no_preference_shows_both_fictional_options(self):
+        out=self.check(priority="any")
+        self.assertEqual(set(out["mock_poll"]["slot_ids"]),{"slotA","slotB"})
+
+    def test_06_unknown_day_does_not_offer_empty_poll(self):
+        out=self.check(chosen="day:2026-12-31")
+        self.assertFalse(out["fictional_integrated_review_ready"])
+        self.assertIsNone(out["mock_poll"])
+        self.assertIn("selected_preference_has_no_mock_slots",out["blockers"])
+
+    def test_07_no_patient_contact_permission_blocks_all(self):
+        out=self.check(patient_contact_authorized=False)
+        self.assertFalse(out["fictional_integrated_review_ready"])
+        self.assertIn("patient_contact_not_permitted",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_08_unapproved_business_lead_blocks_patient_poll(self):
+        lead=replace(self.params["lead"],business_contact_permission=False)
+        out=self.check(config=self.with_field("lead",lead))
+        self.assertFalse(out["fictional_integrated_review_ready"])
+        self.assertIn("business_contact_not_permitted",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_09_financial_assumptions_mismatch_blocks_demo(self):
+        altered=dict(self.params["budget"],monthly_revenue_brl="123456")
+        out=self.check(config=self.with_field("budget",altered))
+        self.assertIn("financial_assumptions_mismatch",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_10_finite_cost_budget_is_required_for_fictional_poll(self):
+        self.ledger.hold_uncertain(clinic_id="clinicA",intent_id="op-"+"1"*32)
+        out=self.check()
+        self.assertIn("budget_not_ready",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_11_cost_overrun_blocks_without_affecting_b2b_optin(self):
+        self.ledger.settle(clinic_id="clinicA",intent_id="op-"+"1"*32,
+                           actual_brl="2.000000",authenticated_receipt=True)
+        out=self.check()
+        self.assertIn("budget_not_ready",out["blockers"])
+        self.assertTrue(out["b2b_demo_consented"])
+        self.assertFalse(out["fictional_integrated_review_ready"])
+
+    def test_12_essential_briefing_missing_blocks_whole_demo(self):
+        v=clinician()
+        v["resumo_whatsapp"]=None
+        v["status"]="aguardando_informacoes"
+        v["coleta_pendente"]=["Exames fictícios: quais?"]
+        v["painel"]["resumo"]["exames"]=None
+        out=self.check(view=v)
+        self.assertFalse(out["fictional_integrated_review_ready"])
+        self.assertIsNone(out["mock_poll"])
+        self.assertIn("briefing_requires_essential_patient_answers",out["blockers"])
+
+    def test_13_history_inside_summary_blocks_whole_demo(self):
+        v=clinician()
+        v["painel"]["resumo"]["historico"]={"confidencial":"não vazar"}
+        out=self.check(view=v)
+        self.assertIn("briefing_privacy_separation_invalid",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_14_report_never_includes_briefing_text_or_contact(self):
+        out=self.check()
+        rendered=repr(out)
+        for secret in ("Avaliação sintética","Ultrassom de teste",
+                       "nota médica secreta","nao_publicar_contato",
+                       "leadA","convenio ficticio"):
+            self.assertNotIn(secret,rendered)
+
+    def test_15_employee_without_sales_role_cannot_access_integrated_result(self):
+        with self.assertRaises(PermissionError):
+            self.check(operator=replace(self.operator,role="reception"))
+
+    def test_16_other_clinic_operator_denied_before_any_assessment(self):
+        with self.assertRaises(PermissionError):
+            self.check(operator=replace(self.operator,clinic_id="clinicB"))
+
+    def test_17_paused_operator_cannot_resume_workflow(self):
+        with self.assertRaises(PermissionError):
+            self.check(operator=replace(self.operator,emergency_paused=True))
+
+    def test_18_expired_attested_session_denied(self):
+        with self.assertRaises(PermissionError):
+            self.check(operator=replace(self.operator,session_fresh_upstream=False))
+
+    def test_19_google_source_is_not_accepted_as_fictional_proof(self):
+        source=replace(self.params["source"],provider="google")
+        with self.assertRaises(PermissionError):
+            self.check(config=self.with_field("source",source))
+
+    def test_20_stale_view_rejected(self):
+        with self.assertRaises(ValueError):
+            self.check(config=self.with_field("now",NOW+timedelta(minutes=6)),
+                       month="2026-10")
+
+    def test_21_cross_clinic_calendar_rejected(self):
+        view=replace(self.params["view"],clinic_id="clinicB")
+        with self.assertRaises(PermissionError):
+            self.check(config=self.with_field("view",view))
+
+    def test_22_no_real_world_side_effects_even_on_ready(self):
+        out=self.check()
+        for name in ("messages_sent","patients_billed",
+                     "google_events_written","business_contacts_sent",
+                     "contracts_created","invoices_issued"):
+            self.assertEqual(out[name],0)
+        self.assertFalse(out["booking_performed"])
+        self.assertFalse(out["real_pilot_authorized"])
+        self.assertTrue(out["requires_provider_refresh_before_booking"])
+
+    def test_23_orchestration_does_not_reserve_spend_or_change_database(self):
+        before=self.ledger.month_summary(clinic_id="clinicA",month="2026-10")
+        for mode in ("day","time","any"):
+            self.check(priority=mode)
+        after=self.ledger.month_summary(clinic_id="clinicA",month="2026-10")
+        self.assertEqual(before,after)
+
+    def test_24_wrong_cost_month_denied(self):
+        with self.assertRaises(ValueError):
+            self.check(month="2026-11")
+
+    def test_25_malformed_or_extra_preflight_keys_denied(self):
+        with self.assertRaises(ValueError):
+            self.check(config={**self.params,"hidden_private_payload":"data"})
+        with self.assertRaises(ValueError):
+            self.check(config={k:v for k,v in self.params.items() if k!="lead"})
+
+    def test_26_budget_not_configured_denies_fictional_poll(self):
+        other=MessageCostLedger(Path(self.ledger.path).parent/"no-budget.sqlite")
+        out=self.check(internal_cost_ledger=other)
+        self.assertFalse(out["fictional_integrated_review_ready"])
+        self.assertIn("budget_not_ready",out["blockers"])
+
+    def test_27_unknown_patient_consent_type_denied(self):
+        with self.assertRaises(ValueError):
+            self.check(patient_contact_authorized=1)
+
+    def test_28_priority_invalid_rejected(self):
+        with self.assertRaises(ValueError):
+            self.check(priority="foo")
+
+    def test_29_no_slots_blocks_both_five_and_patient_gates(self):
+        newview=CalendarView("clinicA",NOW,())
+        out=self.check(config=self.with_field("view",newview))
+        self.assertFalse(out["fictional_integrated_review_ready"])
+        self.assertIn("no_mock_slots",out["blockers"])
+        self.assertIsNone(out["mock_poll"])
+
+    def test_30_repeated_same_view_is_decision_only(self):
+        self.assertEqual(self.check(),self.check())
+        self.assertFalse(self.check()["real_pilot_authorized"])
+
+
+if __name__ == "__main__":
+    unittest.main()
