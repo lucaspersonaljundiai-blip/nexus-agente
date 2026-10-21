@@ -94,7 +94,7 @@ def complete_mock_google_oauth(*, preflight: GoogleOAuthReadOnlyPreflight,
             now.utcoffset() is None):
         raise ValueError("Relógio com fuso obrigatório")
     parsed = parse_google_callback_query(raw_query)
-    if not secrets.compare_digest(parsed.state, trusted_state):
+    if type(trusted_state) is not str or not secrets.compare_digest(parsed.state, trusted_state):
         raise PermissionError("Estado não pertence à sessão confiável")
     if (not parsed.received_code or parsed.provider_declined or
             type(parsed._code) is not str or
