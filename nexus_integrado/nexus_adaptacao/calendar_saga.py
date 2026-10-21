@@ -176,8 +176,8 @@ class CalendarSaga:
                           prior[2] != command.expected_event_version):
                         raise SagaRejected('Missing, inactive or stale local event mirror; manual reconciliation required')
                     if command.operation == 'cancel' and (
-                            datetime.fromisoformat(prior[4]) != command.start or
-                            datetime.fromisoformat(prior[5]) != command.end):
+                            prior[4] != command.start.isoformat() or
+                            prior[5] != command.end.isoformat()):
                         # Catch stale/misaddressed cancellation before any
                         # provider call or durable destructive intent.
                         raise SagaRejected('Original event interval differs from cancellation')
