@@ -69,8 +69,51 @@ class CostLedgerTests(unittest.TestCase):
         self.reserve()
         replay=self.reserve()
         self.assertTrue(replay["idempotent"])
-        self.assertTrue(replay["allowed"])
+        self.assertFalse(replay["allowed"])
+        self.assertTrue(replay["replay_blocked"])
+        self.assertTrue(replay["manual_review_required"])
         self.assertEqual(self.summary()["reserved"],1)
+
+    def test_two_workers_same_intent_only_first_can_proceed(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        def worker(_):
+            return MessageCostLedger(self.path).reserve(
+                clinic_id="clinicA", month="2026-10", intent_id=op(1),
+                estimated_brl="0.500000", monthly_cap_brl="1.000000")
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            decisions = list(pool.map(worker, range(20)))
+        self.assertEqual(sum(bool(x["allowed"]) for x in decisions), 1)
+        self.assertEqual(sum(bool(x["replay_blocked"])
+                             for x in decisions if x["idempotent"]), 19)
+        self.assertEqual(self.summary()["used_brl"], "0.500000")
+
+    def test_replayed_reservation_after_restart_never_authorizes(self):
+        self.assertTrue(self.reserve()["allowed"])
+        restarted = MessageCostLedger(self.path)
+        replay = restarted.reserve(
+            clinic_id="clinicA", month="2026-10", intent_id=op(1),
+            estimated_brl="0.500000", monthly_cap_brl="1.000000")
+        self.assertFalse(replay["allowed"])
+        self.assertTrue(replay["replay_blocked"])
+        self.assertEqual(self.summary()["reserved"], 1)
+
+    def test_replayed_settled_intent_cannot_allow_dispatch(self):
+        self.reserve()
+        self.settle()
+        replay = self.reserve()
+        self.assertFalse(replay["allowed"])
+        self.assertEqual(replay["state"], "settled")
+        self.assertFalse(replay["manual_review_required"])
+
+    def test_replayed_uncertain_intent_cannot_allow_dispatch(self):
+        self.reserve()
+        self.ledger.hold_uncertain(clinic_id="clinicA", intent_id=op(1))
+        replay = self.reserve()
+        self.assertFalse(replay["allowed"])
+        self.assertTrue(replay["manual_review_required"])
+        self.assertEqual(replay["state"], "review_required")
 
     def test_replay_changes_are_rejected(self):
         self.reserve()
