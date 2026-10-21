@@ -98,6 +98,30 @@ def quote(plan: ClinicPlan, count: int, *, base_discount: Decimal = Decimal("0")
     }
 
 
+def suggest_plan(expected_patients: int, *,
+                 plans: dict[str, ClinicPlan] | None = None,
+                 base_discount: Decimal = Decimal("0")) -> dict:
+    """Advise the cheapest simulated plan for a forecast, never switch contracts."""
+    options = plans if plans is not None else SIMULATION_PLANS
+    if not isinstance(options, dict) or not options:
+        raise ValueError("Catálogo de planos vazio")
+    prices = []
+    for key, plan in options.items():
+        if not isinstance(plan, ClinicPlan) or key != plan.name:
+            raise ValueError("Catálogo inválido")
+        estimate = quote(plan, expected_patients, base_discount=base_discount)
+        prices.append((Decimal(estimate["total_brl"]), plan.monthly_brl, key))
+    minimum = min(prices)
+    return {
+        "suggested_plan": minimum[2],
+        "expected_patients": expected_patients,
+        "estimated_total_brl": str(minimum[0]),
+        "simulation_only": True,
+        "changes_contract": False,
+        "note": "Sugestão financeira apenas; a clínica aprova a mudança para o próximo ciclo.",
+    }
+
+
 class BillingLedger:
     """Append-only service-delivery evidence partitioned by clinic and calendar month.
 
