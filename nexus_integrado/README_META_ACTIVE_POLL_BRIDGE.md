@@ -33,3 +33,58 @@ python -m unittest discover -s tests -p 'test_meta_offline_active_poll_bridge_20
 Cobertura: clique legítimo, replay, mensagem desconhecida, clinic/contact mismatch, enquete substituída, colisão de ID, opção não ofertada, HMAC inválido, concorrência, hora antiga/futura, expiração, mensagem de texto, reinício, privacidade, navegação e isolamento multiclínica.
 
 **Próximo gate real:** comprovar ID de mensagem enviada através de saída autorizada/durável e conciliação segura com a Meta; verificar consentimento, identidade e janela de atendimento; confirmar que o evento entrou em inbox criptografada com worker autenticado; só então conectar o fluxo de agendamento real com dupla confirmação e revalidação Google.
+
+
+## Correlação de aceite HTTP simulado — fase adicional
+
+O módulo \`nexus_adaptacao/meta_offline_outbound_receipt.py\` introduz
+\`OfflineMetaReceiptReconciliation\` e seu registro de intenções duráveis,
+local ao SQLite. Ele **não executa HTTP**.
+
+1. \`register_mock_send_intent\` recebe \`CloudInteractiveDraft\`, o menu
+   assinado, o token, o identificador de intenção, o destino e a clínica
+   configurada. Exige correspondência exata entre os botões/lista da mensagem
+   preparada e as opções do menu, além da janela e da assinatura do token.
+2. Armazena apenas HMACs da intenção, contato, token e payload; não guarda
+   números de pacientes, tokens, títulos da consulta ou texto.
+3. \`record_trusted_mock_acceptance\` verifica uma atestação **fictícia de
+   trabalhador local** (\`local_worker_mac\`) associada aos bytes exatos da
+   resposta de teste, à clínica, à intenção e ao hash do payload preparado.
+   Depois usa \`inspect_meta_acceptance\` para verificar formato do recibo e
+   correspondência do destinatário.
+4. Só então encaminha o identificador fictício aceito para
+   \`OfflineMetaActivePollBridge.register_fictional_outbound\`. Clique
+   subsequente precisa coincidir com a enquete ativa e continua sendo
+   **seleção, não confirmação de agendamento**.
+5. Persistência de aceite, idempotência de resposta repetida e prevenção de
+   conflito de intenção/destino/identificador sobrevivem ao reinício.
+
+**Limitação essencial:** a resposta HTTP da Graph API não carrega uma
+assinatura Meta sobre os bytes de resposta; a atestação HMAC usada aqui
+simula a confiança num trabalhador de transporte autorizado. Em produção,
+a autenticação deve vir da requisição HTTP de saída efetivamente realizada,
+da identidade do trabalhador, da trilha de intenção de envio e da resposta
+capturada de modo atômico e auditável. **Não é suficiente criar esse HMAC
+localmente para declarar que uma mensagem real foi enviada ou aceita.**
+
+A atualização local de vínculo e a persistência de aceite são transações
+distintas. Uma queda entre elas requer conciliação com a intenção original;
+não há garantia de envio exatamente uma vez, nem worker/KMS de produção.
+O legado \`register_fictional_outbound\` permanece um recurso de teste e
+não deve ser exposto como ponto público de registro de aceites.
+
+### Testes adicionais
+
+\`\`\`bash
+cd nexus_integrado
+python -m unittest discover -s tests -p 'test_meta_offline_outbound_receipt_20261021.py' -v
+\`\`\`
+
+O conjunto cobre 20 condições, incluindo não haver intenção prévia, HMAC
+falsificado, corpo adulterado, destinatário errado, outras clínicas/opções,
+colisão de intenção ou \`wamid\`, duplicidade, concorrência, reinício,
+expiração, rejeição de JSON malformado, privacidade e ausência de envio/cobrança.
+
+Continuam proibidos nesta fase: credenciais reais, contato com pacientes,
+ativação de webhook, HTTP 200 automático para eventos Meta, agendamento no
+Google Agenda e uso de API de IA paga.
