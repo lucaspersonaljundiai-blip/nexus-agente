@@ -71,15 +71,13 @@ class BriefingViewTests(unittest.TestCase):
         self.assertEqual(out['coleta_pendente'], [])
 
     def test_ambiguous_yes_with_no_exam_names_requires_follow_up(self):
-        for phrase in ('Tenho exames', 'Sim, tenho exames',
+        for index, phrase in enumerate(('Tenho exames', 'Sim, tenho exames',
                        'Vou levar exames', 'Vou apresentar alguns exames',
-                       'Tenho uns exames'):
+                       'Tenho uns exames')):
             with self.subTest(phrase=phrase):
                 # Only the most recent patient statement is considered.
-                self.context('motivo_informado', 'Acompanhamento', 'm-' +
-                             str(len(phrase)) + phrase.replace(' ', '_')[:40])
-                self.context('exames_previstos', phrase,
-                             'exam-' + phrase.replace(' ', '_')[:40])
+                self.context('motivo_informado', 'Acompanhamento', 'm-' + str(index))
+                self.context('exames_previstos', phrase, 'exam-' + str(index))
                 out = build_briefing_view(self.s, self.doc, 'c2')
                 self.assertIsNone(out['resumo_whatsapp'])
                 self.assertEqual(out['status'], 'aguardando_informacoes')
@@ -89,11 +87,10 @@ class BriefingViewTests(unittest.TestCase):
 
     def test_uncertain_exam_answers_are_not_presented_as_exam_types(self):
         self.context('motivo_informado', 'Acompanhamento', 'reason-uncertain')
-        for phrase in ('Talvez', 'Não sei', 'Ainda não sei', 'A confirmar',
-                       'Preciso verificar'):
+        for index, phrase in enumerate(('Talvez', 'Não sei', 'Ainda não sei', 'A confirmar',
+                       'Preciso verificar')):
             with self.subTest(phrase=phrase):
-                self.context('exames_previstos', phrase,
-                             'uncertain-' + phrase.replace(' ', '_'))
+                self.context('exames_previstos', phrase, 'uncertain-' + str(index))
                 out = build_briefing_view(self.s, self.doc, 'c2')
                 self.assertIsNone(out['resumo_whatsapp'])
                 self.assertIsNone(out['painel']['resumo']['exames'])
