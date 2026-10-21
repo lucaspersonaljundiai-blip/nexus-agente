@@ -410,8 +410,9 @@ class CalendarSagaTests(unittest.TestCase):
         self.assertEqual(self.saga.summary(self.c.clinic_id),{'committed':60})
 
     def cancellation(self, request='safe-cancel', **updates):
-        return replace(self.c,request_id=request,operation='cancel',
-                       expected_revision=1,expected_event_version=1,**updates)
+        fields=dict(request_id=request,operation='cancel',
+                    expected_revision=1,expected_event_version=1)
+        return replace(self.c,**(fields|updates))
 
     def test_60_stale_cancel_start_refused_before_provider_call(self):
         self.created()
