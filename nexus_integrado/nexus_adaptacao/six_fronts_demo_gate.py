@@ -12,6 +12,11 @@ from __future__ import annotations
 
 _SUMMARY_KEYS = frozenset({"motivo", "retorno", "exames"})
 _ALLOWED_VIEWS = frozenset({"pronto", "aguardando_informacoes"})
+_FIVE_CODES = frozenset({
+    "financial_assumptions_mismatch", "crm_stage_not_ready",
+    "business_contact_not_permitted", "commercial_diagnosis_not_ready",
+    "financial_review_required", "no_mock_slots", "demo_offer_not_eligible",
+})
 
 
 def assess_six_fronts_fictional_demo(*, five_front_preflight: dict,
@@ -32,7 +37,8 @@ def assess_six_fronts_fictional_demo(*, five_front_preflight: dict,
             p.get("appointments_created") != 0 or
             p.get("patients_invoiced") != 0 or
             type(p.get("mock_demo_blockers")) is not list or
-            any(type(b) is not str or not b for b in p["mock_demo_blockers"]) or
+            any(type(b) is not str or b not in _FIVE_CODES
+                for b in p["mock_demo_blockers"]) or
             type(p.get("fictional_demo_may_be_presented_for_human_review"))
             is not bool):
         raise ValueError("Pré-verificação fictícia de cinco frentes inválida")
