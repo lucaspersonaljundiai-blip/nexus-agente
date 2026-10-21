@@ -79,7 +79,7 @@ class SchedulingService:
                 raise ValueError('Administrator acknowledgement required')
             return inbox.acknowledge(pause_sequence=payload['pause_sequence'],now=now)
         if action in {'safety_status','safety_history','safety_pause','safety_resume',
-                      'safety_held_handoffs','safety_discard_handoff','safety_review_queue'}:
+                      'safety_held_handoffs','safety_discard_handoff','safety_review_queue','safety_review_evidence'}:
             if action == 'safety_status':
                 if payload: raise ValueError('Unexpected safety status fields')
                 return safety.status()
@@ -94,6 +94,15 @@ class SchedulingService:
             if action == 'safety_review_queue':
                 if set(payload)-{'limit'}: raise ValueError('Unexpected reconciliation fields')
                 return safety.review_queue(limit=payload.get('limit',30))
+            if action == 'safety_review_evidence':
+                if set(payload)!={'case_ref'}:
+                    raise ValueError('Only an opaque case reference is accepted')
+                bridges=(self.confirmation_bridge,self.advance_bridge,self.cancel_bridge)
+                configured=next((bridge for bridge in bridges
+                                 if bridge is not None and bridge.clinic==identity.clinic_id),
+                                None)
+                return safety.review_evidence(payload['case_ref'],
+                    mock_saga=configured.saga if configured is not None else None)
             if action == 'safety_discard_handoff':
                 if set(payload)!={'offer_id','review_acknowledged'}:
                     raise ValueError('Explicit handoff review required')
