@@ -13,6 +13,7 @@ from .aggregate_metrics import PeriodTotals
 from .availability_contract import CalendarView
 from .billing import ClinicPlan
 from .calendar_source_gate import CalendarSource
+from .clinic_economics import plan_operating_budget
 from .five_fronts_demo import coordinate_fictional_demo
 from .lead_pipeline import B2BLead
 from .lead_qualification import ClinicProfile
@@ -20,7 +21,7 @@ from .pilot_readiness import assess_production_readiness
 from .tier_stress_recommendation import compare_clinic_tiers
 
 _DEMO_STAGES = frozenset({
-    "diagnosis_completed", "pilot_proposed", "pilot_agreed", "pilot_completed",
+    "diagnosis_completed", "pilot_proposed", "pilot_agreed",
 })
 
 
@@ -44,6 +45,22 @@ def assess_five_fronts_pilot_preflight(*, clinic_id: str,
         raise ValueError("Volume simulado inválido")
     if budget.get("clinic_plan") not in plans:
         raise ValueError("Plano orçamentário fora do catálogo")
+    # Independently recompute the expected *normal* month using exactly the
+    # assumptions that feed the stress comparison. A caller-supplied budget
+    # from another plan or cost sheet cannot silently approve a demo.
+    normal_budget = plan_operating_budget(
+        plan=plans[budget["clinic_plan"]],
+        expected_patients=budget["expected_patients"],
+        expected_messages_per_patient=average_messages_per_patient,
+        **cost_assumptions,
+    )
+    budget_fields = (
+        "clinic_plan", "expected_patients", "monthly_revenue_brl",
+        "estimated_contribution_brl", "variable_cost_brl", "margin_pct",
+        "warning_codes", "review_required",
+    )
+    assumptions_consistent = all(
+        budget.get(field) == normal_budget.get(field) for field in budget_fields)
     economics = compare_clinic_tiers(
         plans=plans, projected_unique_patients=budget["expected_patients"],
         cost_assumptions=cost_assumptions,
@@ -51,6 +68,8 @@ def assess_five_fronts_pilot_preflight(*, clinic_id: str,
         stressed_messages_per_patient=stressed_messages_per_patient,
     )
     blocked = []
+    if not assumptions_consistent:
+        blocked.append("financial_assumptions_mismatch")
     if lead.stage not in _DEMO_STAGES:
         blocked.append("crm_stage_not_ready")
     if not lead.business_contact_permission or not profile.decision_maker_opted_in:
@@ -77,6 +96,7 @@ def assess_five_fronts_pilot_preflight(*, clinic_id: str,
         "cost_screen": {
             "simulated_plan_recommendation": economics["suggested_plan_for_human_review"],
             "all_tiers_need_review": economics["all_tiers_need_financial_review"],
+            "budget_reconciles_with_scenario": assumptions_consistent,
             "simulation_only": True,
             "contract_changed": False,
         },
