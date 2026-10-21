@@ -236,5 +236,45 @@ class SignedMetaContactEligibilityTests(unittest.TestCase):
         self.assertFalse(hasattr(self.inbox,'send'))
 
 
+    def test_25_same_timestamp_revocation_cannot_be_overwritten(self):
+        self.inbound()
+        self.optin(allowed=False,at=NOW)
+        with self.assertRaises(PermissionError):
+            self.optin(allowed=True,at=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+
+    def test_26_identical_consent_evidence_retry_is_idempotent(self):
+        original=self.optin(at=NOW)
+        retried=self.optin(at=NOW)
+        self.assertEqual(original,retried)
+        self.inbound()
+        self.assertTrue(self.draft().prepared_only)
+
+    def test_27_same_timestamp_different_evidence_fails_closed(self):
+        self.optin(at=NOW)
+        with self.assertRaises(PermissionError):
+            self.optin(at=NOW,proof='b'*64)
+        self.inbound()
+        self.assertTrue(self.draft().prepared_only)
+
+    def test_28_future_dated_consent_does_not_enable_early_drafts(self):
+        self.inbound()
+        self.optin(at=NOW+timedelta(minutes=1))
+        with self.assertRaises(PermissionError):
+            self.draft(now=NOW)
+        self.assertTrue(
+            self.draft(now=NOW+timedelta(minutes=1)).prepared_only)
+
+    def test_29_consent_tie_after_restart_is_still_blocked(self):
+        self.inbound()
+        self.optin(allowed=False,at=NOW)
+        self.elig=OfflineMetaContactEligibility(self.inbox)
+        with self.assertRaises(PermissionError):
+            self.optin(allowed=True,at=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+
+
 if __name__=='__main__':
     unittest.main()
