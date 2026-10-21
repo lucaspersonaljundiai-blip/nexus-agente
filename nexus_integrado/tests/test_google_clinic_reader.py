@@ -34,6 +34,7 @@ class MockPages:
 
 class ClinicGoogleReaderTests(unittest.TestCase):
     def setUp(self):
+        self.scope=CalendarScope("nexus-tests@example.com","prof1","unit1")
         self.grant=ClinicGoogleReadGrant(
             clinic_id="clinicA",
             calendar_ids=("nexus-tests@example.com","other@example.com"),
@@ -41,8 +42,8 @@ class ClinicGoogleReaderTests(unittest.TestCase):
             expires_at=NOW+timedelta(hours=1),
             bearer_token=TOKEN,clinic_consented_upstream=True,
             operator_authorized_upstream=True,
-            integration_paused=False)
-        self.scope=CalendarScope("nexus-tests@example.com","prof1","unit1")
+            integration_paused=False,
+            calendar_scopes=(self.scope,CalendarScope("other@example.com","prof2","unit2")))
         self.pages=MockPages({"items":[]})
 
     def read(self, **changes):
