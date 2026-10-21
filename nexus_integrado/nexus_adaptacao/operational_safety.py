@@ -187,6 +187,138 @@ class OperationalSafety:
             'messages_sent':0,
         }
 
+    def review_evidence(self, case_ref: str, *, mock_saga=None) -> dict:
+        """Read-only evidence for ONE disputed offline case, never resolution.
+
+        Only a clinic-admin through the authenticated service boundary may use
+        this method. The provider outcome is ALWAYS unverified: a local saga
+        journal is not evidence of present Google/WhatsApp state. The case ref
+        is matched to this clinic's STILL disputed durable rows, never to
+        arbitrary request IDs supplied by a caller.
+        """
+        import re
+        from .calendar_saga import CalendarSaga
+        from .rules import Appointment
+
+        if type(case_ref) is not str or re.fullmatch(
+                r'nexus-case-[0-9a-f]{24}',case_ref) is None:
+            raise ValueError('Invalid opaque case reference')
+        if mock_saga is not None and type(mock_saga) is not CalendarSaga:
+            raise TypeError('Only an offline CalendarSaga may be inspected')
+        # Table and column names are hardcoded, never user-controlled.
+        definitions=(
+            ('booking_bridge','request_id','booking',
+             'offer_id,slot_id,patient_token'),
+            ('advance_bridge','request_id','advancement',
+             'offer_id,booking_id,patient_token,from_slot,to_slot'),
+            ('cancel_bridge','request_id','cancellation',
+             'booking_id,patient_token,slot_id'),
+            ('cascade_outbox','offer_id','message_handoff',
+             'claim_token,lease_until'),
+        )
+        found=None
+        agenda=self._open()
+        with agenda.lock:
+            db=agenda.lock.db
+            for table,identity_field,kind,extra_fields in definitions:
+                if not db.execute('''SELECT 1 FROM sqlite_master WHERE
+                        type='table' AND name=?''',(table,)).fetchone():
+                    continue
+                for row in db.execute(
+                        'SELECT '+identity_field+','+extra_fields+' FROM '+table+
+                        " WHERE clinic_id=? AND status='review_required'",
+                        (self.clinic,)):
+                    identifier,*fields=row
+                    if type(identifier) is not str or not identifier:
+                        continue
+                    digest=sha256((self.clinic+'\0'+kind+'\0'+identifier
+                                   ).encode()).hexdigest()[:24]
+                    if case_ref != 'nexus-case-'+digest:
+                        continue
+                    if found is not None:
+                        raise ValueError('Ambiguous case reference')
+                    protective=False
+                    if kind=='booking':
+                        offer_id,slot_id,patient_token=fields
+                        slot=agenda.slots.get(slot_id)
+                        offer=agenda.offers.get(offer_id)
+                        service=agenda.services.get(slot.service_id) if slot else None
+                        hid='bridge-'+sha256((self.clinic+'\0'+identifier
+                                              ).encode()).hexdigest()[:48]
+                        hold=agenda.internal_holds.get(hid)
+                        if slot is not None and service is not None:
+                            expected=Appointment(
+                                hid,patient_token,slot.professional_id,slot.unit_id,
+                                slot.start,slot.start+timedelta(minutes=service.duration_minutes),
+                                slot.resource_ids,service.buffer_before_minutes,
+                                service.buffer_after_minutes)
+                            protective=(hold==expected and offer is not None
+                                and offer.patient_token==patient_token)
+                    elif kind=='advancement':
+                        offer_id,booking_id,patient_token,from_slot,to_slot=fields
+                        booking=agenda.bookings.get(booking_id)
+                        slot=agenda.slots.get(to_slot)
+                        hid='advance-'+sha256((self.clinic+'\0'+identifier
+                                               ).encode()).hexdigest()[:48]
+                        hold=agenda.internal_holds.get(hid)
+                        protective=(booking is not None and slot is not None
+                            and hold is not None
+                            and booking.patient_token==patient_token
+                            and booking.slot_id==from_slot
+                            and hold.patient_token==patient_token
+                            and hold.professional_id==slot.professional_id
+                            and hold.unit_id==slot.unit_id
+                            and hold.start==slot.start)
+                    elif kind=='cancellation':
+                        booking_id,patient_token,slot_id=fields
+                        booking=agenda.bookings.get(booking_id)
+                        protective=(booking is not None and
+                            booking.patient_token==patient_token and
+                            booking.slot_id==slot_id and
+                            booking.status=='pending_cancel')
+                    else:
+                        claim_token,lease_until=fields
+                        protective=claim_token is None and lease_until is None
+                    found=(kind,identifier,bool(protective))
+        if found is None:
+            # Do not allow probing unrelated tenants' request identifiers or
+            # recovering once-resolved cases using an obsolete reference.
+            raise LookupError('Disputed case unavailable')
+        kind,identifier,protection=found
+        journal='not_configured'
+        receipt=False
+        if mock_saga is not None and kind!='message_handoff':
+            try:
+                state=mock_saga.status(self.clinic,identifier)
+            except LookupError:
+                journal='absent'
+            else:
+                journal=state.status
+                receipt=bool(state.external_receipt_recorded)
+        manual_action={
+            'booking':'compare_intent_receipt_provider_and_local_hold',
+            'advancement':'verify_external_move_and_original_booking',
+            'cancellation':'verify_external_cancel_before_releasing_slot',
+            'message_handoff':'verify_delivery_before_manual_discard',
+        }[kind]
+        return {
+            'case_ref':case_ref,
+            'kind':kind,
+            'local_protection_intact':protection,
+            'mock_journal_status':journal,
+            'mock_receipt_recorded':receipt,
+            'external_outcome_verified':False,
+            'independent_external_verification_required':True,
+            'manual_next_action':manual_action,
+            'automatic_confirmation_allowed':False,
+            'automatic_retry_allowed':False,
+            'automatic_slot_release_allowed':False,
+            'review_only':True,
+            'demo_only':True,
+            'google_written':False,
+            'messages_sent':0,
+        }
+
     def history(self, *, limit=20) -> list[dict]:
         if type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError('Invalid history limit')
