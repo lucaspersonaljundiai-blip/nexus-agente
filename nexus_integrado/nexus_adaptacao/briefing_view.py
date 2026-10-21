@@ -34,7 +34,10 @@ EXAMS_UNCERTAIN = frozenset({
 def _fold(value: str) -> str:
     plain = ''.join(c for c in unicodedata.normalize('NFKD', value.casefold())
                     if not unicodedata.combining(c))
-    return ' '.join(plain.strip(' .!?').split())
+    # Punctuation within a short answer must not turn an affirmative
+    # ("sim, tenho exames") into a fabricated exam description.
+    return ' '.join(plain.replace(',', ' ').replace(';', ' ').replace(':', ' ')
+                    .strip(' .!?').split())
 
 
 def _last(records: list[dict], kind: str, ref: str) -> str | None:
