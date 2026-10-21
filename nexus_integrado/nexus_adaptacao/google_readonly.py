@@ -64,6 +64,21 @@ class _NoGoogleRedirect(HTTPRedirectHandler):
         return None
 
 
+def _unique_google_json_fields(pairs: list[tuple[str, object]]) -> dict:
+    """Reject ambiguous provider responses rather than picking the last field."""
+    data = {}
+    for key, value in pairs:
+        if key in data:
+            raise CalendarReadOnlyError("JSON de agenda contém campos duplicados")
+        data[key] = value
+    return data
+
+
+def _reject_google_json_constant(value: str):
+    # JSON never permits NaN/Infinity; Python's permissive parser does.
+    raise CalendarReadOnlyError("Número inválido na resposta da agenda")
+
+
 def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
     # Defense in depth: synthetic OAuth credentials never reach a real HTTP
     # client, even if an upstream caller forgets the fixture_only marker.
@@ -88,7 +103,9 @@ def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
             payload = response.read(3_000_001)
         if len(payload) > 3_000_000:
             raise CalendarReadOnlyError("Resposta da agenda excede limite")
-        obj = loads(payload)
+        obj = loads(payload,
+                    object_pairs_hook=_unique_google_json_fields,
+                    parse_constant=_reject_google_json_constant)
         if not isinstance(obj, dict):
             raise CalendarReadOnlyError("Resposta da agenda inválida")
         return obj
