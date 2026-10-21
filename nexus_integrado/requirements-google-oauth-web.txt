@@ -1,0 +1,3 @@
+# Optional official OAuth server adapter; never installed on the public fictional demo.
+# Install only on a separately authorized integration backend.
+google-auth-oauthlib==1.5.0
