@@ -48,12 +48,19 @@ def make_handler(store: NexusStore, access: AccessStore):
             except (BrokenPipeError,ConnectionResetError):pass
 
         def _trusted_host(self):
+            # Duplicate Host headers must never select a different virtual
+            # host depending on which HTTP layer reads the request first.
+            if len(self.headers.get_all('Host',[])) != 1:
+                return False
             host=self.headers.get('Host','')
             allowed=(f'127.0.0.1:{self.server.server_port}',
                      f'localhost:{self.server.server_port}')
             return host in allowed
 
         def _trusted_origin(self):
+            # Do not accept an ambiguous Origin from an untrusted header list.
+            if len(self.headers.get_all('Origin',[])) > 1:
+                return False
             origin=self.headers.get('Origin')
             if origin is None:
                 return True
@@ -61,6 +68,8 @@ def make_handler(store: NexusStore, access: AccessStore):
             return origin in (f'http://127.0.0.1:{port}',f'http://localhost:{port}')
 
         def _identity(self):
+            if len(self.headers.get_all('Authorization',[])) != 1:
+                return None
             auth=self.headers.get('Authorization','')
             # Um único cabeçalho Bearer, sem credencial em URL/cookie.
             if not auth.startswith('Bearer ') or auth.count(' ')!=1:
