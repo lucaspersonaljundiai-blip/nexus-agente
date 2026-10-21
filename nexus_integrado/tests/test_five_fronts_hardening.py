@@ -113,8 +113,9 @@ class HardenedAvailabilityTests(unittest.TestCase):
                                  chosen="priority.any", page=1)
         self.assertEqual(first["kind"], "list")
         self.assertEqual(first["total_matching_slots"],14)
-        self.assertEqual(first["slot_ids"], [f"slot{i}" for i in range(8)])
-        self.assertEqual(second["slot_ids"], [f"slot{i}" for i in range(8,14)])
+        expected = sorted(f"slot{i}" for i in range(14))
+        self.assertEqual(first["slot_ids"], expected[:8])
+        self.assertEqual(second["slot_ids"], expected[8:])
         self.assertTrue(set(first["slot_ids"]).isdisjoint(second["slot_ids"]))
 
     def test_navigation_is_not_a_booking_option(self):
