@@ -63,6 +63,7 @@ class MockMetaDurableInbox:
         with closing(sqlite3.connect(
                 str(self.path), timeout=15, isolation_level=None)) as db:
             db.execute("PRAGMA busy_timeout=15000")
+            db.execute("PRAGMA foreign_keys=ON")
             yield db
 
     @contextmanager
