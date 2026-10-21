@@ -92,6 +92,17 @@ class ReadOnlyOAuthPreflightTests(unittest.TestCase):
             with self.subTest(cal=cal), self.assertRaises(PermissionError):
                 self.start(calendar_id=cal)
 
+    def test_trusted_calendar_allowlist_cannot_be_mutated(self):
+        with self.assertRaises(TypeError):
+            self.broker.allowed["clinicA"] = frozenset({"primary"})
+        self.assertNotIn("primary", self.broker.allowed["clinicA"])
+        supplied = {"clinicA": (CAL,)}
+        isolated = GoogleOAuthReadOnlyPreflight(
+            self.db_path, allowed_calendars_by_clinic=supplied,
+            client_id=CLIENT, redirect_uri=REDIRECT)
+        supplied["clinicA"] = ("primary",)
+        self.assertEqual(isolated.allowed["clinicA"], frozenset({CAL}))
+
     def test_two_clinics_cannot_exchange_session(self):
         out = self.start()
         with self.assertRaises(PermissionError):
