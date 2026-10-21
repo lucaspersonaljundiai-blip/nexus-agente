@@ -130,26 +130,33 @@ class MockMetaDurableInbox:
             raise ValueError("Corpo da simulação inválido") from None
 
         clinic = accepted["clinic_id"]
-        fingerprint = sha256(raw).hexdigest()
+        # A Meta-style batch can be re-grouped on retry. Bind receipt content
+        # to each STRICTLY SCHEMATIZED synthetic item, not to raw batch bytes,
+        # so a known item remains idempotent when a later POST adds other IDs.
+        # The HMAC on raw bytes was already validated before parsing.
+        item_fingerprints = [
+            sha256(("mock-item-v1\0" + clinic + "\0" + item).encode("utf-8")
+                   ).hexdigest() for item in items
+        ]
         digests = [
             hmac.new(self._secret, (clinic + "\0" + item).encode("utf-8"),
                      "sha256").hexdigest() for item in items
         ]
         inserted = duplicates = 0
         with self._write() as db:
-            for item_digest in digests:
+            for item_digest, item_fingerprint in zip(digests, item_fingerprints):
                 previous = db.execute("""
                     SELECT content_digest FROM meta_mock_inbox
                     WHERE clinic_id=? AND item_digest=?
                 """, (clinic, item_digest)).fetchone()
                 if previous:
-                    if not hmac.compare_digest(previous[0], fingerprint):
+                    if not hmac.compare_digest(previous[0], item_fingerprint):
                         raise ValueError("ID fictício reutilizado com corpo diferente")
                     duplicates += 1
                 else:
                     db.execute("""
                         INSERT INTO meta_mock_inbox VALUES (?, ?, ?, ?)
-                    """, (clinic, item_digest, fingerprint, now.isoformat()))
+                    """, (clinic, item_digest, item_fingerprint, now.isoformat()))
                     inserted += 1
         return {
             "clinic_id": clinic, "recorded_mock_items": inserted,
