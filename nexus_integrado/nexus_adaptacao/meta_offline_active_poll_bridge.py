@@ -51,7 +51,8 @@ class OfflineMetaActivePollBridge:
                 outbound_digest TEXT NOT NULL,
                 token_digest TEXT NOT NULL,
                 contact_digest TEXT NOT NULL,
-                PRIMARY KEY (clinic_id, outbound_digest)
+                PRIMARY KEY (clinic_id, outbound_digest),
+                UNIQUE (clinic_id, token_digest)
             )""")
             db.execute("""CREATE TABLE IF NOT EXISTS nexus_meta_mock_poll_click (
                 clinic_id TEXT NOT NULL,
@@ -86,14 +87,31 @@ class OfflineMetaActivePollBridge:
                 type(outbound_wamid) is not str or
                 not _WAMID.fullmatch(outbound_wamid)):
             raise ValueError("Invalid fixture contact or outbound ID")
-        # Signed menu is tied directly to the fictional WhatsApp sender.
+        # Preflight for already-used mock IDs BEFORE changing the active menu.
+        # A second check under the write lock still protects against races.
+        contact=self.ledger._digest("contact",clinic_id,sender_wa_id)
+        digest=self.ledger._digest("token",clinic_id,token)
+        outbound=self._digest("outbound",clinic_id,outbound_wamid)
+        with self.ledger._db() as db:
+            old_provider=db.execute("""SELECT token_digest,contact_digest
+                FROM nexus_meta_mock_poll_context
+                WHERE clinic_id=? AND outbound_digest=?""",
+                (clinic_id,outbound)).fetchone()
+            old_menu=db.execute("""SELECT outbound_digest
+                FROM nexus_meta_mock_poll_context
+                WHERE clinic_id=? AND token_digest=?""",
+                (clinic_id,digest)).fetchone()
+        if old_provider is not None and not (
+            hmac.compare_digest(old_provider[0],digest) and
+            hmac.compare_digest(old_provider[1],contact)):
+            raise PermissionError("Provider ID already assigned elsewhere")
+        if old_menu is not None and not hmac.compare_digest(old_menu[0],outbound):
+            raise PermissionError("Menu already assigned another provider ID")
+        # The synthetic sender is the contact_reference in the signed token.
         self.ledger.activate_demo_menu(
             token=token, menu=menu, clinic_id=clinic_id,
             contact_reference=sender_wa_id, now=now,
             signing_secret=self._signing_secret)
-        contact=self.ledger._digest("contact",clinic_id,sender_wa_id)
-        digest=self.ledger._digest("token",clinic_id,token)
-        outbound=self._digest("outbound",clinic_id,outbound_wamid)
         with self.ledger._db() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
@@ -113,6 +131,12 @@ class OfflineMetaActivePollBridge:
                         raise PermissionError("Outbound ID already bound elsewhere")
                     registered=False
                 else:
+                    prior_token=db.execute("""SELECT outbound_digest
+                        FROM nexus_meta_mock_poll_context
+                        WHERE clinic_id=? AND token_digest=?""",
+                        (clinic_id,digest)).fetchone()
+                    if prior_token is not None:
+                        raise PermissionError("Menu already assigned another provider ID")
                     db.execute("""INSERT INTO nexus_meta_mock_poll_context
                         VALUES (?,?,?,?)""",(clinic_id,outbound,digest,contact))
                     registered=True
