@@ -209,3 +209,16 @@ class MetaCloudInteractiveDraftTests(unittest.TestCase):
         self.assertFalse(hasattr(d,'send'))
         self.assertFalse(hasattr(self.builder,'send'))
         self.assertFalse(hasattr(self.builder,'post'))
+
+
+    def test_25_accept_base64_meta_provider_receipt_without_marking_delivered(self):
+        realistic='wamid.HBgLMTQxMjU1NTA4MjkVAgASGBQzQUNCNjk5RDUwNUZGMUZEM0VBRAA='
+        raw=json.dumps({
+            'messaging_product':'whatsapp',
+            'contacts':[{'wa_id':RECIPIENT}],
+            'messages':[{'id':realistic}]
+        }).encode()
+        report=inspect_meta_acceptance(raw,expected_recipient=RECIPIENT)
+        self.assertEqual(report['provider_message_id'],realistic)
+        self.assertFalse(report['delivered'])
+        self.assertFalse(report['read'])
