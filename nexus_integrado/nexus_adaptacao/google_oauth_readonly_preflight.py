@@ -61,7 +61,7 @@ def _validate_redirect(uri: str) -> str:
 
 @dataclass(frozen=True)
 class OAuthReadOnlyStart:
-    authorization_url: str
+    authorization_url: str = field(repr=False)
     state: str = field(repr=False)
     pkce_verifier: str = field(repr=False)
     expires_at: datetime
