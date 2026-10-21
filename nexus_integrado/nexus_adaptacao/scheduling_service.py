@@ -15,6 +15,7 @@ from .advance_bridge import AdvanceBridge
 from .cancel_bridge import CancelBridge
 from .operational_safety import OperationalSafety
 from .incident_review import IncidentInbox
+from .review_attestation import ReviewAttestationLedger
 from .google_readonly import CalendarReadOnlyError
 from .google_gate import GoogleReadOnlyRefresh
 
@@ -79,7 +80,8 @@ class SchedulingService:
                 raise ValueError('Administrator acknowledgement required')
             return inbox.acknowledge(pause_sequence=payload['pause_sequence'],now=now)
         if action in {'safety_status','safety_history','safety_pause','safety_resume',
-                      'safety_held_handoffs','safety_discard_handoff','safety_review_queue','safety_review_evidence'}:
+                      'safety_held_handoffs','safety_discard_handoff','safety_review_queue','safety_review_evidence',
+                      'safety_review_checklist','safety_record_review_check'}:
             if action == 'safety_status':
                 if payload: raise ValueError('Unexpected safety status fields')
                 return safety.status()
@@ -103,6 +105,22 @@ class SchedulingService:
                                 None)
                 return safety.review_evidence(payload['case_ref'],
                     mock_saga=configured.saga if configured is not None else None)
+            if action == 'safety_review_checklist':
+                if set(payload)!={'case_ref'}:
+                    raise ValueError('Only an opaque case reference is accepted')
+                return ReviewAttestationLedger(
+                    self.db_path,identity.clinic_id).status(payload['case_ref'])
+            if action == 'safety_record_review_check':
+                if (set(payload)-{'case_ref','check_code','evidence_sha256',
+                                 'review_acknowledged'} or
+                    not {'case_ref','check_code','review_acknowledged'}<=set(payload)):
+                    raise ValueError('Explicit check reference and acknowledgement required')
+                return ReviewAttestationLedger(
+                    self.db_path,identity.clinic_id).record(
+                        payload['case_ref'],payload['check_code'],
+                        evidence_sha256=payload.get('evidence_sha256'),
+                        actor_credential_id=identity.credential_id,
+                        review_acknowledged=payload['review_acknowledged'],now=now)
             if action == 'safety_discard_handoff':
                 if set(payload)!={'offer_id','review_acknowledged'}:
                     raise ValueError('Explicit handoff review required')
