@@ -36,3 +36,11 @@ Novos cenários nos arquivos `test_briefing_view.py` e `test_briefing_server.py`
 A demonstração é offline, utiliza dados sintéticos e não executa IA clínica, diagnósticos, agendamento real, escrita no Google, envio WhatsApp ou cobranças. Pacientes reais exigirão LGPD, autorização, segregação multi-clínica, logs e segurança de servidor. O texto curto não cria nem revela histórico clínico completo.
 
 **Não mesclar automaticamente em `main`, não atualizar o Render com o backend completo, não enviar mensagens a clientes/pacientes reais e não alterar NÁUTILOS.**
+
+## Verificação conjunta da prontidão nas seis frentes
+
+Novo contrato `nexus_adaptacao/six_fronts_demo_gate.py`, `assess_six_fronts_fictional_demo`. Recebe o relatório **fictício** de cinco frentes e o resultado sintético do briefing. Exige que as cinco verificações estejam liberadas para **análise humana** e que o resumo do painel e a prévia WhatsApp tenham exatamente os três campos; dados históricos ficam em abas separadas e informações essenciais não podem estar pendentes. Rejeita respostas simuladas genéricas (“sim, tenho exames”) que omitem quais exames. Se falha, a demonstração **não é classificada como pronta**. Nenhum texto clínico, telefone, nome, detalhe de exame ou observação é devolvido no relatório, apenas flags e códigos de bloqueio predefinidos.
+
+**Importante:** trata-se de validação de *fixtures* do próprio NEXUS. Todos os dados são atestados pelo chamador; o gate não autentica profissionais, pacientes, Google, Meta ou a validade clínica de respostas. O relatório nunca autoriza uma chamada real, acesso à agenda, cobrança ou contato empresarial. A decisão humana e os nove critérios externos de produção continuam mandatórios.
+
+Testes adicionais: `tests/test_six_fronts_demo_gate.py` para compatibilidade das seis frentes, recusas por campo incompleto, história misturada, dados sensíveis, fonte não fictícia, tentativas de mascarar ações reais e respostas vagas.
