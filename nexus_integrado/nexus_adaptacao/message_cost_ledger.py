@@ -128,9 +128,16 @@ class MessageCostLedger:
             if old is not None:
                 if old[0] != period or old[1] != cost:
                     raise ValueError("Operação opaca reutilizada com parâmetros diferentes")
-                return dict(allowed=old[2] == "reserved", state=old[2],
-                            idempotent=True, sends_performed=0,
-                            billable_patients_created=0, simulation_only=True)
+                # Replayed reservation is never a new send authorization. A
+                # crash may have occurred after provider acceptance but before
+                # its receipt. Keep the original intent and budget occupied;
+                # only an independently reviewed worker may resolve it.
+                return dict(allowed=False, state=old[2],
+                            replay_blocked=True, idempotent=True,
+                            manual_review_required=old[2] in (
+                                "reserved", "review_required"),
+                            sends_performed=0, billable_patients_created=0,
+                            simulation_only=True)
             bound = db.execute("""SELECT cap_micros FROM message_cost_months
                 WHERE clinic_id=? AND month=?""", (clinic,period)).fetchone()
             if bound is not None and bound[0] != cap:
