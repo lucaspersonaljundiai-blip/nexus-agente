@@ -1,3 +1,14 @@
+# Estado de desenvolvimento — 21/10/2026: 1.503 testes offline
+
+Nova rodada das dez frentes: consulte `RELATORIO_10_FRENTES_1503_TESTES_2026-10-21.md`,
+`docs/RODADA_3_10_FRENTES_2026-10-21.md` e `docs/CHECKLIST_PUBLICACAO_2026-10-21.md`.
+Os 1.503 testes foram aprovados em **seis grupos** (1.272 atuais + 231 históricos),
+sem qualquer chamada real a Meta, Google ou pacientes. O sistema **não está pronto para produção**.
+Para repetir em CI local: `python scripts/run_test_shards.py`. O resto deste README preserva
+anotações históricas de versões anteriores.
+
+---
+
 > **Etapa de 20/10/2026 — recuperação conservadora de mensagens (1.210 testes locais):**
 > veja `README_ENTREGA_INCERTA.md` e `RELATORIO_RECUPERACAO_ENTREGA_1210_TESTES_2026-10-20.md`.
 > O sistema **não está em produção**, não transmite mensagens reais nem escreve no Google Agenda.
