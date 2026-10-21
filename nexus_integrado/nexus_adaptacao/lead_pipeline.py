@@ -39,11 +39,16 @@ def change_stage(lead: B2BLead, stage: str) -> B2BLead:
         return lead  # idempotent
     if stage not in _STEPS[lead.stage]:
         raise ValueError("Transição de funil inválida")
-    if stage == "permitted" and not lead.business_contact_permission:
+    # Consent, diagnosis and readiness are revocable assertions. Never
+    # allow a stale stage to advance after permission has been withdrawn.
+    # Disqualification is always allowed, including after revoked consent.
+    if stage != "disqualified" and not lead.business_contact_permission:
         raise PermissionError("Contato empresarial não autorizado")
-    if stage == "pilot_proposed" and not lead.diagnosed_problem:
+    if (stage in ("pilot_proposed", "pilot_agreed", "pilot_completed", "contracted")
+            and not lead.diagnosed_problem):
         raise ValueError("Diagnóstico ainda não realizado")
-    if stage == "pilot_agreed" and not lead.readiness_for_pilot:
+    if (stage in ("pilot_agreed", "pilot_completed", "contracted")
+            and not lead.readiness_for_pilot):
         raise ValueError("Piloto sem preparação")
     return replace(lead, stage=stage)
 
