@@ -44,6 +44,7 @@ class SignedMetaContactEligibilityTests(unittest.TestCase):
         msg['type']=kind
         if kind=='interactive':
             msg.pop('text',None)
+            msg['context']={'id':'wamid.offline.outbound.1'}
             msg['interactive']={'type':'button_reply','button_reply':{
                 'id':'slot.one','title':'09:00'}}
         if kind=='image':
@@ -274,6 +275,111 @@ class SignedMetaContactEligibilityTests(unittest.TestCase):
             self.optin(allowed=True,at=NOW)
         with self.assertRaises(PermissionError):
             self.draft()
+
+
+    def test_30_text_without_valid_body_never_opens_window(self):
+        self.optin()
+        variants=(None,{}, {'body':None}, {'body':''},
+                  {'body':'   '},{'body':'x'*4097})
+        for i,content in enumerate(variants):
+            msg=mock_message(event_id=f'wamid.invalid.text.{i}')
+            if content is None:
+                msg.pop('text')
+            else:
+                msg['text']=content
+            raw,sig=signed(batch(messages=[msg]))
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                self.elig.record_signed_inbound(raw,sig,now=NOW)
+            with self.assertRaises(PermissionError):
+                self.draft()
+        self.assertEqual(self.inbox.counts('clinic-a'),{'message':len(variants)})
+
+    def test_31_missing_interactive_context_does_not_open_window(self):
+        self.optin()
+        msg=mock_message(event_id='wamid.invalid.nocontext')
+        msg['type']='interactive'
+        msg.pop('text')
+        msg['interactive']={'type':'button_reply','button_reply':{'id':'slot.one'}}
+        raw,sig=signed(batch(messages=[msg]))
+        with self.assertRaises(ValueError):
+            self.elig.record_signed_inbound(raw,sig,now=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+
+    def test_32_invalid_interactive_context_is_rejected(self):
+        self.optin()
+        for i,context in enumerate((
+            {'id':'outside'}, {'id':''}, {'id':123}, {'id':'wamid.'}, None
+        )):
+            msg=mock_message(event_id=f'wamid.invalid.context.{i}')
+            msg['type']='interactive'
+            msg.pop('text')
+            msg['context']=context
+            msg['interactive']={'type':'button_reply','button_reply':{'id':'slot.one'}}
+            raw,sig=signed(batch(messages=[msg]))
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                self.elig.record_signed_inbound(raw,sig,now=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+
+    def test_33_unsupported_interactive_type_does_not_open_window(self):
+        self.optin()
+        for i,kind in enumerate(('button','flow','mock_only',None)):
+            msg=mock_message(event_id=f'wamid.invalid.subkind.{i}')
+            msg.pop('text')
+            msg['type']='interactive'
+            msg['context']={'id':'wamid.offline.outbound.1'}
+            msg['interactive']={'type':kind, 'button_reply':{'id':'slot.one'}}
+            raw,sig=signed(batch(messages=[msg]))
+            with self.subTest(kind=kind),self.assertRaises(ValueError):
+                self.elig.record_signed_inbound(raw,sig,now=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+
+    def test_34_malformed_choice_id_cannot_open_window(self):
+        self.optin()
+        for i,ident in enumerate((None,'','bad id',42,'x'*161)):
+            msg=mock_message(event_id=f'wamid.invalid.choice.{i}')
+            msg.pop('text')
+            msg['type']='interactive'
+            msg['context']={'id':'wamid.offline.outbound.1'}
+            msg['interactive']={'type':'button_reply',
+                                'button_reply':{'id':ident}}
+            raw,sig=signed(batch(messages=[msg]))
+            with self.subTest(i=i),self.assertRaises(ValueError):
+                self.elig.record_signed_inbound(raw,sig,now=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+
+    def test_35_mixed_batch_with_invalid_click_is_all_or_nothing(self):
+        self.optin()
+        valid=mock_message(event_id='wamid.mixed.valid.1')
+        malformed=mock_message(event_id='wamid.mixed.invalid.2')
+        malformed['type']='interactive'
+        malformed.pop('text')
+        malformed['interactive']={'type':'button_reply',
+                                  'button_reply':{'id':'slot.one'}}
+        raw,sig=signed(batch(messages=[valid,malformed]))
+        with self.assertRaises(ValueError):
+            self.elig.record_signed_inbound(raw,sig,now=NOW)
+        with self.assertRaises(PermissionError):
+            self.draft()
+        # Evidence stays encrypted for review; no service window is committed.
+        self.assertEqual(self.inbox.counts('clinic-a'),{'message':2})
+
+    def test_36_valid_bound_list_reply_is_eligible_but_never_sends(self):
+        msg=mock_message(event_id='wamid.list.reply.1')
+        msg.pop('text')
+        msg['type']='interactive'
+        msg['context']={'id':'wamid.offline.outbound.1'}
+        msg['interactive']={'type':'list_reply',
+                            'list_reply':{'id':'slot.one','title':'09:00'}}
+        raw,sig=signed(batch(messages=[msg]))
+        report=self.elig.record_signed_inbound(raw,sig,now=NOW)
+        self.optin()
+        self.assertEqual(report['signed_inbound_windows_recorded'],1)
+        self.assertFalse(report['send_authorized'])
+        self.assertFalse(self.draft().ready_for_automatic_send)
 
 
 if __name__=='__main__':
