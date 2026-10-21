@@ -121,6 +121,39 @@ class ConfirmSandboxTests(unittest.TestCase):
             self.signed()
         self.assertEqual(self.agenda.active_count(),0)
 
+    def test_signed_duplicate_confirmation_fields_fail_before_booking(self):
+        self.prepare()
+        raw,_=self.signed()
+        edits=[
+            (b'"type":"interactive"',b'"type":"text","type":"interactive"'),
+            (b'"phone_number_id":"'+PHONE.encode()+b'"',
+             b'"phone_number_id":"000000000000","phone_number_id":"'+PHONE.encode()+b'"'),
+            (b'"id":"'+CONFIRM_ID.encode()+b'"',
+             b'"id":"mock.inbound.'+b'0'*32+b'","id":"'+CONFIRM_ID.encode()+b'"'),
+        ]
+        for before,after in edits:
+            with self.subTest(field=before):
+                self.assertIn(before,raw)
+                forged=raw.replace(before,after,1)
+                signed='sha256='+hmac.new(KEY,forged,hashlib.sha256).hexdigest()
+                with self.assertRaises(ValueError):
+                    self.receive(forged,signed)
+                self.assertEqual(self.intent_count(),0)
+                self.assertEqual(self.agenda.active_count(),0)
+                self.assertEqual(self.bridge.summary(),{})
+
+    def test_signed_duplicate_confirmation_offer_intent_never_replays(self):
+        self.prepare()
+        raw,_=self.signed()
+        before=b'"button_reply":{'
+        self.assertIn(before,raw)
+        duplicated=raw.replace(before,b'"button_reply":{},"button_reply":{',1)
+        sig='sha256='+hmac.new(KEY,duplicated,hashlib.sha256).hexdigest()
+        with self.assertRaises(ValueError):
+            self.receive(duplicated,sig)
+        self.assertEqual(self.intent_count(),0)
+        self.assertEqual(self.agenda.active_count(),0)
+
     def test_invalid_signature_rejected_before_intent(self):
         self.prepare()
         raw,sig=self.signed()
