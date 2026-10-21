@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
-from json import loads
+from json import loads, dumps
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
@@ -125,13 +125,15 @@ def _aware_event_boundary(boundary: Any, zone: ZoneInfo) -> datetime:
 
 def _event_blocker(event: dict[str, Any], zone: ZoneInfo, *, calendar_id: str,
                    professional_id: str, unit_id: str) -> Appointment | None:
+    # Identity must be valid EVEN for explicitly free/cancelled records.
+    # Otherwise a non-blocking duplicate could silently hide a mid-read change.
+    event_id = event.get("id")
+    if not isinstance(event_id, str) or not event_id or len(event_id) > 2048:
+        raise CalendarReadOnlyError("Evento sem identificador válido")
     # Cancelamentos e eventos explicitamente livres não bloqueiam.
     # Estados desconhecidos ficam ocupados por segurança.
     if event.get("status") == "cancelled" or event.get("transparency") == "transparent":
         return None
-    event_id = event.get("id")
-    if not isinstance(event_id, str) or not event_id:
-        raise CalendarReadOnlyError("Evento sem identificador")
     start_field, end_field = event.get("start"), event.get("end")
     if not isinstance(start_field, dict) or not isinstance(end_field, dict):
         raise CalendarReadOnlyError("Evento sem início ou fim")
@@ -159,7 +161,7 @@ def fetch_google_busy_snapshot(
     period_start: datetime, period_end: datetime, bearer_token: str,
     calendar_timezone: str = "America/Sao_Paulo",
     fetched_at: datetime | None = None, page_loader: PageLoader | None = None,
-    max_pages: int = 50,
+    max_pages: int = 50, max_events: int = 10_000,
 ) -> GoogleBusySnapshot:
     """Lê TODOS os eventos de período limitado, paginando ou falhando fechado.
 
@@ -176,8 +178,10 @@ def fetch_google_busy_snapshot(
         raise CalendarReadOnlyError("Período inválido")
     if period_end - period_start > timedelta(days=366):
         raise CalendarReadOnlyError("Janela muito grande")
-    if not isinstance(max_pages, int) or not 1 <= max_pages <= 100:
+    if type(max_pages) is not int or not 1 <= max_pages <= 100:
         raise CalendarReadOnlyError("Limite de páginas inválido")
+    if type(max_events) is not int or not 1 <= max_events <= 100_000:
+        raise CalendarReadOnlyError("Limite de eventos inválido")
     try:
         zone = ZoneInfo(calendar_timezone)
     except (KeyError, ValueError) as err:
@@ -197,10 +201,12 @@ def fetch_google_busy_snapshot(
         "fields": "nextPageToken,items(id,status,transparency,start,end)",
     }
     seen_tokens: set[str] = set()
-    # Duplicated Google IDs with DIFFERENT intervals indicate a mixed or
-    # changing pagination snapshot. Do not interpret such a read as complete.
-    source_events_by_id: dict[str, Appointment] = {}
+    # Track ALL source event identities, including explicitly free/cancelled.
+    # A single ID with changing busy status, transparency or time is an
+    # inconsistent read, even when the earlier implementation skipped one copy.
+    source_events_by_id: dict[str, bytes] = {}
     blockers_by_id: dict[str, Appointment] = {}
+    event_count = 0
     for _ in range(max_pages):
         url = base + "?" + urlencode(params)
         try:
@@ -212,18 +218,30 @@ def fetch_google_busy_snapshot(
             raise CalendarReadOnlyError("Falha de transporte: leitura incompleta") from None
         if not isinstance(page, dict) or not isinstance(page.get("items"), list):
             raise CalendarReadOnlyError("Resposta incompleta do Google Agenda")
+        if len(page["items"]) > 2500 or event_count + len(page["items"]) > max_events:
+            raise CalendarReadOnlyError("Limite de eventos: leitura não confiável")
+        event_count += len(page["items"])
         for event in page["items"]:
             if not isinstance(event, dict):
                 raise CalendarReadOnlyError("Evento malformado")
             block = _event_blocker(event, zone, calendar_id=calendar_id,
                                    professional_id=professional_id, unit_id=unit_id)
+            source_id = event["id"]
+            # Hash only the minimal Google fields. Never persist patient titles,
+            # descriptions or contacts, even when present in a test fixture.
+            try:
+                fingerprint = sha256(dumps([
+                    event.get("status"), event.get("transparency"),
+                    event.get("start"), event.get("end"),
+                ], sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).digest()
+            except (ValueError, TypeError):
+                raise CalendarReadOnlyError("Campos de evento malformados") from None
+            prior_source = source_events_by_id.get(source_id)
+            if prior_source is not None and prior_source != fingerprint:
+                raise CalendarReadOnlyError("Evento mudou durante a paginação")
+            source_events_by_id[source_id] = fingerprint
             if block is None:
                 continue
-            source_id = event["id"]
-            prior_source = source_events_by_id.get(source_id)
-            if prior_source is not None and prior_source != block:
-                raise CalendarReadOnlyError("Evento mudou durante a paginação")
-            source_events_by_id[source_id] = block
             prior = blockers_by_id.get(block.appointment_id)
             if prior is not None and prior != block:
                 raise CalendarReadOnlyError("Evento duplicado conflitante")
@@ -234,7 +252,8 @@ def fetch_google_busy_snapshot(
             fingerprint = sha256("|".join(f"{b.appointment_id}:{b.start.isoformat()}:{b.end.isoformat()}" for b in ordered).encode()).hexdigest()
             return GoogleBusySnapshot(calendar_id, professional_id, unit_id, period_start,
                                       period_end, stamp, ordered, fingerprint)
-        if not isinstance(next_token, str) or not next_token or next_token in seen_tokens:
+        if (not isinstance(next_token, str) or not next_token or
+                len(next_token) > 2048 or next_token in seen_tokens):
             raise CalendarReadOnlyError("Paginação inválida, leitura incompleta")
         seen_tokens.add(next_token)
         params["pageToken"] = next_token
