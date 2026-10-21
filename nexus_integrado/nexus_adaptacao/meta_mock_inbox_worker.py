@@ -82,7 +82,6 @@ class SyntheticMetaInboxWorker:
         if clinic not in self.inbox._routes:
             raise PermissionError("Clínica não configurada")
         with self.inbox._write() as db:
-            db.execute("PRAGMA foreign_keys=ON")
             rows = db.execute("""
                 SELECT i.item_digest, w.state, w.generation, w.lease_expires
                 FROM meta_mock_inbox i LEFT JOIN meta_mock_work_items w
