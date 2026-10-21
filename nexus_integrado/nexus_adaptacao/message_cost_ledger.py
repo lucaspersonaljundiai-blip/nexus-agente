@@ -122,6 +122,13 @@ class MessageCostLedger:
         cap = _micros(monthly_cap_brl, allow_zero=False,
                       maximum=Decimal("1000000"))
         with self._write() as db:
+            # Validate immutable clinic/month budget BEFORE returning from a
+            # replay. Otherwise an inconsistent cap can pass the idempotency
+            # branch silently and hide a caller configuration mistake.
+            bound = db.execute("""SELECT cap_micros FROM message_cost_months
+                WHERE clinic_id=? AND month=?""", (clinic,period)).fetchone()
+            if bound is not None and bound[0] != cap:
+                raise ValueError("Teto mensal não pode mudar silenciosamente")
             old = db.execute("""SELECT month,reserved_micros,state
                 FROM message_cost_intents WHERE clinic_id=? AND intent_id=?""",
                 (clinic, key)).fetchone()
@@ -138,10 +145,6 @@ class MessageCostLedger:
                                 "reserved", "review_required"),
                             sends_performed=0, billable_patients_created=0,
                             simulation_only=True)
-            bound = db.execute("""SELECT cap_micros FROM message_cost_months
-                WHERE clinic_id=? AND month=?""", (clinic,period)).fetchone()
-            if bound is not None and bound[0] != cap:
-                raise ValueError("Teto mensal não pode mudar silenciosamente")
             if bound is None:
                 db.execute("""INSERT INTO message_cost_months VALUES(?,?,?)""",
                            (clinic,period,cap))
