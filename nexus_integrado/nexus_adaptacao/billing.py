@@ -30,6 +30,9 @@ def _id(value: str) -> str:
 
 
 def _price(value: object) -> Decimal:
+    # Decimal(True) == Decimal(1): never interpret a Boolean as a price.
+    if type(value) is bool:
+        raise ValueError("Preço inválido")
     try:
         result = Decimal(value)
     except (InvalidOperation, TypeError, ValueError) as exc:
@@ -73,6 +76,12 @@ def quote(plan: ClinicPlan, count: int, *, base_discount: Decimal = Decimal("0")
     """Discount affects base only; no automatic real invoice in observer month."""
     if type(count) is not int or count < 0:
         raise ValueError("Quantidade de pacientes inválida")
+    # Boolean flags accidentally passed as monetary values would silently
+    # turn a 100%-discount or a free trial on/off; require intentional types.
+    if type(base_discount) is bool:
+        raise ValueError("Desconto inválido")
+    if type(observation) is not bool:
+        raise ValueError("Mês de observação deve ser booleano")
     try:
         discount = Decimal(base_discount)
     except (InvalidOperation, TypeError, ValueError) as exc:
