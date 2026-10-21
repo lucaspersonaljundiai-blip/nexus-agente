@@ -4,7 +4,7 @@
 
 ## Objetivo
 
-Quando uma reserva, antecipação, cancelamento ou entrega de mensagem chegar ao estado durável \`review_required\`, o NEXUS **não pode assumir sucesso nem fracasso externo**. O administrador precisa investigar o resultado real em sistema independente e manter o caso bloqueado até existir um procedimento de resolução, aprovado separadamente.
+Quando uma reserva, antecipação, cancelamento ou entrega de mensagem chegar ao estado durável `review_required`, o NEXUS **não pode assumir sucesso nem fracasso externo**. O administrador precisa investigar o resultado real em sistema independente e manter o caso bloqueado até existir um procedimento de resolução, aprovado separadamente.
 
 Diferenciar três conceitos:
 
@@ -14,25 +14,25 @@ Diferenciar três conceitos:
 
 ## Rotina restrita ao administrador
 
-As ações internas abaixo são executadas somente por \`SchedulingService.execute\` com credencial \`clinic_admin\`. São testadas diretamente, não expostas pelo servidor HTTP.
+As ações internas abaixo são executadas somente por `SchedulingService.execute` com credencial `clinic_admin`. São testadas diretamente, não expostas pelo servidor HTTP.
 
 | Ação interna | Entrada | Efeito |
 | --- | --- | --- |
-| \`safety_review_queue\` | \`{}\` ou \`{"limit":30}\` | Lista referências opacas, por clínica, das operações em disputa |
-| \`safety_review_evidence\` | \`{"case_ref":"nexus-case-..."}\` | Confere integridade das proteções locais e estado do diário simulado |
-| \`safety_review_checklist\` | \`{"case_ref":"nexus-case-..."}\` | Mostra verificações declaradas, pendências e bloqueios restantes |
-| \`safety_record_review_check\` | \`{"case_ref":"...","check_code":"...","review_acknowledged":true}\` | Grava imutavelmente uma declaração de verificação, data e identificador pseudonimizado do responsável |
+| `safety_review_queue` | `{}` ou `{"limit":30}` | Lista referências opacas, por clínica, das operações em disputa |
+| `safety_review_evidence` | `{"case_ref":"nexus-case-..."}` | Confere integridade das proteções locais e estado do diário simulado |
+| `safety_review_checklist` | `{"case_ref":"nexus-case-..."}` | Mostra verificações declaradas, pendências e bloqueios restantes |
+| `safety_record_review_check` | `{"case_ref":"...","check_code":"...","review_acknowledged":true}` | Grava imutavelmente uma declaração de verificação, data e identificador pseudonimizado do responsável |
 
-Nos itens externos, \`safety_record_review_check\` também exige \`"evidence_sha256"\` com **64 caracteres hexadecimais minúsculos**. Trata-se de uma impressão digital de material que o administrador afirma ter analisado, **não de uma validação criptográfica da origem ou veracidade** da evidência. O arquivo comprobatório, qualquer conteúdo clínico e qualquer texto livre **não são guardados** no diário.
+Nos itens externos, `safety_record_review_check` também exige `"evidence_sha256"` com **64 caracteres hexadecimais minúsculos**. Trata-se de uma impressão digital de material que o administrador afirma ter analisado, **não de uma validação criptográfica da origem ou veracidade** da evidência. O arquivo comprobatório, qualquer conteúdo clínico e qualquer texto livre **não são guardados** no diário.
 
 ## Quais verificações existem
 
 | Tipo de disputa | Códigos registrados |
 | --- | --- |
-| Nova reserva | \`local_hold_inspected\`, \`mock_journal_inspected\`, \`independent_calendar_evidence_recorded\` |
-| Antecipação | \`original_booking_inspected\`, \`target_hold_inspected\`, \`independent_calendar_evidence_recorded\` |
-| Cancelamento | \`original_booking_inspected\`, \`independent_calendar_evidence_recorded\` |
-| Mensagem incerta | \`handoff_state_inspected\`, \`independent_delivery_evidence_recorded\` |
+| Nova reserva | `local_hold_inspected`, `mock_journal_inspected`, `independent_calendar_evidence_recorded` |
+| Antecipação | `original_booking_inspected`, `target_hold_inspected`, `independent_calendar_evidence_recorded` |
+| Cancelamento | `original_booking_inspected`, `independent_calendar_evidence_recorded` |
+| Mensagem incerta | `handoff_state_inspected`, `independent_delivery_evidence_recorded` |
 
 Cada verificação exige declaração explícita e é **imutável por caso e código**: repetir o mesmo registro é idempotente; apresentar impressão digital diferente não substitui o comprovante anterior. Uma correção real exigirá fluxo formal de auditoria ainda não implementado.
 
@@ -43,9 +43,9 @@ Cada verificação exige declaração explícita e é **imutável por caso e có
 - Evidência externa sem impressão digital no formato exigido: **recusar o registro**.
 - Códigos de verificação incompatíveis com o tipo de disputa: **recusar**.
 - Checklist incompleta ou completa: **não confirmar nem cancelar consulta; não liberar bloqueio; não repetir mensagens**.
-- Clínica suspensa com qualquer ocorrência \`review_required\`: **não reativar a operação**. O reconhecimento da análise por si só não é resolução.
+- Clínica suspensa com qualquer ocorrência `review_required`: **não reativar a operação**. O reconhecimento da análise por si só não é resolução.
 
-Os campos \`checklist_recorded_complete\` e \`recorded_checks\` significam **somente que declarações foram registradas**. Os campos \`external_outcome_verified\`, \`provider_evidence_verified_by_nexus\`, \`dispute_resolved\`, \`automatic_retry_allowed\`, \`automatic_confirmation_allowed\` e \`automatic_slot_release_allowed\` permanecem **falsos**, mesmo quando todos os itens estiverem presentes.
+Os campos `checklist_recorded_complete` e `recorded_checks` significam **somente que declarações foram registradas**. Os campos `external_outcome_verified`, `provider_evidence_verified_by_nexus`, `dispute_resolved`, `automatic_retry_allowed`, `automatic_confirmation_allowed` e `automatic_slot_release_allowed` permanecem **falsos**, mesmo quando todos os itens estiverem presentes.
 
 ## O que ainda falta para um procedimento real
 
