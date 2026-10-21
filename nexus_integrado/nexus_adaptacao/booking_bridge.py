@@ -21,7 +21,7 @@ import hashlib
 import json
 import sqlite3
 
-from .calendar_saga import CalendarSaga, SagaCommand
+from .calendar_saga import CalendarSaga, SagaCommand, SagaRejected
 from .durable_agenda import DurableAgenda
 from .rules import Appointment, _ensure_aware
 from .integrity import inspect_agenda
@@ -336,7 +336,13 @@ class BookingBridge:
             return self._set_review(request_id,prewrite_error)
         saga_stage = None if interrupt_at=='after_saga' else interrupt_at
         # Caller may retry after an ambiguous timeout using the same request ID.
-        progress=self.saga.submit(command,interrupt_at=saga_stage)
+        # A journal already bound to DIFFERENT immutable command must be
+        # quarantined, not crash the entire clinic's manual recovery batch.
+        # Never forge a new request key or retry with a modified payload.
+        try:
+            progress=self.saga.submit(command,interrupt_at=saga_stage)
+        except SagaRejected:
+            return self._set_review(request_id,'SAGA_COMMAND_REJECTED')
         if progress.status=='review_required':
             return self._set_review(request_id,'EXTERNAL_REVIEW_REQUIRED')
         if progress.status!='committed':
