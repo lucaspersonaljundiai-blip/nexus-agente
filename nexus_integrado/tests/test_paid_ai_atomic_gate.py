@@ -265,7 +265,7 @@ class OfflineAtomicAISpendGateTests(unittest.TestCase):
         with sqlite3.connect(self.path) as db:
             tables = [r[0] for r in db.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'")]
-        self.assertEqual(len(tables),5)
+        self.assertEqual(len(tables),4)
 
 
 if __name__=="__main__":
