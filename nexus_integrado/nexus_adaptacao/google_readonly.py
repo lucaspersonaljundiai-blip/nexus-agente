@@ -65,6 +65,11 @@ class _NoGoogleRedirect(HTTPRedirectHandler):
 
 
 def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
+    # Defense in depth: synthetic OAuth credentials never reach a real HTTP
+    # client, even if an upstream caller forgets the fixture_only marker.
+    auth = headers.get("Authorization")
+    if isinstance(auth, str) and auth.startswith("Bearer mock.google.access."):
+        raise CalendarReadOnlyError("Token fictício não pode sair para a rede")
     # Fixed external endpoint is the ONLY permitted target for this transport.
     # URL construction is internal; never accept a caller-controlled redirect.
     from urllib.parse import urlsplit
@@ -188,6 +193,10 @@ def fetch_google_busy_snapshot(
         raise CalendarReadOnlyError("Fuso da clínica inválido") from err
     stamp = fetched_at or datetime.now(timezone.utc)
     _ensure_aware(stamp)
+    # Never silently promote a synthetic OAuth token into an actual provider
+    # request via the default transport (including direct low-level callers).
+    if bearer_token.startswith("mock.google.access.") and page_loader is None:
+        raise CalendarReadOnlyError("Token fictício não pode sair para a rede")
     loader = page_loader or _http_get_json
     base = "https://www.googleapis.com/calendar/v3/calendars/" + quote(calendar_id, safe="") + "/events"
     params: dict[str, str] = {
