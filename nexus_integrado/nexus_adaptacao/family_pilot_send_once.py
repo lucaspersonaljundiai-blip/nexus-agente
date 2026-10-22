@@ -68,7 +68,8 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
                 nexus_family_pilot_events e JOIN nexus_family_pilot_contacts c
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest
                 WHERE e.clinic_id=%s AND e.event_digest=%s
-                  AND e.sender_digest=%s FOR UPDATE OF e""",
+                  AND e.sender_digest=%s AND c.consent_confirmed=TRUE
+                  FOR UPDATE OF e""",
                 (clinic_id,event_digest,sender_digest))
             row=cur.fetchone()
             if not row or row[1] != "queued" or not row[0]:
