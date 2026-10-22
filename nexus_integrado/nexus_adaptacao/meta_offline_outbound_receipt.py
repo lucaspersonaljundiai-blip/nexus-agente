@@ -26,7 +26,8 @@ class OfflineMetaReceiptReconciliation:
     """Fenced synthetic outbound intent -> mock acceptance -> active poll."""
 
     def __init__(self, bridge: OfflineMetaActivePollBridge, *,
-                 local_worker_proof_key: bytes):
+                 local_worker_proof_key: bytes,
+                 strict_worker_only: bool=False):
         if type(bridge) is not OfflineMetaActivePollBridge:
             raise TypeError("Active poll bridge required")
         if (type(local_worker_proof_key) is not bytes or
@@ -34,6 +35,10 @@ class OfflineMetaReceiptReconciliation:
                 local_worker_proof_key in (
                     bridge._secret,bridge._signing_secret,bridge.ledger._key)):
             raise ValueError("Independent local worker proof key required")
+        if (type(strict_worker_only) is not bool or
+                strict_worker_only is not bridge._strict_worker_only):
+            raise ValueError("Strict worker setting must match poll bridge")
+        self._strict_worker_only=strict_worker_only
         self.bridge=bridge
         self._worker_key=local_worker_proof_key
         with bridge.ledger._db() as db:
@@ -164,6 +169,8 @@ class OfflineMetaReceiptReconciliation:
         MAC is an operator-local synthetic assertion over the exact response
         bytes, intent, clinic and prepared payload. No public API exposes it.
         """
+        if self._strict_worker_only:
+            raise PermissionError("Legacy receipt registration disabled: use fenced worker")
         _ensure_aware(now)
         if (type(clinic_id) is not str or clinic_id not in self.bridge._routes or
                 type(intent_id) is not str or not _INTENT.fullmatch(intent_id)):
