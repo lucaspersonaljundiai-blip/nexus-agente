@@ -50,7 +50,10 @@ class MetaTestOperatorCliTests(unittest.TestCase):
     def test_send_without_explicit_phrase_is_blocked(self):
         with patch.object(cli, "send_operator_approved_test_reply") as send:
             code, output = self.call(["--send"],
-                env={"NEXUS_META_PROBE_ENABLED": "1"})
+                env={ "NEXUS_META_PROBE_ENABLED": "1",
+                     "NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_REPLY_ONE_SHOT_ENABLED": "1",
+                     "NEXUS_META_OUTBOUND_OPERATOR_APPROVAL": "1" })
         self.assertEqual(code, 2)
         self.assertIn("BLOQUEADO", output)
         send.assert_not_called()
@@ -75,7 +78,10 @@ class MetaTestOperatorCliTests(unittest.TestCase):
                           return_value={"provider_accepted": True}) as send:
             code, output = self.call(
                 ["--send", "--confirm", "NEXUS-TESTE-ENVIO-UNICO"],
-                env={"NEXUS_META_PROBE_ENABLED": "1"})
+                env={ "NEXUS_META_PROBE_ENABLED": "1",
+                     "NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_REPLY_ONE_SHOT_ENABLED": "1",
+                     "NEXUS_META_OUTBOUND_OPERATOR_APPROVAL": "1" })
         self.assertEqual(code, 0)
         self.assertIn("entrega nao comprovada", output)
         send.assert_called_once()
@@ -85,7 +91,10 @@ class MetaTestOperatorCliTests(unittest.TestCase):
                           return_value={"provider_accepted": False}):
             code, output = self.call(
                 ["--send", "--confirm", "NEXUS-TESTE-ENVIO-UNICO"],
-                env={"NEXUS_META_PROBE_ENABLED": "1"})
+                env={ "NEXUS_META_PROBE_ENABLED": "1",
+                     "NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_REPLY_ONE_SHOT_ENABLED": "1",
+                     "NEXUS_META_OUTBOUND_OPERATOR_APPROVAL": "1" })
         self.assertEqual(code, 3)
         self.assertIn("nao reenviar", output)
 
@@ -94,7 +103,10 @@ class MetaTestOperatorCliTests(unittest.TestCase):
                           side_effect=RuntimeError("sensitive-credential")):
             code, output = self.call(
                 ["--send", "--confirm", "NEXUS-TESTE-ENVIO-UNICO"],
-                env={"NEXUS_META_PROBE_ENABLED": "1"})
+                env={ "NEXUS_META_PROBE_ENABLED": "1",
+                     "NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_REPLY_ONE_SHOT_ENABLED": "1",
+                     "NEXUS_META_OUTBOUND_OPERATOR_APPROVAL": "1" })
         self.assertEqual(code, 2)
         self.assertIn("BLOQUEADO", output)
         self.assertNotIn("sensitive-credential", output)
