@@ -320,7 +320,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         WHERE clinic_id=%s AND contact_digest=%s""",
                         (clinic_id,sender_digest))
                     reply = (_doctor_view(cur,clinic_id) if role == "MEDICO"
-                             else _patient_turn(cur,clinic_id,digest,"NEXUS PILOTO"))
+                             else _patient_turn(cur,clinic_id,sender_digest,"NEXUS PILOTO"))
                 else:
                     reply = ("Este e o piloto FICTICIO NEXUS. Para participar, "
                              "responda ACEITO. Para recusar, responda PARAR. "
