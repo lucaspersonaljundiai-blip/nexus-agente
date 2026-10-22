@@ -15,6 +15,12 @@ import re
 from urllib.parse import parse_qsl
 
 _ALLOWED = frozenset({"hub.mode", "hub.verify_token", "hub.challenge"})
+# Meta may send both documented dotted names and legacy underscore aliases.
+# Require all aliases to agree exactly to avoid parameter pollution.
+_ALIASES = {"hub_mode": "hub.mode",
+            "hub_verify_token": "hub.verify_token",
+            "hub_challenge": "hub.challenge"}
+_ALLOWED_WITH_ALIASES = _ALLOWED | frozenset(_ALIASES)
 _CHALLENGE = re.compile(r"[0-9]{1,128}\Z")
 
 _HEX = frozenset("0123456789abcdefABCDEF")
@@ -30,12 +36,12 @@ def _validate_raw_query_fields(raw_query: str) -> None:
                                for char in raw_query):
         raise ValueError("Consulta de verificação malformada")
     parts = raw_query.split("&")
-    if len(parts) != 3:
+    if len(parts) not in (3, 6):
         raise ValueError("Número incorreto de parâmetros")
     raw_keys = []
     for part in parts:
         name, separator, value = part.partition("=")
-        if separator != "=" or name not in _ALLOWED:
+        if separator != "=" or name not in _ALLOWED_WITH_ALIASES:
             raise ValueError("Nome de parâmetro ambíguo")
         raw_keys.append(name)
         for index, char in enumerate(value):
@@ -43,8 +49,9 @@ def _validate_raw_query_fields(raw_query: str) -> None:
                                or value[index + 1] not in _HEX
                                or value[index + 2] not in _HEX):
                 raise ValueError("Escape de parâmetro inválido")
-    if len(set(raw_keys)) != len(_ALLOWED):
-        raise ValueError("Parâmetros duplicados")
+    expected = _ALLOWED if len(parts) == 3 else _ALLOWED_WITH_ALIASES
+    if len(set(raw_keys)) != len(parts) or set(raw_keys) != expected:
+        raise ValueError("Parâmetros duplicados ou ausentes")
 
 
 def verify_meta_subscription_query(*, raw_query: str,
@@ -66,14 +73,19 @@ def verify_meta_subscription_query(*, raw_query: str,
     _validate_raw_query_fields(raw_query)
     try:
         pairs = parse_qsl(raw_query, keep_blank_values=True,
-                          strict_parsing=True, max_num_fields=3,
+                          strict_parsing=True, max_num_fields=6,
                           encoding="utf-8", errors="strict")
     except (ValueError, UnicodeError) as exc:
         raise ValueError("Consulta de verificação malformada") from None
     keys = [k for k, _ in pairs]
-    if len(keys) != 3 or set(keys) != _ALLOWED or len(keys) != len(set(keys)):
+    allowed = _ALLOWED if len(keys) == 3 else _ALLOWED_WITH_ALIASES
+    if len(keys) not in (3, 6) or set(keys) != allowed or len(keys) != len(set(keys)):
         raise ValueError("Parâmetros de verificação inesperados")
     fields = dict(pairs)
+    if len(keys) == 6:
+        for alias, canonical in _ALIASES.items():
+            if fields[alias] != fields[canonical]:
+                raise ValueError("Parâmetros de verificação conflitantes")
     if fields["hub.mode"] != "subscribe":
         raise PermissionError("Modo de verificação recusado")
     supplied = fields["hub.verify_token"]
