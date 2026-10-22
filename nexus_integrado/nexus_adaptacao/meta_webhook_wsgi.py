@@ -41,6 +41,24 @@ if os.environ.get("NEXUS_FAMILY_SMOKE_ENABLED") == "1":
             report["patients_simulated"], str(report["doctor_readonly"]).lower())
 
 
+# Opt-in database integration test: only fabricated roles, explicit ROLLBACK.
+# Bootstrap schema is allowed; never calls Meta and never persists bookings.
+if os.environ.get("NEXUS_FAMILY_PG_SMOKE_ENABLED") == "1":
+    try:
+        from .family_pilot_pg_smoke import run_postgres_family_smoke
+        _family_pg_smoke = run_postgres_family_smoke(
+            os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+    except Exception:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_PG_SMOKE result=failed")
+    else:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_PG_SMOKE result=passed patients=%s "
+            "doctor_readonly=true conflict_rejected=true synthetic_rows=0",
+            _family_pg_smoke["fictional_patients"])
+
+
+
 def _operator_approved_one_shot_on_start() -> None:
     """Run only the expressly approved lab reply; never on webhook requests.
 
