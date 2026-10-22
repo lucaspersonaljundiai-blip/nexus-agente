@@ -102,7 +102,7 @@ def make_handler(store: PatientHistoryStore, access: AccessStore):
             if not self._same_site():
                 return self._response({'error': 'Origem bloqueada'},403)
             path = urlsplit(self.path)
-            if path.path != '/api/observations' or path.query:
+            if path.path not in ('/api/observations','/api/prontuario') or path.query:
                 return self._response({'error':'Rota inexistente'},404)
             p,status=self._principal()
             if not p:
@@ -119,10 +119,15 @@ def make_handler(store: PatientHistoryStore, access: AccessStore):
                 data=json.loads(self.rfile.read(length).decode('utf-8'))
                 if not isinstance(data,dict) or set(data) != {'appointment_ref','content'}:
                     raise ValueError('Campos inválidos')
-                # Nota é exclusivamente do profissional autenticado (simulado).
-                store.record_context(p, entry_ref='nota_'+uuid4().hex,
+                # Ambas as rotas só aceitam um clínico autenticado na
+                # DEMONSTRAÇÃO LOCAL. Conteúdo nunca vai ao WhatsApp.
+                # O prontuário é uma sequência de notas, não uma ficha
+                # regulatória pronta para pacientes reais.
+                record_note = path.path == '/api/prontuario'
+                store.record_context(p, entry_ref=('prontuario_' if record_note else 'nota_')+uuid4().hex,
                     appointment_ref=data['appointment_ref'],
-                    occurred_at=datetime.now(timezone.utc),kind='observacao_retorno',
+                    occurred_at=datetime.now(timezone.utc),
+                    kind='nota_prontuario' if record_note else 'observacao_retorno',
                     content=data['content'],source='profissional')
             except (ValueError, TypeError, LookupError):
                 return self._response({'error':'Observação ou consulta inválida'},400)
