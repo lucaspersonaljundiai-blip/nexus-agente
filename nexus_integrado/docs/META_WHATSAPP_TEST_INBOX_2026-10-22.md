@@ -33,7 +33,10 @@
   `NEXUS_META_CLINIC_PHONE_IDS_JSON` com APENAS a clínica de testes,
   `NEXUS_META_APP_SECRET` (na Render, NUNCA no chat),
   `NEXUS_META_POSTGRES_DSN` (Internal Database URL, NUNCA no chat),
-  `NEXUS_META_EVENT_DIGEST_KEY` (32+ bytes, na Render).
+  `NEXUS_META_EVENT_DIGEST_KEY` (32+ bytes, na Render),
+  `NEXUS_META_ALLOWED_TEST_SENDER` (número único, somente dígitos ASCII
+  internacionais, do remetente de teste aprovado; configurar diretamente na
+  Render, nunca em código ou documentação).
 - O flag `NEXUS_META_SANDBOX_ACK` deve permanecer `0` até preflight e confirmação
   de que o usuário enviará APENAS "NEXUS TESTE" de sua conta de teste.
 - Não habilitar `messages` do aplicativo antes do endpoint durável estar pronto.
@@ -57,3 +60,16 @@
 - Resposta pelo WhatsApp não implementada/ativada.
 - Não há armazenamento de conversas de pacientes, consentimento LGPD, retenção,
   autorização, backups ou monitoramento de produção.
+
+## Reforço de isolamento — 22/10/2026 (branch isolada, NÃO implantada)
+- O receptor de laboratório exige `NEXUS_META_ALLOWED_TEST_SENDER` com
+  exatamente um remetente de teste previamente aprovado.
+- Mensagens de outros remetentes retornam HTTP 403 **antes** de qualquer acesso
+  ao banco. Configuração ausente/inválida retorna HTTP 503 (não reconhece evento).
+- O cabeçalho Meta é autenticado por HMAC antes de verificar o remetente; somente
+  texto literal `NEXUS TESTE` é processado. Nenhuma resposta é enviada.
+- Esta proteção está numa branch de revisão separada; o serviço Render atual
+  mantém a branch anterior e **não recebeu este código automaticamente**.
+- Quando houver autorização para teste real, trocar credenciais vazadas,
+  conferir todos os segredos na Render, fazer deploy controlado desta branch e
+  provar os casos de erro sem ativar atendimento de pacientes.
