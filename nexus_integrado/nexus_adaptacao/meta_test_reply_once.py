@@ -25,6 +25,8 @@ import urllib.request
 from collections.abc import Mapping
 
 _REPLY = "NEXUS TESTE OK"
+# Meta temporary TEST NUMBER only; never a production WABA phone number ID.
+_PINNED_TEST_PHONE_ID = "1368227223044885"
 _VERSION = re.compile(r"v[0-9]{1,2}\.[0-9]{1,2}\Z")
 _PHONE = re.compile(r"[0-9]{5,20}\Z")
 _KEY_WINDOW = 15 * 60
@@ -63,6 +65,7 @@ def preflight(env: Mapping[str, str]) -> dict:
     dsn = _required(env, "NEXUS_META_POSTGRES_DSN")
     routes = _required(env, "NEXUS_META_CLINIC_PHONE_IDS_JSON")
     if (not _PHONE.fullmatch(phone) or not _PHONE.fullmatch(sender)
+            or not hmac.compare_digest(phone, _PINNED_TEST_PHONE_ID)
             or not _VERSION.fullmatch(version)
             or len(secret) < 32 or any(x.isspace() for x in secret)
             or len(key.encode("utf-8")) < 32
