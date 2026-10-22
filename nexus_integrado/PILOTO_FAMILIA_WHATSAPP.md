@@ -52,6 +52,27 @@ outro número apropriado. Cada familiar deve aceitar a participação.
 6. Escolher opção da agenda e depois escrever `CONFIRMAR`.
 7. Se outra pessoa reservou primeiro, buscar outro horário.
 
+## Experiência do médico e prontuário opcional (requisito aprovado)
+Na área médica do aplicativo, além de AGENDA, RESUMO e briefing do paciente,
+haverá uma aba **Prontuário**. É opcional: não atrasa o agendamento.
+Durante o piloto, somente notas 100% fictícias em um painel local
+autenticado; **não** inserir notas clínicas reais no WhatsApp nem enviar
+dados clínicos em anúncios. O conteúdo do prontuário não entra no briefing
+de três campos, no relatório técnico ou no agente de patrocínios.
+A aba de demonstração está no `painel_briefing_local.html` e usa a rota
+`/api/prontuario` do servidor local, sem publicar na internet.
+Antes do uso real, exigir autenticação médica específica, criptografia,
+auditoria de versões, controles LGPD e revisão normativa.
+A interface será mobile-first: acesso rápido à agenda, paciente, briefing,
+histórico e prontuário em abas legíveis no celular.
+
+## Janela e relatório
+O operador define uma abertura; a agenda fictícia só aceita agendamentos
+durante os cinco minutos seguintes. **CONFIRMAR** fora do prazo é recusado,
+mesmo que a seleção tenha ocorrido anteriormente. O relatório de encerramento
+separa participantes que conseguiram reservar, vagas livres e métricas
+técnicas observadas, com lacunas expressas caso algo não tenha sido medido.
+
 ## Fluxo de médico (somente quando ativado)
 Após confirmar consentimento com `ACEITO`, enviar `AGENDA` ou `RESUMO`.
 A visão é apenas leitura e usa nomes de papéis fictícios. Nenhum prontuário
@@ -70,7 +91,10 @@ atendimento a pacientes reais nem cobranças/IA paga neste teste.
 ## Pontos pendentes antes do teste externo
 - Confirmar no Render o primeiro comando `NEXUS PARTICIPANTES`.
 - Cadastrar os cinco números pelo WhatsApp (sem compartilhar no ChatGPT).
-- Verificar/autorizar destinatários de teste no painel Meta.
+- Verificar/autorizar destinatários de teste no painel Meta. A Meta
+  restringe o número de teste a cinco destinatários; se o número do
+  proprietário ocupar uma sexta vaga, será preciso liberar/substituir
+  essa vaga ou escolher outro canal de teste antes da rodada conjunta.
 - Validar mensagens e sessões reais persistidas no Postgres em regime de teste.
 - Testar envio de resposta por participante com uma única tentativa por evento.
 - Confirmar no celular do médico o resumo e no dos quatro participantes
