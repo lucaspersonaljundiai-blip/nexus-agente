@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import logging
 
 from .integration_envelope import inspect_signed_webhook
 from .meta_webhook_handshake import verify_meta_subscription_query
@@ -116,7 +117,17 @@ def application(environ, start_response):
         inspected = inspect_signed_webhook(
             raw, environ.get("HTTP_X_HUB_SIGNATURE_256", ""),
             app_secret=secret.encode("utf-8"), clinic_phone_ids=routes)
-    except PermissionError:
+    except PermissionError as exc:
+        # Operator-only categorical log. Never log the signed body, credential,
+        # sender number, request headers or provider message identifiers.
+        reason = {
+            "Assinatura ausente": "signature_missing",
+            "Assinatura incorreta": "signature_mismatch",
+            "Canal não vinculado": "unbound_phone_id",
+            "Lote entre clínicas não permitido": "cross_clinic_batch",
+        }.get(str(exc), "route_denied")
+        logging.getLogger("nexus.meta.lab").warning(
+            "NEXUS_META_REJECT stage=signature_or_route reason=%s", reason)
         return _answer(start_response, "403 Forbidden", b"forbidden")
     except ValueError:
         return _answer(start_response, "400 Bad Request", b"bad_request")
@@ -148,6 +159,8 @@ def application(environ, start_response):
             if result.get("ack_authorized") is not True:
                 raise RuntimeError("No durable acknowledgment")
         except PermissionError:
+            logging.getLogger("nexus.meta.lab").warning(
+                "NEXUS_META_REJECT stage=sandbox_test_sender reason=unauthorized_sender")
             return _answer(start_response, "403 Forbidden", b"forbidden")
         except (ValueError, TypeError, UnicodeError):
             return _answer(start_response, "400 Bad Request", b"unsupported_test_event")
