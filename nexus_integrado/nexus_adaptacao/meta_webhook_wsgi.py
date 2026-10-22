@@ -107,6 +107,25 @@ if os.environ.get("NEXUS_FAMILY_SIGNED_PG_SMOKE_ENABLED") == "1":
             _signed_smoke["signed_whatsapp_envelopes"])
 
 
+# Read-only WhatsApp template status lookup. Never sends messages.
+if os.environ.get("NEXUS_META_INVITE_TEMPLATE_PROBE") == "1":
+    try:
+        from .meta_invite_template_probe import check_templates
+        _invite_probe = check_templates(os.environ)
+    except Exception:
+        logging.getLogger("nexus.meta.invite").warning(
+            "NEXUS_INVITE_TEMPLATE_PROBE result=unavailable")
+    else:
+        logging.getLogger("nexus.meta.invite").warning(
+            "NEXUS_INVITE_TEMPLATE_PROBE result=checked "
+            "invite_template_exists=%s invite_approved=%s "
+            "builtin_template_exists=%s more_pages=%s",
+            str(_invite_probe["invite_template_exists"]).lower(),
+            str(_invite_probe["specific_invite_approved"]).lower(),
+            str(_invite_probe["hello_world_template_exists"]).lower(),
+            str(_invite_probe["more_pages_not_checked"]).lower())
+
+
 def _operator_approved_one_shot_on_start() -> None:
     """Run only the expressly approved lab reply; never on webhook requests.
 
