@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from nexus_adaptacao.meta_test_pg_inbox import parse_test_events, persist_test_events
@@ -133,7 +134,9 @@ class _Connection:
 
 class PersistenceTests(unittest.TestCase):
     def save(self, rows, conn):
-        with patch("psycopg.connect", return_value=conn):
+        # Offline CI does not install the optional production DB driver.
+        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(
+                connect=lambda *_a, **_kw: conn)}):
             return persist_test_events("postgresql://invalid.local/test", rows, now=1792600000)
 
     def test_commit_before_ack(self):
