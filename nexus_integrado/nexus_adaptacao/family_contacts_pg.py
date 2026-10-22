@@ -29,6 +29,7 @@ from .integration_envelope import _reject_duplicate_json_fields
 
 _ROLES = frozenset(("PAI", "ESPOSA", "MAE", "IRMA", "MEDICO"))
 _COMMAND = re.compile(r"NEXUS CADASTRAR (PAI|ESPOSA|MAE|IRMA|MEDICO) (55[0-9]{10,11})\Z")
+_START = re.compile(r"NEXUS ABRIR ([0-9]{4}-[0-9]{2}-[0-9]{2}) ([0-9]{2}:[0-9]{2})\Z")
 _E164_DIGITS = re.compile(r"[0-9]{10,15}\Z")
 _MESSAGE_ID = re.compile(r"[A-Za-z0-9._:+/=-]{5,240}\Z")
 _SCHEMA = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_contacts (
@@ -82,7 +83,9 @@ def _read_admin_message(raw: bytes, *, owner: str, phone_id: str) -> tuple[str, 
         raise NotFamilyCommand()
     body = event.get("text", {}).get("body")
     if type(body) is not str or not (
-            body.startswith("NEXUS CADASTRAR ") or body == "NEXUS PARTICIPANTES"):
+            body.startswith("NEXUS CADASTRAR ") or
+            body.startswith("NEXUS ABRIR ") or
+            body in ("NEXUS PARTICIPANTES", "NEXUS RELATORIO")):
         raise NotFamilyCommand()
     sender = event.get("from")
     if not isinstance(sender, str) or not hmac.compare_digest(sender, owner):
@@ -109,6 +112,16 @@ def parse_owner_command(raw: bytes, *, owner: str, phone_id: str,
     if body == "NEXUS PARTICIPANTES":
         return {"action": "status", "role": None, "contact_digest": None,
                 "event_digest": event_digest, "command_digest": cmd_digest}
+    if body == "NEXUS RELATORIO":
+        return {"action": "report", "role": None, "contact_digest": None,
+                "event_digest": event_digest, "command_digest": cmd_digest}
+    opening = _START.fullmatch(body)
+    if opening:
+        from .family_pilot_window import parse_local_start
+        starts = parse_local_start(opening.group(1),opening.group(2))
+        return {"action":"schedule","role":None,"contact_digest":None,
+                "event_digest":event_digest,"command_digest":cmd_digest,
+                "opens_at":starts}
     match = _COMMAND.fullmatch(body)
     if not match:
         raise ValueError("Invalid family enrollment command")
@@ -130,7 +143,7 @@ def persist_owner_command(dsn: str, *, clinic_id: str, command: dict) -> dict:
     """
     if not isinstance(dsn, str) or not dsn.startswith(("postgresql://","postgres://")):
         raise ValueError("Database not configured")
-    if command["action"] not in ("register", "status"):
+    if command["action"] not in ("register", "status","schedule","report"):
         raise ValueError("Invalid action")
     import psycopg
 
@@ -147,6 +160,12 @@ def persist_owner_command(dsn: str, *, clinic_id: str, command: dict) -> dict:
                     raise ValueError("Message ID collision")
                 return {"accepted": True, "duplicate": True,
                         "action": command["action"], "role": command["role"]}
+            if command["action"] == "schedule":
+                from .family_pilot_window import configure
+                window = configure(cur,clinic_id,starts_at=command["opens_at"])
+            elif command["action"] == "report":
+                from .family_pilot_report import prepare_family_report
+                report = prepare_family_report(cur,clinic_id)
             if command["action"] == "register":
                 # A role change invalidates its old consent; the new number
                 # must opt-in explicitly when testing begins.
@@ -163,10 +182,15 @@ def persist_owner_command(dsn: str, *, clinic_id: str, command: dict) -> dict:
             cur.execute("""SELECT role FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s ORDER BY role""", (clinic_id,))
             roles = [row[0] for row in cur.fetchall()]
-    return {"accepted": True, "duplicate": False,
+    result = {"accepted": True, "duplicate": False,
             "action": command["action"], "role": command["role"],
             "registered_roles": roles, "registered_count": len(roles),
             "messages_sent": 0, "real_booking_performed": False}
+    if command["action"] == "schedule":
+        result["window"] = window
+    if command["action"] == "report":
+        result["report"] = report
+    return result
 
 
 def ingest_owner_command(raw: bytes, *, clinic_id: str, digest_key: bytes,
