@@ -68,6 +68,9 @@ def application(environ, start_response):
     length = environ.get("CONTENT_LENGTH", "")
     if not isinstance(length, str) or not length.isascii() or not length.isdecimal():
         return _answer(start_response, "411 Length Required", b"length_required")
+    # Never convert an attacker-controlled, arbitrarily long integer.
+    if len(length) > 8:
+        return _answer(start_response, "413 Content Too Large", b"payload_too_large")
     size = int(length)
     if size > MAX_BODY:
         return _answer(start_response, "413 Content Too Large", b"payload_too_large")
