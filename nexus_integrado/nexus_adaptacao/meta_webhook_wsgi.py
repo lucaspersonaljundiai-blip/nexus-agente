@@ -23,6 +23,34 @@ from .meta_config_startup_audit import (
 _audit_private_preflight(os.environ)
 _audit_private_database(os.environ)
 
+
+def _operator_approved_one_shot_on_start() -> None:
+    """Run only the expressly approved lab reply; never on webhook requests.
+
+    The Postgres claim is globally unique for this approval. It commits before
+    the Meta call, so concurrent workers, retries and redeploys cannot send a
+    duplicate. Logs report fixed result categories without exposing secrets.
+    """
+    if (os.environ.get("NEXUS_META_STARTUP_ONE_SHOT") != "1"
+            or os.environ.get("NEXUS_META_REPLY_ONE_SHOT_ENABLED") != "1"
+            or os.environ.get("NEXUS_META_OUTBOUND_OPERATOR_APPROVAL") != "1"):
+        return
+    logger = logging.getLogger("nexus.meta.lab_reply")
+    try:
+        from .meta_test_reply_once import send_operator_approved_test_reply
+        outcome = send_operator_approved_test_reply(os.environ)
+    except PermissionError:
+        logger.warning("NEXUS_META_ONE_SHOT result=no_fresh_or_unclaimed_test_receipt")
+    except Exception:
+        logger.warning("NEXUS_META_ONE_SHOT result=blocked_without_send")
+    else:
+        logger.warning("NEXUS_META_ONE_SHOT result=%s",
+                       "accepted_by_meta" if outcome.get("provider_accepted")
+                       else "unknown_do_not_retry")
+
+
+_operator_approved_one_shot_on_start()
+
 PATH = "/webhooks/whatsapp"
 # Public liveness only. Never equate this route with Meta verification,
 # successful Postgres writes, or authorization to process patients.
