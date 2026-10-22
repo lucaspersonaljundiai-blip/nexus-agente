@@ -183,6 +183,41 @@ def application(environ, start_response):
             "NEXUS_META_REJECT stage=envelope reason=invalid_structure")
         return _answer(start_response, "400 Bad Request", b"bad_request")
 
+    # Operator-only registration of the five consenting participants for a
+    # later fictional pilot. Distinct from the one-shot outbound permissions.
+    # Runs ONLY after inspect_signed_webhook validates the Meta signature.
+    # Never stores phone numbers or sends replies; keeps legacy NEXUS TESTE.
+    if os.environ.get("NEXUS_META_FAMILY_CONTACTS_ENABLED") == "1":
+        from .family_contacts_pg import ingest_owner_command, NotFamilyCommand
+        try:
+            info = ingest_owner_command(
+                raw, clinic_id=inspected["clinic_id"],
+                digest_key=os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8"),
+                test_phone_number_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
+                allowed_test_sender=os.environ.get("NEXUS_META_ALLOWED_TEST_SENDER", ""),
+                dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+        except NotFamilyCommand:
+            # Not a registration; let the pre-existing sandbox handle it.
+            pass
+        except PermissionError:
+            logging.getLogger("nexus.meta.family").warning(
+                "NEXUS_FAMILY_REGISTRATION result=unauthorized")
+            return _answer(start_response, "403 Forbidden", b"forbidden")
+        except (ValueError, UnicodeError, TypeError, KeyError, json.JSONDecodeError):
+            logging.getLogger("nexus.meta.family").warning(
+                "NEXUS_FAMILY_REGISTRATION result=invalid_request")
+            return _answer(start_response, "400 Bad Request", b"invalid_request")
+        except Exception:
+            logging.getLogger("nexus.meta.family").warning(
+                "NEXUS_FAMILY_REGISTRATION result=storage_unavailable")
+            return _answer(start_response, "503 Service Unavailable", b"inbox_unavailable",
+                           extra=(("Retry-After", "300"),))
+        else:
+            logging.getLogger("nexus.meta.family").info(
+                "NEXUS_FAMILY_REGISTRATION result=accepted action=%s role=%s",
+                info["action"], info["role"] or "NONE")
+            return _answer(start_response, "200 OK", b"ok")
+
     # Optional, deliberately narrow lab receiver. Never enable in real
     # clinics. Only the pinned Meta test number + the literal NEXUS TESTE
     # message can reach durable metadata storage; no patient automation.
