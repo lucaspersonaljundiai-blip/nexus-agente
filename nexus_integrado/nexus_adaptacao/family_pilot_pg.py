@@ -259,18 +259,42 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             if not slot or not all(session[x] for x in
                                    ("motive","visit_kind","exams")):
                 raise RuntimeError("Incomplete fictional briefing")
-            cur.execute("""INSERT INTO nexus_family_pilot_bookings
-                (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
-                SELECT %s,%s,%s,role,%s,%s,%s,%s
-                  FROM nexus_family_pilot_contacts
-                  WHERE clinic_id=%s AND contact_digest=%s
-                  ON CONFLICT DO NOTHING""",
-                (clinic,slot,digest,session["motive"],session["visit_kind"],
-                 session["exams"],session["exam_kind"],clinic,digest))
+            if enforce_window:
+                # Clock verdict is evaluated by PostgreSQL in the SAME
+                # statement which claims the slot, not just before it.
+                # The server must never convert an expired window into a
+                # successful booking even if earlier steps were in time.
+                cur.execute("""INSERT INTO nexus_family_pilot_bookings
+                    (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
+                    SELECT %s,%s,%s,c.role,%s,%s,%s,%s
+                    FROM nexus_family_pilot_contacts AS c
+                    JOIN nexus_family_pilot_window AS w ON w.clinic_id=c.clinic_id
+                    WHERE c.clinic_id=%s AND c.contact_digest=%s
+                      AND c.consent_confirmed=TRUE
+                      AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
+                      AND CLOCK_TIMESTAMP() >= w.opens_at
+                      AND CLOCK_TIMESTAMP() < w.closes_at
+                    ON CONFLICT DO NOTHING""",
+                    (clinic,slot,digest,session["motive"],session["visit_kind"],
+                     session["exams"],session["exam_kind"],clinic,digest))
+            else:
+                # Historical synthetic test only (never exposed to Meta).
+                cur.execute("""INSERT INTO nexus_family_pilot_bookings
+                    (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
+                    SELECT %s,%s,%s,role,%s,%s,%s,%s
+                    FROM nexus_family_pilot_contacts
+                    WHERE clinic_id=%s AND contact_digest=%s
+                    ON CONFLICT DO NOTHING""",
+                    (clinic,slot,digest,session["motive"],session["visit_kind"],
+                     session["exams"],session["exam_kind"],clinic,digest))
             if cur.rowcount == 1:
                 session["stage"] = "booked"
                 response = ("SIMULACAO CONFIRMADA! Sua vaga ficticia foi reservada. "
                             "Nenhuma consulta real foi marcada.")
+            elif enforce_window and (state := phase(cur,clinic,lock=True)) != "open":
+                # The five-minute window elapsed DURING confirmation.
+                # Retain no booking and do not mistake this for slot contention.
+                return phase_reply(state)
             else:
                 session["stage"] = "slots"
                 session["selected_slot"] = None
