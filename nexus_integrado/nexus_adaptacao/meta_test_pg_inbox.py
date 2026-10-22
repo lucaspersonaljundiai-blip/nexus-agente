@@ -24,7 +24,8 @@ _TEST_TEXT = "NEXUS TESTE"
 
 
 def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
-                      test_phone_number_id: str) -> list[tuple]:
+                      test_phone_number_id: str,
+                      allowed_test_sender: str) -> list[tuple]:
     """Parse only explicitly allowed sandbox events; never return message bodies.
 
     Caller MUST have verified X-Hub-Signature-256 on the unmodified raw bytes
@@ -36,6 +37,11 @@ def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
         raise ValueError("Missing clinic")
     if not isinstance(test_phone_number_id, str) or not test_phone_number_id.isdecimal():
         raise ValueError("Missing test channel")
+    if (not isinstance(allowed_test_sender, str) or
+            not 5 <= len(allowed_test_sender) <= 20 or
+            not allowed_test_sender.isascii() or
+            not allowed_test_sender.isdecimal()):
+        raise ValueError("Missing authorized test sender")
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 256_000:
         raise ValueError("Invalid body")
 
@@ -82,6 +88,8 @@ def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
                             not isinstance(txt, dict) or txt.get("body") != _TEST_TEXT or
                             not isinstance(sender, str) or not _SENDER.fullmatch(sender)):
                         raise ValueError("Only the explicit NEXUS TESTE message is accepted")
+                    if not hmac.compare_digest(sender, allowed_test_sender):
+                        raise PermissionError("Unapproved laboratory test sender")
                     kind, state = "message", ""
                     key = digest("key", clinic_id, kind, event_id)
                     sender_digest = digest("sender", clinic_id, sender)
@@ -158,8 +166,10 @@ def persist_test_events(dsn: str, rows: list[tuple], *, now: int | None = None) 
 
 
 def ingest_test_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
-                        test_phone_number_id: str, dsn: str) -> dict:
+                        test_phone_number_id: str, allowed_test_sender: str,
+                        dsn: str) -> dict:
     """Only call AFTER verified signature, routing and sandbox feature gates."""
     rows = parse_test_events(raw, clinic_id=clinic_id, digest_key=digest_key,
-                             test_phone_number_id=test_phone_number_id)
+                             test_phone_number_id=test_phone_number_id,
+                             allowed_test_sender=allowed_test_sender)
     return persist_test_events(dsn, rows)
