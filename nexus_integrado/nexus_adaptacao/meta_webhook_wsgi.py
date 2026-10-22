@@ -15,6 +15,9 @@ from .integration_envelope import inspect_signed_webhook
 from .meta_webhook_handshake import verify_meta_subscription_query
 
 PATH = "/webhooks/whatsapp"
+# Public liveness only. Never equate this route with Meta verification,
+# successful Postgres writes, or authorization to process patients.
+HEALTH_PATH = "/healthz"
 MAX_BODY = 256_000
 _COMMON = [
     ("Cache-Control", "no-store"),
@@ -41,6 +44,16 @@ def application(environ, start_response):
     NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
     POST ACK is disabled by default; a separate explicit test-only Postgres gate exists.
     """
+    if environ.get("PATH_INFO") == HEALTH_PATH:
+        # Independent of NEXUS_META_PROBE_ENABLED and all credentials.
+        # Zero database, signature verification or outbound Meta calls.
+        if environ.get("QUERY_STRING", ""):
+            return _answer(start_response, "400 Bad Request", b"bad_request")
+        method = environ.get("REQUEST_METHOD")
+        if method not in ("GET", "HEAD"):
+            return _answer(start_response, "405 Method Not Allowed",
+                           b"method_not_allowed", extra=(("Allow", "GET, HEAD"),))
+        return _answer(start_response, "200 OK", b"" if method == "HEAD" else b"alive")
     if environ.get("PATH_INFO") != PATH:
         return _answer(start_response, "404 Not Found", b"not_found")
     if os.environ.get("NEXUS_META_PROBE_ENABLED") != "1":
