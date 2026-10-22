@@ -18,7 +18,7 @@
 'use strict';
 let token='', current=null, tab='resumo';
 const $=id=>document.getElementById(id);
-const tabs=[['resumo','Resumo'],['historico','Histórico'],['consultas','Consultas'],['alteracoes','Alterações'],['exames','Exames'],['convenio','Convênio'],['observacoes','Observações']];
+const tabs=[['resumo','Resumo'],['historico','Histórico'],['consultas','Consultas'],['alteracoes','Alterações'],['exames','Exames'],['convenio','Convênio'],['observacoes','Observações'],['prontuario','Prontuário']];
 function el(tag,text,parent,cls){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==null && text!==undefined)e.textContent=String(text);if(parent)parent.appendChild(e);return e}
 function clear(node){node.replaceChildren()}
 function fmt(d){try{return new Date(d).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})}catch{return d||'—'}}
@@ -35,6 +35,16 @@ if(tab==='consultas'){el('h2','Histórico de consultas',root);for(const a of p.c
 if(tab==='alteracoes'){el('h2','Cancelamentos, reagendamentos e faltas',root);for(const e of p.alteracoes){let box=el('div',null,root,'entry');el('strong',e.kind+' · '+fmt(e.occurred_at),box);printLine(box,'Responsável',e.actor);if(e.kind==='remarcacao'){printLine(box,'Horário anterior',fmt(e.details.antes));printLine(box,'Novo horário',fmt(e.details.depois))}}if(!p.alteracoes.length)el('p','Nenhuma alteração registrada.',root)}
 if(tab==='exames'){el('h2','Exames para apresentar',root);printLine(root,'Relato do paciente',p.exames.pretende_apresentar||'Aguardando resposta');el('p','O sistema não recebe nem interpreta resultados de exames.',root,'muted')}
 if(tab==='convenio'){el('h2','Convênio ou particular',root);printLine(root,'Modalidade',p.convenio.modalidade);if(p.convenio.operadora)printLine(root,'Operadora',p.convenio.operadora);if(p.convenio.plano)printLine(root,'Plano',p.convenio.plano)}
+if(tab==='prontuario'){el('h2','Prontuário do paciente (opcional)',root);
+el('p','Área exclusiva do profissional nesta demonstração local. O briefing de 3 perguntas continua separado. Não compartilhe dados reais de saúde aqui.',root,'notice');
+const list=(p.prontuario&&Array.isArray(p.prontuario.registros))?p.prontuario.registros:[];
+for(const n of list){const entry=el('div',null,root,'entry');el('small',fmt(n.data)+' · consulta '+n.appointment_ref,entry,'muted');el('div',n.conteudo,entry)}
+if(!list.length)el('p','Ainda não há registros fictícios neste prontuário.',root,'muted');
+el('label','Adicionar anotação clínica fictícia (até 500 caracteres)',root).setAttribute('for','recordNote');
+const field=el('textarea',null,root);field.id='recordNote';field.maxLength=500;field.placeholder='Somente dados fictícios — não registrar pacientes reais';
+const btn=el('button','Adicionar ao prontuário',root);const st=el('p','',root,'muted');
+btn.onclick=async()=>{if(!field.value.trim()){st.textContent='Escreva uma anotação fictícia antes de salvar.';return}btn.disabled=true;
+try{await api('/api/prontuario',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appointment_ref:current.consulta,content:field.value})});await load();tab='prontuario';renderDetail();renderTabs();}catch(e){st.textContent=e.message;st.className='error'}finally{btn.disabled=false}}}
 if(tab==='observacoes'){el('h2','Observações do médico',root);for(const n of p.observacoes){const box=el('div',null,root,'entry');el('small',fmt(n.data),box,'muted');el('div',n.conteudo,box)}if(!p.observacoes.length)el('p','Nenhuma observação anterior.',root,'muted');el('label','Nova observação (máximo 500 caracteres)',root).setAttribute('for','note');const field=el('textarea',null,root);field.id='note';field.maxLength=500;field.placeholder='Somente dados fictícios nesta demonstração';const btn=el('button','Salvar observação',root);const st=el('p','',root,'muted');btn.onclick=async()=>{btn.disabled=true;try{await api('/api/observations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({appointment_ref:current.consulta,content:field.value})});await load();tab='observacoes';renderDetail();renderTabs()}catch(e){st.textContent=e.message;st.className='error'}finally{btn.disabled=false}}}}
 $('connect').onclick=connect;$('token').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});$('appt').onchange=load;$('logout').onclick=()=>{token='';current=null;tab='resumo';$('app').classList.add('hidden');$('login').classList.remove('hidden');$('loginStatus').textContent='Sessão local encerrada.'};
 </script></body></html>
