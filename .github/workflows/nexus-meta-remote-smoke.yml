@@ -1,0 +1,77 @@
+name: NEXUS Meta — prova HTTP externa sem credenciais
+
+# Manual after merging, or once on a PR that changes only this workflow.
+# NEVER sends a WhatsApp message, never signs an event, never reads secrets.
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/nexus-meta-remote-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-meta-remote-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  meta-http-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check deployed isolated endpoint from outside Render
+        shell: bash
+        env:
+          BASE_URL: https://nexus-whatsapp-webhook-probe.onrender.com
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp)"
+          trap 'rm -f "$tmp"' EXIT
+          echo "Running a single low-cost external HTTP smoke without Meta or Postgres credentials"
+
+          # May wake an idle Render Free instance; allow one short retry.
+          health="$(curl --silent --show-error --retry 1 --retry-delay 3 \
+            --retry-all-errors --connect-timeout 15 --max-time 100 \
+            --output "$tmp" --write-out '%{http_code}' "$BASE_URL/healthz")"
+          if [[ "$health" != "200" || "$(cat "$tmp")" != "alive" ]]; then
+            echo "FAIL healthz: HTTP $health or invalid static body"
+            exit 1
+          fi
+          echo "PASS GET /healthz -> 200 with static alive response"
+
+          head_status="$(curl --silent --show-error --head --connect-timeout 15 \
+            --max-time 40 --output /dev/null --write-out '%{http_code}' \
+            "$BASE_URL/healthz")"
+          if [[ "$head_status" != "200" ]]; then
+            echo "FAIL HEAD /healthz -> $head_status"
+            exit 1
+          fi
+          echo "PASS HEAD /healthz -> 200"
+
+          # No hub.verify_token, no challenge, no access token, no user data.
+          get_status="$(curl --silent --show-error --connect-timeout 15 \
+            --max-time 40 --output /dev/null --write-out '%{http_code}' \
+            "$BASE_URL/webhooks/whatsapp")"
+          if [[ "$get_status" != "403" && "$get_status" != "503" ]]; then
+            echo "FAIL unverified GET webhook -> $get_status (expected 403/503)"
+            exit 1
+          fi
+          echo "PASS unauthenticated GET /webhooks/whatsapp -> $get_status"
+
+          # Deliberately INVALID signature: cannot authorize an inbox write.
+          # Synthetic JSON has no valid event, contacts or patient data.
+          post_status="$(curl --silent --show-error --connect-timeout 15 \
+            --max-time 40 --output /dev/null --write-out '%{http_code}' \
+            --request POST "$BASE_URL/webhooks/whatsapp" \
+            --header 'Content-Type: application/json' \
+            --header 'X-Hub-Signature-256: sha256=0000000000000000000000000000000000000000000000000000000000000000' \
+            --data-binary '{"object":"whatsapp_business_account","entry":[]}')"
+          if [[ "$post_status" != "403" && "$post_status" != "503" ]]; then
+            echo "FAIL invalid-signature POST -> $post_status (expected 403/503)"
+            exit 1
+          fi
+          echo "PASS invalid-signature POST /webhooks/whatsapp -> $post_status"
+          echo "HTTP_BOUNDARY_REACHABLE=true"
+          echo "REAL_META_INBOUND_CONFIRMED=false"
+          echo "REAL_WHATSAPP_REPLY_CONFIRMED=false"
