@@ -99,9 +99,18 @@ def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     state = event.get("status")
                     if state not in _STATES:
                         raise ValueError("Unknown status")
+                    recipient = event.get("recipient_id")
+                    if (not isinstance(recipient, str) or
+                            not _SENDER.fullmatch(recipient)):
+                        raise ValueError("Invalid delivery status recipient")
+                    # Never persist receipts for an unrelated contact, even
+                    # when Meta's signature and the test phone ID are valid.
+                    if not hmac.compare_digest(recipient, allowed_test_sender):
+                        raise PermissionError("Unapproved delivery recipient")
                     kind, sender_digest = "status", ""
                     key = digest("key", clinic_id, kind, event_id, state, timestamp)
-                    fingerprint = digest("fp", clinic_id, kind, event_id, timestamp, state)
+                    fingerprint = digest("fp", clinic_id, kind, event_id,
+                                         timestamp, state, recipient)
                 rows.append((clinic_id, key, kind, state, sender_digest,
                              fingerprint, int(timestamp)))
                 if len(rows) > _MAX_BATCH:
