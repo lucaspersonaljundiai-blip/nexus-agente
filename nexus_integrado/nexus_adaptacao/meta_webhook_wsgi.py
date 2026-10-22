@@ -14,6 +14,11 @@ import logging
 
 from .integration_envelope import inspect_signed_webhook
 from .meta_webhook_handshake import verify_meta_subscription_query
+# Import optional family modules at process start to catch syntax/import errors
+# without enabling any inbound family pilot or performing outbound calls.
+from . import family_contacts_pg as _family_contacts_module
+from . import family_pilot_pg as _family_pilot_module
+from . import family_pilot_send_once as _family_sender_module
 from .meta_config_startup_audit import (
     emit_once as _audit_private_preflight,
     emit_database_once as _audit_private_database,
