@@ -207,8 +207,32 @@ def application(environ, start_response):
             logging.getLogger("nexus.meta.lab").warning(
                 "NEXUS_META_REJECT stage=test_inbox reason=%s", reason)
             return _answer(start_response, "400 Bad Request", b"unsupported_test_event")
-        except Exception:
-            # No leaks, no ACK when the database cannot commit.
+        except Exception as exc:
+            # Only fixed categories. Never log exception text, SQL, tokens, DSNs,
+            # phone numbers, signed payloads, provider IDs or user content.
+            try:
+                import psycopg
+                if isinstance(exc, psycopg.errors.InsufficientPrivilege):
+                    reason = "db_permission_denied"
+                elif isinstance(exc, psycopg.errors.UndefinedTable):
+                    reason = "db_table_missing"
+                elif isinstance(exc, psycopg.errors.InvalidSchemaName):
+                    reason = "db_schema_missing"
+                elif isinstance(exc, psycopg.errors.UniqueViolation):
+                    reason = "db_unique_conflict"
+                elif isinstance(exc, psycopg.OperationalError):
+                    reason = "db_operational_failure"
+                elif isinstance(exc, psycopg.DatabaseError):
+                    reason = "db_sql_failure"
+                elif isinstance(exc, RuntimeError):
+                    reason = "commit_not_confirmed"
+                else:
+                    reason = "unexpected_inbox_failure"
+            except Exception:
+                reason = "unclassified_inbox_failure"
+            logging.getLogger("nexus.meta.lab").warning(
+                "NEXUS_META_REJECT stage=inbox_persist reason=%s", reason)
+            # No 2xx acknowledgment until the test event commits to Postgres.
             return _answer(start_response, "503 Service Unavailable", b"inbox_unavailable",
                            extra=(("Retry-After", "300"),))
         return _answer(start_response, "200 OK", b"ok")
