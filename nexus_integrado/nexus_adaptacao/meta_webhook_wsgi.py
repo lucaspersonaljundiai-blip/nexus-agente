@@ -2,7 +2,7 @@
 
 This is NOT a production receiver. GET supports Meta's token challenge only
 when explicitly enabled. POST validates the signature, JSON and clinic route,
-then ALWAYS returns 503 without ACK, storage, booking or message transmission.
+then returns 503 by default. An optional gated lab-only handler may ACK\nonly the literal NEXUS TESTE message or status after Postgres commit.
 Never enable a Meta subscription until a durable consent-aware inbox is wired.
 Keep this separate from hosted_demo.py and its read-only public Render service.
 """
@@ -39,7 +39,7 @@ def application(environ, start_response):
     NEXUS_META_VERIFY_TOKEN (a separately generated high-entropy value).
     Required for POST inspection: NEXUS_META_APP_SECRET,
     NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
-    There is deliberately no switch that acknowledges or processes POSTs.
+    POST ACK is disabled by default; a separate explicit test-only Postgres gate exists.
     """
     if environ.get("PATH_INFO") != PATH:
         return _answer(start_response, "404 Not Found", b"not_found")
@@ -92,7 +92,7 @@ def application(environ, start_response):
         routes = json.loads(routes_raw)
         if not isinstance(routes, dict) or not routes:
             raise ValueError("missing routes")
-        inspect_signed_webhook(
+        inspected = inspect_signed_webhook(
             raw, environ.get("HTTP_X_HUB_SIGNATURE_256", ""),
             app_secret=secret.encode("utf-8"), clinic_phone_ids=routes)
     except PermissionError:
@@ -102,7 +102,36 @@ def application(environ, start_response):
     except (UnicodeError, TypeError, json.JSONDecodeError):
         return _answer(start_response, "400 Bad Request", b"bad_request")
 
-    # IMPORTANT: no durable inbox, patient binding, consent or replay control.
+    # Optional, deliberately narrow lab receiver. Never enable in real
+    # clinics. Only the pinned Meta test number + the literal NEXUS TESTE
+    # message can reach durable metadata storage; no patient automation.
+    if os.environ.get("NEXUS_META_SANDBOX_ACK") == "1":
+        test_phone = os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", "")
+        digest_key = os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8")
+        dsn = os.environ.get("NEXUS_META_POSTGRES_DSN", "")
+        if (len(routes) != 1 or list(routes.values()) != [test_phone]
+                or len(digest_key) < 32 or
+                not dsn.startswith(("postgresql://", "postgres://"))):
+            return _answer(start_response, "503 Service Unavailable", b"not_configured",
+                           extra=(("Retry-After", "300"),))
+        try:
+            from .meta_test_pg_inbox import ingest_test_message
+            result = ingest_test_message(
+                raw, clinic_id=inspected["clinic_id"], digest_key=digest_key,
+                test_phone_number_id=test_phone, dsn=dsn)
+            if result.get("ack_authorized") is not True:
+                raise RuntimeError("No durable acknowledgment")
+        except PermissionError:
+            return _answer(start_response, "403 Forbidden", b"forbidden")
+        except (ValueError, TypeError, UnicodeError):
+            return _answer(start_response, "400 Bad Request", b"unsupported_test_event")
+        except Exception:
+            # No leaks, no ACK when the database cannot commit.
+            return _answer(start_response, "503 Service Unavailable", b"inbox_unavailable",
+                           extra=(("Retry-After", "300"),))
+        return _answer(start_response, "200 OK", b"ok")
+
+    # Default fail-closed: no durable patient inbox, consent or replay workflow.
     # A 2xx would tell Meta the event can be discarded. Retriable 503 is safer.
     return _answer(start_response, "503 Service Unavailable", b"inbox_not_ready",
                    extra=(("Retry-After", "300"),))
