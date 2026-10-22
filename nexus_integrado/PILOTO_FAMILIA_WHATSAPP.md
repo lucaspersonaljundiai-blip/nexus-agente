@@ -44,13 +44,19 @@ a lista de destinatários, possivelmente substituindo o proprietário, ou usar
 outro número apropriado. Cada familiar deve aceitar a participação.
 
 ## Fluxo de paciente (somente quando ativado)
-1. Após o cadastro e validação Meta, enviar `NEXUS PILOTO`.
-2. Receber convite com `ACEITO` / `PARAR`.
+1. Após cadastro pelo operador, validação de destinatário na Meta e
+   orientação prévia da família, **cada participante envia `ACEITO`
+   espontaneamente**. O sistema não envia convites a pessoas que ainda não
+   consentiram e não envia nenhuma mensagem a quem digitou `PARAR`.
+2. Antes da abertura, o NEXUS avisa que a agenda ainda está fechada.
+   Na hora anunciada, o participante envia `NEXUS PILOTO`.
 3. Escolher motivo fictício (1/2/3).
 4. Escolher primeira consulta/retorno (1/2).
 5. Indicar exames (1/2/3) e tipo fictício se sim.
 6. Escolher opção da agenda e depois escrever `CONFIRMAR`.
 7. Se outra pessoa reservou primeiro, buscar outro horário.
+8. Ao completar exatamente cinco minutos, nenhuma confirmação adicional
+   poderá criar reserva; o relógio usado é o do PostgreSQL.
 
 ## Experiência do médico e prontuário opcional (requisito aprovado)
 Na área médica do aplicativo, além de AGENDA, RESUMO e briefing do paciente,
@@ -95,6 +101,8 @@ atendimento a pacientes reais nem cobranças/IA paga neste teste.
   restringe o número de teste a cinco destinatários; se o número do
   proprietário ocupar uma sexta vaga, será preciso liberar/substituir
   essa vaga ou escolher outro canal de teste antes da rodada conjunta.
+- Confirmar que a família foi avisada do horário e enviará `ACEITO`
+  voluntariamente, antes de testar as respostas.
 - Validar mensagens e sessões reais persistidas no Postgres em regime de teste.
 - Testar envio de resposta por participante com uma única tentativa por evento.
 - Confirmar no celular do médico o resumo e no dos quatro participantes
