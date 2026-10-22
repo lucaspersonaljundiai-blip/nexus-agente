@@ -281,6 +281,29 @@ def application(environ, start_response):
             logging.getLogger("nexus.meta.family").warning(
                 "NEXUS_FAMILY_REGISTRATION result=accepted action=%s role=%s",
                 info["action"], info["role"] or "NONE")
+            if info["action"] == "report" and not info.get("duplicate"):
+                # Aggregated metrics and finite role labels only.
+                # Never log phone numbers, patient identifiers, notes or HMACs.
+                summary = info["report"]
+                outcomes = summary["appointments"]["participants"]
+                tech = summary["technical"]
+                logging.getLogger("nexus.meta.family").warning(
+                    "NEXUS_FAMILY_TECHNICAL_REPORT window=%s "
+                    "booked=%s family_status=%s "
+                    "conflicts=%s before_open=%s after_close=%s "
+                    "meta_accepted=%s pending=%s unknown=%s "
+                    "device_delivery=unverified",
+                    summary["window"]["status"],
+                    summary["appointments"]["fictional_confirmed"],
+                    ",".join(
+                        role + ":" + ("yes" if status["confirmed"] else "no")
+                        for role, status in sorted(outcomes.items())),
+                    tech["simultaneous_slot_conflicts"],
+                    tech["before_open_rejections"],
+                    tech["after_close_rejections"],
+                    tech["outbound_meta_accepted"],
+                    tech["outbound_pending"],
+                    tech["outbound_unknown"])
             return _answer(start_response, "200 OK", b"ok")
 
     # Entirely fictional pilot, gated separately from owner registration.
