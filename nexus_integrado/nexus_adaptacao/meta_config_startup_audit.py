@@ -2,9 +2,10 @@
 
 Emits a single private Render log line *when explicitly enabled*.
 No credential values, phone numbers, hostnames, patient content or message IDs.
-No HTTP, database access, Meta API calls or configuration changes.
-This diagnostic cannot prove authenticity of a secret, rotation, persistence,
-provider subscriptions, or successful message delivery.
+Optional database checks use a read-only transaction and log aggregate counts
+of signed sandbox events only. No Meta API calls or configuration changes.
+Static preflight booleans alone never prove delivery; persisted delivery
+status rows are evidence of callbacks, not independent provider verification.
 """
 from __future__ import annotations
 
@@ -97,13 +98,14 @@ def emit_once(env: Mapping[str, str], logger: logging.Logger | None = None) -> b
     logger.warning("NEXUS_META_LAB_PREFLIGHT %s", json.dumps(status(env), sort_keys=True))
     return True
 
-def check_database_readonly(env: Mapping[str, str]) -> dict[str, bool]:
-    """Private, read-only Postgres connectivity check with no patient data.
+def check_database_readonly(env: Mapping[str, str]) -> dict[str, bool | int]:
+    """Private, read-only Postgres connectivity and sandbox delivery audit.
 
     Runs only when a separate operator flag is explicitly enabled.
-    No DDL, event reads, writes, password/hostname logging, or side effects.
+    Reads only aggregate counts, never event identifiers or message contents.
+    No DDL, writes, password/hostname logging or side effects.
     Failure details (including database or network exception strings) are
-    deliberately discarded. Table existence is not proof of inbox delivery.
+    deliberately discarded.
     """
     dsn = env.get("NEXUS_META_POSTGRES_DSN", "")
     valid_dsn = isinstance(dsn, str) and dsn.startswith(
@@ -115,6 +117,12 @@ def check_database_readonly(env: Mapping[str, str]) -> dict[str, bool]:
         "inbox_table_exists": False,
         "reply_claim_table_exists": False,
         "actual_meta_delivery_proven": False,
+        "sandbox_status_audit_ok": False,
+        "sandbox_test_inbound_rows": 0,
+        "sandbox_sent_status_rows": 0,
+        "sandbox_delivered_status_rows": 0,
+        "sandbox_read_status_rows": 0,
+        "sandbox_failed_status_rows": 0,
     }
     if env.get("NEXUS_META_DB_PREFLIGHT") != "1" or not valid_dsn:
         return result
@@ -139,6 +147,30 @@ def check_database_readonly(env: Mapping[str, str]) -> dict[str, bool]:
                 result["database_connect_ok"] = True
                 result["inbox_table_exists"] = row[0] is True
                 result["reply_claim_table_exists"] = row[1] is True
+                if result["inbox_table_exists"]:
+                    # Aggregate signed test-only events; no identifiers, numbers,
+                    # raw messages, or provider IDs leave the database.
+                    cur.execute(
+                        "SELECT kind, delivery_state, COUNT(*) "
+                        "FROM public.nexus_meta_sandbox_events "
+                        "WHERE clinic_id = %s AND kind IN ('message', 'status') "
+                        "GROUP BY kind, delivery_state",
+                        (env.get("NEXUS_META_TEST_CLINIC_ID", ""),),
+                    )
+                    status_keys = {
+                        "sent": "sandbox_sent_status_rows",
+                        "delivered": "sandbox_delivered_status_rows",
+                        "read": "sandbox_read_status_rows",
+                        "failed": "sandbox_failed_status_rows",
+                    }
+                    for kind, delivery_state, count in cur.fetchall():
+                        if kind == "message":
+                            result["sandbox_test_inbound_rows"] += int(count)
+                        elif kind == "status":
+                            key = status_keys.get(delivery_state)
+                            if key:
+                                result[key] += int(count)
+                    result["sandbox_status_audit_ok"] = True
     except Exception:
         # Never print credentials, server names, query payload or stacktrace.
         pass
@@ -147,7 +179,7 @@ def check_database_readonly(env: Mapping[str, str]) -> dict[str, bool]:
 
 def emit_database_once(env: Mapping[str, str],
                        logger: logging.Logger | None = None) -> bool:
-    """One boolean-only private worker-start log, disabled by default."""
+    """One private worker-start boolean and aggregate-count log, disabled by default."""
     if env.get("NEXUS_META_DB_PREFLIGHT") != "1":
         return False
     if logger is None:
