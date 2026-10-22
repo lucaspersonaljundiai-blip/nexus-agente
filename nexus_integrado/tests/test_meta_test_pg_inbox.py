@@ -36,7 +36,8 @@ def data(**kw):
 
 def parse(raw):
     return parse_test_events(raw, clinic_id=CLINIC, digest_key=KEY,
-                             test_phone_number_id=PHONE)
+                             test_phone_number_id=PHONE,
+                             allowed_test_sender=SENDER)
 
 
 class ParsingTests(unittest.TestCase):
@@ -61,6 +62,19 @@ class ParsingTests(unittest.TestCase):
     def test_wrong_test_number_refused(self):
         with self.assertRaises(PermissionError):
             parse(data(phone="9999999999999999"))
+
+    def test_other_valid_sender_denied_even_with_test_text(self):
+        with self.assertRaises(PermissionError):
+            parse(data(sender="5511888877777"))
+
+    def test_test_sender_configuration_is_required_and_ascii(self):
+        for invalid in ("", "5511notphone", "５５１１９９９９９１１１１"):
+            with self.subTest(sender=invalid):
+                with self.assertRaises(ValueError):
+                    parse_test_events(data(), clinic_id=CLINIC,
+                                      digest_key=KEY,
+                                      test_phone_number_id=PHONE,
+                                      allowed_test_sender=invalid)
 
     def test_wrong_sender_refused(self):
         with self.assertRaises(ValueError):
@@ -97,7 +111,8 @@ class ParsingTests(unittest.TestCase):
     def test_unconfigured_key_refused(self):
         with self.assertRaises(ValueError):
             parse_test_events(data(), clinic_id=CLINIC,
-                              digest_key=b"short", test_phone_number_id=PHONE)
+                              digest_key=b"short", test_phone_number_id=PHONE,
+                              allowed_test_sender=SENDER)
 
 
 class _Cursor:
