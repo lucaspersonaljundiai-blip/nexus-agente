@@ -105,7 +105,10 @@ def _claim_one_receipt(config: dict, *, now: int) -> str:
             row = cur.fetchone()
             if row is None:
                 raise PermissionError("No recent authenticated laboratory receipt")
-            event_key = row[0]
+            # One global claim for this explicit operator approval, never one
+            # claim per inbound message. This makes redeploys/restarts incapable
+            # of sending a second test message with the same approval.
+            event_key = "lab-single-reply-user-approved-2026-10-22"
             cur.execute("""INSERT INTO nexus_meta_test_reply_attempts
                 (clinic_id, inbound_event_key, claimed_at, state)
                 VALUES (%s, %s, %s, 'attempted')
