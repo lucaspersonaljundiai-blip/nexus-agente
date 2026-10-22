@@ -15,7 +15,7 @@ import time
 
 from .integration_envelope import _reject_duplicate_json_fields
 
-_ID = re.compile(r"[A-Za-z0-9._:-]{5,240}\Z")
+# Meta wamid values use Base64-like characters, including terminal "=".\n# Keep strict ASCII/length bounds; HMAC signature and clinic routing are checked first.\n_ID = re.compile(r"[A-Za-z0-9._:+/=-]{5,240}\Z")
 _SENDER = re.compile(r"[0-9]{5,20}\Z")
 _TIMESTAMP = re.compile(r"[0-9]{10,11}\Z")
 _STATES = frozenset({"sent", "delivered", "read", "failed"})
