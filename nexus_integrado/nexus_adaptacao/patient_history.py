@@ -20,7 +20,7 @@ UTC = timezone.utc
 ROLES = frozenset({'scheduler', 'clinician', 'clinic_admin'})
 KINDS = frozenset({'primeira_consulta', 'retorno', 'avaliacao', 'procedimento', 'outro'})
 PAYMENT_MODES = frozenset({'particular', 'convenio', 'misto'})
-CONTEXT_KINDS = frozenset({'motivo_informado', 'exames_previstos', 'exames_trazidos', 'observacao_retorno'})
+CONTEXT_KINDS = frozenset({'motivo_informado', 'exames_previstos', 'exames_trazidos', 'observacao_retorno', 'nota_prontuario'})
 STATUSES = frozenset({'agendada', 'realizada', 'cancelada', 'falta'})
 ID_RE = re.compile(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$')
 
@@ -249,6 +249,11 @@ class PatientHistoryStore:
             raise ValueError('Fonte inválida')
         if source == 'profissional' and p.role != 'clinician':
             raise PermissionError('Validação clínica exige profissional autorizado')
+        # O prontuário pertence exclusivamente ao profissional clínico da
+        # própria clínica. Recepção, pacientes e assistentes automáticos
+        # não podem registrar nem ler esta categoria.
+        if kind == 'nota_prontuario' and (p.role != 'clinician' or source != 'profissional'):
+            raise PermissionError('Prontuário exclusivo do profissional autorizado')
         value=_text(content,500)
         if not value: raise ValueError('Informação não pode ser vazia')
         when=_stamp(occurred_at)
