@@ -144,6 +144,62 @@ class MetaWebhookWSGITests(TestCase):
         self.assertEqual(status, "503 Service Unavailable")
         self.assertEqual(body, b"inbox_not_ready")
 
+    def test_lab_gate_disabled_by_default_even_if_test_data(self):
+        raw = payload()
+        status, _, body = self.call(method="POST", raw=raw,
+            overrides={"NEXUS_META_SANDBOX_ACK": "0",
+                       "NEXUS_META_POSTGRES_DSN": "postgresql://unused/db",
+                       "NEXUS_META_EVENT_DIGEST_KEY": "A"*40,
+                       "NEXUS_META_TEST_PHONE_NUMBER_ID": PHONE})
+        self.assertEqual(status, "503 Service Unavailable")
+        self.assertEqual(body, b"inbox_not_ready")
+
+    def test_lab_gate_ack_only_after_transaction_result(self):
+        from unittest.mock import patch as mock_patch
+        raw = json.dumps({"object":"whatsapp_business_account",
+            "entry":[{"changes":[{"field":"messages", "value":{
+                "messaging_product":"whatsapp",
+                "metadata":{"phone_number_id":PHONE},
+                "messages":[{"id":"wamid.synthetic.100","timestamp":"1792600000",
+                             "from":"5511999991111","type":"text",
+                             "text":{"body":"NEXUS TESTE"}}]}}]}]}).encode()
+        overrides = {"NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_POSTGRES_DSN": "postgresql://unused/db",
+                     "NEXUS_META_EVENT_DIGEST_KEY": "A"*40,
+                     "NEXUS_META_TEST_PHONE_NUMBER_ID": PHONE}
+        with mock_patch("nexus_adaptacao.meta_test_pg_inbox.persist_test_events",
+                        return_value={"ack_authorized": True}) as store:
+            status, _, body = self.call(method="POST", raw=raw,
+                                        overrides=overrides)
+        self.assertEqual((status,body), ("200 OK",b"ok"))
+        store.assert_called_once()
+
+    def test_lab_gate_rejects_real_patient_message(self):
+        raw = json.dumps({"object":"whatsapp_business_account",
+            "entry":[{"changes":[{"field":"messages", "value":{
+                "messaging_product":"whatsapp",
+                "metadata":{"phone_number_id":PHONE},
+                "messages":[{"id":"wamid.synthetic.100","timestamp":"1792600000",
+                             "from":"5511999991111","type":"text",
+                             "text":{"body":"Consulta do paciente"}}]}}]}]}).encode()
+        status, _, body = self.call(method="POST", raw=raw,
+            overrides={"NEXUS_META_SANDBOX_ACK": "1",
+                       "NEXUS_META_POSTGRES_DSN": "postgresql://unused/db",
+                       "NEXUS_META_EVENT_DIGEST_KEY": "A"*40,
+                       "NEXUS_META_TEST_PHONE_NUMBER_ID": PHONE})
+        self.assertEqual(status, "400 Bad Request")
+        self.assertEqual(body, b"unsupported_test_event")
+
+    def test_lab_gate_missing_database_fails_closed(self):
+        raw = payload()
+        status, _, body = self.call(method="POST", raw=raw,
+            overrides={"NEXUS_META_SANDBOX_ACK": "1",
+                       "NEXUS_META_POSTGRES_DSN": "",
+                       "NEXUS_META_EVENT_DIGEST_KEY": "A"*40,
+                       "NEXUS_META_TEST_PHONE_NUMBER_ID": PHONE})
+        self.assertEqual(status, "503 Service Unavailable")
+        self.assertEqual(body, b"not_configured")
+
     def test_wrong_tenant_is_denied(self):
         status, _, body = self.call(method="POST", raw=payload(phone="99999999999"))
         self.assertEqual(status, "403 Forbidden")
