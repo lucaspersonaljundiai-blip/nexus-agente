@@ -89,6 +89,24 @@ if os.environ.get("NEXUS_MEDICAL_RECORD_SMOKE_ENABLED") == "1":
             "briefing_isolated=true real_patient_records=0")
 
 
+# Full signed-envelope -> PostgreSQL dry-run with invalid, synthetic
+# recipient numbers. No WhatsApp HTTP calls. Synthetic rows are deleted.
+if os.environ.get("NEXUS_FAMILY_SIGNED_PG_SMOKE_ENABLED") == "1":
+    try:
+        from .family_pilot_signed_pg_smoke import run_signed_family_pilot_smoke
+        _signed_smoke = run_signed_family_pilot_smoke(
+            os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+    except Exception:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_SIGNED_PG_SMOKE result=failed")
+    else:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_SIGNED_PG_SMOKE result=passed "
+            "signed_messages=%s duplicate_blocked=true "
+            "doctor_view=true late_blocked=true meta_sends=0",
+            _signed_smoke["signed_whatsapp_envelopes"])
+
+
 def _operator_approved_one_shot_on_start() -> None:
     """Run only the expressly approved lab reply; never on webhook requests.
 
