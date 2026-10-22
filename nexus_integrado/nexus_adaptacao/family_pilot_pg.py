@@ -221,6 +221,13 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    # Resolve only buttons from the current step. A tap on an older
+    # questionnaire button must not silently answer another question.
+    from .family_pilot_buttons import resolve_button_choice
+    choice = resolve_button_choice(phase, text)
+    if choice is None:
+        return "Esse botao nao vale mais. Responda a pergunta atual."
+    text = choice
     if text in ("PARAR", "STOP"):
         session["stage"] = "stopped"
         _save_session(cur,clinic,digest,session)
