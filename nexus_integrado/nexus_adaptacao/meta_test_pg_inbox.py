@@ -77,10 +77,10 @@ def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 if not isinstance(event, dict):
                     raise ValueError("Invalid event")
                 event_id, timestamp = event.get("id"), event.get("timestamp")
-                if (not isinstance(event_id, str) or not _ID.fullmatch(event_id)
-                        or not isinstance(timestamp, str)
-                        or not _TIMESTAMP.fullmatch(timestamp)):
-                    raise ValueError("Invalid event identity")
+                if not isinstance(event_id, str) or not _ID.fullmatch(event_id):
+                    raise ValueError("Invalid event id format")
+                if not isinstance(timestamp, str) or not _TIMESTAMP.fullmatch(timestamp):
+                    raise ValueError("Invalid event timestamp format")
                 if messages:
                     sender = event.get("from")
                     txt = event.get("text")
