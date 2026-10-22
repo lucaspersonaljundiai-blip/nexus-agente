@@ -29,6 +29,13 @@ def prepare_family_report(cur, clinic_id: str) -> dict:
     cur.execute("""SELECT outcome,COUNT(*) FROM nexus_family_pilot_audit
         WHERE clinic_id=%s GROUP BY outcome""",(clinic_id,))
     outcomes={name:int(count) for name,count in cur.fetchall()}
+    # These are signed provider-status events for enrolled lab contacts.
+    # They are not yet correlated with individual outbound wamid identifiers.
+    from .family_pilot_pg import _META_STATUS_SQL
+    cur.execute(_META_STATUS_SQL)
+    cur.execute("""SELECT provider_state,COUNT(*) FROM nexus_family_pilot_meta_statuses
+        WHERE clinic_id=%s GROUP BY provider_state""",(clinic_id,))
+    meta_receipts={state:int(count) for state,count in cur.fetchall()}
     cur.execute("""SELECT opens_at,closes_at FROM nexus_family_pilot_window
         WHERE clinic_id=%s""",(clinic_id,))
     row=cur.fetchone()
@@ -72,6 +79,13 @@ def prepare_family_report(cur, clinic_id: str) -> dict:
             "before_open_rejections": outcomes.get("before_open",0),
             "after_close_rejections": outcomes.get("after_close",0),
             "event_outcomes": outcomes,
+            "meta_status_events": {
+                "sent": meta_receipts.get("sent",0),
+                "delivered": meta_receipts.get("delivered",0),
+                "read": meta_receipts.get("read",0),
+                "failed": meta_receipts.get("failed",0),
+            },
+            "meta_statuses_correlated_with_outgoing_reply": False,
             "device_delivery": "not_verified_by_this_report",
             "render_http_error_counts": "not_instrumented_in_database",
             "response_latency_ms": "not_instrumented",
@@ -103,6 +117,9 @@ def render_family_report(report: dict) -> str:
         " | Meta aceitou envios: "+str(technical["outbound_meta_accepted"])+
         " | envios incertos: "+str(technical["outbound_unknown"])+
         " | fila: "+str(technical["outbound_pending"])+
+        " | retornos da Meta [enviado/entregue/lido/falhou]: "+
+        "/".join(str(technical["meta_status_events"][k])
+                 for k in ("sent","delivered","read","failed"))+
         " | conflitos de horario: "+str(technical["simultaneous_slot_conflicts"])+
         " | antes da abertura: "+str(technical["before_open_rejections"])+
         " | depois do encerramento: "+str(technical["after_close_rejections"])+"\n"
