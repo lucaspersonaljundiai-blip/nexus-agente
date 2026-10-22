@@ -73,3 +73,37 @@
 - Quando houver autorização para teste real, trocar credenciais vazadas,
   conferir todos os segredos na Render, fazer deploy controlado desta branch e
   provar os casos de erro sem ativar atendimento de pacientes.
+
+## Revisão de escopo dos recibos — 22/10/2026
+- Os `statuses` da Meta só podem ser confirmados se `recipient_id`
+  corresponder **exatamente** ao remetente de laboratório autorizado.
+  Um recibo referente a outra pessoa ou sem `recipient_id` válido
+  é recusado antes de abrir transação no banco.
+- Um lote misto com recibo aprovado e não aprovado é rejeitado por completo.
+  Não existe liberação parcial do lote, nem contato com pacientes.
+
+## Incidente de registro de token de verificação — ação obrigatória antes do próximo teste
+- Em inspeção somente leitura, foi identificada **ao menos uma** linha
+  histórica de log de acesso em que a query string completa da verificação
+  Meta aparecia. Portanto, trate o `NEXUS_META_VERIFY_TOKEN` usado ali como
+  potencialmente comprometido. Nunca copie esse valor em documentos ou chat.
+- O log de uma verificação posterior não expôs a query string; isso **não
+  prova** que o logging do servidor inteiro foi corrigido.
+- Antes de qualquer novo challenge na Meta: gerar novo token forte no
+  gerenciador de segredos, substituir nas duas pontas da verificação,
+  definir explicitamente formato de log do Gunicorn **sem query string**,
+  validar nos logs com valores sintéticos e aplicar a política de retenção
+  aplicável ao registro histórico. O formato padrão do Gunicorn contém
+  `%(r)s` (linha inteira, potencialmente com query). Preferir apenas
+  `%(m)s`, `%(U)s` (caminho sem query) e `%(s)s`; jamais
+  `%(r)s`, `%(q)s` ou headers de autenticação.
+- Configuração recomendada para avaliar em deploy isolado:
+  `GUNICORN_CMD_ARGS=--access-logformat '%(m)s %(U)s %(s)s'`.
+  Confirmar que o processo realmente consome o argumento e não há
+  outros access logs de proxies contendo query strings.
+- O DSN do banco já foi compartilhado em uma conversa anterior: girar
+  a senha no painel privado do Render e atualizar `NEXUS_META_POSTGRES_DSN`
+  antes de permitir `NEXUS_META_SANDBOX_ACK=1`. Nenhuma rotação
+  deve ocorrer por mensagem em chat ou commit.
+- **Estado atual:** apenas correções na branch/PR, sem alteração de
+  ambiente, deploy, segredos, assinatura Meta ou envio de WhatsApp.
