@@ -39,6 +39,21 @@ class HostedDemoTests(unittest.TestCase):
         for key in ('messages_sent','google_events_written','patients_confirmed','invoices_issued','external_api_calls'):
             self.assertEqual(data[key],0)
 
+    def test_meta_webhook_get_never_mounted_on_fictional_demo(self):
+        query='hub.mode=subscribe&hub.verify_token=dummy&hub.challenge=123'
+        response=self.request('/integrations/meta/webhook',
+                              method='GET',query=query)
+        self.assertNotEqual(response['status'],'200 OK')
+        self.assertEqual(response['status'],'400 Bad Request')
+        clean=self.request('/integrations/meta/webhook',method='GET')
+        self.assertEqual(clean['status'],'404 Not Found')
+
+    def test_meta_webhook_post_never_mounted_on_fictional_demo(self):
+        response=self.request('/integrations/meta/webhook',method='POST')
+        self.assertEqual(response['status'],'405 Method Not Allowed')
+        self.assertNotIn(b'accepted',response['body'])
+        self.assertNotIn(b'inbound_not_ready',response['body'])
+
     def test_security_headers_and_head(self):
         r=self.request('/',method='HEAD')
         self.assertEqual(r['body'],b'')
