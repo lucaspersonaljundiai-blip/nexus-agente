@@ -61,6 +61,13 @@ _EVENTS_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_events (
   recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY(clinic_id,event_digest)
 )"""
+_META_STATUS_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_meta_statuses (
+  clinic_id TEXT NOT NULL, event_digest TEXT NOT NULL,
+  provider_state TEXT NOT NULL
+    CHECK(provider_state IN ('sent','delivered','read','failed')),
+  recorded_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
+  PRIMARY KEY(clinic_id,event_digest)
+)"""
 
 
 class NotPilotMessage(ValueError):
@@ -331,6 +338,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             cur.execute(_SESSION_SQL)
             cur.execute(_BOOKING_SQL)
             cur.execute(_EVENTS_SQL)
+            cur.execute(_META_STATUS_SQL)
             bootstrap(cur)
             cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
@@ -350,6 +358,13 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
+                # A status proves only that a signed Meta status event was
+                # observed for an enrolled sandbox contact. It is NOT yet
+                # a correlated delivered receipt for an outgoing reply.
+                cur.execute("""INSERT INTO nexus_family_pilot_meta_statuses
+                    (clinic_id,event_digest,provider_state)
+                    VALUES(%s,%s,%s) ON CONFLICT DO NOTHING""",
+                    (clinic_id,event_digest,event["status"]))
             elif event["body"] == "PARAR":
                 cur.execute("""UPDATE nexus_family_pilot_contacts
                     SET consent_confirmed=FALSE
