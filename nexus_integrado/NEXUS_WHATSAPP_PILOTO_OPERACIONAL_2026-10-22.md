@@ -50,6 +50,15 @@
 - Confirmar que o médico vê apenas a agenda fictícia e o briefing de três campos.
 - Registrar no relatório final o que foi comprovado em ambiente real e o que foi apenas simulado, sem métricas inventadas.
 
+## Melhoria: botões de escolha do WhatsApp (preparada, não ativada)
+
+- Nova função pura `nexus_adaptacao.family_pilot_buttons.build_reply_payload` constrói mensagens interativas **somente** para as perguntas fictícias de motivo, primeira consulta/retorno, exames, tipo de exame e confirmar/voltar.
+- O menu de cinco horários permanece numérico por enquanto. Para enviar a escolha em botões de resposta, o limite da Meta é três opções por mensagem; uma futura lista interativa de horários exige uma alteração separada com teste de vagas concorrentes.
+- Respostas dos botões trazem IDs `NX_MOT_*`, `NX_VIS_*`, `NX_EXA_*`, `NX_KIND_*` ou `NX_CONF_*`, validados contra a etapa atual. Um botão antigo é recusado sem avançar a simulação.
+- O envio legado **continua texto** quando `NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED` estiver ausente ou diferente de `1`. A flag não substitui os três controles já exigidos para o piloto, o papel único PAI, o consentimento individual ou o número de teste fixado no código.
+- Testes sem chamadas externas: `cd nexus_integrado && python -m unittest discover -s tests -p test_family_pilot_buttons.py -v`.
+- **Não ativar essa flag antes de validar o código, o horário do piloto e o consentimento do participante autorizado.** Não enviar mensagens fora da janela permitida pela Meta ou tratar esses botões como convite não solicitado.
+
 ## Pendências externas e de produção
 
 - Número definitivo dedicado ao NEXUS ainda **não adquirido/verificado**. A integração atual usa número de teste da Meta; ativar número definitivo requer controle do número e verificação legítima. Não contratar serviço sem autorização do titular.
