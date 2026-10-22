@@ -37,23 +37,23 @@ Cobertura: clique legítimo, replay, mensagem desconhecida, clinic/contact misma
 
 ## Correlação de aceite HTTP simulado — fase adicional
 
-O módulo \`nexus_adaptacao/meta_offline_outbound_receipt.py\` introduz
-\`OfflineMetaReceiptReconciliation\` e seu registro de intenções duráveis,
+O módulo `nexus_adaptacao/meta_offline_outbound_receipt.py` introduz
+`OfflineMetaReceiptReconciliation` e seu registro de intenções duráveis,
 local ao SQLite. Ele **não executa HTTP**.
 
-1. \`register_mock_send_intent\` recebe \`CloudInteractiveDraft\`, o menu
+1. `register_mock_send_intent` recebe `CloudInteractiveDraft`, o menu
    assinado, o token, o identificador de intenção, o destino e a clínica
    configurada. Exige correspondência exata entre os botões/lista da mensagem
    preparada e as opções do menu, além da janela e da assinatura do token.
 2. Armazena apenas HMACs da intenção, contato, token e payload; não guarda
    números de pacientes, tokens, títulos da consulta ou texto.
-3. \`record_trusted_mock_acceptance\` verifica uma atestação **fictícia de
-   trabalhador local** (\`local_worker_mac\`) associada aos bytes exatos da
+3. `record_trusted_mock_acceptance` verifica uma atestação **fictícia de
+   trabalhador local** (`local_worker_mac`) associada aos bytes exatos da
    resposta de teste, à clínica, à intenção e ao hash do payload preparado.
-   Depois usa \`inspect_meta_acceptance\` para verificar formato do recibo e
+   Depois usa `inspect_meta_acceptance` para verificar formato do recibo e
    correspondência do destinatário.
 4. Só então encaminha o identificador fictício aceito para
-   \`OfflineMetaActivePollBridge.register_fictional_outbound\`. Clique
+   `OfflineMetaActivePollBridge.register_fictional_outbound`. Clique
    subsequente precisa coincidir com a enquete ativa e continua sendo
    **seleção, não confirmação de agendamento**.
 5. Persistência de aceite, idempotência de resposta repetida e prevenção de
@@ -70,19 +70,19 @@ localmente para declarar que uma mensagem real foi enviada ou aceita.**
 A atualização local de vínculo e a persistência de aceite são transações
 distintas. Uma queda entre elas requer conciliação com a intenção original;
 não há garantia de envio exatamente uma vez, nem worker/KMS de produção.
-O legado \`register_fictional_outbound\` permanece um recurso de teste e
+O legado `register_fictional_outbound` permanece um recurso de teste e
 não deve ser exposto como ponto público de registro de aceites.
 
 ### Testes adicionais
 
-\`\`\`bash
+```bash
 cd nexus_integrado
 python -m unittest discover -s tests -p 'test_meta_offline_outbound_receipt_20261021.py' -v
-\`\`\`
+```
 
 O conjunto cobre 20 condições, incluindo não haver intenção prévia, HMAC
 falsificado, corpo adulterado, destinatário errado, outras clínicas/opções,
-colisão de intenção ou \`wamid\`, duplicidade, concorrência, reinício,
+colisão de intenção ou `wamid`, duplicidade, concorrência, reinício,
 expiração, rejeição de JSON malformado, privacidade e ausência de envio/cobrança.
 
 Continuam proibidos nesta fase: credenciais reais, contato com pacientes,
@@ -92,29 +92,29 @@ Google Agenda e uso de API de IA paga.
 
 ## Trabalhador outbound: controle de tentativa e recuperação (simulado)
 
-O módulo \`nexus_adaptacao/meta_offline_outbound_attempt.py\`
-(\`OfflineMetaOutboundAttemptGate\`) implementa **controle local** de quem pode
+O módulo `nexus_adaptacao/meta_offline_outbound_attempt.py`
+(`OfflineMetaOutboundAttemptGate`) implementa **controle local** de quem pode
 assumir uma intenção preparada, sem qualquer transporte HTTP:
 
-1. Um \`worker_id\` deve estar em uma lista permitida por clínica. Esta é uma
+1. Um `worker_id` deve estar em uma lista permitida por clínica. Esta é uma
    **lista fictícia do ambiente de teste**, não autenticação de um processo real.
-2. \`claim_local_attempt\` só emite um lease para uma intenção já registrada
-   e ainda \`prepared\`. O registro é exclusivo por clínica/intenção sob
-   \`BEGIN IMMEDIATE\`, persistindo apenas HMACs da intenção, do trabalhador
+2. `claim_local_attempt` só emite um lease para uma intenção já registrada
+   e ainda `prepared`. O registro é exclusivo por clínica/intenção sob
+   `BEGIN IMMEDIATE`, persistindo apenas HMACs da intenção, do trabalhador
    e do segredo aleatório do lease.
 3. Um segundo trabalhador recebe ausência de lease; não duplica a tentativa.
    Após queda/reinício, o lease original permanece. Se vencer, a tentativa
-   passa para \`review_required\` com razão
-   \`outcome_unknown_after_timeout\`: **não é reenviada**.
-4. \`finalize_local_attempt\` exige o lease completo e ainda válido. Para
-   marcar \`observed_acceptance\`, o recibo fictício deve já constar como
+   passa para `review_required` com razão
+   `outcome_unknown_after_timeout`: **não é reenviada**.
+4. `finalize_local_attempt` exige o lease completo e ainda válido. Para
+   marcar `observed_acceptance`, o recibo fictício deve já constar como
    aceito no registro durável de intenções. Um resultado incerto, uma ausência
    de recibo ou lease vencido exige revisão manual.
 5. Nenhum método do gate faz POST HTTP, envio Meta, cobrança, agendamento,
    retry automático ou reconhecimento de identidade de paciente.
 
 **O gate é uma simulação e não é a fila autorizada de produção.** O método
-legado \`record_trusted_mock_acceptance\` ainda pode ser chamado diretamente
+legado `record_trusted_mock_acceptance` ainda pode ser chamado diretamente
 pelos testes, e não depende deste gate. Isso é intencional enquanto os
 componentes são protótipos isolados. Antes do piloto real será obrigatório
 substituir essa interface por uma fronteira única e autenticada de trabalhador
@@ -126,10 +126,10 @@ mensagem; reenvio sem revisão pode duplicar contato ao paciente.
 
 ### Validação adicional
 
-\`\`\`bash
+```bash
 cd nexus_integrado
 python -m unittest discover -s tests -p 'test_meta_offline_outbound_attempt_20261021.py' -v
-\`\`\`
+```
 
 20 novos casos cobrem concorrência, worker distinto, lease único,
 token falsificado, expiração, ausência de intenção, resultado incerto,
@@ -137,6 +137,48 @@ registro de aceite fictício, duplicidade, persistência após reinício,
 isolamento por clínica e ausência de dados em texto claro.
 
 GitHub Actions **#317 / run 39696628205**, commit
-\`475a66856857012821066ece63c29b89d2856a09\`:
+`475a66856857012821066ece63c29b89d2856a09`:
 **3.255 testes aprovados, zero falhas** (contagem de todo o ramo NEXUS,
 não apenas do WhatsApp). Nenhum crédito de API de IA foi consumido.
+
+## Trabalhador com confirmação transacional única (somente offline)
+
+O novo módulo `nexus_adaptacao/meta_offline_fenced_receipt_worker.py`
+disponibiliza `OfflineMetaFencedReceiptWorker.observe_mock_acceptance`.
+
+Ele requer um **lease não vencido e ainda não consumido** emitido pelo
+`OfflineMetaOutboundAttemptGate` para a intenção correta. Antes de tocar
+o banco, verifica a correspondência do cliente fictício, clínica, número
+configurado, conteúdo exato do menu, token HMAC e validade, hash do
+payload, MAC fictício do trabalhador e estrutura da resposta Meta simulada.
+
+Dentro de um único `BEGIN IMMEDIATE`, confirma o lease e a intenção
+preparada, verifica se o `wamid` já foi atribuído, recusa enquete vencida
+ou substituída, ativa o menu e registra a associação ao `wamid`, marca o
+recibo fictício como aceito e consome definitivamente o lease. Havendo
+qualquer conflito, **toda a transação falha**. Se o lease estiver vencido,
+a tentativa passa a revisão manual sem aceitar o recibo ou liberar retry.
+
+A rota nova impede que um recibo observado por ela seja confirmado fora do
+controle da tentativa. Os métodos de legado
+`record_trusted_mock_acceptance` e `register_fictional_outbound` **ainda
+existem para os testes offline** e não são uma interface única inviolável
+de produção. Esse isolamento, identidade de trabalhador e posse das
+credenciais Meta deverão ser implementados antes de qualquer envio real.
+
+A Graph API não assina seu corpo HTTP de resposta; o MAC usado aqui é
+**simulado e gerado pelo teste**, portanto não comprova nenhum aceite
+real da Meta nem que uma mensagem foi entregue. Não existe transporte
+HTTP, automação de envio, disparo para pacientes, agendamento, cobrança,
+login real, prova LGPD ou servidor de webhook nesse módulo.
+
+O arquivo
+`tests/test_meta_offline_fenced_receipt_worker_20261021.py` cobre 20
+cenários novos, incluindo transação atômica, replay, worker concorrente,
+credencial falsa, recibo adulterado, expiração, quarentena sem reenvio,
+reinício, contexto errado, substituição da enquete, lista clicável,
+ausência de texto sensível no SQLite e inexistência de método de envio.
+
+**CI validado:** GitHub Actions #320, run `39697554193`,
+commit `12bd498abb0cc8a2ebccb8781c5da38e4ed454b5`:
+**3.275 testes aprovados, zero falhas**, total do projeto NEXUS.
