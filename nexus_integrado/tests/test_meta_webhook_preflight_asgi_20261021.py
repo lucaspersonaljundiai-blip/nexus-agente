@@ -331,4 +331,10 @@ class StrictMetaASGIPreflightTests(unittest.TestCase):
     def test_34_malformed_header_envelope_rejected(self):
         for h in (None,{},[("host",HOST)],[(b"host",)],[(b"host",HOST,b"x")]):
             with self.subTest(headers=h):
-                self.assertEqual(self.send_request(headers=h)[0],400)
+                if h is None:
+                    # None normally requests default valid headers in the helper;
+                    # override the ASGI scope to test a missing raw header list.
+                    status=self.send_request(scope_overrides={"headers":None})[0]
+                else:
+                    status=self.send_request(headers=h)[0]
+                self.assertEqual(status,400)
