@@ -235,7 +235,8 @@ class TwoTesterBookingLab:
                     s.phase == "booked" for s in self._sessions.values()),
                 "no_double_bookings": (
                     len(self._reservations) == len(set(self._reservations))),
-                "patient_data_stored": False,
+                "real_patient_data_stored": False,
+                "fictional_briefing_in_memory": True,
                 "whatsapp_messages_sent": 0,
                 "calendar_events_created": 0,
                 "paid_ai_requests": 0,
