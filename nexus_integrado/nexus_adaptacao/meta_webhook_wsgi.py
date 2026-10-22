@@ -195,6 +195,8 @@ def application(environ, start_response):
                 "Unsupported or mixed batch": "unsupported_or_mixed_batch",
                 "Invalid event": "invalid_event",
                 "Invalid event identity": "invalid_event_identity",
+                "Invalid event id format": "invalid_event_id_format",
+                "Invalid event timestamp format": "invalid_event_timestamp_format",
                 "Only the explicit NEXUS TESTE message is accepted": "nonliteral_test_message",
                 "Unknown status": "unknown_status",
                 "Invalid delivery status recipient": "invalid_status_recipient",
