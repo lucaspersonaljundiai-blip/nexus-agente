@@ -13,10 +13,14 @@ import os
 
 from .integration_envelope import inspect_signed_webhook
 from .meta_webhook_handshake import verify_meta_subscription_query
-from .meta_config_startup_audit import emit_once as _audit_private_preflight
+from .meta_config_startup_audit import (
+    emit_once as _audit_private_preflight,
+    emit_database_once as _audit_private_database,
+)
 
-# Optional, private one-line audit at worker start. No HTTP routes are added.
+# Optional private worker-start audits. No public routes are added.
 _audit_private_preflight(os.environ)
+_audit_private_database(os.environ)
 
 PATH = "/webhooks/whatsapp"
 # Public liveness only. Never equate this route with Meta verification,
