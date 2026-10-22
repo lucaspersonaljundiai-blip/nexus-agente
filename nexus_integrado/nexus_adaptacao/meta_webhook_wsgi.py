@@ -107,10 +107,14 @@ def application(environ, start_response):
     # message can reach durable metadata storage; no patient automation.
     if os.environ.get("NEXUS_META_SANDBOX_ACK") == "1":
         test_phone = os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", "")
+        allowed_sender = os.environ.get("NEXUS_META_ALLOWED_TEST_SENDER", "")
         digest_key = os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8")
         dsn = os.environ.get("NEXUS_META_POSTGRES_DSN", "")
         if (len(routes) != 1 or list(routes.values()) != [test_phone]
                 or len(digest_key) < 32 or
+                not 5 <= len(allowed_sender) <= 20 or
+                not allowed_sender.isascii() or
+                not allowed_sender.isdecimal() or
                 not dsn.startswith(("postgresql://", "postgres://"))):
             return _answer(start_response, "503 Service Unavailable", b"not_configured",
                            extra=(("Retry-After", "300"),))
@@ -118,7 +122,8 @@ def application(environ, start_response):
             from .meta_test_pg_inbox import ingest_test_message
             result = ingest_test_message(
                 raw, clinic_id=inspected["clinic_id"], digest_key=digest_key,
-                test_phone_number_id=test_phone, dsn=dsn)
+                test_phone_number_id=test_phone,
+                allowed_test_sender=allowed_sender, dsn=dsn)
             if result.get("ack_authorized") is not True:
                 raise RuntimeError("No durable acknowledgment")
         except PermissionError:
