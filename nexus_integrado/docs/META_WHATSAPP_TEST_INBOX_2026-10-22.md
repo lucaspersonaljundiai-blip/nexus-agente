@@ -101,6 +101,11 @@
   `GUNICORN_CMD_ARGS=--access-logformat '%(m)s %(U)s %(s)s'`.
   Confirmar que o processo realmente consome o argumento e não há
   outros access logs de proxies contendo query strings.
+- A leitura atual da instância Render identificou um usuário de banco
+  diferente do que aparecia na string compartilhada antes: não presumir
+  que aquela URL antiga funcione. Copiar **apenas** o Internal Database URL
+  atualizado do banco de teste, depois da rotação, diretamente para a
+  variável privada do serviço na Render. Não enviar ao chat.
 - O DSN do banco já foi compartilhado em uma conversa anterior: girar
   a senha no painel privado do Render e atualizar `NEXUS_META_POSTGRES_DSN`
   antes de permitir `NEXUS_META_SANDBOX_ACK=1`. Nenhuma rotação
