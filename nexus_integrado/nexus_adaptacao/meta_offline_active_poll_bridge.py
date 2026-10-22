@@ -27,7 +27,8 @@ class OfflineMetaActivePollBridge:
 
     def __init__(self, ledger: DemoMenuReplyLedger, *,
                  app_secret: bytes, clinic_phone_ids: dict[str, str],
-                 signing_secret: bytes):
+                 signing_secret: bytes,
+                 strict_worker_only: bool=False):
         if type(ledger) is not DemoMenuReplyLedger:
             raise TypeError("Local menu ledger required")
         if (type(app_secret) is not bytes or len(app_secret) < 32 or
@@ -41,6 +42,9 @@ class OfflineMetaActivePollBridge:
                     for clinic, phone in clinic_phone_ids.items()) or
                 len(set(clinic_phone_ids.values())) != len(clinic_phone_ids)):
             raise ValueError("Ambiguous mock clinic phone routing")
+        if type(strict_worker_only) is not bool:
+            raise ValueError("Strict worker setting must be a boolean")
+        self._strict_worker_only=strict_worker_only
         self.ledger = ledger
         self._secret = app_secret
         self._signing_secret = signing_secret
@@ -78,7 +82,13 @@ class OfflineMetaActivePollBridge:
     def register_fictional_outbound(self, *, clinic_id: str,
                                    sender_wa_id: str, outbound_wamid: str,
                                    token: str, menu: dict, now: datetime) -> dict:
-        """Bind a FAKE outbound identifier to an already signed active menu."""
+        """Bind a FAKE outbound identifier to an already signed active menu.
+
+        Strict worker fixtures must register inside the fenced atomic worker,
+        never through this legacy test-only bypass.
+        """
+        if self._strict_worker_only:
+            raise PermissionError("Direct mock outbound binding disabled")
         _ensure_aware(now)
         if clinic_id not in self._routes:
             raise PermissionError("Unconfigured clinic")
