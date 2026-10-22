@@ -16,7 +16,7 @@ import json
 from .family_contacts_pg import _SCHEMA as CONTACT_DDL
 from .family_pilot_window import bootstrap
 from .family_pilot_pg import (
-    _SESSION_SQL, _BOOKING_SQL, _EVENTS_SQL, SLOTS,
+    _SESSION_SQL, _BOOKING_SQL, _EVENTS_SQL, _META_STATUS_SQL, SLOTS,
     _digest, ingest_pilot_message,
 )
 from .integration_envelope import inspect_signed_webhook
@@ -57,6 +57,7 @@ def _synthetic_event(sender: str, content: str, message_id: str) -> bytes:
 
 def _wipe(cur):
     for table in (
+        "nexus_family_pilot_meta_statuses",
         "nexus_family_pilot_events", "nexus_family_pilot_audit",
         "nexus_family_pilot_bookings", "nexus_family_pilot_sessions",
         "nexus_family_pilot_window", "nexus_family_pilot_contacts",
@@ -72,7 +73,7 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
     # DDL is benign and shared with the real trial, as in other smoke runs.
     with psycopg.connect(dsn,connect_timeout=5) as conn:
         with conn.cursor() as cur:
-            for stmt in (CONTACT_DDL,_SESSION_SQL,_BOOKING_SQL,_EVENTS_SQL):
+            for stmt in (CONTACT_DDL,_SESSION_SQL,_BOOKING_SQL,_EVENTS_SQL,_META_STATUS_SQL):
                 cur.execute(stmt)
             bootstrap(cur)
             _wipe(cur)
@@ -135,6 +136,27 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
         if not overview["reply"] or "PAI" not in overview["reply"]:
             raise AssertionError("Doctor follow-up cannot read booked patient")
 
+        # Simulate one SIGNED delivery-status webhook (no outbound call).
+        seq+=1
+        signed_status=json.dumps({
+            "object":"whatsapp_business_account",
+            "entry":[{"changes":[{"field":"messages","value":{
+                "messaging_product":"whatsapp",
+                "metadata":{"phone_number_id":_PHONE},
+                "statuses":[{"id":"wamid.fake.provider-0001",
+                    "recipient_id":dict(_FAKE)["PAI"],
+                    "status":"delivered"}],
+            }}]}],
+        },separators=(",",":")).encode("utf-8")
+        status_sig="sha256="+hmac.new(_SECRET,signed_status,hashlib.sha256).hexdigest()
+        inspect_signed_webhook(signed_status,status_sig,app_secret=_SECRET,
+                               clinic_phone_ids={_CLINIC:_PHONE})
+        confirmed_status=ingest_pilot_message(
+            signed_status,clinic_id=_CLINIC,digest_key=_KEY,
+            test_phone_number_id=_PHONE,dsn=dsn)
+        if not confirmed_status["new"] or confirmed_status["kind"]!="status":
+            raise AssertionError("Signed provider status not recorded")
+
         # Reconfigure ONLY this throwaway clinic to a closed fixture,
         # representing the DB clock reaching the five-minute deadline.
         with psycopg.connect(dsn,connect_timeout=5) as conn:
@@ -157,7 +179,9 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
                 if (num!=1 or report["window"]["status"]!="closed" or
                         report["appointments"]["fictional_confirmed"]!=1 or
                         report["technical"]["after_close_rejections"]<0 or
-                        report["technical"]["device_delivery"]!="not_verified_by_this_report"):
+                        report["technical"]["device_delivery"]!="not_verified_by_this_report" or
+                        report["technical"]["meta_status_events"]["delivered"]!=1 or
+                        report["technical"]["meta_statuses_correlated_with_outgoing_reply"] is not False):
                     raise AssertionError("Technical report did not match provider events")
         return {
             "passed":True,
@@ -168,6 +192,7 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
             "provider_event_deduplication":True,
             "after_close_blocked":True,
             "report_accurate":True,
+            "signed_status_ledger":True,
             "meta_api_calls":0,
             "real_appointment_writes":0,
         }
