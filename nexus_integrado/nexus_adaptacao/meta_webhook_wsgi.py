@@ -218,6 +218,57 @@ def application(environ, start_response):
                 info["action"], info["role"] or "NONE")
             return _answer(start_response, "200 OK", b"ok")
 
+    # Entirely fictional pilot, gated separately from owner registration.
+    # Only enrolled people may enter. The signed payload never reaches the
+    # production clinic or patient scheduling engines.
+    if os.environ.get("NEXUS_META_FAMILY_PILOT_ENABLED") == "1":
+        from .family_pilot_pg import ingest_pilot_message, NotPilotMessage
+        try:
+            turn = ingest_pilot_message(
+                raw, clinic_id=inspected["clinic_id"],
+                digest_key=os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8"),
+                test_phone_number_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
+                dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+        except NotPilotMessage:
+            # Non-enrolled sender or legacy owner-status: fail closed via
+            # the existing single-sender lab receiver.
+            pass
+        except PermissionError:
+            logging.getLogger("nexus.meta.family").warning(
+                "NEXUS_FAMILY_PILOT result=unauthorized")
+            return _answer(start_response,"403 Forbidden",b"forbidden")
+        except (ValueError,TypeError,UnicodeError,KeyError,json.JSONDecodeError):
+            logging.getLogger("nexus.meta.family").warning(
+                "NEXUS_FAMILY_PILOT result=unsupported_event")
+            return _answer(start_response,"400 Bad Request",b"unsupported_event")
+        except Exception:
+            logging.getLogger("nexus.meta.family").warning(
+                "NEXUS_FAMILY_PILOT result=persistence_failure")
+            return _answer(start_response,"503 Service Unavailable",b"inbox_unavailable",
+                           extra=(("Retry-After","300"),))
+        else:
+            # The response is claimed once, in the same Postgres sandbox.
+            # Never send on a duplicate incoming webhook.
+            if (turn.get("new") is True and turn.get("reply") and
+                    os.environ.get("NEXUS_META_FAMILY_PILOT_SEND_ENABLED") == "1" and
+                    os.environ.get("NEXUS_META_FAMILY_SEND_APPROVED") == "1"):
+                try:
+                    from .family_pilot_send_once import send_prepared_reply_once
+                    delivery = send_prepared_reply_once(
+                        os.environ, clinic_id=inspected["clinic_id"],
+                        sender=turn["sender"],event_digest=turn["event_digest"])
+                except Exception:
+                    logging.getLogger("nexus.meta.family").warning(
+                        "NEXUS_FAMILY_SEND result=blocked_or_unknown")
+                else:
+                    logging.getLogger("nexus.meta.family").info(
+                        "NEXUS_FAMILY_SEND result=%s",
+                        "accepted_by_meta" if delivery["meta_accepted"] else "unknown")
+            logging.getLogger("nexus.meta.family").info(
+                "NEXUS_FAMILY_PILOT result=accepted kind=%s new=%s",
+                turn["kind"],str(turn["new"]).lower())
+            return _answer(start_response,"200 OK",b"ok")
+
     # Optional, deliberately narrow lab receiver. Never enable in real
     # clinics. Only the pinned Meta test number + the literal NEXUS TESTE
     # message can reach durable metadata storage; no patient automation.
