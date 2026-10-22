@@ -36,7 +36,8 @@ _FAKE = (
 )
 
 
-def _synthetic_event(sender: str, content: str, message_id: str) -> bytes:
+def _synthetic_event(sender: str, content: str, message_id: str,
+                     *, button: bool = False) -> bytes:
     return json.dumps({
         "object": "whatsapp_business_account",
         "entry": [{"changes": [{
@@ -47,8 +48,9 @@ def _synthetic_event(sender: str, content: str, message_id: str) -> bytes:
                 "messages": [{
                     "id": "wamid.fake." + message_id,
                     "from": sender,
-                    "type": "text",
-                    "text": {"body": content},
+                    "type": "button" if button else "text",
+                    **({"button":{"payload":content,"text":"Sim, participo"}}
+                       if button else {"text":{"body":content}}),
                 }],
             },
         }]}],
@@ -90,12 +92,13 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
                 (_CLINIC,now-timedelta(minutes=1),now+timedelta(minutes=4)))
 
     seq=0
-    def send(role: str, command: str, *, replay: bytes | None = None):
+    def send(role: str, command: str, *, replay: bytes | None = None,
+             button: bool = False):
         nonlocal seq
         number=dict(_FAKE)[role]
         if replay is None:
             seq+=1
-            raw=_synthetic_event(number,command,f"inbound-{seq:04d}")
+            raw=_synthetic_event(number,command,f"inbound-{seq:04d}",button=button)
         else:
             raw=replay
         signature="sha256="+hmac.new(_SECRET,raw,hashlib.sha256).hexdigest()
@@ -115,7 +118,8 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
         if waiting["reply"] is not None or not waiting["new"]:
             raise AssertionError("Unconsented user generated an outbound reply")
 
-        start,_=send("PAI","ACEITO")
+        # Simulates pressing an approved quick-reply button, not typing.
+        start,_=send("PAI","NEXUS_CONVITE_SIM",button=True)
         if not start["reply"] or "CLINICA FICTICIA" not in start["reply"]:
             raise AssertionError("Opt-in did not begin patient briefing")
         for word in ("1","1","2","1"):
@@ -167,9 +171,18 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
                     SET opens_at=%s,closes_at=%s WHERE clinic_id=%s""",
                     (now-timedelta(minutes=6),now-timedelta(minutes=1),_CLINIC))
 
-        late,_=send("ESPOSA","ACEITO")
+        # Participation is allowed before/after the challenge. Only
+        # appointment creation is time-bound. An invitation isn't a booking.
+        accepted_late,_=send("ESPOSA","NEXUS_CONVITE_SIM",button=True)
+        if ("Obrigado por aceitar" not in (accepted_late["reply"] or "") or
+                "SIMULACAO CONFIRMADA" in (accepted_late["reply"] or "")):
+            raise AssertionError("Late invitation consent was not deferred")
+        late,_=send("ESPOSA","NEXUS PILOTO")
         if not late["reply"] or "DESAFIO ENCERRADO" not in late["reply"]:
             raise AssertionError("Late family member was allowed to book")
+        denied,_=send("MAE","NEXUS_CONVITE_NAO",button=True)
+        if denied["reply"] is not None:
+            raise AssertionError("Refusing invite generated an outgoing reply")
         with psycopg.connect(dsn,connect_timeout=5) as conn:
             with conn.cursor() as cur:
                 report=prepare_family_report(cur,_CLINIC)
@@ -189,6 +202,8 @@ def run_signed_family_pilot_smoke(dsn: str) -> dict:
             "one_patient_booking":True,
             "doctor_overview":True,
             "unconsented_reply_suppressed":True,
+            "invite_quick_replies_respected":True,
+            "refusal_no_outbound":True,
             "provider_event_deduplication":True,
             "after_close_blocked":True,
             "report_accurate":True,
