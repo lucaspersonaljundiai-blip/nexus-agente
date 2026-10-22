@@ -203,6 +203,49 @@ class MetaWebhookWSGITests(TestCase):
         self.assertEqual(status, "403 Forbidden")
         self.assertEqual(body, b"forbidden")
 
+    def test_lab_gate_acks_only_status_for_approved_recipient(self):
+        from unittest.mock import patch as mock_patch
+        raw = json.dumps({"object": "whatsapp_business_account",
+            "entry": [{"changes": [{"field": "messages", "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {"phone_number_id": PHONE},
+                "statuses": [{"id": "wamid.synthetic.100",
+                              "timestamp": "1792600000",
+                              "recipient_id": "5511999991111",
+                              "status": "delivered"}]}}]}]}).encode()
+        overrides = {"NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_POSTGRES_DSN": "postgresql://unused/db",
+                     "NEXUS_META_EVENT_DIGEST_KEY": "A"*40,
+                     "NEXUS_META_TEST_PHONE_NUMBER_ID": PHONE,
+                     "NEXUS_META_ALLOWED_TEST_SENDER": "5511999991111"}
+        with mock_patch("nexus_adaptacao.meta_test_pg_inbox.persist_test_events",
+                        return_value={"ack_authorized": True}) as store:
+            status, _, body = self.call(method="POST", raw=raw,
+                                        overrides=overrides)
+        self.assertEqual((status, body), ("200 OK", b"ok"))
+        store.assert_called_once()
+
+    def test_lab_gate_refuses_status_for_unapproved_recipient_without_commit(self):
+        from unittest.mock import patch as mock_patch
+        raw = json.dumps({"object": "whatsapp_business_account",
+            "entry": [{"changes": [{"field": "messages", "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {"phone_number_id": PHONE},
+                "statuses": [{"id": "wamid.synthetic.100",
+                              "timestamp": "1792600000",
+                              "recipient_id": "5511888877777",
+                              "status": "delivered"}]}}]}]}).encode()
+        overrides = {"NEXUS_META_SANDBOX_ACK": "1",
+                     "NEXUS_META_POSTGRES_DSN": "postgresql://unused/db",
+                     "NEXUS_META_EVENT_DIGEST_KEY": "A"*40,
+                     "NEXUS_META_TEST_PHONE_NUMBER_ID": PHONE,
+                     "NEXUS_META_ALLOWED_TEST_SENDER": "5511999991111"}
+        with mock_patch("nexus_adaptacao.meta_test_pg_inbox.persist_test_events") as store:
+            status, _, body = self.call(method="POST", raw=raw,
+                                        overrides=overrides)
+        self.assertEqual((status, body), ("403 Forbidden", b"forbidden"))
+        store.assert_not_called()
+
     def test_lab_gate_rejects_real_patient_message(self):
         raw = json.dumps({"object":"whatsapp_business_account",
             "entry":[{"changes":[{"field":"messages", "value":{
