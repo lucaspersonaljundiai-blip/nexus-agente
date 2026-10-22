@@ -106,6 +106,15 @@ def build_briefing_view(store: PatientHistoryStore, principal: HistoryPrincipal,
         for n in notes if n['kind'] == 'observacao_retorno'
         and n['source'] == 'profissional'
     ]
+    # Optional longitudinal physician-only record, separate from the
+    # mandatory three-field WhatsApp briefing and administrative tabs.
+    # Entries are append-only in the LOCAL fictional patient history.
+    clinical_record = [
+        {'data': n['occurred_at'], 'conteudo': n['content'],
+         'appointment_ref': n['appointment_ref']}
+        for n in notes if n['kind'] == 'nota_prontuario'
+        and n['source'] == 'profissional'
+    ]
     painel = {
         # STRICT three-field briefing. Administrative/history metrics belong
         # in their own panel tab and must never be mixed into the summary.
@@ -119,6 +128,13 @@ def build_briefing_view(store: PatientHistoryStore, principal: HistoryPrincipal,
         'convenio': {'modalidade': target['payment_mode'],
                     'operadora': target['insurer'], 'plano': target['insurance_plan']},
         'observacoes': note_history,
+        'prontuario': {
+            'opcional': True,
+            'somente_medico': True,
+            'registros': clinical_record,
+            'modo_demonstracao': True,
+            'whatsapp_compartilhamento': False,
+        },
     }
     curto = None
     if not pending:
