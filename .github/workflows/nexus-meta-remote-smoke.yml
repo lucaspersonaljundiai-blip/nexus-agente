@@ -62,7 +62,7 @@ jobs:
           # Deliberately INVALID signature: cannot authorize an inbox write.
           # Synthetic JSON has no valid event, contacts or patient data.
           post_status="$(curl --silent --show-error --connect-timeout 15 \
-            --max-time 40 --output /dev/null --write-out '%{http_code}' \
+            --max-time 40 --output "$tmp" --write-out '%{http_code}' \
             --request POST "$BASE_URL/webhooks/whatsapp" \
             --header 'Content-Type: application/json' \
             --header 'X-Hub-Signature-256: sha256=0000000000000000000000000000000000000000000000000000000000000000' \
@@ -72,6 +72,14 @@ jobs:
             exit 1
           fi
           echo "PASS invalid-signature POST /webhooks/whatsapp -> $post_status"
+          # Response body is a FIXED constant from our own application.
+          # NEVER echo arbitrary body: restrict to the known safe identifiers.
+          case "$(cat "$tmp")" in
+            not_configured|disabled|inbox_not_ready|forbidden)
+              echo "POST_GATE_RESULT=$(cat "$tmp")" ;;
+            *)
+              echo "POST_GATE_RESULT=unrecognized_redacted" ;;
+          esac
 
           # A live 403 means signature validation was reached. A live 503 means
           # signature verification was NOT reached because POST configuration
