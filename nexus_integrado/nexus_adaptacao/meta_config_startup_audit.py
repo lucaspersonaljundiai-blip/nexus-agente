@@ -63,6 +63,14 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
             isinstance(graph_version, str)
             and bool(re.fullmatch(r"v[0-9]{1,2}\.[0-9]{1,2}", graph_version))
         ),
+        # Feature gates only. Do not log participant details, phone numbers,
+        # credentials, or consent state. A gate being open never proves a
+        # patient is registered or that an outbound message was sent.
+        "family_contacts_enabled": env.get("NEXUS_META_FAMILY_CONTACTS_ENABLED") == "1",
+        "family_pilot_inbound_enabled": env.get("NEXUS_META_FAMILY_PILOT_ENABLED") == "1",
+        "family_pilot_send_enabled": env.get("NEXUS_META_FAMILY_PILOT_SEND_ENABLED") == "1",
+        "family_send_operator_approved": env.get("NEXUS_META_FAMILY_SEND_APPROVED") == "1",
+        "family_test_role_pinned": env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE") == "PAI",
     }
     result["signature_stage_ready"] = (
         result["probe_enabled"]
@@ -83,6 +91,21 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
         and result["outbound_graph_version_valid"]
         and result["one_shot_reply_enabled"]
         and result["outbound_approval_flag"]
+    )
+    # This is configuration readiness only, not a claim about actual
+    # consent, calendar access, live patient use, or device delivery.
+    result["family_pilot_inbound_gate_ready"] = (
+        result["inbound_ack_preflight_ready"]
+        and result["family_contacts_enabled"]
+        and result["family_pilot_inbound_enabled"]
+    )
+    result["family_pilot_outbound_gate_ready"] = (
+        result["family_pilot_inbound_gate_ready"]
+        and result["family_pilot_send_enabled"]
+        and result["family_send_operator_approved"]
+        and result["family_test_role_pinned"]
+        and result["outbound_access_token_present"]
+        and result["outbound_graph_version_valid"]
     )
     result["actual_meta_delivery_proven"] = False
     result["actual_database_commit_proven"] = False
