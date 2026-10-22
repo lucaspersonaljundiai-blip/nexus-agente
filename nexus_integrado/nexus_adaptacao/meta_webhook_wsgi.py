@@ -36,7 +36,7 @@ if os.environ.get("NEXUS_FAMILY_SMOKE_ENABLED") == "1":
         logging.getLogger("nexus.meta.family").warning(
             "NEXUS_FAMILY_SMOKE result=failed")
     else:
-        logging.getLogger("nexus.meta.family").info(
+        logging.getLogger("nexus.meta.family").warning(
             "NEXUS_FAMILY_SMOKE result=passed patients=%s doctor_readonly=%s",
             report["patients_simulated"], str(report["doctor_readonly"]).lower())
 
@@ -230,7 +230,7 @@ def application(environ, start_response):
             return _answer(start_response, "503 Service Unavailable", b"inbox_unavailable",
                            extra=(("Retry-After", "300"),))
         else:
-            logging.getLogger("nexus.meta.family").info(
+            logging.getLogger("nexus.meta.family").warning(
                 "NEXUS_FAMILY_REGISTRATION result=accepted action=%s role=%s",
                 info["action"], info["role"] or "NONE")
             return _answer(start_response, "200 OK", b"ok")
@@ -281,7 +281,7 @@ def application(environ, start_response):
                     logging.getLogger("nexus.meta.family").info(
                         "NEXUS_FAMILY_SEND result=%s",
                         "accepted_by_meta" if delivery["meta_accepted"] else "unknown")
-            logging.getLogger("nexus.meta.family").info(
+            logging.getLogger("nexus.meta.family").warning(
                 "NEXUS_FAMILY_PILOT result=accepted kind=%s new=%s",
                 turn["kind"],str(turn["new"]).lower())
             return _answer(start_response,"200 OK",b"ok")
