@@ -16,7 +16,7 @@ MSG_ID = "wamid.synthetic.01234567890"
 
 
 def envelope(*, body="NEXUS TESTE", sender=SENDER, phone=PHONE,
-             messages=True, status="delivered"):
+             messages=True, status="delivered", recipient=SENDER):
     value = {"messaging_product": "whatsapp",
              "metadata": {"phone_number_id": phone}}
     if messages:
@@ -25,7 +25,7 @@ def envelope(*, body="NEXUS TESTE", sender=SENDER, phone=PHONE,
             "type": "text", "text": {"body": body}}]
     else:
         value["statuses"] = [{"id": MSG_ID, "timestamp": "1792600000",
-                              "status": status}]
+                              "status": status, "recipient_id": recipient}]
     return {"object": "whatsapp_business_account", "entry": [
         {"changes": [{"field": "messages", "value": value}]}]}
 
@@ -36,7 +36,8 @@ def data(**kw):
 
 def parse(raw):
     return parse_test_events(raw, clinic_id=CLINIC, digest_key=KEY,
-                             test_phone_number_id=PHONE)
+                             test_phone_number_id=PHONE,
+                             allowed_test_sender=SENDER)
 
 
 class ParsingTests(unittest.TestCase):
@@ -54,6 +55,26 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(rows[0][2:4], ("status", "delivered"))
         self.assertNotIn(MSG_ID, repr(rows))
 
+    def test_unapproved_status_recipient_rejected(self):
+        with self.assertRaises(PermissionError):
+            parse(data(messages=False, recipient="5511888877777"))
+
+    def test_missing_or_malformed_status_recipient_rejected(self):
+        for value in (None, "", "not-a-phone", "５５１１９９９９９１１１１"):
+            with self.subTest(recipient=value):
+                event = envelope(messages=False)
+                event["entry"][0]["changes"][0]["value"]["statuses"][0]["recipient_id"] = value
+                with self.assertRaises(ValueError):
+                    parse(json.dumps(event).encode())
+
+    def test_mixed_valid_and_unapproved_receipts_reject_whole_batch(self):
+        event = envelope(messages=False)
+        stats = event["entry"][0]["changes"][0]["value"]["statuses"]
+        stats.append({**stats[0], "id": "wamid.synthetic.unapproved",
+                      "recipient_id": "5511888877777"})
+        with self.assertRaises(PermissionError):
+            parse(json.dumps(event).encode())
+
     def test_sensitive_text_rejected(self):
         with self.assertRaises(ValueError):
             parse(data(body="Nome do paciente X, cirurgia amanhã"))
@@ -61,6 +82,19 @@ class ParsingTests(unittest.TestCase):
     def test_wrong_test_number_refused(self):
         with self.assertRaises(PermissionError):
             parse(data(phone="9999999999999999"))
+
+    def test_other_valid_sender_denied_even_with_test_text(self):
+        with self.assertRaises(PermissionError):
+            parse(data(sender="5511888877777"))
+
+    def test_test_sender_configuration_is_required_and_ascii(self):
+        for invalid in ("", "5511notphone", "５５１１９９９９９１１１１"):
+            with self.subTest(sender=invalid):
+                with self.assertRaises(ValueError):
+                    parse_test_events(data(), clinic_id=CLINIC,
+                                      digest_key=KEY,
+                                      test_phone_number_id=PHONE,
+                                      allowed_test_sender=invalid)
 
     def test_wrong_sender_refused(self):
         with self.assertRaises(ValueError):
@@ -97,7 +131,8 @@ class ParsingTests(unittest.TestCase):
     def test_unconfigured_key_refused(self):
         with self.assertRaises(ValueError):
             parse_test_events(data(), clinic_id=CLINIC,
-                              digest_key=b"short", test_phone_number_id=PHONE)
+                              digest_key=b"short", test_phone_number_id=PHONE,
+                              allowed_test_sender=SENDER)
 
 
 class _Cursor:
