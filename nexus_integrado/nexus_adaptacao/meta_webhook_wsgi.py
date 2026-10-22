@@ -129,9 +129,30 @@ def application(environ, start_response):
         logging.getLogger("nexus.meta.lab").warning(
             "NEXUS_META_REJECT stage=signature_or_route reason=%s", reason)
         return _answer(start_response, "403 Forbidden", b"forbidden")
-    except ValueError:
+    except ValueError as exc:
+        # Log only a fixed category, never the raw exception, event, or sender.
+        reason = {
+            "Webhook inválido": "invalid_body",
+            "Chave inadequada": "invalid_app_secret",
+            "Rotas não configuradas": "invalid_routes",
+            "Telefone associado a mais de uma clínica": "duplicate_phone_route",
+            "Rota inválida": "invalid_route",
+            "Webhook com chave JSON duplicada": "duplicate_json_keys",
+            "Objeto inesperado": "unexpected_object",
+            "Entradas inválidas": "invalid_entries",
+            "Alterações inválidas": "invalid_changes",
+            "Evento inesperado": "unexpected_field",
+            "Plataforma inesperada": "unexpected_product",
+            "Mensagens inválidas": "invalid_items",
+            "Lote grande demais": "oversize_batch",
+            "Corpo assinado malformado": "malformed_envelope",
+        }.get(str(exc), "other_invalid_envelope")
+        logging.getLogger("nexus.meta.lab").warning(
+            "NEXUS_META_REJECT stage=envelope reason=%s", reason)
         return _answer(start_response, "400 Bad Request", b"bad_request")
     except (UnicodeError, TypeError, json.JSONDecodeError):
+        logging.getLogger("nexus.meta.lab").warning(
+            "NEXUS_META_REJECT stage=envelope reason=invalid_structure")
         return _answer(start_response, "400 Bad Request", b"bad_request")
 
     # Optional, deliberately narrow lab receiver. Never enable in real
@@ -162,7 +183,27 @@ def application(environ, start_response):
             logging.getLogger("nexus.meta.lab").warning(
                 "NEXUS_META_REJECT stage=sandbox_test_sender reason=unauthorized_sender")
             return _answer(start_response, "403 Forbidden", b"forbidden")
-        except (ValueError, TypeError, UnicodeError):
+        except (ValueError, TypeError, UnicodeError) as exc:
+            # Operator-only fixed categories: no message bodies, phone numbers,
+            # provider identifiers or untrusted exception text in logs.
+            reason = {
+                "Unexpected envelope": "unexpected_envelope",
+                "Invalid entries": "invalid_entries",
+                "Invalid change": "invalid_change",
+                "Unexpected field": "unexpected_field",
+                "Invalid product": "invalid_product",
+                "Unsupported or mixed batch": "unsupported_or_mixed_batch",
+                "Invalid event": "invalid_event",
+                "Invalid event identity": "invalid_event_identity",
+                "Only the explicit NEXUS TESTE message is accepted": "nonliteral_test_message",
+                "Unknown status": "unknown_status",
+                "Invalid delivery status recipient": "invalid_status_recipient",
+                "Empty batch": "empty_batch",
+                "Oversize batch": "oversize_batch",
+                "Provider message identity collision": "identity_collision",
+            }.get(str(exc), "other_unsupported_test_event")
+            logging.getLogger("nexus.meta.lab").warning(
+                "NEXUS_META_REJECT stage=test_inbox reason=%s", reason)
             return _answer(start_response, "400 Bad Request", b"unsupported_test_event")
         except Exception:
             # No leaks, no ACK when the database cannot commit.
