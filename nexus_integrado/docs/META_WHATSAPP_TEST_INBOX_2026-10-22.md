@@ -117,3 +117,18 @@
   deve ocorrer por mensagem em chat ou commit.
 - **Estado atual:** apenas correções na branch/PR, sem alteração de
   ambiente, deploy, segredos, assinatura Meta ou envio de WhatsApp.
+
+## Proteção de logs efetivamente aplicada ao Render — 22/10/2026
+- No serviço isolado `nexus-whatsapp-webhook-probe`, foi configurado
+  `GUNICORN_CMD_ARGS` com `--access-logfile -` e
+  `--access-logformat '%(m)s %(U)s %(s)s'` (método/caminho/status, sem query).
+- Em conjunto foi forçado `NEXUS_META_SANDBOX_ACK=0` para manter o recebimento
+  real **desabilitado**.
+- Deploy de configurações `dep-dbcpou6i0phs73fko6u0` retornou `live`,
+  mantendo o commit anterior `011a950c...`. Registros após o deploy
+  mostraram linhas `HEAD / 404` e `GET / 404`, sem query string.
+- Isso **não implanta** o código atualizado deste PR, não rotaciona token/DSN,
+  não prova que todos os proxies estão livres de query logs, não assina
+  eventos Meta e não envia ou recebe WhatsApp real.
+- As credenciais historicamente expostas continuam exigindo rotação e o
+  receptor novo requer revisão antes de qualquer troca de branch.
