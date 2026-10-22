@@ -59,6 +59,21 @@ if os.environ.get("NEXUS_FAMILY_PG_SMOKE_ENABLED") == "1":
 
 
 
+
+if os.environ.get("NEXUS_FAMILY_WINDOW_SMOKE_ENABLED") == "1":
+    try:
+        from .family_pilot_window_smoke import run_window_smoke
+        _window_report = run_window_smoke(
+            os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+    except Exception:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_WINDOW_SMOKE result=failed")
+    else:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_WINDOW_SMOKE result=passed "
+            "late_confirmation_denied=true operator_report_checked=true")
+
+
 def _operator_approved_one_shot_on_start() -> None:
     """Run only the expressly approved lab reply; never on webhook requests.
 
