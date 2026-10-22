@@ -69,6 +69,9 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
         "family_contacts_enabled": env.get("NEXUS_META_FAMILY_CONTACTS_ENABLED") == "1",
         "family_pilot_inbound_enabled": env.get("NEXUS_META_FAMILY_PILOT_ENABLED") == "1",
         "family_pilot_send_enabled": env.get("NEXUS_META_FAMILY_PILOT_SEND_ENABLED") == "1",
+        "family_interactive_buttons_enabled": (
+            env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1"
+        ),
         "family_send_operator_approved": env.get("NEXUS_META_FAMILY_SEND_APPROVED") == "1",
         "family_test_role_pinned": env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE") == "PAI",
     }
