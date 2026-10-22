@@ -118,14 +118,37 @@ def _parse(raw: bytes, *, phone_id: str) -> dict:
     event = messages[0]
     sender = event.get("from")
     provider_id = event.get("id")
-    body = event.get("text", {}).get("body") if event.get("type") == "text" else None
+    msg_type = event.get("type")
+    body = None
+    if msg_type == "text":
+        body = event.get("text", {}).get("body")
+    elif msg_type == "button":
+        # Meta approved template quick-reply: the caption is returned as a
+        # button message; use a fixed payload if present.
+        button = event.get("button", {})
+        if type(button) is dict:
+            body = button.get("payload") or button.get("text")
+    elif msg_type == "interactive":
+        interaction = event.get("interactive", {})
+        if type(interaction) is dict:
+            chosen = interaction.get("button_reply", {})
+            if type(chosen) is dict:
+                body = chosen.get("id") or chosen.get("title")
     if (type(sender) is not str or not PHONE.fullmatch(sender)
             or type(provider_id) is not str or not MESSAGE_ID.fullmatch(provider_id)):
         raise ValueError("Invalid incoming identity")
     if type(body) is not str or len(body) > 200:
-        raise ValueError("Only short fictional text is supported")
+        raise ValueError("Only short fictional text or invite buttons supported")
+    normalized = body.strip().upper()
+    # Exact button labels and payloads; never treat generic questionnaire
+    # answers ('1'/'2') as opt-in to receive WhatsApp replies.
+    if normalized in ("SIM, PARTICIPO", "NEXUS_CONVITE_SIM", "NEXUS-INVITE-YES"):
+        normalized = "ACEITO"
+    elif normalized in ("NÃO, OBRIGADO", "NAO, OBRIGADO",
+                        "NEXUS_CONVITE_NAO", "NEXUS-INVITE-NO"):
+        normalized = "PARAR"
     return {"kind": "message", "sender": sender,
-            "provider_id": provider_id, "body": body.strip().upper()}
+            "provider_id": provider_id, "body": normalized}
 
 
 def _slots_available(cur, clinic_id: str) -> tuple[tuple[str,str], ...]:
@@ -379,9 +402,21 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         SET consent_confirmed=TRUE
                         WHERE clinic_id=%s AND contact_digest=%s""",
                         (clinic_id,sender_digest))
-                    reply = (_doctor_view(cur,clinic_id) if role == "MEDICO"
-                             else _patient_turn(cur,clinic_id,sender_digest,
-                                                "NEXUS PILOTO",enforce_window=True))
+                    if role == "MEDICO":
+                        reply = _doctor_view(cur,clinic_id)
+                    else:
+                        from .family_pilot_window import phase, phase_reply
+                        state = phase(cur,clinic_id)
+                        if state == "open":
+                            reply = _patient_turn(cur,clinic_id,sender_digest,
+                                                  "NEXUS PILOTO",enforce_window=True)
+                        else:
+                            reply = ("Obrigado por aceitar o convite NEXUS! "
+                                     "O teste ficticio ainda nao esta aberto. "
+                                     "A data e o horario serao divulgados depois. "
+                                     "Nenhuma consulta real sera agendada. "
+                                     "Quando abrir, envie NEXUS PILOTO. "
+                                     "Para sair, envie PARAR.")
                     outcome = "consented"
                 else:
                     # Do not queue responses to a person who has not yet
