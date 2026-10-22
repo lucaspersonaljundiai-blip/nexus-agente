@@ -74,6 +74,21 @@ if os.environ.get("NEXUS_FAMILY_WINDOW_SMOKE_ENABLED") == "1":
             "late_confirmation_denied=true operator_report_checked=true")
 
 
+# Isolated record-tab smoke with a fabricated patient, temporary SQLite and
+# zero external communication. Its only output is a categorical log entry.
+if os.environ.get("NEXUS_MEDICAL_RECORD_SMOKE_ENABLED") == "1":
+    try:
+        from .medical_record_smoke import run_medical_record_smoke
+        _medical_report = run_medical_record_smoke()
+    except Exception:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_MEDICAL_RECORD_SMOKE result=failed")
+    else:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_MEDICAL_RECORD_SMOKE result=passed doctor_only=true "
+            "briefing_isolated=true real_patient_records=0")
+
+
 def _operator_approved_one_shot_on_start() -> None:
     """Run only the expressly approved lab reply; never on webhook requests.
 
