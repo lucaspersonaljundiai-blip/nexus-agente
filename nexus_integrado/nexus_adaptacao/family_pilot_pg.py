@@ -180,7 +180,15 @@ def _save_session(cur, clinic_id: str, contact_digest: str, session: dict):
         + (clinic_id, contact_digest))
 
 
-def _patient_turn(cur, clinic: str, digest: str, text: str) -> str:
+def _patient_turn(cur, clinic: str, digest: str, text: str,
+                  *, enforce_window: bool = False) -> str:
+    # Keep original pure fixture/smoke runs independent of scheduling.
+    # Every REAL signed-pilot turn uses the database clock instead.
+    if enforce_window:
+        from .family_pilot_window import phase, phase_reply
+        state = phase(cur, clinic, lock=True)
+        if state != "open":
+            return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
     if text in ("PARAR", "STOP"):
@@ -240,6 +248,13 @@ def _patient_turn(cur, clinic: str, digest: str, text: str) -> str:
             session["selected_slot"] = None
             response = _menu(cur, clinic)
         elif text == "CONFIRMAR":
+            # Recheck immediately before the INSERT: a slow conversation
+            # starting at 04:59 must not reserve at 05:00 or later.
+            if enforce_window:
+                from .family_pilot_window import phase, phase_reply
+                state = phase(cur,clinic,lock=True)
+                if state != "open":
+                    return phase_reply(state)
             slot = session["selected_slot"]
             if not slot or not all(session[x] for x in
                                    ("motive","visit_kind","exams")):
@@ -285,12 +300,14 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                            event["kind"], event["provider_id"],
                            event.get("status", ""))
     import psycopg
+    from .family_pilot_window import bootstrap, phase, phase_reply
 
     with psycopg.connect(dsn, connect_timeout=5) as conn:
         with conn.cursor() as cur:
             cur.execute(_SESSION_SQL)
             cur.execute(_BOOKING_SQL)
             cur.execute(_EVENTS_SQL)
+            bootstrap(cur)
             cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
                 (clinic_id, sender_digest))
@@ -305,14 +322,17 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 return {"ack_authorized": True, "new": False,
                         "sender": None, "event_digest": event_digest,
                         "reply": None, "kind": event["kind"]}
+            outcome = "prompt"
             if event["kind"] == "status":
                 reply = ""
+                outcome = "delivery_status"
             elif event["body"] == "PARAR":
                 cur.execute("""UPDATE nexus_family_pilot_contacts
                     SET consent_confirmed=FALSE
                     WHERE clinic_id=%s AND contact_digest=%s""",
                     (clinic_id,sender_digest))
                 reply = "Participacao na simulacao encerrada. Nenhum contato automatico adicional."
+                outcome = "opted_out"
             elif not consent:
                 if event["body"] == "ACEITO":
                     cur.execute("""UPDATE nexus_family_pilot_contacts
@@ -320,18 +340,37 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         WHERE clinic_id=%s AND contact_digest=%s""",
                         (clinic_id,sender_digest))
                     reply = (_doctor_view(cur,clinic_id) if role == "MEDICO"
-                             else _patient_turn(cur,clinic_id,sender_digest,"NEXUS PILOTO"))
+                             else _patient_turn(cur,clinic_id,sender_digest,
+                                                "NEXUS PILOTO",enforce_window=True))
+                    outcome = "consented"
                 else:
                     reply = ("Este e o piloto FICTICIO NEXUS. Para participar, "
                              "responda ACEITO. Para recusar, responda PARAR. "
                              "Nao envie dados de saude reais.")
+                    outcome = "waiting_consent"
             elif role == "MEDICO":
                 if event["body"] in ("AGENDA","RESUMO","NEXUS MEDICO"):
                     reply = _doctor_view(cur,clinic_id)
+                    outcome = "doctor_view"
                 else:
                     reply = "Medico de teste: envie AGENDA ou RESUMO (somente leitura)."
             else:
-                reply = _patient_turn(cur,clinic_id,sender_digest,event["body"])
+                reply = _patient_turn(cur,clinic_id,sender_digest,event["body"],
+                                      enforce_window=True)
+                if reply.startswith("O desafio ainda nao abriu"):
+                    outcome = "before_open"
+                elif reply.startswith("DESAFIO ENCERRADO"):
+                    outcome = "after_close"
+                elif reply.startswith("SIMULACAO CONFIRMADA"):
+                    outcome = "confirmed"
+                elif reply.startswith("Outro participante"):
+                    outcome = "slot_conflict"
+            cur.execute("""INSERT INTO nexus_family_pilot_audit
+                (clinic_id,event_digest,role,event_kind,outcome)
+                VALUES (%s,%s,%s,%s,%s)""",
+                (clinic_id,event_digest,role,
+                 "status" if event["kind"]=="status" else
+                 ("doctor" if role=="MEDICO" else "patient"),outcome))
             cur.execute("""INSERT INTO nexus_family_pilot_events
                 (clinic_id,event_digest,sender_digest,reply_text,delivery_state)
                 VALUES(%s,%s,%s,%s,%s)""",
