@@ -68,7 +68,10 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
 
     # A bare --send can NEVER trigger a provider request.
     if (args.confirm != _CONFIRM or
-            env.get("NEXUS_META_PROBE_ENABLED") != "1"):
+            env.get("NEXUS_META_PROBE_ENABLED") != "1" or
+            env.get("NEXUS_META_SANDBOX_ACK") != "1" or
+            env.get("NEXUS_META_REPLY_ONE_SHOT_ENABLED") != "1" or
+            env.get("NEXUS_META_OUTBOUND_OPERATOR_APPROVAL") != "1"):
         print("BLOQUEADO: confirmacao operacional ou modo de laboratorio ausente")
         return 2
     try:
