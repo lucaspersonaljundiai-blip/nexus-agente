@@ -40,10 +40,12 @@ class FakeDb:
 class MetaDurableReplyTests(unittest.TestCase):
     def invoke(self, cursor):
         db = FakeDb(cursor)
-        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(
-                connect=lambda *_a, **_kw: db)}):
-            return db, lambda: one._claim_one_receipt(
-                one.preflight(fake_config()), now=1792600000)
+        def operation():
+            with patch.dict("sys.modules", {"psycopg": SimpleNamespace(
+                    connect=lambda *_a, **_kw: db)}):
+                return one._claim_one_receipt(
+                    one.preflight(fake_config()), now=1792600000)
+        return db, operation
 
     def test_valid_receipt_claimed_in_database_before_transport(self):
         cursor = FakeCursor()
