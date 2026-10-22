@@ -1,0 +1,105 @@
+"""Disabled-by-default WSGI boundary for an eventual Meta WhatsApp webhook.
+
+This is NOT a production receiver. GET supports Meta's token challenge only
+when explicitly enabled. POST validates the signature, JSON and clinic route,
+then ALWAYS returns 503 without ACK, storage, booking or message transmission.
+Never enable a Meta subscription until a durable consent-aware inbox is wired.
+Keep this separate from hosted_demo.py and its read-only public Render service.
+"""
+from __future__ import annotations
+
+import json
+import os
+
+from .integration_envelope import inspect_signed_webhook
+from .meta_webhook_handshake import verify_meta_subscription_query
+
+PATH = "/webhooks/whatsapp"
+MAX_BODY = 256_000
+_COMMON = [
+    ("Cache-Control", "no-store"),
+    ("X-Content-Type-Options", "nosniff"),
+    ("Referrer-Policy", "no-referrer"),
+    ("X-Robots-Tag", "noindex, nofollow"),
+]
+
+
+def _answer(start_response, status: str, body: bytes, *,
+            kind: str = "text/plain; charset=utf-8",
+            extra: tuple = ()):
+    headers = [("Content-Type", kind), ("Content-Length", str(len(body)))]
+    start_response(status, headers + _COMMON + list(extra))
+    return [body]
+
+
+def application(environ, start_response):
+    """WSGI callable for isolated OFFLINE integration testing only.
+
+    Required for the GET challenge: NEXUS_META_PROBE_ENABLED=1,
+    NEXUS_META_VERIFY_TOKEN (a separately generated high-entropy value).
+    Required for POST inspection: NEXUS_META_APP_SECRET,
+    NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
+    There is deliberately no switch that acknowledges or processes POSTs.
+    """
+    if environ.get("PATH_INFO") != PATH:
+        return _answer(start_response, "404 Not Found", b"not_found")
+    if os.environ.get("NEXUS_META_PROBE_ENABLED") != "1":
+        return _answer(start_response, "503 Service Unavailable", b"disabled",
+                       extra=(("Retry-After", "300"),))
+    method = environ.get("REQUEST_METHOD")
+    if method == "GET":
+        try:
+            result = verify_meta_subscription_query(
+                raw_query=environ.get("QUERY_STRING", ""),
+                configured_verify_token=os.environ.get("NEXUS_META_VERIFY_TOKEN", ""))
+        except (ValueError, PermissionError):
+            return _answer(start_response, "403 Forbidden", b"forbidden")
+        return _answer(start_response, "200 OK", result["body"].encode("ascii"))
+
+    if method != "POST":
+        return _answer(start_response, "405 Method Not Allowed", b"method_not_allowed",
+                       extra=(("Allow", "GET, POST"),))
+
+    if environ.get("QUERY_STRING", ""):
+        return _answer(start_response, "400 Bad Request", b"bad_request")
+    content_type = environ.get("CONTENT_TYPE", "").lower().strip()
+    if content_type not in ("application/json", "application/json; charset=utf-8"):
+        return _answer(start_response, "415 Unsupported Media Type", b"unsupported_media_type")
+    length = environ.get("CONTENT_LENGTH", "")
+    if not isinstance(length, str) or not length.isascii() or not length.isdecimal():
+        return _answer(start_response, "411 Length Required", b"length_required")
+    size = int(length)
+    if size > MAX_BODY:
+        return _answer(start_response, "413 Content Too Large", b"payload_too_large")
+    if size <= 0:
+        return _answer(start_response, "400 Bad Request", b"bad_request")
+    body_stream = environ.get("wsgi.input")
+    if not hasattr(body_stream, "read"):
+        return _answer(start_response, "400 Bad Request", b"bad_request")
+    raw = body_stream.read(size)
+    if not isinstance(raw, bytes) or len(raw) != size:
+        return _answer(start_response, "400 Bad Request", b"bad_request")
+
+    secret = os.environ.get("NEXUS_META_APP_SECRET", "")
+    routes_raw = os.environ.get("NEXUS_META_CLINIC_PHONE_IDS_JSON", "")
+    if len(secret) < 32 or not routes_raw:
+        return _answer(start_response, "503 Service Unavailable", b"not_configured",
+                       extra=(("Retry-After", "300"),))
+    try:
+        routes = json.loads(routes_raw)
+        if not isinstance(routes, dict) or not routes:
+            raise ValueError("missing routes")
+        inspect_signed_webhook(
+            raw, environ.get("HTTP_X_HUB_SIGNATURE_256", ""),
+            app_secret=secret.encode("utf-8"), clinic_phone_ids=routes)
+    except PermissionError:
+        return _answer(start_response, "403 Forbidden", b"forbidden")
+    except ValueError:
+        return _answer(start_response, "400 Bad Request", b"bad_request")
+    except (UnicodeError, TypeError, json.JSONDecodeError):
+        return _answer(start_response, "400 Bad Request", b"bad_request")
+
+    # IMPORTANT: no durable inbox, patient binding, consent or replay control.
+    # A 2xx would tell Meta the event can be discarded. Retriable 503 is safer.
+    return _answer(start_response, "503 Service Unavailable", b"inbox_not_ready",
+                   extra=(("Retry-After", "300"),))
