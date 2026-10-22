@@ -97,10 +97,15 @@
   `%(r)s` (linha inteira, potencialmente com query). Preferir apenas
   `%(m)s`, `%(U)s` (caminho sem query) e `%(s)s`; jamais
   `%(r)s`, `%(q)s` ou headers de autenticação.
-- Configuração recomendada para avaliar em deploy isolado:
+- Configuração versionada e testada em `gunicorn_meta_lab_conf.py`
+  com formato de acesso limitado a método, caminho SEM query e HTTP status.
+  **O serviço Render atual ainda não usa necessariamente esse arquivo**.
+  Na implantação isolada e revisada, adicionar
+  `--config nexus_integrado/gunicorn_meta_lab_conf.py` ao comando Gunicorn
+  antes de `--chdir nexus_integrado`; alternativamente, avaliar
   `GUNICORN_CMD_ARGS=--access-logformat '%(m)s %(U)s %(s)s'`.
-  Confirmar que o processo realmente consome o argumento e não há
-  outros access logs de proxies contendo query strings.
+  Confirmar o formato do log no processo real e no proxy, com tokens
+  sintéticos; nunca imprimir um token real nem expor chaves por URL em logs.
 - A leitura atual da instância Render identificou um usuário de banco
   diferente do que aparecia na string compartilhada antes: não presumir
   que aquela URL antiga funcione. Copiar **apenas** o Internal Database URL
