@@ -82,6 +82,37 @@ class MetaWebhookWSGITests(TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         self.assertNotIn(TOKEN.encode(), body)
 
+    def test_meta_actual_six_field_subscription(self):
+        # Captured live Meta verification format: dotted + underscore aliases.
+        raw = self.subscription() + "&" + urlencode({
+            "hub_mode": "subscribe", "hub_challenge": "01234567",
+            "hub_verify_token": TOKEN})
+        status, headers, body = self.call(query=raw)
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(body, b"01234567")
+        self.assertEqual(headers["Content-Type"], "text/plain; charset=utf-8")
+
+    def test_mismatched_legacy_alias_denied(self):
+        raw = self.subscription() + "&" + urlencode({
+            "hub_mode": "subscribe", "hub_challenge": "99999999",
+            "hub_verify_token": TOKEN})
+        status, _, body = self.call(query=raw)
+        self.assertEqual(status, "403 Forbidden")
+        self.assertNotIn(b"01234567", body)
+
+    def test_wrong_verify_token_with_matching_aliases_denied(self):
+        raw = self.subscription("wrong-token") + "&" + urlencode({
+            "hub_mode": "subscribe", "hub_challenge": "01234567",
+            "hub_verify_token": "wrong-token"})
+        status, _, body = self.call(query=raw)
+        self.assertEqual(status, "403 Forbidden")
+        self.assertNotIn(b"01234567", body)
+
+    def test_partial_aliases_denied(self):
+        raw = self.subscription() + "&hub_mode=subscribe"
+        status, _, _ = self.call(query=raw)
+        self.assertEqual(status, "403 Forbidden")
+
     def test_invalid_verify_token_never_leaks_challenge(self):
         status, _, body = self.call(query=self.subscription("wrong-token"))
         self.assertEqual(status, "403 Forbidden")
