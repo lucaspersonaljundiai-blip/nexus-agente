@@ -77,3 +77,62 @@ def emit_once(env: Mapping[str, str], logger: logging.Logger | None = None) -> b
         logger = logging.getLogger("nexus.meta.lab_preflight")
     logger.warning("NEXUS_META_LAB_PREFLIGHT %s", json.dumps(status(env), sort_keys=True))
     return True
+
+def check_database_readonly(env: Mapping[str, str]) -> dict[str, bool]:
+    """Private, read-only Postgres connectivity check with no patient data.
+
+    Runs only when a separate operator flag is explicitly enabled.
+    No DDL, event reads, writes, password/hostname logging, or side effects.
+    Failure details (including database or network exception strings) are
+    deliberately discarded. Table existence is not proof of inbox delivery.
+    """
+    dsn = env.get("NEXUS_META_POSTGRES_DSN", "")
+    valid_dsn = isinstance(dsn, str) and dsn.startswith(
+        ("postgresql://", "postgres://"))
+    result = {
+        "database_url_format_valid": valid_dsn,
+        "database_probe_attempted": False,
+        "database_connect_ok": False,
+        "inbox_table_exists": False,
+        "reply_claim_table_exists": False,
+        "actual_meta_delivery_proven": False,
+    }
+    if env.get("NEXUS_META_DB_PREFLIGHT") != "1" or not valid_dsn:
+        return result
+    result["database_probe_attempted"] = True
+    try:
+        import psycopg
+
+        # Postgres-level READ ONLY guard, bounded connection and statement.
+        with psycopg.connect(dsn, connect_timeout=3) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SET TRANSACTION READ ONLY")
+                cur.execute("SET LOCAL statement_timeout = 3000")
+                cur.execute(
+                    "SELECT to_regclass('public.nexus_meta_sandbox_events') "
+                    "IS NOT NULL, "
+                    "to_regclass('public.nexus_meta_test_reply_attempts') "
+                    "IS NOT NULL"
+                )
+                row = cur.fetchone()
+                if not isinstance(row, tuple) or len(row) != 2:
+                    return result
+                result["database_connect_ok"] = True
+                result["inbox_table_exists"] = row[0] is True
+                result["reply_claim_table_exists"] = row[1] is True
+    except Exception:
+        # Never print credentials, server names, query payload or stacktrace.
+        pass
+    return result
+
+
+def emit_database_once(env: Mapping[str, str],
+                       logger: logging.Logger | None = None) -> bool:
+    """One boolean-only private worker-start log, disabled by default."""
+    if env.get("NEXUS_META_DB_PREFLIGHT") != "1":
+        return False
+    if logger is None:
+        logger = logging.getLogger("nexus.meta.lab_db_preflight")
+    logger.warning("NEXUS_META_LAB_DB_PREFLIGHT %s",
+                   json.dumps(check_database_readonly(env), sort_keys=True))
+    return True
