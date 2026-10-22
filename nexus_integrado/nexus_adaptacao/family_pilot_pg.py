@@ -355,7 +355,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     SET consent_confirmed=FALSE
                     WHERE clinic_id=%s AND contact_digest=%s""",
                     (clinic_id,sender_digest))
-                reply = "Participacao na simulacao encerrada. Nenhum contato automatico adicional."
+                # Consent revoked: no message may be queued or sent.
+                reply = ""
                 outcome = "opted_out"
             elif not consent:
                 if event["body"] == "ACEITO":
@@ -368,9 +369,10 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                                                 "NEXUS PILOTO",enforce_window=True))
                     outcome = "consented"
                 else:
-                    reply = ("Este e o piloto FICTICIO NEXUS. Para participar, "
-                             "responda ACEITO. Para recusar, responda PARAR. "
-                             "Nao envie dados de saude reais.")
+                    # Do not queue responses to a person who has not yet
+                    # explicitly opted in. Instructions to type ACEITO are
+                    # communicated beforehand by the family organizer.
+                    reply = ""
                     outcome = "waiting_consent"
             elif role == "MEDICO":
                 if event["body"] in ("AGENDA","RESUMO","NEXUS MEDICO"):
