@@ -1,6 +1,6 @@
 name: NEXUS Meta — prova HTTP externa sem credenciais
 
-# Manual after merging, or once on a PR that changes only this workflow.
+# Review-safe external probe after Render test-number configuration changes.
 # NEVER sends a WhatsApp message, never signs an event, never reads secrets.
 on:
   pull_request:
@@ -72,6 +72,20 @@ jobs:
             exit 1
           fi
           echo "PASS invalid-signature POST /webhooks/whatsapp -> $post_status"
+
+          # A live 403 means signature validation was reached. A live 503 means
+          # signature verification was NOT reached because POST configuration
+          # is incomplete (missing/short app secret OR missing phone route),
+          # or because the laboratory receiver is explicitly disabled.
+          # Neither outcome reveals any credential value or proves valid Meta
+          # subscriptions or a working PostgreSQL connection.
+          if [[ "$post_status" == "403" ]]; then
+            echo "SIGNATURE_VALIDATION_STAGE_REACHED=true"
+            echo "REMAINING_BLOCKER=rotate_secrets_and_verify_Meta_subscription_and_database"
+          else
+            echo "SIGNATURE_VALIDATION_STAGE_REACHED=false"
+            echo "REMAINING_BLOCKER=private_app_secret_or_test_route_or_probe_gate"
+          fi
           echo "HTTP_BOUNDARY_REACHABLE=true"
           echo "REAL_META_INBOUND_CONFIRMED=false"
           echo "REAL_WHATSAPP_REPLY_CONFIRMED=false"
