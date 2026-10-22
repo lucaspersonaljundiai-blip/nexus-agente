@@ -90,12 +90,16 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             if cur.rowcount != 1:
                 raise PermissionError("Already attempted")
     # Claim committed before HTTP. A connection exception will never retry.
+    # Existing text transport is the default. Interactive replies are an
+    # additional opt-in for the same consenting, already-authorized test role.
+    from .family_pilot_buttons import build_reply_payload
+    outbound = build_reply_payload(
+        sender, reply,
+        interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1",
+    )
     req = urllib.request.Request(
         "https://graph.facebook.com/" + version + "/" + phone + "/messages",
-        data=json.dumps({
-            "messaging_product":"whatsapp", "recipient_type":"individual",
-            "to":sender, "type":"text", "text":{"body":reply},
-        },separators=(",",":"),ensure_ascii=True).encode("ascii"),
+        data=json.dumps(outbound,separators=(",",":"),ensure_ascii=True).encode("ascii"),
         method="POST", headers={
             "Authorization":"Bearer " + token,
             "Content-Type":"application/json", "Accept":"application/json",
