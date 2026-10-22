@@ -1,2 +1,2 @@
 gunicorn==26.2.0
-psycopg[binary]==3.2.12
+psycopg[binary]==3.3.6
