@@ -5,7 +5,7 @@ from unittest.mock import patch
 from nexus_adaptacao import meta_test_reply_once as one
 
 CLINIC = "nexus-lab"
-PHONE = "1234567890123456"
+PHONE = "1368227223044885"
 SENDER = "5511999991111"
 
 
@@ -39,6 +39,14 @@ class MetaReplyPreflightTests(unittest.TestCase):
         env = fake_config()
         env["NEXUS_META_CLINIC_PHONE_IDS_JSON"] = "{}"
         with self.assertRaises(PermissionError):
+            one.preflight(env)
+
+    def test_real_business_number_is_never_a_test_channel(self):
+        env = fake_config()
+        env["NEXUS_META_TEST_PHONE_NUMBER_ID"] = "9999999999999999"
+        env["NEXUS_META_CLINIC_PHONE_IDS_JSON"] = json.dumps(
+            {CLINIC: "9999999999999999"})
+        with self.assertRaises(ValueError):
             one.preflight(env)
 
     def test_fixed_https_destination_and_single_recipient(self):
