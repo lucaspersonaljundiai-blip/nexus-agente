@@ -25,6 +25,9 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
     digest = env.get("NEXUS_META_EVENT_DIGEST_KEY", "")
     dsn = env.get("NEXUS_META_POSTGRES_DSN", "")
     routes_raw = env.get("NEXUS_META_CLINIC_PHONE_IDS_JSON", "")
+    # Presence/format checks only; never disclose credentials or token fragments.
+    outbound_access = env.get("NEXUS_META_ACCESS_TOKEN", "")
+    graph_version = env.get("NEXUS_META_GRAPH_VERSION", "")
     try:
         routes = json.loads(routes_raw)
     except (ValueError, TypeError):
@@ -50,6 +53,15 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
         "sandbox_receive_enabled": env.get("NEXUS_META_SANDBOX_ACK") == "1",
         "one_shot_reply_enabled": env.get("NEXUS_META_REPLY_ONE_SHOT_ENABLED") == "1",
         "outbound_approval_flag": env.get("NEXUS_META_OUTBOUND_OPERATOR_APPROVAL") == "1",
+        "outbound_access_token_present": (
+            isinstance(outbound_access, str)
+            and len(outbound_access) >= 32
+            and not any(character.isspace() for character in outbound_access)
+        ),
+        "outbound_graph_version_valid": (
+            isinstance(graph_version, str)
+            and bool(re.fullmatch(r"v[0-9]{1,2}\.[0-9]{1,2}", graph_version))
+        ),
     }
     result["signature_stage_ready"] = (
         result["probe_enabled"]
@@ -63,6 +75,13 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
         and result["digest_key_length_valid"]
         and result["database_url_format_valid"]
         and result["sandbox_receive_enabled"]
+    )
+    result["outbound_preflight_ready"] = (
+        result["inbound_ack_preflight_ready"]
+        and result["outbound_access_token_present"]
+        and result["outbound_graph_version_valid"]
+        and result["one_shot_reply_enabled"]
+        and result["outbound_approval_flag"]
     )
     result["actual_meta_delivery_proven"] = False
     result["actual_database_commit_proven"] = False
