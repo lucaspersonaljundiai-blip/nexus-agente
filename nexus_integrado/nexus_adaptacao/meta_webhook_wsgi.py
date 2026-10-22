@@ -28,6 +28,18 @@ from .meta_config_startup_audit import (
 _audit_private_preflight(os.environ)
 _audit_private_database(os.environ)
 
+if os.environ.get("NEXUS_FAMILY_SMOKE_ENABLED") == "1":
+    try:
+        from .family_pilot_smoke import run_family_smoke
+        report = run_family_smoke()
+    except Exception:
+        logging.getLogger("nexus.meta.family").warning(
+            "NEXUS_FAMILY_SMOKE result=failed")
+    else:
+        logging.getLogger("nexus.meta.family").info(
+            "NEXUS_FAMILY_SMOKE result=passed patients=%s doctor_readonly=%s",
+            report["patients_simulated"], str(report["doctor_readonly"]).lower())
+
 
 def _operator_approved_one_shot_on_start() -> None:
     """Run only the expressly approved lab reply; never on webhook requests.
