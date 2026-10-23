@@ -383,5 +383,43 @@ class TrinityAcceptanceTests(unittest.TestCase):
         self.assertEqual(result["gates"][0]["documentary_status"], "local_only")
         self.assertFalse(result["automatic_approval_performed"])
 
+
+    def test_reject_literal_unicode_format_controls_in_links(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        for ch in ("\u200b", "\u200e", "\u202e", "\u2066"):
+            with self.subTest(codepoint=hex(ord(ch))):
+                self.assertInvalid(example([record(url=base + "evi" + ch + "dence.json")]))
+
+    def test_reject_encoded_unicode_format_controls_in_links(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        for suffix in ("file%E2%80%8B.json", "file%E2%80%8E.json",
+                       "file%E2%80%AE.json", "file%E2%81%A6.json"):
+            with self.subTest(suffix=suffix):
+                self.assertInvalid(example([record(url=base + suffix)]))
+
+    def test_cli_rejects_encoded_bidi_control_without_echo(self):
+        bad = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+               "blob/" + SHA + "/docs/file%E2%80%AE.json")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "synthetic.json"
+            path.write_text(json.dumps(example([record(url=bad)])), encoding="utf-8")
+            out, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertNotIn(bad, errors.getvalue())
+
+    def test_allow_normal_unicode_file_and_encoded_space_without_approval(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        for suffix in ("evidence.json", "evidence%20name.json", "caf%C3%A9.json"):
+            with self.subTest(suffix=suffix):
+                result = evaluate(example([record(url=base + suffix)]))
+                self.assertEqual(result["gates"][0]["documentary_status"], "local_only")
+                self.assertFalse(result["automatic_approval_performed"])
+
 if __name__ == "__main__":
     unittest.main()

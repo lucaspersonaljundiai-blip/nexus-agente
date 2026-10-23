@@ -10,6 +10,7 @@ import argparse
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -50,7 +51,7 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
     # original input before parsing so the cited link is never normalized
     # from ambiguous raw text (including backslashes and DEL).
     if any(char.isspace() or char == "\\" or ord(char) < 0x20 or ord(char) == 0x7f
-           for char in value):
+           or unicodedata.category(char) == "Cf" for char in value):
         return False
     try:
         parsed = urlsplit(value)
@@ -68,7 +69,7 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
         # checks on the original URL text. Keep %20 legal in blob filenames.
         if any((char.isspace() and char != " ") or char == "\\"
                or ord(char) < 0x20 or ord(char) == 0x7f
-               for char in decoded):
+               or unicodedata.category(char) == "Cf" for char in decoded):
             return False
         prefix = f"/{REPOSITORY}/"
         if not decoded.startswith(prefix) or decoded == prefix:

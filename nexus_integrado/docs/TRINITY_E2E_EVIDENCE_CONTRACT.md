@@ -73,3 +73,9 @@ deduplicação**; entradas de commits realmente distintos seguem independentes.
 Regressões próprias cobrem a rejeição por `evaluate` e CLI (exit 2) e o caso
 de controle com commits distintos. Não há autenticação de commit ou link,
 consulta ao provedor ou aprovação automática por essa normalização.
+
+## Caracteres Unicode de formatação invisíveis ou bidirecionais — 23/10/2026
+
+A validação de `evidence_url` agora recusa caracteres Unicode de categoria `Cf` (formatação) no endereço original **ou** após a decodificação percentual do caminho. Exemplos reproduzidos antes da correção: U+200B (zero-width space), U+200E (marca LTR), U+202E (inversão de direção) e U+2066 (isolamento de direção). Esses caracteres podiam passar como parte do nome de arquivo no GitHub apesar de tornar uma referência de evidência visualmente ambígua. A restrição é deliberadamente conservadora: nomes de arquivo que usem esses caracteres precisam de outro link documental sem tais caracteres. Espaços codificados como `%20` e Unicode visível legítimo continuam permitidos.
+
+Há regressões para URLs literais e percent-encoded, saída de erro sanitizada (exit 2), e controles de arquivos válidos sem aprovação automática. Isso é **apenas higiene documental local**: não verifica o destino da URL nem uma execução no provedor e não altera a matriz de aceite #47 por si só. Revisão independente do PR segue obrigatória.
