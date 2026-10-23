@@ -125,3 +125,18 @@ Esta checagem é exclusivamente estrutural e offline. Não confirma
 existência de commit, resultado de CI, acesso à agenda nem integração com
 WhatsApp/Meta ou Google. O PR continua exigindo revisão independente;
 nenhum gate da matriz #47 é promovido por esta mudança.
+
+
+## Referências Git com caracteres proibidos — Trinity, 23/10/2026
+
+Mesmo após restringir espaços, o inventário ainda contava URLs como
+`/commit/main%5E`, `/blob/topic%3Fbad/docs/test.json` e
+`/commit/feature..bad` como evidências estruturais. Os respectivos
+segmentos de referência contêm sintaxe inválida para nomes de refs Git,
+conforme verificação local de `git check-ref-format` (por exemplo, `^`,
+`?`, `..` e `@{`). A correção recusa esses caracteres e terminações
+`.lock` ou `.` **apenas no segmento <ref>** das rotas commit/blob.
+Nomes de arquivos com espaço codificado continuam permitidos. Essa
+rejeição é conservadora e não prova que refs aparentemente válidas existam,
+nem que URLs tenham sido acessadas ou que os dez critérios E2E passaram.
+É vedado interpretar testes locais da ferramenta como prontidão de provedor.

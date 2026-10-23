@@ -85,8 +85,16 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
         # A Git ref cannot contain whitespace. Decode before checking, but
         # allow percent-encoded spaces in the *file path* of a blob URL.
         # Otherwise commit/%20 or blob/main%20bad/file is counted as evidence.
-        if suffix[0] in ("commit", "blob") and any(ch.isspace() for ch in suffix[1]):
-            return False
+        if suffix[0] in ("commit", "blob"):
+            ref = suffix[1]
+            # A ref cannot contain revision operators, glob punctuation,
+            # reflog notation, parent traversal or .lock components.
+            # This is syntax hygiene only; existence is NOT verified.
+            if (any(ch.isspace() or ch in "~^:?*[" for ch in ref)
+                    or ".." in ref or "@{" in ref
+                    or ref.startswith(".") or ref.endswith(".")
+                    or ref.endswith(".lock")):
+                return False
         if (suffix[0] in ("commit", "blob") and _is_sha(suffix[1])
                 and suffix[1].lower() != (commit or "").lower()):
             return False

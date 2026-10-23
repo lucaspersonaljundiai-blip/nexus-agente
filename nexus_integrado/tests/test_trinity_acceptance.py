@@ -498,5 +498,26 @@ class TrinityAcceptanceTests(unittest.TestCase):
             self.assertIn("duplicate evidence record", errors.getvalue())
             self.assertNotIn(base, errors.getvalue())
 
+
+    def test_reject_git_ref_revision_and_glob_syntax_in_evidence_urls(self):
+        prefix = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+        bad_refs = ("main%5E", "release%3Aold", "topic%3Fbad",
+                    "main%40%7B1", "feature..bad", ".hidden",
+                    "tag.lock", "release%2A", "x%5By", "main~1", "ends.")
+        for ref in bad_refs:
+            for route in ("commit/" + ref, "blob/" + ref + "/docs/test.json"):
+                with self.subTest(route=route):
+                    self.assertInvalid(example([record(url=prefix + route)]))
+
+    def test_clean_git_ref_and_space_in_file_path_remain_documentary(self):
+        prefix = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+        for route in ("commit/main", "commit/release-v1.0",
+                      "blob/main/docs/my%20file.json",
+                      "blob/" + SHA.upper() + "/docs/caf%C3%A9.json"):
+            with self.subTest(route=route):
+                report = evaluate(example([record(url=prefix + route)]))
+                self.assertEqual(report["gates"][0]["documentary_status"], "local_only")
+                self.assertFalse(report["automatic_approval_performed"])
+
 if __name__ == "__main__":
     unittest.main()
