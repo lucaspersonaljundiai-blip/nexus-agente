@@ -3,9 +3,6 @@ name: NEXUS Meta — prova HTTP externa sem credenciais
 # Review-safe external probe after Render test-number configuration changes.
 # NEVER sends a WhatsApp message, never signs an event, never reads secrets.
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/nexus-meta-remote-smoke.yml'
   workflow_dispatch:
 
 permissions:

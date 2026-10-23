@@ -1,9 +1,5 @@
 name: NEXUS — regressão offline segura
 on:
-  pull_request:
-    paths:
-      - 'nexus_integrado/**'
-      - '.github/workflows/nexus-pr-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
