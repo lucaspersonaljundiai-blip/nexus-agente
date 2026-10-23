@@ -421,5 +421,20 @@ class TrinityAcceptanceTests(unittest.TestCase):
                 self.assertEqual(result["gates"][0]["documentary_status"], "local_only")
                 self.assertFalse(result["automatic_approval_performed"])
 
+
+    def test_reject_c1_controls_and_surrogates_in_raw_evidence_urls(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+                "blob/" + SHA + "/docs/")
+        for raw_char in ("\u0080", "\u009f", "\ud800"):
+            with self.subTest(codepoint=ord(raw_char)):
+                self.assertInvalid(example([record(url=base + "a" + raw_char + ".json")]))
+
+    def test_reject_percent_encoded_c1_controls_in_evidence_urls(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+                "blob/" + SHA + "/docs/")
+        for encoded_char in ("%C2%80", "%C2%9F"):
+            with self.subTest(encoded_char=encoded_char):
+                self.assertInvalid(example([record(url=base + "a" + encoded_char + ".json")]))
+
 if __name__ == "__main__":
     unittest.main()
