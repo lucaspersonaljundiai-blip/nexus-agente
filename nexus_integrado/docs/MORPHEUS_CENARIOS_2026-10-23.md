@@ -78,3 +78,59 @@ PR #39 e ledger #41 preservados.
 Corrigir os dois casos na frente técnica designada e reexecutar estes testes;
 avançar B/C e testes independentes de retomada/isolamento com módulos duráveis
 existentes. Somente após handoff versionado validar a composição OAuth/PG.
+
+## Continuação B/C/D — 23/10/2026, rodada das 02:30 (São Paulo)
+
+Esta seção atualiza os itens B/C/reinício/isolamento marcados NÃO EXECUTADO
+na rodada A acima. Não altera o resultado vermelho dos testes de briefing/menu.
+
+Fonte de execução: PR #59 em 3bed1a7146990ea0bab74c1c70c36eae298434a7;
+runtime da base d74c1ca intacto. 23 arquivos-fonte necessários obtidos desse
+SHA (dependências locais e quatro módulos de testes existentes).
+
+### Resultado
+- 216 testes existentes de BookingBridge, AdvanceBridge, CancelBridge e
+  CalendarSaga: PASSOU.
+- Seis novos testes independentes em test_morpheus_durable_scenarios.py:
+  PASSOU (6/6).
+- Suíte local combinada desses cinco módulos: 222 testes aprovados.
+- Não inclui os testes A deliberadamente vermelhos nem representa a suíte
+  completa do repositório. CI completa deve ser consultada no PR por SHA.
+
+### Reprodução
+Na raiz nexus_integrado:
+```sh
+python -m unittest discover -s tests -p test_morpheus_durable_scenarios.py -v
+python -m unittest discover -s tests -p test_booking_bridge.py -q
+python -m unittest discover -s tests -p test_advance_bridge.py -q
+python -m unittest discover -s tests -p test_cancel_bridge.py -q
+python -m unittest discover -s tests -p test_calendar_saga.py -q
+```
+
+### Evidências por cenário
+| Cenário | Resultado | Evidência observada |
+|---|---|---|
+| B → C, criar/remarcar/cancelar | PASSOU no mock durável | Criação em s3, mudança para s0 mantendo um evento, cancelamento deixa zero eventos; revisões 1→2→3; replay não incrementa revisão |
+| Retomada em processos distintos | PASSOU em SQLite | Subprocessos Python independentes reabrem os mesmos três arquivos; repetem remarcação/cancelamento sem duplicar efeitos |
+| Queda após gravação do mock na remarcação | PASSOU | Agenda local mantém s3 e operação pending_external até reconciliação; outro processo confirma s0 sem nova revisão |
+| Queda após cancelamento no mock | PASSOU | Vaga permanece indisponível localmente até reconciliação; depois é liberada uma vez |
+| Resposta perdida depois de gravar | PASSOU | O mock aplica a mudança e lança TimeoutError; não há confirmação local antecipada; retomada reutiliza idempotência do mock e preserva uma única revisão |
+| Clínica incorreta | PASSOU nesse caminho | Outra clínica não inicia cancelamento do booking e não encontra/processa/recupera a solicitação da primeira; mock fica inalterado |
+| Corrida remarcar × cancelar | PASSOU | Duas threads disputam a mesma reserva: somente uma operação é preparada; a outra é rejeitada; vencedor é concluído em outro processo |
+
+São arquivos SQLite reais, com transações e novos processos; o provedor continua
+SQLiteMockCalendar. O teste de timeout depende da idempotência implementada nesse
+mock, não prova suporte equivalente no Google. A corrida usa duas threads locais
+e não comprova concorrência distribuída/PostgreSQL. Não houve conversa WhatsApp,
+OAuth, evento Google, mensagem ao médico ou alteração no banco Render.
+A remarcação testada é antecipação para s0; remarcação genérica para horário
+posterior e cancelamento por paciente autenticado não foram demonstrados por
+estes testes de bridges. A validação de clínica não substitui toda a autorização
+HTTP nem cobre vazamento de dados em todas as camadas.
+
+### Próximo passo atualizado
+Manter os dois casos de aceite A como falhas abertas; reexecutar quando a frente
+técnica fornecer correções. Após handoff OAuth/PG versionado, executar estes
+cenários contra a composição de teste autorizada. Permanecem pendentes HMAC
+até commit PG, resposta correlacionada/recibo e operações Google reais.
+Nenhum arquivo runtime/OAuth/PG foi alterado; só testes e este relatório.
