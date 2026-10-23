@@ -28,9 +28,9 @@ class ApprovalRealPGGuards(unittest.TestCase):
         with patch.object(approval,'guard',side_effect=RuntimeError('denied')),patch.object(approval.candidate.RealCandidatePGTests,'setUp') as setup:
             with self.assertRaises(RuntimeError):approval.RealApprovalPGTests().setUp()
             setup.assert_not_called()
-    def test_exact_nine_cases_collection_is_not_pg_execution(self):
+    def test_exact_eleven_cases_collection_is_not_pg_execution(self):
         cls=approval.RealApprovalPGTests
-        self.assertEqual(9,len(unittest.defaultTestLoader.getTestCaseNames(cls)))
+        self.assertEqual(11,len(unittest.defaultTestLoader.getTestCaseNames(cls)))
         if not(approval.ENABLED and approval.candidate.ENABLED and approval.lab.ENABLED and approval.lab.pg.ENABLED):
             self.assertTrue(cls.__unittest_skip__);self.assertIn('NOT executed',cls.__unittest_skip_why__)
 

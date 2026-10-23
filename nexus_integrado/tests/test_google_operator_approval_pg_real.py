@@ -75,6 +75,11 @@ class RealApprovalPGTests(unittest.TestCase):
         return (actor or self.actor()).promote(challenge_digest=a.challenge_digest,browser_digest=a.browser_digest,
             supervisor_reference=a.reference,approval=approval or self.approval)
     def revoke(self,actor=None):return (actor or self.actor()).revoke_supervisor(supervisor_reference=self.f.fixture.a.reference)
+    def load(self,actor=None,**changes):
+        a=self.f.fixture.a
+        args=dict(approval_id=self.approval.approval_id,challenge_digest=a.challenge_digest,
+                  browser_digest=a.browser_digest,supervisor_reference=a.reference)
+        return (actor or self.actor()).load_bootstrap(**(args|changes))
     def scalar(self,sql):
         with connect(admin=True) as db:return db.execute(sql).fetchone()[0]
     def counts(self):return tuple(self.scalar('SELECT count(*) FROM '+table) for table in
@@ -82,6 +87,7 @@ class RealApprovalPGTests(unittest.TestCase):
     def test_01_schema_fk_and_separate_least_privilege(self):
         import psycopg
         self.assertTrue(self.promote());self.assertEqual((1,1),self.counts())
+        self.assertEqual(self.approval,self.load(),'Restricted reviewer can read/lock existing bootstrap')
         for factory,statements in (
             (connect,['SELECT * FROM nexus_identification_v1.candidate_approvals','UPDATE nexus_identification_v1.supervisors SET active=FALSE',
                 'INSERT INTO nexus_operator_v1.bootstrap(approval_hash) VALUES(NULL)']),
@@ -148,8 +154,12 @@ class RealApprovalPGTests(unittest.TestCase):
         with connect(admin=True) as db:
             db.execute('GRANT USAGE ON SCHEMA nexus_operator_v1 TO nexus_oauth_test_app')
             db.execute('GRANT SELECT,INSERT,UPDATE ON ALL TABLES IN SCHEMA nexus_operator_v1 TO nexus_oauth_test_app')
+        # A fresh administrative adapter/connection reconstructs persisted state;
+        # never pass the original in-memory approval directly to the login flow.
+        loaded=self.load();self.assertEqual(self.approval,loaded)
+        self.assertIsNot(self.approval,loaded)
         store=lab.store(connect)._storage;t=lab.now()
-        intent=replace(self.f.fixture.intent,bootstrap=self.approval,created_at=t,
+        intent=replace(self.f.fixture.intent,bootstrap=loaded,created_at=t,
             redirect_uri='https://fixture.invalid/operator/login/callback')
         store.put_intent(intent,t)
         intent=store.take_intent(intent.state_digest,intent.preauth_digest,intent.csrf_digest,lab.now())
@@ -246,9 +256,49 @@ class RealApprovalPGTests(unittest.TestCase):
         self.assertEqual(self.approval.expected_subject,session.context.expected_google_account)
         self.assertEqual(1,self.scalar('SELECT count(*) FROM nexus_operator_v1.sessions'))
         self.assertEqual(1,self.scalar('SELECT count(*) FROM nexus_operator_v1.principals'))
+        with self.assertRaises(OperatorStorageRejected):self.load()
         self.assertTrue(self.revoke())
         self.assertEqual(1,self.scalar('SELECT count(*) FROM nexus_operator_v1.sessions WHERE revoked=FALSE'))
         self.assertEqual(1,self.scalar('SELECT count(*) FROM nexus_operator_v1.principals WHERE active=TRUE'))
         self.assertEqual(1,self.scalar('SELECT count(*) FROM nexus_identification_v1.candidate_approvals WHERE revoked_at IS NOT NULL'))
+
+    def test_10_loader_exact_binding_and_revoked_state_with_positive_control(self):
+        self.assertTrue(self.promote());self.assertEqual(self.approval,self.load())
+        for changes in ({'approval_id':'other-approved-reference'},
+                        {'challenge_digest':b'z'*32},{'browser_digest':b'z'*32},
+                        {'supervisor_reference':'other-supervisor'}):
+            with self.subTest(changes=tuple(changes)):
+                with self.assertRaises(OperatorStorageRejected):self.load(**changes)
+                self.assertEqual(self.approval,self.load(),'Negative request must not consume approval')
+        self.assertEqual((1,1),self.counts())
+        self.assertEqual(0,self.scalar('SELECT count(*) FROM nexus_operator_v1.bootstrap WHERE consumed_at IS NOT NULL'))
+        self.assertTrue(self.revoke())
+        with self.assertRaises(OperatorStorageRejected):self.load()
+        self.assertEqual(1,self.scalar('SELECT count(*) FROM nexus_identification_v1.candidate_approvals WHERE revoked_at IS NOT NULL'))
+
+    def test_11_loader_waits_on_bootstrap_then_checks_actual_deadline(self):
+        self.approval=replace(self.approval,expires_at=lab.now()+timedelta(seconds=1.5))
+        self.assertTrue(self.promote());self.assertEqual(self.approval,self.load())
+        stages=[];failures=[];pids=[]
+        def factory():
+            db=review_connect();pids.append(db.info.backend_pid);return ObservedConnection(db,stages)
+        actor=self.actor(factory);storage=actor._store._storage
+        storage._now=observe_deadline(storage,failures)
+        blocker=connect(admin=True)
+        blocker.execute('SELECT approval_hash FROM nexus_operator_v1.bootstrap FOR UPDATE')
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future=pool.submit(self.load,actor)
+            try:
+                self.wait_lock(pids)
+                self.assertLess(lab.now(),self.approval.expires_at,'Lock observed before expiry')
+                while lab.now()<self.approval.expires_at+timedelta(milliseconds=30):time.sleep(.01)
+            finally:blocker.rollback();blocker.close()
+            with self.assertRaises(OperatorStorageRejected):future.result(timeout=5)
+        self.assertEqual(1,len(failures),'Actual DB expiry, not lock timeout or SQL/ACL failure')
+        self.assertTrue(any('FROM nexus_identification_v1.candidate_approvals a' in q
+                            and 'FOR UPDATE OF b' in q for q in stages))
+        self.assertTrue(all(q.startswith(('SHOW ','SELECT ')) for q in stages))
+        self.assertEqual((1,1),self.counts())
+        self.assertEqual(0,self.scalar('SELECT count(*) FROM nexus_operator_v1.bootstrap WHERE consumed_at IS NOT NULL'))
 
 if __name__=='__main__':unittest.main()
