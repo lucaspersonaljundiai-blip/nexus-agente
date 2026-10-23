@@ -1,0 +1,35 @@
+# Trinity — inventário documental do aceite E2E (somente offline)
+
+**Fronteira de responsabilidades:** esta entrega é da Trinity, referente aos dez critérios da matriz [#47](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/47). Não implementa nem testa OAuth, PostgreSQL, Meta, WhatsApp, calendário, agenda, webhook, recibos ou fluxos operacionais. Essas frentes pertencem à Skynet e ao Morpheus conforme a [coordenação #44](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/44) e o [piloto #46](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46).
+
+## Problema delimitado
+
+Os registros de CI locais e de sandbox aparecem próximos dos critérios de aceite. Sem separar a **classificação de alegações** da **aprovação humana**, há risco de tratar sucesso de testes simulados, ou de PostgreSQL isolado, como comprovação de integração WhatsApp → agenda Google → recibo de entrega. O contrato abaixo prepara uma revisão documental disciplinada, sem presumir provedor conectado.
+
+## Uso, sem rede e sem dados pessoais
+
+A partir da pasta nexus_integrado, executar:
+
+    python trinity_acceptance.py /caminho/para/manifesto_sanitizado.json
+    python -m unittest discover -s tests -p 'test_trinity_acceptance.py' -v
+
+Exemplo estrutural com **nenhuma evidência aprovada nem executada**, não um registro de execução real:
+
+    {
+      "schema_version": 1,
+      "base_commit": "1fdd98a15ec843d6eb4fdbfc14669fe5e6fa278c",
+      "records": []
+    }
+
+Para incluir um registro documental novo, acrescente um objeto com gate (1–10), environment (offline_mock ou provider_sandbox), result (passed, failed, not_run), commit (SHA completo) e, quando executado, evidence_url HTTPS diretamente no mesmo repositório GitHub. Uma falha observada prevalece sobre qualquer aprovação alegada. Campos adicionais, incluindo nomes, mensagens, tokens e relatos clínicos livres, são recusados para reduzir armazenamento indevido de dados.
+
+O retorno informa no_evidence, not_executed, failure_reported, local_only ou provider_claim_needs_independent_review. **A ferramenta NÃO consulta o GitHub, valida assinaturas, compara branches, verifica links, confirma o ambiente alegado nem marca qualquer etapa PASSOU.** Mesmo quando todos os dez registros alegam provider_sandbox/passed, o resultado continua sendo **dez alegações aguardando revisão independente**, sem nota de prontidão.
+
+O status de saída 0 da CLI significa apenas JSON estruturalmente válido. Nunca significa piloto aprovado. A verificação das provas e o ato de atualizar a matriz #47 pertencem à auditoria independente e humana; a Trinity não pode aprovar automaticamente seu próprio código. Testes operacionais e execução de CI permanecem com o Morpheus; as integrações externas permanecem com a Skynet.
+
+## Proveniência e limites
+
+- Base original para esta adição isolada: main@1fdd98a15ec843d6eb4fdbfc14669fe5e6fa278c em 23/10/2026. Os PRs #39, #41, #59 e #61 continuam fora da branch.
+- A execução de CI nos PRs de integração, ainda que verde, não substitui um único fluxo E2E com provedores reais. O PR #61 descreve testes PostgreSQL reais isolados, não comprovação do fluxo inteiro.
+- O inventário não abre conexões, não modifica banco ou calendário, não faz deploy, não envia mensagens e não toca credenciais.
+- Futuro: após Skynet e Morpheus entregarem evidências sanitizadas verificáveis, um revisor independente poderá confrontar cada alegação com a versão exata do código e registrar o aceite manual na #47. Não antecipar esses aceites.
