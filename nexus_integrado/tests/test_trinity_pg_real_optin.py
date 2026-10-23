@@ -16,7 +16,23 @@ try:
 except ImportError:
     psycopg = None
 
-@unittest.skipUnless(DSN and psycopg, "isolated PostgreSQL DSN and psycopg required")
+
+def _disposable_local_dsn(dsn):
+    """Refuse remote databases and unmarked databases even if DSN is set."""
+    if not dsn or psycopg is None:
+        return False
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+        config = conninfo_to_dict(dsn)
+        return (config.get("host") in ("127.0.0.1", "localhost", "::1")
+                and config.get("dbname", "").startswith("nexus_trinity_disposable_")
+                and not config.get("hostaddr")
+                and not config.get("service"))
+    except (ValueError, TypeError):
+        return False
+
+@unittest.skipUnless(_disposable_local_dsn(DSN),
+                     "explicit loopback PostgreSQL and nexus_trinity_disposable_ DB required")
 class RealPgConcurrencyTests(unittest.TestCase):
     def setUp(self):
         self.clinic = "trinity_test_" + uuid4().hex
