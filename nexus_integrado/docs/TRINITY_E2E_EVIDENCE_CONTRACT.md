@@ -35,6 +35,8 @@ O status de saída 0 da CLI significa apenas JSON estruturalmente válido. Nunca
 
 O inventário rejeita agora **whitespace cru, controles ASCII (inclusive TAB/LF/CR e DEL) e barras invertidas** no texto original de `evidence_url`, **antes** de utilizar `urllib.parse.urlsplit`. Esse parser normaliza silenciosamente determinados caracteres: uma URL contendo TAB no hostname, por exemplo, podia ser aceita como se tivesse sido escrita diretamente com `github.com`. Também são recusados espaços crus no caminho e controles iniciais. Links HTTPS GitHub usuais continuam aceitos; espaços percent-encoded em nomes de arquivo podem ser representados com `%20`. Testes da própria Trinity cobrem rejeição, preservação dos links válidos e mensagem genérica da CLI sem eco do valor contaminado.
 
+**Checagem após percent-decoding (23/10/2026, ~12h30 BRT):** a inspeção do texto cru não bastava: `%0A`, `%09`, `%7F` e `%5C` no caminho do link passavam pela validação porque só surgiam como controles ou barra invertida após `unquote`. O inventário agora recusa no caminho decodificado controles ASCII, DEL, barra invertida e whitespace não convencional. `%20` continua permitido para espaços em nomes de arquivos versionados. A checagem é exclusivamente estrutural, sem buscar a URL ou verificar o destino efetivo.
+
 Este controle verifica **higiene e consistência textual**, não autenticidade, existência do commit, correspondência entre run e versão, certificação do ambiente ou aprovação E2E. URLs percent-encoded ainda dependem de revisão independente. A mudança não toca a infraestrutura, nem os testes operacionais ou integrações da Skynet/Morpheus.
 
 ## Proveniência e limites
