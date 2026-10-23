@@ -1,0 +1,98 @@
+{
+  "review_date_utc": "2026-10-23",
+  "reviewer": "Morpheus (Work)",
+  "scope": "offline SQLite receipt transaction/crash review; NOT PostgreSQL or Meta integration",
+  "lab_head": "d74c1ca5799f0d788c6a2b5f5ff10f282f723c85",
+  "render_live_deploy": "dep-dbd9ltvb9u1s738tnr30",
+  "render_app_logs_20261023_0828_0932_utc": "no entries returned; not evidence of successful delivery",
+  "receipt_pr": 41,
+  "receipt_source_commit": "0717d9bf89970a11c6e2b46569f541ad36e3de76",
+  "receipt_source_blob": "b67869d1489c84053b2e2a3c0e016a7f7c549eed",
+  "existing_receipt_test_blob": "59dde3479ff8e0bb7f1973c820fa50202ce2a504",
+  "new_test_blob": "0ce2e7e8fb2a9da70c6486b685242b88083316e4",
+  "focused_tests": {
+    "existing": 19,
+    "new": 8,
+    "passed": 27,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "sql_fault_cases": 16,
+    "fault_locations": "before and after each of 5 bind and 3 receipt SQL statements",
+    "abrupt_exit_code": 73,
+    "child_cleanup": "os._exit; no Python close/finally",
+    "power_loss_tested": false
+  },
+  "composition": {
+    "type": "local isolated snapshot; not remote merge or CI",
+    "pr59_code_commit": "6e06fc2ce7aaf07e9b988c4afc1a6dde71c7ea8e",
+    "pr39_test_overlay_commit": "bbe8dab9c35c0fb09e60848d285ea68763c8aa1b",
+    "pr39_overlay_files": 5,
+    "pr41_overlay_files": 2,
+    "new_test_files": 1,
+    "git_blobs_verified_before_and_after": 444,
+    "source_mutated_by_tests": false,
+    "manifest_sha256": "fa114d1ac0f9d32799eafe71caed74607f1b1ff8a639f301d232496cc0a716ff",
+    "python": "3.12.14",
+    "passed": true,
+    "total_tests": 2666,
+    "test_modules": 112,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "groups": [
+      {
+        "group": "current_0",
+        "tests": 492,
+        "passed": true
+      },
+      {
+        "group": "current_1",
+        "tests": 506,
+        "passed": true
+      },
+      {
+        "group": "current_2",
+        "tests": 459,
+        "passed": true
+      },
+      {
+        "group": "current_3",
+        "tests": 505,
+        "passed": true
+      },
+      {
+        "group": "current_4",
+        "tests": 473,
+        "passed": true
+      },
+      {
+        "group": "historical",
+        "tests": 231,
+        "passed": true
+      }
+    ],
+    "runner": "nexus_integrado/scripts/run_test_shards.py"
+  },
+  "guarantees_exercised": [
+    "uncommitted delivery snapshot invisible to independent connection",
+    "SQL failures propagate and caller rollback preserves previously committed evidence",
+    "conflicting association rolls back receipt from same transaction",
+    "process crash before commit leaves no new evidence",
+    "process crash after commit retains correlation for new reader process",
+    "committed orphan survives crash during bind and can later reconcile",
+    "fresh-process replay does not duplicate evidence or change attempted send state"
+  ],
+  "not_proven": [
+    "PostgreSQL dialect, durable commit or concurrency",
+    "valid Meta HMAC and route on live event",
+    "runtime transactional ledger integration and commit-before-ACK",
+    "actual provider acceptance or delivery",
+    "server Google OAuth and Calendar CRUD"
+  ],
+  "remote_changes": [
+    "new independent test module",
+    "this sanitized evidence JSON"
+  ],
+  "next_step": "Review tests; exercise ledger with real disposable PostgreSQL and concurrency before separately reviewing runtime wiring. Keep OAuth implementation reserved to Skynet."
+}
