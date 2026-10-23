@@ -320,12 +320,17 @@ class GoogleOAuthBackend:
                 "error": "authorization_incomplete", "restart_consent_required": True,
             })
         try:
+            # External exchange/verifier work can outlive either authorization.
+            # Apply this boundary to both profiles, including legacy read-only.
+            deadline = min(intent.expires_at, intent.context.expires_at, context.expires_at)
+            verification_now = _aware(self.clock())
+            if verification_now >= deadline:
+                raise PermissionError("Authorization expired")
             if self.identity_profile_enabled:
                 from .google_oauth_identity import IdentityIntent
                 from .google_oauth_readonly_preflight import oidc_nonce_for_verifier
                 # Exchange I/O can cross seconds or intent/session expiry.
                 # Never verify a newly issued ID token against request-start time.
-                verification_now = _aware(self.clock())
                 proof = self.identity_verifier.verify(
                     id_token=tokens.id_token, access_token=tokens.access_token,
                     intent=IdentityIntent(intent.context, oidc_nonce_for_verifier(intent.verifier),
@@ -338,6 +343,10 @@ class GoogleOAuthBackend:
                     binding.calendar_id != context.calendar_id or
                     binding.google_account != context.expected_google_account):
                 raise PermissionError("Unverified account")
+            # A trusted verifier can also perform slow I/O. Never start storage
+            # with authorization that expired while verification was running.
+            if _aware(self.clock()) >= deadline:
+                raise PermissionError("Authorization expired")
         except Exception:
             self.intents.release_binding(context)
             return _response(start_response, "403 Forbidden", {
