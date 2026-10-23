@@ -104,3 +104,24 @@ A CLI rejeita a duplicata com saída sanitizada e código 2.
 Esta mudança reduz inflação documental. Não consulta GitHub, não verifica
 que os dois caminhos existam, não identifica execução independente, não
 certifica provedores e não aprova nenhum dos gates #47.
+
+
+## Referências GitHub com espaços codificados inválidos — Trinity, 23/10/2026
+
+O inventário da versão anterior aceitava `/commit/%20` e
+`/blob/main%20bad/docs/example.json` como links de evidência documental
+estruturalmente válidos: a validação permitia espaços após `unquote`,
+para conservar `%20` em nomes de arquivos, mas aplicava a exceção também
+ao segmento `<ref>`. Referências Git não admitem espaços; esses endereços
+não identificam um commit/ref válido para a rota.
+
+Agora, **somente nas rotas `commit` e `blob`**, o segmento de referência
+recusa whitespace depois de decodificado. O nome de arquivo de um link
+`/blob/<sha>/docs/my%20file.json` continua permitido. Regressões
+próprias comparam links inválidos de referência e um link válido de arquivo,
+sempre sem aprovação automática da alegação `provider_sandbox`.
+
+Esta checagem é exclusivamente estrutural e offline. Não confirma
+existência de commit, resultado de CI, acesso à agenda nem integração com
+WhatsApp/Meta ou Google. O PR continua exigindo revisão independente;
+nenhum gate da matriz #47 é promovido por esta mudança.

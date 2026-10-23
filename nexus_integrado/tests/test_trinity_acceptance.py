@@ -337,6 +337,22 @@ class TrinityAcceptanceTests(unittest.TestCase):
 
 
 
+    def test_reject_encoded_whitespace_in_commit_or_blob_ref(self):
+        prefix = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+        for route in ("commit/%20", "commit/main%20bad",
+                      "blob/%20/docs/example.json",
+                      "blob/main%20bad/docs/example.json"):
+            with self.subTest(route=route):
+                self.assertInvalid(example([record(url=prefix + route)]))
+
+    def test_encoded_space_in_blob_filename_remains_unverified_claim(self):
+        url = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+               + SHA + "/docs/my%20file.json")
+        report = evaluate(example([record(environment="provider_sandbox", url=url)]))
+        self.assertEqual(report["gates"][0]["documentary_status"],
+                         "provider_claim_needs_independent_review")
+        self.assertFalse(report["automatic_approval_performed"])
+
     def test_reject_blob_permalink_without_file_path(self):
         base = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
         for reference in (SHA, "main"):
