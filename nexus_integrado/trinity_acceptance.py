@@ -59,6 +59,12 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
                 or parsed.password or parsed.port is not None):
             return False
         decoded = unquote(parsed.path)
+        # Percent-encoded controls and backslashes must not bypass the
+        # checks on the original URL text. Keep %20 legal in blob filenames.
+        if any((char.isspace() and char != " ") or char == "\\"
+               or ord(char) < 0x20 or ord(char) == 0x7f
+               for char in decoded):
+            return False
         prefix = f"/{REPOSITORY}/"
         if not decoded.startswith(prefix) or decoded == prefix:
             return False
