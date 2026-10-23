@@ -1,0 +1,83 @@
+{
+  "started_at_utc": "2026-10-23T20:33:46.704242+00:00",
+  "source_git_blobs_verified": 160,
+  "mode": "local-vm-unix-socket-pg16",
+  "cloud_resources_changed": false,
+  "status": "passed",
+  "target_sha": "a24bb91f2d0fd3e5a35e957ac28432e1ac02af9b",
+  "command": [
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/bin/qemu-system-x86_64",
+    "-L",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/share/qemu",
+    "-bios",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/share/seabios/bios-256k.bin",
+    "-machine",
+    "pc",
+    "-accel",
+    "tcg,thread=single",
+    "-cpu",
+    "max",
+    "-m",
+    "1536",
+    "-smp",
+    "2",
+    "-nic",
+    "none",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "stdio",
+    "-no-reboot",
+    "-kernel",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/boot/vmlinuz-6.8.0-138-generic",
+    "-initrd",
+    "/workspace/scratch/65352a1896f7/identification-vm/initramfs.cpio.gz",
+    "-append",
+    "console=ttyS0 panic=1 rdinit=/init random.trust_cpu=on"
+  ],
+  "initramfs_sha256": "e89040c2bd0b29a6ea52502dd000ba026c37e6f3effb3370887b9d7cb6078665",
+  "qemu_exit": 0,
+  "offline_passed": true,
+  "postgres_passed": true,
+  "summaries": [
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 27
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 16
+    }
+  ],
+  "postgres_stopped": true,
+  "fixture_schema_removed": true,
+  "environment": {
+    "postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "python": "3.12.14",
+    "psycopg": "3.3.6",
+    "uid": 1000,
+    "interfaces": [
+      "lo"
+    ],
+    "role_flags": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T20:34:51.066779+00:00",
+  "builder_sha256": "6467755bb7a520f5fc18edbf078edd431aa9357a1f0abf68a40a45381c3521f9",
+  "source_manifest_sha256": "57b4ee05393afbf4cc4c1fc72c21f1aaf7181f8097c6f55ef334d156842a88bf",
+  "log_sha256": "c57696c3b4874efaf8ab42a74a29bf61cb9a7f38e6915a1ecbf399d8de9c4711",
+  "source_verified_before_and_after": true
+}

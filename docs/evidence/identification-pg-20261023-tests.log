@@ -1,0 +1,69 @@
+test_ambient_pg_denied_through_existing_guard (test_google_operator_candidate_pg_real_guard.CandidateRealPGGuards.test_ambient_pg_denied_through_existing_guard) ... ok
+test_candidate_optin_still_requires_identification_guard (test_google_operator_candidate_pg_real_guard.CandidateRealPGGuards.test_candidate_optin_still_requires_identification_guard) ... ok
+test_collection_exact_seven_is_not_pg_execution (test_google_operator_candidate_pg_real_guard.CandidateRealPGGuards.test_collection_exact_seven_is_not_pg_execution) ... ok
+test_guard_before_connection_and_fixture_ddl (test_google_operator_candidate_pg_real_guard.CandidateRealPGGuards.test_guard_before_connection_and_fixture_ddl) ... ok
+test_missing_or_wrong_candidate_optin_denied_before_base (test_google_operator_candidate_pg_real_guard.CandidateRealPGGuards.test_missing_or_wrong_candidate_optin_denied_before_base) ... ok
+test_clock_regression_rolls_back (test_google_operator_candidate_pg.CandidateIntakeTests.test_clock_regression_rolls_back) ... ok
+test_concurrent_intake_simulated_unique_constraint_only_one_success (test_google_operator_candidate_pg.CandidateIntakeTests.test_concurrent_intake_simulated_unique_constraint_only_one_success) ... ok
+test_duplicate_candidate_insert_failure_not_upserted (test_google_operator_candidate_pg.CandidateIntakeTests.test_duplicate_candidate_insert_failure_not_upserted) ... ok
+test_expiry_after_lock_prevents_insert (test_google_operator_candidate_pg.CandidateIntakeTests.test_expiry_after_lock_prevents_insert) ... ok
+test_final_clock_expiry_rolls_back_after_insert (test_google_operator_candidate_pg.CandidateIntakeTests.test_final_clock_expiry_rolls_back_after_insert) ... ok
+test_invalid_candidate_no_connection (test_google_operator_candidate_pg.CandidateIntakeTests.test_invalid_candidate_no_connection) ... ok
+test_late_ack_rejects_without_claiming_rollback (test_google_operator_candidate_pg.CandidateIntakeTests.test_late_ack_rejects_without_claiming_rollback) ... ok
+test_no_constructor_io_or_authorization_api (test_google_operator_candidate_pg.CandidateIntakeTests.test_no_constructor_io_or_authorization_api) ... ok
+test_private_candidate_ciphertext_only_insert_and_commit (test_google_operator_candidate_pg.CandidateIntakeTests.test_private_candidate_ciphertext_only_insert_and_commit) ... ok
+test_revocation_and_inactive_supervisor_rechecked (test_google_operator_candidate_pg.CandidateIntakeTests.test_revocation_and_inactive_supervisor_rechecked) ... ok
+test_same_supervisor_different_challenge_candidate_rejected_before_db (test_google_operator_candidate_pg.CandidateIntakeTests.test_same_supervisor_different_challenge_candidate_rejected_before_db) ... ok
+test_schema_one_intake_per_challenge_no_authority_columns (test_google_operator_candidate_pg.CandidateIntakeTests.test_schema_one_intake_per_challenge_no_authority_columns) ... ok
+test_uncertain_commit_no_retry (test_google_operator_candidate_pg.CandidateIntakeTests.test_uncertain_commit_no_retry) ... ok
+test_unconsumed_intent_cannot_accept_candidate (test_google_operator_candidate_pg.CandidateIntakeTests.test_unconsumed_intent_cannot_accept_candidate) ... ok
+test_wrong_bound_browser_rejected (test_google_operator_candidate_pg.CandidateIntakeTests.test_wrong_bound_browser_rejected) ... ok
+test_wrong_supervision_reference_rejected (test_google_operator_candidate_pg.CandidateIntakeTests.test_wrong_supervision_reference_rejected) ... ok
+test_ambient_pg_configuration_denied (test_google_operator_identification_pg_real_guard.IdentificationRealPGGuards.test_ambient_pg_configuration_denied) ... ok
+test_connection_guard_precedes_driver (test_google_operator_identification_pg_real_guard.IdentificationRealPGGuards.test_connection_guard_precedes_driver) ... ok
+test_correct_optin_still_requires_existing_marked_lab (test_google_operator_identification_pg_real_guard.IdentificationRealPGGuards.test_correct_optin_still_requires_existing_marked_lab) ... ok
+test_missing_or_wrong_optin_denies_before_base_guard (test_google_operator_identification_pg_real_guard.IdentificationRealPGGuards.test_missing_or_wrong_optin_denies_before_base_guard) ... ok
+test_nine_real_cases_collection_is_not_execution (test_google_operator_identification_pg_real_guard.IdentificationRealPGGuards.test_nine_real_cases_collection_is_not_execution) ... ok
+test_setup_cleanup_seed_denial_before_sql (test_google_operator_identification_pg_real_guard.IdentificationRealPGGuards.test_setup_cleanup_seed_denial_before_sql) ... ok
+
+----------------------------------------------------------------------
+Ran 27 tests in 0.206s
+
+OK
+
+{"errors": 0, "failures": 0, "skipped": 0, "tests": 27}
+
+NEXUS_IDENTIFICATION_OFFLINE_EXIT=0
+NEXUS_IDENTIFICATION_ENV={"postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)", "python": "3.12.14", "psycopg": "3.3.6", "uid": 1000, "interfaces": ["lo"], "role_flags": [false, false, false, false, false]}
+test_01_real_acl_allows_lock_but_denies_authority_mutations (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_01_real_acl_allows_lock_but_denies_authority_mutations) ... ok
+test_02_concurrent_supervisor_claim_has_one_winner (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_02_concurrent_supervisor_claim_has_one_winner) ... ok
+test_03_concurrent_callback_has_one_winner (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_03_concurrent_callback_has_one_winner) ... ok
+test_04_supervisor_revocation_after_begin_denies_and_burns (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_04_supervisor_revocation_after_begin_denies_and_burns) ... ok
+test_05_final_failure_rolls_back_insert (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_05_final_failure_rolls_back_insert) ... ok
+test_06_commit_ack_lost_burns_without_candidate_or_retry (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_06_commit_ack_lost_burns_without_candidate_or_retry) ... ok
+test_07_foreign_browser_cannot_consume_real_intent (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_07_foreign_browser_cannot_consume_real_intent) ... ok
+test_08_challenge_revocation_after_begin_denies (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_08_challenge_revocation_after_begin_denies) ... ok
+test_09_real_lock_wait_uses_fresh_deadline (test_google_operator_identification_pg_real.RealIdentificationPGTests.test_09_real_lock_wait_uses_fresh_deadline) ... ok
+test_01_minimum_acl_inserts_but_cannot_read_mutate_or_grant (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_01_minimum_acl_inserts_but_cannot_read_mutate_or_grant) ... ok
+test_02_same_supervisor_two_challenges_do_not_cross (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_02_same_supervisor_two_challenges_do_not_cross) ... ok
+test_03_concurrent_intake_commits_exactly_one (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_03_concurrent_intake_commits_exactly_one) ... ok
+test_04_current_revocation_or_inactive_supervisor_denies (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_04_current_revocation_or_inactive_supervisor_denies) ... ok
+test_05_final_barrier_rolls_back_successful_insert (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_05_final_barrier_rolls_back_successful_insert) ... ok
+test_06_real_commit_lost_ack_no_retry_or_duplicate (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_06_real_commit_lost_ack_no_retry_or_duplicate) ... ok
+test_07_lock_wait_expires_candidate_before_insert (test_google_operator_candidate_pg_real.RealCandidatePGTests.test_07_lock_wait_expires_candidate_before_insert) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 21.190s
+
+OK
+
+{"errors": 0, "failures": 0, "skipped": 0, "tests": 16}
+
+NEXUS_IDENTIFICATION_REAL_PG_EXIT=0
+NEXUS_IDENTIFICATION_REMAINING_SCHEMA=0
+NEXUS_IDENTIFICATION_VM_EXIT=0
+waiting for server to shut down.... done
+server stopped
+NEXUS_IDENTIFICATION_PG_STOP=0
+[   62.921078] ACPI: PM: Preparing to enter system sleep state S5
+[   62.922326] reboot: Power down
