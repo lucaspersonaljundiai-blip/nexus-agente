@@ -1,16 +1,15 @@
-# EXISTING default-branch workflow path. This version is for an isolated branch
-# only; dispatch explicitly with that ref AFTER approval and quota verification.
-name: NEXUS — OAuth PostgreSQL lab manual
+# Existing registered path; isolated PR66 version only. Never dispatch main.
+name: NEXUS — operator login PostgreSQL manual
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: nexus-oauth-postgresql-manual
+  group: nexus-operator-login-postgresql-manual
   cancel-in-progress: false
 jobs:
-  oauth-pg-lab:
-    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main'
+  operator-login-pg-lab:
+    if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main' && github.ref == 'refs/heads/test/skynet-google-operator-login-20261023' && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -20,13 +19,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Install isolated test dependencies
+      - name: Install isolated pinned test dependencies
         run: |
-          python -m venv "$RUNNER_TEMP/nexus-oauth-venv"
-          "$RUNNER_TEMP/nexus-oauth-venv/bin/python" -m pip install --index-url https://pypi.org/simple -r nexus_integrado/requirements-google-oauth-pg-test.txt
-          "$RUNNER_TEMP/nexus-oauth-venv/bin/python" -m pip check
-      - name: Validate runner safety guards (16 offline tests)
+          python -m venv "$RUNNER_TEMP/nexus-operator-venv"
+          "$RUNNER_TEMP/nexus-operator-venv/bin/python" -m pip install --disable-pip-version-check --index-url https://pypi.org/simple -r nexus_integrado/requirements-google-oauth-pg-test.txt
+          "$RUNNER_TEMP/nexus-operator-venv/bin/python" -m pip check
+      - name: Validate dedicated runner guards
         working-directory: nexus_integrado
-        run: 'PYTHONPATH=tests:. "$RUNNER_TEMP/nexus-oauth-venv/bin/python" -m unittest test_oauth_pg_lab_runner -v'
-      - name: Validate offline and disposable PostgreSQL suites
-        run: '"$RUNNER_TEMP/nexus-oauth-venv/bin/python" nexus_integrado/scripts/run_oauth_pg_lab.py'
+        run: 'PYTHONPATH=tests:. "$RUNNER_TEMP/nexus-operator-venv/bin/python" -m unittest test_operator_login_pg_lab_runner test_oauth_pg_lab_runner -v'
+      - name: Require 282 offline and 12 PostgreSQL cases with zero skips
+        run: '"$RUNNER_TEMP/nexus-operator-venv/bin/python" nexus_integrado/scripts/run_operator_login_pg_lab.py'
