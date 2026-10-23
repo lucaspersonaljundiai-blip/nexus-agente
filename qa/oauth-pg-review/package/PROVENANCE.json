@@ -1,0 +1,87 @@
+{
+  "upstream_sha": "1dbc49ccfd0e722a2fdeeeee80e17d8116fd45dc",
+  "partial_snapshot": true,
+  "files": [
+    {
+      "path": "README.md",
+      "sha": "9fe3d51316dbba12997a4e27faeccababa2d9d11"
+    },
+    {
+      "path": "nexus_integrado/README.md",
+      "sha": "2d61b74a739f9331fb7d6cd470622d0e499a85d9"
+    },
+    {
+      "path": "nexus_integrado/requirements-google-oauth-web.txt",
+      "sha": "70fa75420aa2f49402f18f09b6fd985b9b2fc354"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/__init__.py",
+      "sha": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/rules.py",
+      "sha": "517c1a2921036c4b7bed60f30927a4eb2216e97e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_oauth_callback_offline.py",
+      "sha": "7261200e3c5d9fb87b8af181963bac2a50575a3a"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_oauth_official_exchange.py",
+      "sha": "ee8e0fbab437fa94763cd827f4d3b09b7e004159"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_oauth_readonly_preflight.py",
+      "sha": "dd0b4e279faa31e360ed9e5c8ac4a04b681005ff"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py",
+      "sha": "e87f8eb35cefe53b8222ae284da0dd221a27cafa"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py",
+      "sha": "7d17f779d6c8ec65961e4ff2418af08c3b2fe1f7"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py",
+      "sha": "9ae863d6017932f361c7b4abc2aafd951a146167"
+    }
+  ],
+  "local_branch": "fix/skynet-google-oauth-http-20261023",
+  "local_synthetic_base": "801f94100158b72d2d51e8d88b5019180917c03a",
+  "changed_files": [
+    "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py",
+    "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py",
+    "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py",
+    "nexus_integrado/tests/test_google_oauth_backend_http.py",
+    "nexus_integrado/tests/test_google_oauth_pg_storage.py",
+    "nexus_integrado/tests/test_google_oauth_pg_preflight.py",
+    "nexus_integrado/tests/test_google_oauth_pg_real.py"
+  ],
+  "tests": {
+    "new": 47,
+    "existing": 56,
+    "total": 103,
+    "passed": 103,
+    "provider_real": false,
+    "render_deployed": false,
+    "full_repository_suite": false,
+    "postgres_real": false,
+    "aes_gcm_real": true,
+    "cryptography_executed": "50.0.2",
+    "cryptography_repo_pin": "50.0.2",
+    "postgres_single_user_sql_real": true,
+    "sql_prepared_statements": 9,
+    "sql_sequential_assertions": 10,
+    "postgres_clientserver_tests_not_executed": 11
+  },
+  "file_hashes": {
+    "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py": "a66c89da63426144172c51787985bf1dce2aa178e19e037c913a0037d51fa019",
+    "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py": "fc0b5fb2c272651b4ae43335b9c12440ac0c2738c28fe8c4d1b76667b9a93f86",
+    "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py": "a658c7fb50ffddefc414e38eed3010c3137724df5d92b7a5f57ac6d00384c877",
+    "nexus_integrado/tests/test_google_oauth_backend_http.py": "6c1c7ec3de080c6239874f7d40556c0e4166a7dcccc52538b7c5f4ccea302208",
+    "nexus_integrado/tests/test_google_oauth_pg_storage.py": "b7301308c652b7fe04a4b21d96f7ba6b4c526ac103692e7f04114eb24143b825",
+    "nexus_integrado/tests/test_google_oauth_pg_preflight.py": "bc5ae0a34171b90fe88f2d11b7417b8257c7ddc8e96953cd518dce1b2a4ac419",
+    "nexus_integrado/tests/test_google_oauth_pg_real.py": "8f145497f4922d9971d34abe5e6d96f02ab2f6c9ee97cbb55e9fdc7b1223953a"
+  }
+}

@@ -1,0 +1,3 @@
+# Test reproduction only; NOT production/runtime manifest.
+psycopg==3.3.6
+cryptography==50.0.2

@@ -1,0 +1,57 @@
+name: NEXUS OAuth - PostgreSQL real isolado
+on:
+  push:
+    branches: ['test/morpheus-postgres-real-20261023']
+    paths:
+      - 'qa/oauth-pg-review/**'
+      - '.github/workflows/nexus-oauth-postgres-real.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: nexus-oauth-pg-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  postgres-real:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install isolated test dependencies
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-16
+          fi
+          python -m venv "$RUNNER_TEMP/nexus-pg-venv"
+          "$RUNNER_TEMP/nexus-pg-venv/bin/python" -m pip install -r qa/oauth-pg-review/package/requirements-google-oauth-pg-test.txt
+      - name: Verify exact original fixtures
+        run: '"$RUNNER_TEMP/nexus-pg-venv/bin/python" qa/oauth-pg-review/run_ci.py --verify-only'
+      - name: Run 103 offline controls
+        run: |
+          mkdir -p qa/oauth-pg-review/evidence
+          env -i PATH="$PATH" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+            PYTHONPATH="$PWD/qa/oauth-pg-review/package/nexus_integrado:$PWD/qa/oauth-pg-review/package/nexus_integrado/tests" \
+            "$RUNNER_TEMP/nexus-pg-venv/bin/python" qa/oauth-pg-review/package/offline_runner.py \
+            2>&1 | tee qa/oauth-pg-review/evidence/offline-tests.log
+      - name: Run all 11 unchanged client-server tests
+        run: |
+          env -i PATH="$PATH" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+            NEXUS_PG_REAL_TESTS=local-synthetic-only \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            "$RUNNER_TEMP/nexus-pg-venv/bin/python" qa/oauth-pg-review/run_ci.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexus-postgres-real-evidence
+          path: qa/oauth-pg-review/evidence/
+          if-no-files-found: error
+          retention-days: 14

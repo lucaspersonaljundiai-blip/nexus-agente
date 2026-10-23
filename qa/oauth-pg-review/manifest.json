@@ -1,0 +1,23 @@
+{
+  "archive_sha256": "a4943e28ab1f1d1644bfc658f112feb5924f8f21e0a448aa8ce02854937e75f4",
+  "upstream_sha": "1dbc49ccfd0e722a2fdeeeee80e17d8116fd45dc",
+  "files": {
+    "PROVENANCE.json": "6e401e168f00d12e4c706f79896b81130d5bbb99bcca52450947699b1e15b867",
+    "nexus_integrado/nexus_adaptacao/__init__.py": "1b7942d301bbe28173b031900da69d12b052e6278bbb10aadbca6cb54b4d2c66",
+    "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py": "a66c89da63426144172c51787985bf1dce2aa178e19e037c913a0037d51fa019",
+    "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py": "eaa696b167a6428ed2c86e6600b656883cccada8801d892bd567ea165a27a980",
+    "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py": "ad80c33f31f28b9721dc0c24c430627235269886a552abbd9d18e5efebba4843",
+    "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py": "fc0b5fb2c272651b4ae43335b9c12440ac0c2738c28fe8c4d1b76667b9a93f86",
+    "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py": "a658c7fb50ffddefc414e38eed3010c3137724df5d92b7a5f57ac6d00384c877",
+    "nexus_integrado/nexus_adaptacao/rules.py": "453cf3d433e376e4632eb166f22373b67085fc46179bfa0a7db75797bccd25ca",
+    "nexus_integrado/tests/test_google_oauth_backend_http.py": "6c1c7ec3de080c6239874f7d40556c0e4166a7dcccc52538b7c5f4ccea302208",
+    "nexus_integrado/tests/test_google_oauth_callback_offline.py": "6ac000fcd662e29d209bf03caf9384ce3e30b52f1bb69843225cf55e924a58f9",
+    "nexus_integrado/tests/test_google_oauth_official_exchange.py": "c684f558fbe0e082b5bbdaeb752dccc6d445bb92836075243150f94cce2c627d",
+    "nexus_integrado/tests/test_google_oauth_pg_preflight.py": "bc5ae0a34171b90fe88f2d11b7417b8257c7ddc8e96953cd518dce1b2a4ac419",
+    "nexus_integrado/tests/test_google_oauth_pg_real.py": "8f145497f4922d9971d34abe5e6d96f02ab2f6c9ee97cbb55e9fdc7b1223953a",
+    "nexus_integrado/tests/test_google_oauth_pg_storage.py": "b7301308c652b7fe04a4b21d96f7ba6b4c526ac103692e7f04114eb24143b825",
+    "nexus_integrado/tests/test_google_oauth_readonly_preflight.py": "6ab9d63d8567beb9662ccee933f1a5963289f578dcb6a17148f5482983ddb0b8",
+    "offline_runner.py": "76d8f0770a05b099eea2e4f471d2fb9b3128f25e1b9dd27de07ae9105425b6ca",
+    "requirements-google-oauth-pg-test.txt": "85c0c8f924d35262ebe20338fc8f8f1088af199b38af99c7cf04c44cd98d8d1e"
+  }
+}
