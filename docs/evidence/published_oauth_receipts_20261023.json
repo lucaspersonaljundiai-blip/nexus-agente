@@ -1,0 +1,59 @@
+{
+  "checked_at_utc": "2026-10-23T16:02:00Z",
+  "deployed_commit": "0866cc940b6fa4799b2cd61ae2a1dfcb60d003bd",
+  "deploy_id": "dep-dbdo8r67bikc73eaeip0",
+  "service_id": "srv-dbcne4tg1s2s73dt5ph0",
+  "deployment_status": "live",
+  "local_targeted_tests": {
+    "passed": 322,
+    "skipped": 0
+  },
+  "postgres_runtime_smoke": {
+    "passed": true,
+    "temporary_tables_only": true,
+    "external_sends": 0,
+    "receipt_before_response": true,
+    "sender_bound": true,
+    "duplicate_blocked": true,
+    "rollback_verified": true
+  },
+  "oauth": {
+    "routes_published": true,
+    "enabled": false,
+    "google_connected": false,
+    "missing_settings": [
+      "NEXUS_GOOGLE_CLIENT_ID",
+      "NEXUS_GOOGLE_CLIENT_SECRET",
+      "NEXUS_GOOGLE_BINDINGS_JSON"
+    ],
+    "independent_persistent_keys_configured": true,
+    "operator_provisioning_and_schema_activation_pending": true,
+    "named_test_calendar_visible_in_current_connector": false
+  },
+  "limitations": [
+    "Provider HTTP was mocked; no real WhatsApp delivery was tested in this execution.",
+    "Old responses whose provider IDs were discarded cannot be retroactively linked.",
+    "Google login, consent and Calendar access remain unverified."
+  ],
+  "http_checks": [
+    {
+      "path": "/healthz",
+      "status": 200,
+      "body": "alive"
+    },
+    {
+      "path": "/oauth/google/status",
+      "status": 503,
+      "body": "{\"error\":\"oauth_host_configuration_required\",\"oauth_routes_published\":true,\"google_connected\":false,\"production_ready\":false}"
+    },
+    {
+      "path": "/operator/login",
+      "status": 503,
+      "body": "{\"error\":\"oauth_host_configuration_required\",\"oauth_routes_published\":true,\"google_connected\":false,\"production_ready\":false}"
+    },
+    {
+      "path": "/webhooks/whatsapp invalid signature",
+      "status": 403
+    }
+  ]
+}
