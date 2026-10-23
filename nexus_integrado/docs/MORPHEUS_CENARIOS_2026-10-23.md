@@ -242,3 +242,9 @@ no deploy Render ou no PR #39. A concorrência verificada continua em memória,
 com lock local; o identificador de mensagem é fictício. Reordenação de mensagens
 ou correlação de menus no transporte real exige o contrato próprio da integração.
 Estas correções não comprovam PostgreSQL, OAuth, Google Calendar ou WhatsApp reais.
+
+Complemento da mesma revisão: “Tenho exames”, “Sim, tenho exames”,
+“Vou levar exames” e “Ainda não sei” também foram reproduzidos como respostas
+genéricas e passaram a manter a coleta pendente. A normalização considera
+pontuação interna e acentos, preservando os nomes efetivamente informados.
+A suíte focada permanece com 37 testes aprovados; o caso existente foi ampliado.

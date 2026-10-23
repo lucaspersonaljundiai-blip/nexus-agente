@@ -192,7 +192,8 @@ class MorpheusOperationalScenarioA(unittest.TestCase):
         patient = FAMILY_TESTERS[0]
         self.intake(patient, exams=True)
         for answer in (" SIM! ", "TENHO", "não sei", "2", "3", "１",
-                       "sim; radiografia", "...", "ok"):
+                       "sim; radiografia", "...", "ok", "Tenho exames",
+                       "Sim, tenho exames", "Vou levar exames", "Ainda não sei"):
             with self.subTest(answer=answer):
                 turn = self.send(patient, answer)
                 self.assertEqual(turn.status, "awaiting_exam_names")

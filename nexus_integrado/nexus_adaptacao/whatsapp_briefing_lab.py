@@ -135,9 +135,17 @@ def advance_briefing(state: BriefingState, message: str) -> BriefingTurn:
             return BriefingTurn(state, "invalid_input",
                                 "Informe de 1 a 10 tipos de exame, "
                                 "cada um com ate 120 caracteres.")
-        presence_answers = {"sim", "tenho", "tenho sim", "nao", "nao tenho",
-                            "nao sei", "ainda nao", "ok"}
-        descriptions = tuple(_fold(x).strip(" .!?") for x in exams)
+        presence_answers = {
+            "sim", "tenho", "tenho sim", "sim tenho", "nao", "nao tenho",
+            "tenho exame", "tenho exames", "tenho uns exames",
+            "sim tenho exame", "sim tenho exames", "vou levar exames",
+            "vou apresentar exames", "vou apresentar alguns exames",
+            "nao tenho exames", "nao possuo exames", "nenhum exame", "sem exames",
+            "nao sei", "ainda nao sei", "ainda nao", "talvez", "a confirmar",
+            "preciso verificar", "nao tenho certeza", "nao lembro", "ok",
+        }
+        descriptions = tuple(" ".join(_fold(x).replace(",", " ").replace(
+            ":", " ").strip(" .!?").split()) for x in exams)
         if any(not x or x.isdecimal() or x in presence_answers
                for x in descriptions):
             return BriefingTurn(state, "awaiting_exam_names",
