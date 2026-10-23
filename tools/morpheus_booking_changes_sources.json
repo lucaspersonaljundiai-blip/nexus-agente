@@ -1,0 +1,8 @@
+{
+  "nexus_integrado/morpheus_booking_changes.py": "a9f111f7070cdd72ab39e4932e8ec5722b0ad1b5",
+  "nexus_integrado/nexus_adaptacao/__init__.py": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+  "nexus_integrado/nexus_adaptacao/calendar_write_candidate.py": "b8aada1366ac8c8455ebba80a1aad531a7d770cc",
+  "nexus_integrado/nexus_adaptacao/rules.py": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+  "nexus_integrado/scripts/morpheus_booking_changes_pg_suite.py": "da93bffbd5bbba2ab43e126d0b296e56faa26a70",
+  "nexus_integrado/tests/test_calendar_write_candidate.py": "6ac39fcad8429b277cfad46592552193caf0e298"
+}

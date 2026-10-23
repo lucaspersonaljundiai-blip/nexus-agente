@@ -1,0 +1,79 @@
+{
+  "started_at_utc": "2026-10-23T20:49:21.654591+00:00",
+  "source_git_blobs_verified": 6,
+  "mode": "local-vm-unix-socket-pg16",
+  "cloud_resources_changed": false,
+  "status": "passed",
+  "source_base_sha": "646d6fee1f3a8ff44c634b2ab9305314aa01408c",
+  "command": [
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/bin/qemu-system-x86_64",
+    "-L",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/share/qemu",
+    "-bios",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/share/seabios/bios-256k.bin",
+    "-machine",
+    "pc",
+    "-accel",
+    "tcg,thread=single",
+    "-cpu",
+    "max",
+    "-m",
+    "1536",
+    "-smp",
+    "2",
+    "-nic",
+    "none",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "stdio",
+    "-no-reboot",
+    "-kernel",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/boot/vmlinuz-6.8.0-138-generic",
+    "-initrd",
+    "/workspace/scratch/65352a1896f7/changes-vm-2/initramfs.cpio.gz",
+    "-append",
+    "console=ttyS0 panic=1 rdinit=/init random.trust_cpu=on"
+  ],
+  "initramfs_sha256": "50e52919e7e8d2234457394c95e6eaaa275031570067ee8825ecd5165e989937",
+  "qemu_exit": 0,
+  "postgres_passed": true,
+  "summaries": [
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 19
+    }
+  ],
+  "postgres_stopped": true,
+  "fixture_schema_removed": true,
+  "environment": {
+    "postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "python": "3.12.14",
+    "psycopg": "3.3.6",
+    "uid": 1000,
+    "interfaces": [
+      "lo"
+    ]
+  },
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T20:50:00.614152+00:00",
+  "source_blobs": {
+    "nexus_integrado/morpheus_booking_changes.py": "a9f111f7070cdd72ab39e4932e8ec5722b0ad1b5",
+    "nexus_integrado/nexus_adaptacao/__init__.py": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+    "nexus_integrado/nexus_adaptacao/calendar_write_candidate.py": "b8aada1366ac8c8455ebba80a1aad531a7d770cc",
+    "nexus_integrado/nexus_adaptacao/rules.py": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+    "nexus_integrado/scripts/morpheus_booking_changes_pg_suite.py": "da93bffbd5bbba2ab43e126d0b296e56faa26a70",
+    "nexus_integrado/tests/test_calendar_write_candidate.py": "6ac39fcad8429b277cfad46592552193caf0e298"
+  },
+  "source_verified_before_and_after": true,
+  "provider": "fictitious Calendar",
+  "live_e2e_proven": false,
+  "external_sends": 0,
+  "builder_sha256": "dd0eb2b8bce281370d8f7bed1e1cf0edcc81edcbf817dedbd73e04457206ac40",
+  "tests_log_sha256": "3e5b5b88d4a16a56782a7442cd9c13a17d6a6e2b1926f2b6f4572621baa4ad5b"
+}

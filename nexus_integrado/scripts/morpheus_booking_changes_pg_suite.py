@@ -1,0 +1,202 @@
+"""Real PG, fictitious Calendar. Only the marked private Unix VM is accepted."""
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import timedelta
+from pathlib import Path
+from types import SimpleNamespace
+import os
+import threading
+import unittest
+from unittest.mock import patch
+
+import psycopg
+import test_calendar_write_candidate as calendar
+from nexus_adaptacao.calendar_write_candidate import WriteOutcome
+from morpheus_booking_changes import ChangeStore,change_booking,SCHEMA_SQL
+
+OPT_IN='morpheus-booking-changes-private-vm-v1'
+CASE_COUNT=19
+
+
+def connect(admin=False):
+    root=Path('/data/pg-local-lab')
+    if (os.environ.get('NEXUS_MORPHEUS_CHANGES_TESTS')!=OPT_IN or os.geteuid()==0 or
+        any(k.startswith('PG') for k in os.environ) or
+        (root/'LOCAL_SYNTHETIC_ONLY').read_text().strip()!='nexus-oauth-local-lab-v1' or
+        sorted(p.name for p in Path('/sys/class/net').iterdir())!=['lo']):
+        raise RuntimeError('Marked private synthetic VM required')
+    db=psycopg.connect(host=str(root/'socket'),port=55439,dbname='nexus_oauth_lab',
+        user='postgres' if admin else 'nexus_oauth_test_app',connect_timeout=3,
+        options='-c statement_timeout=5000 -c lock_timeout=3000',autocommit=False)
+    try:
+        assert db.execute('SHOW listen_addresses').fetchone()==('',)
+        assert 160000<=int(db.execute('SHOW server_version_num').fetchone()[0])<170000
+        assert db.execute('SELECT rolsuper,rolcreatedb,rolcreaterole,rolreplication,rolbypassrls FROM pg_roles WHERE rolname=%s',
+                          ('nexus_oauth_test_app',)).fetchone()==(False,)*5
+        db.rollback();return db
+    except BaseException:
+        db.close();raise
+
+
+class FaultConnection:
+    def __init__(self,owner,phase):self.db=connect();self.owner=owner;self.phase=phase
+    def __enter__(self):return self
+    def __exit__(self,kind,value,tb):
+        try:
+            if kind:self.db.rollback()
+            else:self.db.commit()
+        finally:self.db.close()
+    def execute(self,*args):return self.db.execute(*args)
+    def commit(self):
+        if self.owner.fault==(self.phase,'before'):raise OSError('Synthetic commit failure')
+        self.db.commit()
+        if self.owner.fault==(self.phase,'after'):raise OSError('Synthetic ACK loss')
+
+
+@unittest.skipUnless(os.environ.get('NEXUS_MORPHEUS_CHANGES_TESTS')==OPT_IN,
+                     'Dedicated private VM required; collection is not execution')
+class ChangePGTests(unittest.TestCase):
+    def setUp(self):
+        self.cal=calendar.CalendarCandidateTests();self.cal.setUp();self.addCleanup(self.cal.doCleanups)
+        with connect(True) as db:
+            assert db.execute("SELECT count(*) FROM pg_namespace WHERE nspname='morpheus_changes_v1'").fetchone()==(0,)
+            db.execute(SCHEMA_SQL)
+            db.execute('GRANT USAGE ON SCHEMA morpheus_changes_v1 TO nexus_oauth_test_app')
+            db.execute('GRANT SELECT,INSERT,UPDATE ON ALL TABLES IN SCHEMA morpheus_changes_v1 TO nexus_oauth_test_app')
+        self.addCleanup(self.cleanup)
+        self.fault=None;self.phase='claim'
+        self.store=ChangeStore(self.connection,'clinic-a',mode='synthetic-only')
+        created=self.cal.create();self.seed(self.cal.intent,created.etag)
+        self.move=self.cal.move(created.etag)
+        self.cancel=self.cal.cancel(created.etag)
+        self.cal.provider.calls.clear()
+    def cleanup(self):
+        with connect(True) as db:db.execute('DROP SCHEMA morpheus_changes_v1 CASCADE')
+    def connection(self):return FaultConnection(self,self.phase)
+    def seed(self,i,etag):
+        with connect(True) as db:
+            db.execute('''INSERT INTO morpheus_changes_v1.bookings
+                (clinic,booking,calendar,professional,unit,event,starts,ends,etag)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)''',(i.clinic_id,i.booking_id,
+                i.calendar_id,i.professional_id,i.unit_id,i.event_id,i.start,i.end,etag))
+    def booking(self,booking='booking-a',clinic='clinic-a'):
+        with connect(True) as db:
+            return db.execute('SELECT starts,ends,etag,active,pending FROM morpheus_changes_v1.bookings WHERE clinic=%s AND booking=%s',
+                              (clinic,booking)).fetchone()
+    def outcome(self,i=None,*,recovery=False,guard=None,transport=None):
+        self.phase='claim'
+        def provider(req):
+            self.phase='finish'
+            if req.method!='GET':
+                # A second real connection must observe the prior claim.
+                self.assertEqual(self.booking()[4],(i or self.move).operation_id)
+            return (transport or self.cal.provider)(req)
+        return change_booking(i or self.move,self.store,
+            self.cal.candidate(guard=guard,transport=provider),recovery=recovery)
+    def other(self,key='booking-b',hours=4,clinic='clinic-a'):
+        i=replace(self.cal.intent,booking_id=key,operation_id='create-'+key,clinic_id=clinic,
+                  start=self.cal.intent.start+timedelta(hours=hours),end=self.cal.intent.end+timedelta(hours=hours))
+        self.seed(i,'"b1"');return replace(i,operation='reschedule',operation_id='move-'+key,expected_etag='"b1"')
+    def test_01_reschedule_then_cancel_changes_committed_booking(self):
+        result=self.outcome();self.assertTrue(result.may_notify)
+        row=self.booking();self.assertEqual(row[:2],(self.move.start,self.move.end))
+        cancel=replace(self.move,operation='cancel',operation_id='cancel-new',expected_etag=row[2])
+        self.assertTrue(self.outcome(cancel).may_notify)
+        self.assertFalse(self.booking()[3]);self.assertEqual([r.method for r in self.cal.provider.writes],['PATCH','DELETE'])
+    def test_02_four_claims_one_booking_one_provider_write(self):
+        barrier=threading.Barrier(4)
+        def run(n):
+            barrier.wait(timeout=10)
+            i=replace(self.move,operation_id='move-'+str(n))
+            return change_booking(i,ChangeStore(connect,'clinic-a',mode='synthetic-only'),self.cal.candidate())
+        with ThreadPoolExecutor(max_workers=4) as pool:r=list(pool.map(run,range(4)))
+        self.assertEqual(sum(x.may_notify for x in r),1);self.assertEqual(len(self.cal.provider.writes),1)
+    def test_03_overlapping_target_claims_different_bookings_one_winner(self):
+        b=self.other();target=replace(b,start=self.move.start+timedelta(minutes=10),end=self.move.end+timedelta(minutes=10))
+        barrier=threading.Barrier(2)
+        def run(i):barrier.wait(timeout=10);return ChangeStore(connect,'clinic-a',mode='synthetic-only').claim(i)
+        with ThreadPoolExecutor(max_workers=2) as pool:r=list(pool.map(run,[self.move,target]))
+        self.assertEqual(sum(r),1)
+    def test_04_confirmation_guard_denial_preserves_original(self):
+        r=self.outcome(guard=lambda i:False);self.assertFalse(r.may_notify);self.assertEqual(r.state,'rejected')
+        self.assertEqual(self.booking()[:2],(self.cal.intent.start,self.cal.intent.end));self.assertIsNone(self.booking()[4]);self.assertFalse(self.cal.provider.writes)
+    def test_05_stale_local_version_never_calls_provider(self):
+        r=self.outcome(replace(self.move,expected_etag='"stale"'));self.assertEqual(r.state,'conflict');self.assertFalse(self.cal.provider.calls)
+    def test_06_cross_clinic_intent_never_calls_provider(self):
+        r=self.outcome(replace(self.move,clinic_id='foreign'));self.assertFalse(r.may_notify);self.assertFalse(self.cal.provider.calls)
+    def test_07_unknown_holds_old_and_new_intervals_read_only_recovery(self):
+        def lost(req):
+            result=self.cal.provider(req)
+            if req.method=='PATCH' or (req.method=='GET' and self.cal.provider.writes):raise TimeoutError('Synthetic loss')
+            return result
+        r=self.outcome(transport=lost);self.assertEqual(r.state,'unknown');self.assertFalse(r.may_notify)
+        b=self.other()
+        for t in (self.cal.intent,self.move):
+            self.assertFalse(ChangeStore(connect,'clinic-a',mode='synthetic-only').claim(replace(b,start=t.start,end=t.end)))
+        self.store=ChangeStore(self.connection,'clinic-a',mode='synthetic-only')
+        self.assertTrue(self.outcome(recovery=True).may_notify);self.assertEqual(len(self.cal.provider.writes),1)
+    def test_08_cancel_lost_ack_never_releases_or_retries(self):
+        self.cal.provider.fail_after='DELETE'
+        self.assertEqual(self.outcome(self.cancel).state,'unknown')
+        before=len(self.cal.provider.writes)
+        self.assertEqual(self.outcome(self.cancel,recovery=True).state,'unknown')
+        self.assertTrue(self.booking()[3]);self.assertIsNotNone(self.booking()[4]);self.assertEqual(len(self.cal.provider.writes),before)
+    def test_09_claim_commit_failure_before_write_rolls_back(self):
+        self.fault=('claim','before');self.assertFalse(self.outcome().may_notify)
+        self.assertIsNone(self.booking()[4]);self.assertFalse(self.cal.provider.calls)
+    def test_10_claim_ack_loss_blocks_retry_and_keeps_reservation(self):
+        self.fault=('claim','after');self.assertFalse(self.outcome().may_notify)
+        self.assertIsNotNone(self.booking()[4]);self.assertFalse(self.cal.provider.calls)
+        self.fault=None;self.assertEqual(self.outcome().state,'conflict')
+        self.assertEqual(self.outcome(recovery=True).state,'unknown');self.assertIsNotNone(self.booking()[4]);self.assertFalse(self.cal.provider.writes)
+    def test_11_final_commit_failure_recovers_without_second_write(self):
+        self.fault=('finish','before');r=self.outcome();self.assertFalse(r.may_notify)
+        self.assertEqual(self.booking()[:2],(self.cal.intent.start,self.cal.intent.end))
+        self.fault=None;self.assertTrue(self.outcome(recovery=True).may_notify);self.assertEqual(len(self.cal.provider.writes),1)
+    def test_12_final_ack_loss_never_replays_or_confirms_early(self):
+        self.fault=('finish','after');self.assertFalse(self.outcome().may_notify)
+        self.assertEqual(self.booking()[:2],(self.move.start,self.move.end))
+        self.fault=None;self.assertFalse(self.outcome().may_notify);self.assertFalse(self.outcome(recovery=True).may_notify)
+        self.assertEqual(len(self.cal.provider.writes),1)
+    def test_13_changed_recovery_payload_does_not_query_provider(self):
+        self.assertTrue(self.store.claim(self.move))
+        r=self.outcome(replace(self.move,end=self.move.end+timedelta(minutes=5)),recovery=True)
+        self.assertFalse(r.may_notify);self.assertFalse(self.cal.provider.calls)
+    def test_14_other_clinic_same_booking_and_time_independent(self):
+        b=self.other(key='booking-a',hours=0,clinic='clinic-b');b=replace(b,start=self.move.start,end=self.move.end)
+        self.assertTrue(self.store.claim(self.move))
+        self.assertTrue(ChangeStore(connect,'clinic-b',mode='synthetic-only').claim(b))
+    def test_15_provider_version_conflict_keeps_original(self):
+        self.cal.provider.events[self.move.event_id]['etag']='"external"'
+        r=self.outcome();self.assertEqual(r.state,'conflict');self.assertFalse(r.may_notify)
+        self.assertIsNone(self.booking()[4]);self.assertEqual(self.booking()[:2],(self.cal.intent.start,self.cal.intent.end))
+    def test_16_cancel_wrong_interval_never_calls_provider(self):
+        r=self.outcome(replace(self.cancel,end=self.cancel.end+timedelta(minutes=5)))
+        self.assertFalse(r.may_notify);self.assertFalse(self.cal.provider.calls)
+    def test_17_wrong_provider_event_cannot_finalize(self):
+        wrong=SimpleNamespace(attempt=lambda i:WriteOutcome('applied','fixture','wrong-event','"v9"'))
+        r=change_booking(self.move,self.store,wrong);self.assertFalse(r.may_notify)
+        self.assertIsNotNone(self.booking()[4]);self.assertEqual(self.booking()[0],self.cal.intent.start)
+    def test_18_permissions_and_explicit_mode(self):
+        with self.assertRaises(ValueError):ChangeStore(connect,'clinic-a',mode='production')
+        with connect() as db:
+            with self.assertRaises(psycopg.errors.InsufficientPrivilege):db.execute('DROP TABLE morpheus_changes_v1.bookings')
+            db.rollback()
+
+    def test_19_lost_write_ack_then_mismatch_preserves_both_intervals(self):
+        def changed_after_write(req):
+            result=self.cal.provider(req)
+            if req.method=='PATCH':
+                self.cal.provider.events[self.move.event_id]['extendedProperties']['private']['nexusIntent']='foreign-intent'
+                raise TimeoutError('Synthetic lost acknowledgement')
+            return result
+        r=self.outcome(transport=changed_after_write)
+        self.assertEqual(r.state,'unknown');self.assertFalse(r.may_notify)
+        self.assertIsNotNone(self.booking()[4])
+        b=self.other()
+        for t in (self.cal.intent,self.move):
+            self.assertFalse(ChangeStore(connect,'clinic-a',mode='synthetic-only').claim(replace(b,start=t.start,end=t.end)))
+        self.assertEqual(len(self.cal.provider.writes),1)
+
+
+if __name__=='__main__':unittest.main()
