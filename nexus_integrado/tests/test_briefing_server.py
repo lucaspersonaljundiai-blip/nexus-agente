@@ -48,7 +48,7 @@ class TestBriefingServer(unittest.TestCase):
     def test_viewer_forbidden(self):
         self.assertEqual(self.request('/api/appointments',token=self.viewer.secret)[0],403)
 
-    def test_seven_separate_tabs_and_three_fields_from_same_source(self):
+    def test_eight_separate_tabs_and_three_fields_from_same_source(self):
         code,hd,raw=self.request('/api/briefing?appointment_ref=maria_proxima',token=self.doc.secret)
         self.assertEqual(code,200)
         self.assertIn('no-store',hd['Cache-Control'])
@@ -61,7 +61,7 @@ class TestBriefingServer(unittest.TestCase):
         self.assertEqual(data['painel']['historico']['consultas_realizadas'],1)
         self.assertEqual(data['painel']['historico']['consultas_reagendadas'],1)
         self.assertEqual(len(data['painel']['observacoes']),1)
-        self.assertEqual(set(data['painel']),{'resumo','historico','consultas','alteracoes','exames','convenio','observacoes'})
+        self.assertEqual(set(data['painel']),{'resumo','historico','consultas','alteracoes','exames','convenio','observacoes','prontuario'})
 
     def test_html_places_metrics_inside_history_tab_only(self):
         page=HTML.read_text(encoding="utf-8")
