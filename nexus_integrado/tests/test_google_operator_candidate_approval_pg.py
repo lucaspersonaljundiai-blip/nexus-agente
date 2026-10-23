@@ -132,4 +132,108 @@ class CandidateApprovalTests(unittest.TestCase):
         for forbidden in ('GRANT ','CREATE ROLE','ALTER TABLE','principals','sessions'):
             self.assertNotIn(forbidden,SCHEMA_SQL)
 
+
+class PrivateBootstrapLoaderTests(unittest.TestCase):
+    def setUp(self):
+        self.t=CandidateApprovalTests();self.t.setUp()
+        self.f,self.store,self.approval=self.t.f,self.t.store,self.t.approval
+    def row(self,approval=None):
+        a=approval or self.approval
+        locator=self.f.crypto._index('approval',[self.approval.approval_id])
+        return (None,NOW,self.f.a.expires_at,a.expires_at,None,
+                *self.f.crypto._seal('operator-bootstrap',locator,asdict(a)))
+    def steps(self,row=None,challenge=None,final=NOW):
+        return [self.f.select(challenge),self.f.clock(),
+            ('FROM nexus_identification_v1.candidate_approvals a',self.row() if row is None else row),
+            self.f.clock(final)]
+    def load(self,**changes):
+        args=dict(approval_id=self.approval.approval_id,challenge_digest=b'a'*32,
+                  browser_digest=b'b'*32,supervisor_reference=self.f.a.reference)
+        return self.store.load_bootstrap(**(args|changes))
+    def deny(self,call=None):self.t.deny(call or self.load)
+    def test_read_only_reconstruction_and_exact_binding(self):
+        db=self.f.use(self.steps());loaded=self.load()
+        self.assertEqual(self.approval,loaded);self.assertIsNot(self.approval,loaded)
+        self.assertEqual(1,db.commits)
+        self.assertTrue(all(q.startswith(('SHOW ','SELECT ')) for q,_ in db.queries))
+        sql,args=db.queries[3]
+        self.assertIn('FOR UPDATE OF b',sql)
+        self.assertIn('c.supervisor_hash=a.supervisor_hash',sql)
+        self.assertEqual((b'a'*32,self.f.crypto._index('identification-supervisor',[self.f.a.reference]),
+            self.f.crypto._index('approval',[self.approval.approval_id])),args)
+        self.assertNotIn(self.approval.expected_subject,repr(db.queries))
+    def test_all_existing_approval_id_shapes_roundtrip(self):
+        for reference in ('a'*129,'approval with space','a'*512):
+            self.approval=replace(self.approval,approval_id=reference)
+            self.t.approval=self.approval
+            self.t.candidate=replace(self.t.candidate,subject=self.approval.expected_subject)
+            db=self.f.use(self.t.steps());self.assertTrue(self.t.promote())
+            self.assertEqual(1,db.commits)
+            db=self.f.use(self.steps());self.assertEqual(self.approval,self.load())
+            self.assertEqual(1,db.commits)
+
+    def test_invalid_references_no_connection_and_wrong_browser_no_read(self):
+        for change in ({'approval_id':''},{'approval_id':'SECRET\n'},
+                       {'supervisor_reference':None},{'challenge_digest':bytearray(b'a'*32)}):
+            self.deny(lambda:self.load(**change))
+        self.assertEqual(0,self.f.calls)
+        db=self.f.use([self.f.select()]);self.deny(lambda:self.load(browser_digest=b'z'*32))
+        self.assertEqual(2,len(db.queries));self.assertEqual(0,db.commits)
+    def test_current_revocation_and_pending_binding_fail_closed(self):
+        for challenge in (self.f.challenge_row(active=False),self.f.challenge_row(revoked=True),
+                          self.f.challenge_row(claimed=None)):
+            db=self.f.use(self.steps(challenge=challenge)[:2]);self.deny();self.assertEqual(0,db.commits)
+        for index,value in ((0,NOW),(4,NOW),(1,NOW+timedelta(seconds=1)),
+                            (2,NOW),(3,NOW)):
+            row=list(self.row());row[index]=value
+            db=self.f.use(self.steps(row=tuple(row))[:3]);self.deny();self.assertEqual(0,db.commits)
+        db=self.f.use(self.steps()[:2]+[('FROM nexus_identification_v1.candidate_approvals a',None)])
+        self.deny();self.assertEqual(0,db.commits)
+        db=self.f.use(self.steps()[:2]);self.deny(lambda:self.load(supervisor_reference='other'))
+    def test_cipher_identity_tampering_and_isolation_reject(self):
+        row=list(self.row());row[-1]=row[-1][:-1]+bytes([row[-1][-1]^1])
+        for bad in (tuple(row),self.row(replace(self.approval,approval_id='other'))):
+            db=self.f.use(self.steps(row=bad)[:3]);self.deny();self.assertEqual(0,db.commits)
+        for isolation in ('repeatable read','serializable'):
+            db=self.t.raw_use([('SHOW transaction_isolation',(isolation,))]);self.deny()
+            self.assertEqual(1,len(db.queries))
+    def test_fresh_clock_after_locks_and_late_ack_no_retry(self):
+        for clock in (self.approval.expires_at,NOW-timedelta(seconds=1)):
+            db=self.f.use(self.steps(final=clock));self.deny();self.assertEqual(0,db.commits)
+        db=self.f.use(self.steps());original=db.commit
+        def late():original();self.t.now=self.approval.expires_at
+        db.commit=late;self.deny();self.assertEqual(1,db.commits)
+        self.assertEqual(3,self.f.calls)
+    def test_sql_or_commit_failure_never_returns_or_retries(self):
+        for i in range(4):
+            steps=self.steps()[:i+1];steps[i]=(steps[i][0],RuntimeError('SECRET database'))
+            db=self.f.use(steps);self.deny();self.assertEqual(0,db.commits)
+        before=self.f.calls;db=self.f.use(self.steps());db.commit_error=True;self.deny()
+        self.assertEqual(before+1,self.f.calls);self.assertEqual(1,db.commits)
+    def test_loaded_object_is_not_authority_at_login_commit(self):
+        self.f.use(self.steps());loaded=self.load()
+        l=login_fixtures.OperatorPGTests();l.setUp();l.approval=loaded
+        l.intent=replace(l.intent,bootstrap=loaded,expires_at=loaded.expires_at)
+        # Positive control: existing commit accepts the same stored wire contract.
+        db=l.use(l.bootstrap_steps())
+        result=l.store.commit_login(**(l.arguments()|{'deadline':loaded.expires_at}))
+        self.assertEqual(loaded.expected_subject,result.context.expected_google_account)
+        self.assertEqual(1,db.commits)
+        # Both competing consumption and supervisor revocation mark consumed_at.
+        for reason in ('consumed','revoked'):
+            with self.subTest(reason=reason):
+                steps=l.bootstrap_steps()[:4];row=list(steps[2][1]);row[1]=NOW
+                steps[2]=(steps[2][0],tuple(row));db=l.use(steps)
+                self.deny(lambda:l.store.commit_login(**(l.arguments()|{'deadline':loaded.expires_at})))
+                self.assertEqual(0,db.commits)
+                self.assertFalse(any(q.startswith('INSERT ') for q,_ in db.queries))
+        steps=l.bootstrap_steps()[:2];steps[1]=l.clock(loaded.expires_at)
+        db=l.use(steps)
+        self.deny(lambda:l.store.commit_login(**(l.arguments()|{'deadline':loaded.expires_at})))
+        self.assertEqual(2,len(db.queries))
+        self.assertIn('FROM nexus_operator_v1.login_intents',db.queries[0][0])
+        self.assertEqual('SELECT clock_timestamp()',db.queries[1][0])
+        self.assertEqual(0,db.commits)
+        self.assertFalse(any(q.startswith('INSERT ') for q,_ in db.queries))
+
 if __name__=='__main__':unittest.main()

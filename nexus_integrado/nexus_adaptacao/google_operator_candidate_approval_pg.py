@@ -8,8 +8,8 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from .google_operator_identification import _challenge, VerifiedIdentityCandidate
 from .google_operator_identification_pg import PostgresOperatorIdentificationStore
-from .google_operator_login import SupervisedFirstAdmin, _aware
-from .google_operator_login_pg import OperatorStorageRejected, _date, _hash
+from .google_operator_login import SupervisedFirstAdmin, _aware, _text
+from .google_operator_login_pg import OperatorStorageRejected, _date, _hash, _approval
 
 # Review artifact only. Existence of this unique mapping means candidate consumed.
 # Preserve candidate ciphertext and an immutable approval link for reconciliation.
@@ -108,6 +108,52 @@ class PrivateCandidateApprovalStore:
             return True
         except Exception:
             raise OperatorStorageRejected('Private approval unavailable; reconcile uncertain writes') from None
+
+    def load_bootstrap(self, *, approval_id, challenge_digest, browser_digest,
+                       supervisor_reference):
+        """Reconstruct a pending approval for a trusted PRIVATE caller only.
+
+        All references come from authenticated administrative context, never HTTP
+        inputs. This reads/locks existing rows but creates/consumes no authority.
+        A returned value is only a snapshot: commit_login MUST independently
+        revalidate and consume the bootstrap in its existing atomic transaction.
+        """
+        try:
+            _hash(challenge_digest); _hash(browser_digest)
+            now=self._clock()
+            if (not _aware(now) or not _text(approval_id)
+                    or type(supervisor_reference) is not str
+                    or not 1<=len(supervisor_reference)<=128): raise ValueError()
+            storage=self._store._storage
+            approval_hash=storage._index('approval',[approval_id])
+            with storage._tx() as cur:
+                self._require_read_committed(cur)
+                row,supervision=self._store._locked_challenge(cur,challenge_digest,browser_digest)
+                current=storage._now(cur,now,supervision.expires_at)
+                _challenge(supervision,challenge_digest,browser_digest,current)
+                if (row[2] is not False or row[3] is None or row[7] is not True
+                        or supervision.reference!=supervisor_reference): raise ValueError()
+                cur.execute('SELECT a.revoked_at,a.approved_at,c.expires_at,'
+                    'b.expires_at,b.consumed_at,b.key_id,b.nonce,b.ciphertext '
+                    'FROM nexus_identification_v1.candidate_approvals a '
+                    'JOIN nexus_identification_v1.candidates c ON c.challenge_hash=a.challenge_hash '
+                    'JOIN nexus_operator_v1.bootstrap b ON b.approval_hash=a.approval_hash '
+                    'WHERE a.challenge_hash=%s AND a.supervisor_hash=%s '
+                    'AND c.supervisor_hash=a.supervisor_hash AND a.approval_hash=%s FOR UPDATE OF b',
+                    (challenge_digest,bytes(row[8]),approval_hash))
+                pending=cur.fetchone()
+                if pending is None: raise ValueError()
+                approval=_approval(storage._open('operator-bootstrap',approval_hash,pending[5:]))
+                if (pending[0] is not None or pending[4] is not None
+                        or approval.approval_id!=approval_id or approval.expires_at!=pending[3]
+                        or not supervision.created_at<=pending[1]<=current<approval.expires_at
+                        or not approval.expires_at<=pending[2]<=supervision.expires_at): raise ValueError()
+                fresh=storage._now(cur,current,approval.expires_at)
+            final=self._clock()
+            if not _aware(final) or not fresh<=final<approval.expires_at: raise ValueError()
+            return approval
+        except Exception:
+            raise OperatorStorageRejected('Private bootstrap unavailable') from None
 
     def revoke_supervisor(self, *, supervisor_reference):
         """Disable supervision and pending mapped bootstraps in one transaction.
