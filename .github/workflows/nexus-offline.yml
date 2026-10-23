@@ -27,5 +27,5 @@ jobs:
       - name: Validate dedicated runner guards
         working-directory: nexus_integrado
         run: 'PYTHONPATH=tests:. "$RUNNER_TEMP/nexus-operator-venv/bin/python" -m unittest test_operator_login_pg_lab_runner test_oauth_pg_lab_runner -v'
-      - name: Require 282 offline and 12 PostgreSQL cases with zero skips
+      - name: Require 329 offline and 12 PostgreSQL cases with zero skips
         run: '"$RUNNER_TEMP/nexus-operator-venv/bin/python" nexus_integrado/scripts/run_operator_login_pg_lab.py'

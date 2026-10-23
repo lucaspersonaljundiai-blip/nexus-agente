@@ -104,11 +104,20 @@ class GoogleOperatorLoginHTTP:
         self.callback_path=callback.path
 
     def __call__(self,environ,start_response):
-        try:return self._handle(environ,start_response)
+        # Prepare the small buffered response before crossing the WSGI server
+        # boundary. Output errors must propagate, never become a second response
+        # without exc_info or re-enter application/login error handlers.
+        prepared=[]
+        def prepare(status,headers):prepared.append((status,headers))
+        try:
+            body=self._handle(environ,prepare)
+            if len(prepared)!=1:raise ValueError()
         except Exception:
             return _response(start_response,'503 Service Unavailable',{
                 'error':'operator_login_unavailable','operator_authenticated':False,
                 'google_connected':False,'production_ready':False})
+        start_response(*prepared[0])
+        return body
 
     def _handle(self,environ,start_response):
         if self.enabled is not True:return application(environ,start_response)

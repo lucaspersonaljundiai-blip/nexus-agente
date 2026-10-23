@@ -1,4 +1,4 @@
-"""Dedicated operator login lab: 282 offline + 12 REAL PostgreSQL cases.
+"""Dedicated operator login lab: 329 offline + 12 REAL PostgreSQL cases.
 
 Derived isolated lifecycle from run_oauth_pg_lab.py; that shared runner is unchanged.
 No Google provider, deploy, artifacts, external DSN or automatic retry.
@@ -19,7 +19,7 @@ DB = 'nexus_oauth_lab'
 ROLE = 'nexus_oauth_test_app'
 MARKER = 'nexus-oauth-local-lab-v1'
 INTEGRATED = Path(__file__).resolve().parents[1]
-OFFLINE_MODULES = ('test_google_oauth_backend_http', 'test_google_oauth_pg_storage', 'test_google_oauth_pg_preflight', 'test_google_oauth_readonly_preflight', 'test_google_oauth_callback_offline', 'test_google_oauth_official_exchange', 'test_google_oauth_identity', 'test_google_oauth_identity_http', 'test_google_oauth_identity_pg_guard', 'test_oauth_pg_lab_runner', 'test_google_oauth_operator_session', 'test_google_oauth_composition', 'test_google_operator_login', 'test_google_operator_login_http', 'test_google_operator_login_pg', 'test_google_operator_login_pg_real_guard')
+OFFLINE_MODULES = ('test_google_oauth_backend_http', 'test_google_oauth_pg_storage', 'test_google_oauth_pg_preflight', 'test_google_oauth_readonly_preflight', 'test_google_oauth_callback_offline', 'test_google_oauth_official_exchange', 'test_google_oauth_identity', 'test_google_oauth_identity_http', 'test_google_oauth_identity_pg_guard', 'test_oauth_pg_lab_runner', 'test_google_oauth_operator_session', 'test_google_oauth_composition', 'test_google_operator_login', 'test_google_operator_login_http', 'test_google_operator_login_pg', 'test_google_operator_login_pg_real_guard', 'test_operator_login_pg_lab_runner', 'test_google_operator_runtime', 'test_google_operator_login_wsgi_response_fault', 'test_google_operator_smoke_wsgi')
 PG_MODULES = ('test_google_operator_login_pg_real',)
 
 
@@ -80,7 +80,7 @@ def main():
     env = dict(os.environ)
     lab = validate_environment(env, uid=os.geteuid(), temp_path=Path(env.get('RUNNER_TEMP','')).resolve())
     offline_env = dict(env, PYTHONPATH=str(INTEGRATED/'tests')+os.pathsep+str(INTEGRATED))
-    offline = execute_tests(offline_env, OFFLINE_MODULES, 282)
+    offline = execute_tests(offline_env, OFFLINE_MODULES, 329)
     print(offline.stdout)
     print(offline.stderr, file=sys.stderr)
     if offline.returncode != 0:

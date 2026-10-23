@@ -26,7 +26,7 @@ class OperatorRunnerGuardTests(unittest.TestCase):
         self.assertFalse(any(k.startswith('PG') for k in env))
 
     def test_offline_baseline_exact_selection_and_real_suite_separate(self):
-        self.assertEqual(16,len(runner.OFFLINE_MODULES))
+        self.assertEqual(20,len(runner.OFFLINE_MODULES))
         self.assertFalse(any(x.endswith('_real') for x in runner.OFFLINE_MODULES))
         self.assertEqual(('test_google_operator_login_pg_real',),runner.PG_MODULES)
         self.assertIn('test_google_operator_login_pg_real_guard',runner.OFFLINE_MODULES)
@@ -39,10 +39,10 @@ class OperatorRunnerGuardTests(unittest.TestCase):
         self.assertFalse(cmd.call_args.kwargs['require_success'])
         return argv[2]
 
-    def test_generated_offline_runner_requires_282_no_skips(self):
-        code=self.suite_code(runner.OFFLINE_MODULES,282)
+    def test_generated_offline_runner_requires_329_no_skips(self):
+        code=self.suite_code(runner.OFFLINE_MODULES,329)
         compile(code,'<offline-runner>','exec')
-        self.assertIn('result.testsRun == 282',code)
+        self.assertIn('result.testsRun == 329',code)
         self.assertIn('result.wasSuccessful() and not result.skipped',code)
 
     def test_generated_pg_runner_requires_12_no_skips(self):
