@@ -359,5 +359,29 @@ class TrinityAcceptanceTests(unittest.TestCase):
                                  "provider_claim_needs_independent_review")
                 self.assertFalse(report["automatic_approval_performed"])
 
+    def test_reject_equivalent_shas_with_case_only_difference(self):
+        # Git SHA hex strings are case-insensitive: identical claims must not
+        # inflate evidence_records just by switching letter case.
+        first = record()
+        second = record(commit=SHA.upper())
+        self.assertInvalid(example([first, second]))
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "case-duplicate.json"
+            path.write_text(json.dumps(example([first, second])), encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(output.getvalue(), "")
+            self.assertIn("duplicate evidence record", errors.getvalue())
+            self.assertNotIn(URL, errors.getvalue())
+
+    def test_different_commit_shas_still_count_as_separate_records(self):
+        result = evaluate(example([record(), record(commit="b" * 40)]))
+        self.assertEqual(result["gates"][0]["evidence_records"], 2)
+        self.assertEqual(result["gates"][0]["documentary_status"], "local_only")
+        self.assertFalse(result["automatic_approval_performed"])
+
 if __name__ == "__main__":
     unittest.main()

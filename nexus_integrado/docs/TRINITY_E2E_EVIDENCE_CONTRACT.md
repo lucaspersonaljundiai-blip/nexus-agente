@@ -63,3 +63,13 @@ Dois testes focais foram acrescentados à suíte própria para esses casos. Não
 O inventário rejeita agora dois formatos incompletos/inconsistentes de URL de evidência: `/blob/<ref>` sem um caminho de arquivo e `/commit/<ref>/segmento-extra` com caminho excedente. Um permalink de commit tem exatamente um identificador após `commit/`, enquanto um link de arquivo `blob/` necessita `<ref>/<caminho-de-arquivo>`. Referências móveis como `blob/main/docs/arquivo.json` continuam **estruturalmente** permitidas, mas sem confirmação de que apontam para o commit declarado. Se o ref for SHA de 40 hexadecimais, permanece obrigatório o vínculo textual ao campo `commit`. Os testes próprios reproduziram três subcasos de aceite indevido antes da correção e preservaram os links de controle.
 
 Esta melhoria valida **somente o formato do texto do link**. Não testa se o arquivo ou commit existe, se houve execução, se o GitHub corresponde ao manifesto nem se provedores reais funcionaram. Nenhum critério E2E é aprovado automaticamente.
+
+## Identidade de registros duplicados por SHA (Trinity, 23/10/2026)
+
+Dois registros que diferem **somente na caixa das letras A–F do SHA completo**
+representam o mesmo commit Git, não duas evidências. O inventário agora
+normaliza `record.commit` em minúsculas **somente ao construir a chave de
+deduplicação**; entradas de commits realmente distintos seguem independentes.
+Regressões próprias cobrem a rejeição por `evaluate` e CLI (exit 2) e o caso
+de controle com commits distintos. Não há autenticação de commit ou link,
+consulta ao provedor ou aprovação automática por essa normalização.

@@ -145,8 +145,10 @@ def evaluate(manifest: object) -> dict:
             raise EvidenceContractError("record commit must be a full Git SHA")
         if not is_not_run and not _is_repo_url(record["evidence_url"], record["commit"]):
             raise EvidenceContractError("evidence_url must be a clean, consistent link inside the NEXUS repository")
-        fingerprint = (gate, record["environment"], record["result"], record["commit"],
-                       record.get("evidence_url"))
+        # Full Git SHAs are hexadecimal and case-insensitive. Normalize only
+        # the deduplication identity so spelling changes cannot add evidence.
+        fingerprint = (gate, record["environment"], record["result"],
+                       record["commit"].lower(), record.get("evidence_url"))
         if fingerprint in seen:
             raise EvidenceContractError("duplicate evidence record")
         seen.add(fingerprint)
