@@ -363,13 +363,16 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
     import psycopg
     from .family_pilot_window import bootstrap, phase, phase_reply
 
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
+    with psycopg.connect(dsn, connect_timeout=5,
+            options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         with conn.cursor() as cur:
             cur.execute(_SESSION_SQL)
             cur.execute(_BOOKING_SQL)
             cur.execute(_EVENTS_SQL)
             cur.execute(_META_STATUS_SQL)
             bootstrap(cur)
+            from .family_pilot_receipts import install_schema, record_verified_receipt
+            install_schema(cur)
             cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
                 (clinic_id, sender_digest))
@@ -377,20 +380,27 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             if participant is None:
                 raise NotPilotMessage()
             role, consent = participant
+            receipt=None
+            if event["kind"] == "status":
+                # Do this before legacy event deduplication: a redelivered old
+                # status can now reconcile with a newly persisted send binding.
+                receipt=record_verified_receipt(cur,
+                    provider_state=event["status"], clinic_id=clinic_id,
+                    phone_id=test_phone_number_id, sender_digest=sender_digest,
+                    provider_id=event["provider_id"], digest_key=digest_key)
             cur.execute("""SELECT reply_text FROM nexus_family_pilot_events
                 WHERE clinic_id=%s AND event_digest=%s""", (clinic_id,event_digest))
             duplicate = cur.fetchone()
             if duplicate:
                 return {"ack_authorized": True, "new": False,
                         "sender": None, "event_digest": event_digest,
-                        "reply": None, "kind": event["kind"]}
+                        "reply": None, "kind": event["kind"], "receipt": receipt}
             outcome = "prompt"
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
-                # A status proves only that a signed Meta status event was
-                # observed for an enrolled sandbox contact. It is NOT yet
-                # a correlated delivered receipt for an outgoing reply.
+                # Retain legacy aggregate evidence alongside the durable
+                # outgoing-reply correlation in this same transaction.
                 cur.execute("""INSERT INTO nexus_family_pilot_meta_statuses
                     (clinic_id,event_digest,provider_state)
                     VALUES(%s,%s,%s) ON CONFLICT DO NOTHING""",
@@ -462,4 +472,5 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
     return {"ack_authorized": True, "new": True,
             "sender": event["sender"] if reply else None,
             "event_digest": event_digest, "reply": reply or None,
-            "kind": event["kind"], "real_booking": False}
+            "kind": event["kind"], "real_booking": False, "receipt": receipt}
+

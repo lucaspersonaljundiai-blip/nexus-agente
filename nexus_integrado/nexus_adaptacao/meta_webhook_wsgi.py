@@ -154,6 +154,18 @@ def _operator_approved_one_shot_on_start() -> None:
 
 _operator_approved_one_shot_on_start()
 
+from .google_integration_runtime import audit_configuration as _audit_google
+_audit_google(os.environ)
+if os.environ.get("NEXUS_PUBLISHED_INTEGRATION_PG_SMOKE") == "1":
+    try:
+        from .published_integration_pg_smoke import run as _run_published_pg
+        _published_pg = _run_published_pg(os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+    except Exception:
+        logging.getLogger("nexus.integration").warning("NEXUS_PUBLISHED_PG result=failed")
+    else:
+        logging.getLogger("nexus.integration").warning(
+            "NEXUS_PUBLISHED_PG %s", json.dumps(_published_pg, sort_keys=True))
+
 PATH = "/webhooks/whatsapp"
 # Public liveness only. Never equate this route with Meta verification,
 # successful Postgres writes, or authorization to process patients.
@@ -184,6 +196,9 @@ def application(environ, start_response):
     NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
     POST ACK is disabled by default; a separate explicit test-only Postgres gate exists.
     """
+    from .google_integration_runtime import ROUTES, application as google_application
+    if environ.get("PATH_INFO") in ROUTES:
+        return google_application(environ, start_response)
     if environ.get("PATH_INFO") == HEALTH_PATH:
         # Independent of NEXUS_META_PROBE_ENABLED and all credentials.
         # Zero database, signature verification or outbound Meta calls.
@@ -330,7 +345,7 @@ def application(environ, start_response):
                     "booked=%s family_status=%s "
                     "conflicts=%s before_open=%s after_close=%s "
                     "meta_accepted=%s pending=%s unknown=%s "
-                    "device_delivery=unverified",
+                    "correlated_delivery_receipts=%s",
                     summary["window"]["status"],
                     summary["appointments"]["fictional_confirmed"],
                     ",".join(
@@ -341,7 +356,8 @@ def application(environ, start_response):
                     tech["after_close_rejections"],
                     tech["outbound_meta_accepted"],
                     tech["outbound_pending"],
-                    tech["outbound_unknown"])
+                    tech["outbound_unknown"],
+                    tech["responses_with_delivery_receipt"])
             return _answer(start_response, "200 OK", b"ok")
 
     # Entirely fictional pilot, gated separately from owner registration.
@@ -481,3 +497,4 @@ def application(environ, start_response):
     # A 2xx would tell Meta the event can be discarded. Retriable 503 is safer.
     return _answer(start_response, "503 Service Unavailable", b"inbox_not_ready",
                    extra=(("Retry-After", "300"),))
+

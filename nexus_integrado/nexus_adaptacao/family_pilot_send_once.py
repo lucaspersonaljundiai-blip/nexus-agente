@@ -67,8 +67,13 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
         hashlib.sha256).hexdigest()
     import psycopg
 
-    with psycopg.connect(dsn, connect_timeout=5) as conn:
+    with psycopg.connect(dsn, connect_timeout=5,
+            options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         with conn.cursor() as cur:
+            # Verify/install the lab ledger before committing a send claim.
+            # A schema failure cannot cause an untrackable external attempt.
+            from .family_pilot_receipts import install_schema
+            install_schema(cur)
             cur.execute("""SELECT e.reply_text,e.delivery_state FROM
                 nexus_family_pilot_events e JOIN nexus_family_pilot_contacts c
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest
@@ -105,29 +110,52 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             "Content-Type":"application/json", "Accept":"application/json",
         })
     accepted=False
+    provider_id=None
     try:
         with urllib.request.build_opener(_NoRedirect).open(req,timeout=10) as response:
             if response.status == 200:
-                payload=json.loads(response.read(4097))
-                messages=payload.get("messages")
-                accepted=(isinstance(messages,list) and len(messages)==1 and
-                          isinstance(messages[0],dict) and
-                          isinstance(messages[0].get("id"),str) and
-                          messages[0]["id"].startswith("wamid."))
+                raw_response=response.read(4097)
+                from .integration_envelope import _reject_duplicate_json_fields
+                if len(raw_response)>4096:
+                    raise ValueError("Oversize provider response")
+                payload=json.loads(raw_response, object_pairs_hook=_reject_duplicate_json_fields)
+                messages=payload.get("messages") if type(payload) is dict else None
+                from .family_pilot_receipts import _PROVIDER
+                accepted=(type(messages) is list and len(messages)==1 and
+                          type(messages[0]) is dict and
+                          type(messages[0].get("id")) is str and
+                          _PROVIDER.fullmatch(messages[0]["id"]) is not None)
+                if accepted:
+                    provider_id=messages[0]["id"]
     except (urllib.error.URLError, OSError, ValueError, TypeError,
             json.JSONDecodeError):
         pass
+    correlation=None
+    persisted=False
     try:
-        with psycopg.connect(dsn, connect_timeout=5) as conn:
+        with psycopg.connect(dsn, connect_timeout=5,
+            options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
             with conn.cursor() as cur:
+                if accepted:
+                    from .family_pilot_receipts import bind_accepted_reply
+                    correlation=bind_accepted_reply(cur, event_digest=event_digest,
+                        clinic_id=clinic_id, phone_id=phone, sender_digest=sender_digest,
+                        provider_id=provider_id, digest_key=key.encode("utf-8"))
                 cur.execute("""UPDATE nexus_family_pilot_events
                     SET delivery_state=%s
                     WHERE clinic_id=%s AND event_digest=%s
                     AND delivery_state='attempted'""",
                     ("accepted" if accepted else "unknown",clinic_id,event_digest))
+                if cur.rowcount != 1:
+                    raise RuntimeError("Reply claim changed")
+        persisted=True
     except Exception:
         # Network outcome may already have succeeded. Never retry.
         pass
-    return {"meta_accepted":accepted,"delivery_confirmed":False,
+    return {"meta_accepted":accepted,
+            "receipt_link_persisted":persisted and accepted,
+            "delivery_confirmed":bool(persisted and correlation and
+                                      correlation["delivery_confirmed"]),
             "external_attempts":1,"automatic_patient_service":False,
             "retry_allowed":False}
+

@@ -1,2 +1,8 @@
 gunicorn==26.2.0
 psycopg[binary]==3.3.6
+
+
+# OAuth host on the authorized integration backend; no grants on install.
+google-auth==2.62.0
+google-auth-oauthlib==1.5.0
+cryptography==50.0.2
