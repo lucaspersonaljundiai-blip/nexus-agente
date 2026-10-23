@@ -43,6 +43,18 @@ def _digest(text: str) -> str:
     return sha256(text.encode("ascii")).hexdigest()
 
 
+def oidc_nonce_for_verifier(verifier: str) -> str:
+    """Domain-separated from PKCE S256; derived only from server-stored randomness.
+
+    No independent nonce storage or schema migration. Never expose the verifier.
+    Only the explicit future OIDC profile may use this nonce in consent URLs.
+    """
+    if type(verifier) is not str or not _VERIFIER.fullmatch(verifier):
+        raise ValueError("Invalid server PKCE verifier")
+    return urlsafe_b64encode(sha256(b"nexus-google-oidc-nonce-v1\x00" +
+                                  verifier.encode("ascii")).digest()).rstrip(b"=").decode("ascii")
+
+
 def _validate_redirect(uri: str) -> str:
     if not isinstance(uri, str) or len(uri) > 300:
         raise ValueError("URI de retorno inválida")
@@ -73,15 +85,22 @@ class OAuthReadOnlyStart:
 
 
 class GoogleOAuthReadOnlyPreflight:
-    """SQLite-backed single-use authorization intent without any OAuth call.
+    """Single-use authorization intent with explicit persistence injection.
+
+    SQLite remains the backward-compatible local default. A trusted state_store
+    can supply atomic issue/consume persistence without opening a local DB.
 
     Explicit immutable allowlists are configured by a trusted NEXUS process,
     never supplied by the OAuth callback or by clinic/patient browser input.
     """
 
-    def __init__(self, db_path: str | Path, *,
+    def __init__(self, db_path: str | Path | None = None, *,
                  allowed_calendars_by_clinic: dict[str, tuple[str, ...]],
-                 client_id: str, redirect_uri: str):
+                 client_id: str, redirect_uri: str, state_store=None,
+                 identity_profile_enabled=False):
+        if type(identity_profile_enabled) is not bool:
+            raise ValueError("Explicit identity profile required")
+        self.identity_profile_enabled = identity_profile_enabled
         if not isinstance(allowed_calendars_by_clinic, dict):
             raise ValueError("Configuração de clínicas obrigatória")
         if not _CLIENT.fullmatch(client_id) if isinstance(client_id, str) else True:
@@ -103,6 +122,15 @@ class GoogleOAuthReadOnlyPreflight:
                 raise ValueError("Clínica/agendas permitidas inválidas")
             permitted[clinic] = frozenset(calendar_ids)
         self.allowed = MappingProxyType(permitted)
+        self._state_store = state_store
+        if state_store is not None:
+            if db_path is not None or any(not callable(getattr(state_store, method, None))
+                                         for method in ("issue_preflight", "consume_preflight")):
+                raise ValueError("Explicit unambiguous state store required")
+            self.path = None
+            return
+        if db_path is None:
+            raise ValueError("Explicit state persistence required")
         self.path = Path(db_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as db:
@@ -137,6 +165,10 @@ class GoogleOAuthReadOnlyPreflight:
                 db.execute("ROLLBACK")
                 raise
 
+    def _state_digest(self, state):
+        # Scope profile is bound to persisted state: cross-profile callbacks fail.
+        return _digest(("oidc-openid-v1\x00" if self.identity_profile_enabled else "") + state)
+
     def begin(self, *, clinic_id: str, calendar_id: str, now: datetime,
               operator_authorized_upstream: bool) -> OAuthReadOnlyStart:
         if operator_authorized_upstream is not True:
@@ -154,23 +186,33 @@ class GoogleOAuthReadOnlyPreflight:
         challenge = urlsafe_b64encode(sha256(verifier.encode("ascii")).digest()
                                    ).rstrip(b"=").decode("ascii")
         expires_at = current + timedelta(minutes=10)
-        with self._write() as db:
-            db.execute("""
-                INSERT INTO google_oauth_readonly_intents VALUES
-                (?, ?, ?, ?, ?, ?, ?, 'issued')
-            """, (_digest(state), _digest(verifier), clinic_id, calendar_id,
-                  self.client_id, self.redirect_uri, expires_at.isoformat()))
-        url = _GOOGLE_AUTH + "?" + urlencode({
+        if self._state_store is not None:
+            self._state_store.issue_preflight(
+                state_hash=self._state_digest(state), verifier_hash=_digest(verifier),
+                clinic_id=clinic_id, calendar_id=calendar_id,
+                client_id=self.client_id, redirect_uri=self.redirect_uri,
+                expires_at=expires_at)
+        else:
+            with self._write() as db:
+                db.execute("""
+                    INSERT INTO google_oauth_readonly_intents VALUES
+                    (?, ?, ?, ?, ?, ?, ?, 'issued')
+                """, (self._state_digest(state), _digest(verifier), clinic_id, calendar_id,
+                      self.client_id, self.redirect_uri, expires_at.isoformat()))
+        parameters = {
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
             "response_type": "code",
-            "scope": _READ_SCOPE,
+            "scope": _READ_SCOPE + (" openid" if self.identity_profile_enabled else ""),
             "state": state,
             "code_challenge": challenge,
             "code_challenge_method": "S256",
             "access_type": "offline",
             "include_granted_scopes": "false",
-        })
+        }
+        if self.identity_profile_enabled:
+            parameters["nonce"] = oidc_nonce_for_verifier(verifier)
+        url = _GOOGLE_AUTH + "?" + urlencode(parameters)
         return OAuthReadOnlyStart(url, state, verifier, expires_at)
 
     def consume_callback(self, *, state: str, pkce_verifier: str,
@@ -194,23 +236,31 @@ class GoogleOAuthReadOnlyPreflight:
         if type(code_received) is not bool or type(callback_error) is not bool:
             raise ValueError("Resultado de callback inválido")
         current = _aware(now)
-        with self._write() as db:
-            row = db.execute("""
-                SELECT verifier_sha256, clinic_id, calendar_id,
-                       client_id, redirect_uri, expires_at, state
-                FROM google_oauth_readonly_intents WHERE state_sha256=?
-            """, (_digest(state),)).fetchone()
-            if row is None:
-                raise PermissionError("Consentimento não iniciado")
-            stored_verifier, clinic, calendar, client, redirect, expiry, status = row
-            if (not secrets.compare_digest(stored_verifier, _digest(pkce_verifier))
-                    or clinic != clinic_id or calendar != calendar_id
-                    or client != self.client_id or redirect != self.redirect_uri
-                    or status != "issued" or
-                    current >= datetime.fromisoformat(expiry)):
-                raise PermissionError("Consentimento expirado, usado ou não vinculado")
-            db.execute("""UPDATE google_oauth_readonly_intents
-                SET state='consumed' WHERE state_sha256=?""", (_digest(state),))
+        if self._state_store is not None:
+            consumed = self._state_store.consume_preflight(
+                state_hash=self._state_digest(state), verifier_hash=_digest(pkce_verifier),
+                clinic_id=clinic_id, calendar_id=calendar_id,
+                client_id=self.client_id, redirect_uri=self.redirect_uri, now=current)
+            if consumed is not True:
+                raise PermissionError("State store did not confirm atomic consumption")
+        else:
+            with self._write() as db:
+                row = db.execute("""
+                    SELECT verifier_sha256, clinic_id, calendar_id,
+                           client_id, redirect_uri, expires_at, state
+                    FROM google_oauth_readonly_intents WHERE state_sha256=?
+                """, (self._state_digest(state),)).fetchone()
+                if row is None:
+                    raise PermissionError("Consentimento não iniciado")
+                stored_verifier, clinic, calendar, client, redirect, expiry, status = row
+                if (not secrets.compare_digest(stored_verifier, _digest(pkce_verifier))
+                        or clinic != clinic_id or calendar != calendar_id
+                        or client != self.client_id or redirect != self.redirect_uri
+                        or status != "issued" or
+                        current >= datetime.fromisoformat(expiry)):
+                    raise PermissionError("Consentimento expirado, usado ou não vinculado")
+                db.execute("""UPDATE google_oauth_readonly_intents
+                    SET state='consumed' WHERE state_sha256=?""", (self._state_digest(state),))
         if callback_error or not code_received:
             raise PermissionError("Provedor recusou ou não devolveu autorização")
         return {

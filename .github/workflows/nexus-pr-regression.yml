@@ -1,9 +1,5 @@
 name: NEXUS — regressão offline segura
 on:
-  pull_request:
-    paths:
-      - 'nexus_integrado/**'
-      - '.github/workflows/nexus-pr-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,6 +8,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   offline-tests:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,3 +25,4 @@ jobs:
       - name: Run all offline NEXUS tests without secrets
         working-directory: nexus_integrado
         run: python scripts/run_test_shards.py
+

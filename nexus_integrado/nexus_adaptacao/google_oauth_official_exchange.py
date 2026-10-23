@@ -66,6 +66,7 @@ class PendingClinicGoogleTokens:
     google_connected: bool = False
     patient_data_accessed: bool = False
     calendar_writes: int = 0
+    id_token: str | None = field(default=None, repr=False, compare=False)
 
     def __repr__(self):
         return ("PendingClinicGoogleTokens(<redacted>, "
@@ -89,7 +90,9 @@ def exchange_google_web_code_pending(
 
     In unit tests, inject a fake Flow factory that never makes a request.
     In a real backend, without an injected factory, use google-auth-oauthlib
-    1.5.0. The actual Google account/clinic must subsequently be verified by
+    1.5.0. Default scopes remain readonly; the opt-in OIDC profile also requires
+    openid and preserves its transient ID token. No profile activates itself.
+    The actual Google account/clinic must subsequently be verified by
     a separately authenticated enrollment process; no read is enabled here.
 
     A denied/failed provider callback burns the state. A failed exchange must
@@ -153,9 +156,10 @@ def exchange_google_web_code_pending(
         "token_uri": "https://oauth2.googleapis.com/token",
         "redirect_uris": [client.redirect_uri],
     }}
+    requested_scopes = (_READ_SCOPE, "openid") if preflight.identity_profile_enabled else (_READ_SCOPE,)
     try:
         flow = flow_factory(
-            client_config, scopes=[_READ_SCOPE], state=callback.state,
+            client_config, scopes=list(requested_scopes), state=callback.state,
             code_verifier=pkce_verifier_from_server,
             autogenerate_code_verifier=False,
         )
@@ -175,9 +179,13 @@ def exchange_google_web_code_pending(
     if (type(token) is not str or not _PRINTABLE_TOKEN.fullmatch(token)
             or type(refresh) is not str or not _PRINTABLE_TOKEN.fullmatch(refresh)
             or not isinstance(granted, (tuple, list, set))
-            or len(granted) != 1 or set(granted) != {_READ_SCOPE}
+            or len(granted) != len(requested_scopes) or set(granted) != set(requested_scopes)
             or not isinstance(expiry, datetime)):
         raise PermissionError("Credenciais/escopos insuficientes; não ativar Google")
+    identity_token = getattr(credentials, "id_token", None) if preflight.identity_profile_enabled else None
+    if preflight.identity_profile_enabled and (type(identity_token) is not str or
+                                               not 1 <= len(identity_token) <= 16384):
+        raise PermissionError("Google identity evidence missing")
     # google-auth may provide timezone-naive UTC datetimes.
     if expiry.tzinfo is None:
         expiry = expiry.replace(tzinfo=timezone.utc)
@@ -186,5 +194,5 @@ def exchange_google_web_code_pending(
     return PendingClinicGoogleTokens(
         clinic_id=clinic_id, calendar_id=calendar_id,
         access_token=token, refresh_token=refresh,
-        expires_at=expiry, granted_scopes=(_READ_SCOPE,),
+        expires_at=expiry, granted_scopes=requested_scopes, id_token=identity_token,
     )

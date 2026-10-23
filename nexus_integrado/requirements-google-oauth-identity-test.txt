@@ -1,0 +1,8 @@
+# Isolated offline test environment; user approved installation 2026-10-23 10:45 UTC.
+# Obtained from https://pypi.org/simple; no production/runtime manifest changes.
+cffi==2.1.1
+cryptography==50.0.2
+google-auth==2.62.0
+pyasn1==0.6.4
+pyasn1_modules==0.4.2
+pycparser==3.12
