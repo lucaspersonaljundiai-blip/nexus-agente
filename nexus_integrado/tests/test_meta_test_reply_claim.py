@@ -50,12 +50,25 @@ class MetaDurableReplyTests(unittest.TestCase):
     def test_valid_receipt_claimed_in_database_before_transport(self):
         cursor = FakeCursor()
         db, operation = self.invoke(cursor)
-        self.assertEqual(operation(), "hashed-inbound-key")
+        operation_id=operation()
+        self.assertEqual(operation_id,"lab-single-reply-user-approved-2026-10-22")
+        self.assertEqual(operation_id,cursor.operations[2][1][1])
+        self.assertNotIn("hashed-inbound-key",str(cursor.operations[2]))
         self.assertTrue(db.committed)
         self.assertEqual(len(cursor.operations), 3)
         self.assertIn("nexus_meta_sandbox_events", cursor.operations[1][0])
         self.assertIn("ON CONFLICT", cursor.operations[2][0])
         self.assertNotIn(SENDER, str(cursor.operations))
+
+    def test_distinct_inbound_receipts_share_same_approval_claim_key(self):
+        keys=[]
+        for receipt in ("first-inbound-key","second-inbound-key"):
+            cursor=FakeCursor(row=(receipt,));db,operation=self.invoke(cursor)
+            keys.append(operation());self.assertTrue(db.committed)
+            self.assertEqual(keys[-1],cursor.operations[2][1][1])
+            self.assertNotIn(receipt,str(cursor.operations[2]))
+            self.assertIn("ON CONFLICT (clinic_id, inbound_event_key) DO NOTHING",cursor.operations[2][0])
+        self.assertEqual(keys[0],keys[1])
 
     def test_existing_claim_prevents_duplicate(self):
         db, operation = self.invoke(FakeCursor(inserted=0))

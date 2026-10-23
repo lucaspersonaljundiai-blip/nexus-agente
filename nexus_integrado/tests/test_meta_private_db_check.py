@@ -13,12 +13,13 @@ from nexus_adaptacao.meta_config_startup_audit import (
 )
 
 
-def _fake_psycopg(*, row=(True, False), fail=False):
+def _fake_psycopg(*, row=(True, False), fail=False, counts=()):
     driver = types.ModuleType("psycopg")
     cursor = Mock()
     if fail:
         cursor.execute.side_effect = RuntimeError("PASSWORD=NEVER-LOG-THIS")
     cursor.fetchone.return_value = row
+    cursor.fetchall.return_value = counts
     cursor.__enter__ = Mock(return_value=cursor)
     cursor.__exit__ = Mock(return_value=False)
     connection = Mock()
@@ -47,16 +48,27 @@ class PrivateDatabasePreflightTests(unittest.TestCase):
         fake.connect.assert_not_called()
 
     def test_readonly_valid_connect_uses_no_database_writes(self):
-        fake, cur = _fake_psycopg(row=(True, False))
+        fake, cur = _fake_psycopg(row=(True, False), counts=(("message", None, 2), ("status", "delivered", 1)))
         dsn = "postgresql://user:secret@private.host/nexus"
         with patch.dict(sys.modules, {"psycopg": fake}):
             result = check_database_readonly({
-                "NEXUS_META_DB_PREFLIGHT": "1", "NEXUS_META_POSTGRES_DSN": dsn})
+                "NEXUS_META_DB_PREFLIGHT": "1", "NEXUS_META_POSTGRES_DSN": dsn,
+                "NEXUS_META_TEST_CLINIC_ID": "fixture-clinic"})
         fake.connect.assert_called_once_with(dsn, connect_timeout=3)
         sql = [a.args[0] for a in cur.execute.call_args_list]
         self.assertEqual(sql[:2], ["SET TRANSACTION READ ONLY",
                                    "SET LOCAL statement_timeout = 3000"])
-        self.assertIn("to_regclass", sql[-1])
+        self.assertEqual(4,len(sql))
+        self.assertIn("to_regclass", sql[2])
+        self.assertTrue(sql[3].startswith("SELECT kind, delivery_state, COUNT(*) "))
+        self.assertIn("WHERE clinic_id = %s",sql[3])
+        self.assertIn("GROUP BY kind, delivery_state",sql[3])
+        self.assertEqual(("fixture-clinic",),cur.execute.call_args_list[3].args[1])
+        self.assertTrue(all(q.startswith(("SET ","SELECT ")) for q in sql))
+        self.assertTrue(result["sandbox_status_audit_ok"])
+        self.assertEqual(2,result["sandbox_test_inbound_rows"])
+        self.assertEqual(1,result["sandbox_delivered_status_rows"])
+        self.assertNotIn(dsn,json.dumps(result))
         self.assertNotIn("INSERT ", " ".join(sql))
         self.assertNotIn("CREATE ", " ".join(sql))
         self.assertEqual(result["database_connect_ok"], True)
@@ -79,6 +91,24 @@ class PrivateDatabasePreflightTests(unittest.TestCase):
         self.assertNotIn("secret-password", printed)
         self.assertNotIn("NEVER-LOG-THIS", printed)
         self.assertNotIn("private.host", printed)
+
+    def test_missing_inbox_never_runs_aggregate_query(self):
+        fake,cur=_fake_psycopg(row=(False,False))
+        with patch.dict(sys.modules,{"psycopg":fake}):
+            result=check_database_readonly({"NEXUS_META_DB_PREFLIGHT":"1",
+                "NEXUS_META_POSTGRES_DSN":"postgresql://fixture@private/db"})
+        self.assertEqual(3,cur.execute.call_count);cur.fetchall.assert_not_called()
+        self.assertTrue(result["database_connect_ok"]);self.assertFalse(result["sandbox_status_audit_ok"])
+        self.assertFalse(result["actual_meta_delivery_proven"])
+
+    def test_aggregate_failure_cannot_claim_status_proof(self):
+        fake,cur=_fake_psycopg();cur.fetchall.side_effect=RuntimeError("SECRET provider detail")
+        with patch.dict(sys.modules,{"psycopg":fake}):
+            result=check_database_readonly({"NEXUS_META_DB_PREFLIGHT":"1",
+                "NEXUS_META_POSTGRES_DSN":"postgresql://fixture@private/db"})
+        self.assertEqual(4,cur.execute.call_count)
+        self.assertFalse(result["sandbox_status_audit_ok"]);self.assertFalse(result["actual_meta_delivery_proven"])
+        self.assertNotIn("SECRET",json.dumps(result))
 
     def test_no_log_when_disabled(self):
         logger = Mock(spec=logging.Logger)
