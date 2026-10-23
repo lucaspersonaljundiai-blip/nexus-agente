@@ -1,0 +1,58 @@
+test_actual_isolation_rejected_before_authority_reads_or_writes (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_actual_isolation_rejected_before_authority_reads_or_writes) ... ok
+test_after_lock_expiry_and_no_ttl_extension (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_after_lock_expiry_and_no_ttl_extension) ... ok
+test_bootstrap_wire_contract_accepted_by_existing_commit_login (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_bootstrap_wire_contract_accepted_by_existing_commit_login) ... ok
+test_ciphertext_corruption_rejected (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_ciphertext_corruption_rejected) ... ok
+test_construction_and_invalid_input_no_io (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_construction_and_invalid_input_no_io) ... ok
+test_each_sql_failure_rolls_back_and_redacts (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_each_sql_failure_rolls_back_and_redacts) ... ok
+test_final_clock_after_both_inserts_rolls_back (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_final_clock_after_both_inserts_rolls_back) ... ok
+test_foreign_browser_denied_before_candidate_read (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_foreign_browser_denied_before_candidate_read) ... ok
+test_inactive_revoked_unclaimed_supervision_denies (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_inactive_revoked_unclaimed_supervision_denies) ... ok
+test_promotion_encrypts_exact_bootstrap_and_atomic_consumption (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_promotion_encrypts_exact_bootstrap_and_atomic_consumption) ... ok
+test_replay_and_simulated_unique_race_never_reissue (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_replay_and_simulated_unique_race_never_reissue) ... ok
+test_revoke_atomically_invalidates_only_pending_bootstraps (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_revoke_atomically_invalidates_only_pending_bootstraps) ... ok
+test_revoke_failure_rolls_back_and_unknown_commit_not_retried (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_revoke_failure_rolls_back_and_unknown_commit_not_retried) ... ok
+test_schema_review_only_unique_mapping_no_runtime_grants (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_schema_review_only_unique_mapping_no_runtime_grants) ... ok
+test_subject_reference_and_cross_challenge_rejected (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_subject_reference_and_cross_challenge_rejected) ... ok
+test_uncertain_and_late_commit_no_retry (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_uncertain_and_late_commit_no_retry) ... ok
+test_unknown_supervisor_and_clock_regression_deny (test_google_operator_candidate_approval_pg.CandidateApprovalTests.test_unknown_supervisor_and_clock_regression_deny) ... ok
+test_all_existing_gates_still_required (test_google_operator_approval_pg_real_guard.ApprovalRealPGGuards.test_all_existing_gates_still_required) ... ok
+test_ambient_pg_rejected_before_lab_root (test_google_operator_approval_pg_real_guard.ApprovalRealPGGuards.test_ambient_pg_rejected_before_lab_root) ... ok
+test_exact_nine_cases_collection_is_not_pg_execution (test_google_operator_approval_pg_real_guard.ApprovalRealPGGuards.test_exact_nine_cases_collection_is_not_pg_execution) ... ok
+test_no_connector_fixture_or_role_before_gate (test_google_operator_approval_pg_real_guard.ApprovalRealPGGuards.test_no_connector_fixture_or_role_before_gate) ... ok
+test_own_optin_required_before_inherited_guard (test_google_operator_approval_pg_real_guard.ApprovalRealPGGuards.test_own_optin_required_before_inherited_guard) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.381s
+
+OK
+
+{"errors": 0, "failures": 0, "skipped": 0, "tests": 22}
+
+NEXUS_APPROVAL_OFFLINE_EXIT=0
+NEXUS_APPROVAL_ENV={"postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)", "python": "3.12.14", "psycopg": "3.3.6", "uid": 1000, "interfaces": ["lo"], "role_flags": [false, false, false, false, false]}
+test_01_schema_fk_and_separate_least_privilege (test_google_operator_approval_pg_real.RealApprovalPGTests.test_01_schema_fk_and_separate_least_privilege) ... ok
+test_02_four_promotions_have_one_winner (test_google_operator_approval_pg_real.RealApprovalPGTests.test_02_four_promotions_have_one_winner) ... ok
+test_03_promotion_commits_while_revocation_waits_then_is_revoked (test_google_operator_approval_pg_real.RealApprovalPGTests.test_03_promotion_commits_while_revocation_waits_then_is_revoked) ... ok
+test_04_pending_login_waits_for_revocation_and_is_denied (test_google_operator_approval_pg_real.RealApprovalPGTests.test_04_pending_login_waits_for_revocation_and_is_denied) ... ok
+test_05_final_barrier_rolls_back_both_promotion_and_revocation (test_google_operator_approval_pg_real.RealApprovalPGTests.test_05_final_barrier_rolls_back_both_promotion_and_revocation) ... ok
+test_06_actual_lock_wait_expires_approval (test_google_operator_approval_pg_real.RealApprovalPGTests.test_06_actual_lock_wait_expires_approval) ... ok
+test_07_lost_real_commit_ack_persists_once_without_retry (test_google_operator_approval_pg_real.RealApprovalPGTests.test_07_lost_real_commit_ack_persists_once_without_retry) ... ok
+test_08_wrong_actual_isolation_rejected_before_authority_queries (test_google_operator_approval_pg_real.RealApprovalPGTests.test_08_wrong_actual_isolation_rejected_before_authority_queries) ... ok
+test_09_login_first_positive_control_then_revocation_does_not_deactivate (test_google_operator_approval_pg_real.RealApprovalPGTests.test_09_login_first_positive_control_then_revocation_does_not_deactivate) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 20.052s
+
+OK
+
+{"errors": 0, "failures": 0, "skipped": 0, "tests": 9}
+
+NEXUS_APPROVAL_REAL_PG_EXIT=0
+NEXUS_APPROVAL_REMAINING_SCHEMA=0
+NEXUS_APPROVAL_REMAINING_REVIEWER_ROLE=0
+NEXUS_APPROVAL_VM_EXIT=0
+waiting for server to shut down.... done
+server stopped
+NEXUS_APPROVAL_PG_STOP=0
+[   59.600041] ACPI: PM: Preparing to enter system sleep state S5
+[   59.601302] reboot: Power down

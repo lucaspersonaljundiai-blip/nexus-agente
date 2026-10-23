@@ -1,0 +1,86 @@
+{
+  "started_at_utc": "2026-10-23T22:26:51.833812+00:00",
+  "source_git_blobs_verified": 31,
+  "mode": "local-vm-unix-socket-pg16",
+  "cloud_resources_changed": false,
+  "status": "passed",
+  "target_sha": "497795504ededb99b8a806c8f2c4ac0ba300681e",
+  "command": [
+    "/workspace/scratch/8978066d14b0/nexus-receipt-vm-review/package-root-verified/usr/bin/qemu-system-x86_64",
+    "-L",
+    "/workspace/scratch/8978066d14b0/nexus-receipt-vm-review/package-root-verified/usr/share/qemu",
+    "-bios",
+    "/workspace/scratch/8978066d14b0/nexus-receipt-vm-review/package-root-verified/usr/share/seabios/bios-256k.bin",
+    "-machine",
+    "pc",
+    "-accel",
+    "tcg,thread=single",
+    "-cpu",
+    "max",
+    "-m",
+    "1536",
+    "-smp",
+    "2",
+    "-nic",
+    "none",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "stdio",
+    "-no-reboot",
+    "-kernel",
+    "/workspace/scratch/8978066d14b0/nexus-receipt-vm-review/package-root-verified/boot/vmlinuz-6.8.0-138-generic",
+    "-initrd",
+    "/workspace/scratch/8978066d14b0/nexus-approval-pg-review/vm-approval/initramfs.cpio.gz",
+    "-append",
+    "console=ttyS0 panic=1 rdinit=/init random.trust_cpu=on"
+  ],
+  "initramfs_sha256": "f41d151a33d409da58452b21c566563430049767d3ce53af2ca0d3d11ad85362",
+  "qemu_exit": 0,
+  "offline_passed": true,
+  "postgres_passed": true,
+  "summaries": [
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 22
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 9
+    }
+  ],
+  "postgres_stopped": true,
+  "fixture_schema_removed": true,
+  "fixture_role_removed": true,
+  "environment": {
+    "postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "python": "3.12.14",
+    "psycopg": "3.3.6",
+    "uid": 1000,
+    "interfaces": [
+      "lo"
+    ],
+    "role_flags": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T22:27:52.801454+00:00",
+  "source_verified_before_and_after": true,
+  "external_provider_calls": 0,
+  "real_administrator_selected": false,
+  "builder_sha256": "8af66f044f0f80807393557be0e061b5dc1857d63ad73567ae6fc78cb4fc0ff7",
+  "source_manifest_sha256": "3046de0197a0e6cd1d4bd6a4e89d3645f9a46ce8b3e012b9c4e67548c4b6857d",
+  "log_sha256": "6e4d62a06271a5b5c373636b743a4a510fe187b5366784eb6eae3c747d2a87d3"
+}
