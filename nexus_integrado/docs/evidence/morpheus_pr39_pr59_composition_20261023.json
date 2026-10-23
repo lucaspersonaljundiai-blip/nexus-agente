@@ -1,0 +1,99 @@
+{
+  "observed_at": "2026-10-23T05:35:44-03:00",
+  "scope": "Offline local composition only; no remote merge or deploy",
+  "source": {
+    "repository": "lucaspersonaljundiai-blip/nexus-agente",
+    "snapshot_pr": 59,
+    "snapshot_commit": "6e06fc2ce7aaf07e9b988c4afc1a6dde71c7ea8e",
+    "overlay_pr": 39,
+    "overlay_commit": "bbe8dab9c35c0fb09e60848d285ea68763c8aa1b",
+    "blob_count": 441,
+    "all_blobs_verified_before": true,
+    "all_blobs_verified_after": true,
+    "changed_source_files_after_tests": [],
+    "manifest_sha256": "6068bd2f996422bd7ac64a9ff24fc0c5d9c260bb231065c3808bcea44758e342",
+    "overlay_files": [
+      {
+        "path": "nexus_integrado/tests/test_briefing_server.py",
+        "sha": "9bcd300d91bb6ad82d6eb20d4c002d97148ebdaf"
+      },
+      {
+        "path": "nexus_integrado/tests/test_briefing_view.py",
+        "sha": "31ac07ea201ef9e021a036a2ce8e26b3f83c6b0e"
+      },
+      {
+        "path": "nexus_integrado/tests/test_family_pilot_pg.py",
+        "sha": "144b565cb6fe3b75814b717557dccfc5bf95667a"
+      },
+      {
+        "path": "nexus_integrado/tests/test_meta_private_db_check.py",
+        "sha": "017dbe52c0e7c239d9c1042a723e31a4ef0fbdaf"
+      },
+      {
+        "path": "nexus_integrado/tests/test_meta_test_reply_claim.py",
+        "sha": "f306991df27117bb7f57e1c5ce242db7adc6810c"
+      }
+    ]
+  },
+  "execution": {
+    "python": "3.12.14",
+    "runner": "nexus_integrado/scripts/run_test_shards.py",
+    "runner_blob_sha": "92496674fed7fc42d4ef46de2cee2cd4b13813d0",
+    "exit_code": 0,
+    "passed": true,
+    "total_tests": 2639,
+    "test_modules": 110,
+    "groups": [
+      {
+        "group": "current_0",
+        "tests": 385,
+        "passed": true,
+        "duration_seconds": 9
+      },
+      {
+        "group": "current_1",
+        "tests": 561,
+        "passed": true,
+        "duration_seconds": 6.7
+      },
+      {
+        "group": "current_2",
+        "tests": 449,
+        "passed": true,
+        "duration_seconds": 24.5
+      },
+      {
+        "group": "current_3",
+        "tests": 481,
+        "passed": true,
+        "duration_seconds": 19.3
+      },
+      {
+        "group": "current_4",
+        "tests": 532,
+        "passed": true,
+        "duration_seconds": 26.3
+      },
+      {
+        "group": "historical",
+        "tests": 231,
+        "passed": true,
+        "duration_seconds": 1.7
+      }
+    ],
+    "skipped": 0,
+    "expected_failures": 0,
+    "unexpected_successes": 0
+  },
+  "published_state": {
+    "lab_head": "d74c1ca5799f0d788c6a2b5f5ff10f282f723c85",
+    "deploy": "dep-dbd9ltvb9u1s738tnr30",
+    "changed": false
+  },
+  "limitations": [
+    "This is a complete offline suite on a locally composed snapshot, not a CI run on a merged branch.",
+    "OAuth v2 external package and its 11 server tests are not part of this snapshot or run.",
+    "No real PostgreSQL, Google consent/calendar operation, WhatsApp send or delivery correlation was established."
+  ],
+  "next_step": "Review PR39 and PR59 together; server/provider acceptance gates remain separate."
+}

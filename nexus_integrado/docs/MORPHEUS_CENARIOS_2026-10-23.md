@@ -248,3 +248,76 @@ Complemento da mesma revisão: “Tenho exames”, “Sim, tenho exames”,
 genéricas e passaram a manter a coleta pendente. A normalização considera
 pontuação interna e acentos, preservando os nomes efetivamente informados.
 A suíte focada permanece com 37 testes aprovados; o caso existente foi ampliado.
+
+## Composição offline dos PRs #39 e #59 — 23/10/2026, 05:35 São Paulo
+
+**PASSOU: 2.639 testes, zero falhas/erros/skips/expectedFailure.**
+São 110 módulos atuais (2.408 testes) e 231 testes históricos, em seis grupos.
+A verificação foi LOCAL em Python 3.12.14; não é uma nova CI de branch mesclada.
+
+Snapshot integral do PR #59:
+`6e06fc2ce7aaf07e9b988c4afc1a6dde71c7ea8e`, obtido do GitHub.
+Sobrepostos somente os cinco arquivos de teste alterados pelo PR #39 em
+`bbe8dab9c35c0fb09e60848d285ea68763c8aa1b`:
+
+- `tests/test_briefing_server.py`
+- `tests/test_briefing_view.py`
+- `tests/test_family_pilot_pg.py`
+- `tests/test_meta_private_db_check.py`
+- `tests/test_meta_test_reply_claim.py`
+
+Os 441 blobs da árvore completa tiveram os hashes Git conferidos antes da
+execução e novamente após os testes. Nenhum arquivo de origem foi alterado.
+O runner é o mesmo da CI:
+`scripts/run_test_shards.py`, blob `92496674fed7fc42d4ef46de2cee2cd4b13813d0`.
+O subprocesso recebeu ambiente mínimo (PATH, LANG, diretório de logs e hash seed),
+sem herdar credenciais do executor. Os testes HTTP existentes usam loopback.
+
+| Grupo | Testes | Resultado |
+|---|---:|---|
+| current_0 | 385 | PASSOU |
+| current_1 | 561 | PASSOU |
+| current_2 | 449 | PASSOU |
+| current_3 | 481 | PASSOU |
+| current_4 | 532 | PASSOU |
+| historical | 231 | PASSOU |
+
+A contagem supera os 2.633 da branch #59 isolada porque incorpora também seis
+testes adicionais contidos no #39. As cinco falhas da base desapareceram na
+composição; os cenários A/B/C/D permanecem aprovados. Não houve merge, rebase,
+force-push ou cópia dessas alterações de teste para a branch #59.
+
+Evidência sanitizada com commits, hashes e resultado:
+`docs/evidence/morpheus_pr39_pr59_composition_20261023.json`.
+O manifesto local dos 441 caminhos/hashes tem SHA256
+`6068bd2f996422bd7ac64a9ff24fc0c5d9c260bb231065c3808bcea44758e342`.
+
+### Reprodução em clone que já contenha os dois commits
+
+Usar um diretório novo para a cópia; não aplicar os testes a uma árvore de
+trabalho concorrente. Exemplo a partir da raiz do clone:
+
+```sh
+review_dir="$(mktemp -d)/nexus-review"
+git worktree add --detach "$review_dir" 6e06fc2ce7aaf07e9b988c4afc1a6dde71c7ea8e
+git -C "$review_dir" restore --source=bbe8dab9c35c0fb09e60848d285ea68763c8aa1b -- \
+  nexus_integrado/tests/test_briefing_server.py \
+  nexus_integrado/tests/test_briefing_view.py \
+  nexus_integrado/tests/test_family_pilot_pg.py \
+  nexus_integrado/tests/test_meta_private_db_check.py \
+  nexus_integrado/tests/test_meta_test_reply_claim.py
+(cd "$review_dir/nexus_integrado" && python3 scripts/run_test_shards.py)
+```
+
+Esse procedimento produz uma árvore local de revisão; não cria merge ou PR.
+Nesta rodada os arquivos foram materializados pela leitura autenticada do GitHub
+e os blobs foram conferidos diretamente, em vez de usar um clone Git completo.
+
+### Limite do aceite
+
+O pacote OAuth v2 externo, a fixture PostgreSQL servidor de 11 testes e as
+operações reais Google/Meta NÃO fazem parte desta execução. O laboratório e o
+deploy foram reconferidos e seguem em d74c1ca/dep-dbd9ltvb9u1s738tnr30.
+A composição verde permite revisão conjunta dos PRs, mas não autoriza deploy
+nem aprova a cadeia real assinatura → PostgreSQL → resposta única → delivered,
+ou OAuth/consulta/criação/remarcação/cancelamento em calendário de testes.
