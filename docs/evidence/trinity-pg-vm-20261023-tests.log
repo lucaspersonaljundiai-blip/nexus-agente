@@ -1,0 +1,32 @@
+test_failed_commit_does_not_confirm (test_trinity_booking_boundary.BookingBoundaryTests.test_failed_commit_does_not_confirm) ... ok
+test_missing_event_does_not_confirm (test_trinity_booking_boundary.BookingBoundaryTests.test_missing_event_does_not_confirm) ... ok
+test_rejected_is_not_success (test_trinity_booking_boundary.BookingBoundaryTests.test_rejected_is_not_success) ... ok
+test_replay_same_booking_does_not_mutate_again (test_trinity_booking_boundary.BookingBoundaryTests.test_replay_same_booking_does_not_mutate_again) ... ok
+test_second_booking_same_slot_does_not_call_provider (test_trinity_booking_boundary.BookingBoundaryTests.test_second_booking_same_slot_does_not_call_provider) ... ok
+test_success_requires_durable_commit (test_trinity_booking_boundary.BookingBoundaryTests.test_success_requires_durable_commit) ... ok
+test_timeout_does_not_confirm (test_trinity_booking_boundary.BookingBoundaryTests.test_timeout_does_not_confirm) ... ok
+test_wrong_correlation_does_not_confirm (test_trinity_booking_boundary.BookingBoundaryTests.test_wrong_correlation_does_not_confirm) ... ok
+test_conflict_not_confirmed (test_trinity_calendar_adapter.AdapterTests.test_conflict_not_confirmed) ... ok
+test_matched_result (test_trinity_calendar_adapter.AdapterTests.test_matched_result) ... ok
+test_transport_error_fails_closed (test_trinity_calendar_adapter.AdapterTests.test_transport_error_fails_closed) ... ok
+test_wrong_booking_never_calls_candidate (test_trinity_calendar_adapter.AdapterTests.test_wrong_booking_never_calls_candidate) ... ok
+test_wrong_event_fails_closed (test_trinity_calendar_adapter.AdapterTests.test_wrong_event_fails_closed) ... ok
+test_claim_uses_bound_clinic_and_commits (test_trinity_pg_booking_store.PgStoreContractTests.test_claim_uses_bound_clinic_and_commits) ... ok
+test_conflicting_claim_does_not_win (test_trinity_pg_booking_store.PgStoreContractTests.test_conflicting_claim_does_not_win) ... ok
+test_finalize_applied_requires_event_id (test_trinity_pg_booking_store.PgStoreContractTests.test_finalize_applied_requires_event_id) ... ok
+test_finalize_checks_claimed_and_clinic (test_trinity_pg_booking_store.PgStoreContractTests.test_finalize_checks_claimed_and_clinic) ... ok
+test_finalize_lost_claim_is_not_success (test_trinity_pg_booking_store.PgStoreContractTests.test_finalize_lost_claim_is_not_success) ... ok
+test_read_is_scoped_to_clinic (test_trinity_pg_booking_store.PgStoreContractTests.test_read_is_scoped_to_clinic) ... ok
+test_explicit_disposable_loopback_allowed (test_trinity_pg_target_safety.PgTargetSafetyTests.test_explicit_disposable_loopback_allowed) ... ok
+test_hostaddr_override_rejected (test_trinity_pg_target_safety.PgTargetSafetyTests.test_hostaddr_override_rejected) ... ok
+test_local_production_name_rejected (test_trinity_pg_target_safety.PgTargetSafetyTests.test_local_production_name_rejected) ... ok
+test_missing_dsn_rejected (test_trinity_pg_target_safety.PgTargetSafetyTests.test_missing_dsn_rejected) ... ok
+test_remote_host_rejected (test_trinity_pg_target_safety.PgTargetSafetyTests.test_remote_host_rejected) ... ok
+test_commit_visible_from_new_connection (test_trinity_pg_real_optin.RealPgConcurrencyTests.test_commit_visible_from_new_connection) ... ok
+test_four_concurrent_workers_only_one_wins (test_trinity_pg_real_optin.RealPgConcurrencyTests.test_four_concurrent_workers_only_one_wins) ... ok
+
+----------------------------------------------------------------------
+Ran 26 tests in 0.710s
+
+OK
+{"tests": 26, "failures": 0, "errors": 0, "skipped": 0, "expectedFailures": 0, "unexpectedSuccesses": 0}

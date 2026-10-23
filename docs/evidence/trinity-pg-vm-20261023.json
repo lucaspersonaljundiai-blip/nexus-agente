@@ -1,0 +1,44 @@
+{
+  "started_at_utc": "2026-10-23T15:46:20.027361+00:00",
+  "source_base": "ed1396edf5c4d421d163b4da83f135f1fffdc305",
+  "mode": "local-qemu-tcg-postgresql-16-guest-ram",
+  "status": "passed",
+  "cloud_resources_changed": false,
+  "pinned_git_blobs_verified": 9,
+  "vm_image_sha256": {
+    "vmlinuz": "d74be574189057a036866309fd5546724a92390a4f6ba086e93ddab2f6e0e01d",
+    "initramfs.cpio.gz": "536d01c3419a162c2a9aa9f34c33085a128d6323bfcf8219fd6130b3ed3689af"
+  },
+  "source_sha256": {
+    "nexus_integrado/sql/trinity_test_booking_claim.sql": "a7ef9dd9453865a00b1fd90c3a4a183bf6520c993d64180bab630cf890b04900",
+    "nexus_integrado/tests/test_trinity_booking_boundary.py": "fe7761a8a07033f12f7bf7128a1fe5f70e00785599c5f711ee58c92f264859a0",
+    "nexus_integrado/tests/test_trinity_calendar_adapter.py": "d6c583d1e9ab78cfb57f30c922a126e2b16ec9674af682f2d910d38a226efb9b",
+    "nexus_integrado/tests/test_trinity_pg_booking_store.py": "3b25c5fbb203f59c5660f89d3c093027d80fc618377c17d0510f8a33701c59b7",
+    "nexus_integrado/tests/test_trinity_pg_real_optin.py": "6cef42a55559c557ad494c6999912ceff797a368285cc782cc8ef7b3c67c7bfe",
+    "nexus_integrado/tests/test_trinity_pg_target_safety.py": "5b87b094e83e13625d150e37869f7f6e4df424687f56884f90d6094025e7b15f",
+    "nexus_integrado/trinity_booking_boundary.py": "59d4d82c8dc33e6be760f8c7fe8e9167247b48c766ec5a49c1a3388f1a5fa2a6",
+    "nexus_integrado/trinity_calendar_adapter.py": "e5c2acedaddf282f83021cc974c7ea4a6853dff1317e68c27bcb2af1b44956ab",
+    "nexus_integrado/trinity_pg_booking_store.py": "25f5afe1ad4339c0ea28d876092609776711629cc7b330798f0901b40ce992c4"
+  },
+  "server_identity": [
+    "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+    "nexus_trinity_disposable_vm",
+    "nexus_runner",
+    false,
+    false,
+    false,
+    false
+  ],
+  "unittest": {
+    "tests": 26,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "expectedFailures": 0,
+    "unexpectedSuccesses": 0
+  },
+  "test_exit_code": 0,
+  "remaining_synthetic_rows": 0,
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T15:46:37.086059+00:00"
+}
