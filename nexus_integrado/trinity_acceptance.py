@@ -186,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         data = json.loads(args.manifest.read_text(encoding="utf-8"),
                           object_pairs_hook=_reject_duplicate_json_keys)
         report = evaluate(data)
-    except (OSError, UnicodeError, json.JSONDecodeError, EvidenceContractError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RecursionError) as exc:
         # Never echo patient/source content or file paths from an invalid record.
         message = str(exc) if isinstance(exc, EvidenceContractError) else "unable to read valid JSON"
         print(f"INVALID EVIDENCE MANIFEST: {message}", file=sys.stderr)
