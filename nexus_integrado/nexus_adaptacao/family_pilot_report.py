@@ -7,7 +7,7 @@ UNVERIFIED instead of being shown as success.
 """
 from __future__ import annotations
 
-from .family_pilot_window import bootstrap, phase, phase_reply
+from .family_pilot_window import phase, phase_reply
 
 _ROLES = ("PAI","ESPOSA","MAE","IRMA","MEDICO")
 
@@ -15,7 +15,8 @@ _ROLES = ("PAI","ESPOSA","MAE","IRMA","MEDICO")
 def prepare_family_report(cur, clinic_id: str) -> dict:
     if not isinstance(clinic_id,str) or not clinic_id:
         raise ValueError("Missing tenant")
-    bootstrap(cur)
+    from .family_pilot_receipts import verify_schema
+    verify_schema(cur)
     state=phase(cur, clinic_id)
     cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
         WHERE clinic_id=%s""",(clinic_id,))
@@ -30,13 +31,9 @@ def prepare_family_report(cur, clinic_id: str) -> dict:
         WHERE clinic_id=%s GROUP BY outcome""",(clinic_id,))
     outcomes={name:int(count) for name,count in cur.fetchall()}
     # Legacy counts remain separate from per-response correlated evidence.
-    from .family_pilot_pg import _META_STATUS_SQL
-    cur.execute(_META_STATUS_SQL)
     cur.execute("""SELECT provider_state,COUNT(*) FROM nexus_family_pilot_meta_statuses
         WHERE clinic_id=%s GROUP BY provider_state""",(clinic_id,))
     meta_receipts={state:int(count) for state,count in cur.fetchall()}
-    from .family_pilot_receipts import install_schema
-    install_schema(cur)
     cur.execute("""SELECT COUNT(DISTINCT r.event_digest),
         COUNT(DISTINCT CASE WHEN s.provider_state IN ('delivered','read')
                            THEN r.event_digest END),

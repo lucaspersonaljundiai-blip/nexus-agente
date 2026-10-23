@@ -41,16 +41,23 @@ ENV={
 
 
 class Cursor:
- def __init__(self, db): self.cur=db.cursor()
+ def __init__(self, db): self.cur=db.cursor();self.catalog_rows=None
  def __enter__(self): return self
  def __exit__(self,*args): self.cur.close()
  def execute(self,sql,args=()):
+  self.catalog_rows=None
+  # PostgreSQL metadata is an explicit fixture; SQLite is NOT PG catalog proof.
+  # Actual ledger relations are still touched by preceding SELECT LIMIT 0.
+  if 'FROM pg_catalog.pg_class c' in sql or 'FROM pg_catalog.pg_constraint k' in sql:
+   from test_family_receipts_schema_gate import catalog
+   self.catalog_rows=catalog()[0 if 'FROM pg_catalog.pg_class c' in sql else 1]
+   return
   sql=sql.replace('%s','?').replace(' FOR UPDATE OF e','').replace(' FOR UPDATE','')
   sql=sql.replace('DEFAULT CLOCK_TIMESTAMP()','DEFAULT CURRENT_TIMESTAMP').replace('DEFAULT NOW()','DEFAULT CURRENT_TIMESTAMP')
   sql=sql.replace(",\n    CONSTRAINT five_minutes_only CHECK (closes_at=opens_at + INTERVAL '5 minutes')",'')
   return self.cur.execute(sql,args)
  def fetchone(self): return self.cur.fetchone()
- def fetchall(self): return self.cur.fetchall()
+ def fetchall(self): return self.catalog_rows if self.catalog_rows is not None else self.cur.fetchall()
  @property
  def rowcount(self): return self.cur.rowcount
 
@@ -81,9 +88,8 @@ class ReceiptRuntimeTests(unittest.TestCase):
    cur=conn.cursor()
    cur.execute('CREATE TABLE nexus_family_pilot_contacts (clinic_id TEXT,contact_digest TEXT,role TEXT,consent_confirmed BOOLEAN)')
    cur.execute('INSERT INTO nexus_family_pilot_contacts VALUES (%s,%s,%s,TRUE)',(CLINIC,self.digest,'PAI'))
-   cur.execute(pilot._EVENTS_SQL)
+   ledger.install_pilot_runtime_schema(cur,confirmation='INSTALL_FICTIONAL_PILOT_RUNTIME_SCHEMA')
    cur.execute('INSERT INTO nexus_family_pilot_events (clinic_id,event_digest,sender_digest,reply_text,delivery_state) VALUES (%s,%s,%s,%s,%s)',(CLINIC,EVENT,self.digest,'SIMULACAO fixture','queued'))
-   ledger.install_schema(cur)
   self.connect=patch('psycopg.connect',side_effect=lambda *a,**k:Connection(self)).start()
   self.addCleanup(patch.stopall)
   self.response=Mock();self.response.status=200
@@ -147,7 +153,7 @@ class ReceiptRuntimeTests(unittest.TestCase):
   self.assertEqual(self.receive()[0],'200 OK');self.assertTrue(self.inspect()['delivery_confirmed'])
   self.assertEqual(self.opener.open.call_count,1)
  def test_schema_failure_prevents_provider_attempt(self):
-  with patch.object(ledger,'install_schema',side_effect=RuntimeError('fixture')):
+  with patch.object(ledger,'verify_schema',side_effect=RuntimeError('fixture')):
    with self.assertRaises(RuntimeError):self.send()
   self.opener.open.assert_not_called()
  def test_report_counts_only_correlated_outgoing_responses(self):

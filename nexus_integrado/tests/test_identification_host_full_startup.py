@@ -14,8 +14,8 @@ import unittest
 
 DEPENDENCIES = {
     'family_contacts_pg.py': '7d1fc29373310ec8356a96e876e8dc9c9ac7f0eb',
-    'family_pilot_pg.py': 'f014dc2dee9110105ea42563a7694070fe3d72d4',
-    'family_pilot_send_once.py': 'a5de5aa4c637028518b33cc57e91cb1fbe477d12',
+    'family_pilot_pg.py': 'd0d3826b10cc8d3096f161f95d98e12026012978',
+    'family_pilot_send_once.py': '90cb8ec3049cd90c4eadf45f64f7bf0e59f5b99c',
     'family_pilot_buttons.py': 'b3389231e21be40f8361226c208a542438361317',
     'integration_envelope.py': 'fd8c642ea95e193be245499b7383330ad4504242',
     'meta_webhook_handshake.py': '9337f7da6521c74c1d494a62cb533ef9773c8f95',

@@ -70,10 +70,10 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
     with psycopg.connect(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         with conn.cursor() as cur:
-            # Verify/install the lab ledger before committing a send claim.
+            # Verify the pre-migrated ledger before committing a send claim.
             # A schema failure cannot cause an untrackable external attempt.
-            from .family_pilot_receipts import install_schema
-            install_schema(cur)
+            from .family_pilot_receipts import verify_schema
+            verify_schema(cur)
             cur.execute("""SELECT e.reply_text,e.delivery_state FROM
                 nexus_family_pilot_events e JOIN nexus_family_pilot_contacts c
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest

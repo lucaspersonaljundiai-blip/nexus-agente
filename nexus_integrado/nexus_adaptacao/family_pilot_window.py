@@ -88,7 +88,6 @@ def phase(cur, clinic_id: str, *, lock: bool = False) -> str:
 
     lock=True serializes confirmation with rescheduling/configuration.
     """
-    bootstrap(cur)
     cur.execute("""SELECT opens_at,closes_at FROM nexus_family_pilot_window
         WHERE clinic_id=%s""" + (" FOR SHARE" if lock else ""),
         (clinic_id,))

@@ -361,18 +361,13 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                            event["kind"], event["provider_id"],
                            event.get("status", ""))
     import psycopg
-    from .family_pilot_window import bootstrap, phase, phase_reply
+    from .family_pilot_window import phase, phase_reply
 
     with psycopg.connect(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         with conn.cursor() as cur:
-            cur.execute(_SESSION_SQL)
-            cur.execute(_BOOKING_SQL)
-            cur.execute(_EVENTS_SQL)
-            cur.execute(_META_STATUS_SQL)
-            bootstrap(cur)
-            from .family_pilot_receipts import install_schema, record_verified_receipt
-            install_schema(cur)
+            from .family_pilot_receipts import verify_schema, record_verified_receipt
+            verify_schema(cur)
             cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
                 (clinic_id, sender_digest))
