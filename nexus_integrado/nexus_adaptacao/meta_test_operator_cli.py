@@ -26,6 +26,10 @@ def status_only(env: Mapping[str, str]) -> dict:
 
     A green configuration report is NOT proof of rotated credentials, valid
     Meta subscription, database connectivity, delivery or sender consent.
+    The legacy automatic-replies field describes only the three configured
+    family-lab dispatch switches, NOT runtime readiness or production state.
+    Webhook routing, credentials, signed input, role, consent and a fresh
+    durable reply claim remain independent prerequisites for a real send.
     """
     phone = env.get("NEXUS_META_TEST_PHONE_NUMBER_ID", "")
     sender = env.get("NEXUS_META_ALLOWED_TEST_SENDER", "")
@@ -33,6 +37,10 @@ def status_only(env: Mapping[str, str]) -> dict:
     digest = env.get("NEXUS_META_EVENT_DIGEST_KEY", "")
     token = env.get("NEXUS_META_VERIFY_TOKEN", "")
     dsn = env.get("NEXUS_META_POSTGRES_DSN", "")
+    family_inbound = env.get("NEXUS_META_FAMILY_PILOT_ENABLED") == "1"
+    family_send = env.get("NEXUS_META_FAMILY_PILOT_SEND_ENABLED") == "1"
+    family_approved = env.get("NEXUS_META_FAMILY_SEND_APPROVED") == "1"
+    family_dispatch = family_inbound and family_send and family_approved
     return {
         "test_number_pinned": phone == _PINNED_TEST_PHONE_ID,
         "get_verification_enabled": env.get("NEXUS_META_PROBE_ENABLED") == "1",
@@ -45,7 +53,17 @@ def status_only(env: Mapping[str, str]) -> dict:
         "sandbox_inbox_enabled": env.get("NEXUS_META_SANDBOX_ACK") == "1",
         "one_shot_reply_enabled": env.get("NEXUS_META_REPLY_ONE_SHOT_ENABLED") == "1",
         "operator_approval_enabled": env.get("NEXUS_META_OUTBOUND_OPERATOR_APPROVAL") == "1",
-        "automatic_patient_replies_enabled": False,
+        "webhook_route_enabled": env.get("NEXUS_META_PROBE_ENABLED") == "1",
+        "family_pilot_inbound_enabled": family_inbound,
+        "family_pilot_send_enabled": family_send,
+        "family_send_operator_approved": family_approved,
+        "family_test_role_pinned": env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE") == "PAI",
+        "family_reply_dispatch_enabled": family_dispatch,
+        "automatic_patient_replies_enabled": family_dispatch,
+        "automatic_reply_status_scope": "family_lab_dispatch_flags_only",
+        "automatic_reply_runtime_status": "not_verified",
+        "family_contact_consent_verified": False,
+        "actual_meta_delivery_verified": False,
         "credentials_rotated_verified": False,
         "provider_subscription_verified": False,
         "database_commit_verified": False,
