@@ -1,0 +1,47 @@
+NEXUS_RECEIPT_SCOPE_ENV={"postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)", "python": "3.12.14", "psycopg": "3.3.6", "uid": 1000, "interfaces": ["lo"]}
+test_scope_01_other_enrolled_recipient_does_not_confirm (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_01_other_enrolled_recipient_does_not_confirm) ... NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=false
+ok
+test_scope_02_unrelated_provider_id_stays_uncorrelated (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_02_unrelated_provider_id_stays_uncorrelated) ... NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+ok
+test_scope_03_valid_other_clinic_route_cannot_confirm_original (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_03_valid_other_clinic_route_cannot_confirm_original) ... NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+ok
+test_scope_04_unknown_phone_denied_before_database (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_04_unknown_phone_denied_before_database) ... NEXUS_META_REJECT stage=signature_or_route reason=unbound_phone_id
+ok
+test_scope_05_cross_clinic_batch_denied_atomically (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_05_cross_clinic_batch_denied_atomically) ... NEXUS_META_REJECT stage=signature_or_route reason=cross_clinic_batch
+ok
+test_scope_06_old_revision_receipt_does_not_confirm_cancellation (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_06_old_revision_receipt_does_not_confirm_cancellation) ... NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+ok
+test_scope_07_reordered_statuses_preserve_delivery_without_resend (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_07_reordered_statuses_preserve_delivery_without_resend) ... NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=false
+NEXUS_FAMILY_PILOT result=accepted kind=status new=false
+ok
+test_scope_08_changed_digest_key_does_not_rebind_old_reply (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_08_changed_digest_key_does_not_rebind_old_reply) ... NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+ok
+test_scope_09_receipt_commit_rollback_requires_replay (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_09_receipt_commit_rollback_requires_replay) ... NEXUS_FAMILY_PILOT result=persistence_failure
+NEXUS_FAMILY_PILOT result=accepted kind=status new=true
+NEXUS_FAMILY_PILOT result=accepted kind=status new=false
+ok
+test_scope_10_exact_signed_body_tampering_denied_before_database (scripts.morpheus_receipt_scope_pg_suite.ReceiptScopePGTests.test_scope_10_exact_signed_body_tampering_denied_before_database) ... NEXUS_META_REJECT stage=signature_or_route reason=signature_mismatch
+ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 19.906s
+
+OK
+{"errors": 0, "failures": 0, "skipped": 0, "tests": 10}
+NEXUS_RECEIPT_SCOPE_REAL_PG_EXIT=0
+NEXUS_RECEIPT_SCOPE_REMAINING_SCHEMA=0
+NEXUS_RECEIPT_SCOPE_VM_EXIT=0
+waiting for server to shut down.... done
+server stopped
+NEXUS_RECEIPT_SCOPE_PG_STOP=0
+[   44.399633] ACPI: PM: Preparing to enter system sleep state S5
+[   44.400676] reboot: Power down
