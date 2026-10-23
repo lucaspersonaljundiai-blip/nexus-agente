@@ -24,6 +24,10 @@ from .google_oauth_readonly_preflight import GoogleOAuthReadOnlyPreflight
 from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerifier
 from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
+from .google_operator_identification_pg import PostgresOperatorIdentificationStore
+from .google_operator_ceremony import CeremonyApplication, ROUTES as CEREMONY_ROUTES
+from .google_operator_identification_http import BROWSER_COOKIE
+from .google_operator_login_http import _cookies
 
 # Optional supervised identification composition; never ambiently activated.
 from .google_operator_identification import GoogleOperatorIdentification
@@ -182,6 +186,46 @@ def build_identification_application(*, client, verifier, identification_store,
         clock=clock, enabled=enabled)
 
 
+def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
+                   flow_factory=bounded_flow, clock=lambda:datetime.now(timezone.utc)):
+    """Opt-in restricted-runtime composition, independent of Calendar bindings.
+
+    No private adapter/admin connection imported here. Missing config fails closed.
+    Administrative provisioning remains an explicit terminal-only operation.
+    """
+    if env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED')!='1':raise ValueError('Ceremony disabled')
+    origin=env['NEXUS_GOOGLE_ORIGIN']
+    key=base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'],validate=True)
+    index=base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'],validate=True)
+    if len(key)!=32 or len(index)!=32 or key==index:raise ValueError('Independent stable keys required')
+    if connect is None:
+        dsn=env['NEXUS_META_POSTGRES_DSN']
+        if not dsn.startswith(('postgresql://','postgres://')):raise ValueError('Postgres required')
+        def connect():
+            import psycopg
+            return psycopg.connect(dsn,sslmode='require',connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000',autocommit=False)
+    cipher=EnvelopeCipher(_KeyProvider(key))
+    operator_store=PostgresOperatorLoginStore(connect,cipher,index_key=index)
+    identification_store=PostgresOperatorIdentificationStore(connect,cipher,index_key=index)
+    client_id=env['NEXUS_GOOGLE_CLIENT_ID'];secret=env['NEXUS_GOOGLE_CLIENT_SECRET']
+    def components(context):
+        now=clock();certificates,expires=cert_fetch(now)
+        verifier=GoogleLoginIdentityVerifier(client_id=client_id,certificates=certificates,certificates_valid_until=expires)
+        identification_client=GoogleWebClientSecret(client_id,secret,origin+'/operator/identify/callback')
+        identification=build_identification_application(client=identification_client,verifier=verifier,
+            identification_store=identification_store,browser_store=operator_store,
+            supervisor_challenge=context[0],browser_digest=context[2],clock=clock,
+            flow_factory=flow_factory,enabled=True)
+        login_client=GoogleWebClientSecret(client_id,secret,origin+'/operator/login/callback')
+        core=GoogleOperatorLogin(client=login_client,verifier=verifier,repository=operator_store,
+            flow_factory=flow_factory,clock=clock,enabled=True)
+        def login(approval):
+            return GoogleOperatorLoginHTTP(core=core,browser_store=operator_store,bootstrap=approval,clock=clock,enabled=True)
+        return identification,login,operator_store
+    return CeremonyApplication(origin=origin,index_key=index,components=components,clock=clock,enabled=True)
+
+
 class GoogleIntegrationRuntime:
     def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime,
                  identification=None):
@@ -214,6 +258,12 @@ class GoogleIntegrationRuntime:
 
     def _handle(self, environ, start_response):
         path = environ.get('PATH_INFO')
+        if path in CEREMONY_ROUTES or (self.env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED')=='1'
+                and (path in IDENTIFICATION_ROUTES or (path.startswith('/operator/login')
+                and BROWSER_COOKIE in _cookies(environ.get('HTTP_COOKIE'))))):
+            if self.env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED')!='1':
+                return _response(start_response,'503 Service Unavailable',{'error':'ceremony_disabled'})
+            return build_ceremony(self.env,cert_fetch=self.cert_fetch)(environ,start_response)
         if path in IDENTIFICATION_ROUTES:
             # Independent of Calendar bindings: identity discovery cannot depend
             # on an already enrolled subject. Explicit injection is still required.
