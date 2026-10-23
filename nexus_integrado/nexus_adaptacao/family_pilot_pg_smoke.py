@@ -19,6 +19,29 @@ from .family_pilot_pg import (
 
 _SYNTHETIC_CLINIC = "nexus-internal-family-pg-smoke"
 _ROLES = ("PAI", "ESPOSA", "MAE", "IRMA")
+_SMOKE_TABLES = (
+    "nexus_family_pilot_contacts", "nexus_family_pilot_admin_events",
+    "nexus_family_pilot_sessions", "nexus_family_pilot_bookings",
+    "nexus_family_pilot_events",
+)
+
+
+def _synthetic_row_counts(dsn: str) -> dict[str, int]:
+    """Observe committed rows in a fresh read-only transaction, without cleanup."""
+    import psycopg
+    with psycopg.connect(dsn, connect_timeout=5) as conn:
+        with conn.cursor() as cur:
+            cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            counts = {}
+            for table in _SMOKE_TABLES:
+                # Table identifiers are constants; the clinic is always a parameter.
+                cur.execute("SELECT COUNT(*) FROM " + table + " WHERE clinic_id=%s",
+                            (_SYNTHETIC_CLINIC,))
+                row = cur.fetchone()
+                if row is None or type(row[0]) is not int or row[0] < 0:
+                    raise RuntimeError("Synthetic row verification unavailable")
+                counts[table] = row[0]
+    return counts
 
 
 def run_postgres_family_smoke(dsn: str) -> dict:
@@ -34,6 +57,10 @@ def run_postgres_family_smoke(dsn: str) -> dict:
                     _CONTACTS_SQL, _ADMIN_EVENTS_SQL, _SESSION_SQL,
                     _BOOKING_SQL, _EVENTS_SQL):
                 cur.execute(ddl)
+
+    # Do not overwrite or remove pre-existing fixture rows to manufacture a pass.
+    if any(_synthetic_row_counts(dsn).values()):
+        raise RuntimeError("Synthetic smoke namespace is not empty")
 
     conn = psycopg.connect(dsn, connect_timeout=5)
     try:
@@ -85,15 +112,23 @@ def run_postgres_family_smoke(dsn: str) -> dict:
         # Absolutely no synthetic patient rows survive.
         conn.rollback()
     finally:
-        conn.rollback()
-        conn.close()
+        try:
+            conn.rollback()
+        finally:
+            conn.close()
+    # A successful rollback call alone is not an independent cleanup observation.
+    remaining = _synthetic_row_counts(dsn)
+    if any(remaining.values()):
+        raise RuntimeError("Synthetic smoke cleanup not verified")
     return {
         "ok": True,
         "tested_on": "postgresql_transaction_rolled_back",
         "fictional_patients": 4,
         "doctor_view_checked": True,
         "simultaneous_slot_conflict_rejected": True,
-        "durable_synthetic_bookings": 0,
+        "durable_synthetic_bookings": remaining["nexus_family_pilot_bookings"],
+        "durable_synthetic_rows": sum(remaining.values()),
+        "cleanup_verified": True,
         "real_whatsapp_messages_sent": 0,
         "real_appointments_changed": 0,
     }
