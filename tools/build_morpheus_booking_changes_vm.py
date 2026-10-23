@@ -2,8 +2,8 @@
 
 Reuses the prepared guest tree from build_trinity_pg_vm.py. No GitHub-hosted
 environment is impersonated and the original GitHub-only runner is not run.
-Its unchanged test selection/execution helper and original real-PG guards are
-used inside the guest, as the actual unprivileged postgres OS user.
+The explicit synthetic test suite runs inside the guest as the unprivileged
+postgres OS user, retaining the private VM and restricted application-role guards.
 """
 import argparse
 from datetime import datetime, timezone
@@ -93,7 +93,7 @@ suite=unittest.defaultTestLoader.loadTestsFromTestCase(ChangePGTests)
 result=unittest.TextTestRunner(verbosity=2).run(suite)
 summary=dict(tests=result.testsRun,errors=len(result.errors),failures=len(result.failures),skipped=len(result.skipped))
 print(json.dumps(summary,sort_keys=True),flush=True)
-code=0 if result.wasSuccessful() and result.testsRun==CASE_COUNT==19 and not result.skipped else 1
+code=0 if result.wasSuccessful() and result.testsRun==CASE_COUNT==29 and not result.skipped else 1
 print('NEXUS_CHANGES_REAL_PG_EXIT='+str(code),flush=True)
 with connect(True) as db:
     remaining=db.execute("SELECT count(*) FROM pg_namespace WHERE nspname='morpheus_changes_v1'").fetchone()[0]
@@ -170,7 +170,7 @@ poweroff -f
     report = dict(started_at_utc=datetime.now(timezone.utc).isoformat(),
                   source_git_blobs_verified=len(manifest), mode='local-vm-unix-socket-pg16',
                   cloud_resources_changed=False, status='failed',
-                  source_base_sha='646d6fee1f3a8ff44c634b2ab9305314aa01408c',
+                  source_base_sha='921a499293062cfc9a22327a336805721e1f2604',
                   command=command, initramfs_sha256=hashlib.sha256((out/'initramfs.cpio.gz').read_bytes()).hexdigest())
     with (out / 'console.log').open('w') as console:
         process = subprocess.Popen(command, env=env, stdout=console,
@@ -188,7 +188,7 @@ poweroff -f
             for line in log.splitlines():
                 if line.startswith('NEXUS_CHANGES_ENV='):
                     report['environment']=json.loads(line.split('=',1)[1])
-            exact=summaries==[dict(tests=n,errors=0,failures=0,skipped=0) for n in (19,)]
+            exact=summaries==[dict(tests=n,errors=0,failures=0,skipped=0) for n in (29,)]
             if code == 0 and exact and report['postgres_stopped'] and report['fixture_schema_removed'] and report['postgres_passed'] and 'NEXUS_CHANGES_VM_EXIT=0' in log:
                 report['status'] = 'passed'
         finally:

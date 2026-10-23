@@ -1,0 +1,76 @@
+{
+  "started_at_utc": "2026-10-23T20:58:18.131446+00:00",
+  "source_git_blobs_verified": 6,
+  "mode": "local-vm-unix-socket-pg16",
+  "cloud_resources_changed": false,
+  "status": "passed",
+  "source_base_sha": "921a499293062cfc9a22327a336805721e1f2604",
+  "command": [
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/bin/qemu-system-x86_64",
+    "-L",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/share/qemu",
+    "-bios",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/usr/share/seabios/bios-256k.bin",
+    "-machine",
+    "pc",
+    "-accel",
+    "tcg,thread=single",
+    "-cpu",
+    "max",
+    "-m",
+    "1536",
+    "-smp",
+    "2",
+    "-nic",
+    "none",
+    "-nodefaults",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "stdio",
+    "-no-reboot",
+    "-kernel",
+    "/workspace/scratch/8281b181ae14/pg-capacity/root/boot/vmlinuz-6.8.0-138-generic",
+    "-initrd",
+    "/workspace/scratch/65352a1896f7/outbox-vm-1/initramfs.cpio.gz",
+    "-append",
+    "console=ttyS0 panic=1 rdinit=/init random.trust_cpu=on"
+  ],
+  "initramfs_sha256": "04076778b78643bbb836aaef635260a5ab69005e8d77cf87f36b7aae9fad5a15",
+  "qemu_exit": 0,
+  "postgres_passed": true,
+  "summaries": [
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 29
+    }
+  ],
+  "postgres_stopped": true,
+  "fixture_schema_removed": true,
+  "environment": {
+    "postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "python": "3.12.14",
+    "psycopg": "3.3.6",
+    "uid": 1000,
+    "interfaces": [
+      "lo"
+    ]
+  },
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T20:59:15.517348+00:00",
+  "source_git_blobs_verified_after_run": {
+    "nexus_integrado/morpheus_booking_changes.py": "e1c976a9adf3dd0e50c16050d4344d57b0aecefd",
+    "nexus_integrado/nexus_adaptacao/__init__.py": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+    "nexus_integrado/nexus_adaptacao/calendar_write_candidate.py": "b8aada1366ac8c8455ebba80a1aad531a7d770cc",
+    "nexus_integrado/nexus_adaptacao/rules.py": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+    "nexus_integrado/scripts/morpheus_booking_changes_pg_suite.py": "2332ee9cc1711c597cb15440f79466f648dda5a0",
+    "nexus_integrado/tests/test_calendar_write_candidate.py": "6ac39fcad8429b277cfad46592552193caf0e298"
+  },
+  "calendar_transport": "fictitious",
+  "external_sends": 0,
+  "proof_scope": "real PostgreSQL journal and applied-event outbox; not live Google/WhatsApp E2E"
+}

@@ -2,7 +2,7 @@
 
 Trusted callers supply patient confirmation, authorization and provider-side
 availability checks through CalendarWriteCandidate. This module never creates
-grants, connections, schemas, credentials, notifications or network transports.
+grants, connections, schemas, credentials, messages or network transports.
 The fixture's confirmed booking snapshot must come from a reviewed adapter.
 Pending/unknown changes retain both old and proposed intervals. Recovery is
 read-only; no lease expiry or automatic write retry is implemented here.
@@ -10,6 +10,7 @@ read-only; no lease expiry or automatic write retry is implemented here.
 from dataclasses import dataclass
 from datetime import datetime
 import json
+import hashlib
 import re
 
 from nexus_adaptacao.calendar_write_candidate import WriteIntent, WriteOutcome
@@ -21,6 +22,7 @@ CREATE TABLE morpheus_changes_v1.bookings (
  professional TEXT NOT NULL, unit TEXT NOT NULL, event TEXT NOT NULL,
  starts TIMESTAMPTZ NOT NULL, ends TIMESTAMPTZ NOT NULL, etag TEXT NOT NULL,
  active BOOLEAN NOT NULL DEFAULT TRUE, pending TEXT,
+ revision BIGINT NOT NULL DEFAULT 0 CHECK(revision>=0),
  PRIMARY KEY(clinic,booking), CHECK(ends>starts));
 CREATE TABLE morpheus_changes_v1.operations (
  clinic TEXT NOT NULL, operation_id TEXT NOT NULL, booking TEXT NOT NULL,
@@ -29,6 +31,13 @@ CREATE TABLE morpheus_changes_v1.operations (
  fingerprint TEXT NOT NULL, starts TIMESTAMPTZ NOT NULL, ends TIMESTAMPTZ NOT NULL,
  state TEXT NOT NULL CHECK(state IN ('claimed','unknown','applied','conflict','rejected')),
  PRIMARY KEY(clinic,operation_id),
+ FOREIGN KEY(clinic,booking) REFERENCES morpheus_changes_v1.bookings(clinic,booking));
+CREATE TABLE morpheus_changes_v1.applied_events (
+ clinic TEXT NOT NULL, operation_id TEXT NOT NULL, booking TEXT NOT NULL,
+ revision BIGINT NOT NULL CHECK(revision>0), event TEXT NOT NULL,
+ resulting_etag TEXT,
+ PRIMARY KEY(clinic,operation_id), UNIQUE(clinic,booking,revision),
+ FOREIGN KEY(clinic,operation_id) REFERENCES morpheus_changes_v1.operations(clinic,operation_id),
  FOREIGN KEY(clinic,booking) REFERENCES morpheus_changes_v1.bookings(clinic,booking));
 '''
 
@@ -44,6 +53,25 @@ class ChangeResult:
     @property
     def may_notify(self):
         return self.state == 'applied' and self.durable
+
+
+@dataclass(frozen=True)
+class AppliedChange:
+    """Committed current result, not permission to send or proof of delivery.
+
+    event_key is stable across readers/restarts for downstream deduplication.
+    The caller must still revalidate the current revision and authorization
+    when claiming a send. Reading this event does not claim or consume it.
+    """
+    intent: WriteIntent
+    revision: int
+    resulting_etag: str | None
+
+    @property
+    def event_key(self):
+        identity = ('morpheus-change-event-v1', self.intent.clinic_id,
+                    self.intent.operation_id, self.intent.fingerprint)
+        return hashlib.sha256(json.dumps(identity, separators=(',', ':')).encode()).hexdigest()
 
 
 def validate(i):
@@ -140,16 +168,51 @@ class ChangeStore:
                        (outcome.state,self.clinic,i.operation_id))
             if outcome.state=='applied':
                 if i.operation=='reschedule':
-                    db.execute('''UPDATE morpheus_changes_v1.bookings SET starts=%s,ends=%s,etag=%s,pending=NULL
-                        WHERE clinic=%s AND booking=%s''',(i.start,i.end,outcome.etag,self.clinic,i.booking_id))
+                    updated = db.execute('''UPDATE morpheus_changes_v1.bookings
+                        SET starts=%s,ends=%s,etag=%s,pending=NULL,revision=revision+1
+                        WHERE clinic=%s AND booking=%s RETURNING revision''',
+                        (i.start,i.end,outcome.etag,self.clinic,i.booking_id)).fetchone()
                 else:
-                    db.execute('UPDATE morpheus_changes_v1.bookings SET active=FALSE,pending=NULL WHERE clinic=%s AND booking=%s',
-                               (self.clinic,i.booking_id))
+                    updated = db.execute('''UPDATE morpheus_changes_v1.bookings
+                        SET active=FALSE,pending=NULL,revision=revision+1
+                        WHERE clinic=%s AND booking=%s RETURNING revision''',
+                        (self.clinic,i.booking_id)).fetchone()
+                # No ON CONFLICT suppression: a missing/inconsistent event must
+                # roll back the applied state and booking update together.
+                db.execute('''INSERT INTO morpheus_changes_v1.applied_events
+                    (clinic,operation_id,booking,revision,event,resulting_etag)
+                    VALUES (%s,%s,%s,%s,%s,%s)''',
+                    (self.clinic,i.operation_id,i.booking_id,updated[0],i.event_id,
+                     outcome.etag if i.operation=='reschedule' else None))
             elif outcome.state in ('conflict','rejected'):
                 db.execute('UPDATE morpheus_changes_v1.bookings SET pending=NULL WHERE clinic=%s AND booking=%s',
                            (self.clinic,i.booking_id))
             db.commit()
         return True
+
+
+    def applied_event(self, i):
+        """Read a committed current outbox event after an uncertain final ACK.
+
+        Uses no provider call and no mutation. Pending/newer changes suppress
+        earlier results; historical outbox rows remain available to an audit.
+        A later transaction can supersede this snapshot before a future send.
+        """
+        self._scope(i)
+        with self.connect() as db:
+            row = db.execute('''SELECT e.revision,e.resulting_etag
+                FROM morpheus_changes_v1.applied_events e
+                JOIN morpheus_changes_v1.operations o
+                  ON (o.clinic,o.operation_id,o.booking)=(e.clinic,e.operation_id,e.booking)
+                JOIN morpheus_changes_v1.bookings b
+                  ON (b.clinic,b.booking,b.revision)=(e.clinic,e.booking,e.revision)
+                WHERE e.clinic=%s AND e.operation_id=%s AND e.booking=%s
+                  AND o.fingerprint=%s AND e.event=%s AND o.state='applied'
+                  AND b.pending IS NULL
+                  AND ((o.operation='reschedule' AND b.active)
+                    OR (o.operation='cancel' AND NOT b.active))''',
+                (self.clinic,i.operation_id,i.booking_id,i.fingerprint,i.event_id)).fetchone()
+        return AppliedChange(i, row[0], row[1]) if row else None
 
 
 def change_booking(intent, store, writer, *, recovery=False):

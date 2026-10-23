@@ -15,7 +15,7 @@ from nexus_adaptacao.calendar_write_candidate import WriteOutcome
 from morpheus_booking_changes import ChangeStore,change_booking,SCHEMA_SQL
 
 OPT_IN='morpheus-booking-changes-private-vm-v1'
-CASE_COUNT=19
+CASE_COUNT=29
 
 
 def connect(admin=False):
@@ -48,6 +48,8 @@ class FaultConnection:
         finally:self.db.close()
     def execute(self,*args):return self.db.execute(*args)
     def commit(self):
+        if self.owner.before_commit:
+            self.owner.before_commit(self.phase)
         if self.owner.fault==(self.phase,'before'):raise OSError('Synthetic commit failure')
         self.db.commit()
         if self.owner.fault==(self.phase,'after'):raise OSError('Synthetic ACK loss')
@@ -63,8 +65,9 @@ class ChangePGTests(unittest.TestCase):
             db.execute(SCHEMA_SQL)
             db.execute('GRANT USAGE ON SCHEMA morpheus_changes_v1 TO nexus_oauth_test_app')
             db.execute('GRANT SELECT,INSERT,UPDATE ON ALL TABLES IN SCHEMA morpheus_changes_v1 TO nexus_oauth_test_app')
+            db.execute('REVOKE UPDATE ON morpheus_changes_v1.applied_events FROM nexus_oauth_test_app')
         self.addCleanup(self.cleanup)
-        self.fault=None;self.phase='claim'
+        self.fault=None;self.phase='claim';self.before_commit=None
         self.store=ChangeStore(self.connection,'clinic-a',mode='synthetic-only')
         created=self.cal.create();self.seed(self.cal.intent,created.etag)
         self.move=self.cal.move(created.etag)
@@ -197,6 +200,153 @@ class ChangePGTests(unittest.TestCase):
         for t in (self.cal.intent,self.move):
             self.assertFalse(ChangeStore(connect,'clinic-a',mode='synthetic-only').claim(replace(b,start=t.start,end=t.end)))
         self.assertEqual(len(self.cal.provider.writes),1)
+
+    def event_rows(self):
+        with connect(True) as db:
+            return db.execute('''SELECT clinic,operation_id,booking,revision,event,resulting_etag
+                FROM morpheus_changes_v1.applied_events ORDER BY clinic,booking,revision''').fetchall()
+
+    def current_event(self, i=None):
+        return ChangeStore(connect,'clinic-a',mode='synthetic-only').applied_event(i or self.move)
+
+    def test_20_lost_final_ack_recovers_stable_event_from_fresh_connections(self):
+        self.fault=('finish','after')
+        self.assertFalse(self.outcome().may_notify)
+        calls=len(self.cal.provider.calls)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            events=list(pool.map(lambda _:self.current_event(),range(8)))
+        self.assertTrue(all(e is not None and e==events[0] for e in events))
+        event=events[0]
+        self.assertEqual(event.intent,self.move)
+        self.assertEqual(event.revision,1)
+        self.assertEqual(event.resulting_etag,self.booking()[2])
+        self.assertEqual(len(event.event_key),64)
+        self.assertEqual(len({e.event_key for e in events}),1)
+        self.assertEqual(len(self.event_rows()),1)
+        self.assertEqual(len(self.cal.provider.calls),calls)
+        self.assertEqual(len(self.cal.provider.writes),1)
+
+    def test_21_cancel_final_ack_loss_retains_recoverable_event(self):
+        self.fault=('finish','after')
+        self.assertFalse(self.outcome(self.cancel).may_notify)
+        event=self.current_event(self.cancel)
+        self.assertIsNotNone(event)
+        self.assertEqual(event.intent.operation,'cancel')
+        self.assertEqual(event.revision,1)
+        self.assertIsNone(event.resulting_etag)
+        self.assertFalse(self.booking()[3])
+        self.fault=None
+        self.assertFalse(self.outcome(self.cancel,recovery=True).may_notify)
+        self.assertEqual(self.current_event(self.cancel),event)
+        self.assertEqual([r.method for r in self.cal.provider.writes],['DELETE'])
+
+    def test_22_outbox_insert_denied_rolls_back_all_then_read_only_recovery(self):
+        with connect(True) as db:
+            db.execute('REVOKE INSERT ON morpheus_changes_v1.applied_events FROM nexus_oauth_test_app')
+        self.assertFalse(self.outcome().may_notify)
+        self.assertEqual(self.booking()[:2],(self.cal.intent.start,self.cal.intent.end))
+        self.assertEqual(self.booking()[4],self.move.operation_id)
+        self.assertIsNone(self.current_event())
+        with connect(True) as db:
+            self.assertEqual(db.execute('SELECT state FROM morpheus_changes_v1.operations').fetchall(),[('claimed',)])
+            self.assertEqual(db.execute('SELECT revision FROM morpheus_changes_v1.bookings').fetchall(),[(0,)])
+            db.execute('GRANT INSERT ON morpheus_changes_v1.applied_events TO nexus_oauth_test_app')
+        self.assertTrue(self.outcome(recovery=True).may_notify)
+        self.assertEqual(self.current_event().revision,1)
+        self.assertEqual(len(self.event_rows()),1)
+        self.assertEqual(len(self.cal.provider.writes),1)
+
+    def test_23_result_and_event_not_visible_before_final_commit(self):
+        seen=[]
+        def inspect(phase):
+            if phase=='finish':
+                seen.append(True)
+                self.assertIsNone(self.current_event())
+                self.assertFalse(self.event_rows())
+                self.assertEqual(self.booking()[:2],(self.cal.intent.start,self.cal.intent.end))
+        self.before_commit=inspect
+        self.assertTrue(self.outcome().may_notify)
+        self.assertEqual(seen,[True])
+        self.assertEqual(self.current_event().revision,1)
+        self.assertEqual(self.booking()[:2],(self.move.start,self.move.end))
+
+    def test_24_concurrent_finalizers_record_one_event_and_one_revision(self):
+        self.assertTrue(self.store.claim(self.move))
+        result=self.cal.candidate().attempt(self.move)
+        self.assertEqual(result.state,'applied')
+        barrier=threading.Barrier(4)
+        def finish(_):
+            barrier.wait(timeout=10)
+            return ChangeStore(connect,'clinic-a',mode='synthetic-only').finish(self.move,result)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            outcomes=list(pool.map(finish,range(4)))
+        self.assertEqual(sum(outcomes),1)
+        self.assertEqual(len(self.event_rows()),1)
+        self.assertEqual(self.current_event().revision,1)
+        self.assertEqual(len(self.cal.provider.writes),1)
+
+    def test_25_nonapplied_results_never_create_events(self):
+        for n,state in enumerate(('unknown','conflict','rejected')):
+            with self.subTest(state=state):
+                intent=self.other(key='nonapplied-'+state,hours=4+n*2)
+                self.assertTrue(self.store.claim(intent))
+                self.assertTrue(self.store.finish(intent,WriteOutcome(state,'fixture',intent.event_id)))
+                self.assertIsNone(self.current_event(intent))
+        self.assertFalse(self.event_rows())
+        self.assertFalse(self.cal.provider.calls)
+
+    def test_26_event_read_requires_exact_intent_and_clinic(self):
+        self.assertTrue(self.outcome().may_notify)
+        for changed in (replace(self.move,end=self.move.end+timedelta(minutes=5)),
+                        replace(self.move,operation_id='unrelated'),
+                        replace(self.move,expected_etag='"other"')):
+            self.assertIsNone(self.current_event(changed))
+        other=ChangeStore(connect,'clinic-b',mode='synthetic-only')
+        with self.assertRaises(ValueError):other.applied_event(self.move)
+        self.assertIsNone(other.applied_event(replace(self.move,clinic_id='clinic-b')))
+
+    def test_27_newer_cancel_suppresses_old_result_preserves_history(self):
+        self.assertTrue(self.outcome().may_notify)
+        first=self.current_event()
+        cancel=replace(self.move,operation='cancel',operation_id='cancel-new',expected_etag=first.resulting_etag)
+        self.assertTrue(self.outcome(cancel).may_notify)
+        latest=self.current_event(cancel)
+        self.assertEqual(latest.revision,2)
+        self.assertNotEqual(latest.event_key,first.event_key)
+        self.assertIsNone(self.current_event())
+        self.assertEqual([row[3] for row in self.event_rows()],[1,2])
+
+    def test_28_pending_change_suppresses_previous_event_until_rejected(self):
+        self.assertTrue(self.outcome().may_notify)
+        first=self.current_event()
+        cancel=replace(self.move,operation='cancel',operation_id='cancel-new',expected_etag=first.resulting_etag)
+        self.assertTrue(self.store.claim(cancel))
+        self.assertIsNone(self.current_event())
+        self.assertTrue(self.store.finish(cancel,WriteOutcome('unknown','fixture',cancel.event_id)))
+        self.assertIsNone(self.current_event())
+        self.assertTrue(self.store.finish(cancel,WriteOutcome('rejected','fixture',cancel.event_id)))
+        self.assertEqual(self.current_event(),first)
+        self.assertIsNone(self.current_event(cancel))
+        self.assertEqual(len(self.event_rows()),1)
+
+    def test_29_event_permissions_and_same_ids_in_other_clinic(self):
+        self.assertTrue(self.outcome().may_notify)
+        first=self.current_event()
+        intent=self.other(key='booking-a',hours=0,clinic='clinic-b')
+        intent=replace(intent,operation_id=self.move.operation_id,start=self.move.start,end=self.move.end)
+        other=ChangeStore(connect,'clinic-b',mode='synthetic-only')
+        self.assertTrue(other.claim(intent))
+        self.assertTrue(other.finish(intent,WriteOutcome('applied','fixture',intent.event_id,'"b2"')))
+        second=other.applied_event(intent)
+        self.assertEqual(second.revision,1)
+        self.assertNotEqual(first.event_key,second.event_key)
+        for sql in ("UPDATE morpheus_changes_v1.applied_events SET resulting_etag=NULL",
+                    "DELETE FROM morpheus_changes_v1.applied_events"):
+            with connect() as db:
+                with self.assertRaises(psycopg.errors.InsufficientPrivilege):db.execute(sql)
+                db.rollback()
+        self.assertEqual(self.current_event(),first)
+        self.assertEqual(other.applied_event(intent),second)
 
 
 if __name__=='__main__':unittest.main()

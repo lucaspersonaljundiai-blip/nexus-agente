@@ -1,13 +1,15 @@
-# Remarcação e cancelamento com journal PostgreSQL
+# Remarcação e cancelamento com journal e outbox PostgreSQL
 
 Entrega operacional Morpheus para a issue #46, em branch isolada da composição
 `646d6fee1f3a8ff44c634b2ab9305314aa01408c`. O novo código não está publicado no
 serviço Render. Nenhum módulo Skynet/Trinity ou candidato Calendar foi alterado.
 
-**Validação final: 19/19 PASS, zero erros, falhas ou skips**, executada em
-23/10/2026, 17h49m21s–17h50m00s de Brasília. Schema removido, PostgreSQL e VM
-encerrados. A primeira rodada de 18 casos passou; o 19º caso acrescentou a
-proteção de divergência após ACK perdido, e a suíte completa foi reexecutada.
+**Validação atual: 29/29 PASS, zero erros, falhas ou skips**, executada em
+23/10/2026, 17h58m18s–17h59m15s de Brasília. Schema removido, PostgreSQL e VM
+encerrados. Esta extensão parte do journal `921a499293062cfc9a22327a336805721e1f2604`,
+preserva seus 19 casos e acrescenta dez casos de outbox. A evidência histórica
+dos 19 casos permanece nos arquivos anteriores; a nova evidência usa o sufixo
+`morpheus-booking-changes-outbox-20261023`.
 
 ## Problema e comportamento
 
@@ -30,8 +32,37 @@ coordena os participantes deste journal, não escritores externos ao protocolo.
 Se o ACK de um commit se perder, o chamador recebe unknown e não pode confirmar
 ao paciente nem repetir a escrita. Recuperação aceita a mesma intenção e chama
 apenas `reconcile()`. Um resultado divergente após escrita ambígua mantém as duas
-reservas; cancelamento ambíguo exige revisão. Uma confirmação durável perdida
-não recria notificação automaticamente: outbox e recibos continuam separados.
+reservas; cancelamento ambíguo exige revisão. A extensão de outbox permite ler
+um resultado aplicado e persistido após perda da resposta do commit, sem
+repetir escrita Calendar. Isso não confirma envio nem entrega de mensagem.
+
+## Outbox transacional de resultados
+
+`finish()` agora grava, na mesma transação, estado aplicado, revisão da reserva
+e linha em `morpheus_changes_v1.applied_events`. Falha no INSERT do evento
+reverte os três efeitos. Não há supressão de conflito que possa ocultar um
+evento ausente. Resultados unknown, rejected e conflict não criam eventos.
+
+`applied_event(intent)` usa uma conexão injetada, clínica vinculada e a mesma
+intenção imutável para recuperar o resultado. Retorna `AppliedChange`, com
+revisão, ETag resultante (nulo para cancelamento) e `event_key` SHA-256 estável
+para deduplicação posterior. A consulta não chama provedores, não altera o
+registro e não faz claim de envio. Leituras repetidas retornam o mesmo evento.
+
+A revisão avança apenas quando uma alteração aplicada é persistida. Uma nova
+alteração pendente ou desconhecida bloqueia a leitura do resultado anterior
+como confirmação atual. Uma revisão posterior também bloqueia essa leitura;
+as linhas históricas são preservadas. A conta de aplicação do laboratório
+recebe SELECT/INSERT na outbox, sem UPDATE/DELETE. Essa configuração de
+permissões é da fixture, não uma migração de produção nem isolamento por RLS.
+
+O adapter de confirmação deverá fornecer a intenção original, verificar
+identidade/consentimento e revalidar revisão ao fazer claim durável de envio.
+Existe uma janela entre esta consulta e um envio futuro; esta leitura sozinha
+não elimina corrida com nova alteração. O adapter também deverá usar a chave
+estável na deduplicação e vincular o recibo assinado do provedor. Nenhum desses
+passos de envio foi ligado ou executado nesta extensão. Não há polling,
+consumo de fila, lease, destinatário, mensagem pronta ou garantia de exactly-once.
 
 ## Testes e isolamento
 
@@ -39,7 +70,7 @@ A suíte `scripts/morpheus_booking_changes_pg_suite.py` executa PostgreSQL real
 com transporte Calendar fictício. A reserva inicial é uma fixture administrativa
 que representa um evento previamente confirmado; não comprova sua criação real.
 
-19 casos cobrem:
+Os 19 casos originais cobrem:
 
 - remarcação seguida de cancelamento, visibilidade do claim em outra conexão;
 - quatro tentativas simultâneas na mesma reserva, um único PATCH;
@@ -53,16 +84,30 @@ que representa um evento previamente confirmado; não comprova sua criação rea
 - restrição de DDL da conta de aplicação e modo explícito;
 - escrita aplicada, ACK perdido e leitura divergente conservando as reservas.
 
+Os dez novos casos comprovam:
+
+- leitura do evento por novas conexões após ACK final perdido em remarcação;
+- a mesma recuperação em cancelamento, sem repetir DELETE;
+- INSERT da outbox negado pelo PostgreSQL revertendo reserva, revisão e resultado;
+- invisibilidade do resultado/evento antes do commit para outra conexão;
+- quatro finalizadores concorrentes produzindo um único evento e revisão;
+- ausência de eventos para resultados não aplicados;
+- leitura condicionada à intenção exata e clínica correta;
+- cancelamento posterior invalidando a confirmação antiga e preservando histórico;
+- alteração pendente/unknown bloqueando o evento anterior até resolução;
+- chave distinta entre clínicas com os mesmos IDs e proibição de UPDATE/DELETE.
+
 Execução na VM local do laboratório #70/#71: PostgreSQL 16.15, Python 3.12.14,
 psycopg 3.3.6, usuário de sistema UID 1000. Sem NIC, diretório compartilhado ou
 porta publicada. Somente socket Unix privado. Guardas verificam marcador,
 opt-in, ausência de configurações PG ambientes, PG16 e conta sem SUPERUSER,
 CREATEDB, CREATEROLE, REPLICATION ou BYPASSRLS. DDL usa conta de fixture;
-aplicação usa permissões SELECT/INSERT/UPDATE. Isto não implementa RLS.
+aplicação usa permissões SELECT/INSERT/UPDATE no journal e SELECT/INSERT na
+outbox. Isto não implementa RLS.
 
 O manifesto fixa seis fontes: quatro arquivos existentes conferidos com a base
 e os dois arquivos novos. O builder verifica todos antes de preparar a VM.
-A suíte exige contagem exata e zero skips; verifica schema removido, encerramento
+A suíte exige contagem exata de 29 e zero skips; verifica schema removido, encerramento
 normal do PostgreSQL e término da VM. Horários, resultado final, imagem e versões
 estão no JSON de evidência; resultados individuais estão no log.
 
@@ -92,7 +137,8 @@ As fontes não incluem conexão autenticada ao Google, consentimento, fluxo inic
 WhatsApp, integração do cadastro inicial, provisão pública de schemas ou worker.
 Confirmação humana e disponibilidade no provedor permanecem dever do chamador,
 através da guarda do candidato Calendar. `may_notify` indica somente commit de
-resultado aplicado; não autoriza contato nem substitui consentimento/outbox.
+resultado aplicado; não autoriza contato nem substitui consentimento, claim
+de envio ou recibo. `AppliedChange` também não autoriza contato.
 
 A VM usa RAM; fsync não comprova recuperação após queda do host. A recuperação
 testada recria o objeto/consulta por novas conexões, não reinicia o processo de
@@ -103,3 +149,9 @@ a integração com o armazenamento inicial de reservas precisa de adapter revisa
 O teste completo real Google/WhatsApp continua bloqueado no runtime apontado na
 issue #46. Nenhuma evidência desta entrega promove esse gate. Sem credenciais
 reais, Render, envio, evento real, merge, deploy, CI ou custo novo.
+
+Reverificação somente leitura em 23/10/2026, 20h59 UTC: `/healthz` retornou 200;
+`/oauth/google/status` retornou 503, `oauth_host_configuration_required`,
+`google_connected=false`, `production_ready=false`. O último deploy segue LIVE
+em `0866cc940b6fa4799b2cd61ae2a1dfcb60d003bd`. Os testes desta branch não são
+evidência de execução da jornada nesse serviço.
