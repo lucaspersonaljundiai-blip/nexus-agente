@@ -61,6 +61,21 @@ def _is_repo_url(value: object) -> bool:
         return False
 
 
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Fail closed on ambiguous JSON, including keys with Unicode escapes.
+
+    Never include the offending key or value in errors: manifests may contain
+    sensitive data despite the contract's restricted fields.
+    """
+    fields: dict[str, object] = {}
+    for key, value in pairs:
+        if key in fields:
+            raise EvidenceContractError("duplicate JSON object key")
+        fields[key] = value
+    return fields
+
+
 def evaluate(manifest: object) -> dict:
     """Classify claims for human review. Does NOT verify or approve any gate.
 
@@ -147,7 +162,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.manifest.stat().st_size > MAX_DOCUMENT_BYTES:
             raise EvidenceContractError("manifest exceeds size limit")
-        data = json.loads(args.manifest.read_text(encoding="utf-8"))
+        data = json.loads(args.manifest.read_text(encoding="utf-8"),
+                          object_pairs_hook=_reject_duplicate_json_keys)
         report = evaluate(data)
     except (OSError, UnicodeError, json.JSONDecodeError, EvidenceContractError) as exc:
         # Never echo patient/source content or file paths from an invalid record.
