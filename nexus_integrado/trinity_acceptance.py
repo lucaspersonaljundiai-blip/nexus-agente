@@ -1,0 +1,162 @@
+"""Trinity's offline evidence inventory for NEXUS pilot acceptance.
+
+This module checks *metadata*, not truth, signatures, provider state, or clinical
+readiness. In particular, a provider claim is NEVER automatically approved.
+No network access, credentials, patient data, or production operations.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+
+REPOSITORY = "lucaspersonaljundiai-blip/nexus-agente"
+GATES = {
+    1: "WhatsApp inbound recebido e correlacionado",
+    2: "Intenção e briefing mínimo",
+    3: "Disponibilidade da agenda de teste",
+    4: "Oferta e escolha de horário",
+    5: "Confirmação explícita e revalidação",
+    6: "Evento único no calendário de teste",
+    7: "Resumo ao profissional fictício",
+    8: "Remarcação e cancelamento",
+    9: "Recuperação segura de falhas",
+    10: "Segurança e autorização do piloto",
+}
+ENVIRONMENTS = frozenset({"offline_mock", "provider_sandbox"})
+RESULTS = frozenset({"passed", "failed", "not_run"})
+SHA_RE = re.compile(r"[0-9a-fA-F]{40}\Z")
+MAX_RECORDS = 100
+MAX_DOCUMENT_BYTES = 1_000_000
+
+
+class EvidenceContractError(ValueError):
+    """Invalid metadata: never interpret an invalid file as approved evidence."""
+
+
+def _is_sha(value: object) -> bool:
+    return type(value) is str and bool(SHA_RE.fullmatch(value))
+
+
+def _is_repo_url(value: object) -> bool:
+    if not isinstance(value, str) or not value or len(value) > 500:
+        return False
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme != "https" or parsed.netloc != "github.com"
+                or parsed.query or parsed.fragment or parsed.username
+                or parsed.password or parsed.port is not None):
+            return False
+        decoded = unquote(parsed.path)
+        prefix = f"/{REPOSITORY}/"
+        if not decoded.startswith(prefix) or decoded == prefix:
+            return False
+        return all(part not in ("", ".", "..") for part in decoded.split("/")[1:])
+    except ValueError:
+        return False
+
+
+def evaluate(manifest: object) -> dict:
+    """Classify claims for human review. Does NOT verify or approve any gate.
+
+    Expected input: {schema_version: 1, base_commit: sha40, records: [...]}.
+    Each record has gate (1..10), environment (offline_mock or
+    provider_sandbox), result (passed, failed, not_run), commit (sha40),
+    and evidence_url (same-repo HTTPS GitHub link) except for not_run.
+    Records cannot contain patient names, message text or credentials.
+    """
+    if type(manifest) is not dict or set(manifest) != {"schema_version", "base_commit", "records"}:
+        raise EvidenceContractError("expected precisely schema_version, base_commit and records")
+    if type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1:
+        raise EvidenceContractError("unsupported schema_version")
+    if not _is_sha(manifest["base_commit"]):
+        raise EvidenceContractError("base_commit must be a full Git SHA")
+    records = manifest["records"]
+    if type(records) is not list or len(records) > MAX_RECORDS:
+        raise EvidenceContractError("records must be a bounded list")
+
+    by_gate: dict[int, list[dict]] = {gate: [] for gate in GATES}
+    seen = set()
+    for record in records:
+        if type(record) is not dict:
+            raise EvidenceContractError("each record must be an object")
+        is_not_run = record.get("result") == "not_run"
+        expected = {"gate", "environment", "result", "commit"}
+        if not is_not_run:
+            expected.add("evidence_url")
+        if set(record) != expected:
+            raise EvidenceContractError("record fields do not match the evidence contract")
+        gate = record["gate"]
+        if type(gate) is not int or gate not in GATES:
+            raise EvidenceContractError("gate must be a number from 1 to 10")
+        if type(record["environment"]) is not str or record["environment"] not in ENVIRONMENTS:
+            raise EvidenceContractError("unknown evidence environment")
+        if type(record["result"]) is not str or record["result"] not in RESULTS:
+            raise EvidenceContractError("unknown execution result")
+        if not _is_sha(record["commit"]):
+            raise EvidenceContractError("record commit must be a full Git SHA")
+        if not is_not_run and not _is_repo_url(record["evidence_url"]):
+            raise EvidenceContractError("evidence_url must be a clean link inside the NEXUS repository")
+        fingerprint = (gate, record["environment"], record["result"], record["commit"],
+                       record.get("evidence_url"))
+        if fingerprint in seen:
+            raise EvidenceContractError("duplicate evidence record")
+        seen.add(fingerprint)
+        by_gate[gate].append(record)
+
+    output = []
+    for gate, title in GATES.items():
+        claims = by_gate[gate]
+        if any(c["result"] == "failed" for c in claims):
+            status = "failure_reported"
+        elif any(c["result"] == "passed" and c["environment"] == "provider_sandbox"
+                 for c in claims):
+            status = "provider_claim_needs_independent_review"
+        elif any(c["result"] == "passed" for c in claims):
+            status = "local_only"
+        elif claims:
+            status = "not_executed"
+        else:
+            status = "no_evidence"
+        output.append({"gate": gate, "title": title, "documentary_status": status,
+                       "evidence_records": len(claims)})
+
+    counts = Counter(g["documentary_status"] for g in output)
+    return {
+        "schema_version": 1,
+        "base_commit": manifest["base_commit"].lower(),
+        "repository": REPOSITORY,
+        "gates": output,
+        "documentary_counts": dict(sorted(counts.items())),
+        "automatic_approval_performed": False,
+        "human_review_and_external_correlation_required": True,
+        "notice": ("This inventory validates record shape only. URLs, commits, "
+                   "provider identity and test outputs were not independently checked."),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Inventário documental Trinity (não concede aceite E2E)")
+    parser.add_argument("manifest", type=Path, help="JSON de evidências sintéticas/sanitizadas")
+    args = parser.parse_args(argv)
+    try:
+        if args.manifest.stat().st_size > MAX_DOCUMENT_BYTES:
+            raise EvidenceContractError("manifest exceeds size limit")
+        data = json.loads(args.manifest.read_text(encoding="utf-8"))
+        report = evaluate(data)
+    except (OSError, UnicodeError, json.JSONDecodeError, EvidenceContractError) as exc:
+        # Never echo patient/source content or file paths from an invalid record.
+        message = str(exc) if isinstance(exc, EvidenceContractError) else "unable to read valid JSON"
+        print(f"INVALID EVIDENCE MANIFEST: {message}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2, ensure_ascii=False, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
