@@ -43,7 +43,7 @@ def _is_sha(value: object) -> bool:
     return type(value) is str and bool(SHA_RE.fullmatch(value))
 
 
-def _is_repo_url(value: object) -> bool:
+def _is_repo_url(value: object, commit: str | None = None) -> bool:
     if not isinstance(value, str) or not value or len(value) > 500:
         return False
     try:
@@ -55,6 +55,10 @@ def _is_repo_url(value: object) -> bool:
         decoded = unquote(parsed.path)
         prefix = f"/{REPOSITORY}/"
         if not decoded.startswith(prefix) or decoded == prefix:
+            return False
+        suffix = decoded[len(prefix):].split("/")
+        if (suffix[0] in ("commit", "blob") and len(suffix) > 1
+                and _is_sha(suffix[1]) and suffix[1].lower() != (commit or "").lower()):
             return False
         return all(part not in ("", ".", "..") for part in decoded.split("/")[1:])
     except ValueError:
@@ -115,8 +119,8 @@ def evaluate(manifest: object) -> dict:
             raise EvidenceContractError("unknown execution result")
         if not _is_sha(record["commit"]):
             raise EvidenceContractError("record commit must be a full Git SHA")
-        if not is_not_run and not _is_repo_url(record["evidence_url"]):
-            raise EvidenceContractError("evidence_url must be a clean link inside the NEXUS repository")
+        if not is_not_run and not _is_repo_url(record["evidence_url"], record["commit"]):
+            raise EvidenceContractError("evidence_url must be a clean, consistent link inside the NEXUS repository")
         fingerprint = (gate, record["environment"], record["result"], record["commit"],
                        record.get("evidence_url"))
         if fingerprint in seen:
