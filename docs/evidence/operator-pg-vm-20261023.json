@@ -1,0 +1,48 @@
+{
+  "started_at_utc": "2026-10-23T18:38:03.407927+00:00",
+  "source_git_blobs_verified": 148,
+  "mode": "local-vm-unix-socket-pg16",
+  "cloud_resources_changed": false,
+  "status": "passed",
+  "qemu_exit": 0,
+  "offline_passed": true,
+  "postgres_passed": true,
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T18:39:20.570337+00:00",
+  "source_commit": "846b824b4c21ab909b8491c7ef562c3a10893fa6",
+  "summaries": [
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 329
+    },
+    {
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0,
+      "tests": 12
+    }
+  ],
+  "vm_initramfs_sha256": "50fb972b7a1e3f3d52bcaafa80f69e101ded1f40d9b2f4404e1332a0a189c3e5",
+  "python_version": "3.12.14 (main, Aug 25 2026, 14:00:49) [Clang 22.1.3 ]",
+  "python_dependencies": {
+    "idna": "3.20",
+    "urllib3": "2.8.0",
+    "psycopg-binary": "3.3.6",
+    "requests": "2.34.2",
+    "cffi": "2.1.1",
+    "pycparser": "3.12",
+    "requests-oauthlib": "2.0.0",
+    "oauthlib": "4.0.0",
+    "charset-normalizer": "3.5.2",
+    "pyasn1": "0.6.4",
+    "certifi": "2026.10.23",
+    "google-auth": "2.62.0",
+    "psycopg": "3.3.6",
+    "google-auth-oauthlib": "1.5.0",
+    "pyasn1_modules": "0.4.2",
+    "typing_extensions": "4.16.0",
+    "cryptography": "50.0.2"
+  }
+}
