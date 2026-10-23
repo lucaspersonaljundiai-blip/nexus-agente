@@ -30,6 +30,10 @@ def run(dsn):
             pilot._META_STATUS_SQL,window._WINDOW_DDL,window._AUDIT_DDL,*ledger._SCHEMA]
         db.execute('CREATE TEMP TABLE nexus_family_pilot_contacts '
             '(clinic_id TEXT,contact_digest TEXT,role TEXT,consent_confirmed BOOLEAN)')
+        # Pin CREATE and lookup to the temporary namespace. The application
+        # uses unqualified CREATE TABLE IF NOT EXISTS; without this, CREATE
+        # would target public even while SELECT sees a same-named TEMP table.
+        db.execute('SET search_path TO pg_temp')
         for sql in statements:
             db.execute(sql.replace('CREATE TABLE IF NOT EXISTS','CREATE TEMP TABLE IF NOT EXISTS',1))
         db.execute('INSERT INTO nexus_family_pilot_contacts VALUES (%s,%s,%s,TRUE)',(clinic,digest,'PAI'))
