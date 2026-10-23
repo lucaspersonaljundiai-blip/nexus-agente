@@ -1,0 +1,12 @@
+{
+  "started_at_utc": "2026-10-23T22:41:37.828176+00:00",
+  "source_git_blobs_verified": 159,
+  "mode": "local-vm-unix-socket-pg16",
+  "cloud_resources_changed": false,
+  "status": "passed",
+  "qemu_exit": 0,
+  "offline_passed": true,
+  "postgres_passed": true,
+  "vm_stopped": true,
+  "finished_at_utc": "2026-10-23T22:42:44.894250+00:00"
+}
