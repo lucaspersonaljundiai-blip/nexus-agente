@@ -134,3 +134,79 @@ técnica fornecer correções. Após handoff OAuth/PG versionado, executar estes
 cenários contra a composição de teste autorizada. Permanecem pendentes HMAC
 até commit PG, resposta correlacionada/recibo e operações Google reais.
 Nenhum arquivo runtime/OAuth/PG foi alterado; só testes e este relatório.
+
+## Revisão independente OAuth v2 — 23/10/2026, 06:42 UTC
+
+Resultado: **103 testes aprovados**, pacote original preservado. Estes testes
+usam DBAPI simulado, AES-GCM real e um teste HTTP por TCP loopback; Google e
+verificação de conta continuam simulados. Não são prova de PostgreSQL servidor,
+OAuth Render, autorização de calendário ou entrega WhatsApp.
+
+Origem revisada: NEXUS_PATCH_GOOGLE_OAUTH_HTTP_2026-10-23.zip, versão 2,
+SHA256 `a4943e28ab1f1d1644bfc658f112feb5924f8f21e0a448aa8ce02854937e75f4`.
+Os sete hashes SHA256 do pacote foram conferidos. Sete dependências foram
+recuperadas do GitHub com os hashes de blob declarados no PROVENANCE,
+base `1dbc49ccfd0e722a2fdeeeee80e17d8116fd45dc` (PR #26).
+O HEAD de laboratório/deploy continua `d74c1ca`; nele faltam os três módulos
+OAuth dessa base e seus três testes. O pacote não deve ser aplicado diretamente
+ao deploy. Nenhum arquivo runtime da Skynet foi publicado ou modificado aqui.
+
+### Tentativa PostgreSQL e limite observado
+
+- PostgreSQL **16.15** compilado de fonte oficial, SHA256 do arquivo tar.bz2:
+  `c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed`.
+- Ambiente isolado de dependências: psycopg **3.3.6**, cryptography **50.0.2**.
+- Criação de socket Unix: `Operation not permitted`.
+- TCP em `127.0.0.1`: bind e HTTP local funcionam.
+- Executor roda como root; `initdb` rejeita root. A troca para o usuário local
+  sem privilégios falha em `runuser: cannot set groups: Operation not permitted`.
+- Nenhum cluster foi inicializado, nenhum servidor PG foi iniciado, nenhum
+  schema real foi criado. **Os 11 testes cliente/servidor NÃO foram executados.**
+  Não houve tentativa de contornar a restrição de usuário, elevar permissões,
+  alterar Render, abrir firewall ou conectar a banco remoto.
+
+### Artefato revisável e próximo executor
+
+`scripts/morpheus_oauth_pg_loopback_review.py` adapta somente o transporte
+da fixture externa e a asserção de interface. O pacote da Skynet permanece
+intacto. O runner fixa host/porta locais, verifica hashes, exige marcadores,
+rejeita root e confere data_directory/roles/fsync/synchronous_commit/
+full_page_writes antes do primeiro reset de schema. Os casos comportamentais
+originais ficam inalterados, inclusive quatro corridas de oito processos,
+rollback, commit com resposta perdida, cifragem, replay e restart.
+Após validar a identidade do cluster, o runner tenta desligá-lo ao terminar.
+
+Validação do runner nesta rodada: compilação Python e rejeição antecipada sem
+opt-in/como root. **Transporte PG, multiprocessing e desligamento ainda não
+validados em servidor**. A evidência da execução está em
+`docs/evidence/morpheus_oauth_review_20261023.json`.
+
+Preparar em executor que permita um usuário sem privilégios e PostgreSQL local:
+
+1. Obter a mesma versão 2 e completar as dependências da base acima, mantendo
+   os bytes originais. O runner rejeita hashes diferentes.
+2. Criar cluster descartável sob uma pasta chamada `pg-local-lab`, pertencente
+   ao usuário executor, com binários PG16 em `install/bin` e dados em `data`.
+   Marcadores: `LOCAL_SYNTHETIC_ONLY` = `nexus-oauth-local-lab-v1`;
+   `LOOPBACK_REVIEW_ONLY` = `morpheus-loopback-review-v1`.
+3. Configurar apenas `listen_addresses='127.0.0.1'`, porta `55439`,
+   `unix_socket_directories=''`, com durabilidade habilitada. Usar somente dados
+   fictícios e autenticação local apropriada ao laboratório; não reutilizar
+   credenciais ou bancos existentes.
+4. Criar banco `nexus_oauth_lab`, administrador com nome do usuário executor
+   e role `nexus_oauth_test_app` com LOGIN, sem superuser/createdb/createrole/
+   replication/bypassrls. A fixture cria/resetará somente `nexus_oauth_v1`.
+5. Executar com `NEXUS_OAUTH_LOOPBACK_REVIEW=local-synthetic-only`,
+   `NEXUS_OAUTH_REVIEW_PACKAGE` apontando à pasta do pacote completo,
+   `NEXUS_PG_TEST_ROOT` apontando ao laboratório, e libpq PG16 disponível ao
+   psycopg. Usar o Python isolado com psycopg 3.3.6/cryptography 50.0.2.
+
+Fonte das opções de transporte:
+https://www.postgresql.org/docs/16/runtime-config-connection.html.
+Fonte oficial compilada:
+https://ftp.postgresql.org/pub/source/v16.15/postgresql-16.15.tar.bz2.
+
+Este runner não integra rotas ao Render, não amplia escopos Google e não substitui
+o handoff versionado da implementação. Mesmo se os 11 casos passarem em outro
+executor, ainda faltarão identidade real, configurações seguras aprovadas,
+OAuth/Calendar de testes e a cadeia WhatsApp/commit/resposta/recibo correlacionada.

@@ -1,0 +1,56 @@
+{
+  "observed_at_utc": "2026-10-23T06:42:01Z",
+  "project": "NEXUS",
+  "reviewer": "Morpheus",
+  "lab_head": "d74c1ca5799f0d788c6a2b5f5ff10f282f723c85",
+  "live_deploy": "dep-dbd9ltvb9u1s738tnr30",
+  "reviewed_package": {
+    "name": "NEXUS_PATCH_GOOGLE_OAUTH_HTTP_2026-10-23.zip",
+    "version": 2,
+    "sha256": "a4943e28ab1f1d1644bfc658f112feb5924f8f21e0a448aa8ce02854937e75f4",
+    "upstream_base": "1dbc49ccfd0e722a2fdeeeee80e17d8116fd45dc",
+    "package_hashes_verified": 7,
+    "dependency_git_blobs_verified": 7,
+    "original_files_modified": false
+  },
+  "offline_suite": {
+    "tests": 103,
+    "passed": 103,
+    "failed": 0,
+    "skipped": 0,
+    "postgres": "DBAPI fake",
+    "google": "fake",
+    "encryption": "real AES-GCM",
+    "http": "TCP loopback with simulated TLS termination",
+    "cryptography": "50.0.2"
+  },
+  "postgres_attempt": {
+    "source_version": "16.15",
+    "source_archive_sha256": "c1575341fa7bd40f5274ea465b34390f4dc64cdd0770af327005caaeb9f6b7ed",
+    "compiled": true,
+    "psycopg": "3.3.6",
+    "unix_socket": "EPERM",
+    "tcp_loopback_bind": "passed",
+    "effective_uid": 0,
+    "initdb": "root rejected",
+    "nonroot_switch": "setgroups EPERM",
+    "cluster_initialized": false,
+    "server_started": false,
+    "tests_prepared": 11,
+    "tests_executed": 0
+  },
+  "runner_validation": {
+    "python_compile": "passed",
+    "missing_opt_in": "rejected before connection",
+    "root_execution": "rejected before connection",
+    "postgres_transport": "not executed",
+    "multiprocess_races": "not executed",
+    "server_shutdown": "not executed"
+  },
+  "real_integration_proven": {
+    "whatsapp_signature_durable_commit_correlated_reply_delivery": false,
+    "server_google_oauth": false,
+    "test_calendar_read_create_reschedule_cancel": false
+  },
+  "next_step": "Run the reviewed 11-case fixture on a disposable PG16 cluster owned by a non-root user; retain actual-provider gates."
+}
