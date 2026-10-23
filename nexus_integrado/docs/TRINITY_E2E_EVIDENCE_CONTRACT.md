@@ -45,3 +45,9 @@ Este controle verifica **higiene e consistência textual**, não autenticidade, 
 - A execução de CI nos PRs de integração, ainda que verde, não substitui um único fluxo E2E com provedores reais. O PR #61 descreve testes PostgreSQL reais isolados, não comprovação do fluxo inteiro.
 - O inventário não abre conexões, não modifica banco ou calendário, não faz deploy, não envia mensagens e não toca credenciais.
 - Futuro: após Skynet e Morpheus entregarem evidências sanitizadas verificáveis, um revisor independente poderá confrontar cada alegação com a versão exata do código e registrar o aceite manual na #47. Não antecipar esses aceites.
+
+## Checagem de percent-escapes e UTF-8 inválido — 23/10/2026, ~13h30 BRT
+
+Uma regressão local na versão anterior demonstrou que nomes de arquivo contendo escapes percentuais malformados (`%GG`, `%2`) ou bytes UTF-8 inválidos (`%FF`, `%C3%28`) passavam por `urllib.parse.unquote`: escapes malformados permaneciam como texto literal e sequências inválidas eram substituídas pelo caractere Unicode U+FFFD. A validação documental tratava esses links ambíguos como estruturalmente aceitos, embora não houvesse comprovação de destino. O módulo passou a recusar escapes `%` sem dois dígitos hexadecimais e a decodificar o caminho com UTF-8 estrito. URLs válidas com `%20`, `%25` e UTF-8 legítimo (ex.: `caf%C3%A9`) continuam permitidas; qualquer alegação de provedor segue sem aprovação automática. Testes de regressão cobrem as rejeições, preservação dos casos válidos e saída da CLI sem eco da URL rejeitada.
+
+**Limite:** esta é uma checagem textual offline, que não resolve redirects, verifica existência de evidência, lê workflow/commit nem comprova uma integração real. Continua obrigatória a revisão independente da versão, ambiente, execução e critérios #47.
