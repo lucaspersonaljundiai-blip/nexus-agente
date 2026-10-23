@@ -25,6 +25,15 @@ from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerif
 from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
 
+# Optional supervised identification composition; never ambiently activated.
+from .google_operator_identification import GoogleOperatorIdentification
+from .google_operator_identification_http import GoogleOperatorIdentificationHTTP
+from .google_operator_candidate_pg import PostgresIdentificationCandidateIntake
+from .google_operator_login import _digest as _login_digest
+
+IDENTIFICATION_ROUTES = frozenset(('/operator/identify', '/operator/identify/start',
+                                   '/operator/identify/callback'))
+
 ROUTES = {
     '/oauth/google/status': 'GET', '/oauth/google/start': 'POST',
     '/oauth/google/callback': 'GET', '/operator/login': 'GET',
@@ -151,15 +160,69 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
     return oauth, login
 
 
+def build_identification_application(*, client, verifier, identification_store,
+        browser_store, supervisor_challenge, browser_digest, clock,
+        flow_factory=bounded_flow, enabled=False):
+    """Compose existing reviewed parts for ONE pre-provisioned ceremony.
+
+    No env reader, provisioning, cookie delivery, DDL or grant. The same clock,
+    challenge and identification store are shared by core and private intake.
+    Browser digest is server-supplied provisioning context, never request JSON.
+    Missing dependencies raise before any connection; default is disabled.
+    """
+    digest = _login_digest(b'identification-supervisor', supervisor_challenge)
+    intake = PostgresIdentificationCandidateIntake(
+        identification_store=identification_store, challenge_digest=digest,
+        browser_digest=browser_digest, clock=clock)
+    core = GoogleOperatorIdentification(client=client, verifier=verifier,
+        store=identification_store, flow_factory=flow_factory, clock=clock,
+        enabled=enabled)
+    return GoogleOperatorIdentificationHTTP(core=core, browser_store=browser_store,
+        supervisor_challenge=supervisor_challenge, candidate_sink=intake,
+        clock=clock, enabled=enabled)
+
+
 class GoogleIntegrationRuntime:
-    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime):
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime,
+                 identification=None):
+        if identification is not None and (type(identification) is not GoogleOperatorIdentificationHTTP
+                or (env.get('NEXUS_GOOGLE_ORIGIN') and
+                    env['NEXUS_GOOGLE_ORIGIN'] != identification.origin)):
+            raise ValueError('Explicit compatible identification application required')
+        self.identification = identification
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
         self._lock = Lock()
         self._apps = None
         self._expires = None
 
     def __call__(self, environ, start_response):
+        # Compose buffered applications without catching server output errors.
+        # Provider/storage failures remain redacted; never retry either stage.
+        prepared = []
+        def prepare(status, headers):
+            prepared.append((status, headers))
+        try:
+            body = self._handle(environ, prepare)
+            if len(prepared) != 1:
+                raise ValueError('Invalid buffered response')
+        except Exception:
+            return _response(start_response, '503 Service Unavailable', {
+                'error': 'oauth_host_unavailable', 'google_connected': False,
+                'production_ready': False})
+        start_response(*prepared[0])
+        return body
+
+    def _handle(self, environ, start_response):
         path = environ.get('PATH_INFO')
+        if path in IDENTIFICATION_ROUTES:
+            # Independent of Calendar bindings: identity discovery cannot depend
+            # on an already enrolled subject. Explicit injection is still required.
+            if self.identification is None:
+                return _response(start_response, '503 Service Unavailable', {
+                    'error': 'identification_not_configured', 'operator_authenticated': False,
+                    'administrator_authorized': False, 'google_connected': False,
+                    'production_ready': False})
+            return self.identification(environ, start_response)
         if path not in ROUTES:
             return _response(start_response, '404 Not Found', {'error': 'not_found'})
         if environ.get('REQUEST_METHOD') != ROUTES[path]:

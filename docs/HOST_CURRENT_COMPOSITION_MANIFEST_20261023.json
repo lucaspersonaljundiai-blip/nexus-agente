@@ -1,0 +1,102 @@
+{
+  "remote_base": "c2d1646eef5079707abad11f86fe20a087cea07c",
+  "base_tree": "5aa382a217346c60ec7a1eff288974b48e2a2b24",
+  "base_blobs": 467,
+  "overlay": [
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification.py",
+      "blob": "f94455752f3e43a58c1a66554d4f559a47126d48",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification_pg.py",
+      "blob": "d0b35ff0775ba49cf2334cf864dedb5dd6656c8c",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification_http.py",
+      "blob": "9489ee8ad41d41956767b566b2c09893f27d6069",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_candidate_pg.py",
+      "blob": "f3a67b2fff86e044cdd1f668ca753bb814d5b902",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login_http.py",
+      "blob": "68ed2eb2afcb371509f2ba8fcebc4ce89662165d",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py",
+      "blob": "5a4dbb345be80683523166378dfe4d42e3693cb3",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_operator_identification.py",
+      "blob": "f07ac55edcbcd66eb85af7328d2282f4d9fb9e97",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_operator_identification_pg.py",
+      "blob": "d0d8c74d7c6fed9e5b81a62144b57a05b9b49fa9",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_operator_identification_http.py",
+      "blob": "1e2da26fcc7674cac4cb2b8088bc3a0158a705cd",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_operator_candidate_pg.py",
+      "blob": "7c7c4a2f0e07dc8c3c23ba2055f505f82e5a73d6",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_morpheus_oauth_callback_deadline.py",
+      "blob": "70f26e860ff60d35f71d14bae0a059265bf871b4",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_morpheus_published_oauth_deadline.py",
+      "blob": "8f72e3d6ed06f86b28ac5bdce4daa7db932118fd",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_published_oauth_wsgi_boundary.py",
+      "blob": "01c7d3a4f394ac59a2f4373c6ba5884d3d34f879",
+      "source": "497795504ededb99b8a806c8f2c4ac0ba300681e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_integration_runtime.py",
+      "blob": "b213c18b633d322677559b651d6221c7c1638a1c",
+      "source": "reviewed local de7758f / ca8c76c / 5e45e2b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_wsgi.py",
+      "blob": "b9c6ce316391da1377f0e312805f1704a85e9940",
+      "source": "reviewed local de7758f / ca8c76c / 5e45e2b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_identification_runtime.py",
+      "blob": "1e6f0bfc5b7312f72fa2c7936009885b8ace76ed",
+      "source": "reviewed local de7758f / ca8c76c / 5e45e2b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_identification_host_routing.py",
+      "blob": "333950fcb9c0ed2bb1a851791faebce55e061d31",
+      "source": "reviewed local de7758f / ca8c76c / 5e45e2b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_identification_host_full_startup.py",
+      "blob": "8a1e3e63d87c1c4006a1cb17453bd977b04c8348",
+      "source": "reviewed local de7758f / ca8c76c / 5e45e2b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_login_transport_current_host.py",
+      "blob": "21cc374533b4c67f7d93d76eff024a810db503d7",
+      "source": "ResponseLossExperiment only from reviewed a03ea0e27b59e311a0d2e58c08c34cadcad67ef2; alternative runtime tests excluded"
+    }
+  ]
+}
