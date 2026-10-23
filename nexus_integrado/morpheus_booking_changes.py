@@ -101,10 +101,13 @@ class ChangeStore:
         if i.clinic_id!=self.clinic: raise ValueError('Clinic mismatch')
         return (i.clinic_id,i.calendar_id,i.professional_id,i.unit_id)
 
+    def scope_lock_key(self, i):
+        return json.dumps(('morpheus-changes-v1',*self._scope(i)),separators=(',',':'))
+
     def _lock(self,db,i):
         # Scope lock serializes overlap checks and release of both reservations.
-        key=json.dumps(('morpheus-changes-v1',*self._scope(i)),separators=(',',':'))
-        db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',(key,))
+        db.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',
+                   (self.scope_lock_key(i),))
 
     def claim(self,i):
         scope=self._scope(i)

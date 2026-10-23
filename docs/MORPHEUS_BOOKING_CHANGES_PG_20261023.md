@@ -1,5 +1,10 @@
 # Remarcação e cancelamento com journal e outbox PostgreSQL
 
+Este relatório descreve a etapa de 29 casos validada em `f6e9ede`.
+O builder atual também executa a composição de confirmação; veja
+[o relatório da extensão](MORPHEUS_BOOKING_CHANGES_CONFIRMATION_20261023.md)
+para a seleção atual, permissões adicionais do schema de piloto e limites.
+
 Entrega operacional Morpheus para a issue #46, em branch isolada da composição
 `646d6fee1f3a8ff44c634b2ab9305314aa01408c`. O novo código não está publicado no
 serviço Render. Nenhum módulo Skynet/Trinity ou candidato Calendar foi alterado.

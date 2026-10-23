@@ -86,17 +86,18 @@ assert sorted(p.name for p in pathlib.Path('/sys/class/net').iterdir())==['lo']
 assert not any(k.startswith('PG') for k in os.environ)
 os.environ['NEXUS_MORPHEUS_CHANGES_TESTS']='morpheus-booking-changes-private-vm-v1'
 from scripts.morpheus_booking_changes_pg_suite import connect,ChangePGTests,CASE_COUNT
+from scripts.morpheus_change_confirmation_pg_suite import confirmation_suite,CASE_COUNT as CONFIRMATION_CASE_COUNT
 with connect(True) as db:
     version=db.execute('SHOW server_version').fetchone()[0]
     print('NEXUS_CHANGES_ENV='+json.dumps(dict(postgres_version=version,python=sys.version.split()[0],psycopg=psycopg.__version__,uid=os.geteuid(),interfaces=['lo'])),flush=True)
-suite=unittest.defaultTestLoader.loadTestsFromTestCase(ChangePGTests)
+suite=unittest.TestSuite([unittest.defaultTestLoader.loadTestsFromTestCase(ChangePGTests),confirmation_suite()])
 result=unittest.TextTestRunner(verbosity=2).run(suite)
 summary=dict(tests=result.testsRun,errors=len(result.errors),failures=len(result.failures),skipped=len(result.skipped))
 print(json.dumps(summary,sort_keys=True),flush=True)
-code=0 if result.wasSuccessful() and result.testsRun==CASE_COUNT==29 and not result.skipped else 1
+code=0 if result.wasSuccessful() and result.testsRun==46 and CASE_COUNT==29 and CONFIRMATION_CASE_COUNT==17 and not result.skipped else 1
 print('NEXUS_CHANGES_REAL_PG_EXIT='+str(code),flush=True)
 with connect(True) as db:
-    remaining=db.execute("SELECT count(*) FROM pg_namespace WHERE nspname='morpheus_changes_v1'").fetchone()[0]
+    remaining=db.execute("SELECT count(*) FROM pg_namespace WHERE nspname IN ('morpheus_changes_v1','morpheus_confirmation_v1')").fetchone()[0]
     print('NEXUS_CHANGES_REMAINING_SCHEMA='+str(remaining),flush=True)
     assert remaining==0
 raise SystemExit(code)
@@ -170,7 +171,7 @@ poweroff -f
     report = dict(started_at_utc=datetime.now(timezone.utc).isoformat(),
                   source_git_blobs_verified=len(manifest), mode='local-vm-unix-socket-pg16',
                   cloud_resources_changed=False, status='failed',
-                  source_base_sha='921a499293062cfc9a22327a336805721e1f2604',
+                  source_base_sha='f6e9edecea05a98d1843160ccf96b6b5add0c68b',
                   command=command, initramfs_sha256=hashlib.sha256((out/'initramfs.cpio.gz').read_bytes()).hexdigest())
     with (out / 'console.log').open('w') as console:
         process = subprocess.Popen(command, env=env, stdout=console,
@@ -188,7 +189,7 @@ poweroff -f
             for line in log.splitlines():
                 if line.startswith('NEXUS_CHANGES_ENV='):
                     report['environment']=json.loads(line.split('=',1)[1])
-            exact=summaries==[dict(tests=n,errors=0,failures=0,skipped=0) for n in (29,)]
+            exact=summaries==[dict(tests=n,errors=0,failures=0,skipped=0) for n in (46,)]
             if code == 0 and exact and report['postgres_stopped'] and report['fixture_schema_removed'] and report['postgres_passed'] and 'NEXUS_CHANGES_VM_EXIT=0' in log:
                 report['status'] = 'passed'
         finally:
