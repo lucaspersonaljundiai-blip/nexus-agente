@@ -1,0 +1,41 @@
+{
+  "target_sha": "183b5924f01630eb810dedce139bc2d10e7cd7f7",
+  "recorded_at_utc": "2026-10-23T23:31:15.426675+00:00",
+  "python": "3.12.14",
+  "source_git_blobs": [
+    {
+      "path": "nexus_integrado/tests/test_trinity_acceptance.py",
+      "git_blob": "504e620276c7d8ca383c3662e6e9411c7da6204d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_trinity_witness_correlation.py",
+      "git_blob": "2b064c2700533bf62f5ff49099de21b7f0c85441"
+    },
+    {
+      "path": "nexus_integrado/trinity_acceptance.py",
+      "git_blob": "f6419cdd2be133a023400438063b9eff2e0a4d6b"
+    },
+    {
+      "path": "nexus_integrado/trinity_witness_correlation.py",
+      "git_blob": "bcf70d6e80b06c21fb3b9b09ad7c0a22afed49e6"
+    }
+  ],
+  "source_verified_before_and_after": true,
+  "tests": {
+    "published_pr62": 52,
+    "published_pr75": 19,
+    "independent_cli": 12,
+    "total": 83,
+    "errors": 0,
+    "failures": 0,
+    "skips": 0,
+    "seconds": 0.862
+  },
+  "real_dependency": true,
+  "stub_in_independent_tests": false,
+  "command": "cd nexus_integrado && PYTHONPATH=.:tests python -m unittest test_trinity_acceptance test_trinity_witness_correlation test_morpheus_witness_cli_integration -v",
+  "log_sha256": "0be504b8669b90c1ba219f676ab335dcbc704c1f7b9f2868818b3b5352a0b802",
+  "provider_calls": 0,
+  "e2e_gates_approved": 0,
+  "production_files_modified": 0
+}
