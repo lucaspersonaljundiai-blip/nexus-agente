@@ -299,5 +299,43 @@ class TrinityAcceptanceTests(unittest.TestCase):
             self.assertNotIn("SENSITIVE_FAKE_TOKEN", errors.getvalue())
 
 
+    def test_cli_rejects_excessive_json_integer_without_traceback(self):
+        import sys
+
+        get_limit = getattr(sys, "get_int_max_str_digits", None)
+        if get_limit is None or get_limit() == 0:
+            self.skipTest("interpreter has no enabled integer conversion limit")
+        raw = '{"schema_version":' + '9' * (get_limit() + 1) + '}'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "untrusted.json"
+            path.write_text(raw, encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(errors.getvalue(),
+                             "INVALID EVIDENCE MANIFEST: unable to read valid JSON\\n")
+            self.assertNotIn(directory, errors.getvalue())
+
+    def test_cli_rejects_deep_json_without_traceback(self):
+        import sys
+
+        depth = max(10000, sys.getrecursionlimit() * 10)
+        raw = "[" * depth + "0" + "]" * depth
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "untrusted.json"
+            path.write_text(raw, encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(output.getvalue(), "")
+            self.assertEqual(errors.getvalue(),
+                             "INVALID EVIDENCE MANIFEST: unable to read valid JSON\\n")
+            self.assertNotIn(directory, errors.getvalue())
+
+
+
 if __name__ == "__main__":
     unittest.main()
