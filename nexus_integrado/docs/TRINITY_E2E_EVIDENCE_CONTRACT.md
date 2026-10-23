@@ -39,7 +39,19 @@ Este controle verifica **higiene e consistência textual**, não autenticidade, 
 
 ## Proveniência e limites
 
+### Limites do parser JSON — revisão Work
+
+A CLI trata também `ValueError` e `RecursionError` do parser, retornando código
+2 e mensagem genérica, sem traceback ou caminho local. Isso cobre inteiros
+que excedem o limite de conversão do Python e documentos profundamente
+aninhados, mesmo abaixo do limite de tamanho do arquivo. O limite de dígitos
+do interpretador é preservado; não é desativado para aceitar a entrada.
+As mensagens específicas de `EvidenceContractError` continuam sanitizadas.
+Esses testes verificam somente rejeição da entrada documental; não demonstram
+disponibilidade sob carga, segurança de provedores ou aprovação do piloto.
+
 - Base original para esta adição isolada: main@1fdd98a15ec843d6eb4fdbfc14669fe5e6fa278c em 23/10/2026. Os PRs #39, #41, #59 e #61 continuam fora da branch.
 - A execução de CI nos PRs de integração, ainda que verde, não substitui um único fluxo E2E com provedores reais. O PR #61 descreve testes PostgreSQL reais isolados, não comprovação do fluxo inteiro.
 - O inventário não abre conexões, não modifica banco ou calendário, não faz deploy, não envia mensagens e não toca credenciais.
 - Futuro: após Skynet e Morpheus entregarem evidências sanitizadas verificáveis, um revisor independente poderá confrontar cada alegação com a versão exata do código e registrar o aceite manual na #47. Não antecipar esses aceites.
+
