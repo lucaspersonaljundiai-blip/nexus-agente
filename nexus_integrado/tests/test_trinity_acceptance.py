@@ -110,6 +110,35 @@ class TrinityAcceptanceTests(unittest.TestCase):
         item = record()
         self.assertInvalid(example([item, dict(item)]))
 
+    def test_reject_mismatched_sha_in_immutable_commit_url(self):
+        url = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/commit/" + "b" * 40
+        self.assertInvalid(example([record(url=url)]))
+
+    def test_reject_mismatched_sha_in_immutable_blob_url(self):
+        url = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+               + "b" * 40 + "/docs/example.json")
+        self.assertInvalid(example([record(url=url)]))
+
+    def test_accept_matching_sha_in_immutable_url_without_approval(self):
+        prefix = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+        for route in ("commit/" + SHA.upper(), "blob/" + SHA.upper() + "/docs/example.json"):
+            with self.subTest(route=route):
+                report = evaluate(example([record(url=prefix + route)]))
+                self.assertEqual(report["gates"][0]["documentary_status"], "local_only")
+                self.assertFalse(report["automatic_approval_performed"])
+
+    def test_cli_rejects_immutable_link_sha_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "mismatched.json"
+            url = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/commit/" + "b" * 40
+            path.write_text(json.dumps(example([record(url=url)])), encoding="utf-8")
+            out, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertNotIn("b" * 40, errors.getvalue())
+
     def test_reject_unbounded_manifest(self):
         self.assertInvalid(example([record()] * 101))
 
