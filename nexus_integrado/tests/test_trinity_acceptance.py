@@ -211,6 +211,44 @@ class TrinityAcceptanceTests(unittest.TestCase):
         self.assertEqual(report["gates"][0]["documentary_status"], "local_only")
         self.assertFalse(report["automatic_approval_performed"])
 
+    def test_reject_malformed_percent_escapes_in_evidence_url(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        for suffix in ("file%GG.json", "file%2.json", "file%2G.json", "file%.json"):
+            with self.subTest(suffix=suffix):
+                self.assertInvalid(example([record(url=base + suffix)]))
+
+    def test_reject_invalid_utf8_in_percent_encoded_evidence_path(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        for suffix in ("file%FF.json", "file%C3%28.json", "file%E0%A0.json"):
+            with self.subTest(suffix=suffix):
+                self.assertInvalid(example([record(url=base + suffix)]))
+
+    def test_allow_valid_percent_encodings_without_e2e_approval(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        for suffix in ("file%20name.json", "caf%C3%A9.json", "literal%25name.json"):
+            with self.subTest(suffix=suffix):
+                report = evaluate(example([record(url=base + suffix,
+                                                  environment="provider_sandbox")]))
+                self.assertEqual(report["gates"][0]["documentary_status"],
+                                 "provider_claim_needs_independent_review")
+                self.assertFalse(report["automatic_approval_performed"])
+
+    def test_cli_rejects_invalid_utf8_link_without_echo(self):
+        bad = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+               "blob/" + SHA + "/docs/file%FF.json")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "invalid-utf8.json"
+            path.write_text(json.dumps(example([record(url=bad)])), encoding="utf-8")
+            out, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertNotIn(bad, errors.getvalue())
+
     def test_cli_rejects_percent_encoded_control_without_echoing_link(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "encoded-control.json"
