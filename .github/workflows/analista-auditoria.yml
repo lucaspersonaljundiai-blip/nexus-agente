@@ -1,0 +1,23 @@
+name: NEXUS - auditoria diaria do Analista
+on:
+  schedule:
+    - cron: '15 12 * * *'
+  workflow_dispatch:
+permissions:
+  issues: read
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Auditar evidencias das reunioes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/audit_analista.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: analista-auditoria
+          path: analista-auditoria.json
