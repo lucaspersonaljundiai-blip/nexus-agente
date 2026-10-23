@@ -74,8 +74,15 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
         if not decoded.startswith(prefix) or decoded == prefix:
             return False
         suffix = decoded[len(prefix):].split("/")
-        if (suffix[0] in ("commit", "blob") and len(suffix) > 1
-                and _is_sha(suffix[1]) and suffix[1].lower() != (commit or "").lower()):
+        # A commit permalink is /commit/<ref>; a blob link must identify an
+        # actual file path under /blob/<ref>/. Do not misclassify incomplete or
+        # overlong routes as structurally valid evidence links.
+        if suffix[0] == "commit" and len(suffix) != 2:
+            return False
+        if suffix[0] == "blob" and len(suffix) < 3:
+            return False
+        if (suffix[0] in ("commit", "blob") and _is_sha(suffix[1])
+                and suffix[1].lower() != (commit or "").lower()):
             return False
         return all(part not in ("", ".", "..") for part in decoded.split("/")[1:])
     except ValueError:

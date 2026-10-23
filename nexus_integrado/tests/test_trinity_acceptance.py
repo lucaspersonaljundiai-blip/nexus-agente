@@ -337,5 +337,27 @@ class TrinityAcceptanceTests(unittest.TestCase):
 
 
 
+    def test_reject_blob_permalink_without_file_path(self):
+        base = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+        for reference in (SHA, "main"):
+            with self.subTest(reference=reference):
+                self.assertInvalid(example([record(url=base + reference)]))
+
+    def test_reject_commit_permalink_with_extra_path(self):
+        url = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+               "commit/" + SHA + "/unexpected")
+        self.assertInvalid(example([record(url=url)]))
+
+    def test_allow_well_shaped_blob_and_commit_evidence_links(self):
+        base = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+        for path in ("commit/" + SHA, "blob/" + SHA + "/docs/file%20name.json",
+                     "blob/main/docs/file.json"):
+            with self.subTest(path=path):
+                report = evaluate(example([record(url=base + path,
+                                                  environment="provider_sandbox")]))
+                self.assertEqual(report["gates"][0]["documentary_status"],
+                                 "provider_claim_needs_independent_review")
+                self.assertFalse(report["automatic_approval_performed"])
+
 if __name__ == "__main__":
     unittest.main()
