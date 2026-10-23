@@ -46,6 +46,12 @@ def _is_sha(value: object) -> bool:
 def _is_repo_url(value: object, commit: str | None = None) -> bool:
     if not isinstance(value, str) or not value or len(value) > 500:
         return False
+    # urlsplit silently strips tabs/newlines and leading C0/space. Validate
+    # original input before parsing so the cited link is never normalized
+    # from ambiguous raw text (including backslashes and DEL).
+    if any(char.isspace() or char == "\\" or ord(char) < 0x20 or ord(char) == 0x7f
+           for char in value):
+        return False
     try:
         parsed = urlsplit(value)
         if (parsed.scheme != "https" or parsed.netloc != "github.com"
