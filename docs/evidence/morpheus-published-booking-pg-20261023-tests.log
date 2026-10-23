@@ -1,0 +1,18 @@
+test_create_commit_single_reply_and_correlated_receipt (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_create_commit_single_reply_and_correlated_receipt) ... ok
+test_denied_confirmation_guard_prevents_mutation (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_denied_confirmation_guard_prevents_mutation) ... ok
+test_duplicate_booking_does_not_write_or_send_again (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_duplicate_booking_does_not_write_or_send_again) ... ok
+test_expiry_during_prewrite_guard_prevents_mutation_and_reply (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_expiry_during_prewrite_guard_prevents_mutation_and_reply) ... ok
+test_finalize_commit_failure_blocks_confirmation (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_finalize_commit_failure_blocks_confirmation) ... ok
+test_invalid_signed_receipt_cannot_confirm_bound_reply (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_invalid_signed_receipt_cannot_confirm_bound_reply) ... ok
+test_lost_claim_commit_ack_stops_before_provider (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_lost_claim_commit_ack_stops_before_provider) ... ok
+test_lost_finalize_commit_ack_blocks_confirmation (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_lost_finalize_commit_ack_blocks_confirmation) ... ok
+test_provider_lost_ack_reconciles_one_mutation (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_provider_lost_ack_reconciles_one_mutation) ... ok
+test_receipt_before_reply_reconciles_in_published_sender (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_receipt_before_reply_reconciles_in_published_sender) ... ok
+test_receipt_commit_failure_returns_503_then_replay_reconciles (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_receipt_commit_failure_returns_503_then_replay_reconciles) ... ok
+test_two_bookings_same_exact_slot_allow_one_provider_write (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_two_bookings_same_exact_slot_allow_one_provider_write) ... ok
+test_unreconciled_provider_outcome_never_confirms_or_retries (scripts.morpheus_published_booking_pg_suite.CompositionTests.test_unreconciled_provider_outcome_never_confirms_or_retries) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 12.026s
+
+OK
