@@ -1,7 +1,7 @@
 """Independent acceptance probes for #47/#48, using in-memory simulation only.
 
 Run: python -m unittest discover -s tests -p test_morpheus_operational_scenario_a.py -v
-Known acceptance failures are intentionally NOT skipped or marked expectedFailure.
+Acceptance regressions are never skipped or marked expectedFailure.
 No Meta signature, PostgreSQL, OAuth or provider delivery is exercised here.
 """
 import socket
@@ -140,6 +140,75 @@ class MorpheusOperationalScenarioA(unittest.TestCase):
         for name in ("whatsapp_messages_sent", "calendar_events_created", "paid_ai_requests"):
             self.assertEqual(summary[name], 0)
         self.assertFalse(summary["external_integration_enabled"])
+
+    def test_d_second_option_keeps_its_identity_when_first_is_booked(self):
+        a, b = FAMILY_TESTERS[:2]
+        self.intake(a)
+        self.intake(b)
+        self.send(a, "1")
+        self.send(a, "CONFIRMAR")
+        selected = self.send(b, "2")
+        self.assertEqual(selected.status, "awaiting_confirmation")
+        self.assertEqual(selected.slot_id, FICTITIOUS_SLOTS[1].slot_id)
+        confirmed = self.send(b, "CONFIRMAR")
+        self.assertEqual(confirmed.slot_id, FICTITIOUS_SLOTS[1].slot_id)
+        self.assertEqual(self.clinic.summary()["fictional_slots_booked"], 2)
+
+    def test_d_taken_selection_refreshes_menu_without_booking_or_replay_effect(self):
+        a, b = FAMILY_TESTERS[:2]
+        self.intake(a)
+        self.intake(b)
+        self.send(a, "1")
+        self.send(a, "CONFIRMAR")
+        taken = self.send(b, "1", "mock.message.stale-option")
+        self.assertEqual(taken.status, "slot_taken")
+        self.assertIsNone(taken.slot_id)
+        self.assertIn("1. " + FICTITIOUS_SLOTS[1].label, taken.text)
+        self.assertEqual(self.send(b, "1", "mock.message.stale-option"), taken)
+        self.assertEqual(self.clinic.summary()["fictional_slots_booked"], 1)
+        self.assertEqual(self.send(b, "CONFIRMAR").status, "invalid_choice")
+        selected = self.send(b, "1")
+        self.assertEqual(selected.slot_id, FICTITIOUS_SLOTS[1].slot_id)
+        self.assertEqual(self.clinic.summary()["fictional_slots_booked"], 1)
+
+    def test_d_explicit_menu_refresh_rebinds_only_displayed_options(self):
+        for refresh in ("begin", "VOLTAR"):
+            with self.subTest(refresh=refresh):
+                self.clinic = FamilyClinicPilot()
+                a, b = FAMILY_TESTERS[:2]
+                self.intake(a)
+                self.intake(b)
+                if refresh == "VOLTAR":
+                    self.send(b, "2")
+                self.send(a, "1")
+                self.send(a, "CONFIRMAR")
+                menu = (self.clinic.begin(b) if refresh == "begin"
+                        else self.send(b, "VOLTAR"))
+                self.assertIn("1. " + FICTITIOUS_SLOTS[1].label, menu.text)
+                self.assertEqual(self.send(b, "1").slot_id,
+                                 FICTITIOUS_SLOTS[1].slot_id)
+
+    def test_a_presence_variants_stay_pending_then_accept_named_exams(self):
+        patient = FAMILY_TESTERS[0]
+        self.intake(patient, exams=True)
+        for answer in (" SIM! ", "TENHO", "não sei", "2", "3", "１",
+                       "sim; radiografia", "...", "ok"):
+            with self.subTest(answer=answer):
+                turn = self.send(patient, answer)
+                self.assertEqual(turn.status, "awaiting_exam_names")
+                self.assertIsNone(turn.briefing)
+                self.assertEqual(self.clinic.summary()["fictional_slots_booked"], 0)
+        menu = self.send(patient, "RX; tomografia 3D")
+        self.assertEqual(menu.status, "choose_slot")
+        self.assertEqual(menu.briefing["quais_exames"], ["RX", "tomografia 3D"])
+
+    def test_a_unknown_exam_names_can_pause_for_human(self):
+        patient = FAMILY_TESTERS[0]
+        self.intake(patient, exams=True)
+        self.assertEqual(self.send(patient, "não sei").status, "awaiting_exam_names")
+        self.assertEqual(self.send(patient, "HUMANO").status, "human_required")
+        self.assertEqual(self.send(patient, "radiografia").status, "closed")
+        self.assertEqual(self.clinic.summary()["fictional_slots_booked"], 0)
 
 
 if __name__ == "__main__":

@@ -135,6 +135,16 @@ def advance_briefing(state: BriefingState, message: str) -> BriefingTurn:
             return BriefingTurn(state, "invalid_input",
                                 "Informe de 1 a 10 tipos de exame, "
                                 "cada um com ate 120 caracteres.")
+        presence_answers = {"sim", "tenho", "tenho sim", "nao", "nao tenho",
+                            "nao sei", "ainda nao", "ok"}
+        descriptions = tuple(_fold(x).strip(" .!?") for x in exams)
+        if any(not x or x.isdecimal() or x in presence_answers
+               for x in descriptions):
+            return BriefingTurn(state, "awaiting_exam_names",
+                                "Informe quais exames pretende apresentar, "
+                                "por exemplo radiografia. Dizer apenas SIM "
+                                "ou informar um numero nao descreve o exame. "
+                                "Se nao souber, digite HUMANO para pausar.")
         return _finish(replace(state, possui_exames=True,
                                quais_exames=exams))
     raise ValueError("Etapa desconhecida; fluxo bloqueado")

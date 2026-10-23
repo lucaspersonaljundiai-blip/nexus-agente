@@ -51,6 +51,7 @@ class _Session:
     briefing: dict | None = None
     proposed_slot_id: str | None = None
     booked_slot_id: str | None = None
+    offered_slot_ids: tuple[str, ...] = ()
 
 
 class TwoTesterBookingLab:
@@ -82,8 +83,11 @@ class TwoTesterBookingLab:
         if tester not in self._testers:
             raise PermissionError("Participante não autorizado na simulação")
 
-    def _menu(self) -> BookingLabTurn:
+    def _menu(self, session: _Session) -> BookingLabTurn:
         available = [s for s in self._slots if s.slot_id not in self._reservations]
+        # Keep each number bound to the menu actually shown to this tester.
+        # Another tester's reservation must not renumber an outstanding menu.
+        session.offered_slot_ids = tuple(s.slot_id for s in available)
         if not available:
             return BookingLabTurn(
                 "no_options",
@@ -120,7 +124,7 @@ class TwoTesterBookingLab:
                 return BookingLabTurn("awaiting_confirmation",
                     "Digite CONFIRMAR para reservar o horário fictício escolhido "
                     "ou VOLTAR para ver as opções.")
-            return self._menu()
+            return self._menu(session)
 
     def receive(self, *, tester: str, message_id: str,
                 message: str) -> BookingLabTurn:
@@ -168,7 +172,7 @@ class TwoTesterBookingLab:
                 s.briefing = turn.briefing
                 s.briefing_state = turn.state
                 s.phase = "choice"
-                menu = self._menu()
+                menu = self._menu(s)
                 return BookingLabTurn(menu.status, menu.text,
                                       briefing=s.briefing)
             s.briefing_state = turn.state
@@ -176,18 +180,24 @@ class TwoTesterBookingLab:
         if cmd == "voltar":
             s.phase = "choice"
             s.proposed_slot_id = None
-            return self._menu()
+            return self._menu(s)
         if s.phase == "choice":
-            available = [slot for slot in self._slots
-                         if slot.slot_id not in self._reservations]
             if not cmd.isascii() or not cmd.isdecimal():
                 return BookingLabTurn(
                     "invalid_choice", "Escolha o NÚMERO da opção fictícia.")
             idx = int(cmd)
-            if not 1 <= idx <= len(available):
+            if not 1 <= idx <= len(s.offered_slot_ids):
                 return BookingLabTurn(
                     "invalid_choice", "Essa opção não está disponível.")
-            slot = available[idx - 1]
+            selected_id = s.offered_slot_ids[idx - 1]
+            if selected_id in self._reservations:
+                menu = self._menu(s)
+                return BookingLabTurn(
+                    "slot_taken",
+                    "SIMULAÇÃO: esse horário não está mais disponível. " +
+                    menu.text)
+            slot = next(slot for slot in self._slots
+                        if slot.slot_id == selected_id)
             s.proposed_slot_id = slot.slot_id
             s.phase = "confirm"
             return BookingLabTurn(
@@ -207,7 +217,7 @@ class TwoTesterBookingLab:
             if proposed in self._reservations:
                 s.phase = "choice"
                 s.proposed_slot_id = None
-                menu = self._menu()
+                menu = self._menu(s)
                 return BookingLabTurn(
                     "slot_taken",
                     "SIMULAÇÃO: alguém confirmou esse horário primeiro. " +

@@ -210,3 +210,35 @@ Este runner não integra rotas ao Render, não amplia escopos Google e não subs
 o handoff versionado da implementação. Mesmo se os 11 casos passarem em outro
 executor, ainda faltarão identidade real, configurações seguras aprovadas,
 OAuth/Calendar de testes e a cadeia WhatsApp/commit/resposta/recibo correlacionada.
+
+## Correções do cenário A — 23/10/2026, 04:28 São Paulo
+
+Os dois defeitos do cenário A foram corrigidos **somente no simulador**.
+A reprodução anterior executou 32 testes focados e apresentou cinco falhas
+(quatro subcasos de exames e um de seleção). Após a correção, os mesmos 32
+passaram; com cinco novos testes de regressão, **37/37 passaram**.
+
+- `whatsapp_briefing_lab.py`: respostas isoladas de presença/ausência,
+  desconhecimento, reconhecimento ou números não concluem a descrição de exames.
+  O estado permanece pendente, sem briefing pronto nem liberação da agenda.
+  Nomes como RX e tomografia 3D são preservados; HUMANO continua disponível.
+  A regra é uma validação determinística limitada, não um classificador clínico.
+- `two_tester_booking_lab.py`: cada sessão guarda os IDs dos horários na ordem
+  do menu apresentado. A reserva de outra pessoa não renumera uma escolha
+  pendente. Escolher um horário ocupado devolve `slot_taken` com menu atualizado,
+  sem proposta/reserva implícita; uma nova escolha e CONFIRMAR são necessários.
+  VOLTAR ou begin em fase de escolha atualizam explicitamente o menu.
+- Testes existentes mantidos. Novos casos verificam opção 2 estável quando a
+  opção 1 é reservada, atualização/replay de menu sem efeito extra, atualização
+  explícita de opções, variantes acentuadas/pontuadas/números e pausa humana.
+
+Comando na cópia isolada do HEAD 154d07f, contendo as quatro suítes focadas:
+`python3 -m unittest discover -s tests -v`.
+São 11 testes de briefing + 9 de booking + 4 familiares + 13 de aceite Morpheus.
+A CI completa desta alteração será registrada no corpo do PR #59.
+
+Não houve alteração nos módulos OAuth/PG/Calendar reservados, no webhook Meta,
+no deploy Render ou no PR #39. A concorrência verificada continua em memória,
+com lock local; o identificador de mensagem é fictício. Reordenação de mensagens
+ou correlação de menus no transporte real exige o contrato próprio da integração.
+Estas correções não comprovam PostgreSQL, OAuth, Google Calendar ou WhatsApp reais.
