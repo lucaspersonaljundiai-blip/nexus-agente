@@ -1,0 +1,143 @@
+"""Tests owned by Trinity for the documentary acceptance inventory only."""
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from trinity_acceptance import EvidenceContractError, evaluate, main
+
+SHA = "a" * 40
+URL = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/actions/runs/39942755956"
+
+
+def example(records=None):
+    return {"schema_version": 1, "base_commit": SHA,
+            "records": records if records is not None else []}
+
+
+def record(gate=1, environment="offline_mock", result="passed", url=URL, commit=SHA):
+    item = {"gate": gate, "environment": environment, "result": result, "commit": commit}
+    if result != "not_run":
+        item["evidence_url"] = url
+    return item
+
+
+class TrinityAcceptanceTests(unittest.TestCase):
+    def assertInvalid(self, manifest):
+        with self.assertRaises(EvidenceContractError):
+            evaluate(manifest)
+
+    def test_empty_manifest_never_approves(self):
+        report = evaluate(example())
+        self.assertEqual(len(report["gates"]), 10)
+        self.assertEqual(report["documentary_counts"], {"no_evidence": 10})
+        self.assertFalse(report["automatic_approval_performed"])
+
+    def test_mock_pass_is_only_local(self):
+        result = evaluate(example([record(gate=2)]))
+        self.assertEqual(result["gates"][1]["documentary_status"], "local_only")
+        self.assertEqual(result["gates"][0]["documentary_status"], "no_evidence")
+
+    def test_provider_pass_is_unverified_claim(self):
+        records = [record(gate=i, environment="provider_sandbox") for i in range(1, 11)]
+        report = evaluate(example(records))
+        self.assertEqual(report["documentary_counts"],
+                         {"provider_claim_needs_independent_review": 10})
+        self.assertFalse(report["automatic_approval_performed"])
+        self.assertTrue(report["human_review_and_external_correlation_required"])
+
+    def test_failure_takes_priority_even_with_another_pass(self):
+        records = [record(1, result="failed"), record(1, "provider_sandbox", "passed")]
+        report = evaluate(example(records))
+        self.assertEqual(report["gates"][0]["documentary_status"], "failure_reported")
+
+    def test_explicit_not_run_is_distinct_from_no_evidence(self):
+        report = evaluate(example([record(3, result="not_run")]))
+        self.assertEqual(report["gates"][2]["documentary_status"], "not_executed")
+        self.assertEqual(report["gates"][3]["documentary_status"], "no_evidence")
+
+    def test_reject_unknown_fields_to_avoid_raw_patient_data(self):
+        item = record()
+        item["patient_name"] = "FAKE NAME"
+        self.assertInvalid(example([item]))
+        manifest = example()
+        manifest["credentials"] = "not-a-secret"
+        self.assertInvalid(manifest)
+
+    def test_reject_invalid_base_or_record_sha(self):
+        self.assertInvalid({"schema_version": 1, "base_commit": "short", "records": []})
+        self.assertInvalid(example([record(commit="short")]))
+
+    def test_reject_extra_or_missing_manifest_keys(self):
+        self.assertInvalid({"schema_version": 1, "base_commit": SHA})
+        self.assertInvalid([example()])
+        self.assertInvalid({"schema_version": True, "base_commit": SHA, "records": []})
+
+    def test_reject_gate_zero_eleven_or_boolean(self):
+        for gate in (0, 11, True, "1"):
+            with self.subTest(gate=gate):
+                self.assertInvalid(example([record(gate=gate)]))
+
+    def test_reject_unknown_environment_and_result(self):
+        self.assertInvalid(example([record(environment="production")]))
+        self.assertInvalid(example([record(result="approved")]))
+
+    def test_reject_non_string_metadata(self):
+        for key in ("environment", "result"):
+            with self.subTest(key=key):
+                item = record()
+                item[key] = ["passed"]
+                self.assertInvalid(example([item]))
+
+    def test_reject_url_outside_repo_and_bearer_query(self):
+        for url in (
+            "http://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/47",
+            "https://evil.example/lucaspersonaljundiai-blip/nexus-agente/issues/47",
+            "https://github.com.attacker.com/lucaspersonaljundiai-blip/nexus-agente/issues/47",
+            "https://github.com/elsewhere/nexus-agente/issues/47",
+            URL + "?token=sensitive",
+            URL + "#access_token=123",
+            "https://user:password@github.com/lucaspersonaljundiai-blip/nexus-agente/issues/47",
+            "https://github.com/lucaspersonaljundiai-blip/nexus-agente/../other/issues/1",
+            "https://github.com/lucaspersonaljundiai-blip/nexus-agente/%2e%2e/other/issues/1",
+        ):
+            with self.subTest(url=url):
+                self.assertInvalid(example([record(url=url)]))
+
+    def test_reject_duplicate_record(self):
+        item = record()
+        self.assertInvalid(example([item, dict(item)]))
+
+    def test_reject_unbounded_manifest(self):
+        self.assertInvalid(example([record()] * 101))
+
+    def test_not_run_cannot_pretend_to_supply_link(self):
+        item = record(result="not_run")
+        item["evidence_url"] = URL
+        self.assertInvalid(example([item]))
+
+    def test_cli_json_and_exit_status_only_validate_structure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit.json"
+            path.write_text(json.dumps(example([record()])), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                status = main([str(path)])
+            self.assertEqual(status, 0)
+            self.assertFalse(json.loads(out.getvalue())["automatic_approval_performed"])
+
+    def test_cli_rejects_invalid_json_without_leaking_contents(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "bad.json"
+            path.write_text("SENSITIVE_FAKE_TOKEN", encoding="utf-8")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertNotIn("SENSITIVE_FAKE_TOKEN", errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
