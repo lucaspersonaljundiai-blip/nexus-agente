@@ -1,0 +1,217 @@
+"""OAuth host for the existing test webhook. No credentials or grants in code.
+
+Missing configuration stays unavailable. Enabling requires an exact server-owned
+operator/clinic/calendar/Google-sub binding, independently provisioned schemas,
+and persistent encryption/index keys in Render secrets. Public input cannot
+supply a binding or enrollment. This host never writes Calendar events.
+"""
+from datetime import datetime, timedelta, timezone
+import base64
+import json
+import logging
+import os
+import re
+from threading import Lock
+from urllib.parse import urlsplit
+import urllib.request
+
+from .google_oauth_backend_http import GoogleOAuthBackend, _response
+from .google_oauth_identity import GoogleIdentityVerifier
+from .google_oauth_official_exchange import GoogleWebClientSecret
+from .google_oauth_operator_session import GoogleOAuthOperatorSessionResolver
+from .google_oauth_pg_storage import EnvelopeCipher, PostgresOAuthStorage
+from .google_oauth_readonly_preflight import GoogleOAuthReadOnlyPreflight
+from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerifier
+from .google_operator_login_http import GoogleOperatorLoginHTTP
+from .google_operator_login_pg import PostgresOperatorLoginStore
+
+ROUTES = {
+    '/oauth/google/status': 'GET', '/oauth/google/start': 'POST',
+    '/oauth/google/callback': 'GET', '/operator/login': 'GET',
+    '/operator/login/start': 'POST', '/operator/login/callback': 'GET',
+}
+_REQUIRED = ('NEXUS_GOOGLE_CLIENT_ID', 'NEXUS_GOOGLE_CLIENT_SECRET',
+    'NEXUS_GOOGLE_ORIGIN', 'NEXUS_GOOGLE_BINDINGS_JSON',
+    'NEXUS_GOOGLE_ENCRYPTION_KEY_B64', 'NEXUS_GOOGLE_INDEX_KEY_B64',
+    'NEXUS_META_POSTGRES_DSN')
+
+
+def configuration_status(env):
+    # Presence only, never values, fragments, cookies or callback parameters.
+    return {'oauth_routes_published': True,
+        'enabled': env.get('NEXUS_GOOGLE_OAUTH_ENABLED') == '1',
+        'missing_settings': [key for key in _REQUIRED if not env.get(key)],
+        'google_connected': False}
+
+
+class _KeyProvider:
+    def __init__(self, key): self.key = key
+    def active(self): return 'render-v1', self.key
+    def get(self, key_id):
+        if key_id != 'render-v1': raise ValueError('Unknown key')
+        return self.key
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl): return None
+
+
+def fetch_google_certificates(now):
+    request = urllib.request.Request('https://www.googleapis.com/oauth2/v1/certs',
+                                    headers={'Accept': 'application/json'})
+    with urllib.request.build_opener(_NoRedirect).open(request, timeout=5) as response:
+        if response.status != 200: raise ValueError('Certificates unavailable')
+        raw = response.read(131073)
+        cache = response.headers.get('Cache-Control', '')
+    if len(raw) > 131072: raise ValueError('Certificates too large')
+    match = re.search(r'(?:^|,)\s*max-age=(\d+)(?:,|$)', cache)
+    ttl = min(300, int(match[1])) if match else 0
+    if ttl < 30: raise ValueError('Certificate cache unavailable')
+    certs = json.loads(raw)
+    return certs, now + timedelta(seconds=ttl)
+
+
+def bounded_flow(config, **kwargs):
+    from google_auth_oauthlib.flow import Flow
+    flow = Flow.from_client_config(config, **kwargs)
+    fetch = flow.fetch_token
+    def bounded_fetch(**params):
+        params['timeout'] = 10
+        params['allow_redirects'] = False
+        return fetch(**params)
+    flow.fetch_token = bounded_fetch
+    return flow
+
+
+def build_runtime(env, *, now, certificates, certificates_valid_until,
+                  connect=None, flow_factory=bounded_flow):
+    """Compose the existing reviewed boundaries; no schema/bootstrap mutation.
+
+    The first principal must be provisioned by the supervised enrollment path.
+    Merely setting these environment variables never enrolls a Google account.
+    """
+    status = configuration_status(env)
+    if not status['enabled'] or status['missing_settings']:
+        raise ValueError('OAuth configuration incomplete')
+    origin = env['NEXUS_GOOGLE_ORIGIN']
+    parsed = urlsplit(origin)
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.path or
+            parsed.query or parsed.fragment or parsed.username or parsed.password or
+            parsed.port not in (None, 443) or any(ord(c) < 33 for c in origin)):
+        raise ValueError('Invalid OAuth origin')
+    rows = json.loads(env['NEXUS_GOOGLE_BINDINGS_JSON'])
+    if type(rows) is not list or not 1 <= len(rows) <= 100:
+        raise ValueError('Explicit bindings required')
+    if any(type(row) is not list or len(row) != 4 or
+           any(type(v) is not str or not v for v in row) for row in rows):
+        raise ValueError('Invalid bindings')
+    allowlist = frozenset(tuple(row) for row in rows)
+    key = base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'], validate=True)
+    index_key = base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'], validate=True)
+    if len(key) != 32 or len(index_key) != 32 or key == index_key:
+        raise ValueError('Independent stable keys required')
+    dsn = env['NEXUS_META_POSTGRES_DSN']
+    if not dsn.startswith(('postgresql://', 'postgres://')):
+        raise ValueError('Postgres required')
+    if connect is None:
+        import psycopg
+        def connect():
+            return psycopg.connect(dsn, sslmode='require', connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000',
+                autocommit=False)
+    clock = lambda: datetime.now(timezone.utc)
+    cipher = EnvelopeCipher(_KeyProvider(key))
+    operator_store = PostgresOperatorLoginStore(connect, cipher, index_key=index_key)
+    storage = PostgresOAuthStorage(connect, cipher, clock=clock,
+        index_key=index_key, identity_profile_enabled=True)
+    client_id, secret = env['NEXUS_GOOGLE_CLIENT_ID'], env['NEXUS_GOOGLE_CLIENT_SECRET']
+    calendars = {}
+    for operator, clinic, calendar, subject in allowlist:
+        calendars.setdefault(clinic, set()).add(calendar)
+    calendars = {clinic: tuple(sorted(values)) for clinic, values in calendars.items()}
+    client = GoogleWebClientSecret(client_id, secret, origin + '/oauth/google/callback')
+    verifier = GoogleIdentityVerifier(client_id=client_id, certificates=certificates,
+        certificates_valid_until=certificates_valid_until, allowlist=allowlist)
+    resolver = GoogleOAuthOperatorSessionResolver(origin=origin,
+        load_session_by_digest=operator_store.load_session_by_digest, clock=clock)
+    preflight = GoogleOAuthReadOnlyPreflight(client_id=client_id,
+        redirect_uri=client.redirect_uri, allowed_calendars_by_clinic=calendars,
+        state_store=storage, identity_profile_enabled=True)
+    oauth = GoogleOAuthBackend(preflight=preflight, client=client,
+        resolve_operator=resolver, identity_verifier=verifier,
+        identity_profile_enabled=True, vault=storage, intents=storage,
+        flow_factory=flow_factory, exchange_enabled=True, clock=clock)
+    login_client = GoogleWebClientSecret(client_id, secret, origin + '/operator/login/callback')
+    login_verifier = GoogleLoginIdentityVerifier(client_id=client_id,
+        certificates=certificates, certificates_valid_until=certificates_valid_until)
+    login_core = GoogleOperatorLogin(client=login_client, verifier=login_verifier,
+        repository=operator_store, flow_factory=flow_factory, clock=clock, enabled=True)
+    login = GoogleOperatorLoginHTTP(core=login_core, browser_store=operator_store,
+        clock=clock, enabled=True)
+    return oauth, login
+
+
+class GoogleIntegrationRuntime:
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime):
+        self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
+        self._lock = Lock()
+        self._apps = None
+        self._expires = None
+
+    def __call__(self, environ, start_response):
+        # Compose buffered applications without catching server output errors.
+        # Provider/storage failures remain redacted; never retry either stage.
+        prepared = []
+        def prepare(status, headers):
+            prepared.append((status, headers))
+        try:
+            body = self._handle(environ, prepare)
+            if len(prepared) != 1:
+                raise ValueError('Invalid buffered response')
+        except Exception:
+            return _response(start_response, '503 Service Unavailable', {
+                'error': 'oauth_host_unavailable', 'google_connected': False,
+                'production_ready': False})
+        start_response(*prepared[0])
+        return body
+
+    def _handle(self, environ, start_response):
+        path = environ.get('PATH_INFO')
+        if path not in ROUTES:
+            return _response(start_response, '404 Not Found', {'error': 'not_found'})
+        if environ.get('REQUEST_METHOD') != ROUTES[path]:
+            return _response(start_response, '405 Method Not Allowed',
+                {'error': 'method_not_allowed'}, [('Allow', ROUTES[path])])
+        status = configuration_status(self.env)
+        if not status['enabled'] or status['missing_settings']:
+            return _response(start_response, '503 Service Unavailable', {
+                'error': 'oauth_host_configuration_required',
+                'oauth_routes_published': True, 'google_connected': False,
+                'production_ready': False})
+        try:
+            # Do not fetch certificates for arbitrary hosts or HTTP traffic.
+            origin = urlsplit(self.env['NEXUS_GOOGLE_ORIGIN'])
+            if (environ.get('wsgi.url_scheme') != 'https' or
+                    environ.get('HTTP_HOST') != origin.netloc):
+                return _response(start_response, '400 Bad Request', {'error': 'invalid_origin'})
+            with self._lock:
+                now = datetime.now(timezone.utc)
+                if self._apps is None or now >= self._expires:
+                    certificates, expires = self.cert_fetch(now)
+                    apps = self.builder(self.env, now=now, certificates=certificates,
+                        certificates_valid_until=expires)
+                    self._apps, self._expires = apps, expires
+                oauth, login = self._apps
+            return (login if path.startswith('/operator/') else oauth)(environ, start_response)
+        except Exception:
+            return _response(start_response, '503 Service Unavailable', {
+                'error': 'oauth_host_unavailable', 'google_connected': False,
+                'production_ready': False})
+
+
+application = GoogleIntegrationRuntime(os.environ)
+
+
+def audit_configuration(env):
+    logging.getLogger('nexus.google.runtime').warning('NEXUS_GOOGLE_RUNTIME %s',
+        json.dumps(configuration_status(env), sort_keys=True))
