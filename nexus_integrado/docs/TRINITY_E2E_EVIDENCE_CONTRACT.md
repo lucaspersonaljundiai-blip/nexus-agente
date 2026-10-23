@@ -31,6 +31,12 @@ O retorno informa no_evidence, not_executed, failure_reported, local_only ou pro
 
 O status de saída 0 da CLI significa apenas JSON estruturalmente válido. Nunca significa piloto aprovado. A verificação das provas e o ato de atualizar a matriz #47 pertencem à auditoria independente e humana; a Trinity não pode aprovar automaticamente seu próprio código. Testes operacionais e execução de CI permanecem com o Morpheus; as integrações externas permanecem com a Skynet.
 
+## URLs com caracteres ambíguos (endurecimento 23/10/2026)
+
+O inventário rejeita agora **whitespace cru, controles ASCII (inclusive TAB/LF/CR e DEL) e barras invertidas** no texto original de `evidence_url`, **antes** de utilizar `urllib.parse.urlsplit`. Esse parser normaliza silenciosamente determinados caracteres: uma URL contendo TAB no hostname, por exemplo, podia ser aceita como se tivesse sido escrita diretamente com `github.com`. Também são recusados espaços crus no caminho e controles iniciais. Links HTTPS GitHub usuais continuam aceitos; espaços percent-encoded em nomes de arquivo podem ser representados com `%20`. Testes da própria Trinity cobrem rejeição, preservação dos links válidos e mensagem genérica da CLI sem eco do valor contaminado.
+
+Este controle verifica **higiene e consistência textual**, não autenticidade, existência do commit, correspondência entre run e versão, certificação do ambiente ou aprovação E2E. URLs percent-encoded ainda dependem de revisão independente. A mudança não toca a infraestrutura, nem os testes operacionais ou integrações da Skynet/Morpheus.
+
 ## Proveniência e limites
 
 - Base original para esta adição isolada: main@1fdd98a15ec843d6eb4fdbfc14669fe5e6fa278c em 23/10/2026. Os PRs #39, #41, #59 e #61 continuam fora da branch.
