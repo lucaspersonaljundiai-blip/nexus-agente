@@ -128,6 +128,29 @@ class TrinityAcceptanceTests(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertFalse(json.loads(out.getvalue())["automatic_approval_performed"])
 
+    def test_cli_rejects_duplicate_json_keys_before_classification(self):
+        # Python's default json.loads silently keeps the last occurrence of a
+        # duplicate key; "failed" must never disappear behind "passed".
+        valid = json.dumps(example([record()]))
+        duplicate_result = valid.replace('"result": "passed"',
+                                         '"result": "failed", "result": "passed"', 1)
+        duplicate_escaped_key = valid.replace('"result": "passed"',
+                                              '"result": "failed", "res\\u0075lt": "passed"', 1)
+        duplicate_root = valid.replace('"records": [', '"records": [], "records": [', 1)
+        for name, raw in (("result", duplicate_result),
+                          ("escaped_key", duplicate_escaped_key),
+                          ("root", duplicate_root)):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "ambiguous.json"
+                path.write_text(raw, encoding="utf-8")
+                out, errors = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                    status = main([str(path)])
+                self.assertEqual(status, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("duplicate JSON object key", errors.getvalue())
+                self.assertNotIn("failed", errors.getvalue())
+
     def test_cli_rejects_invalid_json_without_leaking_contents(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.json"
