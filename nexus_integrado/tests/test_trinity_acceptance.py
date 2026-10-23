@@ -180,6 +180,48 @@ class TrinityAcceptanceTests(unittest.TestCase):
                 self.assertIn("duplicate JSON object key", errors.getvalue())
                 self.assertNotIn("failed", errors.getvalue())
 
+    def test_reject_raw_whitespace_control_and_backslash_in_evidence_url(self):
+        clean = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/47"
+        ambiguous_urls = (
+            " " + clean,
+            "\n" + clean,
+            clean + "\t",
+            clean.replace("github.com", "git\thub.com"),
+            clean.replace("/issues/", "/iss\nues/"),
+            clean + "\\fragment",
+            clean + " raw",
+            clean + "\x7f",
+        )
+        for url in ambiguous_urls:
+            with self.subTest(repr_url=repr(url)):
+                self.assertInvalid(example([record(url=url)]))
+
+    def test_canonical_urls_still_classify_as_unverified_claims(self):
+        urls = (
+            URL,
+            "https://github.com/lucaspersonaljundiai-blip/nexus-agente/commit/" + SHA,
+            "https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/" + SHA + "/docs/a%20b.json",
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                result = evaluate(example([record(url=url, environment="provider_sandbox")]))
+                self.assertEqual(result["gates"][0]["documentary_status"],
+                                 "provider_claim_needs_independent_review")
+                self.assertFalse(result["automatic_approval_performed"])
+
+    def test_cli_rejects_control_in_url_without_echoing_source(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "untrusted.json"
+            contaminated = URL.replace("github.com", "git\thub.com")
+            path.write_text(json.dumps(example([record(url=contaminated)])), encoding="utf-8")
+            out, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertNotIn(contaminated, errors.getvalue())
+            self.assertNotIn("\t", errors.getvalue())
+
     def test_cli_rejects_invalid_json_without_leaking_contents(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "bad.json"
