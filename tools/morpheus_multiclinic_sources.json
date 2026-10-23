@@ -1,0 +1,6 @@
+{
+  "nexus_integrado/scripts/morpheus_multiclinic_pg_suite.py": "50c0c0ff66895e018e3dced462a164cf23359eab",
+  "tools/run_morpheus_multiclinic_pg.py": "0b9fa8cbc94d2673140ef90e2c7dd775e25b9e5d",
+  "tools/run_morpheus_published_booking_vm.py": "5e1260810f82e9913238b8b4be52ac2390b5285f",
+  "tools/morpheus_published_booking_vm_sources.json": "0d46c5d972ffedf6f5d0c98d8eb28f0baa662a4b"
+}

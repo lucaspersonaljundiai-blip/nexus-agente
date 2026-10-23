@@ -1,0 +1,14 @@
+test_tenant_cannot_read_or_finalize_other_claim (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_cannot_read_or_finalize_other_claim) ... ok
+test_tenant_concurrent_foreign_receipts_remain_uncorrelated (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_concurrent_foreign_receipts_remain_uncorrelated) ... ok
+test_tenant_finalize_failure_does_not_corrupt_peer (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_finalize_failure_does_not_corrupt_peer) ... ok
+test_tenant_other_clinic_cannot_send_queued_reply (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_other_clinic_cannot_send_queued_reply) ... ok
+test_tenant_parallel_identical_ids_are_independent (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_parallel_identical_ids_are_independent) ... ok
+test_tenant_same_provider_id_and_digest_do_not_cross_bind (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_same_provider_id_and_digest_do_not_cross_bind) ... ok
+test_tenant_signed_receipt_other_route_does_not_confirm (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_signed_receipt_other_route_does_not_confirm) ... ok
+test_tenant_wrong_calendar_blocks_provider_and_confirmation (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_wrong_calendar_blocks_provider_and_confirmation) ... ok
+test_tenant_wrong_grant_blocks_provider_and_confirmation (scripts.morpheus_multiclinic_pg_suite.MulticlinicTests.test_tenant_wrong_grant_blocks_provider_and_confirmation) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 9.274s
+
+OK
