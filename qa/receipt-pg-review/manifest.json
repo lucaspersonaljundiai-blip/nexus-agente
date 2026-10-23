@@ -1,0 +1,10 @@
+{
+  "upstream_sha": "fbe9a49ff29c1f709c9ee306d1518209ff831e0e",
+  "files": {
+    "nexus_adaptacao/__init__.py": "1b7942d301bbe28173b031900da69d12b052e6278bbb10aadbca6cb54b4d2c66",
+    "nexus_adaptacao/family_pilot_receipts.py": "f873c63014fda2db1a8f6a0953460c89c987e3ee7e588f6466e425e93397edd6",
+    "nexus_adaptacao/rules.py": "453cf3d433e376e4632eb166f22373b67085fc46179bfa0a7db75797bccd25ca",
+    "scripts/morpheus_receipt_pg_review.py": "380633afbd22f51c21c6f300531d9acb0962d4183a7a8320ac95235fe7539d2f",
+    "tests/test_morpheus_receipt_pg_review.py": "98d2cfa8ec607949ce1809f809608980992a22d52dbf076ea8b6632a85054312"
+  }
+}

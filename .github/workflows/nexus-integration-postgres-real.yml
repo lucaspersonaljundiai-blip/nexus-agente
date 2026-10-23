@@ -1,0 +1,53 @@
+name: NEXUS webhook e recibos - PostgreSQL real
+on:
+  push:
+    branches: ['test/morpheus-postgres-real-20261023']
+    paths:
+      - 'qa/integration-pg-review/**'
+      - 'qa/deployed-pg-review/**'
+      - 'qa/receipt-pg-review/**'
+      - '.github/workflows/nexus-integration-postgres-real.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [receipts, webhook]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install test driver
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ]; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-16
+          fi
+          python -m venv "$RUNNER_TEMP/nexus-integration-venv"
+          "$RUNNER_TEMP/nexus-integration-venv/bin/python" -m pip install psycopg==3.3.6
+      - name: Execute unchanged sources against disposable PostgreSQL
+        env:
+          TEST_SUITE: ${{ matrix.suite }}
+        run: |
+          env -i PATH="$PATH" LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 \
+            NEXUS_INTEGRATION_PG_REVIEW=local-synthetic-only \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            "$RUNNER_TEMP/nexus-integration-venv/bin/python" qa/integration-pg-review/run_ci.py "$TEST_SUITE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nexus-integration-${{ matrix.suite }}-evidence
+          path: qa/integration-pg-review/evidence/
+          if-no-files-found: error
+          retention-days: 14

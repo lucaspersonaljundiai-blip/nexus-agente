@@ -1,0 +1,20 @@
+{
+  "upstream_sha": "d74c1ca5799f0d788c6a2b5f5ff10f282f723c85",
+  "files": {
+    "nexus_adaptacao/__init__.py": "1b7942d301bbe28173b031900da69d12b052e6278bbb10aadbca6cb54b4d2c66",
+    "nexus_adaptacao/family_contacts_pg.py": "4b87c0c681c2f7631ed1288e8824d8d2fbdbcf7ab85cd93300e542c5f6e7174a",
+    "nexus_adaptacao/family_pilot_buttons.py": "17b3110292c65b205b24ecb654d94cbbb89712e70fda70f702239bd12a70dd62",
+    "nexus_adaptacao/family_pilot_pg.py": "bcd0e52d8917571d5768219b67501131955441d76a3d534e29d8549ed2a973c0",
+    "nexus_adaptacao/family_pilot_pg_smoke.py": "1b751187bfea3203328aa6ce87a0f276cf3f1ac9679134eca5aeb9669bc88da6",
+    "nexus_adaptacao/family_pilot_report.py": "273fcbecd3059b797be4c62493108dc6a8a42f19a415801c1b76ec325fa6994b",
+    "nexus_adaptacao/family_pilot_send_once.py": "feb961f74c63d799fe5c39df9ddbc45ce375e1e5c846e699c1a2843abc4854a5",
+    "nexus_adaptacao/family_pilot_signed_pg_smoke.py": "0652d149daa3635321bcc3e200a26433dad09d7dd40b44083237e2ac7cca2035",
+    "nexus_adaptacao/family_pilot_window.py": "af204342f36c7bba4cbcddcd26a2ea8fb4cecbda96ae445b2583e20c90eac0ec",
+    "nexus_adaptacao/integration_envelope.py": "c45d6d1dc6ab8835892deac92fafaf6dc1497b42f10c8cc294637f3726c6f149",
+    "nexus_adaptacao/meta_config_startup_audit.py": "7c044dfa8a73213e1d5dc4b12200be78dba98225414d4c7cc7ebd749009ff29a",
+    "nexus_adaptacao/meta_test_pg_inbox.py": "6e1d74e1277d12971970a75e5aeda9562eafbfcba0231ba17c38ecc29377e04d",
+    "nexus_adaptacao/meta_webhook_handshake.py": "001208028c2cd24a1191da4711bce8dde810b03e96773dbc9cc2b1ebbd863f1e",
+    "nexus_adaptacao/meta_webhook_wsgi.py": "4d4980a7e27eaf39938c1da8c8586cbb761e18d7936a5239c28a7e1831c593b3",
+    "nexus_adaptacao/rules.py": "453cf3d433e376e4632eb166f22373b67085fc46179bfa0a7db75797bccd25ca"
+  }
+}
