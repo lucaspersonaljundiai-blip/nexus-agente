@@ -58,7 +58,12 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
                 or parsed.query or parsed.fragment or parsed.username
                 or parsed.password or parsed.port is not None):
             return False
-        decoded = unquote(parsed.path)
+        # Reject malformed %-escapes instead of interpreting an ambiguous
+        # path as a clean evidence link. Strict UTF-8 decoding also rejects
+        # byte sequences that unquote would silently replace with U+FFFD.
+        if re.search(r"%(?![0-9A-Fa-f]{2})", parsed.path):
+            return False
+        decoded = unquote(parsed.path, errors="strict")
         # Percent-encoded controls and backslashes must not bypass the
         # checks on the original URL text. Keep %20 legal in blob filenames.
         if any((char.isspace() and char != " ") or char == "\\"
