@@ -196,6 +196,34 @@ class TrinityAcceptanceTests(unittest.TestCase):
             with self.subTest(repr_url=repr(url)):
                 self.assertInvalid(example([record(url=url)]))
 
+    def test_reject_percent_encoded_controls_and_backslash_in_path(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/"
+                + SHA + "/docs/")
+        # The raw URL contains no control character. urlsplit + unquote
+        # previously decoded these into ambiguous file paths.
+        for suffix in ("file%00.json", "file%09.json", "file%0A.json",
+                       "file%0D.json", "file%7F.json", "file%5C.json",
+                       "file%C2%A0.json", "file%E2%80%A8.json"):
+            with self.subTest(suffix=suffix):
+                self.assertInvalid(example([record(url=base + suffix)]))
+        # A normal percent-encoded space in a GitHub blob filename is allowed.
+        report = evaluate(example([record(url=base + "a%20b.json")]))
+        self.assertEqual(report["gates"][0]["documentary_status"], "local_only")
+        self.assertFalse(report["automatic_approval_performed"])
+
+    def test_cli_rejects_percent_encoded_control_without_echoing_link(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "encoded-control.json"
+            bad = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+                   "blob/" + SHA + "/docs/file%0A.json")
+            path.write_text(json.dumps(example([record(url=bad)])), encoding="utf-8")
+            out, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertNotIn(bad, errors.getvalue())
+
     def test_canonical_urls_still_classify_as_unverified_claims(self):
         urls = (
             URL,
