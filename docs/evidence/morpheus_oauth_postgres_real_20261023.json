@@ -1,0 +1,101 @@
+{
+  "started_at": "2026-10-23T10:58:04.837545+00:00",
+  "git_sha": "15a729c12259d6bd6bcd199c910a027cfe648964",
+  "run_id": "39942755956",
+  "postgres": "postgres (PostgreSQL) 16.15 (Ubuntu 16.15-1.pgdg24.04+2)",
+  "python": "3.12.15 (main, Oct  1 2026, 02:35:59) [GCC 13.3.0]",
+  "psycopg": "3.3.6",
+  "cryptography": "50.0.2",
+  "archive_sha256": "a4943e28ab1f1d1644bfc658f112feb5924f8f21e0a448aa8ce02854937e75f4",
+  "upstream_sha": "1dbc49ccfd0e722a2fdeeeee80e17d8116fd45dc",
+  "source_files_verified": 17,
+  "transport": "private Unix socket; TCP disabled",
+  "providers": "Google/identity simulated; no WhatsApp or Calendar calls",
+  "status": "passed",
+  "tests_run": 11,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "expected_failures": 0,
+  "unexpected_successes": 0,
+  "cases": [
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_01_server_is_local_only_and_role_least_privilege",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_02_atomic_intent_take_eight_processes",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_03_atomic_preflight_consume_eight_processes",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_04_unique_binding_eight_processes",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_05_insert_only_vault_eight_processes",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_06_wrong_session_and_pkce_do_not_consume",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_07_real_transaction_rollback",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_08_actual_vault_commit_lost_ack_preserves_latch",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_09_real_ciphertext_and_tamper",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_10_full_http_exchange_fake_storage_real",
+      "status": "passed"
+    },
+    {
+      "test": "test_google_oauth_pg_real.RealPostgresTests.test_11_restart_server_preserves_state_vault_and_lock",
+      "status": "passed"
+    }
+  ],
+  "sources_unchanged_after_tests": true,
+  "shutdown_confirmed": true,
+  "finished_at": "2026-10-23T10:58:18.942152+00:00",
+  "ci_run_url": "https://github.com/lucaspersonaljundiai-blip/nexus-agente/actions/runs/39942755956",
+  "ci_conclusion": "success",
+  "offline_controls": {
+    "tests": 103,
+    "status": "passed",
+    "database": "simulated"
+  },
+  "artifact": {
+    "id": 12496737265,
+    "name": "nexus-postgres-real-evidence",
+    "size_in_bytes": 4086,
+    "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/actions/artifacts/12496737265",
+    "archive_download_url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/actions/artifacts/12496737265/zip",
+    "expired": false,
+    "created_at": "2026-10-23T10:58:19Z",
+    "expires_at": "2026-11-06T10:58:19Z",
+    "updated_at": "2026-10-23T10:58:19Z",
+    "digest": "sha256:0d1e3be2786d3f4d55d2d7aefdf7ce6381824b87eb0521796f313373d180b8d3",
+    "workflow_run": {
+      "id": 39942755956,
+      "repository_id": 1426373984,
+      "head_repository_id": 1426373984,
+      "head_branch": "test/morpheus-postgres-real-20261023",
+      "head_sha": "15a729c12259d6bd6bcd199c910a027cfe648964"
+    }
+  },
+  "limitations": [
+    "Disposable PostgreSQL cluster on GitHub Actions; not Render connectivity or deployed runtime integration.",
+    "Google token exchange and account verification are simulated; no WhatsApp or Calendar calls.",
+    "No runtime modules changed, no merge or deploy."
+  ]
+}
