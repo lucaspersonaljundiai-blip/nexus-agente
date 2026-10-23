@@ -1,0 +1,12 @@
+test_actual_commit_lost_ack_is_idempotent_without_retry (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_actual_commit_lost_ack_is_idempotent_without_retry) ... ok
+test_binding_racing_signed_receipt_converges (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_binding_racing_signed_receipt_converges) ... ok
+test_competing_provider_responses_have_one_winner (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_competing_provider_responses_have_one_winner) ... ok
+test_failed_reference_insert_rolls_back_accepted_state (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_failed_reference_insert_rolls_back_accepted_state) ... ok
+test_four_duplicate_response_transactions_converge (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_four_duplicate_response_transactions_converge) ... ok
+test_receipt_first_reconciles_on_later_connection (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_receipt_first_reconciles_on_later_connection) ... ok
+test_response_and_receipt_visible_after_each_commit (scripts.morpheus_receipt_boundary_pg_review.boundary_suite.<locals>.BoundaryPostgresTests.test_response_and_receipt_visible_after_each_commit) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 3.514s
+
+OK

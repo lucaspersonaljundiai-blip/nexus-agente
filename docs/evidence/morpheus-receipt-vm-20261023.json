@@ -1,0 +1,35 @@
+{
+  "started_at_utc": "2026-10-23T18:30:09.209782+00:00",
+  "source_commit": "bb15a892464f526f40482689a4d7cada1d4ae1e0",
+  "builder_commit": "c24cbafbc31e81ce4d887157c9c5c17d4fa697d7",
+  "pinned_blobs": {
+    "nexus_integrado/scripts/morpheus_receipt_boundary_pg_review.py": "ecf12f6741f68b061912b5e3ebe31ae3ced5b994",
+    "nexus_integrado/scripts/morpheus_receipt_pg_review.py": "47199d0ab56de2c8af3be2860c200f20b1f51343",
+    "nexus_integrado/nexus_adaptacao/family_pilot_receipts.py": "b67869d1489c84053b2e2a3c0e016a7f7c549eed",
+    "nexus_integrado/nexus_adaptacao/family_pilot_receipt_ingress.py": "ca7fab99a69597ad7ad4be0cc8b25ac2f85c7db7",
+    "nexus_integrado/nexus_adaptacao/family_pilot_reply_binding.py": "8874d62659672121ade54d0b696917d2f139fd8d",
+    "nexus_integrado/nexus_adaptacao/integration_envelope.py": "fd8c642ea95e193be245499b7383330ad4504242",
+    "nexus_integrado/nexus_adaptacao/__init__.py": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+    "nexus_integrado/nexus_adaptacao/rules.py": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+    "tools/build_trinity_pg_vm.py": "9323e18ed0c769e525f1dd8420bcc49645cb20f6"
+  },
+  "status": "passed",
+  "mode": "PostgreSQL16-QEMU-TCG-RAM",
+  "external_sends": 0,
+  "cloud_resources_changed": false,
+  "image_sha256": {
+    "vmlinuz": "d74be574189057a036866309fd5546724a92390a4f6ba086e93ddab2f6e0e01d",
+    "initramfs.cpio.gz": "22649020bfcf075b4f16efaca43a4e04c0dfe69c6a64bbd72f82e14bca094107"
+  },
+  "server_version": "PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, 64-bit",
+  "unittest": {
+    "tests": 7,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "remaining_fixture_schemas": 0,
+  "vm_stopped": true,
+  "port_closed": true,
+  "finished_at_utc": "2026-10-23T18:30:27.804340+00:00"
+}
