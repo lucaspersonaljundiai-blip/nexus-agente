@@ -23,6 +23,11 @@ def _reject_duplicate_json_fields(pairs: list[tuple[str, object]]) -> dict:
     return result
 
 
+def _reject_nonfinite_json_constant(value: str) -> None:
+    """Reject Python's non-standard JSON constants without exposing payload."""
+    raise ValueError("Webhook com constante JSON não finita")
+
+
 def inspect_signed_webhook(raw: bytes, signature: str, *, app_secret: bytes,
                            clinic_phone_ids: dict[str, str]) -> dict:
     """Return only a validated clinic route and content count (never identifiers)."""
@@ -47,7 +52,8 @@ def inspect_signed_webhook(raw: bytes, signature: str, *, app_secret: bytes,
         # object keys at ALL nested levels before any router or ledger parses
         # the same signed bytes again. Otherwise JSON parsers can disagree on
         # clinic routing, message status, IDs or whether patient data exists.
-        payload = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
+        payload = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields,
+                             parse_constant=_reject_nonfinite_json_constant)
         if type(payload) is not dict or payload.get("object") != "whatsapp_business_account":
             raise ValueError("Objeto inesperado")
         entries = payload["entry"]
