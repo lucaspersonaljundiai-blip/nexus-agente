@@ -83,3 +83,24 @@ Há regressões para URLs literais e percent-encoded, saída de erro sanitizada 
 ### Unicode C1 e substitutos inválidos (23/10/2026)
 
 O contrato também rejeita caracteres de controle C1 (categoria Unicode `Cc`, por exemplo U+0080 e U+009F) e substitutos Unicode isolados (`Cs`, por exemplo U+D800), tanto em URLs literais quanto após decodificação percentual do caminho. A versão anterior barrava C0, DEL e formatadores invisíveis `Cf`, mas permitia parte de C1 e um substituto cru; os casos são agora regressões negativas. Esta checagem é *somente documental* e não prova existência de URL, segurança de runtime ou conexão a provedores. Espaço válido codificado por `%20` e UTF-8 normal em nomes de arquivo permanecem aceitos, sem aprovação automática.
+
+## Equivalência de URLs e contagem documental (Trinity, 23/10/2026)
+
+O inventário impedia repetir um registro idêntico e já comparava SHA de commit
+sem distinguir maiúsculas e minúsculas. No entanto, dois links GitHub para o
+mesmo arquivo podiam ser escritos com escapes percentuais equivalentes
+(ex.: test%61.json e testa.json; caf%C3%A9.json e café.json),
+inflando evidence_records. Uma grafia com SHA maiúsculo ou minúsculo na rota
+/commit/<sha> também era considerada link diferente.
+
+Após passar pela validação estrutural existente da URL, o inventário
+deduplica a identidade pelo caminho decodificado em UTF-8 estrito. Somente o
+segmento de SHA completo nas rotas commit/blob é normalizado para minúsculas;
+o restante do caminho, inclusive o nome do arquivo (potencialmente sensível a
+maiúsculas/minúsculas), permanece intacto. Registros com ambientes ou
+resultados diferentes continuam separados, e uma falha continua prevalecendo.
+A CLI rejeita a duplicata com saída sanitizada e código 2.
+
+Esta mudança reduz inflação documental. Não consulta GitHub, não verifica
+que os dois caminhos existam, não identifica execução independente, não
+certifica provedores e não aprova nenhum dos gates #47.

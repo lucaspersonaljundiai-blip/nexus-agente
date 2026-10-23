@@ -91,6 +91,21 @@ def _is_repo_url(value: object, commit: str | None = None) -> bool:
 
 
 
+def _evidence_url_identity(validated_url: str) -> tuple[str, ...]:
+    """Canonical path for duplicate detection, never evidence verification.
+
+    The caller already checked that this is a clean HTTPS URL in our repo,
+    without queries or fragments. Percent-encoded path spellings can denote
+    the same evidence. Git commit hex in commit/blob refs is case-insensitive,
+    while file paths remain case-sensitive.
+    """
+    path = unquote(urlsplit(validated_url).path, errors="strict")
+    parts = path.split("/")
+    if len(parts) > 4 and parts[3] in ("commit", "blob") and _is_sha(parts[4]):
+        parts[4] = parts[4].lower()
+    return tuple(parts)
+
+
 def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Fail closed on ambiguous JSON, including keys with Unicode escapes.
 
@@ -149,7 +164,8 @@ def evaluate(manifest: object) -> dict:
         # Full Git SHAs are hexadecimal and case-insensitive. Normalize only
         # the deduplication identity so spelling changes cannot add evidence.
         fingerprint = (gate, record["environment"], record["result"],
-                       record["commit"].lower(), record.get("evidence_url"))
+                       record["commit"].lower(),
+                       None if is_not_run else _evidence_url_identity(record["evidence_url"]))
         if fingerprint in seen:
             raise EvidenceContractError("duplicate evidence record")
         seen.add(fingerprint)

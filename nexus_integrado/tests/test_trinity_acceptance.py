@@ -436,5 +436,51 @@ class TrinityAcceptanceTests(unittest.TestCase):
             with self.subTest(encoded_char=encoded_char):
                 self.assertInvalid(example([record(url=base + "a" + encoded_char + ".json")]))
 
+
+    def test_reject_percent_encoded_and_literal_aliases_of_same_blob(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+                "blob/" + SHA + "/docs/")
+        pairs = (("test%61.json", "testa.json"),
+                 ("file%2Ejson", "file.json"),
+                 ("caf%C3%A9.json", "café.json"),
+                 ("file%2ejson", "file%2Ejson"))
+        for left, right in pairs:
+            with self.subTest(left=left, right=right):
+                self.assertInvalid(example([record(url=base + left),
+                                            record(url=base + right)]))
+
+    def test_reject_duplicate_commit_links_with_only_sha_case_changed(self):
+        base = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/commit/"
+        self.assertInvalid(example([record(url=base + SHA),
+                                    record(url=base + SHA.upper())]))
+
+    def test_preserve_different_blob_paths_and_conflicting_claims(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+                "blob/" + SHA + "/docs/")
+        report = evaluate(example([record(url=base + "one.json"),
+                                   record(url=base + "two.json")]))
+        self.assertEqual(report["gates"][0]["evidence_records"], 2)
+        report = evaluate(example([record(url=base + "one.json", result="failed"),
+                                   record(url=base + "one.json", result="passed")]))
+        self.assertEqual(report["gates"][0]["evidence_records"], 2)
+        self.assertEqual(report["gates"][0]["documentary_status"], "failure_reported")
+        self.assertFalse(report["automatic_approval_performed"])
+
+    def test_cli_rejects_aliases_without_echoing_url(self):
+        base = ("https://github.com/lucaspersonaljundiai-blip/nexus-agente/"
+                "blob/" + SHA + "/docs/")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "aliases.json"
+            path.write_text(json.dumps(example([record(url=base + "file%2Ejson"),
+                                                record(url=base + "file.json")])),
+                            encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main([str(path)])
+            self.assertEqual(status, 2)
+            self.assertEqual(output.getvalue(), "")
+            self.assertIn("duplicate evidence record", errors.getvalue())
+            self.assertNotIn(base, errors.getvalue())
+
 if __name__ == "__main__":
     unittest.main()
