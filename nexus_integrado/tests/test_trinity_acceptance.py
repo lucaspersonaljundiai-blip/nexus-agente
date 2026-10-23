@@ -315,7 +315,7 @@ class TrinityAcceptanceTests(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertEqual(output.getvalue(), "")
             self.assertEqual(errors.getvalue(),
-                             "INVALID EVIDENCE MANIFEST: unable to read valid JSON\\n")
+                             "INVALID EVIDENCE MANIFEST: unable to read valid JSON\n")
             self.assertNotIn(directory, errors.getvalue())
 
     def test_cli_rejects_deep_json_without_traceback(self):
@@ -332,7 +332,7 @@ class TrinityAcceptanceTests(unittest.TestCase):
             self.assertEqual(status, 2)
             self.assertEqual(output.getvalue(), "")
             self.assertEqual(errors.getvalue(),
-                             "INVALID EVIDENCE MANIFEST: unable to read valid JSON\\n")
+                             "INVALID EVIDENCE MANIFEST: unable to read valid JSON\n")
             self.assertNotIn(directory, errors.getvalue())
 
 
