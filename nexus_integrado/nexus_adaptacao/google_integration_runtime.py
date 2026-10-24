@@ -7,6 +7,7 @@ supply a binding or enrollment. This host never writes Calendar events.
 """
 from datetime import datetime, timedelta, timezone
 import base64
+import http.client
 import json
 import logging
 import os
@@ -86,13 +87,43 @@ def fetch_google_certificates(now):
     return certs, now + timedelta(seconds=ttl)
 
 
+def _require_safe_oauth_diagnostics():
+    """Refuse known SDK secret diagnostics without changing host settings.
+
+    requests-oauthlib logs token request/response bodies and headers at DEBUG.
+    Check inherited levels as well as explicitly configured child loggers. This
+    is a point-in-time guard, not protection against concurrent reconfiguration,
+    arbitrary host hooks/handlers, or other third-party diagnostic mechanisms.
+    """
+    prefixes = ('oauthlib', 'requests_oauthlib', 'google_auth_oauthlib')
+    if (os.environ.get('SSLKEYLOGFILE')
+            or http.client.HTTPConnection.debuglevel != 0
+            or http.client.HTTPSConnection.debuglevel != 0):
+        raise ValueError('OAuth diagnostics configuration unavailable')
+    names = set(prefixes)
+    names.update(name for name in tuple(logging.Logger.manager.loggerDict)
+                 if any(name.startswith(prefix + '.') for prefix in prefixes))
+    if any(logging.getLogger(name).isEnabledFor(logging.DEBUG) for name in names):
+        raise ValueError('OAuth diagnostics configuration unavailable')
+
+
 def bounded_flow(config, **kwargs):
+    _require_safe_oauth_diagnostics()
     from google_auth_oauthlib.flow import Flow
+    _require_safe_oauth_diagnostics()  # Include loggers registered by SDK imports.
     flow = Flow.from_client_config(config, **kwargs)
+    # Keep official Flow, but never inherit requests' proxy/netrc/CA overrides.
+    # Host diagnostics are checked separately; no process-global settings change.
+    flow.oauth2session.trust_env = False
+    flow.oauth2session.verify = True
+    flow.oauth2session.proxies = {}
     fetch = flow.fetch_token
     def bounded_fetch(**params):
+        _require_safe_oauth_diagnostics()
         params['timeout'] = 10
         params['allow_redirects'] = False
+        params['verify'] = True
+        params['proxies'] = {}
         return fetch(**params)
     flow.fetch_token = bounded_fetch
     return flow

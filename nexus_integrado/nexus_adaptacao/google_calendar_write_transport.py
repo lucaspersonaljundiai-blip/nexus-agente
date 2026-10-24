@@ -145,6 +145,8 @@ class GoogleCalendarCreateTransport:
             context.set_alpn_protocols(['http/1.1'])
             deadline = time.monotonic() + timeout
             connection = http.client.HTTPSConnection(_HOST, timeout=timeout, context=context)
+            # Class-level HTTP debugging must never dump Authorization/body.
+            connection.set_debuglevel(0)
             connection.connect()
 
             def remaining():

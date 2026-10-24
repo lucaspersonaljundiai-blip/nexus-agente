@@ -22,7 +22,7 @@ from .google_calendar_write_transport import (
 )
 
 _HELPER = Path(__file__).resolve().with_name('_google_calendar_create_worker.py')
-_HELPER_SHA256 = 'eb453ad0f17a92c2ce9e0e74308824d814498dcb05833d47eecc0d6086b12dd9'
+_HELPER_SHA256 = '245d92d555354dfccb552593e0e0909085b09c094474735ba38cc3f66e02f23c'
 _MAX_INPUT = 32768
 _MAX_OUTPUT = 262144
 

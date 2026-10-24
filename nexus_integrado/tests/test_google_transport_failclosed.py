@@ -9,7 +9,7 @@ import json
 from unittest.mock import patch
 import unittest
 from urllib.error import HTTPError, URLError
-from urllib.request import Request
+from urllib.request import Request, HTTPSHandler, ProxyHandler
 
 from nexus_adaptacao.google_readonly import (
     _NoGoogleRedirect, _http_get_json, CalendarReadOnlyError,
@@ -63,8 +63,12 @@ class NoBearerLeakTransportTests(unittest.TestCase):
                 return
             result = _http_get_json(url, headers or HEADER)
             builder.assert_called_once()
-            self.assertEqual(len(builder.call_args.args), 1)
+            self.assertEqual(len(builder.call_args.args), 3)
             self.assertIsInstance(builder.call_args.args[0], _NoGoogleRedirect)
+            self.assertIsInstance(builder.call_args.args[1], ProxyHandler)
+            self.assertEqual(builder.call_args.args[1].proxies, {})
+            self.assertIsInstance(builder.call_args.args[2], HTTPSHandler)
+            self.assertEqual(builder.call_args.args[2]._debuglevel, 0)
             return result
 
     def test_happy_path_get_only_fixed_google_host(self):

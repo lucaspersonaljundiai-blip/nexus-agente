@@ -13,10 +13,11 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from hashlib import sha256
 from json import loads, dumps
+import ssl
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, HTTPSHandler, ProxyHandler
 from zoneinfo import ZoneInfo
 
 from .rules import Appointment, _ensure_aware
@@ -76,7 +77,13 @@ def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
         raise CalendarReadOnlyError("Destino da agenda não autorizado")
     try:
         request = Request(url, headers=dict(headers), method="GET")
-        opener = build_opener(_NoGoogleRedirect())
+        # Do not inherit proxy routing, wire-debug output or SSLKEYLOGFILE.
+        # Explicit client TLS keeps certificate/hostname verification enabled.
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_default_certs()
+        context.set_alpn_protocols(['http/1.1'])
+        opener = build_opener(_NoGoogleRedirect(), ProxyHandler({}),
+                             HTTPSHandler(debuglevel=0, context=context))
         with opener.open(request, timeout=15) as response:
             if getattr(response, "status", None) != 200:
                 raise CalendarReadOnlyError("Resposta HTTP não integral")
