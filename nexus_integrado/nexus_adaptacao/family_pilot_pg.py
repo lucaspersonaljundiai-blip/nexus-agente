@@ -197,6 +197,31 @@ def _offer_now(cur) -> datetime:
     return now.astimezone(timezone.utc)
 
 
+def _post_insert_deadline(cur, clinic: str, offer: dict, *, enforce_window: bool) -> str:
+    """Recheck persisted deadlines AFTER INSERT has returned from any wait.
+
+    This is a post-INSERT decision point, NOT a guarantee through COMMIT.
+    The caller owns the transaction and rolls back only the booking savepoint.
+    """
+    window = None
+    if enforce_window:
+        cur.execute("""SELECT opens_at,closes_at FROM nexus_family_pilot_window
+            WHERE clinic_id=%s FOR SHARE""", (clinic,))
+        window = cur.fetchone()
+        if window is None:
+            return "unscheduled"
+    # Read the clock last, after acquiring any window lock as well.
+    now = _offer_now(cur)
+    if window is not None:
+        if now < window[0]:
+            return "waiting"
+        if now >= window[1]:
+            return "closed"
+    if not datetime.fromisoformat(offer["created"]) <= now < datetime.fromisoformat(offer["expires"]):
+        return "offer_expired"
+    return "open"
+
+
 def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
     """Fail closed for legacy, corrupt, foreign, expired or changed offers."""
     try:
@@ -437,38 +462,60 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             if not slot or not all(session[x] for x in
                                    ("motive","visit_kind","exams")):
                 raise RuntimeError("Incomplete fictional briefing")
-            if enforce_window:
-                # Clock verdict is evaluated by PostgreSQL in the SAME
-                # statement which claims the slot, not just before it.
-                # This does NOT close the documented deadline-after-lock gap:
-                # a uniqueness wait can outlive predicate evaluation. Activation
-                # still requires the separate PostgreSQL lock/deadline gate.
-                cur.execute("""INSERT INTO nexus_family_pilot_bookings
-                    (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
-                    SELECT %s,%s,%s,c.role,%s,%s,%s,%s
-                    FROM nexus_family_pilot_contacts AS c
-                    JOIN nexus_family_pilot_window AS w ON w.clinic_id=c.clinic_id
-                    WHERE c.clinic_id=%s AND c.contact_digest=%s
-                      AND c.consent_confirmed=TRUE
-                      AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
-                      AND CLOCK_TIMESTAMP() >= w.opens_at
-                      AND CLOCK_TIMESTAMP() < w.closes_at
-                      AND CLOCK_TIMESTAMP() < %s::timestamptz
-                    ON CONFLICT DO NOTHING""",
-                    (clinic,slot,digest,session["motive"],session["visit_kind"],
-                     session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
-            else:
-                # Historical synthetic test only (never exposed to Meta).
-                cur.execute("""INSERT INTO nexus_family_pilot_bookings
-                    (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
-                    SELECT %s,%s,%s,role,%s,%s,%s,%s
-                    FROM nexus_family_pilot_contacts
-                    WHERE clinic_id=%s AND contact_digest=%s
-                      AND CLOCK_TIMESTAMP() < %s::timestamptz
-                    ON CONFLICT DO NOTHING""",
-                    (clinic,slot,digest,session["motive"],session["visit_kind"],
-                     session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
-            if cur.rowcount == 1:
+            cur.execute("SAVEPOINT nexus_family_slot_claim")
+            deadline = None
+            try:
+                if enforce_window:
+                    # Clock verdict is evaluated by PostgreSQL in the SAME
+                    # statement which claims the slot, not just before it.
+                    # A post-INSERT check below also handles elapsed time during
+                    # uniqueness waits; real PostgreSQL acceptance remains pending.
+                    cur.execute("""INSERT INTO nexus_family_pilot_bookings
+                        (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
+                        SELECT %s,%s,%s,c.role,%s,%s,%s,%s
+                        FROM nexus_family_pilot_contacts AS c
+                        JOIN nexus_family_pilot_window AS w ON w.clinic_id=c.clinic_id
+                        WHERE c.clinic_id=%s AND c.contact_digest=%s
+                          AND c.consent_confirmed=TRUE
+                          AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
+                          AND CLOCK_TIMESTAMP() >= w.opens_at
+                          AND CLOCK_TIMESTAMP() < w.closes_at
+                          AND CLOCK_TIMESTAMP() < %s::timestamptz
+                        ON CONFLICT DO NOTHING""",
+                        (clinic,slot,digest,session["motive"],session["visit_kind"],
+                         session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
+                else:
+                    # Historical synthetic test only (never exposed to Meta).
+                    cur.execute("""INSERT INTO nexus_family_pilot_bookings
+                        (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
+                        SELECT %s,%s,%s,role,%s,%s,%s,%s
+                        FROM nexus_family_pilot_contacts
+                        WHERE clinic_id=%s AND contact_digest=%s
+                          AND CLOCK_TIMESTAMP() < %s::timestamptz
+                        ON CONFLICT DO NOTHING""",
+                        (clinic,slot,digest,session["motive"],session["visit_kind"],
+                         session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
+                inserted = cur.rowcount == 1
+                if inserted:
+                    deadline = _post_insert_deadline(cur, clinic, offer,
+                                                    enforce_window=enforce_window)
+                    if deadline != "open":
+                        cur.execute("ROLLBACK TO SAVEPOINT nexus_family_slot_claim")
+                        inserted = False
+            except Exception:
+                # Restore the caller's transaction before propagating failure.
+                # No session/outbox confirmation was written inside this scope.
+                cur.execute("ROLLBACK TO SAVEPOINT nexus_family_slot_claim")
+                cur.execute("RELEASE SAVEPOINT nexus_family_slot_claim")
+                raise
+            cur.execute("RELEASE SAVEPOINT nexus_family_slot_claim")
+            if deadline == "offer_expired":
+                return fresh_menu('Esta oferta venceu antes da reserva. Escolha novamente. ')
+            if deadline not in (None, "open"):
+                session.update(stage="slots", selected_slot=None, offer_snapshot=None)
+                _save_session(cur, clinic, digest, session)
+                return phase_reply(deadline)
+            if inserted:
                 session["stage"] = "booked"
                 response = ("SIMULACAO CONFIRMADA! Sua vaga ficticia foi reservada. "
                             "Nenhuma consulta real foi marcada.")

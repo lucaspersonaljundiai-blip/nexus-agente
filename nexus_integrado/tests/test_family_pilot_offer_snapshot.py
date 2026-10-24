@@ -29,10 +29,24 @@ class Cursor:
         self.calls = []
         self.conflict = False
         self.expire_during_insert = False
+        self.savepoints = {}
+        self.window = (NOW - timedelta(days=1), NOW + timedelta(days=1))
 
     def execute(self, sql, args=()):
         self.calls.append((sql, args))
-        if sql.startswith("SELECT CLOCK_TIMESTAMP"):
+        if sql.startswith("SAVEPOINT "):
+            self.savepoints[sql.split()[-1]] = (copy.deepcopy(self.sessions), set(self.bookings))
+            self.rowcount = -1
+        elif sql.startswith("ROLLBACK TO SAVEPOINT "):
+            sessions, bookings = self.savepoints[sql.split()[-1]]
+            self.sessions, self.bookings = copy.deepcopy(sessions), set(bookings)
+            self.rowcount = -1
+        elif sql.startswith("RELEASE SAVEPOINT "):
+            del self.savepoints[sql.split()[-1]]
+            self.rowcount = -1
+        elif sql.startswith("SELECT opens_at,closes_at"):
+            self.result = [self.window] if self.window is not None else []
+        elif sql.startswith("SELECT CLOCK_TIMESTAMP"):
             self.result = [(self.now,)]
         elif sql.startswith("SELECT slot_id"):
             self.result = [(slot,) for clinic, slot in self.bookings if clinic == args[0]]
