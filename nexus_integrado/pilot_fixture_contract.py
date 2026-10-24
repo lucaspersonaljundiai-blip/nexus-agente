@@ -88,4 +88,3 @@ def validate_pilot_fixture(fixture: dict) -> None:
         if expected_slot is not None and not (intervals[first][0] <=
                                               intervals[expected_slot][0] <= intervals[last][0]):
             raise ValueError('Initial booking outside patient availability')
-
