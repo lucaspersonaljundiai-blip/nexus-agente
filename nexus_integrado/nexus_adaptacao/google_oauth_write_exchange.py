@@ -144,7 +144,8 @@ def exchange_and_verify_write_code(*, context, raw_callback_query, client,
                 or not all(callable(dep) for dep in (claim_write_intent, flow_factory, clock))):
             raise ValueError()
         started = _aware(clock())
-        if started >= context.expires_at:
+        certificate_deadline = _aware(identity_verifier.certificates_valid_until)
+        if started >= min(context.expires_at, certificate_deadline):
             raise ValueError()
         callback = _parse_write_callback(raw_callback_query)
         intent = claim_write_intent(state=callback.state, context=context,
@@ -157,12 +158,12 @@ def exchange_and_verify_write_code(*, context, raw_callback_query, client,
                 or type(intent.pkce_verifier) is not str or not _VERIFIER.fullmatch(intent.pkce_verifier)
                 or type(intent.nonce) is not str or not _OPAQUE.fullmatch(intent.nonce)):
             raise ValueError()
-        deadline = min(_aware(intent.expires_at), context.expires_at)
+        deadline = min(_aware(intent.expires_at), context.expires_at, certificate_deadline)
         last = started
         def current():
             nonlocal last
             now = _aware(clock())
-            if now < last or now >= deadline:
+            if now < last or now >= min(deadline, _aware(identity_verifier.certificates_valid_until)):
                 raise ValueError()
             last = now
             return now

@@ -44,7 +44,7 @@ class GoogleWriteEnrollment:
     No automatic retry; unknown claims/storage require private reconciliation.
     """
     def __init__(self,*,resolve_operator,policy_repository,intent_store,credential_vault,
-                 client,identity_verifier,flow_factory,clock,scope,enrollment_reference,enabled=False):
+                 client,identity_verifier,flow_factory,clock,scope,enrollment_reference,enabled=False,expected_binding=None):
         if (type(resolve_operator) is not GoogleOAuthOperatorSessionResolver
                 or type(policy_repository) is not PostgresWritePolicyRepository
                 or type(intent_store) is not PostgresWriteOAuthIntentStore
@@ -57,6 +57,10 @@ class GoogleWriteEnrollment:
                 or type(enrollment_reference) is not str or not 1<=len(enrollment_reference)<=250
                 or any(not 33<=ord(c)<=126 for c in enrollment_reference)):
             raise ValueError('Explicit WRITE enrollment dependencies required')
+        if expected_binding is not None and (type(expected_binding) is not tuple or len(expected_binding)!=4
+                or any(type(value) is not str or not 1<=len(value)<=512 for value in expected_binding)):
+            raise ValueError('Exact server WRITE binding required')
+        self._expected_binding=expected_binding
         parsed=urlsplit(client.redirect_uri)
         if resolve_operator._host!=parsed.netloc:raise ValueError('Matching WRITE enrollment origin required')
         self._resolve,self._policy,self._intents,self._vault=resolve_operator,policy_repository,intent_store,credential_vault
@@ -73,11 +77,14 @@ class GoogleWriteEnrollment:
 
     def _current(self,environ,*,previous,context=None,policy=None):
         current=self._resolve(environ)
+        if self._expected_binding is not None and self._expected_binding!=(current.operator_id,current.clinic_id,
+                current.calendar_id,current.expected_google_account):raise ValueError()
         candidate=self._policy.load_policy(current,professional_id=self._scope.professional_id,unit_id=self._scope.unit_id)
         if self._resolve(environ)!=current:raise ValueError()
         now=_aware(self._clock())
         if (type(candidate) is not CurrentWritePolicy or now<previous
-                or now>=min(current.expires_at,candidate.valid_until)
+                or now>=min(current.expires_at,candidate.valid_until,
+                            _aware(self._identity.certificates_valid_until))
                 or current.calendar_id!=self._scope.calendar_id
                 or (candidate.operator_id,candidate.clinic_id,candidate.calendar_id,candidate.google_account,
                     candidate.professional_id,candidate.unit_id)!=(current.operator_id,current.clinic_id,
@@ -91,6 +98,19 @@ class GoogleWriteEnrollment:
         self._binding(candidate)
         return current,candidate,now
 
+    def check_enrollment_authorization(self,environ):
+        """Current context after enrollment-policy check; no intent/token/provider.
+
+        Used only to bootstrap first-party CSRF. A future begin/complete must
+        independently repeat authorization; this return value is not a grant.
+        """
+        try:
+            if not self._enabled:raise ValueError()
+            context,_,_=self._current(environ,previous=_aware(self._clock()))
+            return context
+        except Exception:
+            raise WriteEnrollmentRejected('WRITE enrollment unavailable; do not retry uncertain operations') from None
+
     def begin(self,environ):
         """Persist bound intent and ACK before releasing consent URL; no Google I/O."""
         try:
@@ -103,7 +123,8 @@ class GoogleWriteEnrollment:
             csrf=environ.get('HTTP_X_CSRF_TOKEN')
             if (type(csrf) is not str or not 1<=len(csrf)<=512
                     or not secrets.compare_digest(csrf.encode(),context.csrf_token.encode())):raise ValueError()
-            deadline=min(context.expires_at,policy.valid_until,checked+timedelta(minutes=10))
+            deadline=min(context.expires_at,policy.valid_until,checked+timedelta(minutes=10),
+                         _aware(self._identity.certificates_valid_until))
             state=secrets.token_urlsafe(32);pkce=secrets.token_urlsafe(64);nonce=secrets.token_urlsafe(32)
             intent=ClaimedWriteOAuthIntent(context,state,pkce,nonce,self._client.client_id,
                 self._client.redirect_uri,deadline,WRITE_SCOPES,WRITE_PURPOSE,self._binding(policy))
@@ -145,7 +166,8 @@ class GoogleWriteEnrollment:
                     recheck()  # factory/session/DB work may have blocked
                     # This wrapper performs I/O AFTER the exchange core's last
                     # clock check. Do not cross the consumed intent deadline.
-                    if len(claimed)!=1 or checked>=claimed[0].expires_at:raise ValueError()
+                    if len(claimed)!=1 or checked>=min(claimed[0].expires_at,
+                            _aware(self._identity.certificates_valid_until)):raise ValueError()
                     return original(**params)
                 flow.fetch_token=guarded_fetch
                 return flow

@@ -139,6 +139,31 @@ class EnrollmentTests(unittest.TestCase):
             with self.assertRaises(WriteEnrollmentRejected):self.core.begin(self.env)
         self.assertEqual({},self.idb.rows);self.assertEqual([],self.fetches)
 
+    def test_stale_certificates_before_completion_do_not_consume_claim(self):
+        self.begin();self.e.verifier.certificates_valid_until=self.e.now
+        with self.assertRaises(WriteEnrollmentRejected):self.complete()
+        self.assertEqual(1,len(self.idb.rows));self.assertEqual([],self.fetches)
+        with self.assertRaises(WriteEnrollmentRejected):self.core.begin(self.env)
+        self.assertEqual(1,len(self.idb.rows))
+
+    def test_certificate_deadline_caps_intent_and_blocks_late_policy_lookup(self):
+        self.e.verifier.certificates_valid_until=self.e.now+timedelta(seconds=30)
+        start=self.begin();self.assertEqual(self.e.verifier.certificates_valid_until,start.expires_at)
+        armed=False
+        original=self.policy.load_policy
+        def factory(*args,**kwargs):
+            nonlocal armed
+            flow=self.make_flow(*args,**kwargs);armed=True;return flow
+        def load(*args,**kwargs):
+            policy=original(*args,**kwargs)
+            if armed:self.e.now=self.e.verifier.certificates_valid_until
+            return policy
+        self.flow.side_effect=factory
+        with patch.object(self.policy,'load_policy',side_effect=load):
+            with self.assertRaises(WriteEnrollmentRejected):self.complete()
+        self.assertEqual([],self.fetches);self.assertEqual({},self.idb.rows)
+        self.assertEqual({},self.vdb.tokens)
+
     def test_policy_lookup_crossing_intent_deadline_never_calls_token_provider(self):
         self.e.ctx=replace(self.e.ctx,expires_at=self.e.now+timedelta(minutes=30))
         self.record=replace(self.record,context=self.e.ctx)

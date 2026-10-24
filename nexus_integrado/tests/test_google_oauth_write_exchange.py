@@ -88,6 +88,21 @@ class WriteExchangeTests(unittest.TestCase):
         self.denied(claim_write_intent=None)
         self.claim.assert_not_called();self.flow.assert_not_called();self.clock.assert_not_called()
 
+    def test_expired_certificates_reject_before_claim_and_factory(self):
+        self.verifier.certificates_valid_until=self.now
+        self.denied()
+        self.claim.assert_not_called();self.flow.assert_not_called()
+
+    def test_certificates_expiring_during_factory_prevent_token_fetch(self):
+        self.verifier.certificates_valid_until=self.now+timedelta(seconds=30)
+        original=self.make_flow
+        def factory(*args,**kwargs):
+            flow=original(*args,**kwargs)
+            self.now=self.verifier.certificates_valid_until
+            return flow
+        self.flow.side_effect=factory
+        self.denied();self.assertTrue(self.claimed);self.assertEqual([],self.fetches)
+
     def test_exact_write_oidc_returns_signed_verified_transient_not_authority(self):
         result=self.exchange()
         self.assertIs(type(result),VerifiedPendingWriteTokens)
