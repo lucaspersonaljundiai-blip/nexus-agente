@@ -1,18 +1,23 @@
-"""Offline evidence-form validator for Trinity's E2E acceptance matrix.
+"""Validate the *structure* of Trinity's declared E2E evidence matrix.
 
-Checks completeness and correlation, NOT truth, authenticity, or provider results.
-Never promotes a gate to PASSOU without independent verification.
+The returned gate labels are self-reported PASSOU claims with structurally complete
+metadata; they are not proof of provider activity, authentic review, or E2E approval.
 """
+
 GATES = tuple(f"G{i:02d}" for i in range(1, 11))
 REQUIRED = ("run_id", "gate", "status", "deployed_sha", "evidence_ref",
             "evidence_digest", "producer", "reviewer", "review_ref")
 
+
 def validate_evidence_form(records, expected_run_id):
-    if type(expected_run_id) is not str or not expected_run_id.strip():
-        raise ValueError("missing target run_id")
+    """Return structurally consistent declared-PASSOU gates, never an E2E verdict."""
+    if (type(expected_run_id) is not str or not expected_run_id.strip()
+            or expected_run_id != expected_run_id.strip()):
+        raise ValueError("missing or noncanonical target run_id")
     if type(records) not in (list, tuple) or len(records) != 10:
         raise ValueError("expected exactly ten gate records")
     seen = set()
+    approved_sha = None
     for record in records:
         if type(record) is not dict or set(record) != set(REQUIRED):
             raise ValueError("invalid record fields")
@@ -30,6 +35,17 @@ def validate_evidence_form(records, expected_run_id):
                 value = record[field]
                 if type(value) is not str or not value.strip():
                     raise ValueError(f"PASSOU missing {field}")
-            if record["producer"] == record["reviewer"]:
+            # Remove trivial whitespace/case identity evasions, without claiming
+            # that strings prove who reviewed the underlying evidence.
+            for field in ("deployed_sha", "producer", "reviewer"):
+                if record[field] != record[field].strip():
+                    raise ValueError(f"noncanonical {field}")
+            if record["producer"].casefold() == record["reviewer"].casefold():
                 raise ValueError("no independent review")
+            # One E2E journey cannot be counted across two declared deploys.
+            # This is a consistency check, not verification of deployed code.
+            sha = record["deployed_sha"].casefold()
+            if approved_sha is not None and sha != approved_sha:
+                raise ValueError("mixed deployed_sha")
+            approved_sha = sha
     return tuple(record["gate"] for record in records if record["status"] == "PASSOU")
