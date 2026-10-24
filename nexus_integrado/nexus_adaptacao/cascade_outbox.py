@@ -235,9 +235,16 @@ class CascadeOutbox:
             return {'status':'already_handed_off','offer_id':offer_id,
                     'messages_sent':0,'demo_only':True}
         offer=self.agenda.offers.get(offer_id)
+        # Defend the primitive as well as the public CascadeEngine wrapper:
+        # a pending offer alone is insufficient after opt-out or job invalidation.
+        patient=self.agenda.patients.get(offer.patient_token) if offer else None
+        still_prepared=db.execute('''SELECT 1 FROM cascade_jobs
+            WHERE clinic_id=? AND offer_id=? AND status='prepared' LIMIT 1''',
+            (self.clinic,offer_id)).fetchone()
         if (row[0] != 'leased' or row[2] is None or
                 datetime.fromisoformat(row[2]) <= now or offer is None or
-                offer.status != 'pending' or now >= offer.expires_at):
+                offer.status != 'pending' or now >= offer.expires_at or
+                patient is None or not patient.contact_authorized or still_prepared is None):
             raise ValueError('Expired, obsolete or inactive lease')
         # Never mark the local handoff accepted by bypassing preflight quota.
         if offer.initiator == 'nexus' and not reserve_contact(
