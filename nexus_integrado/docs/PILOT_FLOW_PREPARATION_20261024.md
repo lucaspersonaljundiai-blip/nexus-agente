@@ -22,7 +22,53 @@ O cenário executável confirma, em três bancos SQLite separados, o cancelament
 | Gravações no Google ou no sistema real da clínica | 0 |
 | Comparecimento e receita realizados | Não medidos |
 
-A verificação selecionada cobre **482 testes em 22 módulos**, incluindo **18 novos testes dos limites e 8 testes da prioridade persistida**. Não é a suíte inteira do repositório. O registro detalhado e os hashes dos arquivos executados estão em [verification.json](evidence/pilot-flow-20261024/verification.json), [verification.log](evidence/pilot-flow-20261024/verification.log) e [scenario.json](evidence/pilot-flow-20261024/scenario.json). O manifesto desses arquivos é a referência para detectar alterações posteriores ao teste.
+A verificação da composição `6ebe42a` cobriu **482 testes em 22 módulos**, incluindo **18 novos testes dos limites e 8 testes da prioridade persistida**. É evidência histórica dessa composição, não reexecução do HEAD após alterações. O registro detalhado e os hashes estão em [verification.json](evidence/pilot-flow-20261024/verification.json), [verification.log](evidence/pilot-flow-20261024/verification.log) e [scenario.json](evidence/pilot-flow-20261024/scenario.json). A validação focada da atualização de persistência abaixo é separada; não somar contagens sobrepostas.
+
+## Atualização — teto de cadeia persistente
+
+Incremento sobre `6ebe42a385da4d4162d5553eeef92f099c32236f`, na mesma branch/PR.
+Antes, um worker configurado com limite 1 voltava ao padrão 2 após reinício;
+outro worker já aberto também continuava usando 2. Seis regressões reproduziram
+esse desvio, incluindo uma segunda mudança já preparada no bridge protegido.
+
+`cascade_depth_policy` agora registra o teto por clínica no SQLite. Omitir
+`max_depth` herda o valor salvo; para clínica nova, o padrão continua 2.
+Um valor explícito menor reduz o teto atomicamente. Um valor maior é rejeitado:
+não há API de relaxamento ou redefinição neste incremento. Os workers consultam
+o limite vigente, inclusive antes/depois da gravação simulada já protegida pelo
+bridge. A leitura fora da transação própria usa conexão somente leitura para
+não tentar adquirir um segundo lock de escrita na mesma agenda.
+
+O coordenador anexado à transação usa a mesma política; um parâmetro explícito
+divergente é rejeitado. Uma atualização revertida por rollback não muda o teto.
+Ofertas preparadas sob limite anterior são revalidadas no aceite. O teto não
+revoga retrospectivamente mudanças já concluídas. Não equivale a lock distribuído
+do Google nem a garantia de atomicidade de configuração e provedor externo.
+
+Validação final deste incremento: **162 testes selecionados em 8 módulos PASS**,
+zero falhas/erros/skips, incluindo 9 novos testes. Não houve reexecução global
+nem dos 482 casos históricos. Comando local em `nexus_integrado`:
+
+```python
+import unittest
+names = ('test_pilot_persistent_depth.py', 'test_cascade.py',
+         'test_cascade_outbox.py', 'test_cascade_stress.py',
+         'test_pilot_cascade_limits.py', 'test_pilot_flow_policy.py',
+         'test_advance_bridge.py', 'test_cancel_bridge.py')
+suite = unittest.TestSuite(unittest.TestLoader().discover('tests', pattern=n) for n in names)
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+raise SystemExit(not result.wasSuccessful())
+```
+
+As fontes da base foram conferidas por hash; somente `cascade.py`, o novo teste
+e este checkpoint mudaram. A implementação concorrente de origem/limite por
+consulta foi preservada; a alternativa local não publicada foi abandonada.
+Testes usam SQLite e provedor simulado, sem PostgreSQL/Meta/Google reais.
+Antes de reutilizar um laboratório com teto reduzido, não reabri-lo passando
+explicitamente um teto maior: omitir a opção ou preparar outro laboratório
+descartável. Não misturar versões de workers: código antigo não consulta esta
+tabela. `single_slot`, limites de contato e configuração do serviço integrado
+continuam pendentes de política persistida.
 
 ## Executar sem serviços externos
 
@@ -141,7 +187,7 @@ Critérios de reprovação imediata: confirmação falsa, paciente/destinatário
 - Fixture, cenário executável, 18 testes adicionais, verificador e evidências reproduzíveis.
 - A origem `patient` é uma entrada interna confiável, **ainda sem jornada WhatsApp autenticada conectada**. O núcleo local aceita adiamento solicitado; o `AdvanceBridge` protegido continua restrito a antecipar no mesmo profissional/unidade/serviço. Adiamento protegido completo é pendência explícita.
 - Histórico legado de antecipação já conta para o limite. Ofertas antigas sem `initiator` são lidas como `nexus`. Código antigo não entende necessariamente snapshots escritos com o campo novo: não operar versões antigas e novas no mesmo SQLite. Antes de eventual adoção, planejar backup, migração e reversão com estado compatível. Não houve migração ou deploy nesta preparação.
-- Os parâmetros genéricos ainda permitem cenários sintéticos maiores para testes históricos; o piloto usa configuração explícita de duas mudanças e uma vaga. A prioridade da espera já é persistida nesta composição. Faltam os demais parâmetros de política persistidos e validados pelo serviço integrado, além de limites de contatos por paciente e duração da campanha.
+- Os parâmetros genéricos permitem cenários sintéticos maiores apenas em laboratórios configurados inicialmente com esse teto. O piloto usa duas mudanças e uma vaga. Prioridade da espera e teto da cadeia estão persistidos; o teto pode ser reduzido, nunca aumentado por reinício. Faltam os demais parâmetros de política persistidos e validados pelo serviço integrado, além de limites de contatos por paciente e duração da campanha.
 - Não foram medidos comparecimento, satisfação, recuperação financeira, latência externa ou taxa de sucesso real. “Agenda sempre cheia” permanece um objetivo, não uma garantia comercial.
 
 ## Medição do piloto
@@ -162,7 +208,7 @@ Ordem sugerida, adaptada às evidências disponíveis:
 2. Fechar contrato do adaptador da agenda oficial, sem inferir retorno ao software da clínica a partir de mera visualização no Google.
 3. Preparar rastreio de mensagem/aceite/operação/confirmação e validação da origem `patient`; não publicar endpoint que aceite essa origem sem verificar intenção.
 4. Preparar adiamento protegido solicitado pelo paciente com testes de recuperação e sem perder o compromisso existente em falhas.
-5. Completar a política por clínica e os pontos de configuração do serviço: prioridade da espera já persistida, mas teto de cadeia e limites de contatos ainda precisam de política integrada.
+5. Completar a política por clínica e os pontos de configuração do serviço: prioridade da espera e teto de cadeia já persistidos localmente; `single_slot`, limites de contatos e composição com o serviço ainda pendentes.
 6. Complementar teste de concorrência e retomada no backend efetivo, se houver ambiente isolado autorizado. Falta de PostgreSQL não autoriza uso do banco Render operacional.
 7. Revisar as instruções dos participantes, a matriz e evidências de Google/WhatsApp disponibilizadas por outras frentes; registrar exatamente o que ainda bloqueia P1–P8.
 8. Consolidar relatório final com alterações, testes, resultado, limitações e próximo ensaio executável. Não afirmar que as oito rodadas concluíram antes de observar seus resultados.

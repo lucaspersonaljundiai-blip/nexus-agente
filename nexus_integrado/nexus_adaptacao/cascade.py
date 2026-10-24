@@ -13,7 +13,10 @@ This schema is additive: no changes to the historic v0.9 or scheduling state.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from contextlib import closing
 from datetime import datetime
+from pathlib import Path
+import sqlite3
 from typing import Callable
 
 from .durable_agenda import DurableAgenda
@@ -54,7 +57,7 @@ class CascadeEngine:
     """
 
     def __init__(self, agenda: DurableAgenda, *, refresh: Callable[[datetime], None],
-                 max_depth: int = 2, retry_policy: OutboxRetryPolicy | None = None,
+                 max_depth: int | None = None, retry_policy: OutboxRetryPolicy | None = None,
                  hold_uncertain_delivery: bool = False,
                  waiting_list_first: bool = False, single_slot: bool = True):
         if not isinstance(agenda, DurableAgenda):
@@ -63,17 +66,28 @@ class CascadeEngine:
             raise TypeError('Explicit refresh is required')
         if type(waiting_list_first) is not bool:
             raise TypeError('Explicit waitlist priority flag required')
-        if type(max_depth) is not int or not 1 <= max_depth <= 128:
+        if max_depth is not None and (type(max_depth) is not int or not 1 <= max_depth <= 128):
             raise ValueError('Invalid cascade depth')
         self.agenda = agenda
         self.refresh = refresh
-        self.max_depth = max_depth
         self.single_slot = single_slot
         self.clinic = agenda.lock.clinic_id
         self.outbox = CascadeOutbox(agenda, retry_policy=retry_policy,
                                     hold_uncertain_delivery=hold_uncertain_delivery)
         with self.agenda.lock:
             db = self.agenda.lock.db
+            db.execute('''CREATE TABLE IF NOT EXISTS cascade_depth_policy (
+                clinic_id TEXT PRIMARY KEY,
+                max_depth INTEGER NOT NULL CHECK(max_depth BETWEEN 1 AND 128))''')
+            db.execute('INSERT OR IGNORE INTO cascade_depth_policy VALUES (?,?)',
+                       (self.clinic, 2 if max_depth is None else max_depth))
+            saved_depth = self.max_depth
+            if max_depth is not None:
+                if max_depth > saved_depth:
+                    raise ValueError('Cannot relax a persisted cascade budget')
+                if max_depth < saved_depth:
+                    db.execute('UPDATE cascade_depth_policy SET max_depth=? WHERE clinic_id=?',
+                               (max_depth, self.clinic))
             # Opt-in is durable and clinic scoped. Omission on restart must
             # not silently revert an enabled pilot to booked-patient priority.
             db.execute('''CREATE TABLE IF NOT EXISTS cascade_candidate_policy (
@@ -97,21 +111,52 @@ class CascadeEngine:
                 PRIMARY KEY(clinic_id,offer_id))''')
             self.outbox.bootstrap()
 
+    @property
+    def max_depth(self):
+        """Current clinic budget, including changes made by another worker.
+
+        None at construction inherits a persisted value (two for a new clinic).
+        Constructors may tighten the budget but cannot silently relax it.
+        This local policy is checked again by the existing bridge before and
+        after its simulated provider call; it is not a distributed provider lock.
+        """
+        lock = self.agenda.lock
+        acquired = lock.mutex.acquire(blocking=False)
+        try:
+            query = 'SELECT max_depth FROM cascade_depth_policy WHERE clinic_id=?'
+            if acquired and lock.depth:
+                row = lock.db.execute(query, (self.clinic,)).fetchone()
+            else:
+                # The bridge may own a write transaction through a different
+                # DurableAgenda object. A second BEGIN IMMEDIATE would deadlock.
+                # This read-only connection sees committed policy without
+                # loading, rewriting or acquiring another writer on the agenda.
+                uri = Path(lock.path).as_uri() + '?mode=ro'
+                with closing(sqlite3.connect(uri, uri=True)) as db:
+                    row = db.execute(query, (self.clinic,)).fetchone()
+            if row is None:
+                raise ValueError('Cascade budget has not been initialized')
+            return row[0]
+        finally:
+            if acquired:
+                lock.mutex.release()
+
     @classmethod
-    def attach_existing_transaction(cls, agenda: DurableAgenda, *, max_depth: int = 2):
+    def attach_existing_transaction(cls, agenda: DurableAgenda, *, max_depth: int | None = None):
         """Use initialized queue tables with this exact DurableAgenda transaction.
 
         Caller must already have bootstrapped CascadeEngine for the clinic, and
         hold ``with agenda.lock`` while using _enqueue. This method makes no DB
         connection, no outbound message and no second competing transaction.
         """
-        if (not isinstance(agenda, DurableAgenda) or type(max_depth) is not int
-                or not 1 <= max_depth <= 128):
+        if (not isinstance(agenda, DurableAgenda) or
+                (max_depth is not None and (type(max_depth) is not int or not 1 <= max_depth <= 128))):
             raise ValueError('Invalid durable agenda or depth')
         coordinator = cls.__new__(cls)
         coordinator.agenda = agenda
         coordinator.clinic = agenda.lock.clinic_id
-        coordinator.max_depth = max_depth
+        if max_depth is not None and max_depth != coordinator.max_depth:
+            raise ValueError('Attached coordinator must use the current cascade budget')
         coordinator.single_slot = True
         return coordinator
 
