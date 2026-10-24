@@ -68,7 +68,7 @@ class TrinityWitnessRunbookContractTests(unittest.TestCase):
     def test_report_form_exactly_ten_pending_gates(self):
         rows = _gate_rows(self.document, form=True)
         self.assertEqual([gate for gate, _ in rows], list(range(1, 11)))
-        self.assertTrue(all(row.split("|")[-2].strip() == "PENDENTE" for _, row in rows))
+        self.assertTrue(all(row.split("|")[0].strip() == "PENDENTE" for _, row in rows))
 
     def test_g01_requires_committed_business_operation_and_independent_read(self):
         line = _gate(self.document, 1).lower()
