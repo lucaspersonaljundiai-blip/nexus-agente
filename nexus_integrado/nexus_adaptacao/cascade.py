@@ -21,6 +21,7 @@ from typing import Callable
 
 from .durable_agenda import DurableAgenda
 from .pilot_slot_policy import bootstrap_single_slot, single_slot_required
+from .pilot_contact_policy import bootstrap_contact_budget
 from .cascade_outbox import CascadeOutbox, OutboxRetryPolicy
 from .integrity import inspect_agenda, LocalIntegrityError
 from .operational_safety import assert_running_in_transaction
@@ -61,7 +62,8 @@ class CascadeEngine:
                  max_depth: int | None = None, retry_policy: OutboxRetryPolicy | None = None,
                  hold_uncertain_delivery: bool = False,
                  waiting_list_first: bool = False, single_slot: bool = True,
-                 persist_single_slot: bool = False):
+                 persist_single_slot: bool = False,
+                 max_daily_contact_attempts: int | None = None):
         if not isinstance(agenda, DurableAgenda):
             raise TypeError('Cascade requires a durable agenda')
         if not callable(refresh):
@@ -105,6 +107,7 @@ class CascadeEngine:
             # Monotonic clinic opt-in. Never trust a worker's earlier in-memory
             # flag once a second worker has enabled strict one-slot invitations.
             bootstrap_single_slot(db, self.clinic, enforce=persist_single_slot)
+            bootstrap_contact_budget(db, self.clinic, max_daily=max_daily_contact_attempts)
             if not single_slot and single_slot_required(db, self.clinic):
                 raise ValueError('Cannot relax persisted single-slot policy')
             db.execute('''CREATE TABLE IF NOT EXISTS cascade_events (

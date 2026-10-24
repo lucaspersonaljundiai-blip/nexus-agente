@@ -72,7 +72,8 @@ class PilotLab:
         self.cancel = CancelBridge(self.path, self.clinic, self.saga)
         self.engine = CascadeEngine(self.agenda, refresh=lambda now: None,
                                     max_depth=2, waiting_list_first=True,
-                                    single_slot=True, persist_single_slot=True)
+                                    single_slot=True, persist_single_slot=True,
+                                    max_daily_contact_attempts=1)
         self.advance.cascade = self.engine
 
     def positions(self):

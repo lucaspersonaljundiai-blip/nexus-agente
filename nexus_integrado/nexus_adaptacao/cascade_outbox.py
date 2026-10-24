@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 from .rules import _ensure_aware
+from .pilot_contact_policy import reserve_contact
 
 
 @dataclass(frozen=True)
@@ -167,11 +168,18 @@ class CascadeOutbox:
         rows = db.execute('''SELECT offer_id,attempts FROM cascade_outbox
             WHERE clinic_id=? AND status='queued'
             AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-            ORDER BY created_at,offer_id LIMIT ?''',
-            (self.clinic,now.astimezone(timezone.utc).isoformat(),max_items)).fetchall()
+            ORDER BY created_at,offer_id''',
+            (self.clinic,now.astimezone(timezone.utc).isoformat())).fetchall()
         result=[]
         for offer_id,attempts in rows:
+            if len(result) >= max_items:
+                break
             offer=self.agenda.offers[offer_id]
+            # Conservatively count a *potential* outgoing attempt at lease.
+            # This is local SQLite only; no claim of provider delivery.
+            if offer.initiator == 'nexus' and not reserve_contact(
+                    db, self.clinic, offer.patient_token, offer_id, now=now):
+                continue
             token=uuid4().hex
             until=min(offer.expires_at,now+timedelta(seconds=lease_seconds))
             db.execute('''UPDATE cascade_outbox SET status='leased',claim_token=?,
@@ -204,6 +212,11 @@ class CascadeOutbox:
                 offer is None or offer.status!='pending' or now>=offer.expires_at or
                 patient is None or not patient.contact_authorized or still_prepared is None):
             raise ValueError('Handoff not valid for dispatch')
+        # Covers a legacy lease obtained immediately before clinic opt-in.
+        # Reusing the same offer is idempotent; a new offer over quota fails.
+        if offer.initiator == 'nexus' and not reserve_contact(
+                self.agenda.lock.db, self.clinic, offer.patient_token, offer_id, now=now):
+            raise ValueError('Daily contact budget exceeded')
         return {'permitted_now':True,'offer_id':offer_id,
                 'authorization_expires_at':row[2], 'external_fencing_guaranteed':False,
                 'messages_sent':0,'demo_only':True}
@@ -226,6 +239,10 @@ class CascadeOutbox:
                 datetime.fromisoformat(row[2]) <= now or offer is None or
                 offer.status != 'pending' or now >= offer.expires_at):
             raise ValueError('Expired, obsolete or inactive lease')
+        # Never mark the local handoff accepted by bypassing preflight quota.
+        if offer.initiator == 'nexus' and not reserve_contact(
+                db, self.clinic, offer.patient_token, offer_id, now=now):
+            raise ValueError('Daily contact budget exceeded')
         db.execute('''UPDATE cascade_outbox SET status='handed_off',updated_at=?
             WHERE clinic_id=? AND offer_id=?''',
             (now.isoformat(),self.clinic,offer_id))
