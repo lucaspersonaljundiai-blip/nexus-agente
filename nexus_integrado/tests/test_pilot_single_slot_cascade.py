@@ -49,7 +49,8 @@ class SingleSlotCascadeIntegrationTests(unittest.TestCase):
         self.assertEqual(offer.option_ids, ('d1',))
         # Mutable legacy attribute must not override a clinic-wide guard.
         old.single_slot = False
-        self.assertTrue(old._single_slot_required())
+        with old.agenda.lock:
+            self.assertTrue(old._single_slot_required())
 
     def test_prepared_legacy_multislot_menu_is_invalidated(self):
         old = self.engine(single_slot=False)
@@ -86,14 +87,16 @@ class SingleSlotCascadeIntegrationTests(unittest.TestCase):
                 CascadeEngine(old.agenda, refresh=lambda now: None,
                               single_slot=True, persist_single_slot=True)
                 raise RuntimeError('rollback')
-        self.assertFalse(old._single_slot_required())
+        with old.agenda.lock:
+            self.assertFalse(old._single_slot_required())
         self.engine(single_slot=False)  # Not rejected; policy never committed.
 
     def test_persisted_opt_in_is_clinic_scoped(self):
         self.engine(single_slot=True, persist_single_slot=True)
         DurableAgenda.create(self.path, 'other', original())
         other = self.engine('other', single_slot=False)
-        self.assertFalse(other._single_slot_required())
+        with other.agenda.lock:
+            self.assertFalse(other._single_slot_required())
 
     def test_persist_single_slot_requires_boolean(self):
         for invalid in (1, None, 'yes'):
