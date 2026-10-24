@@ -20,6 +20,7 @@ class SelectionHead:
     request_ref: str
     menu_ref: str
     revision: int
+    menu_base_revision: int = 0  # immutable revision at issuance
     state: str = "open"  # open | tentative | ambiguous
     ingress_ref: str | None = None
     service_ref: str | None = None
@@ -50,7 +51,7 @@ def _validate(head, intent):
         raise ValueError("malformed selection")
     if type(head.revision) is not int or head.revision < 0:
         raise ValueError("invalid head revision")
-    if type(intent.expected_revision) is not int or intent.expected_revision < 0:
+    if type(head.menu_base_revision) is not int or head.menu_base_revision < 0 or head.menu_base_revision > head.revision:\n        raise ValueError("invalid menu base revision")\n    if type(intent.expected_revision) is not int or intent.expected_revision < 0:
         raise ValueError("invalid expected revision")
     if head.state not in ("open", "tentative", "ambiguous"):
         raise ValueError("invalid head state")
@@ -71,9 +72,7 @@ def review_service_selection(head: SelectionHead, intent: SelectionIntent):
     maintain this state, after custody, ACL and revision checks.
     """
     _validate(head, intent)
-    if head.state == "open":
-        if intent.expected_revision != head.revision:
-            raise ValueError("stale or future menu revision")
+    if intent.expected_revision != head.menu_base_revision:\n        raise ValueError("stale or future menu base revision")\n    if head.state == "open":\n        if head.revision != head.menu_base_revision:\n            raise ValueError("inconsistent open head revision")
         return ("tentative", replace(head, revision=head.revision + 1,
                                       state="tentative", ingress_ref=intent.ingress_ref,
                                       service_ref=intent.service_ref))
@@ -81,8 +80,6 @@ def review_service_selection(head: SelectionHead, intent: SelectionIntent):
         if intent.service_ref != head.service_ref:
             raise ValueError("same ingress claims different service")
         return ("replay_no_permission", head)
-    if intent.expected_revision > head.revision:
-        raise ValueError("future revision")
     if head.state == "ambiguous":
         return ("needs_new_challenge", head)
-    return ("ambiguous_no_offer", replace(head, state="ambiguous"))
+    return ("ambiguous_no_offer", replace(head, state="ambiguous", revision=head.revision + 1))
