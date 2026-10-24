@@ -165,6 +165,79 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
     return oauth, login
 
 
+def build_calendar_reader(env, *, enabled=False, connect=None, page_loader=None,
+                          clock=lambda: datetime.now(timezone.utc)):
+    """Explicit, default-off private factory; no public route or readiness claim.
+
+    Two independent host gates must opt in. Neither gate grants read authority:
+    every read still requires a current session, exact configured binding and a
+    separately provisioned current DB policy with consent/read permission. OAuth
+    link permission alone is insufficient. Construction performs no I/O, policy
+    provisioning, token refresh or provider calls. This is not called by runtime
+    routing; deployment/schema/consent approval remain separate requirements.
+
+    The default provider adapter is the existing bounded GET-only transport.
+    The host connection factory must return fresh exclusive transactions with
+    SELECT-only policy access; no admin role or schema ownership is appropriate.
+    """
+    try:
+        if (enabled is not True or type(enabled) is not bool
+                or env.get('NEXUS_GOOGLE_CALENDAR_READ_ENABLED') != '1'):
+            raise ValueError()
+        required = ('NEXUS_GOOGLE_ORIGIN', 'NEXUS_GOOGLE_BINDINGS_JSON',
+                    'NEXUS_GOOGLE_ENCRYPTION_KEY_B64', 'NEXUS_GOOGLE_INDEX_KEY_B64',
+                    'NEXUS_META_POSTGRES_DSN')
+        if any(type(env.get(name)) is not str or not env[name] for name in required):
+            raise ValueError()
+        rows = json.loads(env['NEXUS_GOOGLE_BINDINGS_JSON'])
+        if (type(rows) is not list or not 1 <= len(rows) <= 100
+                or any(type(row) is not list or len(row) != 4 or
+                    any(type(value) is not str or not 1 <= len(value) <= 512
+                        or any(ord(c) < 33 or ord(c) == 127 for c in value)
+                        for value in row) for row in rows)):
+            raise ValueError()
+        allowlist = frozenset(tuple(row) for row in rows)
+        if len(allowlist) != len(rows):
+            raise ValueError()
+        key = base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'], validate=True)
+        index_key = base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'], validate=True)
+        if len(key) != 32 or len(index_key) != 32 or key == index_key:
+            raise ValueError()
+        dsn = env['NEXUS_META_POSTGRES_DSN']
+        if not dsn.startswith(('postgresql://', 'postgres://')):
+            raise ValueError()
+        if connect is None:
+            def connect():
+                import psycopg
+                return psycopg.connect(dsn, sslmode='require', connect_timeout=5,
+                    options='-c statement_timeout=5000 -c lock_timeout=2000',
+                    autocommit=False)
+        if not callable(connect) or not callable(clock):
+            raise ValueError()
+        from .google_calendar_read_policy_pg import PostgresCalendarReadPolicyRepository
+        from .google_operator_calendar_reader import GoogleOperatorCalendarReader
+        from .google_readonly import _http_get_json
+        cipher = EnvelopeCipher(_KeyProvider(key))
+        sessions = PostgresOperatorLoginStore(connect, cipher, index_key=index_key)
+        resolver = GoogleOAuthOperatorSessionResolver(origin=env['NEXUS_GOOGLE_ORIGIN'],
+            load_session_by_digest=sessions.load_session_by_digest, clock=clock)
+        vault = PostgresOAuthStorage(connect, cipher, clock=clock, index_key=index_key,
+                                    identity_profile_enabled=True)
+        policies = PostgresCalendarReadPolicyRepository(connect, cipher,
+            clock=clock, index_key=index_key)
+        def load_policy(context):
+            if (context.operator_id, context.clinic_id, context.calendar_id,
+                    context.expected_google_account) not in allowlist:
+                raise PermissionError('Current Calendar binding required')
+            return policies.load_read_policy(context)
+        return GoogleOperatorCalendarReader(resolve_operator=resolver,
+            load_read_policy=load_policy, load_credential=vault.load_read_credential,
+            page_loader=_http_get_json if page_loader is None else page_loader,
+            clock=clock, enabled=True)
+    except Exception:
+        raise ValueError('Calendar reader configuration unavailable') from None
+
+
 def build_identification_application(*, client, verifier, identification_store,
         browser_store, supervisor_challenge, browser_digest, clock,
         flow_factory=bounded_flow, enabled=False):
