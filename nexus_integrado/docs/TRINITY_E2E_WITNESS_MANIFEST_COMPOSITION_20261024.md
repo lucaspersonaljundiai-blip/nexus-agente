@@ -70,3 +70,21 @@ Para cada gate preencher: `gate`, `status`, `evidence_ref`, `evidence_digest`, `
 ## Evidência desta entrega
 
 Apenas este contrato documental novo em branch isolada, sujeito a revisão. Checagem estática de dez gates e placeholders obrigatórios **não equivale a ensaio E2E**. Próximo passo: Engenheiro revisar compatibilidade real entre contratos e nomear um caminho único de adjudicação antes de implementar integração.
+
+## Revisão de interoperabilidade entre os contratos (24/10/2026)
+
+Leitura dos fontes remotos: `trinity_acceptance.py` no PR #62 (blob `f6419cdd2be133a023400438063b9eff2e0a4d6b`), `trinity_witness_correlation.py` no PR #75 (blob `93708b536882841fcc4b1076449cbc3520a31ef7`) e `trinity_e2e_evidence_gate.py` no PR #93 (blob `c2da0f5e8191eb168a3d3423d9e301b2913b99fa`). **Esta é inspeção estática de código, não execução de testes.**
+
+| Aspecto | Contrato observado | Consequência de composição |
+| --- | --- | --- |
+| `run_id` | PR #75: regex `[a-zA-Z0-9][a-zA-Z0-9_-]{15,63}`; PR #93: qualquer string não vazia, sem padding, idêntica nos dez gates | `run1` é estruturalmente permitido pelo #93, mas incompatível com o #75. Na futura composição exigir o subconjunto mais estrito, sem afrouxar os módulos. |
+| `deployed_sha` | PR #75: 40 dígitos hex; PR #93: string não vazia/canônica em PASSOU e comparação sem diferença de caixa; não impõe formato | `deployed_sha=versao-a` passaria no #93 se uniforme, mas deve ser rejeitado pelo #75. Não confundir SHA de Git com versão implantada comprovada. |
+| `scenario_id` | PR #75: presente em cada binding e pode variar dentro da mesma execução (retorna contagem de cenários); PR #93: ausente | Manter associação explícita **por registro** com o cenário, não supor um cenário único obrigatório no pacote; cabeçalho identifica plano/conjunto de cenários. |
+| `environment` | PR #62: cada registro é `offline_mock` ou `provider_sandbox`; PR #75 sidecar não verifica este campo; PR #93 não o recebe | Validar ambiente de **cada evidência** e reconciliar com o ambiente efetivamente testado por fonte independente. Campo no cabeçalho não basta. |
+| Granularidade | PR #62: 0..100 registros e múltiplas evidências por gate; PR #75: binding por índice dos registros; PR #93: exatamente 10 linhas únicas de gate | Os 10 resumos do #93 **não são** os índices de registros do #75. Exigir mapeamento explícito `record_index -> gate -> G01..G10`, sem correspondência fictícia por posição. |
+| `status` | PR #62: `passed/failed/not_run`, sempre alegações classificadas; PR #93: `PASSOU/FALHOU/NÃO EXECUTADO` | Não traduzir `passed` do inventário documental diretamente para `PASSOU` do gate; revisão humana e prova primária ainda são obrigatórias. |
+| Integridade | #75 V2: SHA-256 dos bytes exatos do manifesto #62; #93: `evidence_digest` por gate sem autenticação de fonte | Digests atendem funções distintas. Não assumir que um equivale ao outro nem que prova assinatura/autenticidade. |
+
+**Critério técnico de integração:** primeiro validar inventário #62; depois índice por registro #75 **com `--require-v2`**; gerar a projeção G01–G10 com mapeamento explícito e testar estrutura #93 **somente depois**. Esta ordem é uma proposta a ser revisada; nenhuma integração foi programada ou executada nesta entrega. Mesmo com três verificadores retornando estrutura válida, **NO-GO até evidência E2E primária, autenticação de proveniência e decisão humana independente**.
+
+**Contraexemplos para futura suíte de integração (não executados):** `run_id=run1` (válido apenas no #93); SHA `versao-a` uniforme (válido apenas no #93); dois registros distintos para um mesmo gate (válidos no #62/#75, exigem agregação antes do #93); `passed` offline sem prova de provedor (não pode virar PASSOU E2E); `environment` misturado sem reconciliação; índices do #75 trocados mantendo cardinalidade (o vínculo por índice sozinho não autentica o significado da evidência).
