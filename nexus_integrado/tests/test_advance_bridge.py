@@ -458,10 +458,31 @@ class AdvanceBridgeTests(unittest.TestCase):
                 {'booking_id':self.original().booking_id},now=NOW)
         self.assertEqual(self.original().slot_id,'s3')
 
-    def test_52_legacy_unprotected_mode_stays_local_only(self):
+    def test_52_unprotected_mode_rejects_legacy_multislot_offer(self):
+        # This fixture's manually prepared offer contains several options.
+        # Disabling the external bridge does not disable the coordinator's
+        # single-slot guard; no local booking can be confirmed through it.
+        self.assertGreater(len(self.offer.option_ids),1)
+        result=self._service(enabled=False).execute(self._identity(),'click',
+            {'patient':'p0','offer_id':self.offer.offer_id,'option_id':'s0'},now=NOW)
+        self.assertEqual((result['status'],result['reason']),
+                         ('rejected','single_slot_policy'))
+        self.assertEqual(self.original().slot_id,'s3')
+        self.assertFalse(result['google_written'])
+        self.assertEqual(result['messages_sent'],0)
+
+    def test_53_unprotected_mode_single_option_stays_local_only(self):
+        # Normalize the synthetic offer BEFORE invoking the local-only path.
+        # This is a single offered choice, not an exception to the guard.
+        with self.agenda.lock:
+            offer=self.agenda.offers[self.offer.offer_id]
+            offer.option_ids=('s0',)
+            offer.slot_snapshots={'s0':offer.slot_snapshots['s0']}
         result=self._service(enabled=False).execute(self._identity(),'click',
             {'patient':'p0','offer_id':self.offer.offer_id,'option_id':'s0'},now=NOW)
         self.assertEqual(result['status'],'local_confirmed')
+        self.assertEqual(self.original().slot_id,'s0')
         self.assertFalse(result['google_written'])
+        self.assertEqual(result['messages_sent'],0)
 
 if __name__=='__main__':unittest.main()
