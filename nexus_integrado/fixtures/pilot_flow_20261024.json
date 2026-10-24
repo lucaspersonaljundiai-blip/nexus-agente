@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "synthetic_only": true,
+  "timezone": "America/Sao_Paulo",
+  "now": "2031-05-01T08:00:00-03:00",
+  "clinic_id": "clinica-piloto-ficticia",
+  "service": {"id": "consulta", "specialty": "odontologia", "duration_minutes": 30},
+  "professional_id": "dentista-ficticio",
+  "unit_id": "unidade-ficticia",
+  "slots": [
+    {"id": "H1", "start": "2031-05-02T10:00:00-03:00", "end": "2031-05-02T10:30:00-03:00"},
+    {"id": "H2", "start": "2031-05-03T10:00:00-03:00", "end": "2031-05-03T10:30:00-03:00"},
+    {"id": "H3", "start": "2031-05-04T10:00:00-03:00", "end": "2031-05-04T10:30:00-03:00"}
+  ],
+  "patients": [
+    {"token": "ana", "initial_slot": "H1", "first_acceptable_slot": "H1", "last_acceptable_slot": "H1"},
+    {"token": "bruno", "initial_slot": "H2", "first_acceptable_slot": "H1", "last_acceptable_slot": "H2"},
+    {"token": "carla", "initial_slot": "H3", "first_acceptable_slot": "H2", "last_acceptable_slot": "H3"},
+    {"token": "diego", "initial_slot": null, "first_acceptable_slot": "H3", "last_acceptable_slot": "H3"}
+  ],
+  "policy": {"max_automatic_moves_per_booking": 1, "max_automatic_moves_per_chain": 2, "prefer_eligible_waitlist": true, "single_slot_per_automatic_offer": true, "offer_ttl_minutes": 20}
+}

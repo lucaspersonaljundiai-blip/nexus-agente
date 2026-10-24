@@ -31,7 +31,7 @@ class StressCascadeTests(unittest.TestCase):
             for size in (1,2,5,10,20,30):
                 clinic=f'clinic-{size}'
                 eng=CascadeEngine(DurableAgenda.create(path,clinic,chain(size)),
-                                  refresh=lambda moment:None)
+                                  refresh=lambda moment:None, max_depth=max(1,size))
                 result=eng.cancel('b1',now=NOW)
                 for i in range(1,size+1):
                     self.assertEqual(len(result.newly_prepared),1)

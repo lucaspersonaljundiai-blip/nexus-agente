@@ -79,6 +79,7 @@ class Offer:
     selected_slot_id: str | None = None
     resulting_booking_id: str | None = None
     freed_slot_id: str | None = None
+    initiator: str = "nexus"  # nexus / patient; assigned by trusted application code
 
 
 @dataclass(frozen=True)
@@ -217,7 +218,16 @@ class SimulatedAgenda:
             raise RuntimeError("Agenda inconsistente: agendamentos ativos repetidos")
         return active[0] if active else None
 
-    def _eligible_slots(self, patient_token: str, *, now: datetime) -> list[Slot]:
+    def _already_advanced(self, booking_id: str) -> bool:
+        # The audit is stored with the booking in DurableAgenda's transaction.
+        # Existing snapshots already have these events: no reset on upgrade or restart.
+        return any(entry.booking_id == booking_id and
+                   entry.event == "antecipacao_confirmada" for entry in self.audit)
+
+    def _eligible_slots(self, patient_token: str, *, now: datetime,
+                        initiator: str = "nexus") -> list[Slot]:
+        if initiator not in {"nexus", "patient"}:
+            raise ValueError("Origem da solicitação inválida")
         profile = self.patients[patient_token]
         # Avoid sending another menu while a prior click is under review.
         if any(h.patient_token == patient_token for h in self.internal_holds.values()):
@@ -227,12 +237,14 @@ class SimulatedAgenda:
             return []
         if current and current.status == "pending_cancel":
             return []
+        if current and initiator == "nexus" and self._already_advanced(current.booking_id):
+            return []
         service = self.services[profile.service_id]
         options = available_options(
             profile.request(), service, self.practitioners,
             self.slots.values(), self._existing(), now=now,
         )
-        if current:
+        if current and initiator == "nexus":
             current_slot = self.slots[current.slot_id]
             # Antecipar, nunca adiar silenciosamente nem trocar serviço.
             options = [s for s in options if s.start < current_slot.start]
@@ -244,26 +256,42 @@ class SimulatedAgenda:
             return tuple(self._eligible_slots(patient_token, now=now))
 
     def create_offer(self, patient_token: str, *, now: datetime,
-                     ttl_minutes: int = 20, require_slot_id: str | None = None) -> Offer | None:
+                     ttl_minutes: int = 20, require_slot_id: str | None = None,
+                     initiator: str = "nexus", single_slot: bool = False) -> Offer | None:
         """Prepara uma oferta. NÃO envia mensagem nem bloqueia vaga externa."""
         _ensure_aware(now)
+        if initiator not in {"nexus", "patient"}:
+            raise ValueError("Origem da solicitação inválida")
+        if single_slot and require_slot_id is None:
+            raise ValueError("Oferta única exige vaga definida")
         if ttl_minutes <= 0:
             raise ValueError("Prazo da oferta precisa ser positivo")
         with self.lock:
+            current = self._active_booking(patient_token)
+            if current and initiator == "nexus" and self._already_advanced(current.booking_id):
+                return None
             for offer in self.offers.values():
                 if offer.patient_token == patient_token and offer.status == "pending":
                     if now >= offer.expires_at:
                         offer.status = "expired"
                         self.audit.append(AuditEntry(now, "oferta_expirada", patient_token))
                     else:
+                        # Never reuse a patient's requested menu as an unsolicited
+                        # cascade offer, or widen an offer already presented.
+                        if offer.initiator != initiator:
+                            return None
+                        if single_slot and offer.option_ids != (require_slot_id,):
+                            return None
                         if require_slot_id is None or require_slot_id in offer.option_ids:
                             return offer
                         return None
-            choices = self._eligible_slots(patient_token, now=now)
+            choices = self._eligible_slots(patient_token, now=now, initiator=initiator)
             if require_slot_id is not None and require_slot_id not in {s.slot_id for s in choices}:
                 return None
             if not choices:
                 return None
+            if single_slot:
+                choices = [slot for slot in choices if slot.slot_id == require_slot_id]
             active = self._active_booking(patient_token)
             self._offer_sequence += 1
             offer = Offer(
@@ -271,10 +299,22 @@ class SimulatedAgenda:
                 tuple(s.slot_id for s in choices), {s.slot_id: s for s in choices},
                 now, now + timedelta(minutes=ttl_minutes),
                 active.booking_id if active else None, active.slot_id if active else None,
+                initiator=initiator,
             )
             self.offers[offer.offer_id] = offer
             self.audit.append(AuditEntry(now, "oferta_preparada", patient_token))
             return offer
+
+    def create_patient_requested_offer(self, patient_token: str, *, now: datetime,
+                                       ttl_minutes: int = 20) -> Offer | None:
+        """Trusted local entry point after an explicit request by this patient.
+
+        Not an HTTP permission or a field patients may set to bypass policy.
+        The adapter must authenticate the patient and establish their intent.
+        Existing consent, availability and human-approval rules still apply.
+        """
+        return self.create_offer(patient_token, now=now, ttl_minutes=ttl_minutes,
+                                 initiator="patient")
 
     def offer_message(self, offer_id: str, *, timezone: str = "America/Sao_Paulo") -> str:
         with self.lock:
@@ -320,7 +360,8 @@ class SimulatedAgenda:
                 offer.status = "stale"
                 return Decision("rejected", "vaga_alterada_desde_oferta")
             if selected_slot_id not in {
-                slot.slot_id for slot in self._eligible_slots(offer.patient_token, now=now)
+                slot.slot_id for slot in self._eligible_slots(
+                    offer.patient_token, now=now, initiator=offer.initiator)
             }:
                 offer.status = "stale"
                 self.audit.append(AuditEntry(now, "oferta_invalidada", offer.patient_token,
@@ -330,7 +371,8 @@ class SimulatedAgenda:
                 freed = current.slot_id
                 self.bookings[current.booking_id] = replace(current, slot_id=selected_slot_id)
                 booking_id = current.booking_id
-                event = "antecipacao_confirmada"
+                event = ("antecipacao_confirmada" if offer.initiator == "nexus"
+                         else "remarcacao_solicitada_paciente_confirmada")
             else:
                 self._booking_sequence += 1
                 booking_id = f"novo-{self._booking_sequence}"
@@ -394,11 +436,12 @@ class SimulatedAgenda:
                                          slot_id=slot.slot_id))
 
     def next_offer_for_vacancy(self, slot_id: str, *, now: datetime,
-                              waiting_list_first: bool = False) -> Offer | None:
+                               allow_advancements: bool = True,
+                               waiting_list_first: bool = False,
+                               single_slot: bool = False) -> Offer | None:
         """Seleciona UM candidato compatível, sem disparar comunicação.
 
-        Apresenta todas as vagas possíveis ao candidato selecionado. Esta
-        política evita começar com disparos em massa sobre uma mesma vaga.
+        single_slot restringe o convite à vaga que iniciou a seleção.
         waiting_list_first prioriza quem aguarda nova consulta, depois de
         verificar consentimento e compatibilidade; não altera ofertas pendentes.
         """
@@ -416,6 +459,8 @@ class SimulatedAgenda:
                 if (slot_id, patient_token) in self.attempted:
                     continue
                 current = self._active_booking(patient_token)
+                if current is not None and not allow_advancements:
+                    continue
                 if current is None and not preference.waiting_for_new_appointment:
                     continue
                 if current and (current.status != "confirmed" or
@@ -430,7 +475,8 @@ class SimulatedAgenda:
                                 patient_token)
                     candidates.append((priority, patient_token))
             for _, patient_token in sorted(candidates):
-                offer = self.create_offer(patient_token, now=now, require_slot_id=slot_id)
+                offer = self.create_offer(patient_token, now=now, require_slot_id=slot_id,
+                                          single_slot=single_slot)
                 if offer is not None:
                     self.attempted.add((slot_id, patient_token))
                     return offer

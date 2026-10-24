@@ -1,85 +1,172 @@
-# NEXUS — checkpoint de programação do piloto
+# NEXUS — preparação do teste de fluxo
 
-## Rodada inicial de 24/10/2026
+Checkpoint de 24/10/2026. Branch de trabalho: `morpheus/pilot-flow-20261024`.
+Base examinada: `7b14d266105c07a5d16e96629c30890a55552ada`.
+Composição com a entrega concorrente `7416cd31e19652ba46f31d21c62b68dac1563aa3`, preservada no [PR #86](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/86). Reserva anterior: #46, comentário 6379712344.
 
-Responsável: Morpheus/Work. Branch: `morpheus/pilot-flow-20261024`.
-Base imutável: `main@7b14d266105c07a5d16e96629c30890a55552ada`.
-Reserva: #46, comentário 6379712344. O SHA desta entrega é o commit que
-introduz este documento; consultar o HEAD remoto antes de retomar.
+**Pronto para ensaio local com dados fictícios. Ainda não aprovado para um piloto integrado com pessoas pelo WhatsApp.** O objetivo continua sendo resolver a jornada do paciente pelo WhatsApp e recuperar vagas. Esta preparação não retira esse objetivo nem afirma que a integração externa já funciona.
 
-Entregue: prioridade opcional à lista de espera compatível no motor local.
-Antes, o seletor preferia pacientes já agendados. Com
-`CascadeEngine(agenda, refresh=trusted_refresh, waiting_list_first=True)`,
-seleciona primeiro quem não tem consulta ativa e está aguardando uma nova.
-Consentimento, serviço, profissional, unidade, horários e demais critérios
-existentes continuam necessários. Se ninguém da espera for elegível ou puder
-receber uma oferta, tenta os pacientes já agendados.
+## Resultado demonstrado
 
-A ativação fica em `cascade_candidate_policy`, por clínica, na mesma base
-SQLite da agenda. Abrir outro worker sem a flag não desativa a política.
-Workers já construídos também consultam a política na próxima transação.
-Não existe operação de desativação neste patch. Ofertas já pendentes continuam
-válidas segundo as regras existentes; mudar a prioridade não revoga convites.
-A ausência de ativação mantém o comportamento legado. Nenhum entrypoint de
-produção foi ativado ou alterado.
+O cenário executável confirma, em três bancos SQLite separados, o cancelamento de Ana, a antecipação consentida de Bruno, a antecipação consentida de Carla e o novo agendamento de Diego. Reinicia os componentes entre etapas, repete solicitações já concluídas e verifica a agenda local e o provedor simulado.
 
-## Validação executada
+| Medida | Resultado do ensaio |
+|---|---:|
+| Vagas ocupadas antes do cancelamento | 3 |
+| Vagas ocupadas após cancelar, sem recuperação | 2 |
+| Vagas ocupadas ao terminar | 3 |
+| Antecipações de consultas existentes | 2 |
+| Novo agendamento da lista de espera | 1 |
+| Vaga recuperada contra o cenário de apenas cancelar | 1 |
+| Mensagens realmente enviadas | 0 |
+| Gravações no Google ou no sistema real da clínica | 0 |
+| Comparecimento e receita realizados | Não medidos |
 
-Python 3.12, fontes reais obtidas pelo conector GitHub em SHA fixo. Módulos
-base conferidos por hash Git blob, sem dependências inventadas. Testes locais
-com SQLite e dados fictícios; sem Google, Meta ou PostgreSQL real.
+A verificação selecionada cobre **482 testes em 22 módulos**, incluindo **18 novos testes dos limites e 8 testes da prioridade persistida**. Não é a suíte inteira do repositório. O registro detalhado e os hashes dos arquivos executados estão em [verification.json](evidence/pilot-flow-20261024/verification.json), [verification.log](evidence/pilot-flow-20261024/verification.log) e [scenario.json](evidence/pilot-flow-20261024/scenario.json). O manifesto desses arquivos é a referência para detectar alterações posteriores ao teste.
 
-Executar dentro de `nexus_integrado`:
+## Executar sem serviços externos
 
-```sh
-python3 -m unittest discover -s tests -p 'test_pilot_cascade_limits.py' -v
-python3 -m unittest discover -s tests -p 'test_cascade.py' -q
-python3 -m unittest discover -s tests -p 'test_cascade_outbox.py' -q
-python3 -m unittest discover -s tests -p 'test_workflow.py' -q
+Requisitos: Python 3.12 com banco de fusos IANA, biblioteca padrão e checkout desta branch. Não exige credenciais de paciente, Google, Meta, Render ou PostgreSQL.
+
+```bash
+cd nexus_integrado
+python3 pilot_flow_scenario.py
+python3 verify_pilot_flow.py --report-dir /tmp/nexus-pilot-verification-20261024
 ```
 
-Resultados: 8 novos métodos aprovados; 27 métodos existentes de cascade e
-outbox aprovados; 40 de workflow aprovados. Total da seleção: **75/75**,
-sem falhas, erros ou skips após o patch. Sintaxe dos módulos carregados válida.
-Não foi executada a suíte global. As duas suítes cascade foram executadas
-juntas por discovery sobre esses dois arquivos materializados; os comandos
-acima também permitem repeti-las separadamente num checkout completo.
+Usar uma pasta nova de relatório por rodada. O cenário cria e remove seus próprios bancos temporários; não apontar testes para bancos operacionais. A suíte inclui HTTP somente em loopback. Os testes do provedor são simulações locais, sem chamadas Google/Meta. A fixture é [pilot_flow_20261024.json](../fixtures/pilot_flow_20261024.json); as datas de maio de 2031 são um relógio fixo de laboratório, não uma data marcada com participantes.
 
-Cobertura nova: prioridade; preenchimento sem mover outras consultas;
-reinício; worker antigo; isolamento por clínica; legado; recusa/expiração;
-consentimento/compatibilidade; preservação de oferta pendente; flag inválida.
-As datas e identificadores são fictícios. A confirmação resultante é LOCAL;
-`google_written=False` e `messages_sent=0` permanecem explícitos.
+## Política proposta para este piloto
 
-## Próxima implementação — ainda pendente
+1. O NEXUS pode propor no máximo **uma antecipação automática por consulta**. O limite usa o identificador da consulta e seu histórico persistido, não apenas o número de telefone ou a memória do processo. Um novo atendimento futuro é outra consulta.
+2. Cada cadeia admite **duas antecipações automáticas no máximo**. Ao atingir esse limite, uma pessoa elegível sem consulta pode ocupar a vaga restante. Não se desloca uma terceira consulta para continuar a cadeia.
+3. Uma pessoa elegível na lista de espera tem preferência para preencher diretamente a vaga. Isso reduz o número de pacientes deslocados. A fixture faz Diego aceitar apenas H3 para exercitar também as duas antecipações.
+4. Uma oferta automática contém uma vaga específica; não abre várias ramificações de uma cascata. O paciente vê data, hora, profissional e unidade antes de aceitar.
+5. Autorização para receber ofertas e aceite daquela mudança são registros diferentes. Silêncio não é aceite; recusa ou expiração mantém a consulta original quando nenhuma gravação externa ocorreu.
+6. O prazo demonstrativo da oferta é 20 minutos. Não é um SLA clínico; deve ser configurado e validado antes de usar datas reais. A oferta, sozinha, não garante reserva externa.
+7. Um pedido explícito do paciente para remarcar continua válido mesmo após uma antecipação. O servidor precisa verificar identidade e intenção; um campo enviado pelo cliente não pode liberar exceções.
+8. As regras de serviço, profissional, duração, equipamento, intervalo e necessidade de avaliação humana continuam valendo. A otimização não altera prioridade clínica nem escolhe pacientes por maior preço.
+9. A confirmação final só é enviada depois de comprovar o resultado na agenda oficial. Estado pendente, divergente ou incerto interrompe a cadeia afetada e entra em revisão; nunca se inventa sucesso ou se solta uma vaga ainda incerta.
+10. A clínica autoriza previamente as rotinas que o sistema pode executar. Aprovação humana por caso fica para exceções e falhas; o paciente não precisa sair do WhatsApp para pedir essa revisão.
 
-1. Limitar a uma antecipação iniciada pelo NEXUS por consulta, com consumo
-   durável, sem contar pedidos iniciados pelo paciente. Atenção: a tabela
-   `cascade_offer_lineage` também inclui ofertas interativas preexistentes;
-   não usar sua presença sozinha como prova de origem automática. Registrar
-   origem explicitamente e definir tratamento conservador do legado.
-2. Limitar a duas antecipações por cadeia, permitindo preencher a última vaga
-   com pessoa sem consulta. `max_depth=2` sozinho NÃO prova esse requisito:
-   profundidade inicial é zero e o motor legado não distingue o terceiro
-   movimento de um preenchimento sem consulta. Revalidar no aceite, replay
-   e reinício, incluindo menus compartilhados entre vagas/cadeias.
-3. Compor o cenário sintético dos quatro papéis de paciente, mantendo pendente
-   a distribuição dos quatro participantes humanos definida com o responsável.
-4. Integrar a política ao coordenador externo somente após revisão dos
-   contratos Calendar/PG da Skynet, garantindo escrita oficial confirmada
-   antes de confirmação ao paciente. Este patch não realiza essa composição.
+Os itens acima são decisões propostas para um piloto controlado, não uma declaração de conformidade jurídica ou garantia de ocupação permanente. O teto por cadeia limita deslocamentos; ainda não é um limite global de contatos por pessoa/dia. Esse controle adicional está na lista de pendências.
 
-O laboratório PostgreSQL anterior não está disponível neste workspace;
-os três testes reais solicitados à frente Morpheus continuam pendentes desta
-rodada. Não usar Render como substituto nem equiparar SQLite a PostgreSQL.
-Matriz #47 não promovida; E2E real continua sem comprovação nesta entrega.
+## Cenário principal e papéis
 
-## Continuidade
+Todas as datas e pessoas abaixo são fictícias. Um único dentista, uma unidade e um serviço de 30 minutos.
 
-Rotina existente renovada para oito ciclos horários em 24/10/2026,
-02h15–09h15 America/Sao_Paulo. Cada execução deve consultar HEAD, PR e
-reservas atuais, implementar a próxima lacuna concreta e atualizar este
-checkpoint com comandos, resultados e pendências. Não criar PR duplicado.
-Prioridade à codificação, testes focados necessários. Não confundir agenda
-horária com computação contínua. Sem merge, deploy, credenciais, contato
-externo, dados reais ou novos custos nesta frente.
+| Papel | Estado inicial | Preferência fictícia | Ação durante o teste | Estado final esperado |
+|---|---|---|---|---|
+| Ana | H1: 02/05/2031, 10h | Apenas H1 | Solicita cancelamento e confirma a intenção | Sem consulta ativa |
+| Bruno | H2: 03/05/2031, 10h | H1 ou H2 | Aceita a oferta para H1 | H1 |
+| Carla | H3: 04/05/2031, 10h | H2 ou H3 | Aceita a oferta para H2 | H2 |
+| Diego | Lista de espera, sem consulta | Apenas H3 | Aceita um novo agendamento em H3 | H3 |
+| Dentista/responsável | Visão da agenda de teste | Acesso separado do paciente | Confere cada alteração e recebe aviso correspondente | Agenda coincide com o registro oficial |
+| Observador | Sem poder de alterar consultas | Evidência pseudonimizada | Anota tempos, mensagens e divergências | Relatório completo |
+
+Há uma diferença a resolver na escala humana: a issue #78 menciona quatro pessoas incluindo responsável/observador; #79 e o roteiro anterior trabalham com quatro papéis de pacientes além do responsável. **Quatro papéis de pacientes não significam cinco ou seis voluntários já confirmados.** Se houver somente quatro pessoas, pode-se fazer uma rodada de simulação com papéis alternados e reset entre sessões. Para comprovar identidades e concorrência no WhatsApp, serão necessárias identidades de teste separadas; não reutilizar uma conversa como prova de dois pacientes simultâneos. A alocação real, os números e a data permanecem pendentes.
+
+## Roteiro para o facilitador e os participantes
+
+Antes da rodada, anunciar que é um teste com dados fictícios. Cada pessoa recebe somente seu papel, seu horário inicial e as ações abaixo. Ninguém compartilha códigos, credenciais ou dados reais de saúde. O observador não deve orientar o botão correto durante uma etapa de avaliação de compreensão.
+
+1. **Preparação:** o facilitador confere H1/H2/H3 ocupadas por Ana/Bruno/Carla; Diego não tem consulta. Confere também a lista de espera e as preferências. Registra o identificador da rodada e o estado inicial.
+2. **Ana:** escreve “Quero cancelar minha consulta de [data/hora]”. Confirma quando o sistema apresentar exatamente qual consulta será cancelada. A vaga não entra na cascata enquanto o cancelamento oficial não estiver comprovado.
+3. **Bruno:** aguarda uma oferta para H1. Confere os dados e aceita. Antes da confirmação final, H2 não pode ser oferecida a Carla. Depois da confirmação, verifica que sua consulta ficou em H1 e que não recebe nova antecipação para a mesma consulta.
+4. **Carla:** repete a conferência e o aceite para H2. Somente após a gravação confirmada H3 pode ser ofertada.
+5. **Diego:** aceita H3 como novo agendamento. Não deve receber uma mensagem dizendo que sua consulta foi “remarcada”, pois ele não tinha consulta ativa.
+6. **Dentista/responsável:** confere cancelamento e alterações na agenda oficial, por identidade própria. No piloto integrado, verifica também o recebimento dos avisos com data e hora completas, sem expor dados de outros pacientes na conversa de cada um.
+7. **Observador:** verifica o estado final, ausência de sobreposição, número de confirmações e vínculo entre aceite, gravação e mensagem. Anota qualquer intervenção humana. Repete cliques somente na rodada destinada a duplicidade.
+8. **Encerramento:** ninguém segue clicando em menus antigos. O facilitador interrompe o fluxo, reconcilia pendências e remove somente registros de teste identificados pela rodada, preservando evidência mínima. Não usar limpeza global de agenda.
+
+Nas rodadas negativas, resetar o laboratório antes de trocar o desfecho: Bruno recusa; Bruno não responde até expirar; a vaga é ocupada por outro usuário antes do aceite; um aceite é repetido; o processo reinicia; tenta-se uma terceira antecipação; o paciente pede uma remarcação por iniciativa própria. O comportamento esperado está na [matriz de teste](PILOT_FLOW_TEST_MATRIX_20261024.md).
+
+## Mensagens de referência para o teste
+
+Estas são propostas de texto, não mensagens enviadas nem templates aprovados pela Meta. Usar datas completas e o fuso local no piloto real.
+
+| Momento | Texto esperado |
+|---|---|
+| Convite opcional | “Surgiu uma opção para antecipar sua consulta de [original] para [novo], com [profissional], em [unidade]. Você deseja solicitar essa mudança? Aceitar / Manter horário.” |
+| Aceite recebido | “Recebi sua escolha. Estou verificando e registrando a alteração. Aguarde a confirmação.” |
+| Sucesso comprovado | “Sua consulta foi remarcada para [data/hora], com [profissional], em [unidade].” |
+| Recusa sem alteração | “Tudo bem. Seu horário de [original] foi mantido.” |
+| Oferta expirada sem alteração | “Essa oferta expirou. Não fizemos essa mudança; seu horário de [original] foi mantido.” |
+| Novo agendamento de Diego | “Seu agendamento está confirmado para [data/hora], com [profissional], em [unidade].” |
+| Resultado externo incerto | “Ainda não consegui confirmar o resultado da alteração. A equipe está verificando e retornará por aqui. Aguarde antes de considerar um novo horário confirmado.” |
+| Pedido do paciente após antecipação | “Posso verificar outra opção. Qual período funciona para você?” |
+| Pedido de atendimento humano | “Vou encaminhar sua solicitação à equipe por aqui.” |
+
+Se houver evidência de que uma escrita externa pode ter ocorrido, não usar a frase “seu horário foi mantido” sem reconciliação. Não divulgar para um paciente quem cancelou ou ocupava a vaga. No ambiente local, a saída técnica deve continuar exibindo que a confirmação é simulada.
+
+## Integração que mantém a proposta pelo WhatsApp
+
+O WhatsApp é a interface do paciente; a agenda oficial é a autoridade sobre o compromisso. O fluxo desejado é: identificar paciente e clínica, interpretar a solicitação, verificar regras, apresentar a opção, colher aceite, registrar intenção durável, gravar/revalidar na origem, confirmar ao paciente e atualizar o responsável. Uma falha de envio após a gravação não cancela a consulta: repetir somente a notificação, com a mesma correlação.
+
+| Situação da clínica | Caminho de implementação | Evidência exigida |
+|---|---|---|
+| Google é realmente a agenda oficial | Adaptador de escrita autorizado, vínculo exato de evento e reconciliação | Criar, mover e cancelar; reler por sessão independente; tratar edição concorrente |
+| Sistema da clínica é oficial e tem API | Adaptador direto para essa API; Google pode ser uma visualização | Alteração identificada e verificada dentro do sistema principal |
+| Google recebe uma cópia do sistema | Validar suporte de escrita no caminho inverso com documentação e teste | Uma edição externa altera o mesmo compromisso na origem, sem duplicar ou desfazer |
+| Sem API ou sincronização de retorno comprovada | Operação assistida: equipe registra na origem e informa conclusão ao NEXUS | Registro oficial verificado antes de responder; medir trabalho manual e tempo |
+
+A última opção mantém a conversa do paciente no WhatsApp, mas não comprova autonomia administrativa nem escalabilidade. Não apresentar edição manual oculta como automação completa. Qualquer automação de interface futura precisa de avaliação específica; não foi implementada aqui. Identificar o sistema real da clínica e seu ambiente de testes continua sendo indispensável para escolher o adaptador.
+
+Documentação primária consultada em 24/10/2026: o Google admite alteração de um evento com autorização adequada ([events.update](https://developers.google.com/workspace/calendar/api/v3/reference/events/update)). A verificação condicional com `If-Match` protege a versão daquele recurso; uma divergência retorna 412, e inserções não têm essa mesma modificação condicional ([versões de recursos](https://developers.google.com/workspace/calendar/api/guides/version-resources)). **Consequência de arquitetura:** isso não estabelece, por si só, uma trava de disponibilidade global nem sincronização com o software de outra empresa. O mock SQLite faz uma verificação atômica que não deve ser presumida no Google real.
+
+A [política oficial do WhatsApp](https://business.whatsapp.com/policy), atualizada em 23/09/2026, exige autorização para contato e respeito à saída, prevê templates aprovados para iniciar conversas e restringe respostas livres à janela de atendimento de 24 horas. O piloto integrado deve registrar qual modalidade foi usada e testar o caminho de atendimento humano. Uma execução dentro da janela não valida as ofertas proativas fora dela. A página técnica de envio retornou 429 nesta consulta; a decisão acima está sustentada pela política oficial acessível, não por suposição sobre um template já aprovado.
+
+## Portões de liberação do piloto integrado
+
+Todos abaixo estão **pendentes de evidência externa nesta branch**, salvo quando houver referência explícita a outra execução com mesmo commit/configuração. Deploy saudável e teste unitário aprovado não substituem esses registros.
+
+| Portão | O que falta demonstrar | Responsável funcional |
+|---|---|---|
+| P1 — identidade e participantes | Clínica, profissional, serviço, agenda, números de teste, consentimento, papéis, data/fuso e responsável pela interrupção | Coordenação do piloto |
+| P2 — agenda oficial | Nome do software, caminho autorizado de escrita, event/booking ID e leitura independente do resultado | Integração de agenda |
+| P3 — ida e volta do WhatsApp | Mensagem de entrada autenticada, resposta no destinatário correto e correlação de entrega | Integração de mensagens |
+| P4 — transação e recuperação | PostgreSQL/ambiente efetivo; concorrência entre processos; replay; evento duplicado; falha entre origem e estado local | Backend/QA |
+| P5 — fluxo completo | Criar, remarcar, cancelar, recuperar vaga e avisar responsável no mesmo ensaio rastreável | QA/coordenação |
+| P6 — controle da cascata | Mesmo teto após restart; oferta expirada/recusada; opt-out; contador por consulta e por cadeia no serviço implantado | Backend/QA |
+| P7 — visibilidade e privacidade | Visão autorizada do dentista, isolamento entre clínicas e ausência de dados de outro paciente | QA/responsável |
+| P8 — interrupção e saída | Pausa efetiva dos workers, nenhuma liberação incerta, reconciliação e limpeza seletiva de registros de teste | Operação |
+
+Critérios de reprovação imediata: confirmação falsa, paciente/destinatário incorreto, sobreposição não autorizada, segunda antecipação automática da mesma consulta, terceira antecipação da cadeia, alteração sem aceite, exposição de dados de outro paciente ou recuperação que duplica efeitos. Meta de resposta e tolerância de atraso devem ser definidas antes do teste; ainda não há medição externa para fixá-las como resultado.
+
+## Alterações desta branch e limites conhecidos
+
+- `workflow.py`: consulta o histórico persistido para limitar antecipações; distingue origem automática de pedido explícito; mantém o limite automático depois de pedido do paciente; permite menu restrito a uma vaga.
+- `cascade.py`: padrão reduzido de 32 para 2 deslocamentos, permite novo agendamento no fim da cadeia, guarda profundidade e rejeita oferta fora do orçamento. O laboratório ativa `waiting_list_first=True`, preservando a implementação concorrente: essa prioridade é persistida por clínica em `cascade_candidate_policy`. Workers reiniciados e já construídos consultam a política no dispatch; ofertas pendentes não são revogadas por uma troca de prioridade. Clínicas sem ativação conservam a ordem legada. Não há operação de desativação nesse patch. Não presumir que todo ambiente já foi configurado para o piloto.
+- `advance_bridge.py`: não zera mais a profundidade após uma mudança protegida; revalida política antes da escrita e no commit local; estado incerto permanece em revisão.
+- Fixture, cenário executável, 18 testes adicionais, verificador e evidências reproduzíveis.
+- A origem `patient` é uma entrada interna confiável, **ainda sem jornada WhatsApp autenticada conectada**. O núcleo local aceita adiamento solicitado; o `AdvanceBridge` protegido continua restrito a antecipar no mesmo profissional/unidade/serviço. Adiamento protegido completo é pendência explícita.
+- Histórico legado de antecipação já conta para o limite. Ofertas antigas sem `initiator` são lidas como `nexus`. Código antigo não entende necessariamente snapshots escritos com o campo novo: não operar versões antigas e novas no mesmo SQLite. Antes de eventual adoção, planejar backup, migração e reversão com estado compatível. Não houve migração ou deploy nesta preparação.
+- Os parâmetros genéricos ainda permitem cenários sintéticos maiores para testes históricos; o piloto usa configuração explícita de duas mudanças e uma vaga. A prioridade da espera já é persistida nesta composição. Faltam os demais parâmetros de política persistidos e validados pelo serviço integrado, além de limites de contatos por paciente e duração da campanha.
+- Não foram medidos comparecimento, satisfação, recuperação financeira, latência externa ou taxa de sucesso real. “Agenda sempre cheia” permanece um objetivo, não uma garantia comercial.
+
+## Medição do piloto
+
+Registrar por rodada: identificador, commit, configuração, clínica fictícia, papel, etapa, horário UTC e local, ID de mensagem pseudonimizado, ID de operação, consulta original/destino, aceite, estado oficial antes/depois, recibo de gravação, entrega da confirmação, duração, reinícios, intervenção humana e resultado. Não registrar tokens, conteúdo clínico ou telefones em evidência versionada.
+
+Separar: (a) vagas recuperadas; (b) consultas apenas deslocadas; (c) novos agendamentos; (d) atendimentos realizados; (e) receita recebida. Uma cadeia de duas antecipações e uma entrada pode recuperar uma vaga, não três. Para avaliar faturamento depois, acompanhar comparecimento e receita líquida, custos e uma base de comparação definida; não atribuir toda a receita da agenda ao NEXUS.
+
+## Continuidade das próximas oito execuções
+
+O usuário autorizou substituir uma tarefa Trinity se a cota estivesse cheia. A criação de uma nova tarefa encontrou o limite de 15 ativas; foi reaproveitada **“Trinity — Projeto NEXUS”**, ID `6adae0c88ef88191bb7e31700190b5e9`, agora **“NEXUS — programação por 8 horas”**. A última configuração consultada, atualizada pela rodada concorrente às 04:17 UTC, confirma oito execuções em 24/10/2026, de **02:15 a 09:15, America/Sao_Paulo**, a cada hora (`FREQ=HOURLY;COUNT=8`). Ela substitui o intervalo inicialmente preparado de 01:56–08:56. Isso agenda rodadas de trabalho, não promete processamento contínuo entre elas. Nenhuma outra tarefa foi removida nesta operação.
+
+Cada rodada deve consultar este checkpoint e as issues [#46](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46), [#47](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/47), [#78](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/78) e [#79](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/79). Usar a mesma branch, verificar seu SHA antes de escrever e preservar trabalho alheio. Não refazer testes já aprovados sem mudança relevante, falha nova ou preocupação não resolvida.
+
+Ordem sugerida, adaptada às evidências disponíveis:
+
+1. Revisar a correção e os 18 novos testes; procurar caminhos que contornem contadores ou aceites e produzir achado concreto.
+2. Fechar contrato do adaptador da agenda oficial, sem inferir retorno ao software da clínica a partir de mera visualização no Google.
+3. Preparar rastreio de mensagem/aceite/operação/confirmação e validação da origem `patient`; não publicar endpoint que aceite essa origem sem verificar intenção.
+4. Preparar adiamento protegido solicitado pelo paciente com testes de recuperação e sem perder o compromisso existente em falhas.
+5. Completar a política por clínica e os pontos de configuração do serviço: prioridade da espera já persistida, mas teto de cadeia e limites de contatos ainda precisam de política integrada.
+6. Complementar teste de concorrência e retomada no backend efetivo, se houver ambiente isolado autorizado. Falta de PostgreSQL não autoriza uso do banco Render operacional.
+7. Revisar as instruções dos participantes, a matriz e evidências de Google/WhatsApp disponibilizadas por outras frentes; registrar exatamente o que ainda bloqueia P1–P8.
+8. Consolidar relatório final com alterações, testes, resultado, limitações e próximo ensaio executável. Não afirmar que as oito rodadas concluíram antes de observar seus resultados.
+
+Sem merge, deploy, custo novo, uso de credenciais reais, envio a pessoas ou alteração de agenda operacional nesta tarefa. Se uma integração depender de informação ainda ausente, registrar o bloqueio e continuar a preparação independente; não produzir apenas atualizações repetidas de status.
+
+Guia já preparado para leitura pelos participantes: [NEXUS_Guia_dos_Participantes_Teste_Piloto.docx](https://chatgpt.com/library?file_id=libfile_ca8a1282c6d881918b329511a4c06d5a&account_id=personal). A escala humana deve respeitar a distinção entre papéis e número de voluntários explicada acima.

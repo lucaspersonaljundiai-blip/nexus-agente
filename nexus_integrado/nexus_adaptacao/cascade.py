@@ -21,6 +21,7 @@ from .cascade_outbox import CascadeOutbox, OutboxRetryPolicy
 from .integrity import inspect_agenda, LocalIntegrityError
 from .operational_safety import assert_running_in_transaction
 from .rules import OfferRequest, evaluate_slot, _ensure_aware
+from .workflow import Decision
 
 
 @dataclass(frozen=True)
@@ -53,20 +54,21 @@ class CascadeEngine:
     """
 
     def __init__(self, agenda: DurableAgenda, *, refresh: Callable[[datetime], None],
-                 max_depth: int = 32, retry_policy: OutboxRetryPolicy | None = None,
+                 max_depth: int = 2, retry_policy: OutboxRetryPolicy | None = None,
                  hold_uncertain_delivery: bool = False,
-                 waiting_list_first: bool = False):
+                 waiting_list_first: bool = False, single_slot: bool = True):
         if not isinstance(agenda, DurableAgenda):
             raise TypeError('Cascade requires a durable agenda')
         if not callable(refresh):
             raise TypeError('Explicit refresh is required')
         if type(waiting_list_first) is not bool:
             raise TypeError('Explicit waitlist priority flag required')
-        if not isinstance(max_depth, int) or not 1 <= max_depth <= 128:
+        if type(max_depth) is not int or not 1 <= max_depth <= 128:
             raise ValueError('Invalid cascade depth')
         self.agenda = agenda
         self.refresh = refresh
         self.max_depth = max_depth
+        self.single_slot = single_slot
         self.clinic = agenda.lock.clinic_id
         self.outbox = CascadeOutbox(agenda, retry_policy=retry_policy,
                                     hold_uncertain_delivery=hold_uncertain_delivery)
@@ -96,19 +98,21 @@ class CascadeEngine:
             self.outbox.bootstrap()
 
     @classmethod
-    def attach_existing_transaction(cls, agenda: DurableAgenda, *, max_depth: int = 32):
+    def attach_existing_transaction(cls, agenda: DurableAgenda, *, max_depth: int = 2):
         """Use initialized queue tables with this exact DurableAgenda transaction.
 
         Caller must already have bootstrapped CascadeEngine for the clinic, and
         hold ``with agenda.lock`` while using _enqueue. This method makes no DB
         connection, no outbound message and no second competing transaction.
         """
-        if not isinstance(agenda, DurableAgenda) or not 1 <= max_depth <= 128:
+        if (not isinstance(agenda, DurableAgenda) or type(max_depth) is not int
+                or not 1 <= max_depth <= 128):
             raise ValueError('Invalid durable agenda or depth')
         coordinator = cls.__new__(cls)
         coordinator.agenda = agenda
         coordinator.clinic = agenda.lock.clinic_id
         coordinator.max_depth = max_depth
+        coordinator.single_slot = True
         return coordinator
 
     def _jobs(self):
@@ -213,7 +217,10 @@ class CascadeEngine:
                                   self.agenda._eligible_slots(offer.patient_token, now=now)}
                                  if profile is not None and profile.contact_authorized
                                  and not changed_booking and not changed_snapshots else set())
-                eligible_now = (bool(offer.option_ids) and slot_id in offer.option_ids and
+                within_budget = offer.original_booking_id is None or depth < self.max_depth
+                compatible_menu = not self.single_slot or offer.option_ids == (slot_id,)
+                eligible_now = (within_budget and compatible_menu and offer.initiator == 'nexus' and
+                                bool(offer.option_ids) and slot_id in offer.option_ids and
                                 set(offer.option_ids).issubset(available_now))
                 if not eligible_now:
                     offer.status = 'stale'
@@ -244,8 +251,12 @@ class CascadeEngine:
                 self._set(slot_id, physical, now=now)
                 continue
             already_exists = set(self.agenda.offers)
+            # depth counts completed automatic moves, not total bookings.
+            # At the budget boundary a genuine waitlisted patient can still fill
+            # the remaining vacancy. They do not free another appointment.
             offer = self.agenda.next_offer_for_vacancy(
-                slot_id, now=now, waiting_list_first=waiting_first)
+                slot_id, now=now, allow_advancements=depth < self.max_depth,
+                waiting_list_first=waiting_first, single_slot=self.single_slot)
             if offer is None:
                 self._set(slot_id, 'exhausted', now=now)
                 continue
@@ -312,14 +323,22 @@ class CascadeEngine:
             if selected_slot_id is not None and offer is not None and offer.status == 'pending':
                 if inspect_agenda(self.agenda)['issues']:
                     raise LocalIntegrityError('Local consistency review required')
+                lineage = self.agenda.lock.db.execute(
+                    'SELECT depth FROM cascade_offer_lineage WHERE clinic_id=? AND offer_id=?',
+                    (self.clinic, offer_id)).fetchone()
+                if (offer.initiator == 'nexus' and offer.original_booking_id is not None
+                        and lineage and lineage[0] >= self.max_depth):
+                    offer.status = 'stale'
+                    return self._cycle(now, decision=Decision('rejected','limite_cascata'),
+                                       max_new_offers=max_new_offers)
             decision = self.agenda.respond(offer_id, selected_slot_id, now=now)
             if decision.status == 'confirmed' and decision.freed_slot_id:
                 saved = self.agenda.lock.db.execute(
                     'SELECT depth FROM cascade_offer_lineage WHERE clinic_id=? AND offer_id=?',
                     (self.clinic, offer_id)).fetchone()
-                parent = saved[0] if saved else None
+                parent = saved[0] if saved else 0
                 self._enqueue(decision.freed_slot_id, 'move:' + offer_id,
-                              now=now, depth=(parent + 1 if parent is not None else 0))
+                              now=now, depth=(parent + 1 if offer.initiator == 'nexus' else 0))
             return self._cycle(now, decision=decision, max_new_offers=max_new_offers)
 
     def tick(self, *, now: datetime, max_new_offers: int = 10):

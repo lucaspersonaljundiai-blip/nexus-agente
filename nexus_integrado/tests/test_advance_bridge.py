@@ -198,15 +198,18 @@ class AdvanceBridgeTests(unittest.TestCase):
             expected_revision=1,expected_event_version=1)
         with self.assertRaises(AdvanceRejected):self.stage()
 
-    def test_18_second_protected_advance_same_event(self):
+    def test_18_second_automatic_advance_blocked_but_patient_request_allowed(self):
         self.advance.submit(self.offer.offer_id,'s2','adv-1',now=NOW)
-        second=self.agenda.create_offer('p0',now=NOW)
+        self.reboot()
+        self.assertIsNone(self.agenda.create_offer('p0',now=NOW))
+        second=self.agenda.create_patient_requested_offer('p0',now=NOW)
         p=self.advance.submit(second.offer_id,'s1','adv-2',now=NOW)
         self.assertEqual(p.status,'confirmed')
         self.assertEqual(self.original().slot_id,'s1')
         self.assertEqual(self.provider.revision(self.event()[0]),3)
         self.assertEqual(len(self.provider.events(self.event()[0])),1)
         self.assertEqual(self.advance.status('adv-2').freed_slot_id,'s2')
+        self.assertIsNone(self.agenda.create_offer('p0',now=NOW))
 
     def test_19_other_clinic_cannot_view_request(self):
         DurableAgenda.create(self.path,'b',fixture())

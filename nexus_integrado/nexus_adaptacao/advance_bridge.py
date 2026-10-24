@@ -182,8 +182,14 @@ class AdvanceBridge:
             profile=agenda.patients.get(offer.patient_token)
             if not profile or not profile.contact_authorized:
                 raise AdvanceRejected('Patient lacks contact authorization')
-            if not to_slot in {s.slot_id for s in agenda._eligible_slots(offer.patient_token,now=now)}:
+            if not to_slot in {s.slot_id for s in agenda._eligible_slots(
+                    offer.patient_token, now=now, initiator=offer.initiator)}:
                 raise AdvanceRejected('Target unavailable')
+            lineage=agenda.lock.db.execute('''SELECT depth FROM cascade_offer_lineage
+                WHERE clinic_id=? AND offer_id=?''',(self.clinic,offer_id)).fetchone()
+            if (offer.initiator == 'nexus' and lineage
+                    and lineage[0] >= self.cascade.max_depth):
+                raise AdvanceRejected('Automatic cascade budget exhausted')
             if agenda.lock.db.execute('''SELECT 1 FROM advance_bridge WHERE
                 clinic_id=? AND (offer_id=? OR (booking_id=? AND status IN
                 ('pending_external','review_required'))) LIMIT 1''',
@@ -245,6 +251,15 @@ class AdvanceBridge:
             raise LookupError('Advance request missing')
         if row[7]!='pending_external':
             return self.status(request_id)
+        with agenda.lock:
+            offer=agenda.offers.get(row[0])
+            lineage=agenda.lock.db.execute('''SELECT depth FROM cascade_offer_lineage
+                WHERE clinic_id=? AND offer_id=?''',(self.clinic,row[0])).fetchone()
+            policy_blocked = offer and offer.initiator == 'nexus' and (
+                    agenda._already_advanced(row[1]) or
+                    (lineage and lineage[0] >= self.cascade.max_depth))
+        if policy_blocked:
+            return self._review(request_id,'AUTOMATIC_POLICY_REVIEW_REQUIRED')
         command=self.saga._deserialize(row[5])
         if command.request_id!=request_id or command.clinic_id!=self.clinic or command.operation!='move':
             return self._review(request_id,'COMMAND_IDENTITY_MISMATCH')
@@ -268,6 +283,12 @@ class AdvanceBridge:
                 offer=agenda.offers.get(offer_id)
                 slot=agenda.slots.get(target_slot)
                 old=agenda.slots.get(old_slot)
+                lineage=agenda.lock.db.execute('''SELECT depth FROM cascade_offer_lineage
+                    WHERE clinic_id=? AND offer_id=?''',(self.clinic,offer_id)).fetchone()
+                if offer and offer.initiator == 'nexus' and (
+                        agenda._already_advanced(booking_id) or
+                        (lineage and lineage[0] >= self.cascade.max_depth)):
+                    raise _UnsafeFinalize('AUTOMATIC_POLICY_REVIEW_REQUIRED')
                 hold_id='advance-'+hashlib.sha256((self.clinic+'\0'+request_id).encode()).hexdigest()[:48]
                 hold=agenda.internal_holds.get(hold_id)
                 if (not mirror or not state or mirror!=state or not mirror[5]
@@ -288,9 +309,13 @@ class AdvanceBridge:
                 decision=agenda.respond(offer_id,target_slot,now=datetime.fromisoformat(accepted_at))
                 if decision.status!='confirmed' or decision.booking_id!=booking_id or decision.freed_slot_id!=old_slot:
                     raise _UnsafeFinalize('LOCAL_ADVANCE_REJECTED')
-                queue=CascadeEngine.attach_existing_transaction(agenda)
+                queue=CascadeEngine.attach_existing_transaction(
+                    agenda, max_depth=self.cascade.max_depth)
+                parent=agenda.lock.db.execute('''SELECT depth FROM cascade_offer_lineage
+                    WHERE clinic_id=? AND offer_id=?''',(self.clinic,offer_id)).fetchone()
+                depth=((parent[0] if parent else 0)+1 if offer.initiator=='nexus' else 0)
                 queue._enqueue(old_slot,'protected-move:'+request_id,
-                               now=datetime.fromisoformat(accepted_at),depth=0)
+                               now=datetime.fromisoformat(accepted_at),depth=depth)
                 queue._reconcile(datetime.fromisoformat(accepted_at))
                 agenda.lock.db.execute('''UPDATE advance_bridge SET status='confirmed'
                     WHERE clinic_id=? AND request_id=? AND status='pending_external' ''',

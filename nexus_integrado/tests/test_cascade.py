@@ -103,6 +103,9 @@ class CascadeTests(unittest.TestCase):
 
     def test_other_valid_slot_requeues_target_without_duplicate_offer(self):
         from dataclasses import replace
+        # Explicit compatibility test for multi-option menus. The strict pilot
+        # defaults to a single vacancy per offer to keep chains linear.
+        self.engine.single_slot = False
         with self.engine.agenda.lock:
             # A genuine alternative earlier than b's original d2 exists.
             earlier=self.engine.agenda.slots['d1']
@@ -183,10 +186,13 @@ class CascadeTests(unittest.TestCase):
         engine=CascadeEngine(DurableAgenda.open(self.path,'clinica'), refresh=lambda now:None,max_depth=1)
         first=engine.cancel('ba',now=NOW).newly_prepared[0]
         second=engine.respond(first.offer_id,'d1',now=NOW).newly_prepared[0]
+        self.assertEqual(second.patient_token, 'd')
         third=engine.respond(second.offer_id,'d2',now=NOW)
         self.assertEqual(third.newly_prepared,())
-        self.assertEqual(next(x for x in third.queue if x['slot_id']=='d3')['status'],'depth_limit')
-        self.assertEqual(DurableAgenda.open(self.path,'clinica').bookings['bc'].slot_id,'d2')
+        self.assertEqual(third.decision['status'], 'confirmed')
+        self.assertEqual(DurableAgenda.open(self.path,'clinica').bookings['bc'].slot_id,'d3')
+        self.assertEqual(sum(x.event == 'antecipacao_confirmada'
+                             for x in engine.agenda.audit), 1)
 
 
 if __name__=='__main__': unittest.main()
