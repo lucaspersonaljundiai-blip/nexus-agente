@@ -83,5 +83,30 @@ class SelectionOrderTests(unittest.TestCase):
             review_service_selection(replace(self.head, state="tentative"), self.a)
 
 
+    def test_distinct_ingress_same_service_is_ambiguous(self):
+        _, first = review_service_selection(self.head, self.a)
+        second = replace(self.a, ingress_ref="event-other")
+        action, result = review_service_selection(first, second)
+        self.assertEqual((action, result.state, result.revision), ("ambiguous_no_offer", "ambiguous", 2))
+
+    def test_second_ingress_must_match_issued_menu_base(self):
+        _, first = review_service_selection(self.head, self.a)
+        with self.assertRaisesRegex(ValueError, "menu base"):
+            review_service_selection(first, replace(self.b, expected_revision=1))
+
+    def test_replay_also_requires_issued_menu_base(self):
+        _, first = review_service_selection(self.head, self.a)
+        with self.assertRaisesRegex(ValueError, "menu base"):
+            review_service_selection(first, replace(self.a, expected_revision=1))
+
+    def test_nonzero_menu_base_survives_head_changes(self):
+        head = replace(self.head, revision=7, menu_base_revision=7)
+        event_a = replace(self.a, expected_revision=7)
+        event_b = replace(self.b, expected_revision=7)
+        _, first = review_service_selection(head, event_a)
+        _, second = review_service_selection(first, event_b)
+        self.assertEqual((first.revision, second.revision, second.menu_base_revision), (8, 9, 7))
+
+
 if __name__ == "__main__":
     unittest.main()
