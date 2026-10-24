@@ -38,7 +38,10 @@ Cabeçalho obrigatório do relatório final sanitizado:
 ## Como adjudicar sem falsos positivos
 Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), FALHOU (prova negativa), ALEGADO (há prova que ainda não foi correlacionada/revisada) ou PASSOU (evidência primária correlacionada e revisada por pessoa diferente de quem executou). O parecer detalha fonte, SHA/deploy, instante UTC, cenário e revisor. Resultado local mock/PG isolado classifica no máximo a **capacidade parcial**, nunca PASSOU E2E. Se houver falha contradizendo um sucesso, prevalece FALHOU até esclarecimento reproduzível. A mesma referência copiada não conta como evidência independente. URL válida não comprova conteúdo ou proveniência.
 
-**GO para o piloto controlado** exige todos os dez gates PASSOU no escopo testado e autorização humana registrada. Qualquer PENDENTE, FALHOU ou ALEGADO mantém NO-GO. O primeiro agendamento isolado pode fornecer provas 01–07, mas não transforma 08–10 em PASSOU sem subcenários de remarcação, cancelamento, falhas e segurança. A Trinity publica julgamento somente após verificar links imutáveis, hash da versão de produção de prova, cadeia run_id, eventuais logs sanitizados e autorização explícita. Nenhum parser ou robô promove os gates.
+### Duas decisões distintas — não confundir teste com aceite operacional
+**LIBERADO PARA TESTE EXTERNO ESPECÍFICO** é uma decisão de *pré-voo*, não um aceite do NEXUS: requer TODOS os requisitos da seção anterior comprovados, autorização explícita do usuário para os cenários, contas e canais de teste, escopo e limites de custo, operador identificado e plano de parada/limpeza. Se algo faltar, **NÃO EXECUTAR**. Não exige gates já classificados PASSOU, pois o teste é justamente o que produzirá a evidência. A liberação vale apenas para a execução autorizada; não habilita produção, ativação indiscriminada, contatos reais ou piloto com clientes. Autorização administrativa para testar não substitui consentimento OAuth do operador nem vínculo de provedor tecnicamente comprovado.
+
+**APROVADO PARA PILOTO OPERACIONAL** é decisão *posterior à execução*: exige os dez gates PASSOU no mesmo conjunto correlacionado de cenários de teste, revisão independente e autorização humana final específica. Qualquer PENDENTE, FALHOU ou ALEGADO mantém **NO-GO OPERACIONAL**, mesmo quando a execução controlada tiver sido autorizada. O primeiro agendamento isolado pode fornecer provas 01–07, mas não transforma 08–10 em PASSOU sem subcenários de remarcação, cancelamento, falhas e segurança. A Trinity publica julgamento somente após verificar links imutáveis, hash da versão de produção de prova, cadeia run_id, eventuais logs sanitizados e autorização explícita. Nenhum parser ou robô promove os gates.
 
 ## Checklist operacional para o revisor Trinity (somente leitura)
 1. Conferir que a aprovação externa específica existe e que o executor escolheu somente ambiente, números e agendas de teste; caso contrário, parar na checagem documental.
@@ -46,6 +49,39 @@ Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), 
 3. Para cada um dos dez gates, abrir o artefato imutável e verificar se é prova primária do mesmo run_id e ambiente; separar relatório do executor da confirmação de fato pelo provedor.
 4. Anotar deduplicação, concorrência, ausência de envio/agenda duplicados, incidente e cleanup; nunca publicar identificadores pessoais ou tokens.
 5. Publicar parecer PENDENTE/FALHOU/ALEGADO/PASSOU por gate na #47 com links/sumário sanitizado; solicitar revisão humana final antes de qualquer GO.
+
+## Formulário de parecer sanitizado — cópia por execução (em branco)
+Preencher **somente após produzir prova**; placeholders não são evidência. Não publicar telefone, nome real, e-mail, dados clínicos, segredo, token, texto de paciente ou payload bruto. Usar referências imutáveis do GitHub para artefatos redigidos. Distinguir horário do evento ocorrido do horário do comentário no GitHub.
+
+| Campo de controle | Valor inicial |
+|---|---|
+| run_id / scenario_id / child_scenario_id | PENDENTE (IDs sintéticos) |
+| clinic_test_id / actor_test_id | PENDENTE (IDs sintéticos) |
+| ambiente / operadores / revisor independente | PENDENTE |
+| repo_sha / deployed_sha / deploy_id | PENDENTE (SHA completo; não usar HEAD móvel) |
+| início/fim UTC / versão do pacote | PENDENTE |
+| autorização específica do teste / referência auditável | PENDENTE (sem conteúdo sensível) |
+| verificação dos vínculos Meta e Google no backend implantado | PENDENTE |
+| pré-voo / liberação de execução externa | NÃO VERIFICADO / NÃO LIBERADA |
+| despesas, incidentes e limpeza final | PENDENTE |
+| parecer de uso operacional / assinatura humana posterior | NÃO APROVADO / PENDENTE |
+
+Em cada linha, substituir PENDENTE somente quando houver artefato primário e correlação verificável **do mesmo run_id**, inclusive SHA e deploy. A coluna de status admite apenas PENDENTE, FALHOU, ALEGADO e PASSOU; só um revisor independente pode concluir PASSOU. Divergências entre logs, IDs, deploys ou provedores impedem promoção.
+
+| Gate | Status | Evidência primária imutável (URL + SHA) | Correlação run_id, step_id, cenário, UTC e deploy | Revisão / lacuna |
+|---|---|---|---|---|
+| G01 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G02 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G03 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G04 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G05 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G06 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G07 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G08 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G09 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+| G10 | PENDENTE | PENDENTE | PENDENTE | PENDENTE |
+
+Os **dez** estados acima são apenas o modelo vazio; não duplicam provas nem modificam a matriz de aceite #47. Publicar parecer fundamentado na #47, marcar NO-GO OPERACIONAL até fechamento de todas as lacunas e obter aprovação humana final.
 
 ## Divisão e próximo bloqueio
 Skynet: OAuth real do backend, identidades/vínculos, Meta, PostgreSQL, permissões/DDL, Google Calendar, Render e composição; corrige falhas técnicas dessas camadas. Morpheus: executa cenários operacionais seguros e publica logs sanitizados/artefatos reprodutíveis quando autorizado. Trinity: confere o **pacote completo da mesma jornada**, contesta evidência incompleta, mantém #47 e não dá autoaceite. Usuário: autoriza especificamente qualquer teste externo, contato ou custo antes da execução.
