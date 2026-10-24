@@ -1,0 +1,129 @@
+{
+  "target_sha": "e48274719cfd6fd6fcf632b6eab742127482901c",
+  "recorded_at_utc": "2026-10-24T04:30:35.137221+00:00",
+  "python": "3.12.14",
+  "sources": [
+    {
+      "path": "nexus_integrado/nexus_adaptacao/__init__.py",
+      "git_blob": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_booking.py",
+      "git_blob": "36080611b3db82c3a1c206ba2af5775eb6f8cac8",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_availability.py",
+      "git_blob": "5a0176417e02d6122d572a7c36746d64c7d52d34",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_calendar_reader.py",
+      "git_blob": "10183ce4846fe124c8c774966e92d5d66844bac1",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_gate.py",
+      "git_blob": "03917c75018da87a036aa5d5e19f1171df248d35",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py",
+      "git_blob": "87d516aa27fb2f8f0b64841d53fcd554307519b2",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_operator_session.py",
+      "git_blob": "aacf35a5802e85189a81ddea2fdc8248623083b6",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py",
+      "git_blob": "86cb4b0e60196d3615f54f0b4eb26f75609b9bd9",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_readonly.py",
+      "git_blob": "8f475d317df0283655c237035a82824842dafe32",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/rules.py",
+      "git_blob": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py",
+      "git_blob": "87e446276472a6dadc5c9e3c4607e083b834fcc4",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py",
+      "git_blob": "670fd8164bdaa97de6e421be84fa46fb3e747eb0",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py",
+      "git_blob": "8b052804fb714efa2037dde9990bb3878d4f0500",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/durable_agenda.py",
+      "git_blob": "b8407d421094c70301cd153219123ba47e235e4e",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_clinic_reader.py",
+      "git_blob": "ba9e220b03f6d395a2bc16c66a45f108143ab818",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/workflow.py",
+      "git_blob": "3cbe5c38d8a64a4e082f580795f09cbab383d9ae",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_create_booking.py",
+      "git_blob": "7f65dc518f28167399f8a82d5aefbf5936b829e8",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_operator_availability.py",
+      "git_blob": "4def687d3ede31a005cb1a2b360eaf349be19cb6",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_operator_calendar_reader.py",
+      "git_blob": "bccf2dc86ee47cd256c328c08394dbf9577d3e8a",
+      "source_commit": "e48274719cfd6fd6fcf632b6eab742127482901c"
+    },
+    {
+      "path": "fixture/nexus_adaptacao/calendar_write_candidate.py",
+      "git_blob": "b8aada1366ac8c8455ebba80a1aad531a7d770cc",
+      "source_commit": "cac935d0d0701df92a80cfabe05c5df7bfe79fa2"
+    },
+    {
+      "path": "fixture/trinity_booking_boundary.py",
+      "git_blob": "eaa056a8a783054c0c28dff7c3aa74172137e6a7",
+      "source_commit": "ed1396edf5c4d421d163b4da83f135f1fffdc305"
+    },
+    {
+      "path": "fixture/trinity_calendar_adapter.py",
+      "git_blob": "d60db8dfb813031a307eb95651ff029b6759affe",
+      "source_commit": "ed1396edf5c4d421d163b4da83f135f1fffdc305"
+    }
+  ],
+  "source_verified_before_and_after": true,
+  "tests": 41,
+  "errors": 0,
+  "failures": 0,
+  "skips": 0,
+  "seconds": 0.093,
+  "command": "cd nexus_integrado && NEXUS_CREATE_DEPENDENCY_FIXTURE=/absolute/fixture PYTHONPATH=. python -m unittest tests.test_google_create_booking tests.test_google_operator_availability tests.test_google_operator_calendar_reader -v",
+  "log": "test_buffer_conflict_denies_mutation (tests.test_google_create_booking.CreateCompositionTests.test_buffer_conflict_denies_mutation) ... ok\ntest_changed_confirmed_intent_is_not_claimed (tests.test_google_create_booking.CreateCompositionTests.test_changed_confirmed_intent_is_not_claimed) ... ok\ntest_claim_lost_after_preflight_denies_mutation (tests.test_google_create_booking.CreateCompositionTests.test_claim_lost_after_preflight_denies_mutation) ... ok\ntest_command_is_frozen_and_redacts_patient_and_credentials (tests.test_google_create_booking.CreateCompositionTests.test_command_is_frozen_and_redacts_patient_and_credentials) ... ok\ntest_dependency_hash_mismatch_fails_closed (tests.test_google_create_booking.CreateCompositionTests.test_dependency_hash_mismatch_fails_closed) ... ok\ntest_exact_minimum_notice_boundary_is_accepted (tests.test_google_create_booking.CreateCompositionTests.test_exact_minimum_notice_boundary_is_accepted) ... ok\ntest_finalize_failure_never_returns_applied (tests.test_google_create_booking.CreateCompositionTests.test_finalize_failure_never_returns_applied) ... ok\ntest_five_second_freshness_boundary_is_accepted (tests.test_google_create_booking.CreateCompositionTests.test_five_second_freshness_boundary_is_accepted) ... ok\ntest_lost_post_response_reconciles_same_id_without_second_post (tests.test_google_create_booking.CreateCompositionTests.test_lost_post_response_reconciles_same_id_without_second_post) ... ok\ntest_minimum_notice_crossed_during_final_claim_denied (tests.test_google_create_booking.CreateCompositionTests.test_minimum_notice_crossed_during_final_claim_denied) ... ok\ntest_missing_dependencies_fail_closed_before_claim (tests.test_google_create_booking.CreateCompositionTests.test_missing_dependencies_fail_closed_before_claim) ... ok\ntest_policy_expiry_inside_five_second_window_denied (tests.test_google_create_booking.CreateCompositionTests.test_policy_expiry_inside_five_second_window_denied) ... ok\ntest_provider_conflict_does_not_repeat_mutation (tests.test_google_create_booking.CreateCompositionTests.test_provider_conflict_does_not_repeat_mutation) ... ok\ntest_readonly_expired_and_unconsented_authority_denied_before_claim (tests.test_google_create_booking.CreateCompositionTests.test_readonly_expired_and_unconsented_authority_denied_before_claim) ... ok\ntest_replay_never_new_post (tests.test_google_create_booking.CreateCompositionTests.test_replay_never_new_post) ... ok\ntest_reschedule_cancel_rejected_without_touching_owner (tests.test_google_create_booking.CreateCompositionTests.test_reschedule_cancel_rejected_without_touching_owner) ... ok\ntest_schedule_changed_during_read_never_posts (tests.test_google_create_booking.CreateCompositionTests.test_schedule_changed_during_read_never_posts) ... ok\ntest_schedule_expiry_inside_five_second_window_denied (tests.test_google_create_booking.CreateCompositionTests.test_schedule_expiry_inside_five_second_window_denied) ... ok\ntest_schedule_version_patient_and_zone_mismatch_denied (tests.test_google_create_booking.CreateCompositionTests.test_schedule_version_patient_and_zone_mismatch_denied) ... ok\ntest_slow_final_claim_check_invalidates_availability (tests.test_google_create_booking.CreateCompositionTests.test_slow_final_claim_check_invalidates_availability) ... ok\ntest_success_claim_then_get_fresh_buffered_read_post_and_durable_finalize (tests.test_google_create_booking.CreateCompositionTests.test_success_claim_then_get_fresh_buffered_read_post_and_durable_finalize) ... ok\ntest_unknown_post_retains_claim_and_no_retry (tests.test_google_create_booking.CreateCompositionTests.test_unknown_post_retains_claim_and_no_retry) ... ok\ntest_write_revoked_during_fresh_read_denies_mutation (tests.test_google_create_booking.CreateCompositionTests.test_write_revoked_during_fresh_read_denies_mutation) ... ok\ntest_write_token_rotated_during_read_denies_old_credential (tests.test_google_create_booking.CreateCompositionTests.test_write_token_rotated_during_read_denies_old_credential) ... ok\ntest_wrong_subject_or_clinic_denied_before_claim (tests.test_google_create_booking.CreateCompositionTests.test_wrong_subject_or_clinic_denied_before_claim) ... ok\ntest_default_off_does_not_import_missing_dependencies_or_call_provider (tests.test_google_create_booking.CreateGateTests.test_default_off_does_not_import_missing_dependencies_or_call_provider) ... ok\ntest_configured_options_only_no_booking_or_patient_disclosure (tests.test_google_operator_availability.OperatorAvailabilityTests.test_configured_options_only_no_booking_or_patient_disclosure) ... ok\ntest_default_off_and_paused_policy_have_no_provider_calls (tests.test_google_operator_availability.OperatorAvailabilityTests.test_default_off_and_paused_policy_have_no_provider_calls) ... ok\ntest_existing_contact_human_approval_and_cross_professional_patient_rules (tests.test_google_operator_availability.OperatorAvailabilityTests.test_existing_contact_human_approval_and_cross_professional_patient_rules) ... ok\ntest_google_blockers_use_existing_service_buffers (tests.test_google_operator_availability.OperatorAvailabilityTests.test_google_blockers_use_existing_service_buffers) ... ok\ntest_policy_change_or_expiry_at_final_schedule_read_discards_options (tests.test_google_operator_availability.OperatorAvailabilityTests.test_policy_change_or_expiry_at_final_schedule_read_discards_options) ... ok\ntest_schedule_change_during_read_or_final_lookup_discards_options (tests.test_google_operator_availability.OperatorAvailabilityTests.test_schedule_change_during_read_or_final_lookup_discards_options) ... ok\ntest_wrong_clinic_scope_service_or_incomplete_buffer_coverage_rejected (tests.test_google_operator_availability.OperatorAvailabilityTests.test_wrong_clinic_scope_service_or_incomplete_buffer_coverage_rejected) ... ok\ntest_bound_readonly_pages_return_busy_not_slots_or_credentials (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_bound_readonly_pages_return_busy_not_slots_or_credentials) ... ok\ntest_change_during_vault_denies_before_provider (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_change_during_vault_denies_before_provider) ... ok\ntest_default_disabled_never_calls_dependencies (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_default_disabled_never_calls_dependencies) ... ok\ntest_link_permission_does_not_replace_explicit_current_policy (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_link_permission_does_not_replace_explicit_current_policy) ... ok\ntest_revocation_during_first_page_discards_partial_and_stops_pagination (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_revocation_during_first_page_discards_partial_and_stops_pagination) ... ok\ntest_second_page_failure_and_expired_policy_discard_snapshot (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_second_page_failure_and_expired_policy_discard_snapshot) ... ok\ntest_session_revocation_and_errors_never_fall_back_to_empty (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_session_revocation_and_errors_never_fall_back_to_empty) ... ok\ntest_vault_mismatch_or_scope_or_expiry_denied_before_provider (tests.test_google_operator_calendar_reader.OperatorCalendarReaderTests.test_vault_mismatch_or_scope_or_expiry_denied_before_provider) ... ok\n\n----------------------------------------------------------------------\nRan 41 tests in 0.093s\n\nOK\n",
+  "provider_calls": 0,
+  "real_pg": false,
+  "owner": "MemoryOwner test double; not durable",
+  "deployed": false
+}
