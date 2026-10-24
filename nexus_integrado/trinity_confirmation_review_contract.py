@@ -85,7 +85,8 @@ def check_confirmation_review_packet(canonical_command, *, offer, source, policy
     _keys(command, _COMMAND_KEYS, "command")
     if (json.dumps(command, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
             != canonical_command or not _labels(command[k] for k in _COMMAND_LABELS)
-            or command["operation"] != "create" or command["schema_version"] != 2
+            or command["operation"] != "create" or type(command["schema_version"]) is not int
+            or command["schema_version"] != 2
             or command["expected_etag"] is not None):
         raise ValueError("invalid CREATE canonical command")
     try:
