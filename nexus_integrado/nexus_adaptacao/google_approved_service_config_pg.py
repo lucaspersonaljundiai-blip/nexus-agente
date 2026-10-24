@@ -2,7 +2,8 @@
 
 No HTTP route, role issuer, schema bootstrap, worker, offer or booking is supplied.
 An explicit approve() invocation requires an independently provisioned current
-approve_service_config role. Merely logging in never approves content. No real
+approve_service_config role. Merely logging in never approves content. Optional v2 scheduling content is explicit configuration, not availability. V1
+without scheduling_rules remains readable but insufficient for availability. No real
 human approval is asserted by this code or its synthetic tests.
 
 Both approve and load_current are ADMIN-only in this slice. An ordinary offer or
@@ -11,19 +12,26 @@ validity is independent of the approving session/grant lifetime: those authorize
 the approval action, not the lifetime of the resulting policy. Future-dated head
 replacement makes current reads unavailable until effective; no old-head fallback.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
 import json
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+from .google_approved_scheduling_content import (
+    ApprovedSchedulingContent, scheduling_data, scheduling_from_data, MAX_SCHEDULING_CANONICAL_BYTES,
+)
 from .google_create_booking import _label
 from .google_service_config_admin_pg import (
     PostgresServiceConfigAdminReader, _aware, _BINDING_FIELDS, _PERMISSION,
     _PURPOSE as _GRANT_PURPOSE,
 )
 
+# Scheduling content + bounded scope/approval metadata and AES-GCM's 16-byte tag.
+# Check before decrypt/bytes() so an oversized corrupt DB record never allocates
+# a second large ciphertext/plaintext buffer. No v1 canonical bytes are changed.
+_MAX_APPROVED_CIPHERTEXT_BYTES = MAX_SCHEDULING_CANONICAL_BYTES + 32768 + 16
 _PURPOSE = 'approved-service-config-v1'
 _SCOPE_FIELDS = ('clinic_id', 'calendar_id', 'service_id', 'professional_id', 'unit_id')
 _GRANT_COLUMNS = 'revision,valid_from,valid_until,permission_enabled,paused,revoked,key_id,nonce,ciphertext'
@@ -44,6 +52,7 @@ class ServiceConfigContent:
     time_zone: str
     effective_from: datetime
     valid_until: datetime
+    scheduling_rules: ApprovedSchedulingContent | None = None
 
 
 @dataclass(frozen=True, repr=False)
@@ -87,7 +96,13 @@ def _content_data(content):
             raise ValueError()
     if not _aware(content.effective_from) < _aware(content.valid_until):
         raise ValueError()
-    data = asdict(content)
+    # Exact legacy v1 serialization: do not add an absent/null optional field.
+    data = {name: getattr(content, name) for name in ServiceConfigContent.__dataclass_fields__
+            if name != 'scheduling_rules'}
+    if content.scheduling_rules is not None:
+        data['scheduling_rules'] = scheduling_data(content.scheduling_rules,
+            duration_minutes=content.duration_minutes, buffer_before_seconds=content.buffer_before_seconds,
+            buffer_after_seconds=content.buffer_after_seconds)
     data['effective_from'] = _instant(content.effective_from)
     data['valid_until'] = _instant(content.valid_until)
     return data
@@ -114,13 +129,19 @@ def _decode_approved_row(store, row, binding, now, *, revision=None, digest=None
     if (row is None or len(row) != 12 or row[1] is not None or row[2] is not None
             or not _revision(row[3]) or not _label(row[0])):
         raise ValueError()
+    ciphertext = row[11]
+    if type(ciphertext) not in (bytes, bytearray, memoryview):
+        raise ValueError()
+    ciphertext_bytes = ciphertext.nbytes if type(ciphertext) is memoryview else len(ciphertext)
+    if not 16 <= ciphertext_bytes <= _MAX_APPROVED_CIPHERTEXT_BYTES:
+        raise ValueError()
     locator = store._index(_PURPOSE, [binding[name] for name in _SCOPE_FIELDS])
     data = store._open(_PURPOSE, locator, row[9:])
     keys = {'schema_version','source_ref','revision',*_SCOPE_FIELDS,'content',
             'approval_event_ref','approver_ref','approver_subject','administrative_grant_ref',
             'administrative_grant_revision','approved_at','supersedes_revision'}
     if (type(data) is not dict or set(data) != keys or type(data['schema_version']) is not int
-            or data['schema_version'] != 1 or not _revision(data['revision'])
+            or data['schema_version'] not in (1, 2) or not _revision(data['revision'])
             or data['revision'] != row[3] or data['source_ref'] != row[0]
             or any(data[name] != binding[name] for name in _SCOPE_FIELDS)
             or not all(_label(data[name]) for name in ('approval_event_ref','approver_ref',
@@ -130,7 +151,16 @@ def _decode_approved_row(store, row, binding, now, *, revision=None, digest=None
     actual = sha256(_canonical(data).encode('utf-8')).hexdigest()
     if bytes(row[4]) != bytes.fromhex(actual) or (revision is not None and (revision, digest) != (row[3], actual)):
         raise ValueError()
+    if type(data['content']) is not dict:
+        raise ValueError()
     content_data = dict(data['content'])
+    expected_fields = set(ServiceConfigContent.__dataclass_fields__) - {'scheduling_rules'}
+    if data['schema_version'] == 2:
+        expected_fields.add('scheduling_rules')
+    if set(content_data) != expected_fields:
+        raise ValueError()
+    if data['schema_version'] == 2:
+        content_data['scheduling_rules'] = scheduling_from_data(content_data['scheduling_rules'])
     for name in ('effective_from','valid_until'):
         content_data[name] = datetime.fromisoformat(content_data[name])
     content = ServiceConfigContent(**content_data)
@@ -243,7 +273,8 @@ class GoogleApprovedServiceConfigStore:
                 revision = cursor.fetchone()[0]
                 if not _revision(revision) or (head is not None and revision <= head[1]):
                     raise ValueError()
-                data = dict(schema_version=1, source_ref=source_ref, revision=revision,
+                data = dict(schema_version=2 if content.scheduling_rules is not None else 1,
+                            source_ref=source_ref, revision=revision,
                     **binding, content=material, approval_event_ref=uuid4().hex,
                     approver_ref=authority.operator_id, approver_subject=authority.subject,
                     administrative_grant_ref=authority.grant_ref,
