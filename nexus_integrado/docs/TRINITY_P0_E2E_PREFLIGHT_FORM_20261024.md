@@ -32,7 +32,7 @@ Usar **o mesmo run_id**, o SHA realmente implantado e IDs opacos encadeados. Par
 | G04 oferta/seleção | menu efetivamente emitido e resposta vinculada/recibos válidos | NÃO EXECUTADO |
 | G05 confirmação | consentimento explícito, vigente e revalidação de slot | NÃO EXECUTADO |
 | G06 CREATE | transação sem duplicidade + ID Calendar real de teste reconciliado | NÃO EXECUTADO |
-| G07 resposta | resposta ao paciente + provider_ref + recibo correlacionado | NÃO EXECUTADO |
+| G07 respostas separadas | (a) resposta ao paciente fictício com provider_ref e recibo correlacionado; (b) atualização ao dentista fictício com prova própria de envio/recebimento e vínculo ao mesmo run_id; não usar um único recibo como prova de ambos | NÃO EXECUTADO |
 | G08 alteração/cancelamento | estados antes/depois e prova de idempotência | NÃO EXECUTADO |
 | G09 falhas/recovery | timeout/unknown/replay com semântica fail-closed | NÃO EXECUTADO |
 | G10 segurança | autorização humana, segregação, consentimentos, privacidade e revisão | NÃO EXECUTADO |
