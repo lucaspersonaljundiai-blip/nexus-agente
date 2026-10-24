@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from .rules import _ensure_aware
 from .pilot_contact_policy import reserve_contact
+from .pilot_slot_policy import automatic_menu_allowed
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,16 @@ class CascadeOutbox:
         self.clinic = agenda.lock.clinic_id
         self.hold_uncertain_delivery = hold_uncertain_delivery
         self.retry_policy = retry_policy
+
+    def _menu_allowed(self, offer):
+        """Read current persisted strict policy before LOCAL message handoff.
+
+        An old worker cannot dispatch a legacy automatic multi-option offer
+        after the clinic has opted into one-slot invitations.
+        """
+        return offer is not None and automatic_menu_allowed(
+            self.agenda.lock.db, self.clinic,
+            initiator=offer.initiator, option_ids=offer.option_ids)
 
     def bootstrap(self):
         db = self.agenda.lock.db
@@ -140,7 +151,7 @@ class CascadeOutbox:
                 WHERE clinic_id=? AND offer_id=? AND status='prepared' LIMIT 1''',
                 (self.clinic,offer_id)).fetchone()
             patient = self.agenda.patients.get(offer.patient_token) if offer else None
-            valid = (offer is not None and offer.status == 'pending' and
+            valid = (self._menu_allowed(offer) and offer.status == 'pending' and
                      now < offer.expires_at and still_prepared is not None and
                      patient is not None and patient.contact_authorized)
             if status == 'leased' and strict and (not valid or lease_until is None or
@@ -210,7 +221,8 @@ class CascadeOutbox:
         if (row is None or row[0]!='leased' or row[1]!=claim_token or row[2] is None or
                 datetime.fromisoformat(row[2])<=now or
                 offer is None or offer.status!='pending' or now>=offer.expires_at or
-                patient is None or not patient.contact_authorized or still_prepared is None):
+                patient is None or not patient.contact_authorized or still_prepared is None or
+                not self._menu_allowed(offer)):
             raise ValueError('Handoff not valid for dispatch')
         # Covers a legacy lease obtained immediately before clinic opt-in.
         # Reusing the same offer is idempotent; a new offer over quota fails.
@@ -244,7 +256,8 @@ class CascadeOutbox:
         if (row[0] != 'leased' or row[2] is None or
                 datetime.fromisoformat(row[2]) <= now or offer is None or
                 offer.status != 'pending' or now >= offer.expires_at or
-                patient is None or not patient.contact_authorized or still_prepared is None):
+                patient is None or not patient.contact_authorized or still_prepared is None or
+                not self._menu_allowed(offer)):
             raise ValueError('Expired, obsolete or inactive lease')
         # Never mark the local handoff accepted by bypassing preflight quota.
         if offer.initiator == 'nexus' and not reserve_contact(
