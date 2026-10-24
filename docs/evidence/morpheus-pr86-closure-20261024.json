@@ -1,0 +1,322 @@
+{
+  "target": "865df970ef421c7883fbdf9c17207e349aee82dc",
+  "date": "2026-10-24",
+  "python": "3.12.14",
+  "command": "PYTHONPATH=.:tests python -m unittest test_advance_bridge test_pilot_single_slot_cascade -v",
+  "working_directory": "nexus_integrado",
+  "verified_before_and_after": [
+    {
+      "path": "nexus_integrado/pilot_flow_scenario.py",
+      "sha": "132e1f1fdaee6091a7047d8f21b818a613ba4b0e"
+    },
+    {
+      "path": "nexus_integrado/fixtures/pilot_flow_20261024.json",
+      "sha": "248f750e88da3486a817da973ffec5398a7daca2"
+    },
+    {
+      "path": "nexus_integrado/tests/test_reconciliation.py",
+      "sha": "c0851cf1a25a1c6c1e5abd7cac60d3bb04aafe53"
+    },
+    {
+      "path": "nexus_integrado/tests/test_booking_bridge.py",
+      "sha": "e9dbc4b0e82606018491331ad2f442a7313cb016"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pilot_persistent_depth.py",
+      "sha": "2fe7b1b3e8be1177c15b3da7291f826a4f7c98a5"
+    },
+    {
+      "path": "nexus_integrado/tests/test_incident_review.py",
+      "sha": "a1ac139a84ed66489a10584067c10832368219e6"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade.py",
+      "sha": "5989f78f2b39ae2729103ee8e4535b0b70df4ac8"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_readonly.py",
+      "sha": "3e8e5cfb05f6cc90f871e187479033d9b72fd84c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_outbox_api.py",
+      "sha": "98a80eb1c1f059f3b1f0c354666485cf6226f1f4"
+    },
+    {
+      "path": "nexus_integrado/tests/test_offer_delivery_gate.py",
+      "sha": "7de5549297205e90c023e54c9ba0d87c53f0a372"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_stress.py",
+      "sha": "dc87c821193387714c5260cf9435efb39c8f1818"
+    },
+    {
+      "path": "nexus_integrado/tests/test_whatsapp_sandbox.py",
+      "sha": "a930b69a8a9e310cbab17d1a6d1d3c38f2b483f9"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pause_handoff_fencing.py",
+      "sha": "2916502eb84becc71e21fb162f17eb815d9d531d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cancel_bridge.py",
+      "sha": "8adabc00b1e55e8fa78f3460a64a2f8a9b16758e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_calendar_resume.py",
+      "sha": "96a760a085a54dd4352ea8a9ba0ee6f82ccb4794"
+    },
+    {
+      "path": "nexus_integrado/tests/test_mock_calendar_writer.py",
+      "sha": "56c6a3c76cdc8e83da6a3a0f1e65b45453ca1aab"
+    },
+    {
+      "path": "nexus_integrado/tests/test_scheduling_api.py",
+      "sha": "7b9d32048be52db61fbefb019ffd8b6a01dd23ac"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pilot_slot_policy_sqlite.py",
+      "sha": "171f7df4bf3237abb043635fadecc60c045127dc"
+    },
+    {
+      "path": "nexus_integrado/tests/test_access.py",
+      "sha": "19e7246ab89b3b04f901ec306665ec9216c15e98"
+    },
+    {
+      "path": "nexus_integrado/tests/test_conversations.py",
+      "sha": "e51fe0070b0de02ae8658c636cf2d31e6f63f918"
+    },
+    {
+      "path": "nexus_integrado/tests/test_outbox_retry_policy.py",
+      "sha": "bbf346fbe4c1205f475b2940581a4f180d881e4e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_advance_bridge.py",
+      "sha": "2e766e84aceb080dd7da7703c62ba8494f9ca5c5"
+    },
+    {
+      "path": "nexus_integrado/tests/test_authenticated_server.py",
+      "sha": "ee61efdd879c8ac93ee39e31c6105e12efafb2d5"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_outbox.py",
+      "sha": "cbeb811db409be10d5a23d3824274c968c44832a"
+    },
+    {
+      "path": "nexus_integrado/tests/test_calendar_saga.py",
+      "sha": "f26d665ce538d35647b0b7375e0a4106ffbe6935"
+    },
+    {
+      "path": "nexus_integrado/tests/test_calendar_ics.py",
+      "sha": "2fbfce365cc41560bb6bc9504f0db247d3daec59"
+    },
+    {
+      "path": "nexus_integrado/tests/test_patient_postponement.py",
+      "sha": "e41250e63027aa779ec9912ce0964ad0bf7e2e48"
+    },
+    {
+      "path": "nexus_integrado/tests/test_rules.py",
+      "sha": "ba64a4edcc500b239105b6e99e3b25a9f2eb8761"
+    },
+    {
+      "path": "nexus_integrado/tests/test_outbox_recovery_demo.py",
+      "sha": "cc358a67a02980c7b105c830d84417f3f8ee3b92"
+    },
+    {
+      "path": "nexus_integrado/tests/test_workflow.py",
+      "sha": "6668ed84a517945be13d3f5f2847848b54340a53"
+    },
+    {
+      "path": "nexus_integrado/tests/test_briefing_server.py",
+      "sha": "8aad5032c3195e0fa5cb083b68ca2cfd5e775715"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pilot_single_slot_cascade.py",
+      "sha": "04751f97c99db8d4ff69f93c0cd530e5d5deaa9c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_local_server.py",
+      "sha": "8acfb39a48c46d59670f819a9af335eabc204da2"
+    },
+    {
+      "path": "nexus_integrado/tests/test_work_integration.py",
+      "sha": "8ccd1148912c0efde95d90766f239ffed43bb53d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_gate_integration.py",
+      "sha": "68e8da60b52a3e5196ea52b668ba24d05ec5e40e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_uncertain_delivery_recovery.py",
+      "sha": "4ed01f4d0f5e213c5af99712019e6808a4a8b4d4"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_gate.py",
+      "sha": "1d21bf7bb39db2e806d37d775c9bafba0f4925a6"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_api.py",
+      "sha": "7d98483420eaf670b1fe878689eec25a75b48c1c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_durable_agenda.py",
+      "sha": "1b8c44276f6843aef48a640a6c89e6bf37815a74"
+    },
+    {
+      "path": "nexus_integrado/tests/test_persistence.py",
+      "sha": "43618528ad9f0ed6e3f03fd17a58621aa1a9a92f"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pilot_flow_policy.py",
+      "sha": "a4f9dc3ea580a5dc1f395c25365bd328d1104559"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pilot_cascade_limits.py",
+      "sha": "961edeb13d57ae31e62884f115f2528e3ba114eb"
+    },
+    {
+      "path": "nexus_integrado/tests/test_integrity.py",
+      "sha": "7bd7cf3dc735cf58a1f8ec2b79156ae71d6773ae"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_flow.py",
+      "sha": "90ee6f03c9991cc68c7d931c79ae98cce1b79de9"
+    },
+    {
+      "path": "nexus_integrado/tests/test_briefing_view.py",
+      "sha": "ef9b1e134b5ee76533cb032a6f0734b5f479064b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_patient_history.py",
+      "sha": "dc823d735e806592ebb5f7ae376d1d79159b0912"
+    },
+    {
+      "path": "nexus_integrado/tests/test_operational_safety.py",
+      "sha": "a8fa4a67d403f866223f1487a0e9e8ea49d8a63d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_dashboard.py",
+      "sha": "639d9a8fbd5b6e4cee59191937c2005c92832edb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/reconciliation.py",
+      "sha": "06abb308ce61a1fea6715f8d08ea6e516b18c526"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/scheduling_service.py",
+      "sha": "106c555877cb1779678eab09db731294e0d2b006"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/briefing_view.py",
+      "sha": "62de9aaa52861ca4b8cb8f07eba9b041db11598a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_readonly.py",
+      "sha": "b2cf9d5b16e6d59e56a79bf0201674e50c9b0027"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/access.py",
+      "sha": "b836a80e75b4469137be9dfe0163b9d559fe0628"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/advance_bridge.py",
+      "sha": "67a6a9cb56a66ca978b0412e85f6740d364ca059"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/preference_polls.py",
+      "sha": "118976d1144f3afc810dd6ff35260293f05174dd"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cascade_outbox.py",
+      "sha": "74d9ff38f1cc3e6d49afc47853c3cf056e418248"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/dashboard.py",
+      "sha": "2e639b8e3ab002b24462ceced406d1e645353e5c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operational_safety.py",
+      "sha": "e89838cac08ed32e90e6880fed7d511f59672ccf"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_sandbox.py",
+      "sha": "d652747541c4113043d61af99fd04671f0ae720c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_slot_policy.py",
+      "sha": "0aea0b3f1c14592bae4469aa09b5b17301c14d42"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/durable_agenda.py",
+      "sha": "b8407d421094c70301cd153219123ba47e235e4e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cascade.py",
+      "sha": "0ad1028decb109e809c9d214ebc819adce1c065c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/persistence.py",
+      "sha": "4d1134d1a95cd4291f11c5f55a5546818e56c477"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/incident_review.py",
+      "sha": "b56c76d7ee5836510d4e340d3f05eee43c3e7517"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/mock_calendar_writer.py",
+      "sha": "3c9fc2dd2e341261f65675ef266b5b3c0219ce91"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cancel_bridge.py",
+      "sha": "bb0bbc90a91e661c54628d4cb0d2de21e7ebbd5e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/booking_bridge.py",
+      "sha": "06204d8606231b556a4b7cac8434c910bf8a50b9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/__init__.py",
+      "sha": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/patient_history.py",
+      "sha": "245bdc3460e2f0e307100f87d59348f0f5becd6f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_ics.py",
+      "sha": "d60262ae68b94518b0b0d5104db03b4717d0fa22"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_gate.py",
+      "sha": "03917c75018da87a036aa5d5e19f1171df248d35"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrity.py",
+      "sha": "56d66bca49354e221b765e5ff38a2ca944b20365"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/workflow.py",
+      "sha": "f58697c7e723ac43183bbfb60a74b4f7ae20cd30"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrated_google.py",
+      "sha": "7aa35a8c6b2de51b8e6c15ba1da67c1b5dc20e93"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/rules.py",
+      "sha": "517c1a2921036c4b7bed60f30927a4eb2216e97e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/conversations.py",
+      "sha": "618cb8ead89c79db12e9a21fb5e09d15d6343302"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_saga.py",
+      "sha": "d9dd192288a8159f9339bde2d808e69257e74862"
+    }
+  ],
+  "log": "test_01_stage_is_not_a_move (test_advance_bridge.AdvanceBridgeTests.test_01_stage_is_not_a_move) ... ok\ntest_02_reserve_new_slot_not_old (test_advance_bridge.AdvanceBridgeTests.test_02_reserve_new_slot_not_old) ... ok\ntest_03_external_move_then_local_commit (test_advance_bridge.AdvanceBridgeTests.test_03_external_move_then_local_commit) ... ok\ntest_04_cascade_freed_vacancy_is_journalled (test_advance_bridge.AdvanceBridgeTests.test_04_cascade_freed_vacancy_is_journalled) ... ok\ntest_05_dispatch_only_after_commit (test_advance_bridge.AdvanceBridgeTests.test_05_dispatch_only_after_commit) ... ok\ntest_06_duplicate_replay_no_new_event (test_advance_bridge.AdvanceBridgeTests.test_06_duplicate_replay_no_new_event) ... ok\ntest_07_reboot_before_call (test_advance_bridge.AdvanceBridgeTests.test_07_reboot_before_call) ... ok\ntest_08_reboot_after_external_commit (test_advance_bridge.AdvanceBridgeTests.test_08_reboot_after_external_commit) ... ok\ntest_09_reboot_after_saga_commit (test_advance_bridge.AdvanceBridgeTests.test_09_reboot_after_saga_commit) ... ok\ntest_10_external_conflict_marks_review_preserves_booking (test_advance_bridge.AdvanceBridgeTests.test_10_external_conflict_marks_review_preserves_booking) ... ok\ntest_11_external_changes_after_success_require_review (test_advance_bridge.AdvanceBridgeTests.test_11_external_changes_after_success_require_review) ... ok\ntest_12_same_offer_other_request_refused (test_advance_bridge.AdvanceBridgeTests.test_12_same_offer_other_request_refused) ... ok\ntest_13_request_id_immutable (test_advance_bridge.AdvanceBridgeTests.test_13_request_id_immutable) ... ok\ntest_14_cannot_advance_unbound_old_booking (test_advance_bridge.AdvanceBridgeTests.test_14_cannot_advance_unbound_old_booking) ... ok\ntest_15_eligibility_stale_rejected (test_advance_bridge.AdvanceBridgeTests.test_15_eligibility_stale_rejected) ... ok\ntest_16_cannot_use_target_later_than_original (test_advance_bridge.AdvanceBridgeTests.test_16_cannot_use_target_later_than_original) ... ok\ntest_17_unexpected_calendar_event_mutation_rejected_before_stage (test_advance_bridge.AdvanceBridgeTests.test_17_unexpected_calendar_event_mutation_rejected_before_stage) ... ok\ntest_18_second_automatic_advance_blocked_but_patient_request_allowed (test_advance_bridge.AdvanceBridgeTests.test_18_second_automatic_advance_blocked_but_patient_request_allowed) ... ok\ntest_19_other_clinic_cannot_view_request (test_advance_bridge.AdvanceBridgeTests.test_19_other_clinic_cannot_view_request) ... ok\ntest_20_replay_concurrent (test_advance_bridge.AdvanceBridgeTests.test_20_replay_concurrent) ... ok\ntest_21_integrity_missing_hold_detected (test_advance_bridge.AdvanceBridgeTests.test_21_integrity_missing_hold_detected) ... ok\ntest_22_hold_not_lost_in_external_snapshot_refresh (test_advance_bridge.AdvanceBridgeTests.test_22_hold_not_lost_in_external_snapshot_refresh) ... ok\ntest_23_no_compensation_on_internal_tamper (test_advance_bridge.AdvanceBridgeTests.test_23_no_compensation_on_internal_tamper) ... ok\ntest_24_original_patient_consented_before_offer (test_advance_bridge.AdvanceBridgeTests.test_24_original_patient_consented_before_offer) ... ok\ntest_25_rejection_does_not_create_fake_vacancy (test_advance_bridge.AdvanceBridgeTests.test_25_rejection_does_not_create_fake_vacancy) ... ok\ntest_26_recovery_after_before_external_crash (test_advance_bridge.AdvanceBridgeTests.test_26_recovery_after_before_external_crash) ... ok\ntest_27_recovery_after_receipt_crash (test_advance_bridge.AdvanceBridgeTests.test_27_recovery_after_receipt_crash) ... ok\ntest_28_recovery_before_local_commit (test_advance_bridge.AdvanceBridgeTests.test_28_recovery_before_local_commit) ... ok\ntest_29_local_tx_rolls_back_if_queue_fails (test_advance_bridge.AdvanceBridgeTests.test_29_local_tx_rolls_back_if_queue_fails) ... ok\ntest_30_atomic_journal_and_booking_on_restart (test_advance_bridge.AdvanceBridgeTests.test_30_atomic_journal_and_booking_on_restart) ... ok\ntest_31_broken_binding_to_old_slot_rejected (test_advance_bridge.AdvanceBridgeTests.test_31_broken_binding_to_old_slot_rejected) ... ok\ntest_32_original_booking_changed_while_external_pending (test_advance_bridge.AdvanceBridgeTests.test_32_original_booking_changed_while_external_pending) ... ok\ntest_33_other_patient_cannot_accept_held_target (test_advance_bridge.AdvanceBridgeTests.test_33_other_patient_cannot_accept_held_target) ... ok\ntest_34_old_slot_not_freed_until_local_confirmed (test_advance_bridge.AdvanceBridgeTests.test_34_old_slot_not_freed_until_local_confirmed) ... ok\ntest_35_multiple_pending_advances_for_one_booking_refused (test_advance_bridge.AdvanceBridgeTests.test_35_multiple_pending_advances_for_one_booking_refused) ... ok\ntest_36_review_case_has_no_new_booking_revenue (test_advance_bridge.AdvanceBridgeTests.test_36_review_case_has_no_new_booking_revenue) ... ok\ntest_37_no_advance_before_new_booking_exists (test_advance_bridge.AdvanceBridgeTests.test_37_no_advance_before_new_booking_exists) ... ok\ntest_38_no_advance_to_blocked_slot (test_advance_bridge.AdvanceBridgeTests.test_38_no_advance_to_blocked_slot) ... ok\ntest_39_no_advance_to_different_unit_or_provider (test_advance_bridge.AdvanceBridgeTests.test_39_no_advance_to_different_unit_or_provider) ... ok\ntest_40_summary_stays_not_sent (test_advance_bridge.AdvanceBridgeTests.test_40_summary_stays_not_sent) ... ok\ntest_41_service_requires_opt_in (test_advance_bridge.AdvanceBridgeTests.test_41_service_requires_opt_in) ... ok\ntest_42_service_operator_can_stage (test_advance_bridge.AdvanceBridgeTests.test_42_service_operator_can_stage) ... ok\ntest_43_service_operator_can_finish (test_advance_bridge.AdvanceBridgeTests.test_43_service_operator_can_finish) ... ok\ntest_44_service_status (test_advance_bridge.AdvanceBridgeTests.test_44_service_status) ... ok\ntest_45_service_recover (test_advance_bridge.AdvanceBridgeTests.test_45_service_recover) ... ok\ntest_46_service_viewer_denied (test_advance_bridge.AdvanceBridgeTests.test_46_service_viewer_denied) ... ok\ntest_47_service_other_clinic_denied (test_advance_bridge.AdvanceBridgeTests.test_47_service_other_clinic_denied) ... ok\ntest_48_service_rejects_extra_payload_fields (test_advance_bridge.AdvanceBridgeTests.test_48_service_rejects_extra_payload_fields) ... ok\ntest_49_cannot_reuse_create_request_for_move (test_advance_bridge.AdvanceBridgeTests.test_49_cannot_reuse_create_request_for_move) ... ok\ntest_50_local_click_cannot_bypass_advance_gateway (test_advance_bridge.AdvanceBridgeTests.test_50_local_click_cannot_bypass_advance_gateway) ... ok\ntest_51_local_cancel_cannot_bypass_external_gateway (test_advance_bridge.AdvanceBridgeTests.test_51_local_cancel_cannot_bypass_external_gateway) ... ok\ntest_52_unprotected_mode_rejects_legacy_multislot_offer (test_advance_bridge.AdvanceBridgeTests.test_52_unprotected_mode_rejects_legacy_multislot_offer) ... ok\ntest_53_unprotected_mode_single_option_stays_local_only (test_advance_bridge.AdvanceBridgeTests.test_53_unprotected_mode_single_option_stays_local_only) ... ok\ntest_opt_in_rolls_back_if_outer_transaction_fails (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_opt_in_rolls_back_if_outer_transaction_fails) ... ok\ntest_persist_single_slot_requires_boolean (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_persist_single_slot_requires_boolean) ... ok\ntest_persisted_opt_in_is_clinic_scoped (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_persisted_opt_in_is_clinic_scoped) ... ok\ntest_pilot_reopen_cannot_disable_persisted_single_slot (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_pilot_reopen_cannot_disable_persisted_single_slot) ... ok\ntest_prepared_legacy_multislot_menu_is_invalidated (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_prepared_legacy_multislot_menu_is_invalidated) ... ok\ntest_prepared_multislot_reply_without_tick_is_rejected (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_prepared_multislot_reply_without_tick_is_rejected) ... ok\ntest_unconfigured_clinic_keeps_legacy_multislot (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_unconfigured_clinic_keeps_legacy_multislot) ... ok\ntest_worker_created_before_opt_in_observes_stricter_policy (test_pilot_single_slot_cascade.SingleSlotCascadeIntegrationTests.test_worker_created_before_opt_in_observes_stricter_policy) ... ok\n\n----------------------------------------------------------------------\nRan 61 tests in 5.461s\n\nOK\n",
+  "application_modified": false,
+  "real_providers": false,
+  "real_postgres": false,
+  "scenario_rerun": false
+}
