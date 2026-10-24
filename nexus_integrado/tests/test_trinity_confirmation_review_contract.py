@@ -179,5 +179,24 @@ class ConfirmationReviewContractTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.check()
 
 
+    def test_schema_version_exact_integer_with_recomputed_command_digest(self):
+        # A canonical 2.0 command with fully consistent hashes used to bypass
+        # the former numeric-equality check; the type check must reject it.
+        self.assertIsNone(self.check())
+        for value in (2.0, 2.5, True, "2", None, [2], {"version": 2}):
+            with self.subTest(schema_version=repr(value)):
+                canonical, offer, source, policy = fixture()
+                command = json.loads(canonical)
+                command["schema_version"] = value
+                altered = json.dumps(command, sort_keys=True, separators=(",", ":"),
+                                     ensure_ascii=True, allow_nan=False)
+                digest = hashlib.sha256(altered.encode("utf-8")).hexdigest()
+                offer["command_sha256"] = digest
+                source["command_sha256"] = digest
+                with self.assertRaisesRegex(ValueError, "invalid CREATE canonical command"):
+                    check_confirmation_review_packet(altered, offer=offer,
+                                                     source=source, policy=policy)
+
+
 if __name__ == "__main__":
     unittest.main()
