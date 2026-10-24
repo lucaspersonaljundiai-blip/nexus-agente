@@ -93,7 +93,8 @@ class CancelBridge:
             raise LookupError('Cancellation not found in selected clinic')
         return self._progress(request_id,row)
 
-    def stage(self, booking_id, request_id, *, now: datetime):
+    def stage(self, booking_id, request_id, *, now: datetime, _authorize=None):
+        # Internal host guard; its durable claim rolls back with local staging.
         self._identifier(booking_id)
         self._identifier(request_id)
         _ensure_aware(now)
@@ -104,6 +105,8 @@ class CancelBridge:
             if prior:
                 if prior[0]!=booking_id:
                     raise CancelRejected('Immutable request reused for another booking')
+                if _authorize is not None:
+                    _authorize(agenda, replay=True)
                 return self._progress(request_id,prior)
             booking=agenda.bookings.get(booking_id)
             if not booking or booking.status!='confirmed':
@@ -134,6 +137,8 @@ class CancelBridge:
             if prior:
                 if prior[0]!=booking_id:
                     raise CancelRejected('Immutable request reused')
+                if _authorize is not None:
+                    _authorize(agenda, replay=True)
                 return self._progress(request_id,prior)
             if inspect_agenda(agenda)['issues']:
                 raise CancelRejected('Local integrity check failed')
@@ -159,6 +164,8 @@ class CancelBridge:
             cmd=SagaCommand(self.clinic,request_id,'cancel',origin.calendar_id,
                 origin.event_id,slot.professional_id,slot.unit_id,
                 slot.start,expected_end,revision,mirror[4])
+            if _authorize is not None:
+                _authorize(agenda, replay=False)
             agenda.mark_cancel_pending(booking_id,now=now)
             agenda.lock.db.execute('''INSERT INTO cancel_bridge VALUES
                 (?,?,?,?,?,?,?,'pending_external',NULL)''',

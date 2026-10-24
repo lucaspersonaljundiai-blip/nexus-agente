@@ -6,6 +6,31 @@ Composição com a entrega concorrente `7416cd31e19652ba46f31d21c62b68dac1563aa3
 
 **Pronto para ensaio local com dados fictícios. Ainda não aprovado para um piloto integrado com pessoas pelo WhatsApp.** O objetivo continua sendo resolver a jornada do paciente pelo WhatsApp e recuperar vagas. Esta preparação não retira esse objetivo nem afirma que a integração externa já funciona.
 
+## Atualização mais recente — autorização vinculada à consulta e integração local validada
+
+Incremento sobre `f7c82ab1672ff6e63320ba172764e8b22a56e08d`, em 24/10/2026.
+Implementado `PilotPatientRequestGate`, consumidor offline desativado por padrão,
+com autorização de uso único vinculada à clínica/contato/canal/consulta/operação
+e seleção exatas. Recibo é lido por resolvedor confiável do host; não aceitar
+identidade ou `initiator=patient` como autorização de payload público. Emissão
+exige revisão independente anterior, ainda simulada nos testes. Os bridges
+existentes consomem a autorização na mesma transação que registra o pedido.
+
+**173 testes selecionados em 8 módulos PASS, zero falhas/erros/skips; cenário
+principal `passed_offline`.** Inclui 26 novos casos e a execução dos 8 testes
+single-slot, 8 do outbox e 9 da fixture que haviam ficado pendentes em checkpoints
+anteriores. Os resultados antigos abaixo são históricos. O teste com os quatro
+papéis rejeita Bruno cancelar Ana, aceita o recibo fictício correto e conclui a
+cadeia com uma vaga recuperada. Nenhuma identidade WhatsApp real foi provada.
+
+Contrato, mapeamento dos campos do roteiro, reprodução e limites:
+[PILOT_PATIENT_REQUEST_GATE_20261024.md](PILOT_PATIENT_REQUEST_GATE_20261024.md).
+Evidência atual: [verification.json](evidence/patient-request-gate-20261024/verification.json).
+Próximo: compor o resolvedor com custódia autenticada e prova da autoridade da
+consulta na frente de integração existente; não duplicar ingress/owner/ChangeStore.
+As entradas internas antigas continuam confiáveis; este gate não é autenticação
+geral de endpoint. P1–P8 e #47 continuam sem prova E2E. Sem merge/deploy/envios.
+
 ## Incremento: single-slot persistente para a clínica sintética
 
 Origem fixa deste trabalho: `5357a9c49689faf8adcca7f3760ef18c5203db76` (PR #86). **Commits de código publicados:** `0f58170f500fe04d982f3dba426665378e88b1a3` (policy/primeira bateria) e `d614d0493691edc5a74d808eb1cc0fddd4a70a3d` (guard de aceite/bridge), com base original `5357a9c...`. O checkpoint documental desta rodada acompanha a mesma branch, com HEAD verificável no PR. Arquivos Git blobs da entrega: `cascade.py=0ad1028decb109e809c9d214ebc819adce1c065c`, `pilot_slot_policy.py=0aea0b3f1c14592bae4469aa09b5b17301c14d42`, `pilot_flow_scenario.py=132e1f1fdaee6091a7047d8f21b818a613ba4b0e`, `advance_bridge.py=67a6a9cb56a66ca978b0412e85f6740d364ca059`, `test_pilot_slot_policy_sqlite.py=171f7df4bf3237abb043635fadecc60c045127dc`, `test_pilot_single_slot_cascade.py=eb480307bb9b8ed15d123ee66482c8d8e0f6ec08`. Leitura direta do código identificou que `single_slot` era apenas atributo mutável do worker: `_dispatch` e `_reconcile` o consultavam sem estado durável, enquanto prioridade da espera e teto de cadeia já consultavam SQLite. Em cenário com worker anterior e modo multivaga, a configuração estrita de outro worker não era propagada. Trata-se de **lacuna de configuração comprovada na fonte**, não falha observada em WhatsApp ou Google.

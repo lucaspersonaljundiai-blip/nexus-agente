@@ -116,7 +116,9 @@ class AdvanceBridge:
             return self.saga._deserialize(row[0]),row[1]
         raise AdvanceRejected('Original booking has no verified external binding')
 
-    def stage(self, offer_id, to_slot, request_id, *, now: datetime):
+    def stage(self, offer_id, to_slot, request_id, *, now: datetime, _authorize=None):
+        # Optional trusted host guard, executed inside the SAME transaction as
+        # staging/replay. Not an HTTP parameter or authentication implementation.
         for v in (offer_id,to_slot,request_id):
             BookingBridge._identifier(v)
         _ensure_aware(now)
@@ -140,6 +142,8 @@ class AdvanceBridge:
             if prior:
                 if prior[0]!=offer_id or prior[4]!=to_slot:
                     raise AdvanceRejected('Request ID reused for different click')
+                if _authorize is not None:
+                    _authorize(agenda, replay=True)
                 return self._progress(request_id,prior)
             offer=agenda.offers.get(offer_id)
             if not offer or offer.original_booking_id is None:
@@ -162,6 +166,8 @@ class AdvanceBridge:
             if prior:
                 if prior[0] != offer_id or prior[4] != to_slot:
                     raise AdvanceRejected('Request identity reused')
+                if _authorize is not None:
+                    _authorize(agenda, replay=True)
                 return self._progress(request_id,prior)
             if inspect_agenda(agenda)['issues']:
                 raise AdvanceRejected('Local agenda needs integrity review')
@@ -219,6 +225,8 @@ class AdvanceBridge:
             current_origin=self._origin_command(agenda,booking.booking_id)
             if current_origin != original:
                 raise AdvanceRejected('Linked original changed during request')
+            if _authorize is not None:
+                _authorize(agenda, replay=False)
             command=SagaCommand(self.clinic,request_id,'move',origin_command.calendar_id,
                                 origin_command.event_id,previous.professional_id,
                                 previous.unit_id,target.start,
