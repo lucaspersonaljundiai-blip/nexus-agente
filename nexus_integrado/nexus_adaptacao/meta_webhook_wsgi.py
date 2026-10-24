@@ -432,7 +432,9 @@ def application(environ, start_response):
             result = ingest_test_message(
                 raw, clinic_id=inspected["clinic_id"], digest_key=digest_key,
                 test_phone_number_id=test_phone,
-                allowed_test_sender=allowed_sender, dsn=dsn)
+                allowed_test_sender=allowed_sender, dsn=dsn,
+                correlate_receipts=(
+                    os.environ.get("NEXUS_META_TEST_RECEIPT_CORRELATION_ENABLED") == "1"))
             if result.get("ack_authorized") is not True:
                 raise RuntimeError("No durable acknowledgment")
         except PermissionError:
