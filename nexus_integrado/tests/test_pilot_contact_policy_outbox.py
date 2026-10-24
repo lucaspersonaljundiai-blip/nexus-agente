@@ -92,5 +92,55 @@ class LocalContactOutboxTests(unittest.TestCase):
             self.assertEqual(row, ('leased',))
 
 
+    def _legacy_multislot_offer(self):
+        from datetime import timedelta
+        path = Path(self.tmp.name) / 'legacy_multislot.sqlite'
+        legacy = CascadeEngine(DurableAgenda.create(path, 'clinica', original()),
+                               refresh=lambda now: None, single_slot=False)
+        with legacy.agenda.lock:
+            first = legacy.agenda.slots['d1']
+            legacy.agenda.slots['extra'] = replace(
+                first, slot_id='extra', start=first.start + timedelta(hours=2),
+                end=first.end + timedelta(hours=2))
+        offered = legacy.cancel('ba', now=NOW).newly_prepared[0]
+        self.assertGreater(len(offered.option_ids), 1)
+        return path, legacy, offered
+
+    def _enable_persisted_single_slot(self, path):
+        CascadeEngine(DurableAgenda.open(path, 'clinica'),
+                      refresh=lambda now: None, persist_single_slot=True)
+
+    def test_direct_claim_obsoletes_multislot_after_policy_opt_in(self):
+        path, legacy, offered = self._legacy_multislot_offer()
+        self._enable_persisted_single_slot(path)
+        with legacy.agenda.lock:
+            self.assertEqual(legacy.outbox.claim(now=NOW), ())
+            status = legacy.agenda.lock.db.execute(
+                'SELECT status FROM cascade_outbox WHERE clinic_id=? AND offer_id=?',
+                ('clinica', offered.offer_id)).fetchone()
+            self.assertEqual(status, ('obsolete',))
+
+    def test_direct_preflight_rejects_multislot_after_policy_opt_in(self):
+        path, legacy, offered = self._legacy_multislot_offer()
+        lease = legacy.claim_outbox(now=NOW)[0]
+        self.assertEqual(lease.offer_id, offered.offer_id)
+        self._enable_persisted_single_slot(path)
+        with legacy.agenda.lock:
+            with self.assertRaisesRegex(ValueError, 'Handoff not valid'):
+                legacy.outbox.preflight(lease.offer_id, lease.claim_token, now=NOW)
+
+    def test_direct_ack_rejects_multislot_after_policy_opt_in(self):
+        path, legacy, offered = self._legacy_multislot_offer()
+        lease = legacy.claim_outbox(now=NOW)[0]
+        self.assertEqual(lease.offer_id, offered.offer_id)
+        self._enable_persisted_single_slot(path)
+        with legacy.agenda.lock:
+            with self.assertRaisesRegex(ValueError, 'inactive lease'):
+                legacy.outbox.acknowledge(lease.offer_id, lease.claim_token, now=NOW)
+            self.assertEqual(legacy.agenda.lock.db.execute(
+                'SELECT status FROM cascade_outbox WHERE clinic_id=? AND offer_id=?',
+                ('clinica', lease.offer_id)).fetchone(), ('leased',))
+
+
 if __name__ == '__main__':
     unittest.main()
