@@ -42,7 +42,7 @@
 | E07 | Dentista acompanha cada mudança | Agenda e aviso corretos; nenhuma informação de outro paciente no canal errado | Identidade do responsável, timestamp e captura sem dados sensíveis | PENDENTE EXTERNO |
 | E08 | Falha de mensagem depois de confirmar na origem | Consulta preservada; repetir só a notificação | Uma operação oficial; tentativas de entrega correlacionadas | PENDENTE EXTERNO |
 | E09 | Reinício/concorrência no backend efetivo | Mesma garantia no PostgreSQL/serviço implantado | Teste isolado no commit implantado; SQLite não substitui | PENDENTE EXTERNO |
-| E10 | Recusa e opt-out repetidos entre várias campanhas | Limite de contatos por pessoa/dia respeitado | Política persistida e teste de múltiplas cadeias | PENDENTE DE IMPLEMENTAÇÃO |
+| E10 | Convite repetido após recusa/opt-out e replay que atravessa meia-noite local | Quota de tentativas automáticas por paciente/dia e oferta idempotente em SQLite; replay do dia anterior também consome quota do dia atual; consentimento/opt-out multicanal e envio real ainda exigem prova separada | `test_pilot_contact_policy_sqlite.py`: 13/13 helper PASS no blob `0c1e169`; `test_pilot_contact_policy_outbox.py`: 8/8 review no HEAD anterior `d9e89d3` (não reexecutado no HEAD novo) | LOCAL PARCIAL (SQLite); OPT-OUT INTEGRADO/PROVEDORES PENDENTES |
 | E11 | Encerrar teste com escritas pendentes | Pausar, reconciliar, limpar apenas dados da rodada | Inventário de IDs e verificação final por responsável | PENDENTE EXTERNO |
 | E12 | Medir benefício econômico e experiência | Comparecimento, receita recebida, tempo e satisfação medidos separadamente | Planilha/registro da rodada; base de comparação definida | PENDENTE DE PILOTO |
 
