@@ -8,7 +8,9 @@ import unittest
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
-from trinity_owner_interval_reference import BufferedInterval, intervals_conflict
+from trinity_owner_interval_reference import (
+    BufferedInterval, intervals_conflict, validate_candidate,
+)
 
 UTC = timezone.utc
 
@@ -23,8 +25,14 @@ def interval(start_minute, end_minute, *, clinic="c1", doctor="p1",
 
 
 def conflicts_held(candidate, held):
-    """Local test oracle only: callers provide all held intervals manually."""
-    return any(intervals_conflict(candidate, occupied) for occupied in held)
+    """Validate all inputs, including when held is empty; no durable claim."""
+    validate_candidate(candidate)
+    found_conflict = False
+    for occupied in held:
+        validate_candidate(occupied)
+        if intervals_conflict(candidate, occupied):
+            found_conflict = True
+    return found_conflict
 
 
 class CrossLaneContractTests(unittest.TestCase):
@@ -91,11 +99,29 @@ class CrossLaneContractTests(unittest.TestCase):
         self.assertTrue(intervals_conflict(self.target, replace(self.target)))
 
     def test_reject_malformed_cross_lane_candidate_even_when_no_held_rows(self):
-        # Empty-held semantics require an explicit separate validation step.
-        # The reference predicate correctly rejects bad data when called.
-        malformed = replace(self.old, clinic_id="invalid identity")
-        with self.assertRaisesRegex(ValueError, "identity"):
-            intervals_conflict(malformed, self.target)
+        # The first booking has no held rows; validation must still run.
+        invalid = [
+            ("identity", replace(self.old, clinic_id="invalid identity"), "identity"),
+            ("naive time", replace(self.old, begins_at=self.old.begins_at.replace(tzinfo=None)),
+             "timezone"),
+            ("zero duration", replace(self.old, ends_at=self.old.begins_at),
+             "positive duration"),
+            ("reverse duration", replace(self.old, ends_at=self.old.begins_at - timedelta(seconds=1)),
+             "positive duration"),
+            ("negative buffer", replace(self.old, buffer_before=timedelta(minutes=-1)),
+             "buffers must"),
+        ]
+        for name, candidate, diagnostic in invalid:
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    conflicts_held(candidate, ())
+        self.assertFalse(conflicts_held(self.old, ()))
+
+    def test_corrupt_held_row_rejected_even_after_known_collision(self):
+        corrupt = replace(self.target, buffer_after=timedelta(minutes=-1))
+        # A short-circuiting any() must not hide malformed occupancy rows.
+        with self.assertRaisesRegex(ValueError, "buffers must"):
+            conflicts_held(self.old, (self.old, corrupt))
 
 
 if __name__ == "__main__":
