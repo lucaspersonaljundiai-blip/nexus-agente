@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import hashlib
 import tempfile
 import unittest
 import sys
@@ -196,6 +197,90 @@ class WitnessCorrelationTests(unittest.TestCase):
         self.assertNotIn("credentials", json.dumps(report))
         self.assertNotIn("patient", json.dumps(report))
 
+    def test_v1_cannot_claim_manifest_digest_verification(self):
+        report = audit_correlation_index(2, index())
+        self.assertFalse(report["manifest_digest_binding_verified"])
+        self.assertFalse(report["provider_correlation_verified"])
+
+    def test_v2_digest_binding_requires_computed_hash(self):
+        digest = hashlib.sha256(b"synthetic manifest").hexdigest()
+        obj = index()
+        obj["schema_version"] = 2
+        obj["manifest_sha256"] = digest
+        report = audit_correlation_index(2, obj, manifest_sha256=digest)
+        self.assertTrue(report["manifest_digest_binding_verified"])
+        self.assertFalse(report["provider_correlation_verified"])
+        self.assertIn("NO_GO", report["decision"])
+        with self.assertRaises(WitnessCorrelationError):
+            audit_correlation_index(2, obj, manifest_sha256="b" * 64)
+        with self.assertRaises(WitnessCorrelationError):
+            audit_correlation_index(2, obj)
+
+    def test_v2_rejects_malformed_digest_and_v1_extra_field(self):
+        digest = hashlib.sha256(b"test").hexdigest()
+        for bad in ("invalid", 123, True, "f" * 65):
+            with self.subTest(bad=bad):
+                obj = index()
+                obj["schema_version"] = 2
+                obj["manifest_sha256"] = bad
+                with self.assertRaises(WitnessCorrelationError):
+                    audit_correlation_index(2, obj, manifest_sha256=digest)
+        obj = index()
+        obj["manifest_sha256"] = digest
+        with self.assertRaises(WitnessCorrelationError):
+            audit_correlation_index(2, obj, manifest_sha256=digest)
+
+    def test_cli_v2_rejects_replaced_manifest_with_equal_record_count(self):
+        validated = types.ModuleType("trinity_acceptance")
+        validated.evaluate = lambda value: {"automatic_approval_performed": False}
+        with tempfile.TemporaryDirectory() as folder:
+            evidence = Path(folder) / "manifest.json"
+            sidecar = Path(folder) / "sidecar.json"
+            original = json.dumps({"records": [{"gate": 1}, {"gate": 2}]})
+            substituted = json.dumps({"records": [{"gate": 9}, {"gate": 2}]})
+            self.assertEqual(len(json.loads(original)["records"]),
+                             len(json.loads(substituted)["records"]))
+            evidence.write_text(original, encoding="utf-8")
+            witness = index()
+            witness["schema_version"] = 2
+            witness["manifest_sha256"] = hashlib.sha256(original.encode()).hexdigest()
+            sidecar.write_text(json.dumps(witness), encoding="utf-8")
+
+            def execute():
+                output, errors = io.StringIO(), io.StringIO()
+                with patch.dict(sys.modules, {"trinity_acceptance": validated}), \
+                        contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                    status = main([str(evidence), str(sidecar)])
+                return status, output.getvalue(), errors.getvalue()
+
+            status, output, errors = execute()
+            self.assertEqual(status, 0)
+            self.assertEqual(errors, "")
+            self.assertTrue(json.loads(output)["manifest_digest_binding_verified"])
+            evidence.write_text(substituted, encoding="utf-8")
+            status, output, errors = execute()
+            self.assertEqual(status, 2)
+            self.assertEqual(output, "")
+            self.assertIn("INVALID WITNESS PACKAGE", errors)
+            self.assertNotIn("gate", errors)
+
+    def test_cli_v2_requires_identical_bytes_even_with_same_json_values(self):
+        validated = types.ModuleType("trinity_acceptance")
+        validated.evaluate = lambda value: None
+        with tempfile.TemporaryDirectory() as folder:
+            evidence = Path(folder) / "manifest.json"
+            sidecar = Path(folder) / "sidecar.json"
+            manifest = json.dumps({"records": [{}, {}]})
+            evidence.write_text(manifest, encoding="utf-8")
+            witness = index()
+            witness["schema_version"] = 2
+            witness["manifest_sha256"] = hashlib.sha256(manifest.encode()).hexdigest()
+            sidecar.write_text(json.dumps(witness), encoding="utf-8")
+            evidence.write_text(manifest + "\n", encoding="utf-8")
+            with patch.dict(sys.modules, {"trinity_acceptance": validated}), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(main([str(evidence), str(sidecar)]), 2)
 
 if __name__ == "__main__":
     unittest.main()
