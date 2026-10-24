@@ -127,6 +127,13 @@ def check_confirmation_review_packet(canonical_command, *, offer, source, policy
         value = policy[name]
         if type(value) is not int or not 0 <= value <= 86400:
             raise ValueError("invalid buffer policy")
+    # Structural fingerprint only: a trusted configuration store must still
+    # attest its origin and revision. Merely copying a caller's digest is unsafe.
+    material = {key: policy[key] for key in _POLICY_KEYS - {"config_digest"}}
+    expected_config_digest = hashlib.sha256(json.dumps(material, sort_keys=True,
+        separators=(",", ":"), ensure_ascii=True).encode("utf-8")).hexdigest()
+    if policy["config_digest"] != expected_config_digest:
+        raise ValueError("buffer policy fingerprint mismatch")
     received = _time(source["received_at"])
     confirmed = _time(source["confirmed_at"])
     expires = _time(offer["expires_at"])
