@@ -63,6 +63,16 @@ class SingleSlotCascadeIntegrationTests(unittest.TestCase):
         self.assertTrue(all(len(new.option_ids) == 1 for new in result.newly_prepared))
         self.assertEqual(DurableAgenda.open(self.path, 'pilot').bookings['bb'].slot_id, 'd2')
 
+    def test_prepared_multislot_reply_without_tick_is_rejected(self):
+        old = self.engine(single_slot=False)
+        self.add_compatible_second_option(old)
+        offered = old.cancel('ba', now=NOW).newly_prepared[0]
+        self.assertIn('extra', offered.option_ids)
+        self.engine(single_slot=True, persist_single_slot=True)
+        decided = old.respond(offered.offer_id, 'd1', now=NOW)
+        self.assertEqual(decided.decision['status'], 'rejected')
+        self.assertEqual(DurableAgenda.open(self.path, 'pilot').bookings['bb'].slot_id, 'd2')
+
     def test_unconfigured_clinic_keeps_legacy_multislot(self):
         old = self.engine(single_slot=False)
         self.add_compatible_second_option(old)

@@ -31,3 +31,13 @@ def single_slot_required(db, clinic_id: str) -> bool:
     """
     return db.execute('''SELECT 1 FROM cascade_slot_policy
         WHERE clinic_id=? AND single_slot=1''', (clinic_id,)).fetchone() is not None
+
+def automatic_menu_allowed(db, clinic_id: str, *, initiator: str,
+                           option_ids: tuple[str, ...]) -> bool:
+    """Guard old automatic menus at *every* acceptance/bridge boundary.
+
+    Patient-initiated changes use separately authenticated application intent;
+    this local predicate grants no identity or authorization by itself.
+    """
+    return (initiator != 'nexus' or not single_slot_required(db, clinic_id) or
+            len(option_ids) == 1)

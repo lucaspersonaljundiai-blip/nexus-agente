@@ -4,7 +4,8 @@ import tempfile
 from pathlib import Path
 import unittest
 
-from nexus_adaptacao.pilot_slot_policy import bootstrap_single_slot, single_slot_required
+from nexus_adaptacao.pilot_slot_policy import (
+    automatic_menu_allowed, bootstrap_single_slot, single_slot_required)
 
 
 class SingleSlotStorageTests(unittest.TestCase):
@@ -51,6 +52,26 @@ class SingleSlotStorageTests(unittest.TestCase):
             db.rollback()
         with self.connect() as db:
             self.assertFalse(single_slot_required(db, 'a'))
+
+    def test_strict_policy_rejects_legacy_multislot_automatic_menu(self):
+        with self.connect() as db:
+            bootstrap_single_slot(db, 'a', enforce=True)
+            self.assertFalse(automatic_menu_allowed(db, 'a', initiator='nexus',
+                                                    option_ids=('d1', 'extra')))
+            self.assertTrue(automatic_menu_allowed(db, 'a', initiator='nexus',
+                                                   option_ids=('d1',)))
+
+    def test_patient_request_is_not_an_automatic_invitation(self):
+        with self.connect() as db:
+            bootstrap_single_slot(db, 'a', enforce=True)
+            self.assertTrue(automatic_menu_allowed(db, 'a', initiator='patient',
+                                                   option_ids=('d1', 'extra')))
+
+    def test_legacy_clinic_permits_multiple_automatic_options(self):
+        with self.connect() as db:
+            bootstrap_single_slot(db, 'a')
+            self.assertTrue(automatic_menu_allowed(db, 'a', initiator='nexus',
+                                                   option_ids=('d1', 'extra')))
 
     def test_false_boolean_like_values_rejected(self):
         with self.connect() as db:

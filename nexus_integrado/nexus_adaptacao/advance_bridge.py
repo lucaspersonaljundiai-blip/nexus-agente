@@ -21,6 +21,7 @@ import sqlite3
 from .booking_bridge import BookingBridge, BridgeRejected, BridgeInterruption
 from .calendar_saga import CalendarSaga, SagaCommand
 from .cascade import CascadeEngine
+from .pilot_slot_policy import automatic_menu_allowed
 from .durable_agenda import DurableAgenda
 from .integrity import inspect_agenda
 from .operational_safety import assert_running_in_transaction
@@ -168,6 +169,9 @@ class AdvanceBridge:
             if (offer is None or offer.status!='pending' or now>=offer.expires_at
                     or to_slot not in offer.option_ids):
                 raise AdvanceRejected('Valid unexpired advancement offer required')
+            if not automatic_menu_allowed(agenda.lock.db, self.clinic,
+                                          initiator=offer.initiator, option_ids=offer.option_ids):
+                raise AdvanceRejected('Automatic offer violates strict single-slot policy')
             booking=agenda.bookings.get(offer.original_booking_id)
             if (not booking or booking.status!='confirmed' or
                 booking.slot_id!=offer.original_slot_id or booking.slot_id!=linked_slot_id or
@@ -261,6 +265,11 @@ class AdvanceBridge:
             policy_blocked = offer and offer.initiator == 'nexus' and (
                     agenda._already_advanced(row[1]) or
                     (lineage and lineage[0] >= self.cascade.max_depth))
+            menu_blocked = (offer is not None and not automatic_menu_allowed(
+                agenda.lock.db, self.clinic,
+                initiator=offer.initiator, option_ids=offer.option_ids))
+        if menu_blocked:
+            return self._review(request_id,'SINGLE_SLOT_POLICY_REVIEW_REQUIRED')
         if policy_blocked:
             return self._review(request_id,'AUTOMATIC_POLICY_REVIEW_REQUIRED')
         command=self.saga._deserialize(row[5])
@@ -288,6 +297,10 @@ class AdvanceBridge:
                 old=agenda.slots.get(old_slot)
                 lineage=agenda.lock.db.execute('''SELECT depth FROM cascade_offer_lineage
                     WHERE clinic_id=? AND offer_id=?''',(self.clinic,offer_id)).fetchone()
+                if offer and not automatic_menu_allowed(
+                        agenda.lock.db, self.clinic,
+                        initiator=offer.initiator, option_ids=offer.option_ids):
+                    raise _UnsafeFinalize('SINGLE_SLOT_POLICY_REVIEW_REQUIRED')
                 if offer and offer.initiator == 'nexus' and (
                         agenda._already_advanced(booking_id) or
                         (lineage and lineage[0] >= self.cascade.max_depth)):

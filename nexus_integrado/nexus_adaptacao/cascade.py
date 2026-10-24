@@ -386,6 +386,13 @@ class CascadeEngine:
             # recovery. This does not verify a live Google calendar.
             offer = self.agenda.offers.get(offer_id)
             if selected_slot_id is not None and offer is not None and offer.status == 'pending':
+                # A reply can arrive *before* tick/reconciliation notices a
+                # newly persisted clinic-wide one-slot policy.
+                if (offer.initiator == 'nexus' and self._single_slot_required()
+                        and len(offer.option_ids) != 1):
+                    offer.status = 'stale'
+                    return self._cycle(now, decision=Decision('rejected', 'single_slot_policy'),
+                                       max_new_offers=max_new_offers)
                 if inspect_agenda(self.agenda)['issues']:
                     raise LocalIntegrityError('Local consistency review required')
                 lineage = self.agenda.lock.db.execute(
