@@ -88,7 +88,7 @@ class TrinityWitnessRunbookContractTests(unittest.TestCase):
         self.assertIn("paciente fictício", form)
         self.assertIn("mesma saída", form)
         self.assertIn("recibo", form)
-        self.assertIn("profissional", self.document.lower())
+        self.assertIn("profissional", form)
 
     def test_g01_g07_chain_and_limits_are_explicit(self):
         part = _between(self.document, "**Subcritérios transacionais G01/G07", "### Duas decisões distintas")
