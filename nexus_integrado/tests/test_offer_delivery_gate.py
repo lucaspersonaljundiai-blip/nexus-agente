@@ -48,7 +48,9 @@ class DeliveryRevalidationTests(unittest.TestCase):
                 fetched, tuple(self.busy), 'FICTICIO')
 
         gate = GoogleReadOnlyGate(self.agenda,[SCOPE],reader)
-        self.engine = CascadeEngine(self.agenda,refresh=gate)
+        # Exercise the supported legacy multi-option mode explicitly. The
+        # pilot default offers one vacancy, so it has no alternate to stale.
+        self.engine = CascadeEngine(self.agenda,refresh=gate,single_slot=False)
 
     def block(self, slot_id):
         slot = self.agenda.slots[slot_id]
@@ -153,7 +155,8 @@ class DeliveryRevalidationTests(unittest.TestCase):
         def reader(scope,now):
             return GoogleBusySnapshot(scope.calendar_id,scope.professional_id,scope.unit_id,
                 NOW-timedelta(days=1), NOW+timedelta(days=6), now,tuple(self.busy),'NEW')
-        restarted=CascadeEngine(next_agenda,refresh=GoogleReadOnlyGate(next_agenda,[SCOPE],reader))
+        restarted=CascadeEngine(next_agenda,
+            refresh=GoogleReadOnlyGate(next_agenda,[SCOPE],reader),single_slot=False)
         self.assertEqual(restarted.claim_outbox(now=NOW),())
         with next_agenda.lock:
             self.assertEqual(next_agenda.offers[first.offer_id].status,'stale')
@@ -227,13 +230,14 @@ class DeliveryHttpIntegrationTests(unittest.TestCase):
     def cancel(self):
         status,data=self.api('cancel',{'booking_id':'ba'})
         self.assertEqual(status,200)
+        self.assertEqual(data['newly_prepared'][0]['option_ids'],['d1'])
         return data['newly_prepared'][0]['offer_id']
 
-    def test_rest_claim_excludes_stale_alternate(self):
+    def test_rest_claim_excludes_stale_offered_slot(self):
         prior=self.cancel()
-        extra=DurableAgenda.open(self.path,'clinica').slots['extra']
+        offered=DurableAgenda.open(self.path,'clinica').slots['d1']
         self.busy=[Appointment('google:manual','ficticio','prof','sala',
-                                extra.start,extra.end,status='confirmed')]
+                                offered.start,offered.end,status='confirmed')]
         status,output=self.api('outbox_claim',{'max_items':5,'lease_seconds':60})
         self.assertEqual(status,200)
         self.assertEqual(output['handoffs'],[])
@@ -252,12 +256,29 @@ class DeliveryHttpIntegrationTests(unittest.TestCase):
     def test_rest_ack_does_not_accept_obsolete_lease(self):
         first=self.cancel()
         claimed=self.api('outbox_claim',{'max_items':1,'lease_seconds':60})[1]['handoffs'][0]
-        extra=DurableAgenda.open(self.path,'clinica').slots['extra']
+        self.assertEqual(claimed['option_ids'],['d1'])
+        offered=DurableAgenda.open(self.path,'clinica').slots['d1']
         self.busy=[Appointment('google:manual','ficticio','prof','sala',
-                                extra.start,extra.end,status='confirmed')]
+                                offered.start,offered.end,status='confirmed')]
         status,_=self.api('outbox_ack',{'offer_id':first,'claim_token':claimed['claim_token']})
         self.assertEqual(status,400)
         self.assertEqual(self.api('outbox_status',{})[1]['counts'],{'obsolete':1})
+
+    def test_rest_unoffered_alternate_does_not_invalidate_single_slot(self):
+        first=self.cancel()
+        extra=DurableAgenda.open(self.path,'clinica').slots['extra']
+        self.busy=[Appointment('google:manual','ficticio','prof','sala',
+                                extra.start,extra.end,status='confirmed')]
+        status,output=self.api('outbox_claim',{'max_items':1,'lease_seconds':60})
+        self.assertEqual(status,200)
+        self.assertEqual(len(output['handoffs']),1)
+        claimed=output['handoffs'][0]
+        self.assertEqual(claimed['offer_id'],first)
+        self.assertEqual(claimed['option_ids'],['d1'])
+        status,ack=self.api('outbox_ack',{'offer_id':first,'claim_token':claimed['claim_token']})
+        self.assertEqual(status,200)
+        self.assertEqual(ack['status'],'local_handoff_recorded')
+        self.assertEqual(ack['messages_sent'],0)
 
     def test_rest_claim_denied_for_viewer(self):
         self.cancel()

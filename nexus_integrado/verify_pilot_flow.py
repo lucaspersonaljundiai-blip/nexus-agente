@@ -24,6 +24,13 @@ SUITE = (
     'test_scheduling_api.py', 'test_uncertain_delivery_recovery.py', 'test_workflow.py',
     'test_patient_postponement.py',
     'test_pilot_persistent_depth.py',
+    'test_pilot_fixture_contract.py',
+    'test_pilot_slot_policy_sqlite.py',
+    'test_pilot_single_slot_cascade.py',
+    'test_pilot_contact_policy_sqlite.py',
+    'test_pilot_contact_policy_outbox.py',
+    'test_contact_budget_concurrency_review.py',
+    'test_offer_delivery_gate.py',
 )
 BASE_COMMIT = '7b14d266105c07a5d16e96629c30890a55552ada'
 

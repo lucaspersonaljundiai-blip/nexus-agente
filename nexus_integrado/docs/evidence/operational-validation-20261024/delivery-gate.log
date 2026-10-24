@@ -1,0 +1,22 @@
+test_rest_ack_does_not_accept_obsolete_lease (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_ack_does_not_accept_obsolete_lease) ... ok
+test_rest_claim_503_if_freshness_unavailable (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_claim_503_if_freshness_unavailable) ... ok
+test_rest_claim_denied_for_viewer (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_claim_denied_for_viewer) ... ok
+test_rest_claim_excludes_stale_offered_slot (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_claim_excludes_stale_offered_slot) ... ok
+test_rest_unoffered_alternate_does_not_invalidate_single_slot (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_unoffered_alternate_does_not_invalidate_single_slot) ... ok
+test_after_restart_still_refuses_blocked_alternate (test_offer_delivery_gate.DeliveryRevalidationTests.test_after_restart_still_refuses_blocked_alternate) ... ok
+test_block_after_lease_prevents_its_acknowledgement (test_offer_delivery_gate.DeliveryRevalidationTests.test_block_after_lease_prevents_its_acknowledgement) ... ok
+test_blocked_alternate_prevents_entire_old_menu_from_claim (test_offer_delivery_gate.DeliveryRevalidationTests.test_blocked_alternate_prevents_entire_old_menu_from_claim) ... ok
+test_blocked_main_vacancy_also_prevents_handoff (test_offer_delivery_gate.DeliveryRevalidationTests.test_blocked_main_vacancy_also_prevents_handoff) ... ok
+test_both_options_fresh_can_be_claimed (test_offer_delivery_gate.DeliveryRevalidationTests.test_both_options_fresh_can_be_claimed) ... ok
+test_changed_patient_preference_for_alternate_invalidates_poll (test_offer_delivery_gate.DeliveryRevalidationTests.test_changed_patient_preference_for_alternate_invalidates_poll) ... ok
+test_reader_failure_does_not_lease_or_invalidate_prior_offer (test_offer_delivery_gate.DeliveryRevalidationTests.test_reader_failure_does_not_lease_or_invalidate_prior_offer) ... ok
+test_reader_failure_during_ack_does_not_confirm_handoff (test_offer_delivery_gate.DeliveryRevalidationTests.test_reader_failure_during_ack_does_not_confirm_handoff) ... ok
+test_rebuild_after_alternate_block_does_not_send_invalid_button (test_offer_delivery_gate.DeliveryRevalidationTests.test_rebuild_after_alternate_block_does_not_send_invalid_button) ... ok
+test_stale_read_fails_closed_before_claim (test_offer_delivery_gate.DeliveryRevalidationTests.test_stale_read_fails_closed_before_claim) ... ok
+test_unrelated_external_block_does_not_expire_poll (test_offer_delivery_gate.DeliveryRevalidationTests.test_unrelated_external_block_does_not_expire_poll) ... ok
+test_wrong_scope_fails_closed_before_claim (test_offer_delivery_gate.DeliveryRevalidationTests.test_wrong_scope_fails_closed_before_claim) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 3.139s
+
+OK

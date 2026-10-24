@@ -1,0 +1,168 @@
+historical: 231 tests; exit=0
+current_1: 341 tests; exit=0
+current_2: 173 tests; exit=0
+current_3: 197 tests; exit=1
+======================================================================
+FAIL: test_rest_ack_does_not_accept_obsolete_lease (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_ack_does_not_accept_obsolete_lease)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 259, in test_rest_ack_does_not_accept_obsolete_lease
+    self.assertEqual(status,400)
+AssertionError: 200 != 400
+
+======================================================================
+FAIL: test_rest_claim_excludes_stale_alternate (test_offer_delivery_gate.DeliveryHttpIntegrationTests.test_rest_claim_excludes_stale_alternate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 239, in test_rest_claim_excludes_stale_alternate
+    self.assertEqual(output['handoffs'],[])
+AssertionError: Lists differ: [{'offer_id': 'oferta-1', 'patient_token':[176 chars]: 1}] != []
+
+First list contains 1 additional elements.
+First extra element 0:
+{'offer_id': 'oferta-1', 'patient_token': 'b', 'option_ids': ['d1'], 'expires_at': '2031-05-01T10:20:00+00:00', 'claim_token': '<synthetic-token-redacted>', 'lease_until': '2031-05-01T10:01:00+00:00', 'attempts': 1}
+
++ []
+- [{'attempts': 1,
+-   'claim_token': '<synthetic-token-redacted>',
+-   'expires_at': '2031-05-01T10:20:00+00:00',
+-   'lease_until': '2031-05-01T10:01:00+00:00',
+-   'offer_id': 'oferta-1',
+-   'option_ids': ['d1'],
+-   'patient_token': 'b'}]
+
+======================================================================
+FAIL: test_after_restart_still_refuses_blocked_alternate (test_offer_delivery_gate.DeliveryRevalidationTests.test_after_restart_still_refuses_blocked_alternate)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 149, in test_after_restart_still_refuses_blocked_alternate
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_block_after_lease_prevents_its_acknowledgement (test_offer_delivery_gate.DeliveryRevalidationTests.test_block_after_lease_prevents_its_acknowledgement)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 101, in test_block_after_lease_prevents_its_acknowledgement
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_blocked_alternate_prevents_entire_old_menu_from_claim (test_offer_delivery_gate.DeliveryRevalidationTests.test_blocked_alternate_prevents_entire_old_menu_from_claim)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 73, in test_blocked_alternate_prevents_entire_old_menu_from_claim
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_blocked_main_vacancy_also_prevents_handoff (test_offer_delivery_gate.DeliveryRevalidationTests.test_blocked_main_vacancy_also_prevents_handoff)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 93, in test_blocked_main_vacancy_also_prevents_handoff
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_both_options_fresh_can_be_claimed (test_offer_delivery_gate.DeliveryRevalidationTests.test_both_options_fresh_can_be_claimed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 67, in test_both_options_fresh_can_be_claimed
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_changed_patient_preference_for_alternate_invalidates_poll (test_offer_delivery_gate.DeliveryRevalidationTests.test_changed_patient_preference_for_alternate_invalidates_poll)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 162, in test_changed_patient_preference_for_alternate_invalidates_poll
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_reader_failure_does_not_lease_or_invalidate_prior_offer (test_offer_delivery_gate.DeliveryRevalidationTests.test_reader_failure_does_not_lease_or_invalidate_prior_offer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 116, in test_reader_failure_does_not_lease_or_invalidate_prior_offer
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_reader_failure_during_ack_does_not_confirm_handoff (test_offer_delivery_gate.DeliveryRevalidationTests.test_reader_failure_during_ack_does_not_confirm_handoff)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 126, in test_reader_failure_during_ack_does_not_confirm_handoff
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_rebuild_after_alternate_block_does_not_send_invalid_button (test_offer_delivery_gate.DeliveryRevalidationTests.test_rebuild_after_alternate_block_does_not_send_invalid_button)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 81, in test_rebuild_after_alternate_block_does_not_send_invalid_button
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_stale_read_fails_closed_before_claim (test_offer_delivery_gate.DeliveryRevalidationTests.test_stale_read_fails_closed_before_claim)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 143, in test_stale_read_fails_closed_before_claim
+    self.first_offer()
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_unrelated_external_block_does_not_expire_poll (test_offer_delivery_gate.DeliveryRevalidationTests.test_unrelated_external_block_does_not_expire_poll)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 109, in test_unrelated_external_block_does_not_expire_poll
+    first=self.first_offer()
+          ^^^^^^^^^^^^^^^^^^
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+======================================================================
+FAIL: test_wrong_scope_fails_closed_before_claim (test_offer_delivery_gate.DeliveryRevalidationTests.test_wrong_scope_fails_closed_before_claim)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 137, in test_wrong_scope_fails_closed_before_claim
+    self.first_offer()
+  File "<checkout>/nexus_integrado/tests/test_offer_delivery_gate.py", line 63, in first_offer
+    self.assertIn('extra', first.option_ids)
+AssertionError: 'extra' not found in ('d1',)
+
+----------------------------------------------------------------------
+Ran 197 tests in 19.886s
+
+FAILED (failures=14)
+

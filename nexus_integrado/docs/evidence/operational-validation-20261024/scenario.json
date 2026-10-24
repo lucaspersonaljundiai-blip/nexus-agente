@@ -1,0 +1,109 @@
+{
+  "scenario": "NEXUS-PILOT-FLOW-20261024",
+  "status": "passed_offline",
+  "synthetic_only": true,
+  "timezone": "America/Sao_Paulo",
+  "fixture_clock": "2031-05-01T08:00:00-03:00",
+  "production_ready": false,
+  "google_written": false,
+  "clinic_system_written": false,
+  "messages_sent": 0,
+  "whatsapp_delivery": "not_exercised",
+  "doctor_notification": "not_exercised",
+  "postgres": "not_exercised",
+  "policy": {
+    "max_automatic_moves_per_booking": 1,
+    "max_automatic_moves_per_chain": 2,
+    "prefer_eligible_waitlist": true,
+    "single_slot_per_automatic_offer": true,
+    "offer_ttl_minutes": 20
+  },
+  "initial_bookings": {
+    "ana": "H1",
+    "bruno": "H2",
+    "carla": "H3"
+  },
+  "timeline": [
+    {
+      "action": "explicit_cancellation",
+      "patient": "ana",
+      "status": "confirmed",
+      "freed": "H1"
+    },
+    {
+      "action": "accepted_automatic_offer",
+      "patient": "bruno",
+      "from": "H2",
+      "to": "H1",
+      "parent_depth": 0,
+      "staged_status": "pending_external",
+      "final_status": "confirmed",
+      "duplicate_replay": "same_result"
+    },
+    {
+      "action": "accepted_automatic_offer",
+      "patient": "carla",
+      "from": "H3",
+      "to": "H2",
+      "parent_depth": 1,
+      "staged_status": "pending_external",
+      "final_status": "confirmed",
+      "duplicate_replay": "same_result"
+    },
+    {
+      "action": "accepted_new_booking",
+      "patient": "diego",
+      "to": "H3",
+      "parent_depth": 2,
+      "status": "confirmed"
+    }
+  ],
+  "final_bookings": {
+    "bruno": "H1",
+    "carla": "H2",
+    "diego": "H3"
+  },
+  "queue": [
+    {
+      "slot_id": "H1",
+      "status": "filled",
+      "offer_id": null,
+      "depth": 0,
+      "attempts": 1
+    },
+    {
+      "slot_id": "H2",
+      "status": "filled",
+      "offer_id": null,
+      "depth": 1,
+      "attempts": 1
+    },
+    {
+      "slot_id": "H3",
+      "status": "filled",
+      "offer_id": null,
+      "depth": 2,
+      "attempts": 1
+    }
+  ],
+  "offer_parent_depths": [
+    0,
+    1,
+    2
+  ],
+  "automatic_moves": 2,
+  "integrity_issues": {},
+  "mock_provider_active_events": 3,
+  "mock_provider_revision": 7,
+  "metrics": {
+    "occupied_slots_initial": 3,
+    "occupied_after_cancel_without_recovery": 2,
+    "occupied_slots_final": 3,
+    "recovered_vacancies_vs_cancel_only": 1,
+    "new_waitlist_bookings": 1,
+    "real_attendances": null,
+    "realized_revenue": null,
+    "incremental_revenue": null
+  },
+  "conclusion": "Uma vaga recuperada; duas antecipações não são duas consultas adicionais."
+}

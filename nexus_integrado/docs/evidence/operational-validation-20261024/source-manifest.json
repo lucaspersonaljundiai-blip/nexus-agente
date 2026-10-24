@@ -1,0 +1,16 @@
+{
+  "source_commit": "f7c82ab1672ff6e63320ba172764e8b22a56e08d",
+  "unchanged_files": 241,
+  "changed_files": [
+    {
+      "path": "nexus_integrado/tests/test_offer_delivery_gate.py",
+      "source_blob": "7de5549297205e90c023e54c9ba0d87c53f0a372",
+      "tested_blob": "3b1bff87e679a5708b2c2af710d882d4d272536d"
+    },
+    {
+      "path": "nexus_integrado/verify_pilot_flow.py",
+      "source_blob": "715592ba2af5b68ac4c909efb2666c50ecee9512",
+      "tested_blob": "48e52948efee4af5387a6c4bc84d1190229f145e"
+    }
+  ]
+}
