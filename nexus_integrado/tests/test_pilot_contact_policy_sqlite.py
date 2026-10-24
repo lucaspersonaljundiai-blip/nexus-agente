@@ -87,5 +87,46 @@ class ContactBudgetSQLiteTests(unittest.TestCase):
             bootstrap_contact_budget(self.db, 'other', max_daily=1, timezone_name='Invalid/Zone')
 
 
+    def test_previous_day_offer_cannot_bypass_today_full_quota(self):
+        late = datetime(2031, 5, 2, 23, 50, tzinfo=timezone(timedelta(hours=-3)))
+        tomorrow = late + timedelta(minutes=11)
+        self.assertTrue(self.reserve('yesterday', now=late))
+        self.assertTrue(self.reserve('today', now=tomorrow))
+        self.assertFalse(self.reserve('yesterday', now=tomorrow))
+        self.assertEqual(self.db.execute(
+            'SELECT offer_id,local_day FROM cascade_contact_attempts ORDER BY local_day'
+        ).fetchall(), [('yesterday', '2031-05-02'), ('today', '2031-05-03')])
+        self.assertEqual(self.db.execute(
+            'SELECT count(*) FROM cascade_contact_retries_by_day').fetchone()[0], 0)
+
+    def test_cross_midnight_retry_uses_today_one_quota_and_survives_restart(self):
+        late = datetime(2031, 5, 2, 23, 50, tzinfo=timezone(timedelta(hours=-3)))
+        tomorrow = late + timedelta(minutes=11)
+        self.assertTrue(self.reserve('yesterday', now=late))
+        self.assertTrue(self.reserve('yesterday', now=tomorrow))
+        self.assertTrue(self.reserve('yesterday', now=tomorrow))
+        self.assertFalse(self.reserve('another', now=tomorrow))
+        self.db.commit()
+        with sqlite3.connect(self.path) as reopened:
+            self.assertTrue(reserve_contact(reopened, 'clinic-a', 'p1', 'yesterday', now=tomorrow))
+            self.assertFalse(reserve_contact(reopened, 'clinic-a', 'p1', 'another', now=tomorrow))
+            self.assertEqual(reopened.execute(
+                'SELECT offer_id,local_day FROM cascade_contact_retries_by_day'
+            ).fetchall(), [('yesterday', '2031-05-03')])
+            self.assertEqual(reopened.execute(
+                'SELECT local_day FROM cascade_contact_attempts WHERE offer_id=?',
+                ('yesterday',)).fetchone(), ('2031-05-02',))
+
+    def test_cross_midnight_retry_rolls_back_without_consuming_today(self):
+        late = datetime(2031, 5, 2, 23, 50, tzinfo=timezone(timedelta(hours=-3)))
+        tomorrow = late + timedelta(minutes=11)
+        self.assertTrue(self.reserve('yesterday', now=late))
+        self.db.commit()
+        self.db.execute('BEGIN')
+        self.assertTrue(self.reserve('yesterday', now=tomorrow))
+        self.db.rollback()
+        self.assertTrue(self.reserve('fresh-today', now=tomorrow))
+        self.assertFalse(self.reserve('yesterday', now=tomorrow))
+
 if __name__ == '__main__':
     unittest.main()
