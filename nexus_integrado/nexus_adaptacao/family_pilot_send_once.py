@@ -74,7 +74,7 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             # A schema failure cannot cause an untrackable external attempt.
             from .family_pilot_receipts import install_schema
             install_schema(cur)
-            cur.execute("""SELECT e.reply_text,e.delivery_state FROM
+            cur.execute("""SELECT e.reply_text,e.delivery_state,e.reply_payload FROM
                 nexus_family_pilot_events e JOIN nexus_family_pilot_contacts c
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest
                 WHERE e.clinic_id=%s AND e.event_digest=%s
@@ -88,6 +88,11 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             reply=row[0]
             if len(reply) > 4096:
                 raise ValueError("Reply too long")
+            # Validate the exact persisted plan before consuming the claim.
+            # Disabled/malformed slot messages never become text or leak IDs.
+            from .family_pilot_buttons import build_prepared_reply_payload
+            outbound = build_prepared_reply_payload(sender, reply, row[2],
+                interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1")
             cur.execute("""UPDATE nexus_family_pilot_events
                 SET delivery_state='attempted'
                 WHERE clinic_id=%s AND event_digest=%s
@@ -95,13 +100,6 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             if cur.rowcount != 1:
                 raise PermissionError("Already attempted")
     # Claim committed before HTTP. A connection exception will never retry.
-    # Existing text transport is the default. Interactive replies are an
-    # additional opt-in for the same consenting, already-authorized test role.
-    from .family_pilot_buttons import build_reply_payload
-    outbound = build_reply_payload(
-        sender, reply,
-        interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1",
-    )
     req = urllib.request.Request(
         "https://graph.facebook.com/" + version + "/" + phone + "/messages",
         data=json.dumps(outbound,separators=(",",":"),ensure_ascii=True).encode("ascii"),

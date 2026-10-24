@@ -1,6 +1,6 @@
 """Offline #99 regressions. SQL double, NOT PostgreSQL/concurrency/E2E proof.
 
-UX proposal only: generation-bound codes and confirmation; main team/Trinity
+UX proposal only: hidden generation-bound interactive IDs; main team/Trinity
 approval is required before activation. Never call real DB or transports here.
 """
 import copy
@@ -13,6 +13,8 @@ from nexus_adaptacao import family_pilot_pg as p
 from nexus_adaptacao.family_pilot_buttons import build_reply_payload
 
 NOW = datetime(2026, 10, 24, 12, tzinfo=timezone.utc)
+KEY = b"fixture-only-key-never-real-secret-123456"
+TTL = 120  # test input, not an approved operational default
 SLOTS = (("A", "Monday 09 UTC"), ("B", "Monday 10 UTC"), ("C", "Monday 11 UTC"))
 
 
@@ -43,7 +45,7 @@ class Cursor:
             self.sessions[args[-2:]] = dict(zip(p._SESSION_FIELDS, args[:-2]))
         elif sql.startswith("INSERT INTO nexus_family_pilot_bookings"):
             if self.expire_during_insert:
-                self.now += timedelta(minutes=3)
+                self.now += timedelta(seconds=TTL)
             self.rowcount = int(not self.conflict and (args[0], args[1]) not in self.bookings
                                 and self.now < datetime.fromisoformat(args[-1]))
             if self.rowcount:
@@ -70,14 +72,18 @@ class OfferTests(unittest.TestCase):
         self.menu = self.turn("2")
         self.original = copy.deepcopy(self.session)
         self.offer = json.loads(self.session["offer_snapshot"])
-        self.code = p._offer_code(self.offer, 2)
+        self.code = p._offer_code(self.offer, "B", "select", KEY)
+        self.confirm = p._offer_code(self.offer, "B", "confirm", KEY)
+        self.back = p._offer_code(self.offer, "B", "back", KEY)
 
     @property
     def session(self):
         return self.cur.sessions[self.key]
 
     def turn(self, text, **kw):
-        return p._patient_turn(self.cur, *self.key, text, **kw)
+        self.plan = {}
+        return p._patient_turn(self.cur, *self.key, text, offer_ttl_seconds=TTL,
+            digest_key=KEY, reply_plan=self.plan, **kw)
 
     def inserts(self):
         return [(sql, args) for sql, args in self.cur.calls
@@ -86,20 +92,21 @@ class OfferTests(unittest.TestCase):
     def test_menu_saved_exact_order_and_bound_identity(self):
         self.assertEqual(self.offer["options"], [list(x) for x in SLOTS])
         self.assertEqual((self.offer["clinic"], self.offer["contact"]), self.key)
-        self.assertIn(self.code, self.menu)
+        self.assertNotIn(self.code, self.menu)
+        self.assertIn(self.code, json.dumps(self.plan))
         self.assertEqual(self.session["stage"], "slots")
         self.assertIn("FOR UPDATE", next(sql for sql, _ in self.cur.calls if sql.startswith("SELECT stage,")))
 
     def test_remove_a_still_selects_b_and_keeps_snapshot(self):
         self.cur.bookings.add(("clinic", "A"))
-        self.turn(self.code)
+        self.turn(self.code, input_kind="list_reply")
         self.assertEqual(self.session["selected_slot"], "B")
         self.assertEqual(self.session["offer_snapshot"], self.original["offer_snapshot"])
         self.assertFalse(self.inserts())
 
     def test_remove_b_never_selects_c_and_regenerates(self):
         self.cur.bookings.add(("clinic", "B"))
-        self.assertIn("indisponivel", self.turn(self.code))
+        self.assertIn("indisponivel", self.turn(self.code, input_kind="list_reply"))
         self.assertIsNone(self.session["selected_slot"])
         self.assertNotEqual(json.loads(self.session["offer_snapshot"])["id"], self.offer["id"])
         self.assertEqual(self.session["stage"], "slots")
@@ -107,12 +114,12 @@ class OfferTests(unittest.TestCase):
 
     def test_reordering_does_not_change_index_meaning(self):
         with patch.object(p, "SLOTS", tuple(reversed(SLOTS))):
-            self.turn(self.code)
+            self.turn(self.code, input_kind="list_reply")
         self.assertEqual(self.session["selected_slot"], "B")
 
     def test_changed_slot_label_timezone_requires_new_choice(self):
         with patch.object(p, "SLOTS", (SLOTS[0], ("B", "Tuesday 10 BRT"), SLOTS[2])):
-            self.assertIn("mudou", self.turn(self.code))
+            self.assertIn("mudou", self.turn(self.code, input_kind="list_reply"))
         self.assertIsNone(self.session["selected_slot"])
         self.assertFalse(self.inserts())
 
@@ -126,8 +133,8 @@ class OfferTests(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.cur.sessions[self.key] = copy.deepcopy(self.original)
                 self.session["offer_snapshot"] = raw
-                self.cur.now = NOW + timedelta(seconds=180)
-                self.turn(self.code)
+                self.cur.now = NOW + timedelta(seconds=TTL)
+                self.turn(self.code, input_kind="list_reply")
                 self.assertIsNone(self.session["selected_slot"])
                 self.assertFalse(self.inserts())
 
@@ -137,39 +144,40 @@ class OfferTests(unittest.TestCase):
                 self.cur.sessions[self.key] = copy.deepcopy(self.original)
                 other = dict(self.offer, **{field: "other"})
                 self.session["offer_snapshot"] = json.dumps(other)
-                self.turn(self.code)
+                self.turn(self.code, input_kind="list_reply")
                 self.assertIsNone(self.session["selected_slot"])
                 self.assertFalse(self.inserts())
 
     def test_old_generation_cannot_select_new_offer(self):
-        self.turn(self.code)
-        self.turn("VOLTAR")
+        self.turn(self.code, input_kind="list_reply")
+        self.turn(self.back, input_kind="button_reply")
         new = copy.deepcopy(self.session)
-        self.turn(self.code)
-        self.assertEqual(self.session, new)
+        self.turn(self.code, input_kind="list_reply")
+        self.assertIsNone(self.session["selected_slot"])
+        self.assertNotEqual(self.session["offer_snapshot"], self.original["offer_snapshot"])
         self.assertFalse(self.inserts())
 
     def test_old_confirmation_and_static_button_cannot_confirm_new_selection(self):
-        self.turn(self.code)
-        self.turn("VOLTAR")
+        self.turn(self.code, input_kind="list_reply")
+        self.turn(self.back, input_kind="button_reply")
         new = json.loads(self.session["offer_snapshot"])
-        self.turn(p._offer_code(new, 1))
+        self.turn(p._offer_code(new, "A", "select", KEY), input_kind="list_reply")
         for text in ("NX_CONF_CONFIRMAR", "CONFIRMAR", "CONFIRMAR " + self.code):
             self.turn(text)
         self.assertEqual(self.session["stage"], "confirm")
         self.assertFalse(self.inserts())
 
     def test_confirmation_wrong_option_same_generation_rejected(self):
-        self.turn(self.code)
-        self.turn("CONFIRMAR " + p._offer_code(self.offer, 1))
+        self.turn(self.code, input_kind="list_reply")
+        self.turn(p._offer_code(self.offer, "A", "confirm", KEY), input_kind="button_reply")
         self.assertFalse(self.inserts())
 
     def test_successful_confirmation_replay_no_second_insert(self):
-        self.turn(self.code)
-        self.turn(self.code)  # repeated selection cannot confirm
+        self.turn(self.code, input_kind="list_reply")
+        self.turn(self.code, input_kind="list_reply")  # repeated selection cannot confirm
         self.assertFalse(self.inserts())
-        self.turn("CONFIRMAR " + self.code)
-        self.turn("CONFIRMAR " + self.code)
+        self.turn(self.confirm, input_kind="button_reply")
+        self.turn(self.confirm, input_kind="button_reply")
         self.assertEqual(self.session["stage"], "booked")
         self.assertEqual(len(self.inserts()), 1)
         sql, args = self.inserts()[0]
@@ -179,41 +187,41 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(self.cur.bookings, {("clinic", "B")})
 
     def test_production_path_retains_consent_role_window_and_expiry_predicates(self):
-        self.turn(self.code)
+        self.turn(self.code, input_kind="list_reply")
         with patch("nexus_adaptacao.family_pilot_window.phase", return_value="open"):
-            self.turn("CONFIRMAR " + self.code, enforce_window=True)
+            self.turn(self.confirm, input_kind="button_reply", enforce_window=True)
         sql, _ = self.inserts()[0]
         for clause in ("c.consent_confirmed=TRUE", "c.role IN", "w.closes_at", "w.opens_at",
                        "CLOCK_TIMESTAMP() < %s::timestamptz", "ON CONFLICT DO NOTHING"):
             self.assertIn(clause, sql)
 
     def test_expired_at_confirmation_does_not_insert(self):
-        self.turn(self.code)
-        self.cur.now += timedelta(seconds=180)
-        self.turn("CONFIRMAR " + self.code)
+        self.turn(self.code, input_kind="list_reply")
+        self.cur.now += timedelta(seconds=TTL)
+        self.turn(self.confirm, input_kind="button_reply")
         self.assertFalse(self.inserts())
         self.assertEqual(self.session["stage"], "slots")
 
     def test_changed_or_booked_after_selection_requires_new_choice(self):
-        self.turn(self.code)
+        self.turn(self.code, input_kind="list_reply")
         self.cur.bookings.add(("clinic", "B"))
-        self.turn("CONFIRMAR " + self.code)
+        self.turn(self.confirm, input_kind="button_reply")
         self.assertFalse(self.inserts())
         self.assertEqual(self.session["stage"], "slots")
 
     def test_atomic_insert_conflict_never_falls_back_to_c(self):
-        self.turn(self.code)
+        self.turn(self.code, input_kind="list_reply")
         self.cur.conflict = True
-        self.turn("CONFIRMAR " + self.code)
+        self.turn(self.confirm, input_kind="button_reply")
         self.assertEqual(len(self.inserts()), 1)
         self.assertEqual(self.inserts()[0][1][1], "B")
         self.assertFalse(self.cur.bookings)
         self.assertEqual(self.session["stage"], "slots")
 
     def test_expiry_during_insert_fails_closed_sql_contract_double(self):
-        self.turn(self.code)
+        self.turn(self.code, input_kind="list_reply")
         self.cur.expire_during_insert = True
-        self.turn("CONFIRMAR " + self.code)
+        self.turn(self.confirm, input_kind="button_reply")
         self.assertFalse(self.cur.bookings)
         self.assertEqual(self.session["stage"], "slots")
 
@@ -229,9 +237,10 @@ class OfferTests(unittest.TestCase):
         self.assertEqual(self.session, self.original)
 
     def test_confirmation_payload_cannot_get_unbound_buttons(self):
-        reply = self.turn(self.code)
-        payload = build_reply_payload("fictional", reply, interactive=True)
-        self.assertEqual(payload["type"], "text")
+        reply = self.turn(self.code, input_kind="list_reply")
+        self.assertNotIn(self.code, reply)
+        self.assertEqual(self.plan["interactive"]["type"], "button")
+        self.assertEqual([b["reply"]["title"] for b in self.plan["interactive"]["action"]["buttons"]], ["Confirmar", "Voltar"])
 
     def test_no_runtime_schema_upgrade_or_constraint_removal(self):
         self.assertIn("PRIMARY KEY(clinic_id, slot_id)", p._BOOKING_SQL)

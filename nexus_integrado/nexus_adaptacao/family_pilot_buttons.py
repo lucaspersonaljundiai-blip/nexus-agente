@@ -2,12 +2,16 @@
 
 No network, database, patient identifiers, or AI calls. Button IDs are tied
 explicitly to their questionnaire stage so older buttons cannot silently
-answer a different question. The 5-slot menu stays text-only until a distinct
-list-picker change is reviewed. This module never sends invitation templates.
+answer a different question. Slot lists and confirmation use persisted, opaque IDs;
+activation still requires separate operational and UX approval. This module never sends invitation templates.
 """
 from __future__ import annotations
 
 from collections.abc import Mapping
+import json
+import re
+
+from .channel_presentation import MenuChoice, plan_interactive_menu
 
 
 # Exact sender prompts are produced by family_pilot_pg._patient_turn.
@@ -76,3 +80,108 @@ def build_reply_payload(to: str, reply: str, *, interactive: bool = False) -> di
                     },
                 }
     return {**base, "type": "text", "text": {"body": reply}}
+
+
+# Slot payloads are separate from human-readable reply_text. No metadata is
+# serialized into visible text, even when the interactive feature is disabled.
+_SLOT_ID = re.compile(r"NXS1\.[0-9a-f]{64}\Z")
+_VISIBLE_TOKEN = re.compile(r"NXS1\.[0-9a-f]{64}|[A-F0-9]{32}-[1-9][0-9]*")
+
+
+def _visible(text, limit):
+    if (type(text) is not str or not text.strip() or len(text) > limit
+            or _VISIBLE_TOKEN.search(text)):
+        raise ValueError("Invalid visible slot text")
+
+
+def validate_slot_payload(payload: dict) -> None:
+    """Strict allowlisted transport shape; no destination or hidden fallback."""
+    if type(payload) is not dict or set(payload) != {"type", "interactive"} or payload["type"] != "interactive":
+        raise ValueError("Invalid persisted slot payload")
+    obj = payload["interactive"]
+    if type(obj) is not dict or set(obj) != {"type", "body", "action"}:
+        raise ValueError("Invalid slot interaction")
+    if type(obj["body"]) is not dict or set(obj["body"]) != {"text"}:
+        raise ValueError("Invalid slot body")
+    _visible(obj["body"]["text"], 1024)
+    action = obj["action"]
+    if type(action) is not dict:
+        raise ValueError("Invalid slot action")
+    if obj["type"] == "button":
+        if set(action) != {"buttons"} or type(action["buttons"]) is not list or not 1 <= len(action["buttons"]) <= 3:
+            raise ValueError("Invalid slot buttons")
+        choices = []
+        for button in action["buttons"]:
+            if type(button) is not dict or set(button) != {"type", "reply"} or button["type"] != "reply":
+                raise ValueError("Invalid slot button")
+            reply = button["reply"]
+            if type(reply) is not dict or set(reply) != {"id", "title"}:
+                raise ValueError("Invalid slot button reply")
+            _visible(reply["title"], 20)
+            choices.append(reply)
+    elif obj["type"] == "list":
+        if set(action) != {"button", "sections"}:
+            raise ValueError("Invalid slot list")
+        _visible(action["button"], 20)
+        sections = action["sections"]
+        if type(sections) is not list or len(sections) != 1 or type(sections[0]) is not dict or set(sections[0]) != {"title", "rows"}:
+            raise ValueError("Invalid slot sections")
+        _visible(sections[0]["title"], 24)
+        choices = sections[0]["rows"]
+        if type(choices) is not list or not 1 <= len(choices) <= 10:
+            raise ValueError("Invalid slot rows")
+        for row in choices:
+            if type(row) is not dict or set(row) != {"id", "title"}:
+                raise ValueError("Invalid slot row")
+            _visible(row["title"], 24)
+    else:
+        raise ValueError("Unsupported slot interaction")
+    ids = [x["id"] for x in choices]
+    if any(type(x) is not str or not _SLOT_ID.fullmatch(x) for x in ids) or len(set(ids)) != len(ids):
+        raise ValueError("Invalid or duplicate slot IDs")
+    if len(json.dumps(payload, ensure_ascii=True, allow_nan=False)) > 4096:
+        raise ValueError("Slot payload too large")
+
+
+def build_slot_menu(body: str, options: tuple[tuple[str, str], ...]) -> dict:
+    """Adapt the existing menu planner; no second scheduling engine."""
+    # Pilot labels are fixed fictional day/time strings, not patient input.
+    choices = tuple(MenuChoice(identity, label.removesuffix(" - fictício"))
+                    for identity, label in options)
+    plan = plan_interactive_menu(body, choices)
+    if plan["kind"] == "button":
+        action = {"buttons": [{"type": "reply", "reply": x} for x in plan["buttons"]]}
+    else:
+        action = {"button": "Ver horarios", "sections": plan["sections"]}
+    result = {"type": "interactive", "interactive": {
+        "type": plan["kind"], "body": {"text": body}, "action": action}}
+    validate_slot_payload(result)
+    return result
+
+
+def build_slot_confirmation(body: str, confirm_id: str, back_id: str) -> dict:
+    result = {"type": "interactive", "interactive": {"type": "button",
+        "body": {"text": body}, "action": {"buttons": [
+            {"type": "reply", "reply": {"id": confirm_id, "title": "Confirmar"}},
+            {"type": "reply", "reply": {"id": back_id, "title": "Voltar"}},
+        ]}}}
+    validate_slot_payload(result)
+    return result
+
+
+def build_prepared_reply_payload(to: str, reply: str, slot_payload=None, *, interactive=False) -> dict:
+    """Validate before claim. Disabled/invalid interactive slots NEVER fallback."""
+    if slot_payload is None:
+        # Fail closed for old unapproved code-copy offers or serialized data.
+        if type(reply) is not str or _VISIBLE_TOKEN.search(reply) or reply.lstrip().startswith(("{", "[")):
+            raise ValueError("Unsafe legacy reply")
+        return build_reply_payload(to, reply, interactive=interactive)
+    if not interactive:
+        raise PermissionError("Interactive slot delivery is not enabled")
+    validate_slot_payload(slot_payload)
+    if reply != slot_payload["interactive"]["body"]["text"]:
+        raise ValueError("Reply text and payload disagree")
+    if type(to) is not str or not to:
+        raise ValueError("Invalid slot recipient")
+    return {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
+            **slot_payload}

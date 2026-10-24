@@ -7,8 +7,8 @@ module accepts ONLY signed Meta events already validated by the WSGI layer;
 it never transmits anything or changes Google Calendar, medical records,
 billing, or real appointments.
 
-Questionnaire replies use fixed numeric choices; slot replies use offer-bound
-codes. Arbitrary clinical narratives are neither recorded nor forwarded. Every WhatsApp event is deduplicated
+Questionnaire replies use fixed numeric choices; slot decisions use offer-bound
+interactive IDs, never visible copy/paste codes. Arbitrary clinical narratives are neither recorded nor forwarded. Every WhatsApp event is deduplicated
 before returning HTTP acknowledgment. Roles require individual opt-in.
 """
 from __future__ import annotations
@@ -51,9 +51,10 @@ _SESSION_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_sessions (
 # Never run DDL from a patient turn. Missing column fails closed on SELECT.
 _OFFER_SCHEMA_UPGRADE_SQL = """ALTER TABLE nexus_family_pilot_sessions
     ADD COLUMN IF NOT EXISTS offer_snapshot TEXT"""
-# Proposed pilot UX/TTL, not approved business policy; review before activation.
-_OFFER_TTL_SECONDS = 180
-_OFFER_CODE = re.compile(r"([A-F0-9]{32})-([1-9][0-9]*)\Z")
+# No approved default: the caller must supply an operationally approved TTL.
+# This technical ceiling is not an approved business validity period.
+_MAX_OFFER_TTL_SECONDS = 86400
+_INTERACTIVE_ID = re.compile(r"NXS1\.[0-9a-f]{64}\Z")
 _SESSION_FIELDS = ("stage", "motive", "visit_kind", "exams", "exam_kind",
                    "selected_slot", "offer_snapshot")
 
@@ -68,12 +69,15 @@ _BOOKING_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_bookings (
 )"""
 _EVENTS_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_events (
   clinic_id TEXT NOT NULL, event_digest TEXT NOT NULL,
-  sender_digest TEXT NOT NULL, reply_text TEXT NOT NULL,
+  sender_digest TEXT NOT NULL, reply_text TEXT NOT NULL, reply_payload JSONB,
   delivery_state TEXT NOT NULL DEFAULT 'queued'
    CHECK(delivery_state IN ('queued','attempted','accepted','unknown','none')),
   recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY(clinic_id,event_digest)
 )"""
+# Specification only; no request path executes this ALTER statement.
+_REPLY_SCHEMA_UPGRADE_SQL = """ALTER TABLE nexus_family_pilot_events
+    ADD COLUMN IF NOT EXISTS reply_payload JSONB"""
 _META_STATUS_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_meta_statuses (
   clinic_id TEXT NOT NULL, event_digest TEXT NOT NULL,
   provider_state TEXT NOT NULL
@@ -142,26 +146,40 @@ def _parse(raw: bytes, *, phone_id: str) -> dict:
         if type(button) is dict:
             body = button.get("payload") or button.get("text")
     elif msg_type == "interactive":
-        interaction = event.get("interactive", {})
-        if type(interaction) is dict:
-            chosen = interaction.get("button_reply", {})
-            if type(chosen) is dict:
-                body = chosen.get("id") or chosen.get("title")
+        interaction = event.get("interactive")
+        if type(interaction) is not dict:
+            raise ValueError("Invalid interactive reply")
+        reply_kind = interaction.get("type")
+        if reply_kind not in ("list_reply", "button_reply"):
+            raise ValueError("Unsupported interactive reply")
+        other = "button_reply" if reply_kind == "list_reply" else "list_reply"
+        chosen = interaction.get(reply_kind)
+        if other in interaction or type(chosen) is not dict:
+            raise ValueError("Mixed interactive reply")
+        # A title is user-facing presentation, NEVER an authenticated choice ID.
+        body = chosen.get("id")
+        if type(body) is not str or not body or len(body) > 200:
+            raise ValueError("Missing interactive choice ID")
     if (type(sender) is not str or not PHONE.fullmatch(sender)
             or type(provider_id) is not str or not MESSAGE_ID.fullmatch(provider_id)):
         raise ValueError("Invalid incoming identity")
     if type(body) is not str or len(body) > 200:
         raise ValueError("Only short fictional text or invite buttons supported")
-    normalized = body.strip().upper()
-    # Exact button labels and payloads; never treat generic questionnaire
-    # answers ('1'/'2') as opt-in to receive WhatsApp replies.
-    if normalized in ("SIM, PARTICIPO", "NEXUS_CONVITE_SIM", "NEXUS-INVITE-YES"):
-        normalized = "ACEITO"
-    elif normalized in ("NÃO, OBRIGADO", "NAO, OBRIGADO",
-                        "NEXUS_CONVITE_NAO", "NEXUS-INVITE-NO"):
-        normalized = "PARAR"
+    # Preserve opaque interactive IDs exactly (case and bytes), while keeping
+    # the historical explicit invite/control allowlist. Titles never enter here.
+    input_kind = reply_kind if msg_type == "interactive" else msg_type
+    normalized = body if msg_type == "interactive" else body.strip().upper()
+    control = body.strip().upper()
+    if input_kind != "list_reply":
+        if control in ("SIM, PARTICIPO", "NEXUS_CONVITE_SIM", "NEXUS-INVITE-YES"):
+            normalized = "ACEITO"
+        elif control in ("NÃO, OBRIGADO", "NAO, OBRIGADO",
+                         "NEXUS_CONVITE_NAO", "NEXUS-INVITE-NO", "PARAR", "STOP"):
+            # STOP is deliberately routed to the existing consent-revocation
+            # branch, not just session termination (separately reviewed change).
+            normalized = "PARAR"
     return {"kind": "message", "sender": sender,
-            "provider_id": provider_id, "body": normalized}
+            "provider_id": provider_id, "body": normalized, "input_kind": input_kind}
 
 
 def _slots_available(cur, clinic_id: str) -> tuple[tuple[str,str], ...]:
@@ -196,7 +214,9 @@ def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
         expires = datetime.fromisoformat(offer["expires"])
         if (created.tzinfo is None or expires.tzinfo is None
                 or not created <= now < expires
-                or expires - created != timedelta(seconds=_OFFER_TTL_SECONDS)):
+                or type(offer.get("ttl_seconds")) is not int
+                or not 1 <= offer["ttl_seconds"] <= _MAX_OFFER_TTL_SECONDS
+                or expires - created != timedelta(seconds=offer["ttl_seconds"])):
             return None
         options = offer["options"]
         if (type(options) is not list or not 1 <= len(options) <= len(SLOTS)
@@ -209,33 +229,48 @@ def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
         return None
 
 
-def _offer_code(offer: dict, index: int) -> str:
-    return f"{offer['id']}-{index}"
+def _offer_code(offer: dict, slot: str, action: str, digest_key: bytes) -> str:
+    """Opaque ID bound to identity, generation, slot, expiry and action."""
+    if not isinstance(digest_key, bytes) or len(digest_key) < 32:
+        raise ValueError("Missing offer digest key")
+    if action not in ("select", "confirm", "back"):
+        raise ValueError("Invalid offer action")
+    return "NXS1." + _digest(digest_key, "family_offer_action_v1", offer["clinic"],
+        offer["contact"], offer["id"], str(offer["v"]), slot, action, offer["expires"])
 
 
-def _menu(cur, clinic_id: str, contact_digest: str, session: dict) -> str:
-    """Persist exactly the list rendered, before caller records its reply.
+def _validate_offer_configuration(offer_ttl_seconds, digest_key):
+    if (type(offer_ttl_seconds) is not int
+            or not 1 <= offer_ttl_seconds <= _MAX_OFFER_TTL_SECONDS):
+        raise ValueError("Explicit approved offer validity required")
+    if not isinstance(digest_key, bytes) or len(digest_key) < 32:
+        raise ValueError("Missing offer digest key")
 
-    UX change (inactive pilot): generation-bound codes, not bare numbers.
-    Requires main team/Trinity approval before activation. This is not proof of delivery.
+
+def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
+          offer_ttl_seconds, digest_key: bytes, reply_plan: dict, notice: str = "") -> str:
+    """Persist the offered order; IDs go ONLY in the outbound payload.
+
+    UX still requires main team/Trinity approval. This is not proof of delivery.
     """
+    _validate_offer_configuration(offer_ttl_seconds, digest_key)
     available = _slots_available(cur, clinic_id)
     now = _offer_now(cur)
     session.update(stage="slots", selected_slot=None, offer_snapshot=None)
     if available:
         offer = {"v": 1, "id": secrets.token_hex(16).upper(),
                  "clinic": clinic_id, "contact": contact_digest,
-                 "created": now.isoformat(),
-                 "expires": (now + timedelta(seconds=_OFFER_TTL_SECONDS)).isoformat(),
+                 "created": now.isoformat(), "ttl_seconds": offer_ttl_seconds,
+                 "expires": (now + timedelta(seconds=offer_ttl_seconds)).isoformat(),
                  "options": [list(x) for x in available]}
         session["offer_snapshot"] = json.dumps(offer, separators=(",", ":"))
-        response = ("SIMULACAO: escolha um horario ficticio pelo CODIGO: " +
-                    "; ".join(f"{i}. {label} [" + _offer_code(offer, i) + "]"
-                              for i, (_, label) in enumerate(available, 1)) +
-                    ". Copie o codigo completo; numeros sozinhos nao selecionam. "
-                    "Validade: 3 minutos. Depois confirme com o mesmo codigo.")
+        response = notice + "SIMULACAO: escolha um horario ficticio no menu."
+        from .family_pilot_buttons import build_slot_menu
+        reply_plan.update(build_slot_menu(response, tuple(
+            (_offer_code(offer, slot, "select", digest_key), label)
+            for slot, label in available)))
     else:
-        response = "SIMULACAO: todos os horarios ficticios estao ocupados."
+        response = notice + "SIMULACAO: todos os horarios ficticios estao ocupados."
     _save_session(cur, clinic_id, contact_digest, session)
     return response
 
@@ -282,7 +317,13 @@ def _save_session(cur, clinic_id: str, contact_digest: str, session: dict):
 
 
 def _patient_turn(cur, clinic: str, digest: str, text: str,
-                  *, enforce_window: bool = False) -> str:
+                  *, enforce_window: bool = False, offer_ttl_seconds=None,
+                  digest_key: bytes | None = None, input_kind: str = "text",
+                  reply_plan: dict | None = None) -> str:
+    if reply_plan is None:
+        reply_plan = {}
+    else:
+        reply_plan.clear()
     # Keep original pure fixture/smoke runs independent of scheduling.
     # Every REAL signed-pilot turn uses the database clock instead.
     if enforce_window:
@@ -292,9 +333,15 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    def fresh_menu(notice=""):
+        return _menu(cur, clinic, digest, session,
+                     offer_ttl_seconds=offer_ttl_seconds, digest_key=digest_key,
+                     reply_plan=reply_plan, notice=notice)
     # Resolve only buttons from the current step. A tap on an older
     # questionnaire button must not silently answer another question.
     from .family_pilot_buttons import resolve_button_choice
+    if text.startswith("NX_") and input_kind != "button_reply":
+        return "Use os botoes da pergunta atual."
     choice = resolve_button_choice(phase, text)
     if choice is None:
         return "Esse botao nao vale mais. Responda a pergunta atual."
@@ -335,48 +382,50 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         session["exams"] = EXAMS[text]
         session["stage"] = "exam_kind" if text == "1" else "slots"
         response = ("Qual exame ficticio? 1. Radiografia; 2. Tomografia; 3. Outro."
-                    if text == "1" else _menu(cur, clinic, digest, session))
+                    if text == "1" else fresh_menu())
     elif phase == "exam_kind":
         if text not in EXAM_KIND:
             return "Exame ficticio: 1. Radiografia; 2. Tomografia; 3. Outro."
         session["exam_kind"] = EXAM_KIND[text]
         session["stage"] = "slots"
-        response = _menu(cur, clinic, digest, session)
+        response = fresh_menu()
     elif phase == "slots":
+        _validate_offer_configuration(offer_ttl_seconds, digest_key)
         offer = _read_offer(session, clinic, digest, _offer_now(cur))
         if offer is None:
-            return "Oferta vencida ou invalida. Escolha novamente. " + _menu(cur, clinic, digest, session)
-        match = _OFFER_CODE.fullmatch(text)
-        if not match or match[1] != offer["id"] or not 1 <= int(match[2]) <= len(offer["options"]):
-            # Do not replace a valid offer on an unrelated/stale message.
-            return "Use o CODIGO completo da oferta atual; numero ou codigo antigo nao seleciona."
-        slot, label = offer["options"][int(match[2])-1]
-        if (slot, label) not in SLOTS or (slot, label) not in _slots_available(cur, clinic):
-            return "Esse horario mudou ou ficou indisponivel. Escolha novamente. " + _menu(cur, clinic, digest, session)
+            return fresh_menu('Esta oferta venceu. Escolha novamente. ')
+        if input_kind not in ("list_reply", "button_reply") or not _INTERACTIVE_ID.fullmatch(text):
+            return "Escolha pelo menu de horarios. Se precisar de ajuda, contate a recepcao por outro canal."
+        chosen = next((tuple(option) for option in offer["options"]
+            if hmac.compare_digest(text, _offer_code(offer, option[0], "select", digest_key))), None)
+        if chosen is None:
+            return fresh_menu('Esse menu nao e mais valido. Escolha novamente. ')
+        slot, label = chosen
+        if chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
+            return fresh_menu('Esse horario mudou ou ficou indisponivel. Escolha novamente. ')
         session["selected_slot"] = slot
         session["stage"] = "confirm"
-        # Deliberately not the legacy 'Voce escolheu' prefix: its static
-        # NX_CONF buttons cannot bind a confirmation to an offer generation.
-        response = (f"Selecao ficticia: {label}. Envie CONFIRMAR {text} "
-                    "ou VOLTAR. Numero/CONFIRMAR sem codigo nao confirma.")
+        response = f"SIMULACAO: confirmar {label}?"
+        from .family_pilot_buttons import build_slot_confirmation
+        reply_plan.update(build_slot_confirmation(response,
+            _offer_code(offer, slot, "confirm", digest_key),
+            _offer_code(offer, slot, "back", digest_key)))
     elif phase == "confirm":
-        if text == "VOLTAR":
-            session["stage"] = "slots"
-            session["selected_slot"] = None
-            response = _menu(cur, clinic, digest, session)
-        elif text.startswith("CONFIRMAR "):
-            offer = _read_offer(session, clinic, digest, _offer_now(cur))
-            if offer is None:
-                return "Oferta vencida ou invalida. Escolha novamente. " + _menu(cur, clinic, digest, session)
-            slot = session["selected_slot"]
-            match = _OFFER_CODE.fullmatch(text[len("CONFIRMAR "):])
-            if (not match or match[1] != offer["id"]
-                    or not 1 <= int(match[2]) <= len(offer["options"])
-                    or offer["options"][int(match[2])-1][0] != slot):
-                return "Confirme com o mesmo CODIGO da selecao atual."
-            chosen = tuple(offer["options"][int(match[2])-1])
+        _validate_offer_configuration(offer_ttl_seconds, digest_key)
+        offer = _read_offer(session, clinic, digest, _offer_now(cur))
+        if offer is None:
+            return fresh_menu('Esta oferta venceu. Escolha novamente. ')
+        slot = session["selected_slot"]
+        chosen = next((tuple(x) for x in offer["options"] if x[0] == slot), None)
+        if chosen is None:
+            return fresh_menu('Selecao invalida. Escolha novamente. ')
+        if input_kind != "button_reply" or not _INTERACTIVE_ID.fullmatch(text):
+            return "Use Confirmar ou Voltar na selecao atual. Se precisar de ajuda, contate a recepcao por outro canal."
+        if hmac.compare_digest(text, _offer_code(offer, slot, "back", digest_key)):
+            response = fresh_menu()
+        elif hmac.compare_digest(text, _offer_code(offer, slot, "confirm", digest_key)):
             if chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
-                return "Esse horario mudou ou ficou indisponivel. Escolha novamente. " + _menu(cur, clinic, digest, session)
+                return fresh_menu('Esse horario mudou ou ficou indisponivel. Escolha novamente. ')
             # Recheck immediately before the INSERT: a slow conversation
             # starting at 04:59 must not reserve at 05:00 or later.
             if enforce_window:
@@ -391,8 +440,9 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             if enforce_window:
                 # Clock verdict is evaluated by PostgreSQL in the SAME
                 # statement which claims the slot, not just before it.
-                # The server must never convert an expired window into a
-                # successful booking even if earlier steps were in time.
+                # This does NOT close the documented deadline-after-lock gap:
+                # a uniqueness wait can outlive predicate evaluation. Activation
+                # still requires the separate PostgreSQL lock/deadline gate.
                 cur.execute("""INSERT INTO nexus_family_pilot_bookings
                     (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
                     SELECT %s,%s,%s,c.role,%s,%s,%s,%s
@@ -429,9 +479,9 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             else:
                 session["stage"] = "slots"
                 session["selected_slot"] = None
-                response = "A vaga nao foi reservada (indisponivel ou prazo encerrado). Escolha novamente. " + _menu(cur, clinic, digest, session)
+                response = fresh_menu('A vaga nao foi reservada (indisponivel ou prazo encerrado). Escolha novamente. ')
         else:
-            return "Envie CONFIRMAR seguido do CODIGO da selecao atual, ou VOLTAR."
+            return "Esse botao nao pertence a selecao atual. Use os botoes atuais."
     else:
         raise RuntimeError("Unknown fictional phase")
     _save_session(cur,clinic,digest,session)
@@ -439,7 +489,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
 
 
 def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
-                         test_phone_number_id: str, dsn: str) -> dict:
+                         test_phone_number_id: str, dsn: str,
+                         offer_ttl_seconds=None) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     The returning sender is ephemeral, used by a separate opt-in sender
@@ -490,6 +541,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         "sender": None, "event_digest": event_digest,
                         "reply": None, "kind": event["kind"], "receipt": receipt}
             outcome = "prompt"
+            reply_plan = {}
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -520,7 +572,9 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         state = phase(cur,clinic_id)
                         if state == "open":
                             reply = _patient_turn(cur,clinic_id,sender_digest,
-                                                  "NEXUS PILOTO",enforce_window=True)
+                                                  "NEXUS PILOTO",enforce_window=True,
+                                                  offer_ttl_seconds=offer_ttl_seconds,
+                                                  digest_key=digest_key, reply_plan=reply_plan)
                         else:
                             reply = ("Obrigado por aceitar o convite NEXUS! "
                                      "O teste ficticio ainda nao esta aberto. "
@@ -543,15 +597,22 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     reply = "Medico de teste: envie AGENDA ou RESUMO (somente leitura)."
             else:
                 reply = _patient_turn(cur,clinic_id,sender_digest,event["body"],
-                                      enforce_window=True)
+                                      enforce_window=True, input_kind=event.get("input_kind", "text"),
+                                      offer_ttl_seconds=offer_ttl_seconds,
+                                      digest_key=digest_key, reply_plan=reply_plan)
                 if reply.startswith("O desafio ainda nao abriu"):
                     outcome = "before_open"
                 elif reply.startswith("DESAFIO ENCERRADO"):
                     outcome = "after_close"
                 elif reply.startswith("SIMULACAO CONFIRMADA"):
                     outcome = "confirmed"
-                elif reply.startswith("Outro participante"):
+                elif reply.startswith(("Outro participante", "Esse horario", "A vaga nao")):
                     outcome = "slot_conflict"
+            if reply_plan:
+                from .family_pilot_buttons import validate_slot_payload
+                validate_slot_payload(reply_plan)
+                if reply_plan["interactive"]["body"]["text"] != reply:
+                    raise ValueError("Reply text and payload disagree")
             cur.execute("""INSERT INTO nexus_family_pilot_audit
                 (clinic_id,event_digest,role,event_kind,outcome)
                 VALUES (%s,%s,%s,%s,%s)""",
@@ -559,9 +620,10 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                  "status" if event["kind"]=="status" else
                  ("doctor" if role=="MEDICO" else "patient"),outcome))
             cur.execute("""INSERT INTO nexus_family_pilot_events
-                (clinic_id,event_digest,sender_digest,reply_text,delivery_state)
-                VALUES(%s,%s,%s,%s,%s)""",
+                (clinic_id,event_digest,sender_digest,reply_text,reply_payload,delivery_state)
+                VALUES(%s,%s,%s,%s,%s::jsonb,%s)""",
                 (clinic_id,event_digest,sender_digest,reply,
+                 json.dumps(reply_plan, separators=(",", ":")) if reply_plan else None,
                  "queued" if reply else "none"))
     return {"ack_authorized": True, "new": True,
             "sender": event["sender"] if reply else None,
