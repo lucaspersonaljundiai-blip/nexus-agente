@@ -50,6 +50,27 @@ def _aware(value):
     return value
 
 
+def _check_read_policy(context, current, now):
+    if (type(current) is not CurrentCalendarReadPolicy
+            or type(current.scope) is not CalendarScope
+            or current.read_authorized is not True
+            or current.clinic_consented is not True
+            or current.paused is not False or current.revoked is not False
+            or (current.operator_id, current.clinic_id,
+                current.scope.calendar_id, current.google_account) !=
+               (context.operator_id, context.clinic_id,
+                context.calendar_id, context.expected_google_account)
+            or type(current.permission_version) is not str
+            or not 1 <= len(current.permission_version) <= 128
+            or any(ord(c) < 33 or ord(c) > 126
+                   for c in current.permission_version)
+            or now >= _aware(current.valid_until)
+            or now >= context.expires_at):
+        raise ValueError()
+    ZoneInfo(current.calendar_timezone)
+
+
+
 class GoogleOperatorCalendarReader:
     """Recheck current session/policy around vault I/O and EVERY provider page.
 
@@ -75,6 +96,26 @@ class GoogleOperatorCalendarReader:
     def __repr__(self):
         return 'GoogleOperatorCalendarReader(<trusted dependencies>)'
 
+    def check_read_authorization(self, environ):
+        """Current policy snapshot for UI eligibility, not a grant or read.
+
+        Only session/policy repositories are touched. No credential or provider
+        access. A later read must independently repeat all authorization checks.
+        """
+        try:
+            if not self._enabled:
+                raise ValueError()
+            before = _aware(self._clock())
+            context = self._resolve(environ)
+            policy = self._policy(context)
+            now = _aware(self._clock())
+            if now < before:
+                raise ValueError()
+            _check_read_policy(context, policy, now)
+            return policy
+        except Exception:
+            raise CalendarReadOnlyError('Authorized Calendar read unavailable') from None
+
     def read(self, environ, *, period_start, period_end):
         """Return busy evidence only. No client-supplied clinic/scope/grant IDs."""
         try:
@@ -87,29 +128,11 @@ class GoogleOperatorCalendarReader:
             context = self._resolve(environ)
             policy = self._policy(context)
 
-            def check_policy(current, now):
-                if (type(current) is not CurrentCalendarReadPolicy
-                        or type(current.scope) is not CalendarScope
-                        or current.read_authorized is not True
-                        or current.clinic_consented is not True
-                        or current.paused is not False or current.revoked is not False
-                        or (current.operator_id, current.clinic_id,
-                            current.scope.calendar_id, current.google_account) !=
-                           (context.operator_id, context.clinic_id,
-                            context.calendar_id, context.expected_google_account)
-                        or type(current.permission_version) is not str
-                        or not 1 <= len(current.permission_version) <= 128
-                        or any(ord(c) < 33 or ord(c) > 126
-                               for c in current.permission_version)
-                        or now >= _aware(current.valid_until)
-                        or now >= context.expires_at):
-                    raise ValueError()
-                ZoneInfo(current.calendar_timezone)
 
             last_checked = _aware(self._clock())
             if last_checked < started:
                 raise ValueError()
-            check_policy(policy, last_checked)
+            _check_read_policy(context, policy, last_checked)
             credential = self._credential(VerifiedAccountBinding(
                 context.clinic_id, context.calendar_id, context.expected_google_account))
             if (type(credential) is not StoredGoogleReadCredential
@@ -130,7 +153,7 @@ class GoogleOperatorCalendarReader:
                         or now + timedelta(minutes=2) >= _aware(credential.expires_at)
                         or end <= now):
                     raise ValueError()
-                check_policy(current_policy, now)
+                _check_read_policy(context, current_policy, now)
                 last_checked = now
                 return now
 

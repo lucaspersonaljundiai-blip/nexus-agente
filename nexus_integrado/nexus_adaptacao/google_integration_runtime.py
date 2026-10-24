@@ -173,8 +173,9 @@ def build_calendar_reader(env, *, enabled=False, connect=None, page_loader=None,
     every read still requires a current session, exact configured binding and a
     separately provisioned current DB policy with consent/read permission. OAuth
     link permission alone is insufficient. Construction performs no I/O, policy
-    provisioning, token refresh or provider calls. This is not called by runtime
-    routing; deployment/schema/consent approval remain separate requirements.
+    provisioning, token refresh or provider calls. Runtime calls this factory
+    only for independently gated first-party read preparation/verification paths;
+    deployment/schema/consent approval remain separate requirements.
 
     The default provider adapter is the existing bounded GET-only transport.
     The host connection factory must return fresh exclusive transactions with
@@ -302,11 +303,14 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
 
 class GoogleIntegrationRuntime:
     def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime,
-                 identification=None):
+                 identification=None, calendar_reader_builder=build_calendar_reader):
         if identification is not None and (type(identification) is not GoogleOperatorIdentificationHTTP
                 or (env.get('NEXUS_GOOGLE_ORIGIN') and
                     env['NEXUS_GOOGLE_ORIGIN'] != identification.origin)):
             raise ValueError('Explicit compatible identification application required')
+        if not callable(calendar_reader_builder):
+            raise ValueError("Explicit Calendar reader factory required")
+        self.calendar_reader_builder = calendar_reader_builder
         self.identification = identification
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
         self._lock = Lock()
@@ -353,6 +357,10 @@ class GoogleIntegrationRuntime:
         if environ.get('REQUEST_METHOD') != expected_method:
             return _response(start_response, '405 Method Not Allowed',
                 {'error': 'method_not_allowed'}, [('Allow', expected_method)])
+        read_path = path in ('/operator/calendar/read-script',
+                             '/operator/calendar/read-session', '/operator/calendar/verify')
+        if read_path and self.env.get('NEXUS_GOOGLE_CALENDAR_READ_ENABLED') != '1':
+            return _response(start_response,'503 Service Unavailable',{'error':'calendar_read_disabled'})
         status = configuration_status(self.env)
         if not status['enabled'] or status['missing_settings']:
             return _response(start_response, '503 Service Unavailable', {
@@ -375,7 +383,16 @@ class GoogleIntegrationRuntime:
                 oauth, login = self._apps
             if path in CALENDAR_HANDOFF_ROUTES or (path == '/oauth/google/callback'
                     and 'text/html' in environ.get('HTTP_ACCEPT', '').split(',')):
-                return CalendarHandoff(oauth)(environ, start_response)
+                reader = None
+                if self.env.get('NEXUS_GOOGLE_CALENDAR_READ_ENABLED') == '1' and (
+                        path == '/operator/calendar' or read_path):
+                    try:
+                        reader = self.calendar_reader_builder(self.env, enabled=True)
+                    except Exception:
+                        if read_path:
+                            return _response(start_response,'503 Service Unavailable',
+                                {'error':'calendar_read_configuration_required'})
+                return CalendarHandoff(oauth, reader=reader)(environ, start_response)
             return (login if path.startswith('/operator/') else oauth)(environ, start_response)
         except Exception:
             return _response(start_response, '503 Service Unavailable', {
