@@ -383,9 +383,8 @@ def _private_test_post(config, body, *, clock, earliest, deadline):
                     type(messages[0].get('id')) is not str or
                     not re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,234}', messages[0]['id'])):
                 raise ValueError('Unconfirmed provider acceptance')
-            return hmac.new(config['digest_key'],
-                ('outbound\0'+config['clinic']+'\0'+messages[0]['id']).encode(),
-                hashlib.sha256).hexdigest()
+            from .meta_test_pg_inbox import _outbound_provider_digest
+            return _outbound_provider_digest(config['digest_key'], config['clinic'], messages[0]['id'])
     except _PrivateReplyFailure:
         raise
     except urllib.error.HTTPError as error:
@@ -456,3 +455,52 @@ def send_private_approved_test_reply(env, approval, *, clock=time.time):
     return {**diagnostic, 'provider_accepted': accepted, 'delivery_confirmed': False,
         'result_persisted': persisted, 'reconciliation_required': not accepted or not persisted,
         'retry_allowed': False, 'test_only': True}
+
+
+def inspect_private_test_receipts(cursor, *, clinic_id: str, approval_id: str) -> dict:
+    """Private READ-ONLY snapshot on a trusted, caller-owned database cursor.
+
+    Not operator authentication, a receipt lease or a delivery-state mutator.
+    Source tables/keys must share trusted sandbox custody. Never use timestamps
+    to fill missing linkage. Unknown/null attempts or ambiguous evidence raise;
+    absent/legacy-NULL status matches return correlation_available=False.
+    Reports provider observations, not human reading or a new send permission.
+    """
+    try:
+        if (type(clinic_id) is not str or not clinic_id or type(approval_id) is not str or
+                not re.fullmatch(r'[A-Za-z0-9_-]{1,96}', approval_id)):
+            raise ValueError()
+        key = 'private-test-run-v1:' + approval_id
+        query = ('SELECT state,provider_id_digest FROM nexus_meta_test_reply_attempts '
+                 'WHERE clinic_id=%s AND inbound_event_key=%s')
+        cursor.execute(query, (clinic_id, key))
+        attempt = cursor.fetchone()
+        if (not attempt or len(attempt) != 2 or attempt[0] != 'accepted' or
+                type(attempt[1]) is not str or not re.fullmatch(r'[0-9a-f]{64}', attempt[1])):
+            raise ValueError()
+        # A provider identity reused by multiple claims is ambiguous, never
+        # silently select the most recent approval. LIMIT 2 is sufficient.
+        cursor.execute('SELECT inbound_event_key FROM nexus_meta_test_reply_attempts '
+            'WHERE clinic_id=%s AND provider_id_digest=%s LIMIT 2', (clinic_id, attempt[1]))
+        if cursor.fetchall() != [(key,)]:
+            raise ValueError()
+        cursor.execute('SELECT delivery_state FROM nexus_meta_sandbox_events '
+            "WHERE clinic_id=%s AND kind='status' AND provider_id_digest=%s LIMIT 101",
+            (clinic_id, attempt[1]))
+        records = cursor.fetchall()
+        if len(records) > 100 or any(type(r) is not tuple or len(r) != 1 or
+                r[0] not in ('sent', 'delivered', 'read', 'failed') for r in records):
+            raise ValueError()
+        cursor.execute(query, (clinic_id, key))
+        if cursor.fetchone() != attempt:
+            raise ValueError()
+        states = tuple(sorted({r[0] for r in records}))
+        # No matches (including old NULL rows) is unavailable evidence, not
+        # proof of non-delivery. Never promote an empty observation to success.
+        return {'correlation_available': bool(states), 'observed_states': states,
+            'provider_delivered_or_read': bool(set(states) & {'delivered', 'read'}),
+            'provider_read_reported': 'read' in states,
+            'provider_failure_reported': 'failed' in states,
+            'retry_allowed': False}
+    except Exception:
+        raise ValueError('Private receipt correlation unavailable') from None
