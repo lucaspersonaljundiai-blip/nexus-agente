@@ -138,6 +138,10 @@ def _event_blocker(event: dict[str, Any], zone: ZoneInfo, *, calendar_id: str,
     # Estados desconhecidos ficam ocupados por segurança.
     if event.get("status") == "cancelled" or event.get("transparency") == "transparent":
         return None
+    # Google still supplies a compatibility end when the actual end is unknown.
+    # Treating that value as a finite blocker could invent availability after it.
+    if event.get("endTimeUnspecified", False) is not False:
+        raise CalendarReadOnlyError("Evento sem fim explicitamente definido")
     start_field, end_field = event.get("start"), event.get("end")
     if not isinstance(start_field, dict) or not isinstance(end_field, dict):
         raise CalendarReadOnlyError("Evento sem início ou fim")
@@ -202,7 +206,7 @@ def fetch_google_busy_snapshot(
         "orderBy": "startTime",
         "maxResults": "2500",
         # Pedir campos mínimos: sem nome do paciente ou descrição do evento.
-        "fields": "nextPageToken,items(id,status,transparency,start,end)",
+        "fields": "nextPageToken,items(id,status,transparency,start,end,endTimeUnspecified)",
     }
     seen_tokens: set[str] = set()
     # Track ALL source event identities, including explicitly free/cancelled.
@@ -237,6 +241,7 @@ def fetch_google_busy_snapshot(
                 fingerprint = sha256(dumps([
                     event.get("status"), event.get("transparency"),
                     event.get("start"), event.get("end"),
+                    event.get("endTimeUnspecified", False),
                 ], sort_keys=True, separators=(",", ":"), allow_nan=False).encode()).digest()
             except (ValueError, TypeError):
                 raise CalendarReadOnlyError("Campos de evento malformados") from None

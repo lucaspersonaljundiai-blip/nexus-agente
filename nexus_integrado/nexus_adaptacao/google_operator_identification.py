@@ -121,8 +121,10 @@ class GoogleOperatorIdentification:
             fields=parse_qsl(raw_query,keep_blank_values=True,strict_parsing=True,
                 encoding='utf-8',errors='strict',max_num_fields=12)
             params=dict(fields)
-            if (len(params)!=len(fields) or not set(params)<={'state','code','error','scope','authuser','prompt','hd'}
+            # Optional response issuer is checked exactly, never used as identity proof.
+            if (len(params)!=len(fields) or not set(params)<={'state','code','error','scope','authuser','prompt','hd','iss'}
                     or any(not v or any(ord(c)<32 or ord(c)==127 for c in v) for v in params.values())
+                    or ('iss' in params and params['iss']!='https://accounts.google.com')
                     or ('scope' in params and params['scope']!='openid')):raise ValueError()
             challenge=_digest(b'identification-supervisor',supervisor_challenge)
             browser=_digest(b'identification-browser',browser_secret)

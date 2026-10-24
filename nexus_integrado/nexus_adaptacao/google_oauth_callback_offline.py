@@ -23,7 +23,7 @@ from .google_oauth_readonly_preflight import (
 )
 
 _ALLOWED = frozenset((
-    "state", "code", "scope", "authuser", "prompt", "hd",
+    "state", "code", "scope", "authuser", "prompt", "hd", "iss",
     "error", "error_description", "error_uri",
 ))
 _PERCENT_BAD = re.compile(r"%(?![0-9A-Fa-f]{2})")
@@ -67,6 +67,10 @@ def parse_google_callback_query(raw_query: str, *,
             or any(any(ord(c) < 32 or ord(c) == 127 for c in v)
                    for v in params.values())):
         raise ValueError("Parâmetro OAuth não permitido")
+    # Optional RFC 9207 response metadata. Exact configured issuer only; this
+    # query value never replaces signed ID-token/nonce/access-token verification.
+    if "iss" in params and params["iss"] != "https://accounts.google.com":
+        raise PermissionError("Emissor de resposta OAuth inválido")
     state = params.get("state")
     if type(state) is not str or not _STATE.fullmatch(state):
         raise PermissionError("Estado OAuth obrigatório e opaco")
