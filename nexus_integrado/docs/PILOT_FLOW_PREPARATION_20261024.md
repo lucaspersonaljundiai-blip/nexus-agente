@@ -402,3 +402,24 @@ respectivas. **P1–P8 continuam sem prova externa e NO-GO E2E.**
 Quatro papéis fictícios de pacientes permanecem no cenário; escala humana
 depende de decisão da coordenação e consentimento, sem convocação.
 Nenhum merge, deploy, credencial, agenda real, contato externo ou custo.
+
+
+## Incremento Morpheus — handoff direto respeita single-slot persistente (24/10/2026)
+
+**Base fixa:** PR #86 DRAFT, branch `morpheus/pilot-flow-20261024`, HEAD inicial `4319ea634ece38e1f37b92af7ddd5c76954c5f0d`. Reserva **antes do código**: [issue #46/6382983265](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6382983265). Issues #46/#47/#78/#79 consultadas. Nenhuma alteração em Skynet, Trinity ou no ChangeStore do contrato paralelo.
+
+**Defeito real e reprodução limitada:** no blob de origem de `cascade_outbox.py` (`4dc21070c2cecf0d69357f02d5a1057feb7ecc08`), `CascadeOutbox.reconcile` validava status/expiração/consentimento/job, mas ignorava o opt-in persistente `cascade_slot_policy`. Reproduzido em SQLite in-memory com **método reconcile transcrito literalmente** desse blob, oferta `initiator=nexus, option_ids=('d1','extra')`, `single_slot=1`, job preparado e autorização verdadeira: o status permaneceu **queued** indevidamente. O wrapper `CascadeEngine._reconcile` já defendia o fluxo público, mas o outbox direto ainda era vulnerável à omissão pelo futuro worker. O achado é **local**, não envio real.
+
+**Correção publicada na própria branch/PR:**
+- `5d30173040f81feaca7703173a8b3ed96accfec2`: `nexus_integrado/nexus_adaptacao/cascade_outbox.py` — helper `_menu_allowed` consulta a política persistida (sem confiar em flag antiga do worker); aplicado em `reconcile`, `preflight` e `acknowledge`. Não muda ofertas `patient`, clínicas sem opt-in ou menus unitários.
+- `45e8a13633d7ba45685be114f627a53d51df793a`: `nexus_integrado/tests/test_pilot_contact_policy_outbox.py` — **três regressões de integração escritas mas ainda NÃO executadas**: `test_direct_claim_obsoletes_multislot_after_policy_opt_in`, `test_direct_preflight_rejects_multislot_after_policy_opt_in`, `test_direct_ack_rejects_multislot_after_policy_opt_in`.
+- Git blobs pós-código: outbox `43189e8176aa968bc063553d35f1fe609b2bb32c`; testes `43154ecd26af0b96d928a3a9504275c107f1c0ec`. Compare do GitHub a partir de `4319ea6`: **ahead=2, behind=0**, só esses dois arquivos alterados antes deste checkpoint.
+
+**Validações realmente realizadas:** checkout integral **não disponível** no container; `git ls-remote https://github.com/lucaspersonaljundiai-blip/nexus-agente.git` falhou por DNS (`Could not resolve host: github.com`). Fonte e blobs foram lidos via conector GitHub do SHA fixo, não reconstruídos de backup.
+- `python /mnt/data/morpheus_repro.py`: **reprodução pré-correção** sobre método real transcrito, status `queued` para multivaga automática com política estrita.
+- `python -m py_compile /mnt/data/morpheus_repro_after.py && python /mnt/data/morpheus_repro_after.py`: **4/4 verificações locais SQLite PASS** em método `reconcile` e helper extraídos da correção: multivaga automática com opt-in → `obsolete`; menu unitário com opt-in → `queued`; multivaga sem opt-in → `queued`; multivaga com `initiator=patient` → `queued`. **Micro-reprodução isolada, NÃO suíte integrada do repositório**.
+- Conferência via conector GitHub: import, três guardas e nomes de regressões presentes nos blobs publicados. **NÃO executados:** os três novos testes integrados; módulos completos/CI, suite ampla, PostgreSQL real, WhatsApp, Google Calendar, autenticação de intenção ou E2E. Nenhuma falsa promoção de prontidão.
+
+**Limitações arquiteturais:** este guard protege somente a primitiva *local* SQLite; não oferece exclusão transacional no calendário real nem comprovação de consentimento autêntico, mensagem enviada/entregue ou aceite explícito. Lease anterior ao opt-in não deverá ser entregue em preflight/ack; em modo estrito de incerteza, a conciliação pode quarentenar em vez de marcar obsolete. A origem `patient` continua entrada interna confiável, sem autenticação WhatsApp.
+
+**Próximo passo preciso:** obter checkout integral do HEAD desta branch; executar **somente** `cd nexus_integrado && PYTHONPATH=. python -m unittest discover -s tests -p test_pilot_contact_policy_outbox.py -v`; resolver qualquer falha concreta; reavaliar cenário local apenas se houver mudança semântica. Solicitar revisão independente da guarda direta. P1–P8 continuam **NO-GO E2E**. Quatro papéis sintéticos de pacientes mantidos, composição humana pendente. Sem merge, deploy, alterações em agenda real, credenciais, mensagens, destinatários ou custos.
