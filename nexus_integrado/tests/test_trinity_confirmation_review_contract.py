@@ -32,11 +32,13 @@ def fixture():
         "time_zone", "schedule_version", "booking_id")}
     policy = dict(clinic_id="clinic", professional_id="dentist", unit_id="unit-1",
                   service_id="cleaning", revision="policy-r2",
-                  source_ref="trusted-config-row", config_digest="a" * 64,
+                  source_ref="trusted-config-row",
                   buffer_before_seconds=300, buffer_after_seconds=600)
+    policy["config_digest"] = hashlib.sha256(json.dumps(policy, sort_keys=True,
+        separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
     offer = dict(**selection, command_sha256=digest, offer_ref="offered-1",
                  expires_at=moment(13), policy_revision="policy-r2",
-                 config_digest="a" * 64)
+                 config_digest=policy["config_digest"])
     source = dict(clinic_id="clinic", patient_ref="patient-token",
                   confirmation_ref="confirm-1", command_sha256=digest,
                   offer_ref="offered-1", inbound_event_ref="meta-event",
@@ -113,6 +115,22 @@ class ConfirmationReviewContractTests(unittest.TestCase):
                 self.policy = fixture()[3]
                 self.policy[key] = value
                 with self.assertRaises(ValueError): self.check()
+
+    def test_buffer_tampering_cannot_reuse_old_digest(self):
+        # A digest copied from the offer must cover the actual stored buffers.
+        self.policy["buffer_before_seconds"] = 0
+        with self.assertRaisesRegex(ValueError, "fingerprint mismatch"):
+            self.check()
+
+    def test_recomputed_untrusted_digest_is_still_not_authority(self):
+        # Two caller-controlled documents can agree: this remains only an audit.
+        self.policy["buffer_before_seconds"] = 0
+        material = {k: v for k, v in self.policy.items() if k != "config_digest"}
+        digest = hashlib.sha256(json.dumps(material, sort_keys=True,
+            separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+        self.policy["config_digest"] = digest
+        self.offer["config_digest"] = digest
+        self.assertIsNone(self.check())  # never indicates an authenticated source
 
     def test_offer_digest_and_policy_links_are_immutable(self):
         for field, replacement in (("command_sha256", "0" * 64),
