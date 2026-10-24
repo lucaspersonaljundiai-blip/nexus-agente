@@ -117,7 +117,8 @@ def exchange_google_web_code_pending(
     if (type(expected_state_from_server) is not str or
             type(pkce_verifier_from_server) is not str):
         raise PermissionError("Sessão autenticada/PKCE ausentes")
-    callback = parse_google_callback_query(raw_callback_query)
+    callback = parse_google_callback_query(
+        raw_callback_query, identity_profile_enabled=preflight.identity_profile_enabled)
     if not secrets.compare_digest(callback.state, expected_state_from_server):
         raise PermissionError("Estado OAuth não confere com a sessão")
     if callback.provider_declined:

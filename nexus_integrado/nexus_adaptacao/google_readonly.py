@@ -101,6 +101,10 @@ def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
 def _aware_event_boundary(boundary: Any, zone: ZoneInfo) -> datetime:
     if not isinstance(boundary, dict):
         raise CalendarReadOnlyError("Evento sem horário válido")
+    # A boundary is either all-day or timed, never both. Choosing dateTime
+    # from an ambiguous response could shrink a whole-day busy interval.
+    if ("date" in boundary) == ("dateTime" in boundary):
+        raise CalendarReadOnlyError("Evento com limite temporal ambíguo ou ausente")
     if "dateTime" in boundary:
         raw = boundary["dateTime"]
         if not isinstance(raw, str):

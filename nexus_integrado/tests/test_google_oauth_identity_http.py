@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 import test_google_oauth_backend_http as http
 import test_google_oauth_identity as identity_fixtures
 from test_google_oauth_pg_storage import ContractDatabase, EnvelopeCipher, FixtureKeys
@@ -105,6 +105,19 @@ class IdentityHTTPTests(unittest.TestCase):
         self.assertEqual(403, self.callback(state)['status'])
         self.assertEqual(1, len(self.f.exchange_calls))
         self.assertEqual(1, len(self.f.vault.calls))
+
+    def test_returned_oidc_scopes_reach_verified_storage_in_either_order(self):
+        for scope in (http.SCOPE + ' openid', 'openid ' + http.SCOPE):
+            with self.subTest(scope=scope):
+                state = self.begin()
+                with patch('socket.socket', side_effect=AssertionError('Network forbidden')), \
+                        patch('google.auth._helpers.utcnow', side_effect=lambda:self.f.now.replace(tzinfo=None)):
+                    result = self.f.call(urlsplit(http.REDIRECT).path, 'GET',
+                        urlencode({'state':state, 'code':http.CODE, 'scope':scope}))
+                self.assertEqual(200, result['status'])
+                self.assertEqual(403, self.callback(state)['status'])
+        self.assertEqual(2, len(self.f.vault.calls))
+        self.assertEqual(2, len(self.f.exchange_calls))
 
     def test_bad_signed_identity_never_reaches_vault(self):
         for changes in ({'nonce':'foreign'}, {'sub':'foreign'}, {'aud':'foreign'},

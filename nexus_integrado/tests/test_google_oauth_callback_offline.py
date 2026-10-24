@@ -230,5 +230,26 @@ class GoogleOAuthCallbackOfflineTests(unittest.TestCase):
         self.assertTrue(self.consume()["state_consumed"])
 
 
+class CallbackScopeProfileTests(unittest.TestCase):
+    def test_scope_profile_is_server_selected_and_exact(self):
+        from urllib.parse import urlencode
+        from nexus_adaptacao.google_oauth_callback_offline import parse_google_callback_query
+        scope = "https://www.googleapis.com/auth/calendar.events.readonly"
+        for enabled in (False, True):
+            expected = scope + ' openid' if enabled else scope
+            query = lambda value: urlencode({'state':'s'*43, 'code':'synthetic-code-1234567890', 'scope':value})
+            self.assertTrue(parse_google_callback_query(query(expected),
+                identity_profile_enabled=enabled).scope_returned)
+            rejected = [expected + ' email', expected + ' ' + scope,
+                        expected + ' ', ' ' + expected, 'openid',
+                        scope if enabled else scope + ' openid']
+            for value in rejected:
+                with self.subTest(enabled=enabled, value=value), self.assertRaises(PermissionError):
+                    parse_google_callback_query(query(value), identity_profile_enabled=enabled)
+        for invalid in (1, None, 'true'):
+            with self.assertRaises(ValueError):
+                parse_google_callback_query(query(scope), identity_profile_enabled=invalid)
+
+
 if __name__=="__main__":
     unittest.main()

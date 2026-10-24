@@ -42,8 +42,11 @@ class ParsedGoogleCallback:
     simulation_only: bool = True
 
 
-def parse_google_callback_query(raw_query: str) -> ParsedGoogleCallback:
+def parse_google_callback_query(raw_query: str, *,
+                                identity_profile_enabled: bool = False) -> ParsedGoogleCallback:
     """Reject ambiguous callback parsing; never echo query to callers."""
+    if type(identity_profile_enabled) is not bool:
+        raise ValueError("Explicit callback scope profile required")
     if type(raw_query) is not str or not 1 <= len(raw_query) <= 8192:
         raise ValueError("Callback OAuth inválido")
     if (any(ord(c) < 33 or ord(c) > 126 for c in raw_query)
@@ -67,9 +70,13 @@ def parse_google_callback_query(raw_query: str) -> ParsedGoogleCallback:
     state = params.get("state")
     if type(state) is not str or not _STATE.fullmatch(state):
         raise PermissionError("Estado OAuth obrigatório e opaco")
-    if "scope" in params and params["scope"] != _READ_SCOPE:
-        # A scope returned on redirect does not prove that the token grants it.
-        raise PermissionError("Escopo OAuth não é leitura mínima")
+    if "scope" in params:
+        # Scope order is not significant. Only the trusted server profile may
+        # permit openid; redirect fields still never prove a token's grant.
+        expected = {_READ_SCOPE, "openid"} if identity_profile_enabled else {_READ_SCOPE}
+        scopes = params["scope"].split(" ")
+        if len(scopes) != len(expected) or set(scopes) != expected:
+            raise PermissionError("Escopo OAuth não é leitura mínima")
     if "authuser" in params and not _DIGITS.fullmatch(params["authuser"]):
         raise ValueError("Índice authuser inválido")
     if "prompt" in params and params["prompt"] not in ("consent", "none", "select_account"):
@@ -105,7 +112,8 @@ def consume_google_callback_offline(
     """
     if type(preflight) is not GoogleOAuthReadOnlyPreflight:
         raise TypeError("Pré-autorização Google obrigatória")
-    callback = parse_google_callback_query(raw_query)
+    callback = parse_google_callback_query(
+        raw_query, identity_profile_enabled=preflight.identity_profile_enabled)
     if (type(expected_state) is not str or
             not secrets.compare_digest(callback.state, expected_state)):
         raise PermissionError("Estado OAuth não pertence à sessão")

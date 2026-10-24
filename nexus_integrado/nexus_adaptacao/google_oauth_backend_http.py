@@ -305,7 +305,8 @@ class GoogleOAuthBackend:
             }, [("Location", started.authorization_url)])
         # Never echo callback input or exception text; all stages have fixed codes.
         try:
-            parsed = parse_google_callback_query(query)
+            parsed = parse_google_callback_query(
+                query, identity_profile_enabled=self.identity_profile_enabled)
             intent = self.intents.take(parsed.state, context, now)
         except Exception:
             return _response(start_response, "403 Forbidden", {"error": "callback_rejected"})
