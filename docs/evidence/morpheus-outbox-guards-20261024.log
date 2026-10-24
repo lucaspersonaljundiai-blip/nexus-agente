@@ -1,0 +1,13 @@
+test_claim_and_replay_share_one_local_reservation (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_claim_and_replay_share_one_local_reservation) ... ok
+test_direct_ack_rejects_job_no_longer_prepared (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_direct_ack_rejects_job_no_longer_prepared) ... ok
+test_direct_ack_rejects_multislot_after_policy_opt_in (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_direct_ack_rejects_multislot_after_policy_opt_in) ... ok
+test_direct_ack_rejects_revoked_contact_authorization (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_direct_ack_rejects_revoked_contact_authorization) ... ok
+test_direct_claim_obsoletes_multislot_after_policy_opt_in (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_direct_claim_obsoletes_multislot_after_policy_opt_in) ... ok
+test_direct_preflight_rejects_multislot_after_policy_opt_in (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_direct_preflight_rejects_multislot_after_policy_opt_in) ... ok
+test_failed_handoff_retry_does_not_reserve_twice (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_failed_handoff_retry_does_not_reserve_twice) ... ok
+test_policy_opt_in_after_legacy_lease_is_checked_at_preflight (test_pilot_contact_policy_outbox.LocalContactOutboxTests.test_policy_opt_in_after_legacy_lease_is_checked_at_preflight) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.216s
+
+OK
