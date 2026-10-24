@@ -111,7 +111,7 @@ assert set(calls)==required and len(calls)==4,calls
 assert pathlib.Path(host.__file__).resolve()==(package/'meta_webhook_wsgi.py').resolve()
 from nexus_adaptacao import google_integration_runtime as runtime
 assert runtime.application.identification is None
-routes={**runtime.ROUTES, **{p:'GET' for p in runtime.IDENTIFICATION_ROUTES},
+routes={**runtime.ROUTES, **runtime.WRITE_ENROLLMENT_ROUTES, **{p:'GET' for p in runtime.IDENTIFICATION_ROUTES},
         '/healthz':'GET','/webhooks/whatsapp':'POST','/operator/identify/approve':'POST'}
 statuses={}
 for path,method in routes.items():

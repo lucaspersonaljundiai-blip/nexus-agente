@@ -27,6 +27,7 @@ from .google_operator_login_pg import PostgresOperatorLoginStore
 from .google_operator_identification_pg import PostgresOperatorIdentificationStore
 from .google_operator_ceremony import CeremonyApplication, ROUTES as CEREMONY_ROUTES
 from .google_calendar_handoff import CalendarHandoff, ROUTES as CALENDAR_HANDOFF_ROUTES
+from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
 from .google_operator_identification_http import BROWSER_COOKIE
 from .google_operator_login_http import _cookies
 
@@ -316,6 +317,7 @@ class GoogleIntegrationRuntime:
         self._lock = Lock()
         self._apps = None
         self._expires = None
+        self._write_runtime = None
 
     def __call__(self, environ, start_response):
         # Compose buffered applications without catching server output errors.
@@ -336,6 +338,13 @@ class GoogleIntegrationRuntime:
 
     def _handle(self, environ, start_response):
         path = environ.get('PATH_INFO')
+        if path in WRITE_ENROLLMENT_ROUTES:
+            # Lazy import avoids the WRITE factory's shared transport/config
+            # helpers creating an import cycle. Construction performs no I/O.
+            if self._write_runtime is None:
+                from .google_write_enrollment_runtime import GoogleWriteEnrollmentRuntime
+                self._write_runtime=GoogleWriteEnrollmentRuntime(self.env,cert_fetch=self.cert_fetch)
+            return self._write_runtime(environ,start_response)
         if path in CEREMONY_ROUTES or (self.env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED')=='1'
                 and (path in IDENTIFICATION_ROUTES or (path.startswith('/operator/login')
                 and BROWSER_COOKIE in _cookies(environ.get('HTTP_COOKIE'))))):

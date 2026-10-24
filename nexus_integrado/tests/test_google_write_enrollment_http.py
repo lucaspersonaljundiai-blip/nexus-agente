@@ -129,7 +129,7 @@ class WriteHTTPTests(unittest.TestCase):
             connect=connect,flow_factory=self.f.flow,clock=self.f.clock)
         connect.assert_not_called();self.f.clock.assert_not_called()
         state=self.begin();self.assertEqual(200,self.complete(state)['status']);connect.assert_not_called()
-    def test_new_registry_not_mounted_and_javascript_no_auto_requests(self):
+    def test_registry_separate_from_readonly_and_javascript_no_auto_requests(self):
         from nexus_adaptacao.google_integration_runtime import ROUTES,CALENDAR_HANDOFF_ROUTES
         self.assertFalse(set(WRITE_ENROLLMENT_ROUTES)&(set(ROUTES)|set(CALENDAR_HANDOFF_ROUTES)))
         code=r'''

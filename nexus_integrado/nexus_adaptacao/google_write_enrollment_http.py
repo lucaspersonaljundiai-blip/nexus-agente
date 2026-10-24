@@ -1,4 +1,4 @@
-"""Default-off first-party WRITE enrollment adapter; registry is NOT mounted.
+"""Default-off first-party WRITE enrollment adapter; host dispatch is gated.
 
 No Calendar mutation/CREATE route. No admin policy changes, retries or token echo.
 Host/proxy must redact callback queries/cookies; response headers cannot enforce
