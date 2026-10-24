@@ -18,10 +18,12 @@ SUITE = (
     'test_access.py', 'test_advance_bridge.py', 'test_booking_bridge.py',
     'test_cancel_bridge.py', 'test_cascade.py', 'test_cascade_api.py',
     'test_cascade_outbox.py', 'test_cascade_outbox_api.py', 'test_cascade_stress.py',
-    'test_conversations.py', 'test_durable_agenda.py', 'test_google_flow.py',
+    'test_conversations.py', 'test_dashboard.py', 'test_durable_agenda.py', 'test_google_flow.py',
     'test_integrity.py', 'test_operational_safety.py', 'test_outbox_recovery_demo.py',
     'test_outbox_retry_policy.py', 'test_pilot_cascade_limits.py', 'test_pilot_flow_policy.py', 'test_rules.py',
     'test_scheduling_api.py', 'test_uncertain_delivery_recovery.py', 'test_workflow.py',
+    'test_patient_postponement.py',
+    'test_pilot_persistent_depth.py',
 )
 BASE_COMMIT = '7b14d266105c07a5d16e96629c30890a55552ada'
 
@@ -29,10 +31,13 @@ BASE_COMMIT = '7b14d266105c07a5d16e96629c30890a55552ada'
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--report-dir', required=True, type=Path)
+    parser.add_argument('--suite', nargs='+', choices=SUITE,
+                        help='Run only named modules affected by this change')
     args = parser.parse_args()
+    selected = tuple(dict.fromkeys(args.suite or SUITE))
     root = Path(__file__).resolve().parent
     tests = unittest.TestSuite()
-    for name in SUITE:
+    for name in selected:
         if not (root / 'tests' / name).is_file():
             raise FileNotFoundError(name)
         tests.addTests(unittest.TestLoader().discover(str(root / 'tests'), pattern=name))
@@ -40,7 +45,7 @@ def main():
     result = unittest.TextTestRunner(stream=log, verbosity=2).run(tests)
     report = {
         'executed_at_utc': datetime.now(timezone.utc).isoformat(),
-        'base_commit': BASE_COMMIT, 'suite': list(SUITE),
+        'base_commit': BASE_COMMIT, 'suite': list(selected),
         'tests_run': result.testsRun, 'failures': len(result.failures),
         'errors': len(result.errors), 'skipped': len(result.skipped),
         'successful': result.wasSuccessful(), 'production_ready': False,

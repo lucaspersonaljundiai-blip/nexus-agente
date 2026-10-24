@@ -6,6 +6,10 @@ Composição com a entrega concorrente `7416cd31e19652ba46f31d21c62b68dac1563aa3
 
 **Pronto para ensaio local com dados fictícios. Ainda não aprovado para um piloto integrado com pessoas pelo WhatsApp.** O objetivo continua sendo resolver a jornada do paciente pelo WhatsApp e recuperar vagas. Esta preparação não retira esse objetivo nem afirma que a integração externa já funciona.
 
+## Incremento: adiamento solicitado pelo paciente
+
+O adiamento protegido foi implementado sobre `6ebe42a` e composto com a persistência do teto da cadeia em `a2ec74f`. A consulta pode ir para um horário posterior por pedido explícito, no mesmo profissional/unidade/serviço, usando o coordenador existente. Validação final: 245 testes selecionados em 8 módulos, incluindo 12 novos casos do adiamento e os 9 testes do teto persistido. Detalhes e evidências em [PILOT_PATIENT_POSTPONEMENT_20261024.md](PILOT_PATIENT_POSTPONEMENT_20261024.md). A origem do pedido ainda depende da aplicação confiável; a autenticação pelo WhatsApp continua pendente.
+
 ## Resultado demonstrado
 
 O cenário executável confirma, em três bancos SQLite separados, o cancelamento de Ana, a antecipação consentida de Bruno, a antecipação consentida de Carla e o novo agendamento de Diego. Reinicia os componentes entre etapas, repete solicitações já concluídas e verifica a agenda local e o provedor simulado.
@@ -185,7 +189,7 @@ Critérios de reprovação imediata: confirmação falsa, paciente/destinatário
 - `cascade.py`: padrão reduzido de 32 para 2 deslocamentos, permite novo agendamento no fim da cadeia, guarda profundidade e rejeita oferta fora do orçamento. O laboratório ativa `waiting_list_first=True`, preservando a implementação concorrente: essa prioridade é persistida por clínica em `cascade_candidate_policy`. Workers reiniciados e já construídos consultam a política no dispatch; ofertas pendentes não são revogadas por uma troca de prioridade. Clínicas sem ativação conservam a ordem legada. Não há operação de desativação nesse patch. Não presumir que todo ambiente já foi configurado para o piloto.
 - `advance_bridge.py`: não zera mais a profundidade após uma mudança protegida; revalida política antes da escrita e no commit local; estado incerto permanece em revisão.
 - Fixture, cenário executável, 18 testes adicionais, verificador e evidências reproduzíveis.
-- A origem `patient` é uma entrada interna confiável, **ainda sem jornada WhatsApp autenticada conectada**. O núcleo local aceita adiamento solicitado; o `AdvanceBridge` protegido continua restrito a antecipar no mesmo profissional/unidade/serviço. Adiamento protegido completo é pendência explícita.
+- A origem `patient` é uma entrada interna confiável, **ainda sem jornada WhatsApp autenticada conectada**. O `AdvanceBridge` protegido agora aceita antecipação ou adiamento solicitado pelo paciente no mesmo profissional/unidade/serviço. Ofertas automáticas continuam limitadas a antecipar. O caminho com provedor real permanece pendente.
 - Histórico legado de antecipação já conta para o limite. Ofertas antigas sem `initiator` são lidas como `nexus`. Código antigo não entende necessariamente snapshots escritos com o campo novo: não operar versões antigas e novas no mesmo SQLite. Antes de eventual adoção, planejar backup, migração e reversão com estado compatível. Não houve migração ou deploy nesta preparação.
 - Os parâmetros genéricos permitem cenários sintéticos maiores apenas em laboratórios configurados inicialmente com esse teto. O piloto usa duas mudanças e uma vaga. Prioridade da espera e teto da cadeia estão persistidos; o teto pode ser reduzido, nunca aumentado por reinício. Faltam os demais parâmetros de política persistidos e validados pelo serviço integrado, além de limites de contatos por paciente e duração da campanha.
 - Não foram medidos comparecimento, satisfação, recuperação financeira, latência externa ou taxa de sucesso real. “Agenda sempre cheia” permanece um objetivo, não uma garantia comercial.
@@ -207,7 +211,7 @@ Ordem sugerida, adaptada às evidências disponíveis:
 1. Revisar a correção e os 18 novos testes; procurar caminhos que contornem contadores ou aceites e produzir achado concreto.
 2. Fechar contrato do adaptador da agenda oficial, sem inferir retorno ao software da clínica a partir de mera visualização no Google.
 3. Preparar rastreio de mensagem/aceite/operação/confirmação e validação da origem `patient`; não publicar endpoint que aceite essa origem sem verificar intenção.
-4. Preparar adiamento protegido solicitado pelo paciente com testes de recuperação e sem perder o compromisso existente em falhas.
+4. Adiamento protegido solicitado pelo paciente implementado e testado no laboratório; compor agora a entrada autenticada com os contratos existentes, preservando recuperação e confirmação somente após prova da gravação.
 5. Completar a política por clínica e os pontos de configuração do serviço: prioridade da espera e teto de cadeia já persistidos localmente; `single_slot`, limites de contatos e composição com o serviço ainda pendentes.
 6. Complementar teste de concorrência e retomada no backend efetivo, se houver ambiente isolado autorizado. Falta de PostgreSQL não autoriza uso do banco Render operacional.
 7. Revisar as instruções dos participantes, a matriz e evidências de Google/WhatsApp disponibilizadas por outras frentes; registrar exatamente o que ainda bloqueia P1–P8.

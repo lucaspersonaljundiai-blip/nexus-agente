@@ -187,7 +187,7 @@ def from_simulated_agenda(agenda, *, clinic_id: str, specialty: str,
 
     Não conta mensagens enviadas; oferta_preparada representa somente rascunho
     de convite. Origem de um novo encaixe é inferida pelo histórico de vagas
-    liberadas: cancelamento ou antecipação em cascata; demais são preexistentes.
+    liberadas: cancelamento ou remarcação em cascata; demais são preexistentes.
     """
     # A atribuição da origem é baseada na primeira liberação que antecede a reserva.
     freed_by: dict[str, tuple[str, datetime]] = {}
@@ -195,7 +195,8 @@ def from_simulated_agenda(agenda, *, clinic_id: str, specialty: str,
     for i, entry in enumerate(agenda.audit):
         if entry.event == "cancelamento_confirmado" and entry.slot_id:
             freed_by[entry.slot_id] = ("cancelamento", entry.at)
-        elif entry.event == "vaga_liberada_por_antecipacao" and entry.slot_id:
+        elif entry.event in {"vaga_liberada_por_antecipacao",
+                             "vaga_liberada_por_remarcacao_solicitada"} and entry.slot_id:
             freed_by[entry.slot_id] = ("cascata", entry.at)
         mapping = {
             "cancelamento_confirmado": "cancel_confirmed",

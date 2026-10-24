@@ -14,7 +14,7 @@
 | F08 | Autorização de contato retirada depois da oferta | Não prosseguir com oferta pendente | `test_withdrawn_contact_permission_blocks_pending_offer` | LOCAL APROVADO |
 | F09 | Mesma consulta já antecipada; aparece horário melhor | Nova antecipação automática bloqueada após restart/replay | `test_one_automatic_move_per_booking_survives_restart_and_replay` | LOCAL APROVADO |
 | F10 | Paciente pede nova alteração após antecipação | Pedido próprio distinto; contador automático não zera | `test_18_second_automatic_advance_blocked_but_patient_request_allowed` | LOCAL APROVADO (antecipar protegido) |
-| F11 | Paciente pede adiamento | Núcleo aceita se elegível; não afirmar que bridge completo suporta | `test_patient_request_can_postpone_locally_without_resetting_automatic_limit` | LOCAL APROVADO; PROTEGIDO/EXTERNO PENDENTE |
+| F11 | Paciente pede adiamento | Bridge aceita no mesmo profissional/unidade/serviço; protege original/destino até commit e preserva contador automático | `test_patient_postponement.py`: 12 casos; evidência em `patient-postponement-20261024/` | LOCAL PROTEGIDO APROVADO; EXTERNO PENDENTE |
 | F12 | Mesmo paciente faz outra consulta posteriormente | Limite ligado à consulta anterior não bloqueia a nova | `test_new_booking_for_same_patient_does_not_inherit_previous_booking_limit` | LOCAL APROVADO |
 | F13 | Terceiro paciente agendado aceita vaga da cadeia | Não deslocar; pode terminar com vaga livre | `test_third_booked_patient_is_not_moved_when_no_waiter_is_eligible` | LOCAL APROVADO |
 | F14 | Escolha de vaga que não estava no convite | Rejeitar; convite automático não ramifica | `test_single_slot_invitation_does_not_branch` | LOCAL APROVADO |

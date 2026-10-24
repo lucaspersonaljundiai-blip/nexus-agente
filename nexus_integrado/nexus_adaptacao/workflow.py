@@ -395,7 +395,9 @@ class SimulatedAgenda:
             self.audit.append(AuditEntry(now, event, offer.patient_token,
                                          booking_id, selected_slot_id))
             if freed:
-                self.audit.append(AuditEntry(now, "vaga_liberada_por_antecipacao",
+                release_event = ("vaga_liberada_por_antecipacao" if offer.initiator == "nexus"
+                                 else "vaga_liberada_por_remarcacao_solicitada")
+                self.audit.append(AuditEntry(now, release_event,
                                              offer.patient_token, booking_id, freed))
             return Decision("confirmed", event, booking_id, selected_slot_id, freed)
 

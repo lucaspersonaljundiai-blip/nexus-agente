@@ -1,9 +1,11 @@
-"""OFFLINE protected *advancement* of an already-proven mock-calendar event.
+"""OFFLINE protected rescheduling of an already-proven mock-calendar event.
 
 The original confirmed booking remains occupied until a single idempotent mock
 calendar `move` is verified and the local booking changes in one SQLite commit.
 Only appointments previously created by the protected BookingBridge are eligible;
 unknown/imported appointments and cross-professional moves fail closed.
+Automatic offers can only advance a visit. A trusted patient-requested offer
+may also postpone it, using the same durable hold, event binding and recovery.
 
 No real Google/WhatsApp adapter, web endpoint, automatic messages or compensation.
 Two databases are not a distributed transaction: ambiguous states keep the target
@@ -46,7 +48,7 @@ class AdvanceProgress:
 
 
 class AdvanceBridge:
-    """Clinic-isolated, opt-in mock-only advance coordinator.
+    """Clinic-isolated, opt-in mock-only rescheduling coordinator.
 
     Cascade release is journalled *in the same local transaction* that changes
     the booking. Any offer preparation occurs later via a separate explicit tick.
@@ -174,11 +176,12 @@ class AdvanceBridge:
             previous=agenda.slots[booking.slot_id]
             target=agenda.slots.get(to_slot)
             if (not target or target != offer.slot_snapshots.get(to_slot)
-                    or target.start>=previous.start or
+                    or target.start == previous.start or
+                    (target.start > previous.start and offer.initiator != 'patient') or
                     target.professional_id!=previous.professional_id or
                     target.unit_id!=previous.unit_id or
                     target.service_id!=previous.service_id):
-                raise AdvanceRejected('Only an earlier slot with same provider/unit/service allowed')
+                raise AdvanceRejected('Same provider/unit/service required; postponement requires patient request')
             profile=agenda.patients.get(offer.patient_token)
             if not profile or not profile.contact_authorized:
                 raise AdvanceRejected('Patient lacks contact authorization')
