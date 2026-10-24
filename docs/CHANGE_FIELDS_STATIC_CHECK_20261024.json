@@ -1,0 +1,83 @@
+{
+  "bookings": {
+    "added": [
+      "occupancy_version",
+      "service_id",
+      "buffer_before_seconds",
+      "buffer_after_seconds",
+      "buffer_policy_revision",
+      "buffer_policy_digest",
+      "occupancy_digest",
+      "origin_claim_reference"
+    ],
+    "hook_fields_covered": [
+      "buffer_after_seconds",
+      "buffer_before_seconds",
+      "buffer_policy_digest",
+      "buffer_policy_revision",
+      "occupancy_digest",
+      "occupancy_version",
+      "origin_claim_reference",
+      "service_id"
+    ]
+  },
+  "operations": {
+    "added": [
+      "occupancy_version",
+      "source_booking_revision",
+      "source_occupancy_digest",
+      "source_starts",
+      "source_ends",
+      "source_service_id",
+      "source_buffer_before_seconds",
+      "source_buffer_after_seconds",
+      "source_buffer_policy_revision",
+      "source_buffer_policy_digest",
+      "target_service_id",
+      "target_buffer_before_seconds",
+      "target_buffer_after_seconds",
+      "target_buffer_policy_revision",
+      "target_buffer_policy_digest",
+      "target_occupancy_digest",
+      "confirmation_reference",
+      "confirmation_digest",
+      "occupancy_fingerprint"
+    ],
+    "hook_fields_covered": [
+      "confirmation_digest",
+      "confirmation_reference",
+      "occupancy_fingerprint",
+      "occupancy_version",
+      "source_booking_revision",
+      "source_buffer_after_seconds",
+      "source_buffer_before_seconds",
+      "source_buffer_policy_digest",
+      "source_buffer_policy_revision",
+      "source_ends",
+      "source_occupancy_digest",
+      "source_service_id",
+      "source_starts",
+      "target_buffer_after_seconds",
+      "target_buffer_before_seconds",
+      "target_buffer_policy_digest",
+      "target_buffer_policy_revision",
+      "target_occupancy_digest",
+      "target_service_id"
+    ]
+  },
+  "applied_events": {
+    "added": [
+      "source_booking_revision",
+      "source_occupancy_digest",
+      "result_occupancy_digest",
+      "occupancy_fingerprint"
+    ],
+    "hook_fields_covered": [
+      "occupancy_fingerprint",
+      "result_occupancy_digest",
+      "source_booking_revision",
+      "source_occupancy_digest"
+    ]
+  },
+  "validation": "Static name compatibility only; no PostgreSQL parsing/execution, no runtime tests."
+}
