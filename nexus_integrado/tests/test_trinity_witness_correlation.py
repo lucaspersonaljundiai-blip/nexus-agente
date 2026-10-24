@@ -282,5 +282,66 @@ class WitnessCorrelationTests(unittest.TestCase):
                     contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(main([str(evidence), str(sidecar)]), 2)
 
+
+    def test_cli_require_v2_accepts_byte_bound_package_but_never_goes_live(self):
+        validated = types.ModuleType("trinity_acceptance")
+        validated.evaluate = lambda value: {"automatic_approval_performed": False}
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "manifest.json"
+            sidecar = Path(folder) / "sidecar.json"
+            raw = json.dumps({"records": [{}, {}]}).encode("utf-8")
+            manifest.write_bytes(raw)
+            witness = index()
+            witness["schema_version"] = 2
+            witness["manifest_sha256"] = hashlib.sha256(raw).hexdigest()
+            sidecar.write_text(json.dumps(witness), encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with patch.dict(sys.modules, {"trinity_acceptance": validated}), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main(["--require-v2", str(manifest), str(sidecar)])
+            self.assertEqual(status, 0)
+            self.assertEqual(errors.getvalue(), "")
+            result = json.loads(output.getvalue())
+            self.assertTrue(result["manifest_digest_binding_verified"])
+            self.assertFalse(result["provider_correlation_verified"])
+            self.assertFalse(result["automatic_approval_performed"])
+            self.assertIn("NO_GO", result["decision"])
+
+    def test_cli_require_v2_rejects_legacy_even_if_labels_match(self):
+        validated = types.ModuleType("trinity_acceptance")
+        validated.evaluate = lambda value: None
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "private_name_manifest.json"
+            sidecar = Path(folder) / "private_name_sidecar.json"
+            manifest.write_text(json.dumps({"records": [{}, {}]}), encoding="utf-8")
+            sidecar.write_text(json.dumps(index()), encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with patch.dict(sys.modules, {"trinity_acceptance": validated}), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main(["--require-v2", str(manifest), str(sidecar)])
+            self.assertEqual(status, 2)
+            self.assertEqual(output.getvalue(), "")
+            self.assertIn("INVALID WITNESS PACKAGE", errors.getvalue())
+            self.assertNotIn("private_name", errors.getvalue())
+
+    def test_cli_require_v2_cannot_bypass_digest_mismatch(self):
+        validated = types.ModuleType("trinity_acceptance")
+        validated.evaluate = lambda value: None
+        with tempfile.TemporaryDirectory() as folder:
+            manifest = Path(folder) / "manifest.json"
+            sidecar = Path(folder) / "sidecar.json"
+            manifest.write_text(json.dumps({"records": [{}, {}]}), encoding="utf-8")
+            witness = index()
+            witness["schema_version"] = 2
+            witness["manifest_sha256"] = "f" * 64
+            sidecar.write_text(json.dumps(witness), encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with patch.dict(sys.modules, {"trinity_acceptance": validated}), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                status = main(["--require-v2", str(manifest), str(sidecar)])
+            self.assertEqual(status, 2)
+            self.assertEqual(output.getvalue(), "")
+            self.assertIn("INVALID WITNESS PACKAGE", errors.getvalue())
+
 if __name__ == "__main__":
     unittest.main()
