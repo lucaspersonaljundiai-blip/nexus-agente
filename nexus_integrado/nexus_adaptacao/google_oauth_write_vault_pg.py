@@ -86,9 +86,18 @@ class PostgresWriteCredentialVault:
 
     def _binding(self,context):
         if type(context) is not OperatorContext:raise ValueError()
-        values=[_text(v) for v in (context.operator_id,context.clinic_id,
-                                   context.calendar_id,context.expected_google_account)]
-        return _digest(self._index,'write-credential-binding-v1',values)
+        return self._binding_fields(self._context_fields(context))
+
+    @staticmethod
+    def _context_fields(context):
+        if type(context) is not OperatorContext:raise ValueError()
+        return dict(operator_id=context.operator_id,clinic_id=context.clinic_id,
+                    calendar_id=context.calendar_id,google_account=context.expected_google_account)
+
+    def _binding_fields(self,fields):
+        keys=('operator_id','clinic_id','calendar_id','google_account')
+        if type(fields) is not dict or set(fields)!=set(keys):raise ValueError()
+        return _digest(self._index,'write-credential-binding-v1',[_text(fields[k]) for k in keys])
 
     def preview_credential_reference(self,context,*,enrollment_reference):
         """Pure deterministic identifier preview, NOT storage or authority.
@@ -168,25 +177,47 @@ class PostgresWriteCredentialVault:
     def load_access_snapshot(self,context):
         """No refresh token returned; this snapshot alone permits no write."""
         try:
-            started=_aware(self._clock());binding=self._binding(context)
-            self._fresh(context,started)
+            fields=self._context_fields(context)
+            return self._load_access_binding(fields,context.expires_at)
+        except Exception:
+            raise WriteVaultRejected('WRITE credential unavailable; reconcile before retry') from None
+
+    def _load_access_binding(self,fields,deadline,*,expected_principal=None):
+        """Internal read-only binding lookup, not a replacement human context."""
+        try:
+            started=_aware(self._clock());binding=self._binding_fields(fields);deadline=_aware(deadline)
+            before=_aware(self._clock())
+            if not started<=before<deadline:raise ValueError()
             with self._db._tx() as cur:
+                if expected_principal is not None:
+                    from .google_service_delegation_pg import _principal
+                    from .google_service_read_credential import _check_source_read_custody
+                    if _principal(cur)!=expected_principal:raise ValueError()
+                    _check_source_read_custody(cur,expected_principal,'write_vault')
                 cur.execute('SELECT c.credential_ref,c.enrollment_hash,c.key_id,c.nonce,c.ciphertext '
                     'FROM nexus_google_write_oauth_v1.credentials c WHERE c.binding_hash=%s '
                     'AND NOT EXISTS (SELECT 1 FROM nexus_google_write_oauth_v1.credential_locks l '
                     'WHERE l.binding_hash=c.binding_hash)',(binding,))
                 row=cur.fetchone()
-            data,reference,expiry=self._decode_row(context,row)
-            if self._fresh(context,started)+timedelta(minutes=2)>=expiry:raise ValueError()
-            return StoredWriteCredentialSnapshot(context.operator_id,context.clinic_id,
-                context.calendar_id,context.expected_google_account,reference.hex(),
+                if expected_principal is not None:
+                    _check_source_read_custody(cur,expected_principal,'write_vault')
+                    if _principal(cur)!=expected_principal:raise ValueError()
+            data,reference,expiry=self._decode_fields(fields,row)
+            final=_aware(self._clock())
+            if not before<=final<deadline or final+timedelta(minutes=2)>=expiry:raise ValueError()
+            return StoredWriteCredentialSnapshot(fields['operator_id'],fields['clinic_id'],
+                fields['calendar_id'],fields['google_account'],reference.hex(),
                 data['access_token'],expiry,WRITE_SCOPES)
         except Exception:
             raise WriteVaultRejected('WRITE credential unavailable; reconcile before retry') from None
 
     def _decode_row(self,context,row):
         """Internal secret payload; never return from a host/application API."""
-        binding=self._binding(context)
+        return self._decode_fields(self._context_fields(context),row)
+
+    def _decode_fields(self,fields,row):
+        """Pure strict existing WRITE payload decoder; output contains secrets."""
+        binding=self._binding_fields(fields)
         if row is None or len(row)!=5:raise ValueError()
         if any(type(value) not in (bytes,bytearray,memoryview) or len(value)!=32
                for value in row[:2]):raise ValueError()
@@ -199,7 +230,7 @@ class PostgresWriteCredentialVault:
                 'google_account','access_token','refresh_token','expires_at','granted_scopes',
                 'enrollment_reference'}:raise ValueError()
         if (tuple(data[key] for key in ('operator_id','clinic_id','calendar_id','google_account'))!=
-                (context.operator_id,context.clinic_id,context.calendar_id,context.expected_google_account)
+                tuple(fields[key] for key in ('operator_id','clinic_id','calendar_id','google_account'))
                 or type(data['granted_scopes']) is not list or tuple(data['granted_scopes'])!=WRITE_SCOPES
                 or any(type(data[key]) is not str or not _TOKEN.fullmatch(data[key])
                        for key in ('access_token','refresh_token'))):raise ValueError()

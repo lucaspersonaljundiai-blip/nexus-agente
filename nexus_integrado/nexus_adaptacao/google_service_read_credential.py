@@ -119,6 +119,12 @@ def _check_source_read_custody(cursor, principal, source):
     elif source=='vault':
         schema='nexus_oauth_v1'
         objects=(('tokens',False),('enrollment_locks',False))
+    elif source=='write_policy':
+        schema='nexus_google_write_policy_v1'
+        objects=(('policies',False),('revision_seq',True))
+    elif source=='write_vault':
+        schema='nexus_google_write_oauth_v1'
+        objects=(('credentials',False),('credential_locks',False))
     else:raise ValueError()
     role=principal['role_oid']
     cursor.execute('SELECT n.nspowner=%s,pg_catalog.has_schema_privilege(%s,n.oid,\'CREATE\') '

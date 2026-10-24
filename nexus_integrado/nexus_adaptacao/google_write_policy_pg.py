@@ -93,20 +93,36 @@ class PostgresWritePolicyRepository:
     def __repr__(self):return 'PostgresWritePolicyRepository(<trusted dependencies>)'
 
     def load_policy(self,context,*,professional_id,unit_id):
+        if type(context) is not OperatorContext:
+            raise WritePolicyRejected('Current WRITE policy unavailable') from None
+        return self._load_binding(dict(operator_id=context.operator_id,clinic_id=context.clinic_id,
+            calendar_id=context.calendar_id,google_account=context.expected_google_account,
+            professional_id=professional_id,unit_id=unit_id),context.expires_at)
+
+    def _load_binding(self,fields,deadline,*,expected_principal=None):
+        """Internal exact custody lookup; never an authorization issuer."""
         try:
-            before=_aware(self._clock())
-            if type(context) is not OperatorContext or before>=context.expires_at:raise ValueError()
-            fields=dict(operator_id=context.operator_id,clinic_id=context.clinic_id,
-                calendar_id=context.calendar_id,google_account=context.expected_google_account,
-                professional_id=professional_id,unit_id=unit_id)
+            before=_aware(self._clock());deadline=_aware(deadline)
+            keys=('operator_id','clinic_id','calendar_id','google_account','professional_id','unit_id')
+            if type(fields) is not dict or set(fields)!=set(keys) or before>=deadline:raise ValueError()
+            fields={key:fields[key] for key in keys}
             if any(not _label(value) for value in fields.values()):raise ValueError()
-            CalendarScope(context.calendar_id,professional_id,unit_id)
+            CalendarScope(fields['calendar_id'],fields['professional_id'],fields['unit_id'])
             locator=_digest(self._index,'google-write-policy-binding-v1',list(fields.values()))
             with self._db._tx() as cur:
+                if expected_principal is not None:
+                    from .google_service_delegation_pg import _principal
+                    from .google_service_read_credential import _check_source_read_custody
+                    if _principal(cur)!=expected_principal:raise ValueError()
+                    _check_source_read_custody(cur,expected_principal,'write_policy')
                 cur.execute('SELECT revision,valid_until,write_enrollment_authorized,'
                     'clinic_write_consented,create_authorized,paused,revoked,refresh_authorized,key_id,nonce,ciphertext '
                     'FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s',(locator,))
-                row=cur.fetchone();observed=self._db._database_now(cur)
+                row=cur.fetchone()
+                if expected_principal is not None:
+                    _check_source_read_custody(cur,expected_principal,'write_policy')
+                    if _principal(cur)!=expected_principal:raise ValueError()
+                observed=self._db._database_now(cur)
             if row is None or len(row)!=11:raise ValueError()
             revision,expiry=row[:2];flags=row[2:8]
             if (type(revision) is not int or not 1<=revision<=9223372036854775807
@@ -122,7 +138,7 @@ class PostgresWritePolicyRepository:
                     or len(data['credential_ref'])!=64
                     or any(c not in '0123456789abcdef' for c in data['credential_ref'])):raise ValueError()
             final=_aware(self._clock())
-            if not observed<=final<min(expiry,context.expires_at):raise ValueError()
+            if not observed<=final<min(expiry,deadline):raise ValueError()
             return CurrentWritePolicy(**data,revision=revision,valid_until=expiry,
                 write_enrollment_authorized=flags[0],clinic_write_consented=flags[1],
                 create_authorized=flags[2],paused=flags[3],revoked=flags[4],refresh_authorized=flags[5])
