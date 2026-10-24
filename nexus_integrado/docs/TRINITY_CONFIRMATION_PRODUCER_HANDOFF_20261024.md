@@ -17,13 +17,13 @@
 
 ## Teste estrutural offline entregue pela Trinity
 
-`trinity_confirmation_review_contract.py` verifica formato canônico v2 exato (incluindo detecção de JSON duplicado/não finito, timezones UTC/IRI IANA, 20 chaves esperadas), identidade da seleção, SHA-256, referência da oferta, ação marcada como explícita, recibo de origem, commit declarado, validade temporal, configuração/buffers/revisão vinculada e rejeição de campos inesperados. Os **dez métodos** em `tests/test_trinity_confirmation_review_contract.py` incluem múltiplas mutações de campos, políticas, timestamps e origens inconsistentes. Rodar em `nexus_integrado/`:
+`trinity_confirmation_review_contract.py` verifica formato canônico v2 exato (incluindo detecção de JSON duplicado/não finito, timezones UTC/IRI IANA, 20 chaves esperadas), identidade da seleção, SHA-256, referência da oferta, ação marcada como explícita, recibo de origem, commit declarado, validade temporal, configuração/buffers/revisão vinculada e fingerprint SHA-256 da própria política, além de rejeição de campos inesperados. Os **doze métodos** em `tests/test_trinity_confirmation_review_contract.py` incluem múltiplas mutações de campos, políticas, timestamps e origens inconsistentes. Rodar em `nexus_integrado/`:
 
 ```
 PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s tests -p 'test_trinity_confirmation_review_contract.py' -v
 ```
 
-**Limite crítico:** os testes usam strings de prova **fabricadas em fixture**. Um produtor malicioso poderia produzir documento internamente consistente. A verificação não consulta banco, faz HMAC, verifica token, autentica worker, prova COMMIT, obtém configuração nem autoriza CREATE; sucesso retorna somente `None`, nunca um token/booleano de permissão. A Skynet/Morpheus devem validar fontes em bancos e provedores reais sob escopo/autorização próprios. Nenhum gate E2E foi promovido.
+**Limite crítico:** os testes usam strings de prova **fabricadas em fixture**. Um produtor malicioso poderia produzir documento internamente consistente. O fingerprint local da política também pode ser recalculado por um chamador malicioso e NÃO prova origem confiável. A verificação não consulta banco, faz HMAC, verifica token, autentica worker, prova COMMIT, obtém configuração nem autoriza CREATE; sucesso retorna somente `None`, nunca um token/booleano de permissão. A Skynet/Morpheus devem validar fontes em bancos e provedores reais sob escopo/autorização próprios. Nenhum gate E2E foi promovido.
 
 ## Critério de aceite futuro / próxima ação por dono
 
