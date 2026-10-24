@@ -60,7 +60,7 @@ class EnrollmentTests(unittest.TestCase):
         self.core=self.build()
     def seal(self):
         envelope=self.cipher.seal('google-write-policy-v1',self.locator,json.dumps(self.data).encode())
-        self.pdb.rows[self.locator]=(self.revision,self.e.now+timedelta(minutes=20),*self.flags,*envelope)
+        self.pdb.rows[self.locator]=(self.revision,self.e.now+timedelta(minutes=20),*self.flags,False,*envelope)
     def build(self,enabled=True):
         return GoogleWriteEnrollment(resolve_operator=self.resolver,policy_repository=self.policy,
             intent_store=self.intents,credential_vault=self.vault,client=self.e.client,identity_verifier=self.e.verifier,

@@ -129,6 +129,8 @@ class PostgresWriteCredentialVault:
                 access_token=tokens.access_token,refresh_token=tokens.refresh_token,
                 expires_at=tokens.expires_at.isoformat(),granted_scopes=tokens.granted_scopes,
                 enrollment_reference=enrollment_reference)
+            if tokens.oauth_client_id is not None:
+                data['oauth_client_id']=_text(tokens.oauth_client_id)
             envelope=self._cipher.seal(_PURPOSE,binding+reference,
                 json.dumps(data,sort_keys=True,separators=(',',':')).encode())
             with self._db._tx() as cur:
@@ -174,29 +176,36 @@ class PostgresWriteCredentialVault:
                     'AND NOT EXISTS (SELECT 1 FROM nexus_google_write_oauth_v1.credential_locks l '
                     'WHERE l.binding_hash=c.binding_hash)',(binding,))
                 row=cur.fetchone()
-            if row is None or len(row)!=5:raise ValueError()
-            if any(type(value) not in (bytes,bytearray,memoryview) or len(value)!=32
-                   for value in row[:2]):raise ValueError()
-            reference,enrollment=bytes(row[0]),bytes(row[1])
-            if len(reference)!=32 or len(enrollment)!=32:raise ValueError()
-            raw=self._cipher.open(_PURPOSE,binding+reference,row[2:])
-            if type(raw) is not bytes or len(raw)>32768:raise ValueError()
-            data=json.loads(raw,object_pairs_hook=_unique_object)
-            if type(data) is not dict or set(data)!={'operator_id','clinic_id','calendar_id',
-                    'google_account','access_token','refresh_token','expires_at','granted_scopes',
-                    'enrollment_reference'}:raise ValueError()
-            if (tuple(data[key] for key in ('operator_id','clinic_id','calendar_id','google_account'))!=
-                    (context.operator_id,context.clinic_id,context.calendar_id,context.expected_google_account)
-                    or type(data['granted_scopes']) is not list or tuple(data['granted_scopes'])!=WRITE_SCOPES
-                    or any(type(data[key]) is not str or not _TOKEN.fullmatch(data[key])
-                           for key in ('access_token','refresh_token'))):raise ValueError()
-            actual=_digest(self._index,'write-enrollment-metadata-v1',[_text(data['enrollment_reference'])])
-            if actual!=enrollment or reference!=_digest(self._index,'write-credential-reference-v1',
-                    [binding.hex(),actual.hex()]):raise ValueError()
-            expiry=_aware(datetime.fromisoformat(data['expires_at']))
+            data,reference,expiry=self._decode_row(context,row)
             if self._fresh(context,started)+timedelta(minutes=2)>=expiry:raise ValueError()
             return StoredWriteCredentialSnapshot(context.operator_id,context.clinic_id,
                 context.calendar_id,context.expected_google_account,reference.hex(),
                 data['access_token'],expiry,WRITE_SCOPES)
         except Exception:
             raise WriteVaultRejected('WRITE credential unavailable; reconcile before retry') from None
+
+    def _decode_row(self,context,row):
+        """Internal secret payload; never return from a host/application API."""
+        binding=self._binding(context)
+        if row is None or len(row)!=5:raise ValueError()
+        if any(type(value) not in (bytes,bytearray,memoryview) or len(value)!=32
+               for value in row[:2]):raise ValueError()
+        reference,enrollment=bytes(row[0]),bytes(row[1])
+        if len(reference)!=32 or len(enrollment)!=32:raise ValueError()
+        raw=self._cipher.open(_PURPOSE,binding+reference,row[2:])
+        if type(raw) is not bytes or len(raw)>32768:raise ValueError()
+        data=json.loads(raw,object_pairs_hook=_unique_object)
+        if type(data) is not dict or set(data)-{'oauth_client_id'}!={'operator_id','clinic_id','calendar_id',
+                'google_account','access_token','refresh_token','expires_at','granted_scopes',
+                'enrollment_reference'}:raise ValueError()
+        if (tuple(data[key] for key in ('operator_id','clinic_id','calendar_id','google_account'))!=
+                (context.operator_id,context.clinic_id,context.calendar_id,context.expected_google_account)
+                or type(data['granted_scopes']) is not list or tuple(data['granted_scopes'])!=WRITE_SCOPES
+                or any(type(data[key]) is not str or not _TOKEN.fullmatch(data[key])
+                       for key in ('access_token','refresh_token'))):raise ValueError()
+        if 'oauth_client_id' in data:_text(data['oauth_client_id'])
+        actual=_digest(self._index,'write-enrollment-metadata-v1',[_text(data['enrollment_reference'])])
+        if actual!=enrollment or reference!=_digest(self._index,'write-credential-reference-v1',
+                [binding.hex(),actual.hex()]):raise ValueError()
+        expiry=_aware(datetime.fromisoformat(data['expires_at']))
+        return data,reference,expiry

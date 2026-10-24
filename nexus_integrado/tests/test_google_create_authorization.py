@@ -76,14 +76,22 @@ class CurrentCreateAuthorizationTests(unittest.TestCase):
                 self.ctx.expected_google_account,'service','slot','America/Sao_Paulo','schedule','confirmed','idempotency')
     def seal(self,*,revision=1,flags=(False,True,True,False,False)):
         envelope=self.v.cipher.seal('google-write-policy-v1',self.locator,json.dumps(self.data).encode())
-        self.db.rows[self.locator]=(revision,self.v.now+timedelta(minutes=20),*flags,*envelope)
+        self.db.rows[self.locator]=(revision,self.v.now+timedelta(minutes=20),*flags,False,*envelope)
     def load(self):return self.repo.load_policy(self.ctx,professional_id='professional',unit_id='unit')
     def test_repository_exact_encrypted_snapshot_and_deny_defaults(self):
-        policy=self.load();self.assertTrue(policy.create_authorized);self.assertFalse(policy.write_enrollment_authorized)
+        policy=self.load();self.assertFalse(policy.refresh_authorized);self.assertTrue(policy.create_authorized);self.assertFalse(policy.write_enrollment_authorized)
         self.assertEqual(self.data['credential_ref'],policy.credential_ref)
         self.assertTrue(all(sql.startswith(('SELECT ','SHOW ')) for sql,_ in self.db.calls))
         self.assertIn('create_authorized BOOLEAN NOT NULL DEFAULT FALSE',SCHEMA_SQL)
         self.assertIn('BEFORE INSERT OR UPDATE',SCHEMA_SQL)
+    def test_refresh_permission_requires_new_explicit_boolean_column(self):
+        row=self.db.rows[self.locator]
+        self.db.rows[self.locator]=row[:7]+(True,)+row[8:]
+        self.assertTrue(self.load().refresh_authorized)
+        for invalid in (row[:7]+row[8:],row[:7]+(1,)+row[8:]):
+            self.db.rows[self.locator]=invalid
+            with self.assertRaises(WritePolicyRejected):self.load()
+
     def test_repository_foreign_tampered_expired_and_driver_rejected(self):
         with self.assertRaises(WritePolicyRejected):self.repo.load_policy(self.ctx,professional_id='foreign',unit_id='unit')
         original=dict(self.data)

@@ -1,7 +1,9 @@
 """Current WRITE policy under a separately authenticated administrator boundary.
 
 SCHEMA_SQL is review material, never applied here. No policy rows, permissions,
-roles, consent or credentials are provisioned. Runtime must have SELECT only,
+roles, consent or credentials are provisioned. Existing installations require a
+separately approved migration adding refresh_authorized DEFAULT FALSE; it has NOT
+been executed. Missing-column reads fail closed; no permission is inferred. Runtime must have SELECT only,
 no schema/table ownership, mutation, sequence reset or trigger-disable privilege.
 An approved administrator must independently record the actual clinic/human
 consent and bind the intended stored WRITE credential. References alone prove
@@ -28,6 +30,7 @@ CREATE TABLE nexus_google_write_policy_v1.policies (
  write_enrollment_authorized BOOLEAN NOT NULL DEFAULT FALSE,
  clinic_write_consented BOOLEAN NOT NULL DEFAULT FALSE,
  create_authorized BOOLEAN NOT NULL DEFAULT FALSE,
+ refresh_authorized BOOLEAN NOT NULL DEFAULT FALSE,
  paused BOOLEAN NOT NULL DEFAULT TRUE, revoked BOOLEAN NOT NULL DEFAULT TRUE,
  key_id TEXT NOT NULL, nonce BYTEA NOT NULL CHECK (octet_length(nonce)=12),
  ciphertext BYTEA NOT NULL
@@ -64,6 +67,7 @@ class CurrentWritePolicy:
     create_authorized: bool = False
     paused: bool = True
     revoked: bool = True
+    refresh_authorized: bool = False
     def __repr__(self):return 'CurrentWritePolicy(<authoritative repository snapshot>)'
 
 
@@ -100,15 +104,15 @@ class PostgresWritePolicyRepository:
             locator=_digest(self._index,'google-write-policy-binding-v1',list(fields.values()))
             with self._db._tx() as cur:
                 cur.execute('SELECT revision,valid_until,write_enrollment_authorized,'
-                    'clinic_write_consented,create_authorized,paused,revoked,key_id,nonce,ciphertext '
+                    'clinic_write_consented,create_authorized,paused,revoked,refresh_authorized,key_id,nonce,ciphertext '
                     'FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s',(locator,))
                 row=cur.fetchone();observed=self._db._database_now(cur)
-            if row is None or len(row)!=10:raise ValueError()
-            revision,expiry=row[:2];flags=row[2:7]
+            if row is None or len(row)!=11:raise ValueError()
+            revision,expiry=row[:2];flags=row[2:8]
             if (type(revision) is not int or not 1<=revision<=9223372036854775807
                     or any(type(flag) is not bool for flag in flags)
                     or not before<=observed<_aware(expiry)):raise ValueError()
-            raw=self._cipher.open('google-write-policy-v1',locator,row[7:])
+            raw=self._cipher.open('google-write-policy-v1',locator,row[8:])
             if type(raw) is not bytes or len(raw)>16384:raise ValueError()
             data=json.loads(raw,object_pairs_hook=_unique_object)
             if (type(data) is not dict or set(data)!=set(fields)|{'policy_ref','consent_ref','credential_ref'}
@@ -121,6 +125,6 @@ class PostgresWritePolicyRepository:
             if not observed<=final<min(expiry,context.expires_at):raise ValueError()
             return CurrentWritePolicy(**data,revision=revision,valid_until=expiry,
                 write_enrollment_authorized=flags[0],clinic_write_consented=flags[1],
-                create_authorized=flags[2],paused=flags[3],revoked=flags[4])
+                create_authorized=flags[2],paused=flags[3],revoked=flags[4],refresh_authorized=flags[5])
         except Exception:
             raise WritePolicyRejected('Current WRITE policy unavailable') from None

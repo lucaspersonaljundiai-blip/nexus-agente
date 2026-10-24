@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import replace
 from datetime import datetime,timedelta,timezone
 import unittest
+import json
 from unittest.mock import patch
 from nexus_adaptacao.google_oauth_backend_http import OperatorContext
 from nexus_adaptacao.google_oauth_pg_storage import EnvelopeCipher
@@ -79,6 +80,13 @@ class WriteVaultTests(unittest.TestCase):
             for secret in (self.tokens.access_token,self.tokens.refresh_token,'synthetic-enrollment-1'):
                 self.assertNotIn(secret,repr(obj))
         self.assertTrue(all('nexus_oauth_v1.' not in sql for sql,_ in self.db.calls))
+    def test_original_client_metadata_preserved_without_breaking_legacy_access(self):
+        self.tokens=replace(self.tokens,oauth_client_id='original-client.apps.googleusercontent.com')
+        self.store();binding=self.vault._binding(self.ctx);row=self.db.tokens[binding]
+        payload=json.loads(self.cipher.open('google-write-credential-v1',binding+row[0],row[2:]))
+        self.assertEqual(self.tokens.oauth_client_id,payload['oauth_client_id'])
+        self.assertEqual(self.tokens.access_token,self.load().access_token)
+
     def test_duplicate_and_existing_reconciliation_lock_never_overwrite(self):
         self.store();before=deepcopy(self.db.tokens)
         with self.assertRaises(WriteVaultRejected):self.store(enrollment_reference='different')

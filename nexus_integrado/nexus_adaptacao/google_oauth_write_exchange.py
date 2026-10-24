@@ -87,6 +87,7 @@ class VerifiedPendingWriteTokens:
     refresh_token: str = field(repr=False, compare=False)
     expires_at: datetime
     granted_scopes: tuple[str, ...]
+    oauth_client_id: str | None = field(default=None, repr=False)
 
     def __repr__(self):
         return 'VerifiedPendingWriteTokens(<redacted>, write_authorized=False, stored=False)'
@@ -198,7 +199,7 @@ def exchange_and_verify_write_code(*, context, raw_callback_query, client,
         if current() + timedelta(minutes=5) >= expiry:
             raise ValueError()
         return VerifiedPendingWriteTokens(identity.operator_id, identity.clinic_id,
-            identity.calendar_id, identity.subject, token, refresh, expiry, WRITE_SCOPES)
+            identity.calendar_id, identity.subject, token, refresh, expiry, WRITE_SCOPES, client.client_id)
     except Exception:
         # Never expose provider bodies, callback, PKCE, JWT or secret exceptions.
         raise WriteExchangeRejected('Write OAuth exchange unavailable; do not retry this callback') from None
