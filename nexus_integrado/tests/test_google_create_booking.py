@@ -276,6 +276,67 @@ class CreateCompositionTests(unittest.TestCase):
                 self.create(command)
         self.assertFalse(self.events)
 
+    def test_revocation_during_durable_claim_prevents_initial_get(self):
+        original = self.owner.claim_confirmed
+        def revoke(command):
+            claimed = original(command)
+            self.authorization = replace(self.authorization, revoked=True)
+            return claimed
+        self.owner.claim_confirmed = revoke
+        self.assertEqual(self.create().state, 'unknown')
+        self.assertFalse(self.requests)
+        self.assertTrue(self.owner.retained)
+        self.assertEqual(self.owner.outcomes[-1][1], 'unknown')
+
+    def test_revocation_during_get_claim_check_prevents_read(self):
+        original = self.owner.still_claimed
+        def revoke(command):
+            claimed = original(command)
+            self.authorization = replace(self.authorization, revoked=True)
+            return claimed
+        self.owner.still_claimed = revoke
+        self.assertEqual(self.create().state, 'unknown')
+        self.assertFalse(self.requests)
+        self.assertTrue(self.owner.retained)
+
+    def test_revocation_after_uncertain_post_prevents_reconciliation_get(self):
+        original = self.transport.side_effect
+        def lost(request):
+            result = original(request)
+            if request.method == 'POST':
+                self.authorization = replace(self.authorization, revoked=True)
+                raise TimeoutError()
+            return result
+        self.transport.side_effect = lost
+        self.assertEqual(self.create().state, 'unknown')
+        self.assertEqual([r.method for r in self.requests], ['GET', 'POST'])
+        self.assertTrue(self.owner.retained)
+        with self.assertRaises(CreateUnavailable):
+            self.create()  # still revoked: denied even before another claim
+        self.authorization = replace(self.authorization, revoked=False)
+        self.assertEqual(self.create().state, 'conflict')  # retained unknown claim
+        self.assertEqual(self.events.count('POST'), 1)
+
+    def test_claim_lost_during_claim_prevents_initial_get(self):
+        original = self.owner.claim_confirmed
+        def lose(command):
+            claimed = original(command)
+            self.owner.confirmed = replace(command, patient_ref='changed')
+            return claimed
+        self.owner.claim_confirmed = lose
+        self.assertEqual(self.create().state, 'unknown')
+        self.assertFalse(self.requests)
+
+    def test_session_expires_during_claim_prevents_initial_get(self):
+        original = self.owner.claim_confirmed
+        def expire(command):
+            claimed = original(command)
+            self.f.fixture.clock.return_value = self.f.fixture.context.expires_at
+            return claimed
+        self.owner.claim_confirmed = expire
+        self.assertEqual(self.create().state, 'unknown')
+        self.assertFalse(self.requests)
+
     def test_missing_dependencies_fail_closed_before_claim(self):
         with patch.dict(sys.modules, {'nexus_adaptacao.calendar_write_candidate': None}):
             with self.assertRaises(CreateUnavailable):
@@ -283,23 +344,17 @@ class CreateCompositionTests(unittest.TestCase):
         self.assertFalse(self.events)
 
     def test_slow_final_claim_check_invalidates_availability(self):
-        original = self.owner.still_claimed
-        calls = []
-        def slow(command):
-            calls.append(1)
-            if len(calls) == 2:
-                self.f.fixture.clock.return_value = NOW + timedelta(seconds=6)
-            return original(command)
-        self.owner.still_claimed = slow
+        self.advance_at_final_claim(6)
         self.assertEqual(self.create().state, 'rejected')
         self.no_post()
 
     def advance_at_final_claim(self, seconds):
         original = self.owner.still_claimed
-        calls = []
+        advanced = []
         def advance(command):
-            calls.append(1)
-            if len(calls) == 2:
+            # Target the final MUTATION guard, not extra initial-GET checks.
+            if 'availability' in self.events and not advanced:
+                advanced.append(True)
                 self.f.fixture.clock.return_value = NOW + timedelta(seconds=seconds)
             return original(command)
         self.owner.still_claimed = advance

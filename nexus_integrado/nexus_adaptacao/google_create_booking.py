@@ -3,6 +3,9 @@
 PR64/65 dependencies are explicit and absent from the base tree. Imports fail
 closed. The owner must implement the exact-confirmation/claim protocol below;
 Trinity's booking/slot-only PostgreSQL store does NOT satisfy that protocol.
+Initial/reconciliation GETs require freshly checked claim and WRITE authority;
+revocation prevents further provider reads and retains an unknown outcome. These
+checks are snapshots, not an atomic lease against concurrent revocation.
 """
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -218,7 +221,29 @@ class GoogleCreateBooking:
                     {schedule.practitioner.professional_id: schedule.practitioner},
                     selected, schedule.local_appointments, now=now))
 
-            candidate = CalendarWriteCandidate(initial.grant, transport=self._transport,
+            def current_transport(request):
+                if request.method == 'GET':
+                    # Initial GET follows the potentially blocking durable claim;
+                    # fallback GET may follow an uncertain POST. Neither may use
+                    # authority merely captured before those operations.
+                    # Current authorization is the LAST blocking lookup before
+                    # GET; owner lookup cannot subsequently hide a revocation.
+                    if (self._owner.still_claimed(command) is not True
+                            or not unchanged_authorization()):
+                        raise PermissionError('Current CREATE read unavailable')
+                    now = _aware(self._clock())
+                    if (now < started or now >= _aware(initial.valid_until)
+                            or now >= context.expires_at
+                            or now + timedelta(seconds=30) >= _aware(initial.grant.expires_at)):
+                        raise PermissionError('Current CREATE read unavailable')
+                elif request.method != 'POST':
+                    raise PermissionError('CREATE transport operation unavailable')
+                # No new blocking check on POST after the reviewed prewrite
+                # availability/notice guard. GET denial becomes candidate's
+                # unknown transport outcome; coordinator retains recovery work.
+                return self._transport(request)
+
+            candidate = CalendarWriteCandidate(initial.grant, transport=current_transport,
                 clock=self._clock, prewrite_check=guard)
             # Candidate validation before durable claim or any provider I/O.
             candidate._validate(i)
