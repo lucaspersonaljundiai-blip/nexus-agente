@@ -290,44 +290,112 @@ def _claim_private_test_run(config, approval, key, binding, now):
     return deadline
 
 
-def _private_test_post(config, body, *, clock, earliest, deadline):
-    """One fixed HTTPS request; no ambient proxy/debug/key-log or redirects.
+class _PrivateReplyFailure(ValueError):
+    """Internal sanitized classification, never carries provider text/body."""
+    def __init__(self, stage, failure_class, *, http_status=None, meta_code=None, meta_subcode=None):
+        super().__init__('Private test reply unconfirmed')
+        self.diagnostic = {'failure_stage': stage, 'failure_class': failure_class,
+            'http_status': http_status, 'meta_code': meta_code, 'meta_subcode': meta_subcode}
 
-    Uses the reviewed bounded_refresh_post TLS construction, without importing
-    its Google credential/policy dependencies or reusing its fixed token URL.
-    """
-    import ssl
-    from pathlib import Path
+
+def _safe_http_status(value):
+    return value if type(value) is int and 100 <= value <= 599 else None
+
+
+def _safe_meta_number(value):
+    # Only actual nonnegative signed-32-bit JSON integers, never strings/bools.
+    return value if type(value) is int and 0 <= value <= 2147483647 else None
+
+
+def _private_http_failure(error):
+    """Bounded diagnostics only; even a definite HTTP error remains UNKNOWN."""
     from .integration_envelope import _reject_duplicate_json_fields
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    paths = ssl.get_default_verify_paths()
-    cafile = paths.openssl_cafile if paths.openssl_cafile and Path(paths.openssl_cafile).is_file() else None
-    capath = paths.openssl_capath if paths.openssl_capath and Path(paths.openssl_capath).is_dir() else None
-    if cafile is None and capath is None:
-        raise ValueError('Platform TLS trust unavailable')
-    context.load_verify_locations(cafile=cafile, capath=capath)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
-        urllib.request.HTTPSHandler(debuglevel=0, context=context))
-    request = urllib.request.Request(config['url'], data=body, method='POST', headers={
-        'Authorization': config['authorization'], 'Content-Type': 'application/json',
-        'Accept': 'application/json'})
-    if not earliest <= int(clock()) < deadline:
-        raise ValueError('Private test run expired before transport')
-    with opener.open(request, timeout=10) as response:
-        if response.status != 200:
-            raise ValueError('Unconfirmed provider acceptance')
-        raw = response.read(4097)
-        if len(raw) > 4096:
-            raise ValueError('Unconfirmed provider acceptance')
-        data = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
-        messages = data.get('messages') if type(data) is dict else None
-        if (type(messages) is not list or len(messages) != 1 or type(messages[0]) is not dict or
-                type(messages[0].get('id')) is not str or
-                not re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,234}', messages[0]['id'])):
-            raise ValueError('Unconfirmed provider acceptance')
-        return hmac.new(config['digest_key'],
-            ('outbound\0'+config['clinic']+'\0'+messages[0]['id']).encode(),
-            hashlib.sha256).hexdigest()
+    code = subcode = None
+    try:
+        raw = error.read(4097)
+        if type(raw) is bytes and len(raw) <= 4096:
+            data = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
+            detail = data.get('error') if type(data) is dict else None
+            if type(detail) is dict:
+                code = _safe_meta_number(detail.get('code'))
+                subcode = _safe_meta_number(detail.get('error_subcode'))
+    except Exception:
+        pass
+    finally:
+        try:
+            error.close()
+        except Exception:
+            pass
+    return _PrivateReplyFailure('http', 'http_error',
+        http_status=_safe_http_status(error.code), meta_code=code, meta_subcode=subcode)
+
+
+def _private_transport_class(error):
+    import ssl
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    if isinstance(reason, TimeoutError):
+        return 'timeout'
+    if isinstance(reason, ssl.SSLError):
+        return 'tls_error'
+    if isinstance(reason, (ConnectionError, OSError)):
+        return 'connection_error'
+    return 'transport_error'
+
+
+def _private_test_post(config, body, *, clock, earliest, deadline):
+    """One unchanged bounded POST, exposing only allowlisted diagnostics.
+
+    No proxy/debug/key-log/redirects; no HTTP error permits retry. The current
+    exception/response is classified in memory, never logged or persisted raw.
+    """
+    stage = 'setup'
+    try:
+        import ssl
+        from pathlib import Path
+        from .integration_envelope import _reject_duplicate_json_fields
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        paths = ssl.get_default_verify_paths()
+        cafile = paths.openssl_cafile if paths.openssl_cafile and Path(paths.openssl_cafile).is_file() else None
+        capath = paths.openssl_capath if paths.openssl_capath and Path(paths.openssl_capath).is_dir() else None
+        if cafile is None and capath is None:
+            raise ValueError('Platform TLS trust unavailable')
+        context.load_verify_locations(cafile=cafile, capath=capath)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
+            urllib.request.HTTPSHandler(debuglevel=0, context=context))
+        request = urllib.request.Request(config['url'], data=body, method='POST', headers={
+            'Authorization': config['authorization'], 'Content-Type': 'application/json',
+            'Accept': 'application/json'})
+        stage = 'deadline'
+        if not earliest <= int(clock()) < deadline:
+            raise ValueError('Private test run expired before transport')
+        stage = 'transport'
+        with opener.open(request, timeout=10) as response:
+            if response.status != 200:
+                raise _PrivateReplyFailure('http', 'http_error', http_status=_safe_http_status(response.status))
+            stage = 'response_read'
+            raw = response.read(4097)
+            if len(raw) > 4096:
+                raise _PrivateReplyFailure('response_parse', 'response_too_large')
+            stage = 'response_parse'
+            data = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
+            messages = data.get('messages') if type(data) is dict else None
+            if (type(messages) is not list or len(messages) != 1 or type(messages[0]) is not dict or
+                    type(messages[0].get('id')) is not str or
+                    not re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,234}', messages[0]['id'])):
+                raise ValueError('Unconfirmed provider acceptance')
+            return hmac.new(config['digest_key'],
+                ('outbound\0'+config['clinic']+'\0'+messages[0]['id']).encode(),
+                hashlib.sha256).hexdigest()
+    except _PrivateReplyFailure:
+        raise
+    except urllib.error.HTTPError as error:
+        raise _private_http_failure(error) from None
+    except Exception as error:
+        failure_class = {
+            'setup': 'setup_error', 'deadline': 'expired',
+            'response_parse': 'invalid_response',
+        }.get(stage, _private_transport_class(error))
+        raise _PrivateReplyFailure(stage, failure_class) from None
 
 
 def _finish_private_test_run(config, key, binding, state, provider_digest):
@@ -367,19 +435,24 @@ def send_private_approved_test_reply(env, approval, *, clock=time.time):
     except Exception:
         raise PermissionError('Private test run unavailable; reconcile before any new attempt') from None
     accepted, provider_digest = False, None
+    diagnostic = {'failure_stage': None, 'failure_class': None,
+                  'http_status': None, 'meta_code': None, 'meta_subcode': None}
     try:
         provider_digest = _private_test_post(config, body, clock=clock, earliest=fresh, deadline=deadline)
         accepted = True
+    except _PrivateReplyFailure as failure:
+        diagnostic = failure.diagnostic.copy()
     except Exception:
-        # Includes transport construction/HTTP errors. Never assume not sent.
-        pass
+        # Unexpected internal failure also cannot establish that nothing was sent.
+        diagnostic.update(failure_stage='transport', failure_class='unexpected_error')
     persisted = False
     try:
         _finish_private_test_run(config, key, binding,
             'accepted' if accepted else 'unknown', provider_digest)
         persisted = True
     except Exception:
-        pass
-    return {'provider_accepted': accepted, 'delivery_confirmed': False,
+        if accepted:
+            diagnostic.update(failure_stage='persistence', failure_class='storage_error')
+    return {**diagnostic, 'provider_accepted': accepted, 'delivery_confirmed': False,
         'result_persisted': persisted, 'reconciliation_required': not accepted or not persisted,
         'retry_allowed': False, 'test_only': True}
