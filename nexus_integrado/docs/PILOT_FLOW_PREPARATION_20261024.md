@@ -333,3 +333,72 @@ Nenhum merge, deploy, credencial, agenda real, mensagem ou custo.
 
 **Limitações e próximo passo:** o shell continua sem resolução DNS para `github.com` (falha real em `git ls-remote`); não houve checkout integral nem reexecução dos testes de outbox/cenário neste ambiente, CI ou integração real. A adoção dos testes por Git tree preserva exatamente o conteúdo previamente avaliado pelo revisor; não demonstra lock entre CREATE e CHANGE, multiworker PostgreSQL, aceite autenticado por WhatsApp, entrega de mensagem, agenda oficial ou P1–P8. Na próxima execução, buscar checkout materializado da composição e executar o módulo `test_pilot_contact_policy_outbox.py` ou corrigir falha concreta; dependências externas continuam NO-GO até evidência. Não houve merge, deploy, mensagens reais, credenciais ou custos.
 
+
+
+## Incremento Morpheus — validação defensiva no acknowledge do outbox LOCAL (24/10/2026)
+
+**Origem/custódia:** PR #86 DRAFT, branch `morpheus/pilot-flow-20261024`,
+HEAD de origem `42380b3144db5fa24bc0c626f198c161bd5fc30b`.
+Reserva na issue #46, [comentário 6382462804](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6382462804).
+Issues #46, #47, #78, #79 examinadas antes da edição. Alterados apenas
+`nexus_integrado/nexus_adaptacao/cascade_outbox.py` e
+`nexus_integrado/tests/test_pilot_contact_policy_outbox.py`, exclusivos da
+frente de preparação Morpheus; Skynet e Trinity intocados.
+
+**Lacuna reproduzida (API interna direta, não WhatsApp):**
+`CascadeEngine.acknowledge_handoff` já chama a reconciliação da cascata, mas
+a primitiva `CascadeOutbox.acknowledge` não verificava se o paciente ainda
+autorizava contatos ou se a oferta ainda possuía um `cascade_jobs.status='prepared'`.
+Um chamador direto dentro da transação podia deixar um lease `handed_off`
+mesmo após revogação de contato ou invalidação do job. O risco é afirmar
+handoff local indevido em uma futura composição de worker; **não** foi
+observada mensagem enviada nem falha em provedor real.
+
+**Correção publicada:**
+- `6680886f921f06a9be451697eeb148c032666f54` —
+  revalidação de preferência atual e job preparado dentro da mesma transação,
+  antes de marcar o handoff local. Blob de `cascade_outbox.py`:
+  `49e3e9853dd636f830bb6c9d4726899ec5f3f985` →
+  `4dc21070c2cecf0d69357f02d5a1057feb7ecc08`.
+- `d3132c793c9d56e2bced8a92e7e8d96ed3f5eb94` —
+  dois testes de regressão acrescentados à suíte integrada já existente;
+  blob de `test_pilot_contact_policy_outbox.py`:
+  `a0e9d17e93a1a22333f53b523ba53751b2191b9d` →
+  `de11922212e7daccf590f35e5fcd7a9a1091c4cd`.
+  Os testes tentam reconhecer handoff após revogação ou mudança do job,
+  verificam rejeição e preservação do estado `leased`.
+
+**Execução REAL desta rodada (Python 3.13.5, apenas método de origem
+transcrito literalmente + SQLite mínimo, não é execução da suíte integrada):**
+```bash
+git ls-remote https://github.com/lucaspersonaljundiai-blip/nexus-agente.git refs/heads/morpheus/pilot-flow-20261024
+# FALHA: Could not resolve host github.com (terminal sem checkout)
+python /mnt/data/repro_direct_ack.py
+# BEFORE: revoked_consent => local_handoff_recorded (indesejado)
+# BEFORE: obsolete_job => local_handoff_recorded (indesejado)
+python /mnt/data/repro_direct_ack_guard.py
+# AFTER: revoked_consent => REJECTED
+# AFTER: obsolete_job => REJECTED
+# AFTER: valid local handoff => PASS
+python -m py_compile /mnt/data/repro_direct_ack_guard.py
+# PASS
+```
+SHA-256 da reprodução local anterior:
+`4b9db0c07a2c1fbf3e8101b04133cfc96814d2b0202c8507684fe6ad233eb381`;
+da versão isolada corrigida:
+`86f210e46edd6dc64c7d6592966014d54f3fb0d25739127a8d557bb8c71bc3ed`.
+O teste isolado usa stub para `reserve_contact` (clínica sem opt-in),
+logo **não substitui** a suíte do repositório: os **dois novos testes
+integrados ainda não foram executados**. Os arquivos publicados foram
+relidos do GitHub nos blobs declarados. Nenhuma CI, suíte geral, cenário
+principal reexecutado, PostgreSQL real, Google, Meta ou WhatsApp.
+
+**Próximo passo:** obter checkout completo e executar **somente**
+`python -m unittest discover -s tests -p test_pilot_contact_policy_outbox.py -v`;
+inspecionar eventual falha, corrigir se comprovada e realizar revisão
+independente da alteração. Depois retomar a composição do cenário com
+origem de mensagem autenticada e avisos ao responsável pelas frentes
+respectivas. **P1–P8 continuam sem prova externa e NO-GO E2E.**
+Quatro papéis fictícios de pacientes permanecem no cenário; escala humana
+depende de decisão da coordenação e consentimento, sem convocação.
+Nenhum merge, deploy, credencial, agenda real, contato externo ou custo.
