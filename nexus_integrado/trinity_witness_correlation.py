@@ -140,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Checagem Trinity de rótulos de correlação, sem aprovação E2E")
     parser.add_argument("evidence_manifest", type=Path)
     parser.add_argument("witness_index", type=Path)
+    parser.add_argument(
+        "--require-v2", action="store_true",
+        help="Exige sidecar V2 com SHA-256 válido; não concede aceite E2E")
     args = parser.parse_args(argv)
     try:
         evidence, manifest_sha256 = _read_bounded_json(args.evidence_manifest)
@@ -150,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         index, _ = _read_bounded_json(args.witness_index)
         report = audit_correlation_index(
             len(evidence["records"]), index, manifest_sha256=manifest_sha256)
+        if args.require_v2 and not report["manifest_digest_binding_verified"]:
+            raise WitnessCorrelationError("V2 digest binding is required")
     except (OSError, UnicodeError, json.JSONDecodeError, ValueError, RecursionError, TypeError):
         # Never echo paths, invalid field values or source JSON to stderr.
         print("INVALID WITNESS PACKAGE", file=sys.stderr)
