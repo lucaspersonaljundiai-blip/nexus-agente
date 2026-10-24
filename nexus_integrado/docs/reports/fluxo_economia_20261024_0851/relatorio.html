@@ -1,0 +1,725 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXUS — fluxo e potencial econômico</title>
+<style>
+:root{color-scheme:light;--ink:#17283b;--muted:#536579;--teal:#006c67;--line:#d9e3e7}*{box-sizing:border-box}body{font:16px/1.6 system-ui,sans-serif;color:var(--ink);background:#f0f4f5;margin:0}main{max-width:1000px;margin:32px auto;background:white;padding:48px;border-radius:14px}h1{font-size:34px;line-height:1.2;margin:12px 0}h2{font-size:23px;margin-top:40px}h3{font-size:18px}p{max-width:82ch}.eyebrow{font-size:12px;letter-spacing:2px;color:var(--teal);font-weight:750}.muted{color:var(--muted)}.note{background:#edf7f5;padding:18px 22px;border-left:4px solid var(--teal);border-radius:4px}.warning{background:#fff6e8;border-color:#b96d12}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:26px 0}.stat{border:1px solid var(--line);border-radius:10px;padding:18px}.stat b{font-size:29px;display:block;color:var(--teal)}.stat span{font-size:13px;color:var(--muted)}table{border-collapse:collapse;width:100%;font-size:14px;margin:18px 0}td,th{text-align:left;padding:11px;border-bottom:1px solid var(--line)}th{background:#f0f5f6}a{color:var(--teal)}code{font-size:13px;background:#edf1f4;padding:2px 4px;overflow-wrap:anywhere}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.5 ui-monospace,monospace;padding:16px;background:#f4f7f8;max-height:500px;overflow:auto}details{margin:16px 0;border:1px solid var(--line);padding:12px;border-radius:6px}summary{cursor:pointer;font-weight:650}li{margin:8px 0}.small{font-size:13px}.scroll{overflow-x:auto}@media(max-width:650px){main{margin:0;padding:24px;border-radius:0}.stats{grid-template-columns:1fr}h1{font-size:29px}}@media print{body{background:white}main{padding:0;margin:0;max-width:none}details{break-inside:avoid}pre{max-height:none}a{color:inherit}.stats{grid-template-columns:repeat(3,1fr)}}
+</style><main>
+<div class="eyebrow">NEXUS · TESTE DE FLUXO & ECONOMIA</div><h1>Uma vaga recuperada.<br>Sem multiplicar receita por antecipações.</h1>
+<p class="muted">Execução em 24/10/2026, às 08h51, horário de Brasília. Relatório de simulação local e pesquisa; nenhuma operação em clínica real.</p>
+<div class="stats"><div class="stat"><b>68/68</b><span>regressões selecionadas aprovadas</span></div><div class="stat"><b>18 de 30</b><span>cancelamentos repostos no cenário imposto</span></div><div class="stat"><b>+10,6%</b><span>faturamento hipotético; baseline sem reposição</span></div></div>
+<div class="note warning"><strong>O que este resultado demonstra:</strong> o código local respeitou as regras nos casos exercitados. As taxas de 15% de desistências e 60% de reposição foram impostas na simulação. Não houve pacientes reais, confirmação de presença, receita recebida, WhatsApp, Google Calendar ou PostgreSQL real. O piloto operacional integrado continua pendente.</div>
+<h2>1. Resultado do fluxo em cascata</h2>
+<p>Reexecutei o cenário existente do PR #86, sem alterar sua implementação, na versão <code>bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30</code>. Os 38 arquivos materializados — incluindo fixture e testes — tiveram os hashes conferidos contra os blobs Git. Python 3.12.14; datas de 2031 nos dados são um relógio fictício de teste.</p>
+<table><thead><tr><th>Etapa</th><th>Resultado observado localmente</th><th>Consulta adicional</th></tr></thead><tbody><tr><td>Ana cancela H1</td><td>H1 fica livre; Bruno e Carla preservados</td><td>0</td></tr><tr><td>Bruno aceita H2 → H1</td><td>H2 fica livre; uma antecipação do agendamento</td><td>0</td></tr><tr><td>Carla aceita H3 → H2</td><td>H3 fica livre; uma antecipação do agendamento</td><td>0</td></tr><tr><td>Diego, da espera, aceita H3</td><td>Nova reserva ocupa a última vaga livre</td><td>1</td></tr></tbody></table>
+<p>Ocupação: 3 reservas antes do cancelamento → 2 sem reposição → 3 após recuperação. São <strong>duas antecipações e apenas uma vaga recuperada</strong>. No cenário, Diego não podia aceitar H1 nem H2; por isso a cascata foi necessária. Quando alguém da espera é compatível com a vaga inicial, o teste confirma sua prioridade sem mover os já agendados.</p>
+<h3>Proteções que passaram</h3><ul><li>Uma antecipação automática por agendamento, preservada após reinício e repetição da resposta.</li><li>Máximo de duas antecipações automáticas por cadeia; terceiro paciente já agendado não é deslocado.</li><li>Uma opção por convite; recusa, silêncio e revogação da autorização preservam a reserva anterior.</li><li>Prioridade para espera compatível; quota diária local, inclusive replay na virada do dia.</li><li>Resposta duplicada não duplica reserva; rollback e concorrência SQLite exercitados.</li></ul>
+<p><strong>68 testes, zero falhas, erros ou skips, em 7,224 s.</strong> Seis módulos: cascade, limites de cascata, outbox com política de contato, quota SQLite, política do fluxo e vaga única. O conjunto é selecionado, não a suíte completa do repositório. As garantias observadas são locais; não demonstram isolamento PostgreSQL nem entrega por provedores reais.</p>
+<h2>2. Seu cenário: 15% de desistências</h2>
+<p>Modelei um mês com <strong>200 agendamentos e 30 cancelamentos</strong>. Executei 30 casos de cancelamento no motor local: 18 cadeias completas, seis recusas e seis silêncios até expiração. Os casos continham 90 reservas iniciais; mais 110 reservas foram mantidas apenas no livro de cálculo, sem reexecutá-las no motor, compondo o total de 200. Cada caso usa banco temporário independente e pacientes fictícios.</p>
+<table><thead><tr><th>Medida</th><th>Resultado</th></tr></thead><tbody><tr><td>Cancelamentos</td><td>30 de 200 (15%, hipótese)</td></tr><tr><td>Recuperados</td><td>18 de 30 (60%, hipótese de comportamento)</td></tr><tr><td>Não recuperados</td><td>12 — seis recusas e seis expirações</td></tr><tr><td>Antecipações automáticas</td><td>36 — não contadas como 36 consultas novas</td></tr><tr><td>Reservas adicionais sobre cancelamento sem reposição</td><td>18</td></tr><tr><td>Reservas finais</td><td>188, contra 170 sem qualquer reposição</td></tr><tr><td>Falhas de integridade detectadas nos casos</td><td>0</td></tr></tbody></table>
+<h2>3. Quanto isso poderia render ao doutor?</h2>
+<p>Exemplo ilustrativo com <strong>R$ 300 efetivamente recebidos por atendimento</strong>, todos de mesmo valor, duração e necessidade de recursos. Esse valor não foi pesquisado como média de mercado. Todos os encaixes precisam comparecer, pagar e representar atendimento adicional no mesmo horizonte, sem deslocar receita que já ocorreria.</p>
+<table><thead><tr><th>Indicador</th><th>Sem reposição</th><th>Cenário de 60% de reposição</th></tr></thead><tbody><tr><td>Atendimentos, se as reservas forem realizadas</td><td>170</td><td>188</td></tr><tr><td>Faturamento hipotético mensal</td><td>R$ 51.000</td><td>R$ 56.400</td></tr><tr><td>Diferença mensal</td><td>—</td><td><strong>+R$ 5.400 (+10,6%)</strong></td></tr></tbody></table>
+<p>Fórmula simplificada: <code>crescimento = perda × recuperação ÷ (1 − perda)</code>. Com perda de 15%, recuperar 56,7% das vagas perdidas leva a 10% de crescimento relativo sobre o faturamento inicial. Recuperar 60% reduz a perda de 15% para 6%: melhora de nove pontos percentuais da agenda e crescimento relativo de 10,6% sobre a base de 85%.</p>
+<div class="note"><strong>Faturamento e renda líquida são medidas diferentes.</strong> Benefício líquido incremental = receita adicional recebida − materiais − remuneração variável − impostos/taxas incrementais − mensagens − mensalidade do NEXUS − outros custos adicionais. Custos fixos só entram como economia se de fato diminuírem. Sem valores reais desses itens, não há lucro líquido ou ROI comprovados.</div>
+<h3>Sensibilidade: mesma perda de 15%, sem reposição anterior</h3><table><thead><tr><th>Recuperação das perdas</th><th>Atendimentos adicionais</th><th>Receita adicional mensal</th><th>Crescimento relativo</th></tr></thead><tbody><tr><td>0%</td><td>0</td><td>R$ 0,00</td><td>0,00%</td></tr><tr><td>30%</td><td>9</td><td>R$ 2.700,00</td><td>5,29%</td></tr><tr><td>50%</td><td>15</td><td>R$ 4.500,00</td><td>8,82%</td></tr><tr><td>60%</td><td>18</td><td>R$ 5.400,00</td><td>10,59%</td></tr><tr><td>70%</td><td>21</td><td>R$ 6.300,00</td><td>12,35%</td></tr><tr><td>100%</td><td>30</td><td>R$ 9.000,00</td><td>17,65%</td></tr></tbody></table>
+<h3>Descontar o que a recepção já consegue recuperar</h3><p>Se a clínica já repõe parte dos cancelamentos manualmente, atribuir todos os 18 encaixes ao NEXUS superestima o ganho. Mantendo reposição total com NEXUS em 60%:</p><table><thead><tr><th>Reposição já feita hoje</th><th>Atendimentos atuais</th><th>Adicionais com NEXUS</th><th>Crescimento</th></tr></thead><tbody><tr><td>0%</td><td>170</td><td>18</td><td>10,6%</td></tr><tr><td>30%</td><td>179</td><td>9</td><td>5,0%</td></tr><tr><td>50%</td><td>185</td><td>3</td><td>1,6%</td></tr></tbody></table>
+<p>Fórmula com baseline: <code>crescimento = p × (rNEXUS − rAtual) ÷ (1 − p + p × rAtual)</code>. Portanto, a meta de aproximadamente 10% é plausível sob as hipóteses escolhidas, mas deve ser medida por clínica. Não é promessa comercial nem eficácia inferida dos testes.</p>
+<h2>4. O que a pesquisa brasileira permite afirmar</h2><p><strong>Não encontrei uma estimativa nacional representativa de cancelamento de consultas em consultórios privados.</strong> Cancelamento avisado, falta sem aviso, remarcação e vaga efetivamente perdida são métricas distintas. A pesquisa nacional abaixo mede pessoas que faltaram ao menos uma vez, não o percentual dos horários cancelados. Os 15% escolhidos por Lucas permanecem uma hipótese de trabalho.</p><ol><li><a href='https://www.robrac.org.br/seer/index.php/ROBRAC/article/view/1615'>Vasconcelos et al., ROBRAC, 2023</a><p>50.918 consultas especializadas, 11.537 não comparecimentos (22,6%). Um centro regional público do Ceará, janeiro/2018–fevereiro/2021. Denominador: consultas; não é taxa nacional de cancelamento nem referência direta para consultório privado.</p></li><li><a href='https://pubmed.ncbi.nlm.nih.gov/36028829/'>Cunha et al., BMC Oral Health, 2022</a><p>Base PMAQ-CEO de 2018: 27,7% de 10.391 pacientes entrevistados faltaram a pelo menos uma consulta. Denominador: pessoas, não consultas; não usar 27,7% como taxa de cancelamento dos horários.</p></li><li><a href='https://www.scielo.br/j/csc/a/WR4pn9drnKB5XFxxDCGgX8c/?lang=en'>Gomes et al., Ciência &amp; Saúde Coletiva, 2019</a><p>1.663 primeiras consultas de crianças em Curitiba, dados 2010–2013: 28,3% de não comparecimento; método agrupa remarcações, cancelamentos e faltas. Recorte público, pediátrico e local.</p></li></ol>
+<h2>5. Como medir o ganho real no piloto</h2><p>Separar: cancelamento avisado com antecedência, cancelamento tardio, falta sem aviso, cancelamento pelo profissional, remarcação solicitada pelo paciente, vaga reposta pela recepção e vaga reposta pelo NEXUS. Registrar horário liberado, convite autorizado, aceite, confirmação persistida, comparecimento e valor recebido. Oferta preparada não é encaixe e reserva confirmada não é receita.</p>
+<p>Uma falta percebida depois do horário não pode ser recuperada retroativamente. Para preencher, é preciso aviso suficiente, demanda compatível, concordância e disponibilidade de profissional, sala e equipamento. As taxas de resposta e comparecimento dos substitutos devem ser medidas. Antecipações que apenas transferem o buraco para outra data não contam como crescimento sustentado.</p>
+<p>O ensaio de quatro participantes pode demonstrar o fluxo; não basta para estimar uma taxa econômica estável. Comparar períodos e/ou agendas equivalentes, controlar alterações de preço e mix de procedimentos e medir receita incremental sobre a prática atual. Contabilizar cada agendamento e cadeia uma vez, respeitando recusa e limites de contato.</p>
+<h2>6. Evidência para conferência</h2><p><a href="https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30/nexus_integrado/pilot_flow_scenario.py">Cenário original fixado no GitHub</a> · <a href="https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30/nexus_integrado/tests/test_pilot_flow_policy.py">Testes de política</a></p>
+<p class="small">Comando das regressões: <code>PYTHONPATH=.:tests python -m unittest test_cascade test_pilot_cascade_limits test_pilot_contact_policy_outbox test_pilot_contact_policy_sqlite test_pilot_flow_policy test_pilot_single_slot_cascade -v</code>. Executado no diretório nexus_integrado materializado; resultado capturado: Ran 68 tests in 7.224s — OK.</p>
+<details><summary>Resultados detalhados e os 30 casos (JSON)</summary><pre>{
+  &quot;executed_at_brt&quot;: &quot;2026-10-24T08:51:40.824962-03:00&quot;,
+  &quot;code_commit&quot;: &quot;bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30&quot;,
+  &quot;nature&quot;: &quot;simulacao local deterministica; comportamento dos pacientes imposto, nao estimado&quot;,
+  &quot;scheduled&quot;: 200,
+  &quot;cancellations&quot;: 30,
+  &quot;cancellation_rate_assumption&quot;: 0.15,
+  &quot;untouched_synthetic_bookings&quot;: 110,
+  &quot;baseline_confirmed_after_cancellation&quot;: 170,
+  &quot;simulated_recoveries&quot;: 18,
+  &quot;recovery_rate_assumption&quot;: 0.6,
+  &quot;unrecovered&quot;: 12,
+  &quot;final_confirmed&quot;: 188,
+  &quot;automatic_moves&quot;: 36,
+  &quot;incremental_bookings&quot;: 18,
+  &quot;real_attendances&quot;: null,
+  &quot;real_revenue&quot;: null,
+  &quot;ticket_assumption_brl&quot;: 300,
+  &quot;baseline_revenue_if_attended_paid_brl&quot;: 51000,
+  &quot;scenario_revenue_if_attended_paid_brl&quot;: 56400,
+  &quot;incremental_revenue_if_attended_paid_brl&quot;: 5400,
+  &quot;relative_revenue_increase&quot;: 0.10588235294117647,
+  &quot;recovery_needed_for_10_percent_growth&quot;: 0.5666666666666668,
+  &quot;messages_sent&quot;: 0,
+  &quot;google_written&quot;: false,
+  &quot;postgres_exercised&quot;: false,
+  &quot;episodes&quot;: [
+    {
+      &quot;case&quot;: 1,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 2,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 3,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 4,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 5,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 6,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 7,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 8,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 9,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 10,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 11,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 12,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 13,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 14,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 15,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 16,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 17,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 18,
+      &quot;outcome&quot;: &quot;recovered&quot;,
+      &quot;final_confirmed&quot;: 3,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;automatic_moves&quot;: 2,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 19,
+      &quot;outcome&quot;: &quot;declined&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 20,
+      &quot;outcome&quot;: &quot;declined&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 21,
+      &quot;outcome&quot;: &quot;declined&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 22,
+      &quot;outcome&quot;: &quot;declined&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 23,
+      &quot;outcome&quot;: &quot;declined&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 24,
+      &quot;outcome&quot;: &quot;declined&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 25,
+      &quot;outcome&quot;: &quot;expired_no_response&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 26,
+      &quot;outcome&quot;: &quot;expired_no_response&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 27,
+      &quot;outcome&quot;: &quot;expired_no_response&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 28,
+      &quot;outcome&quot;: &quot;expired_no_response&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 29,
+      &quot;outcome&quot;: &quot;expired_no_response&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    },
+    {
+      &quot;case&quot;: 30,
+      &quot;outcome&quot;: &quot;expired_no_response&quot;,
+      &quot;final_confirmed&quot;: 2,
+      &quot;new_waitlist_bookings&quot;: 0,
+      &quot;automatic_moves&quot;: 0,
+      &quot;integrity_issues&quot;: {}
+    }
+  ],
+  &quot;sensitivity&quot;: [
+    {
+      &quot;recovery_fraction&quot;: 0,
+      &quot;incremental_bookings&quot;: 0,
+      &quot;incremental_revenue_brl&quot;: 0,
+      &quot;relative_growth&quot;: 0.0
+    },
+    {
+      &quot;recovery_fraction&quot;: 0.3,
+      &quot;incremental_bookings&quot;: 9.0,
+      &quot;incremental_revenue_brl&quot;: 2700.0,
+      &quot;relative_growth&quot;: 0.052941176470588235
+    },
+    {
+      &quot;recovery_fraction&quot;: 0.5,
+      &quot;incremental_bookings&quot;: 15.0,
+      &quot;incremental_revenue_brl&quot;: 4500.0,
+      &quot;relative_growth&quot;: 0.08823529411764706
+    },
+    {
+      &quot;recovery_fraction&quot;: 0.6,
+      &quot;incremental_bookings&quot;: 18.0,
+      &quot;incremental_revenue_brl&quot;: 5400.0,
+      &quot;relative_growth&quot;: 0.10588235294117647
+    },
+    {
+      &quot;recovery_fraction&quot;: 0.7,
+      &quot;incremental_bookings&quot;: 21.0,
+      &quot;incremental_revenue_brl&quot;: 6300.0,
+      &quot;relative_growth&quot;: 0.12352941176470589
+    },
+    {
+      &quot;recovery_fraction&quot;: 1.0,
+      &quot;incremental_bookings&quot;: 30.0,
+      &quot;incremental_revenue_brl&quot;: 9000.0,
+      &quot;relative_growth&quot;: 0.17647058823529413
+    }
+  ],
+  &quot;flow_report_one_episode&quot;: {
+    &quot;scenario&quot;: &quot;NEXUS-PILOT-FLOW-20261024&quot;,
+    &quot;status&quot;: &quot;passed_offline&quot;,
+    &quot;synthetic_only&quot;: true,
+    &quot;timezone&quot;: &quot;America/Sao_Paulo&quot;,
+    &quot;fixture_clock&quot;: &quot;2031-05-01T08:00:00-03:00&quot;,
+    &quot;production_ready&quot;: false,
+    &quot;google_written&quot;: false,
+    &quot;clinic_system_written&quot;: false,
+    &quot;messages_sent&quot;: 0,
+    &quot;whatsapp_delivery&quot;: &quot;not_exercised&quot;,
+    &quot;doctor_notification&quot;: &quot;not_exercised&quot;,
+    &quot;postgres&quot;: &quot;not_exercised&quot;,
+    &quot;policy&quot;: {
+      &quot;max_automatic_moves_per_booking&quot;: 1,
+      &quot;max_automatic_moves_per_chain&quot;: 2,
+      &quot;prefer_eligible_waitlist&quot;: true,
+      &quot;single_slot_per_automatic_offer&quot;: true,
+      &quot;offer_ttl_minutes&quot;: 20
+    },
+    &quot;initial_bookings&quot;: {
+      &quot;ana&quot;: &quot;H1&quot;,
+      &quot;bruno&quot;: &quot;H2&quot;,
+      &quot;carla&quot;: &quot;H3&quot;
+    },
+    &quot;timeline&quot;: [
+      {
+        &quot;action&quot;: &quot;explicit_cancellation&quot;,
+        &quot;patient&quot;: &quot;ana&quot;,
+        &quot;status&quot;: &quot;confirmed&quot;,
+        &quot;freed&quot;: &quot;H1&quot;
+      },
+      {
+        &quot;action&quot;: &quot;accepted_automatic_offer&quot;,
+        &quot;patient&quot;: &quot;bruno&quot;,
+        &quot;from&quot;: &quot;H2&quot;,
+        &quot;to&quot;: &quot;H1&quot;,
+        &quot;parent_depth&quot;: 0,
+        &quot;staged_status&quot;: &quot;pending_external&quot;,
+        &quot;final_status&quot;: &quot;confirmed&quot;,
+        &quot;duplicate_replay&quot;: &quot;same_result&quot;
+      },
+      {
+        &quot;action&quot;: &quot;accepted_automatic_offer&quot;,
+        &quot;patient&quot;: &quot;carla&quot;,
+        &quot;from&quot;: &quot;H3&quot;,
+        &quot;to&quot;: &quot;H2&quot;,
+        &quot;parent_depth&quot;: 1,
+        &quot;staged_status&quot;: &quot;pending_external&quot;,
+        &quot;final_status&quot;: &quot;confirmed&quot;,
+        &quot;duplicate_replay&quot;: &quot;same_result&quot;
+      },
+      {
+        &quot;action&quot;: &quot;accepted_new_booking&quot;,
+        &quot;patient&quot;: &quot;diego&quot;,
+        &quot;to&quot;: &quot;H3&quot;,
+        &quot;parent_depth&quot;: 2,
+        &quot;status&quot;: &quot;confirmed&quot;
+      }
+    ],
+    &quot;final_bookings&quot;: {
+      &quot;bruno&quot;: &quot;H1&quot;,
+      &quot;carla&quot;: &quot;H2&quot;,
+      &quot;diego&quot;: &quot;H3&quot;
+    },
+    &quot;queue&quot;: [
+      {
+        &quot;slot_id&quot;: &quot;H1&quot;,
+        &quot;status&quot;: &quot;filled&quot;,
+        &quot;offer_id&quot;: null,
+        &quot;depth&quot;: 0,
+        &quot;attempts&quot;: 1
+      },
+      {
+        &quot;slot_id&quot;: &quot;H2&quot;,
+        &quot;status&quot;: &quot;filled&quot;,
+        &quot;offer_id&quot;: null,
+        &quot;depth&quot;: 1,
+        &quot;attempts&quot;: 1
+      },
+      {
+        &quot;slot_id&quot;: &quot;H3&quot;,
+        &quot;status&quot;: &quot;filled&quot;,
+        &quot;offer_id&quot;: null,
+        &quot;depth&quot;: 2,
+        &quot;attempts&quot;: 1
+      }
+    ],
+    &quot;offer_parent_depths&quot;: [
+      0,
+      1,
+      2
+    ],
+    &quot;automatic_moves&quot;: 2,
+    &quot;integrity_issues&quot;: {},
+    &quot;mock_provider_active_events&quot;: 3,
+    &quot;mock_provider_revision&quot;: 7,
+    &quot;metrics&quot;: {
+      &quot;occupied_slots_initial&quot;: 3,
+      &quot;occupied_after_cancel_without_recovery&quot;: 2,
+      &quot;occupied_slots_final&quot;: 3,
+      &quot;recovered_vacancies_vs_cancel_only&quot;: 1,
+      &quot;new_waitlist_bookings&quot;: 1,
+      &quot;real_attendances&quot;: null,
+      &quot;realized_revenue&quot;: null,
+      &quot;incremental_revenue&quot;: null
+    },
+    &quot;conclusion&quot;: &quot;Uma vaga recuperada; duas antecipações não são duas consultas adicionais.&quot;
+  },
+  &quot;regression_run&quot;: {
+    &quot;tests&quot;: 68,
+    &quot;errors&quot;: 0,
+    &quot;failures&quot;: 0,
+    &quot;skips&quot;: 0,
+    &quot;seconds&quot;: 7.224,
+    &quot;python&quot;: &quot;3.12.14&quot;,
+    &quot;modules&quot;: [
+      &quot;test_cascade&quot;,
+      &quot;test_pilot_cascade_limits&quot;,
+      &quot;test_pilot_contact_policy_outbox&quot;,
+      &quot;test_pilot_contact_policy_sqlite&quot;,
+      &quot;test_pilot_flow_policy&quot;,
+      &quot;test_pilot_single_slot_cascade&quot;
+    ]
+  },
+  &quot;comparison_with_existing_manual_recovery&quot;: [
+    {
+      &quot;existing_recovery&quot;: 0,
+      &quot;baseline_completed_assumption&quot;: 170,
+      &quot;nexus_completed_assumption&quot;: 188,
+      &quot;incremental_completed&quot;: 18,
+      &quot;relative_growth&quot;: 0.10588235294117647
+    },
+    {
+      &quot;existing_recovery&quot;: 0.3,
+      &quot;baseline_completed_assumption&quot;: 179.0,
+      &quot;nexus_completed_assumption&quot;: 188,
+      &quot;incremental_completed&quot;: 9.0,
+      &quot;relative_growth&quot;: 0.05027932960893855
+    },
+    {
+      &quot;existing_recovery&quot;: 0.5,
+      &quot;baseline_completed_assumption&quot;: 185.0,
+      &quot;nexus_completed_assumption&quot;: 188,
+      &quot;incremental_completed&quot;: 3.0,
+      &quot;relative_growth&quot;: 0.016216216216216217
+    }
+  ],
+  &quot;research_sources&quot;: [
+    {
+      &quot;title&quot;: &quot;Vasconcelos et al., ROBRAC, 2023&quot;,
+      &quot;url&quot;: &quot;https://www.robrac.org.br/seer/index.php/ROBRAC/article/view/1615&quot;,
+      &quot;note&quot;: &quot;50.918 consultas especializadas, 11.537 não comparecimentos (22,6%). Um centro regional público do Ceará, janeiro/2018–fevereiro/2021. Denominador: consultas; não é taxa nacional de cancelamento nem referência direta para consultório privado.&quot;
+    },
+    {
+      &quot;title&quot;: &quot;Cunha et al., BMC Oral Health, 2022&quot;,
+      &quot;url&quot;: &quot;https://pubmed.ncbi.nlm.nih.gov/36028829/&quot;,
+      &quot;note&quot;: &quot;Base PMAQ-CEO de 2018: 27,7% de 10.391 pacientes entrevistados faltaram a pelo menos uma consulta. Denominador: pessoas, não consultas; não usar 27,7% como taxa de cancelamento dos horários.&quot;
+    },
+    {
+      &quot;title&quot;: &quot;Gomes et al., Ciência &amp; Saúde Coletiva, 2019&quot;,
+      &quot;url&quot;: &quot;https://www.scielo.br/j/csc/a/WR4pn9drnKB5XFxxDCGgX8c/?lang=en&quot;,
+      &quot;note&quot;: &quot;1.663 primeiras consultas de crianças em Curitiba, dados 2010–2013: 28,3% de não comparecimento; método agrupa remarcações, cancelamentos e faltas. Recorte público, pediátrico e local.&quot;
+    }
+  ],
+  &quot;research_date&quot;: &quot;2026-10-24&quot;,
+  &quot;interpretation&quot;: &quot;15% de desistências e 60% de reposição são hipóteses fornecidas/escolhidas para simular, não parâmetros nacionais nem eficácia observada do NEXUS. Exemplo monetário supõe comparecimento, pagamento e mesmo valor médio. Benefício incremental deve descontar reposições que a clínica já faz.&quot;
+}</pre></details><details><summary>Manifesto dos 38 arquivos e hashes verificados</summary><pre>{
+  &quot;commit&quot;: &quot;bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30&quot;,
+  &quot;files&quot;: [
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/__init__.py&quot;,
+      &quot;sha&quot;: &quot;3c869d387c84b861ea65e6f2ca1afeeb1b397f91&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/access.py&quot;,
+      &quot;sha&quot;: &quot;b836a80e75b4469137be9dfe0163b9d559fe0628&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/advance_bridge.py&quot;,
+      &quot;sha&quot;: &quot;67a6a9cb56a66ca978b0412e85f6740d364ca059&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/booking_bridge.py&quot;,
+      &quot;sha&quot;: &quot;06204d8606231b556a4b7cac8434c910bf8a50b9&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/briefing_view.py&quot;,
+      &quot;sha&quot;: &quot;62de9aaa52861ca4b8cb8f07eba9b041db11598a&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/calendar_ics.py&quot;,
+      &quot;sha&quot;: &quot;d60262ae68b94518b0b0d5104db03b4717d0fa22&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/calendar_saga.py&quot;,
+      &quot;sha&quot;: &quot;d9dd192288a8159f9339bde2d808e69257e74862&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/cancel_bridge.py&quot;,
+      &quot;sha&quot;: &quot;bb0bbc90a91e661c54628d4cb0d2de21e7ebbd5e&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/cascade.py&quot;,
+      &quot;sha&quot;: &quot;4f0e8fdaacd93d0b0f323ecaeaf731c706ce918b&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/cascade_outbox.py&quot;,
+      &quot;sha&quot;: &quot;43189e8176aa968bc063553d35f1fe609b2bb32c&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/conversations.py&quot;,
+      &quot;sha&quot;: &quot;618cb8ead89c79db12e9a21fb5e09d15d6343302&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/dashboard.py&quot;,
+      &quot;sha&quot;: &quot;2e639b8e3ab002b24462ceced406d1e645353e5c&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/durable_agenda.py&quot;,
+      &quot;sha&quot;: &quot;b8407d421094c70301cd153219123ba47e235e4e&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/google_gate.py&quot;,
+      &quot;sha&quot;: &quot;03917c75018da87a036aa5d5e19f1171df248d35&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/google_readonly.py&quot;,
+      &quot;sha&quot;: &quot;b2cf9d5b16e6d59e56a79bf0201674e50c9b0027&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/incident_review.py&quot;,
+      &quot;sha&quot;: &quot;b56c76d7ee5836510d4e340d3f05eee43c3e7517&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/integrated_google.py&quot;,
+      &quot;sha&quot;: &quot;7aa35a8c6b2de51b8e6c15ba1da67c1b5dc20e93&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/integrity.py&quot;,
+      &quot;sha&quot;: &quot;56d66bca49354e221b765e5ff38a2ca944b20365&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/mock_calendar_writer.py&quot;,
+      &quot;sha&quot;: &quot;3c9fc2dd2e341261f65675ef266b5b3c0219ce91&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/operational_safety.py&quot;,
+      &quot;sha&quot;: &quot;e89838cac08ed32e90e6880fed7d511f59672ccf&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/patient_history.py&quot;,
+      &quot;sha&quot;: &quot;245bdc3460e2f0e307100f87d59348f0f5becd6f&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/persistence.py&quot;,
+      &quot;sha&quot;: &quot;4d1134d1a95cd4291f11c5f55a5546818e56c477&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/pilot_contact_policy.py&quot;,
+      &quot;sha&quot;: &quot;033d4306f5be1410f5d70b9650f60294993c398a&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/pilot_slot_policy.py&quot;,
+      &quot;sha&quot;: &quot;0aea0b3f1c14592bae4469aa09b5b17301c14d42&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/preference_polls.py&quot;,
+      &quot;sha&quot;: &quot;118976d1144f3afc810dd6ff35260293f05174dd&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/reconciliation.py&quot;,
+      &quot;sha&quot;: &quot;06abb308ce61a1fea6715f8d08ea6e516b18c526&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/rules.py&quot;,
+      &quot;sha&quot;: &quot;517c1a2921036c4b7bed60f30927a4eb2216e97e&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/scheduling_service.py&quot;,
+      &quot;sha&quot;: &quot;106c555877cb1779678eab09db731294e0d2b006&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/whatsapp_sandbox.py&quot;,
+      &quot;sha&quot;: &quot;d652747541c4113043d61af99fd04671f0ae720c&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/nexus_adaptacao/workflow.py&quot;,
+      &quot;sha&quot;: &quot;f58697c7e723ac43183bbfb60a74b4f7ae20cd30&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/tests/test_cascade.py&quot;,
+      &quot;sha&quot;: &quot;5989f78f2b39ae2729103ee8e4535b0b70df4ac8&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/tests/test_pilot_cascade_limits.py&quot;,
+      &quot;sha&quot;: &quot;961edeb13d57ae31e62884f115f2528e3ba114eb&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/tests/test_pilot_contact_policy_outbox.py&quot;,
+      &quot;sha&quot;: &quot;43154ecd26af0b96d928a3a9504275c107f1c0ec&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/tests/test_pilot_contact_policy_sqlite.py&quot;,
+      &quot;sha&quot;: &quot;0c1e169f7db8d1f606a9bb66b98324e711440d78&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/tests/test_pilot_flow_policy.py&quot;,
+      &quot;sha&quot;: &quot;a4f9dc3ea580a5dc1f395c25365bd328d1104559&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/tests/test_pilot_single_slot_cascade.py&quot;,
+      &quot;sha&quot;: &quot;04751f97c99db8d4ff69f93c0cd530e5d5deaa9c&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/pilot_flow_scenario.py&quot;,
+      &quot;sha&quot;: &quot;9c354a20f77cd0cd65477149d05be2739b66dac7&quot;
+    },
+    {
+      &quot;path&quot;: &quot;nexus_integrado/fixtures/pilot_flow_20261024.json&quot;,
+      &quot;sha&quot;: &quot;248f750e88da3486a817da973ffec5398a7daca2&quot;
+    }
+  ]
+}</pre></details><details><summary>Script do ensaio econômico para reprodução</summary><pre>import sys, json, tempfile, hashlib
+from pathlib import Path
+from datetime import timedelta, datetime
+from zoneinfo import ZoneInfo
+sys.path.insert(0,str(Path(__file__).parent/&#x27;nexus_integrado&#x27;))
+from pilot_flow_scenario import run, PilotLab
+from nexus_adaptacao.integrity import inspect_agenda
+
+episodes=[]
+for i in range(30):
+    if i&lt;18:
+        report=run()
+        assert report[&#x27;metrics&#x27;][&#x27;recovered_vacancies_vs_cancel_only&#x27;]==1
+        assert report[&#x27;automatic_moves&#x27;]==2 and report[&#x27;messages_sent&#x27;]==0
+        episodes.append({&#x27;case&#x27;:i+1,&#x27;outcome&#x27;:&#x27;recovered&#x27;,&#x27;final_confirmed&#x27;:len(report[&#x27;final_bookings&#x27;]),&#x27;new_waitlist_bookings&#x27;:1,&#x27;automatic_moves&#x27;:2,&#x27;integrity_issues&#x27;:report[&#x27;integrity_issues&#x27;]})
+    else:
+        with tempfile.TemporaryDirectory(prefix=&#x27;nexus-economic-flow-&#x27;) as temp:
+            lab=PilotLab(temp)
+            assert lab.cancel_ana().status==&#x27;confirmed&#x27;
+            offer=lab.next_offer(&#x27;bruno&#x27;,&#x27;H1&#x27;,0)
+            if i&lt;24:
+                reply=lab.engine.respond(offer.offer_id,None,now=lab.now)
+                assert reply.decision[&#x27;status&#x27;]==&#x27;declined&#x27;
+                outcome=&#x27;declined&#x27;
+            else:
+                lab.now+=timedelta(minutes=21)
+                lab.reopen()
+                lab.engine.tick(now=lab.now)
+                outcome=&#x27;expired_no_response&#x27;
+            positions=lab.positions()
+            assert positions=={&#x27;bruno&#x27;:&#x27;H2&#x27;,&#x27;carla&#x27;:&#x27;H3&#x27;}
+            issues=inspect_agenda(lab.agenda)[&#x27;issues&#x27;]
+            assert not issues
+            episodes.append({&#x27;case&#x27;:i+1,&#x27;outcome&#x27;:outcome,&#x27;final_confirmed&#x27;:len(positions),&#x27;new_waitlist_bookings&#x27;:0,&#x27;automatic_moves&#x27;:0,&#x27;integrity_issues&#x27;:issues})
+
+recovered=sum(e[&#x27;new_waitlist_bookings&#x27;] for e in episodes)
+confirmed=sum(e[&#x27;final_confirmed&#x27;] for e in episodes)
+assert recovered==18 and confirmed==78
+scheduled=30*3+110
+baseline=30*2+110
+final=confirmed+110
+assert scheduled==200 and baseline==170 and final==188
+ticket=300
+out={&#x27;executed_at_brt&#x27;:datetime.now(ZoneInfo(&#x27;America/Sao_Paulo&#x27;)).isoformat(),
+ &#x27;code_commit&#x27;:&#x27;bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30&#x27;,
+ &#x27;nature&#x27;:&#x27;simulacao local deterministica; comportamento dos pacientes imposto, nao estimado&#x27;,
+ &#x27;scheduled&#x27;:scheduled,&#x27;cancellations&#x27;:30,&#x27;cancellation_rate_assumption&#x27;:0.15,
+ &#x27;untouched_synthetic_bookings&#x27;:110,&#x27;baseline_confirmed_after_cancellation&#x27;:baseline,
+ &#x27;simulated_recoveries&#x27;:recovered,&#x27;recovery_rate_assumption&#x27;:0.60,&#x27;unrecovered&#x27;:12,
+ &#x27;final_confirmed&#x27;:final,&#x27;automatic_moves&#x27;:36,&#x27;incremental_bookings&#x27;:18,
+ &#x27;real_attendances&#x27;:None,&#x27;real_revenue&#x27;:None,
+ &#x27;ticket_assumption_brl&#x27;:ticket,&#x27;baseline_revenue_if_attended_paid_brl&#x27;:baseline*ticket,
+ &#x27;scenario_revenue_if_attended_paid_brl&#x27;:final*ticket,
+ &#x27;incremental_revenue_if_attended_paid_brl&#x27;:recovered*ticket,
+ &#x27;relative_revenue_increase&#x27;:recovered/baseline,
+ &#x27;recovery_needed_for_10_percent_growth&#x27;:0.10*(1-0.15)/0.15,
+ &#x27;messages_sent&#x27;:0,&#x27;google_written&#x27;:False,&#x27;postgres_exercised&#x27;:False,
+ &#x27;episodes&#x27;:episodes,
+ &#x27;sensitivity&#x27;:[{&#x27;recovery_fraction&#x27;:r,&#x27;incremental_bookings&#x27;:30*r,&#x27;incremental_revenue_brl&#x27;:30*r*ticket,&#x27;relative_growth&#x27;:30*r/baseline} for r in (0,0.30,0.50,0.60,0.70,1.0)],
+ &#x27;flow_report_one_episode&#x27;:run(),
+ &#x27;regression_run&#x27;:{&#x27;tests&#x27;:68,&#x27;errors&#x27;:0,&#x27;failures&#x27;:0,&#x27;skips&#x27;:0,&#x27;seconds&#x27;:7.224,&#x27;python&#x27;:&#x27;3.12.14&#x27;,&#x27;modules&#x27;:[&#x27;test_cascade&#x27;,&#x27;test_pilot_cascade_limits&#x27;,&#x27;test_pilot_contact_policy_outbox&#x27;,&#x27;test_pilot_contact_policy_sqlite&#x27;,&#x27;test_pilot_flow_policy&#x27;,&#x27;test_pilot_single_slot_cascade&#x27;]}}
+Path(__file__).with_name(&#x27;economic_flow_results.json&#x27;).write_text(json.dumps(out,ensure_ascii=False,indent=2))
+print(json.dumps({k:v for k,v in out.items() if k not in (&#x27;episodes&#x27;,&#x27;flow_report_one_episode&#x27;,&#x27;regression_run&#x27;,&#x27;sensitivity&#x27;)},ensure_ascii=False,indent=2))
+</pre></details>
+<p class="muted small">Nenhuma alteração no repositório, código compartilhado, credenciais, serviço, agenda real ou rotina. Nenhuma mensagem externa ou gasto. Artefato gerado a partir dos resultados desta execução.</p></main></html>

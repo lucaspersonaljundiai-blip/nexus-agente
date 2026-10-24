@@ -1,0 +1,474 @@
+{
+  "executed_at_brt": "2026-10-24T08:51:40.824962-03:00",
+  "code_commit": "bcf5d1d0e13c1d4a8911efb4da2406d6e99eea30",
+  "nature": "simulacao local deterministica; comportamento dos pacientes imposto, nao estimado",
+  "scheduled": 200,
+  "cancellations": 30,
+  "cancellation_rate_assumption": 0.15,
+  "untouched_synthetic_bookings": 110,
+  "baseline_confirmed_after_cancellation": 170,
+  "simulated_recoveries": 18,
+  "recovery_rate_assumption": 0.6,
+  "unrecovered": 12,
+  "final_confirmed": 188,
+  "automatic_moves": 36,
+  "incremental_bookings": 18,
+  "real_attendances": null,
+  "real_revenue": null,
+  "ticket_assumption_brl": 300,
+  "baseline_revenue_if_attended_paid_brl": 51000,
+  "scenario_revenue_if_attended_paid_brl": 56400,
+  "incremental_revenue_if_attended_paid_brl": 5400,
+  "relative_revenue_increase": 0.10588235294117647,
+  "recovery_needed_for_10_percent_growth": 0.5666666666666668,
+  "messages_sent": 0,
+  "google_written": false,
+  "postgres_exercised": false,
+  "episodes": [
+    {
+      "case": 1,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 2,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 3,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 4,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 5,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 6,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 7,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 8,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 9,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 10,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 11,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 12,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 13,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 14,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 15,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 16,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 17,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 18,
+      "outcome": "recovered",
+      "final_confirmed": 3,
+      "new_waitlist_bookings": 1,
+      "automatic_moves": 2,
+      "integrity_issues": {}
+    },
+    {
+      "case": 19,
+      "outcome": "declined",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 20,
+      "outcome": "declined",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 21,
+      "outcome": "declined",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 22,
+      "outcome": "declined",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 23,
+      "outcome": "declined",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 24,
+      "outcome": "declined",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 25,
+      "outcome": "expired_no_response",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 26,
+      "outcome": "expired_no_response",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 27,
+      "outcome": "expired_no_response",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 28,
+      "outcome": "expired_no_response",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 29,
+      "outcome": "expired_no_response",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    },
+    {
+      "case": 30,
+      "outcome": "expired_no_response",
+      "final_confirmed": 2,
+      "new_waitlist_bookings": 0,
+      "automatic_moves": 0,
+      "integrity_issues": {}
+    }
+  ],
+  "sensitivity": [
+    {
+      "recovery_fraction": 0,
+      "incremental_bookings": 0,
+      "incremental_revenue_brl": 0,
+      "relative_growth": 0.0
+    },
+    {
+      "recovery_fraction": 0.3,
+      "incremental_bookings": 9.0,
+      "incremental_revenue_brl": 2700.0,
+      "relative_growth": 0.052941176470588235
+    },
+    {
+      "recovery_fraction": 0.5,
+      "incremental_bookings": 15.0,
+      "incremental_revenue_brl": 4500.0,
+      "relative_growth": 0.08823529411764706
+    },
+    {
+      "recovery_fraction": 0.6,
+      "incremental_bookings": 18.0,
+      "incremental_revenue_brl": 5400.0,
+      "relative_growth": 0.10588235294117647
+    },
+    {
+      "recovery_fraction": 0.7,
+      "incremental_bookings": 21.0,
+      "incremental_revenue_brl": 6300.0,
+      "relative_growth": 0.12352941176470589
+    },
+    {
+      "recovery_fraction": 1.0,
+      "incremental_bookings": 30.0,
+      "incremental_revenue_brl": 9000.0,
+      "relative_growth": 0.17647058823529413
+    }
+  ],
+  "flow_report_one_episode": {
+    "scenario": "NEXUS-PILOT-FLOW-20261024",
+    "status": "passed_offline",
+    "synthetic_only": true,
+    "timezone": "America/Sao_Paulo",
+    "fixture_clock": "2031-05-01T08:00:00-03:00",
+    "production_ready": false,
+    "google_written": false,
+    "clinic_system_written": false,
+    "messages_sent": 0,
+    "whatsapp_delivery": "not_exercised",
+    "doctor_notification": "not_exercised",
+    "postgres": "not_exercised",
+    "policy": {
+      "max_automatic_moves_per_booking": 1,
+      "max_automatic_moves_per_chain": 2,
+      "prefer_eligible_waitlist": true,
+      "single_slot_per_automatic_offer": true,
+      "offer_ttl_minutes": 20
+    },
+    "initial_bookings": {
+      "ana": "H1",
+      "bruno": "H2",
+      "carla": "H3"
+    },
+    "timeline": [
+      {
+        "action": "explicit_cancellation",
+        "patient": "ana",
+        "status": "confirmed",
+        "freed": "H1"
+      },
+      {
+        "action": "accepted_automatic_offer",
+        "patient": "bruno",
+        "from": "H2",
+        "to": "H1",
+        "parent_depth": 0,
+        "staged_status": "pending_external",
+        "final_status": "confirmed",
+        "duplicate_replay": "same_result"
+      },
+      {
+        "action": "accepted_automatic_offer",
+        "patient": "carla",
+        "from": "H3",
+        "to": "H2",
+        "parent_depth": 1,
+        "staged_status": "pending_external",
+        "final_status": "confirmed",
+        "duplicate_replay": "same_result"
+      },
+      {
+        "action": "accepted_new_booking",
+        "patient": "diego",
+        "to": "H3",
+        "parent_depth": 2,
+        "status": "confirmed"
+      }
+    ],
+    "final_bookings": {
+      "bruno": "H1",
+      "carla": "H2",
+      "diego": "H3"
+    },
+    "queue": [
+      {
+        "slot_id": "H1",
+        "status": "filled",
+        "offer_id": null,
+        "depth": 0,
+        "attempts": 1
+      },
+      {
+        "slot_id": "H2",
+        "status": "filled",
+        "offer_id": null,
+        "depth": 1,
+        "attempts": 1
+      },
+      {
+        "slot_id": "H3",
+        "status": "filled",
+        "offer_id": null,
+        "depth": 2,
+        "attempts": 1
+      }
+    ],
+    "offer_parent_depths": [
+      0,
+      1,
+      2
+    ],
+    "automatic_moves": 2,
+    "integrity_issues": {},
+    "mock_provider_active_events": 3,
+    "mock_provider_revision": 7,
+    "metrics": {
+      "occupied_slots_initial": 3,
+      "occupied_after_cancel_without_recovery": 2,
+      "occupied_slots_final": 3,
+      "recovered_vacancies_vs_cancel_only": 1,
+      "new_waitlist_bookings": 1,
+      "real_attendances": null,
+      "realized_revenue": null,
+      "incremental_revenue": null
+    },
+    "conclusion": "Uma vaga recuperada; duas antecipações não são duas consultas adicionais."
+  },
+  "regression_run": {
+    "tests": 68,
+    "errors": 0,
+    "failures": 0,
+    "skips": 0,
+    "seconds": 7.224,
+    "python": "3.12.14",
+    "modules": [
+      "test_cascade",
+      "test_pilot_cascade_limits",
+      "test_pilot_contact_policy_outbox",
+      "test_pilot_contact_policy_sqlite",
+      "test_pilot_flow_policy",
+      "test_pilot_single_slot_cascade"
+    ]
+  },
+  "comparison_with_existing_manual_recovery": [
+    {
+      "existing_recovery": 0,
+      "baseline_completed_assumption": 170,
+      "nexus_completed_assumption": 188,
+      "incremental_completed": 18,
+      "relative_growth": 0.10588235294117647
+    },
+    {
+      "existing_recovery": 0.3,
+      "baseline_completed_assumption": 179.0,
+      "nexus_completed_assumption": 188,
+      "incremental_completed": 9.0,
+      "relative_growth": 0.05027932960893855
+    },
+    {
+      "existing_recovery": 0.5,
+      "baseline_completed_assumption": 185.0,
+      "nexus_completed_assumption": 188,
+      "incremental_completed": 3.0,
+      "relative_growth": 0.016216216216216217
+    }
+  ],
+  "research_sources": [
+    {
+      "title": "Vasconcelos et al., ROBRAC, 2023",
+      "url": "https://www.robrac.org.br/seer/index.php/ROBRAC/article/view/1615",
+      "note": "50.918 consultas especializadas, 11.537 não comparecimentos (22,6%). Um centro regional público do Ceará, janeiro/2018–fevereiro/2021. Denominador: consultas; não é taxa nacional de cancelamento nem referência direta para consultório privado."
+    },
+    {
+      "title": "Cunha et al., BMC Oral Health, 2022",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/36028829/",
+      "note": "Base PMAQ-CEO de 2018: 27,7% de 10.391 pacientes entrevistados faltaram a pelo menos uma consulta. Denominador: pessoas, não consultas; não usar 27,7% como taxa de cancelamento dos horários."
+    },
+    {
+      "title": "Gomes et al., Ciência & Saúde Coletiva, 2019",
+      "url": "https://www.scielo.br/j/csc/a/WR4pn9drnKB5XFxxDCGgX8c/?lang=en",
+      "note": "1.663 primeiras consultas de crianças em Curitiba, dados 2010–2013: 28,3% de não comparecimento; método agrupa remarcações, cancelamentos e faltas. Recorte público, pediátrico e local."
+    }
+  ],
+  "research_date": "2026-10-24",
+  "interpretation": "15% de desistências e 60% de reposição são hipóteses fornecidas/escolhidas para simular, não parâmetros nacionais nem eficácia observada do NEXUS. Exemplo monetário supõe comparecimento, pagamento e mesmo valor médio. Benefício incremental deve descontar reposições que a clínica já faz."
+}
