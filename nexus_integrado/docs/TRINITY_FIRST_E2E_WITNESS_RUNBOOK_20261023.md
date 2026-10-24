@@ -35,13 +35,13 @@ A coleta precisa impedir que um **sidecar** com `run_id`/`deployed_sha` plausív
 ## Matriz de testemunho: apenas evidências da mesma jornada
 | Gate | Prova mínima verificável, sem dados pessoais | Titular da produção da prova | Status inicial |
 |---|---|---|---|
-| 01 | Webhook **real do sandbox Meta**, assinatura/rota validadas e correlation_id do run_id na aplicação implantada | Skynet + executor Morpheus | PENDENTE |
+| 01 | Webhook **real do sandbox Meta**, assinatura/rota validadas e `correlation_id` do `run_id` na aplicação implantada; registro de entrada/claim da **mesma operação no PostgreSQL de testes** com IDs opacos, `COMMIT` de negócio concluído, leitura posterior confirmatória em **outra conexão/transação independente** e replay sem segundo registro/efeito. HTTP 200, conexão DB e logs isolados não bastam. | Skynet + executor Morpheus | PENDENTE |
 | 02 | Intenção e briefing mínimo em conversa fictícia; transição de estado ligada ao inbound da linha 01 | Morpheus, sobre integração Skynet | PENDENTE |
 | 03 | Consulta **ao Google Calendar de testes pelo backend** com identidade/consentimento adequados e disponibilidade versionada | Skynet + Morpheus | PENDENTE |
 | 04 | Duas ou mais opções de horário derivadas da consulta e escolha inequívoca do ator sintético, mesmo run_id | Morpheus | PENDENTE |
 | 05 | Confirmação explícita observada e nova validação de disponibilidade imediatamente antes da escrita | Morpheus + Skynet | PENDENTE |
 | 06 | Escrita **uma única vez** em calendário de teste: referência opaca do evento, deduplicação e leitura de reconciliação pós-escrita | Skynet + Morpheus | PENDENTE |
-| 07 | Resumo para profissional fictício na rota de teste autorizada, com recibo/correlação, sem envio para terceiro | Morpheus + Skynet | PENDENTE |
+| 07 | **Resposta única ao paciente fictício** na rota de teste autorizada: vincular inbound/intent e saída persistida no PostgreSQL de testes à referência opaca da mensagem devolvida pelo provedor Meta; recibo referente à **mesma saída/destinatário/rota**, ligado ao `run_id`, com ausência de resposta duplicada em replay. Comprovar **separadamente** o resumo ao profissional fictício e seu próprio recibo, sem envio a terceiros. Contagens globais `sent`/`delivered` não bastam. | Morpheus + Skynet | PENDENTE |
 | 08 | Remarcação e cancelamento em subcenários identificados, com estados e evento-testes antes/depois sem resíduo | Morpheus + Skynet | PENDENTE |
 | 09 | Falha injetada autorizada (timeout, duplicata, crash/retry) com compensação/reconciliação, sem segundo evento/envio | Morpheus; integração Skynet | PENDENTE |
 | 10 | Permissões mínimas, identidade/consentimento, segregação, proteção de dados, limites, autorização e cleanup comprovados | Skynet (técnica), Trinity (aceite) | PENDENTE |
@@ -49,6 +49,8 @@ A coleta precisa impedir que um **sidecar** com `run_id`/`deployed_sha` plausív
 ## Como adjudicar sem falsos positivos
 **Independência da revisão:** parecer técnico de outro agente de IA é uma revisão consultiva, não substitui o sign-off humano final nem, isoladamente, satisfaz o requisito de revisão por pessoa diferente do executor para marcar PASSOU. O revisor humano deve verificar as provas primárias e registrar sua decisão após a execução.
 Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), FALHOU (prova negativa), ALEGADO (há prova que ainda não foi correlacionada/revisada) ou PASSOU (evidência primária correlacionada e revisada por pessoa diferente de quem executou). O parecer detalha fonte, SHA/deploy, instante UTC, cenário e revisor. Resultado local mock/PG isolado classifica no máximo a **capacidade parcial**, nunca PASSOU E2E. Se houver falha contradizendo um sucesso, prevalece FALHOU até esclarecimento reproduzível. A mesma referência copiada não conta como evidência independente. URL válida não comprova conteúdo ou proveniência.
+
+**Subcritérios transacionais G01/G07 (não são gates adicionais):** o executor demonstra a cadeia opaca `run_id → inbound_id → claim/operação → COMMIT PG → leitura posterior por outra conexão/transação → outbox/saída PG → provider_message_id → recibo da mesma resposta ao ator fictício`, com instantes UTC, `deployed_sha` e cenário consistentes, sem expor mensagem, telefone, identificador pessoal, DSN ou segredo. A leitura em outra transação comprova persistência observável **entre transações**, não garante sobrevivência a perda física de energia; não usar essa prova para alegar durabilidade sob falha de hardware. A saída/recibo do paciente e o resumo/recibo do profissional são pares distintos, cada um com destinatário e rota de teste autorizados. Replays, retries e concorrência devem comprovar ausência de novo efeito de negócio e de segunda resposta; discrepância em qualquer elo impede PASSOU dos gates afetados.
 
 ### Duas decisões distintas — não confundir teste com aceite operacional
 **LIBERADO PARA TESTE EXTERNO ESPECÍFICO** é uma decisão de *pré-voo*, não um aceite do NEXUS: requer TODOS os requisitos da seção anterior comprovados, autorização explícita do usuário para os cenários, contas e canais de teste, escopo e limites de custo, operador identificado e plano de parada/limpeza. Se algo faltar, **NÃO EXECUTAR**. Não exige gates já classificados PASSOU, pois o teste é justamente o que produzirá a evidência. A liberação vale apenas para a execução autorizada; não habilita produção, ativação indiscriminada, contatos reais ou piloto com clientes. Autorização administrativa para testar não substitui consentimento OAuth do operador nem vínculo de provedor tecnicamente comprovado.
@@ -59,7 +61,7 @@ Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), 
 **Verificação V2 obrigatória para pacote vinculado:** quando a CLI do PR #75 estiver disponível no ambiente isolado, usar explicitamente `--require-v2` com manifesto e sidecar V2, conferindo `manifest_digest_binding_verified=true`. Um exit 0 valida apenas o vínculo documental dos bytes; não comprova provedor, autoria ou aceite E2E. Não presumir que o PR #75 esteja integrado ao host.
 1. Conferir que a aprovação externa específica existe e que o executor escolheu somente ambiente, números e agendas de teste; caso contrário, parar na checagem documental.
 2. Fixar deployed_sha real (Render), repo_sha da prova, hora UTC e execução exata. Nunca usar apenas HEAD móvel.
-3. Para cada um dos dez gates, abrir o artefato imutável e verificar se é prova primária do mesmo run_id e ambiente; quando houver sidecar PR #75, conferir o SHA-256 dos bytes do manifesto e V2/binding=true sem confundir digest com confirmação do provedor. Separar relatório do executor da confirmação de fato pelo provedor.
+3. Para cada um dos dez gates, abrir o artefato imutável e verificar se é prova primária do mesmo run_id e ambiente; quando houver sidecar PR #75, conferir o SHA-256 dos bytes do manifesto e V2/binding=true sem confundir digest com confirmação do provedor. Em G01 verificar COMMIT + leitura independente no PostgreSQL de teste; em G07 verificar outbox/ID e recibo da mesma resposta única ao paciente, distintos do recibo do profissional. Separar relatório do executor da confirmação de fato pelo provedor.
 4. Anotar deduplicação, concorrência, ausência de envio/agenda duplicados, incidente e cleanup; nunca publicar identificadores pessoais ou tokens.
 5. Publicar parecer PENDENTE/FALHOU/ALEGADO/PASSOU por gate na #47 com links/sumário sanitizado; solicitar revisão humana final antes de qualquer GO.
 
@@ -78,6 +80,9 @@ Preencher **somente após produzir prova**; placeholders não são evidência. N
 | `provider_correlation_verified` / resultado de revisão externa | PENDENTE (não inferir verificação por digest) |
 | autorização específica do teste / referência auditável | PENDENTE (sem conteúdo sensível) |
 | verificação dos vínculos Meta e Google no backend implantado | PENDENTE |
+| G01 / persistência de inbound e claim PG: IDs opacos, COMMIT, leitura em outra transação/conexão e replay | PENDENTE (prova primária de PG de testes e mesmo run_id) |
+| G07 / outbox PG, resposta única ao paciente fictício, ID opaco Meta e recibo da mesma saída/rota | PENDENTE (prova primária, não contagem global) |
+| G07 / resumo ao profissional fictício e recibo próprio, distintos da resposta ao paciente | PENDENTE (sem envio a terceiros) |
 | pré-voo / liberação de execução externa | NÃO VERIFICADO / NÃO LIBERADA |
 | despesas, incidentes e limpeza final | PENDENTE |
 | parecer de uso operacional / assinatura humana posterior | NÃO APROVADO / PENDENTE |
