@@ -54,11 +54,14 @@ class CascadeEngine:
 
     def __init__(self, agenda: DurableAgenda, *, refresh: Callable[[datetime], None],
                  max_depth: int = 32, retry_policy: OutboxRetryPolicy | None = None,
-                 hold_uncertain_delivery: bool = False):
+                 hold_uncertain_delivery: bool = False,
+                 waiting_list_first: bool = False):
         if not isinstance(agenda, DurableAgenda):
             raise TypeError('Cascade requires a durable agenda')
         if not callable(refresh):
             raise TypeError('Explicit refresh is required')
+        if type(waiting_list_first) is not bool:
+            raise TypeError('Explicit waitlist priority flag required')
         if not isinstance(max_depth, int) or not 1 <= max_depth <= 128:
             raise ValueError('Invalid cascade depth')
         self.agenda = agenda
@@ -69,6 +72,14 @@ class CascadeEngine:
                                     hold_uncertain_delivery=hold_uncertain_delivery)
         with self.agenda.lock:
             db = self.agenda.lock.db
+            # Opt-in is durable and clinic scoped. Omission on restart must
+            # not silently revert an enabled pilot to booked-patient priority.
+            db.execute('''CREATE TABLE IF NOT EXISTS cascade_candidate_policy (
+                clinic_id TEXT PRIMARY KEY,
+                waiting_first INTEGER NOT NULL CHECK(waiting_first=1))''')
+            if waiting_list_first:
+                db.execute('INSERT OR IGNORE INTO cascade_candidate_policy VALUES (?,1)',
+                           (self.clinic,))
             db.execute('''CREATE TABLE IF NOT EXISTS cascade_events (
                 clinic_id TEXT NOT NULL, event_key TEXT NOT NULL,
                 slot_id TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -217,6 +228,11 @@ class CascadeEngine:
         if not isinstance(max_new_offers, int) or not 0 <= max_new_offers <= 50:
             raise ValueError('Invalid number of offers')
         newly = []
+        # Read in the same agenda transaction, including workers constructed
+        # before another worker enabled the policy. Existing offers stay valid.
+        waiting_first = self.agenda.lock.db.execute(
+            'SELECT 1 FROM cascade_candidate_policy WHERE clinic_id=?',
+            (self.clinic,)).fetchone() is not None
         prepared_ids = set()
         ready = [r for r in self._jobs() if r[1] == 'ready']
         ready.sort(key=lambda r: (self.agenda.slots[r[0]].start, r[4], r[0]))
@@ -228,7 +244,8 @@ class CascadeEngine:
                 self._set(slot_id, physical, now=now)
                 continue
             already_exists = set(self.agenda.offers)
-            offer = self.agenda.next_offer_for_vacancy(slot_id, now=now)
+            offer = self.agenda.next_offer_for_vacancy(
+                slot_id, now=now, waiting_list_first=waiting_first)
             if offer is None:
                 self._set(slot_id, 'exhausted', now=now)
                 continue

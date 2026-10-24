@@ -393,13 +393,18 @@ class SimulatedAgenda:
             self.audit.append(AuditEntry(now, "snapshot_de_vaga_atualizado", "sistema",
                                          slot_id=slot.slot_id))
 
-    def next_offer_for_vacancy(self, slot_id: str, *, now: datetime) -> Offer | None:
+    def next_offer_for_vacancy(self, slot_id: str, *, now: datetime,
+                              waiting_list_first: bool = False) -> Offer | None:
         """Seleciona UM candidato compatível, sem disparar comunicação.
 
         Apresenta todas as vagas possíveis ao candidato selecionado. Esta
         política evita começar com disparos em massa sobre uma mesma vaga.
+        waiting_list_first prioriza quem aguarda nova consulta, depois de
+        verificar consentimento e compatibilidade; não altera ofertas pendentes.
         """
         _ensure_aware(now)
+        if type(waiting_list_first) is not bool:
+            raise TypeError('Explicit waitlist priority flag required')
         with self.lock:
             if slot_id not in self.slots:
                 raise KeyError(slot_id)
@@ -418,9 +423,11 @@ class SimulatedAgenda:
                     continue
                 options = self._eligible_slots(patient_token, now=now)
                 if slot_id in {slot.slot_id for slot in options}:
-                    # Regra demonstrativa: agendados primeiro, espera depois.
-                    priority = (0, self.slots[current.slot_id].start, patient_token) if current else (
-                        1, target.start, patient_token)
+                    # Preserve the legacy ordering unless the caller opts in.
+                    # Eligibility above always takes precedence over priority.
+                    group = int(current is not None) if waiting_list_first else int(current is None)
+                    priority = (group, self.slots[current.slot_id].start if current else target.start,
+                                patient_token)
                     candidates.append((priority, patient_token))
             for _, patient_token in sorted(candidates):
                 offer = self.create_offer(patient_token, now=now, require_slot_id=slot_id)
