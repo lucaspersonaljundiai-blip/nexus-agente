@@ -20,6 +20,7 @@ from nexus_adaptacao.integrity import inspect_agenda
 from nexus_adaptacao.mock_calendar_writer import SQLiteMockCalendar
 from nexus_adaptacao.rules import Practitioner, ServiceProfile, Slot
 from nexus_adaptacao.workflow import ClientPreference, SimulatedAgenda
+from pilot_fixture_contract import validate_pilot_fixture
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'pilot_flow_20261024.json'
 
@@ -33,6 +34,7 @@ class PilotLab:
         if any(self.root.iterdir()):
             raise ValueError('PilotLab requires an empty disposable directory')
         self.fixture = json.loads(FIXTURE.read_text(encoding='utf-8'))
+        validate_pilot_fixture(self.fixture)
         f = self.fixture
         self.now = datetime.fromisoformat(f['now'])
         self.clinic = f['clinic_id']
