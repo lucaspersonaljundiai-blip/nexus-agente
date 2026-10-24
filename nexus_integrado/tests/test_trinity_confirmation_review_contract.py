@@ -38,6 +38,7 @@ def fixture():
         separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
     offer = dict(**selection, command_sha256=digest, offer_ref="offered-1",
                  expires_at=moment(13), policy_revision="policy-r2",
+                 policy_source_ref=policy["source_ref"],
                  config_digest=policy["config_digest"])
     source = dict(clinic_id="clinic", patient_ref="patient-token",
                   confirmation_ref="confirm-1", command_sha256=digest,
@@ -135,6 +136,7 @@ class ConfirmationReviewContractTests(unittest.TestCase):
     def test_offer_digest_and_policy_links_are_immutable(self):
         for field, replacement in (("command_sha256", "0" * 64),
                                    ("policy_revision", "different"),
+                                   ("policy_source_ref", "different"),
                                    ("config_digest", "b" * 64),
                                    ("offer_ref", "different")):
             with self.subTest(field=field):
@@ -197,6 +199,24 @@ class ConfirmationReviewContractTests(unittest.TestCase):
                     check_confirmation_review_packet(altered, offer=offer,
                                                      source=source, policy=policy)
 
+
+    def test_policy_source_ref_bound_but_not_authenticated(self):
+        # A policy source pointer must agree with the recorded offer.
+        self.offer["policy_source_ref"] = "unrelated-row"
+        with self.assertRaisesRegex(ValueError, "policy provenance"):
+            self.check()
+
+        # Two falsified documents may still pass structural checks if they
+        # agree and rehash. Only a separate trusted registry proves approval.
+        self.canonical, self.offer, self.source, self.policy = fixture()
+        self.policy["source_ref"] = "invented-approved-row"
+        material = {k: v for k, v in self.policy.items() if k != "config_digest"}
+        digest = hashlib.sha256(json.dumps(material, sort_keys=True,
+            separators=(",", ":"), ensure_ascii=True).encode()).hexdigest()
+        self.policy["config_digest"] = digest
+        self.offer["policy_source_ref"] = self.policy["source_ref"]
+        self.offer["config_digest"] = digest
+        self.assertIsNone(self.check())  # never a provenance/permission proof
 
 if __name__ == "__main__":
     unittest.main()
