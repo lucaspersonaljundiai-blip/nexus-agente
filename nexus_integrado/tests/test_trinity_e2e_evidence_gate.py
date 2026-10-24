@@ -110,5 +110,43 @@ class EvidenceContractTests(unittest.TestCase):
             validate_evidence_form(x, "run1 ")
 
 
+    def test_failed_gate_with_different_declared_sha_rejected(self):
+        x = rows()
+        declared_pass(x[0], sha="a" * 40)
+        x[1].update(status="FALHOU", deployed_sha="b" * 40)
+        with self.assertRaisesRegex(ValueError, "mixed deployed_sha"):
+            validate_evidence_form(x, "run1")
+
+    def test_unexecuted_gate_with_different_declared_sha_rejected(self):
+        x = rows()
+        declared_pass(x[0], sha="a" * 40)
+        x[1]["deployed_sha"] = "b" * 40
+        with self.assertRaisesRegex(ValueError, "mixed deployed_sha"):
+            validate_evidence_form(x, "run1")
+
+    def test_nonpass_gate_same_sha_is_not_promoted(self):
+        x = rows()
+        x[0].update(status="FALHOU", deployed_sha="A" * 40)
+        declared_pass(x[1], sha="a" * 40)
+        self.assertEqual(validate_evidence_form(x, "run1"), ("G02",))
+
+    def test_pending_gate_without_sha_still_allowed(self):
+        x = rows()
+        declared_pass(x[0])
+        self.assertEqual(validate_evidence_form(x, "run1"), ("G01",))
+
+    def test_failed_gate_noncanonical_sha_rejected(self):
+        x = rows()
+        x[0].update(status="FALHOU", deployed_sha="a" * 40 + " ")
+        with self.assertRaisesRegex(ValueError, "noncanonical deployed_sha"):
+            validate_evidence_form(x, "run1")
+
+    def test_failed_gate_nonstring_sha_rejected(self):
+        x = rows()
+        x[0].update(status="FALHOU", deployed_sha=123)
+        with self.assertRaisesRegex(ValueError, "noncanonical deployed_sha"):
+            validate_evidence_form(x, "run1")
+
+
 if __name__ == "__main__":
     unittest.main()
