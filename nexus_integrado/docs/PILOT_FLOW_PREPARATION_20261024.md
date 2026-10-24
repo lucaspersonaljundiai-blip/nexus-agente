@@ -423,3 +423,30 @@ Nenhum merge, deploy, credencial, agenda real, contato externo ou custo.
 **Limitações arquiteturais:** este guard protege somente a primitiva *local* SQLite; não oferece exclusão transacional no calendário real nem comprovação de consentimento autêntico, mensagem enviada/entregue ou aceite explícito. Lease anterior ao opt-in não deverá ser entregue em preflight/ack; em modo estrito de incerteza, a conciliação pode quarentenar em vez de marcar obsolete. A origem `patient` continua entrada interna confiável, sem autenticação WhatsApp.
 
 **Próximo passo preciso:** obter checkout integral do HEAD desta branch; executar **somente** `cd nexus_integrado && PYTHONPATH=. python -m unittest discover -s tests -p test_pilot_contact_policy_outbox.py -v`; resolver qualquer falha concreta; reavaliar cenário local apenas se houver mudança semântica. Solicitar revisão independente da guarda direta. P1–P8 continuam **NO-GO E2E**. Quatro papéis sintéticos de pacientes mantidos, composição humana pendente. Sem merge, deploy, alterações em agenda real, credenciais, mensagens, destinatários ou custos.
+
+
+## Incremento Morpheus — quota diária inclui retry transdiário do mesmo convite (24/10/2026)
+
+**Origem fixada:** PR #86 DRAFT, branch `morpheus/pilot-flow-20261024`, HEAD antes das edições `d9e89d331046a463390e4af5ad352320a35832ef`. Reserva prévia em [#46/6383543491](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6383543491). Issues #46, #47, #78, #79 consultadas. Nenhuma alteração em código Skynet/Trinity ou contrato ChangeStore.
+
+**Defeito reproduzido no helper real, blob anterior `cc6ab46a489430d2f821f663905ca14a2e808f59`:** clínica opt-in quota=1 e fuso America/Sao_Paulo. Oferta A reservada 02/05/2031 às 23h50; oferta B para o mesmo paciente reservada 03/05 às 00h01. `reserve_contact` retornava `True` para replay da A em 03/05, mesmo após B consumir o único contato admissível no dia. O registro histórico de A ainda marcava somente 02/05. Isto é lacuna da autorização **local** para tentar um convite, não evidência de envio real.
+
+**Correção publicada:** `7a6fd93ae3fc5c4b7e69f7b378382e508b291135` (helper) e `eb37df6605a81e414d5a9c2d15dd46ba792f02bd` (três regressões). `pilot_contact_policy.py` acrescenta tabela SQLite aditiva `cascade_contact_retries_by_day` (clinic_id,offer_id,local_day), sem apagar/mover o registro original, e passa a computar reservas originais + replays transdiários na quota do dia. Replay da mesma oferta no mesmo dia continua idempotente, também após reinício; se outra oferta já consumiu o limite, o replay do dia seguinte fica negado. A reserva adicional usa a transação do chamador e pode ser revertida por rollback. Não é contador de mensagens físicas, não existe trava externa de Meta e não migra banco PostgreSQL.
+
+**Validação efetivamente executada (somente helper real hash-verificado + teste correspondente, SQLite local, Python neste ambiente):**
+```bash
+cd /mnt/data/nexus_morpheus_local
+git hash-object nexus_adaptacao/pilot_contact_policy.py tests/test_pilot_contact_policy_sqlite.py
+# 033d4306f5be1410f5d70b9650f60294993c398a
+# 0c1e169f7db8d1f606a9bb66b98324e711440d78
+PYTHONPATH=. python -m unittest discover -s tests -p test_pilot_contact_policy_sqlite.py -v
+# 13/13 PASS, 0 errors/failures/skips, 3 regressões novas
+python -m py_compile nexus_adaptacao/pilot_contact_policy.py tests/test_pilot_contact_policy_sqlite.py
+# PASS
+```
+Os dois blobs Git dos arquivos testados correspondem exatamente aos objetos publicados no PR. **Não executados nesta rodada:** suíte `test_pilot_contact_policy_outbox.py`/CascadeEngine, cenário principal completo, CI, PostgreSQL real, Calendar/WhatsApp, migração ou qualquer teste E2E. `github.com` continua indisponível por DNS no terminal; as fontes desta mudança vieram do conector GitHub com blob inicial conferido, não de backup. A reprodução pré-correção e o pós-correção rodaram em SQLite com horários fictícios, sem rede. Resultados históricos de reviews anteriores não foram somados.
+
+**Impacto e limites:** corrige a possibilidade de duas permissões locais distintas no mesmo dia (uma oferta nova e um replay do dia anterior) após alteração de data local. Uma tentativa autorizada pode não gerar mensagem; a política atual contabiliza **uma autorização por oferta por dia**, não cada retry físico. Mesmo com este guard, outro worker sem a política ou um provedor externo não está travado. Verificar compatibilidade de schema dos workers antes de qualquer ambiente compartilhado; não aplicar migração sem revisão.
+
+**Próximo passo concreto:** com checkout completo do HEAD acima, executar somente `PYTHONPATH=.:tests python -m unittest -v test_pilot_contact_policy_outbox` e o cenário offline se necessário; obter review independente da nova tabela e da fronteira de retries, conferir logs e portar evidência para a matriz. Permanecem **NO-GO E2E** os gates P1–P8 e #47 (0/10 comprovados integralmente), identidade/aceite no WhatsApp, confirmação oficial antes de mensagem final e visibilidade real ao responsável. Quatro papéis fictícios de pacientes seguem; número de pessoas efetivas e consentimentos continuam pendentes. Sem merge, deploy, pagamentos, dados reais ou mensagens.
+
