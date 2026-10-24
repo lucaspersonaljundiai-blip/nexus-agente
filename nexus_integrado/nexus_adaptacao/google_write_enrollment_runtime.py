@@ -61,6 +61,26 @@ def _configuration(env):
     return mappings,key,index,dsn
 
 
+def _write_custody(env, *, connect, clock):
+    """Shared private config/cipher/session custody; construction never opens DB."""
+    mappings,key,index,dsn=_configuration(env)
+    if connect is None:
+        def connect():
+            import psycopg
+            return psycopg.connect(dsn,sslmode='require',connect_timeout=5,autocommit=False,
+                options='-c statement_timeout=5000 -c lock_timeout=2000')
+    if not callable(connect) or not callable(clock):raise ValueError()
+    cipher=EnvelopeCipher(_KeyProvider(key))
+    sessions=PostgresOperatorLoginStore(connect,cipher,index_key=index)
+    resolver=GoogleOAuthOperatorSessionResolver(origin=env['NEXUS_GOOGLE_ORIGIN'],
+        load_session_by_digest=sessions.load_session_by_digest,clock=clock)
+    client=GoogleWebClientSecret(env['NEXUS_GOOGLE_CLIENT_ID'],env['NEXUS_GOOGLE_CLIENT_SECRET'],
+        env['NEXUS_GOOGLE_ORIGIN']+CALLBACK)
+    policies=PostgresWritePolicyRepository(connect,cipher,index_key=index,clock=clock)
+    vault=PostgresWriteCredentialVault(connect,cipher,index_key=index,clock=clock)
+    return mappings,resolver,client,policies,vault
+
+
 def build_write_enrollment_application(env,*,certificates=None,certificates_valid_until=None,
         connect=None,flow_factory=bounded_flow,clock=lambda:datetime.now(timezone.utc),enabled=False):
     """Two explicit gates, independent of readonly/link/CREATE enablement.
@@ -76,30 +96,19 @@ def build_write_enrollment_application(env,*,certificates=None,certificates_vali
     try:
         if (enabled is not True or env.get('NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')!='1'):
             raise ValueError()
-        mappings,key,index,dsn=_configuration(env)
-        if connect is None:
-            def connect():
-                import psycopg
-                return psycopg.connect(dsn,sslmode='require',connect_timeout=5,autocommit=False,
-                    options='-c statement_timeout=5000 -c lock_timeout=2000')
-        if not callable(connect) or not callable(flow_factory) or not callable(clock):raise ValueError()
-        cipher=EnvelopeCipher(_KeyProvider(key))
-        sessions=PostgresOperatorLoginStore(connect,cipher,index_key=index)
-        resolver=GoogleOAuthOperatorSessionResolver(origin=env['NEXUS_GOOGLE_ORIGIN'],
-            load_session_by_digest=sessions.load_session_by_digest,clock=clock)
-        client=GoogleWebClientSecret(env['NEXUS_GOOGLE_CLIENT_ID'],env['NEXUS_GOOGLE_CLIENT_SECRET'],
-            env['NEXUS_GOOGLE_ORIGIN']+CALLBACK)
+        if not callable(flow_factory):raise ValueError()
+        config=dict(env)
+        mappings,resolver,client,policies,vault=_write_custody(config,connect=connect,clock=clock)
         identity=GoogleIdentityVerifier(client_id=client.client_id,certificates=certificates,
             certificates_valid_until=certificates_valid_until,allowlist=frozenset(mappings))
-        policies=PostgresWritePolicyRepository(connect,cipher,index_key=index,clock=clock)
-        intents=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index,clock=clock)
-        vault=PostgresWriteCredentialVault(connect,cipher,index_key=index,clock=clock)
+        intents=PostgresWriteOAuthIntentStore(vault._db._connect,vault._cipher,
+            index_key=vault._index,clock=clock)
         cores={binding:GoogleWriteEnrollment(resolve_operator=resolver,policy_repository=policies,
             intent_store=intents,credential_vault=vault,client=client,identity_verifier=identity,
             flow_factory=flow_factory,clock=clock,scope=scope,enrollment_reference=reference,
             enabled=True,expected_binding=binding)
             for binding,(scope,reference) in mappings.items()}
-        return GoogleWriteEnrollmentHTTP(origin=env['NEXUS_GOOGLE_ORIGIN'],resolve_operator=resolver,
+        return GoogleWriteEnrollmentHTTP(origin=config['NEXUS_GOOGLE_ORIGIN'],resolve_operator=resolver,
                                          cores=cores,enabled=True)
     except Exception:
         raise ValueError('WRITE enrollment configuration unavailable') from None
