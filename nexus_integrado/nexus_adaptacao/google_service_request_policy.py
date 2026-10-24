@@ -11,7 +11,7 @@ These phases are not an atomic transaction; no automatic retries/compensation.
 Returned snapshot is not a lease. Actual grants, policies, approved fictional
 protocol/participants and PostgreSQL/ACL validation remain prerequisites.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 import hmac
 from types import MethodType
@@ -132,17 +132,37 @@ class GoogleServiceRequestPolicyReader:
             raise ValueError()
         return (origin, request, selection), final
 
+    def _gates_enabled(self):
+        selections = self._selection
+        return all(flag is True for flag in (self._enabled, selections._enabled, selections._pilot,
+            selections._requests._enabled, selections._requests._pilot, selections._ingress._enabled,
+            self._config._enabled, self._delegation._enabled))
+
     def resolve(self, raw, signature):
+        return self._resolve(raw, signature, expected=None)
+
+    def revalidate(self, raw, signature, *, expected):
+        """Read-only authenticated revalidation; expected pins, never authority.
+
+        No capture/select/INSERT. Actual raw HMAC, protected origin/request/head,
+        DB principal/delegation and approved policy are checked independently.
+        """
+        if type(expected) is not ConfiguredFictionalServiceRequest:
+            raise ConfiguredServiceUnavailable('Current configured fictional service unavailable') from None
+        return self._resolve(raw, signature, expected=expected)
+
+    def _resolve(self, raw, signature, *, expected):
         try:
             selections, config, reader = self._selection, self._config, self._delegation
-            if (not self._enabled or not selections._enabled or not selections._pilot
-                    or not config._enabled or not reader._enabled):
+            if not self._gates_enabled():
                 raise ValueError()
             started = _aware(self._clock())
-            receipt = selections.select(raw, signature)
+            receipt = selections.select(raw, signature) if expected is None else None
+            if expected is not None and started < _aware(expected.checked_at):
+                raise ValueError()
             logical = selections._ingress._message(raw, signature)
             match = _GRAMMAR.fullmatch(logical['text'])
-            if match is None or not receipt.is_current:
+            if match is None or (receipt is not None and not receipt.is_current):
                 raise ValueError()
             service_id, request_ref = match.groups()
             route = self._routing[(logical['clinic_id'], service_id)]
@@ -150,10 +170,17 @@ class GoogleServiceRequestPolicyReader:
                 **{k: getattr(route, k) for k in route.__dataclass_fields__})
             authority = reader.read(**scope, purpose='calendar_read')
             first, checked = self._current_selection(logical, authority, started)
-            if (first[1]['request_ref'] != request_ref or first[2]['selection_ref'] != receipt.selection_ref
-                    or first[2]['revision'] != receipt.selection_revision):
+            if (first[1]['request_ref'] != request_ref or (receipt is not None and
+                    (first[2]['selection_ref'] != receipt.selection_ref
+                     or first[2]['revision'] != receipt.selection_revision))):
                 raise ValueError()
-            policy = config.discover_current(**scope)
+            if expected is None:
+                policy = config.discover_current(**scope)
+            else:
+                policy = config.load_pinned(**scope,
+                    expected_source_ref=expected.approved_config.source_ref,
+                    expected_revision=expected.approved_config.revision,
+                    expected_config_digest=expected.approved_config.config_digest)
             if reader.read(**scope, purpose='calendar_read') != authority:
                 raise ValueError()
             second, checked = self._current_selection(logical, authority, checked)
@@ -167,8 +194,13 @@ class GoogleServiceRequestPolicyReader:
             if last != first or not policy.content.effective_from <= checked < policy.content.valid_until:
                 raise ValueError()
             request, selection = last[1], last[2]
-            return ConfiguredFictionalServiceRequest(request['request_ref'], request['patient_ref'],
+            result = ConfiguredFictionalServiceRequest(request['request_ref'], request['patient_ref'],
                 request['clinic_id'], request['channel_ref'], request['contact_ref'],
                 selection['selection_ref'], selection['revision'], policy, checked)
+            if not self._gates_enabled():
+                raise ValueError()
+            if expected is not None and replace(result, checked_at=expected.checked_at) != expected:
+                raise ValueError()
+            return result
         except Exception:
             raise ConfiguredServiceUnavailable('Current configured fictional service unavailable') from None

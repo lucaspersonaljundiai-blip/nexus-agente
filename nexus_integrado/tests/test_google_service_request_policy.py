@@ -1,5 +1,6 @@
 """Real ingress/request/selection/delegation/config repositories; simulated DBAPI."""
 from datetime import timedelta
+from dataclasses import replace
 import unittest
 
 from tests import test_meta_pilot_self_request_pg as requests_fixture
@@ -110,6 +111,21 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(result.patient_state, 'unverified_prospective')
         self.assertNotIn(self.request.patient_ref, repr(result))
         self.assertFalse(hasattr(result, 'options'))
+
+    def test_revalidation_reads_only_and_expected_snapshot_never_authority(self):
+        bridge = self.bridge()
+        snapshot = bridge.resolve(*self.signed())
+        self.db.calls.clear()
+        current = bridge.revalidate(*self.signed(), expected=snapshot)
+        self.assertEqual(current, snapshot)
+        self.assertTrue(all(sql.startswith(('SELECT', 'SHOW')) for sql in self.db.calls))
+        with self.assertRaises(ConfiguredServiceUnavailable):
+            bridge.revalidate(*self.signed(), expected=replace(snapshot, patient_ref='invented'))
+        self.requests._enabled = False
+        before = self.db.connections
+        with self.assertRaises(ConfiguredServiceUnavailable):
+            bridge.revalidate(*self.signed(), expected=snapshot)
+        self.assertEqual(before, self.db.connections)
 
     def test_disabled_and_different_custody_fail_before_io(self):
         before = self.db.connections
