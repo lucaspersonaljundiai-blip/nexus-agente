@@ -74,3 +74,12 @@ def intervals_conflict(left: BufferedInterval, right: BufferedInterval) -> bool:
             != (right.clinic_id, right.professional_id)):
         return False
     return a_start < b_end and b_start < a_end
+
+
+def validate_candidate(candidate: BufferedInterval) -> None:
+    """Reject invalid input even when an occupancy snapshot is empty.
+
+    Validation alone is not authorization, proof of complete occupancy, or a
+    durable hold. A provider integration must still enforce transactional rules.
+    """
+    _expanded_utc(candidate)
