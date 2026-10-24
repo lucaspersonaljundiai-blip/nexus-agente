@@ -95,7 +95,8 @@ ALTER TABLE morpheus_changes_v1.operations
        AND length(target_buffer_policy_revision) BETWEEN 1 AND 250
        AND target_buffer_policy_digest ~ '^[0-9a-f]{64}$'
        AND target_occupancy_digest ~ '^[0-9a-f]{64}$'
-       AND isfinite(starts) AND isfinite(ends) AND ends-starts<=INTERVAL '24 hours')
+       AND isfinite(starts) AND isfinite(ends) AND ends>starts
+       AND ends-starts<=INTERVAL '24 hours')
     )), FALSE));
 
 ALTER TABLE morpheus_changes_v1.applied_events
