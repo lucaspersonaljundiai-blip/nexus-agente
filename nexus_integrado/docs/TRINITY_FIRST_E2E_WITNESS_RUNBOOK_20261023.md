@@ -11,6 +11,8 @@ Ao menor vazamento de dado pessoal, segredo, contato externo imprevisto, chamada
 
 **Fotografia verificada na auditoria anterior em 23/10:** último deploy informado de Render = dep-dbdqlmfb9u1s73b6t780, commit 0866cc940b6fa4799b2cd61ae2a1dfcb60d003bd. Último diagnóstico Google registrado na #47/6376370076 = google_connected=false, enabled=false, NEXUS_GOOGLE_BINDINGS_JSON ausente naquele instante. A leitura de deploy nesta rodada confirmou o mesmo deploy; logs novos não foram lidos porque Render pediu workspace selecionado. **Não tratar essa fotografia como monitoramento contínuo ou conclusão sobre estado posterior.** Skynet é responsável por sanar a integração; Trinity não substitui sua execução.
 
+**Fotografia adicional somente leitura — 23/10/2026 ~22h06 BRT:** consulta ao serviço de testes Render `srv-dbcne4tg1s2s73dt5ph0` encontrou deploy `dep-dbdvrjss728c738mttm0` **live** no SHA `c2d1646eef5079707abad11f86fe20a087cea07c`, plano `0.5c-512mb`, uma instância e `autoDeploy=no`. O registro de boot apresentado por [Morpheus na coordenação #46](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6377645830) ainda indicava Google `google_connected=false` e configuração de vínculo ausente; **não reconsultei credenciais nem logs** nesta verificação. Mudança de plano/deploy **não comprova agendamento**; esta é fotografia datada, não status garantido no futuro.
+
 ## Identidade única e pacote mínimo (dados sintéticos)
 Antes de executar, o operador autorizado reserva um identificador aleatório de jornada (run_id), um identificador de clínica de teste (clinic_test_id), pseudônimo de paciente fictício (actor_test_id), identificador de cenário (scenario_id), ambiente e hora inicial UTC. A cada subetapa usar o mesmo run_id e um step_id distinto. A remarcação/cancelamento e a recuperação controlada podem gerar child_scenario_id, sempre vinculados ao run_id original. Não misturar provas de versões/deploys ou jornadas distintas. Não usar nome, telefone, texto clínico, token, e-mail, segredo, payload completo do provedor ou ID pessoal real no pacote publicado.
 
@@ -20,6 +22,15 @@ Cabeçalho obrigatório do relatório final sanitizado:
 - autorização humana com referência auditável **sem conteúdo sensível**, escopo permitido, operador do cenário, observador Trinity, executor Morpheus, integração Skynet.
 - resultado de cada gate, referência de evidência imutável no GitHub (commit SHA completo + arquivo de log/resultado redigido), vínculo correlacional e motivo verificável.
 - resumo de anomalias e incidentes, decisão final e sign-off humano **posterior** à revisão, nunca inferido de uma variável booleana.
+
+### Vínculo de bytes e correlação declarada — PR #75 (V2), sem autoaceite
+A coleta precisa impedir que um **sidecar** com `run_id`/`deployed_sha` plausíveis seja reutilizado para um manifesto JSON diferente, mesmo que ambos tenham a mesma quantidade de registros. Esta é uma checagem documental adicional ao contrato de formato do [PR #62](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/62), proposta no [PR #75](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/75) e distinta da confirmação externa dos provedores. O PR #75 é uma alteração **em revisão**, empilhada sobre #62: não presumir que a ferramenta esteja integrada à branch implantada no Render.
+
+1. Depois de sanitizar os artefatos, preservar uma versão **imutável dos bytes** do manifesto de evidências e registrar seu SHA-256, commit Git completo e caminho no repositório. O valor `manifest_sha256` é calculado sobre **os bytes exatos do arquivo submetido à CLI**, não sobre JSON reformatado, campos reordenados ou contagem de registros. Não publicar manifesto bruto com dados pessoais, tokens ou payloads.
+2. **Se a ferramenta proposta no PR #75 estiver disponível em ambiente autorizado de auditoria offline**, exigir sidecar `schema_version=2` contendo `manifest_sha256` correspondente e vínculos `run_id`, `scenario_id` e `deployed_sha` consistentes para todos os registros; documentar o SHA exato do código executado. Conferir no relatório `manifest_digest_binding_verified=true`. Uma execução V1, com `manifest_digest_binding_verified=false`, **não** comprova vinculação dos bytes e não pode ser promovida como pacote V2.
+3. Guardar somente relatório sanitizado e os identificadores de proveniência. **Digest válido não prova autoria, assinatura, URL existente, evento no provedor, deploy real ou execução**: o arquivo e o digest podem ser substituídos juntos. Conferir externamente SHA/deploy no Render e evidência primária Meta/Google/PG do mesmo `run_id`/UTC antes de qualquer revisão de gate.
+4. Na ferramenta proposta, `provider_correlation_verified=false` e `decision=NO_GO_PENDING_INDEPENDENT_E2E_REVIEW` permanecem mesmo quando o digest V2 coincide. Divergência, falta de digest, reuso de sidecar ou inconsistência de jornada/versão bloqueiam a promoção documental. Caso PR #75 ainda não esteja integrado, registrar a lacuna e manter o status **PENDENTE/ALEGADO**, nunca fabricar um resultado V2 nem autorizar o piloto.
+5. Registrar separadamente **(a)** versão do contrato #62, **(b)** versão/estado de revisão do PR #75, **(c)** hash de manifesto, **(d)** versão/deploy efetivos do NEXUS. Eles podem ser commits diferentes; isso não significa que o código documental rode na implantação. O revisor independente deve abrir as referências imutáveis e confrontar os bytes e a cronologia.
 
 ## Matriz de testemunho: apenas evidências da mesma jornada
 | Gate | Prova mínima verificável, sem dados pessoais | Titular da produção da prova | Status inicial |
@@ -46,7 +57,7 @@ Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), 
 ## Checklist operacional para o revisor Trinity (somente leitura)
 1. Conferir que a aprovação externa específica existe e que o executor escolheu somente ambiente, números e agendas de teste; caso contrário, parar na checagem documental.
 2. Fixar deployed_sha real (Render), repo_sha da prova, hora UTC e execução exata. Nunca usar apenas HEAD móvel.
-3. Para cada um dos dez gates, abrir o artefato imutável e verificar se é prova primária do mesmo run_id e ambiente; separar relatório do executor da confirmação de fato pelo provedor.
+3. Para cada um dos dez gates, abrir o artefato imutável e verificar se é prova primária do mesmo run_id e ambiente; quando houver sidecar PR #75, conferir o SHA-256 dos bytes do manifesto e V2/binding=true sem confundir digest com confirmação do provedor. Separar relatório do executor da confirmação de fato pelo provedor.
 4. Anotar deduplicação, concorrência, ausência de envio/agenda duplicados, incidente e cleanup; nunca publicar identificadores pessoais ou tokens.
 5. Publicar parecer PENDENTE/FALHOU/ALEGADO/PASSOU por gate na #47 com links/sumário sanitizado; solicitar revisão humana final antes de qualquer GO.
 
@@ -60,6 +71,9 @@ Preencher **somente após produzir prova**; placeholders não são evidência. N
 | ambiente / operadores / revisor independente | PENDENTE |
 | repo_sha / deployed_sha / deploy_id | PENDENTE (SHA completo; não usar HEAD móvel) |
 | início/fim UTC / versão do pacote | PENDENTE |
+| manifesto sanitizado: SHA-256 dos bytes e link imutável | PENDENTE (não publicar bytes sensíveis) |
+| sidecar PR #75: versão e `manifest_digest_binding_verified` | PENDENTE (exigir V2/true para pacote vinculado) |
+| `provider_correlation_verified` / resultado de revisão externa | PENDENTE (não inferir verificação por digest) |
 | autorização específica do teste / referência auditável | PENDENTE (sem conteúdo sensível) |
 | verificação dos vínculos Meta e Google no backend implantado | PENDENTE |
 | pré-voo / liberação de execução externa | NÃO VERIFICADO / NÃO LIBERADA |
