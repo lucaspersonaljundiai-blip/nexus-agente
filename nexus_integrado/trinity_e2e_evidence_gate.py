@@ -17,7 +17,7 @@ def validate_evidence_form(records, expected_run_id):
     if type(records) not in (list, tuple) or len(records) != 10:
         raise ValueError("expected exactly ten gate records")
     seen = set()
-    approved_sha = None
+    declared_run_sha = None
     for record in records:
         if type(record) is not dict or set(record) != set(REQUIRED):
             raise ValueError("invalid record fields")
@@ -42,10 +42,16 @@ def validate_evidence_form(records, expected_run_id):
                     raise ValueError(f"noncanonical {field}")
             if record["producer"].casefold() == record["reviewer"].casefold():
                 raise ValueError("no independent review")
-            # One E2E journey cannot be counted across two declared deploys.
-            # This is a consistency check, not verification of deployed code.
-            sha = record["deployed_sha"].casefold()
-            if approved_sha is not None and sha != approved_sha:
+        # Compare EVERY supplied deploy label, including failed and unexecuted
+        # gates. A mixed-version run must not be accepted merely because a gate
+        # is not PASSOU. Missing labels remain permitted on non-PASSOU gates.
+        # Consistent labels do NOT authenticate the deployed version.
+        label = record["deployed_sha"]
+        if label not in ("", None):
+            if type(label) is not str or not label.strip() or label != label.strip():
+                raise ValueError("noncanonical deployed_sha")
+            sha = label.casefold()
+            if declared_run_sha is not None and sha != declared_run_sha:
                 raise ValueError("mixed deployed_sha")
-            approved_sha = sha
+            declared_run_sha = sha
     return tuple(record["gate"] for record in records if record["status"] == "PASSOU")
