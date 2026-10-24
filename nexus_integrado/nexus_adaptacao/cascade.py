@@ -61,7 +61,7 @@ class CascadeEngine:
                  max_depth: int | None = None, retry_policy: OutboxRetryPolicy | None = None,
                  hold_uncertain_delivery: bool = False,
                  waiting_list_first: bool = False, single_slot: bool = True,
-                  persist_single_slot: bool = False):
+                 persist_single_slot: bool = False):
         if not isinstance(agenda, DurableAgenda):
             raise TypeError('Cascade requires a durable agenda')
         if not callable(refresh):
