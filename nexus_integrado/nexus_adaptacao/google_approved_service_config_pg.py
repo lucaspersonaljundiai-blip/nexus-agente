@@ -102,6 +102,54 @@ def _digest(value):
             and all(character in '0123456789abcdef' for character in value))
 
 
+def _decode_approved_row(store, row, binding, now, *, revision=None, digest=None, expected_data=None):
+    """Pure protected-record validation shared by authorized readers.
+
+    This function does NOT establish caller authority or current head freshness.
+    Historical approval metadata is authenticated custody, not proof of a live
+    approver session or a newly performed human approval.
+    """
+    service_id, professional_id, unit_id = (binding[name] for name in
+        ('service_id', 'professional_id', 'unit_id'))
+    if (row is None or len(row) != 12 or row[1] is not None or row[2] is not None
+            or not _revision(row[3]) or not _label(row[0])):
+        raise ValueError()
+    locator = store._index(_PURPOSE, [binding[name] for name in _SCOPE_FIELDS])
+    data = store._open(_PURPOSE, locator, row[9:])
+    keys = {'schema_version','source_ref','revision',*_SCOPE_FIELDS,'content',
+            'approval_event_ref','approver_ref','approver_subject','administrative_grant_ref',
+            'administrative_grant_revision','approved_at','supersedes_revision'}
+    if (type(data) is not dict or set(data) != keys or type(data['schema_version']) is not int
+            or data['schema_version'] != 1 or not _revision(data['revision'])
+            or data['revision'] != row[3] or data['source_ref'] != row[0]
+            or any(data[name] != binding[name] for name in _SCOPE_FIELDS)
+            or not all(_label(data[name]) for name in ('approval_event_ref','approver_ref',
+                                                     'approver_subject','administrative_grant_ref'))
+            or not _revision(data['administrative_grant_revision'])):
+        raise ValueError()
+    actual = sha256(_canonical(data).encode('utf-8')).hexdigest()
+    if bytes(row[4]) != bytes.fromhex(actual) or (revision is not None and (revision, digest) != (row[3], actual)):
+        raise ValueError()
+    content_data = dict(data['content'])
+    for name in ('effective_from','valid_until'):
+        content_data[name] = datetime.fromisoformat(content_data[name])
+    content = ServiceConfigContent(**content_data)
+    if (_content_data(content) != data['content']
+            or (content.service_id,content.professional_id,content.unit_id) !=
+               (service_id,professional_id,unit_id)
+            or _instant(row[5]) != _instant(content.effective_from)
+            or _instant(row[6]) != _instant(content.valid_until)
+            or _instant(row[7]) != data['approved_at'] or row[7] > now
+            or data['supersedes_revision'] != row[8]
+            or (data['supersedes_revision'] is not None and not _revision(data['supersedes_revision']))
+            or (row[8] is not None and (not _revision(row[8]) or row[8] >= row[3]))
+            or (expected_data is not None and data != expected_data)):
+        raise ValueError()
+    return ApprovedServiceConfig(row[0], row[3], actual, binding['clinic_id'], binding['calendar_id'],
+        content, data['approval_event_ref'], data['approver_ref'], data['approver_subject'],
+        data['administrative_grant_ref'], data['administrative_grant_revision'], row[7], row[8])
+
+
 class GoogleApprovedServiceConfigStore:
     def __init__(self, *, administrative_reader, enabled=False):
         if (type(administrative_reader) is not PostgresServiceConfigAdminReader
@@ -265,45 +313,13 @@ class GoogleApprovedServiceConfigStore:
                   ON (r.binding_hash,r.revision)=(h.binding_hash,h.revision)
                 WHERE h.binding_hash=%s FOR SHARE OF h''', (locator,))
             row = cursor.fetchone()
-            if (row is None or len(row) != 12 or row[1] is not None or row[2] is not None
-                    or not _revision(row[3]) or not _label(row[0])):
-                raise ValueError()
-            data = self._store._open(_PURPOSE, locator, row[9:])
-            keys = {'schema_version','source_ref','revision',*_SCOPE_FIELDS,'content',
-                    'approval_event_ref','approver_ref','approver_subject','administrative_grant_ref',
-                    'administrative_grant_revision','approved_at','supersedes_revision'}
-            if (type(data) is not dict or set(data) != keys or type(data['schema_version']) is not int
-                    or data['schema_version'] != 1 or not _revision(data['revision'])
-                    or data['revision'] != row[3] or data['source_ref'] != row[0]
-                    or any(data[name] != binding[name] for name in _SCOPE_FIELDS)
-                    or not all(_label(data[name]) for name in ('approval_event_ref','approver_ref',
-                                                             'approver_subject','administrative_grant_ref'))
-                    or not _revision(data['administrative_grant_revision'])):
-                raise ValueError()
-            actual = sha256(_canonical(data).encode('utf-8')).hexdigest()
-            if bytes(row[4]) != bytes.fromhex(actual) or (revision is not None and (revision, digest) != (row[3], actual)):
-                raise ValueError()
-            content_data = dict(data['content'])
-            for name in ('effective_from','valid_until'):
-                content_data[name] = datetime.fromisoformat(content_data[name])
-            content = ServiceConfigContent(**content_data)
-            if (_content_data(content) != data['content']
-                    or (content.service_id,content.professional_id,content.unit_id) !=
-                       (service_id,professional_id,unit_id)
-                    or _instant(row[5]) != _instant(content.effective_from)
-                    or _instant(row[6]) != _instant(content.valid_until)
-                    or _instant(row[7]) != data['approved_at'] or row[7] > now
-                    or data['supersedes_revision'] != row[8]
-                    or (data['supersedes_revision'] is not None and not _revision(data['supersedes_revision']))
-                    or (row[8] is not None and (not _revision(row[8]) or row[8] >= row[3]))
-                    or (expected_data is not None and data != expected_data)):
-                raise ValueError()
+            snapshot = _decode_approved_row(self._store, row, binding, now,
+                revision=revision, digest=digest, expected_data=expected_data)
+            content = snapshot.content
             finished = self._finish_check(cursor, environ, context, authority, now)
             if finished >= content.valid_until or (effective_only and finished < content.effective_from):
                 raise ValueError()
         final = _aware(self._clock())
         if not finished <= final < min(authority.valid_until, context.expires_at, content.valid_until):
             raise ValueError()
-        return ApprovedServiceConfig(row[0], row[3], actual, binding['clinic_id'], binding['calendar_id'],
-            content, data['approval_event_ref'], data['approver_ref'], data['approver_subject'],
-            data['administrative_grant_ref'], data['administrative_grant_revision'], row[7], row[8])
+        return snapshot
