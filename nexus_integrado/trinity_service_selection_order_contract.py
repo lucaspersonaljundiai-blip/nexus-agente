@@ -51,7 +51,9 @@ def _validate(head, intent):
         raise ValueError("malformed selection")
     if type(head.revision) is not int or head.revision < 0:
         raise ValueError("invalid head revision")
-    if type(head.menu_base_revision) is not int or head.menu_base_revision < 0 or head.menu_base_revision > head.revision:\n        raise ValueError("invalid menu base revision")\n    if type(intent.expected_revision) is not int or intent.expected_revision < 0:
+    if type(head.menu_base_revision) is not int or head.menu_base_revision < 0 or head.menu_base_revision > head.revision:
+        raise ValueError("invalid menu base revision")
+    if type(intent.expected_revision) is not int or intent.expected_revision < 0:
         raise ValueError("invalid expected revision")
     if head.state not in ("open", "tentative", "ambiguous"):
         raise ValueError("invalid head state")
@@ -72,7 +74,11 @@ def review_service_selection(head: SelectionHead, intent: SelectionIntent):
     maintain this state, after custody, ACL and revision checks.
     """
     _validate(head, intent)
-    if intent.expected_revision != head.menu_base_revision:\n        raise ValueError("stale or future menu base revision")\n    if head.state == "open":\n        if head.revision != head.menu_base_revision:\n            raise ValueError("inconsistent open head revision")
+    if intent.expected_revision != head.menu_base_revision:
+        raise ValueError("stale or future menu base revision")
+    if head.state == "open":
+        if head.revision != head.menu_base_revision:
+            raise ValueError("inconsistent open head revision")
         return ("tentative", replace(head, revision=head.revision + 1,
                                       state="tentative", ingress_ref=intent.ingress_ref,
                                       service_ref=intent.service_ref))
