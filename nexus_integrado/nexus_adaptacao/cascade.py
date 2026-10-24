@@ -20,6 +20,7 @@ import sqlite3
 from typing import Callable
 
 from .durable_agenda import DurableAgenda
+from .pilot_slot_policy import bootstrap_single_slot, single_slot_required
 from .cascade_outbox import CascadeOutbox, OutboxRetryPolicy
 from .integrity import inspect_agenda, LocalIntegrityError
 from .operational_safety import assert_running_in_transaction
@@ -59,13 +60,18 @@ class CascadeEngine:
     def __init__(self, agenda: DurableAgenda, *, refresh: Callable[[datetime], None],
                  max_depth: int | None = None, retry_policy: OutboxRetryPolicy | None = None,
                  hold_uncertain_delivery: bool = False,
-                 waiting_list_first: bool = False, single_slot: bool = True):
+                 waiting_list_first: bool = False, single_slot: bool = True,
+                  persist_single_slot: bool = False):
         if not isinstance(agenda, DurableAgenda):
             raise TypeError('Cascade requires a durable agenda')
         if not callable(refresh):
             raise TypeError('Explicit refresh is required')
         if type(waiting_list_first) is not bool:
             raise TypeError('Explicit waitlist priority flag required')
+        if type(single_slot) is not bool or type(persist_single_slot) is not bool:
+            raise TypeError('Explicit boolean single-slot policy required')
+        if persist_single_slot and not single_slot:
+            raise ValueError('Cannot persist strict mode with a multi-option menu')
         if max_depth is not None and (type(max_depth) is not int or not 1 <= max_depth <= 128):
             raise ValueError('Invalid cascade depth')
         self.agenda = agenda
@@ -96,6 +102,11 @@ class CascadeEngine:
             if waiting_list_first:
                 db.execute('INSERT OR IGNORE INTO cascade_candidate_policy VALUES (?,1)',
                            (self.clinic,))
+            # Monotonic clinic opt-in. Never trust a worker's earlier in-memory
+            # flag once a second worker has enabled strict one-slot invitations.
+            bootstrap_single_slot(db, self.clinic, enforce=persist_single_slot)
+            if not single_slot and single_slot_required(db, self.clinic):
+                raise ValueError('Cannot relax persisted single-slot policy')
             db.execute('''CREATE TABLE IF NOT EXISTS cascade_events (
                 clinic_id TEXT NOT NULL, event_key TEXT NOT NULL,
                 slot_id TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -110,6 +121,14 @@ class CascadeEngine:
                 clinic_id TEXT NOT NULL, offer_id TEXT NOT NULL, depth INTEGER NOT NULL,
                 PRIMARY KEY(clinic_id,offer_id))''')
             self.outbox.bootstrap()
+
+    def _single_slot_required(self):
+        """Apply the current clinic policy on every queue transaction.
+
+        Workers created before opt-in remain restricted; changing the mutable
+        legacy flag cannot weaken a persisted clinic-level requirement.
+        """
+        return self.single_slot or single_slot_required(self.agenda.lock.db, self.clinic)
 
     @property
     def max_depth(self):
@@ -263,7 +282,7 @@ class CascadeEngine:
                                  if profile is not None and profile.contact_authorized
                                  and not changed_booking and not changed_snapshots else set())
                 within_budget = offer.original_booking_id is None or depth < self.max_depth
-                compatible_menu = not self.single_slot or offer.option_ids == (slot_id,)
+                compatible_menu = not self._single_slot_required() or offer.option_ids == (slot_id,)
                 eligible_now = (within_budget and compatible_menu and offer.initiator == 'nexus' and
                                 bool(offer.option_ids) and slot_id in offer.option_ids and
                                 set(offer.option_ids).issubset(available_now))
@@ -301,7 +320,8 @@ class CascadeEngine:
             # the remaining vacancy. They do not free another appointment.
             offer = self.agenda.next_offer_for_vacancy(
                 slot_id, now=now, allow_advancements=depth < self.max_depth,
-                waiting_list_first=waiting_first, single_slot=self.single_slot)
+                waiting_list_first=waiting_first,
+                single_slot=self._single_slot_required())
             if offer is None:
                 self._set(slot_id, 'exhausted', now=now)
                 continue

@@ -6,6 +6,16 @@ Composição com a entrega concorrente `7416cd31e19652ba46f31d21c62b68dac1563aa3
 
 **Pronto para ensaio local com dados fictícios. Ainda não aprovado para um piloto integrado com pessoas pelo WhatsApp.** O objetivo continua sendo resolver a jornada do paciente pelo WhatsApp e recuperar vagas. Esta preparação não retira esse objetivo nem afirma que a integração externa já funciona.
 
+## Incremento: single-slot persistente para a clínica sintética
+
+Origem fixa deste trabalho: `5357a9c49689faf8adcca7f3760ef18c5203db76` (PR #86). Leitura direta do código identificou que `single_slot` era apenas atributo mutável do worker: `_dispatch` e `_reconcile` o consultavam sem estado durável, enquanto prioridade da espera e teto de cadeia já consultavam SQLite. Em cenário com worker anterior e modo multivaga, a configuração estrita de outro worker não era propagada. Trata-se de **lacuna de configuração comprovada na fonte**, não falha observada em WhatsApp ou Google.
+
+Foi acrescentado `cascade_slot_policy` por clínica (opt-in monotônico, `single_slot=1`), registrado na transação SQLite da agenda; `CascadeEngine` agora oferece `persist_single_slot=True` quando `single_slot=True`. Reabrir um worker com `single_slot=False` depois do opt-in é rejeitado. Workers anteriores consultam a política no dispatch e na reconciliação dos menus pendentes: uma opção multivaga pré-existente passa a ser inválida para a cascata estrita, sem mudar a consulta original. `PilotLab` opta explicitamente por essa política, preservando o comportamento multivaga de clínicas fictícias legadas que nunca optaram pelo piloto estrito. Não há operação de relaxamento da política. A flag em memória não substitui a consulta persistida.
+
+**Validação nesta rodada:** 6/6 testes isolados do **novo armazenamento SQLite** aprovados com `python -m unittest discover -s tests -p test_pilot_slot_policy_sqlite.py -v` e compilação dos dois arquivos Python. SHA-256 local do módulo `13dfd6565c9ee77fad4618e0a6fcd32c6f43dfa37ac0f87a5ad8ac1e8c811b47`; do teste `0c4d787dcd917e2f93c46088e994ea71daed6014712997bbb6cced6ae77a6c63`. Os **7 testes de integração contra CascadeEngine real foram escritos, mas NÃO executados**: o terminal não alcança `github.com` (DNS), impossibilitando clonar o checkout completo; as fontes alteradas vieram do conector GitHub com blobs SHA conferíveis. Não somar estes resultados à suíte histórica de 245, não atribuir sucesso integrado.
+
+**Limites:** SQLite local, nenhuma trava distribuída para Google/Meta, nenhuma migração de produção, nenhuma notificação real. Integração do pedido autenticado do paciente, limites persistidos de contato/dia, correspondência da agenda oficial, avisos ao responsável e gates P1–P8 continuam pendentes. Não misturar workers anteriores à política persistida em ambiente operacional. Próximo passo: executar os 7 casos de integração no checkout completo, corrigir eventuais falhas e validar com cenário `python3 pilot_flow_scenario.py` antes de revisão independente. Distribuição humana continua **pendente**: quatro papéis sintéticos de pacientes não confirmam quatro pessoas totais nem convocação.
+
 ## Incremento: adiamento solicitado pelo paciente
 
 O adiamento protegido foi implementado sobre `6ebe42a` e composto com a persistência do teto da cadeia em `a2ec74f`. A consulta pode ir para um horário posterior por pedido explícito, no mesmo profissional/unidade/serviço, usando o coordenador existente. Validação final: 245 testes selecionados em 8 módulos, incluindo 12 novos casos do adiamento e os 9 testes do teto persistido. Detalhes e evidências em [PILOT_PATIENT_POSTPONEMENT_20261024.md](PILOT_PATIENT_POSTPONEMENT_20261024.md). A origem do pedido ainda depende da aplicação confiável; a autenticação pelo WhatsApp continua pendente.
@@ -71,7 +81,7 @@ Testes usam SQLite e provedor simulado, sem PostgreSQL/Meta/Google reais.
 Antes de reutilizar um laboratório com teto reduzido, não reabri-lo passando
 explicitamente um teto maior: omitir a opção ou preparar outro laboratório
 descartável. Não misturar versões de workers: código antigo não consulta esta
-tabela. `single_slot`, limites de contato e configuração do serviço integrado
+tabela. limites de contato e configuração do serviço integrado
 continuam pendentes de política persistida.
 
 ## Executar sem serviços externos
