@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
                         help="attempt one pre-authorized lab-only reply")
     parser.add_argument("--confirm", default="",
                         help="one-shot operator acknowledgement phrase")
+    parser.add_argument("--private-test-run", action="store_true",
+                        help="private authenticated terminal only; explicit new fixed-text approval")
     args = parser.parse_args(argv)
     if env is None:
         env = os.environ
@@ -75,12 +77,36 @@ def main(argv: list[str] | None = None, *, env: Mapping[str, str] | None = None)
         print("BLOQUEADO: confirmacao operacional ou modo de laboratorio ausente")
         return 2
     try:
-        outcome = send_operator_approved_test_reply(env)
+        if args.private_test_run:
+            import sys
+            import getpass
+            from .meta_test_reply_once import PrivateTestReplyApproval, send_private_approved_test_reply
+            if (not sys.stdin.isatty() or not sys.stdout.isatty() or
+                    env.get('NEXUS_META_PRIVATE_TEST_RUN_ENABLED') != '1'):
+                raise PermissionError()
+            # TTY/phrase are accident guards, NOT operator authentication. The
+            # host terminal must already be authenticated/authorized externally.
+            print('PRIVATE: authorization, recipient consent and permitted test cost must already be established.')
+            approval = PrivateTestReplyApproval(
+                approval_id=input('Exact externally approved run ID: '),
+                operator_id=input('Authenticated operator ID: '),
+                clinic_id=input('Approved clinic ID: '),
+                recipient=getpass.getpass('Approved allowed test recipient (hidden): '),
+                created_at=int(input('Approval creation UTC epoch seconds: ')),
+                expires_at=int(input('Approval expiry UTC epoch seconds: ')))
+            if input('Type SEND_THIS_NEW_APPROVED_FIXED_TEST: ') != 'SEND_THIS_NEW_APPROVED_FIXED_TEST':
+                raise PermissionError()
+            outcome = send_private_approved_test_reply(env, approval)
+        else:
+            outcome = send_operator_approved_test_reply(env)
     except Exception:
         # Deliberately do not include exception messages from provider,
         # database, HTTP transport or any embedded secret.
         print("BLOQUEADO: preflight/recibo de teste nao autorizado; nenhum reenvio")
         return 2
+    if args.private_test_run and outcome.get("reconciliation_required") is True:
+        print("RESULTADO_PENDENTE: reconciliar privadamente; nao reenviar")
+        return 3
     if outcome.get("provider_accepted") is True:
         print("ACEITO_PELA_META: entrega nao comprovada; nao reenviar")
         return 0

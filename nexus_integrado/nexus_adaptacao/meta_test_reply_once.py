@@ -201,3 +201,185 @@ def send_operator_approved_test_reply(env: Mapping[str, str],
         "retry_allowed": False,
         "test_only": True,
     }
+
+
+# Separate private operation; the legacy function and global claim above remain
+# unchanged. Not called from HTTP, import, startup, or scheduled jobs.
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, repr=False)
+class PrivateTestReplyApproval:
+    """Exact reviewed run binding, NOT proof of operator authentication.
+
+    Only an already authenticated, explicitly authorized private operator may
+    supply this record. A string, DTO, TTY or env flag cannot prove that boundary.
+    No public route may expose this function. Budget/test-account permission and
+    actual recipient consent must be established by that operator before use.
+    """
+    approval_id: str
+    operator_id: str
+    clinic_id: str
+    recipient: str
+    created_at: int
+    expires_at: int
+    payload: str = _REPLY
+
+    def __repr__(self):
+        return 'PrivateTestReplyApproval(<private externally authorized run>)'
+
+
+def _private_run_binding(config, approval, now):
+    label = re.compile(r'[A-Za-z0-9_-]{1,96}\Z')
+    if (type(approval) is not PrivateTestReplyApproval or type(now) is not int or
+            type(approval.created_at) is not int or type(approval.expires_at) is not int or
+            not 0 < approval.created_at <= now < approval.expires_at or
+            not 0 < approval.expires_at - approval.created_at <= _KEY_WINDOW or
+            any(type(v) is not str or not label.fullmatch(v)
+                for v in (approval.approval_id, approval.operator_id)) or
+            type(approval.clinic_id) is not str or approval.clinic_id != config['clinic'] or
+            type(approval.recipient) is not str or approval.recipient != config['sender'] or
+            type(approval.payload) is not str or approval.payload != _REPLY):
+        raise PermissionError('Private test run unavailable; do not retry uncertain runs')
+    body = json.dumps({'messaging_product': 'whatsapp', 'recipient_type': 'individual',
+        'to': config['sender'], 'type': 'text', 'text': {'body': _REPLY}},
+        separators=(',', ':'), sort_keys=True).encode('ascii')
+    binding = json.dumps(['nexus-private-meta-test-run-v1', approval.approval_id,
+        approval.operator_id, approval.clinic_id, config['phone'], config['url'],
+        approval.recipient, approval.created_at, approval.expires_at, body.decode('ascii')],
+        separators=(',', ':'), ensure_ascii=True).encode('ascii')
+    digest = hmac.new(config['digest_key'], binding, hashlib.sha256).hexdigest()
+    return 'private-test-run-v1:' + approval.approval_id, digest, body
+
+
+def _claim_private_test_run(config, approval, key, binding, now):
+    """Requires separately installed additive spec; never executes DDL."""
+    import psycopg
+    sender_digest = hmac.new(config['digest_key'],
+        ('sender\0' + config['clinic'] + '\0' + config['sender']).encode(),
+        hashlib.sha256).hexdigest()
+    with psycopg.connect(config['dsn'], connect_timeout=5,
+            options='-c statement_timeout=5000 -c lock_timeout=2000') as conn:
+        with conn.cursor() as cur:
+            # Both provider and ingestion times must be fresh. The trusted
+            # existing inbox only persists the literal NEXUS TESTE, after HMAC.
+            cur.execute('''SELECT event_key,event_timestamp,received_at
+                FROM nexus_meta_sandbox_events WHERE clinic_id=%s
+                  AND kind='message' AND sender_digest=%s
+                  AND event_timestamp>%s AND event_timestamp<=%s
+                  AND received_at>%s AND received_at<=%s
+                ORDER BY received_at DESC,event_key DESC LIMIT 1''',
+                (config['clinic'], sender_digest, now-_KEY_WINDOW, now,
+                 max(approval.created_at-1, now-_KEY_WINDOW), now))
+            row = cur.fetchone()
+            if (row is None or len(row) != 3 or type(row[0]) is not str or not row[0] or
+                    type(row[1]) is not int or type(row[2]) is not int or
+                    not now-_KEY_WINDOW < row[1] <= now or
+                    not max(approval.created_at-1, now-_KEY_WINDOW) < row[2] <= now):
+                raise PermissionError('No fresh authenticated test receipt')
+            deadline = min(approval.expires_at, row[1]+_KEY_WINDOW, row[2]+_KEY_WINDOW)
+            cur.execute('''INSERT INTO nexus_meta_test_reply_attempts
+                (clinic_id,inbound_event_key,claimed_at,state,run_binding_digest,
+                 run_expires_at,source_event_key)
+                VALUES (%s,%s,%s,'attempted',%s,%s,%s)
+                ON CONFLICT DO NOTHING''',
+                (config['clinic'], key, now, binding, approval.expires_at, row[0]))
+            if cur.rowcount != 1:
+                raise PermissionError('Run or inbound already consumed; no retry')
+        # A commit exception exits without returning: never reach the provider.
+    return deadline
+
+
+def _private_test_post(config, body, *, clock, earliest, deadline):
+    """One fixed HTTPS request; no ambient proxy/debug/key-log or redirects.
+
+    Uses the reviewed bounded_refresh_post TLS construction, without importing
+    its Google credential/policy dependencies or reusing its fixed token URL.
+    """
+    import ssl
+    from pathlib import Path
+    from .integration_envelope import _reject_duplicate_json_fields
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    paths = ssl.get_default_verify_paths()
+    cafile = paths.openssl_cafile if paths.openssl_cafile and Path(paths.openssl_cafile).is_file() else None
+    capath = paths.openssl_capath if paths.openssl_capath and Path(paths.openssl_capath).is_dir() else None
+    if cafile is None and capath is None:
+        raise ValueError('Platform TLS trust unavailable')
+    context.load_verify_locations(cafile=cafile, capath=capath)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
+        urllib.request.HTTPSHandler(debuglevel=0, context=context))
+    request = urllib.request.Request(config['url'], data=body, method='POST', headers={
+        'Authorization': config['authorization'], 'Content-Type': 'application/json',
+        'Accept': 'application/json'})
+    if not earliest <= int(clock()) < deadline:
+        raise ValueError('Private test run expired before transport')
+    with opener.open(request, timeout=10) as response:
+        if response.status != 200:
+            raise ValueError('Unconfirmed provider acceptance')
+        raw = response.read(4097)
+        if len(raw) > 4096:
+            raise ValueError('Unconfirmed provider acceptance')
+        data = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
+        messages = data.get('messages') if type(data) is dict else None
+        if (type(messages) is not list or len(messages) != 1 or type(messages[0]) is not dict or
+                type(messages[0].get('id')) is not str or
+                not re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,234}', messages[0]['id'])):
+            raise ValueError('Unconfirmed provider acceptance')
+        return hmac.new(config['digest_key'],
+            ('outbound\0'+config['clinic']+'\0'+messages[0]['id']).encode(),
+            hashlib.sha256).hexdigest()
+
+
+def _finish_private_test_run(config, key, binding, state, provider_digest):
+    import psycopg
+    with psycopg.connect(config['dsn'], connect_timeout=5,
+            options='-c statement_timeout=5000 -c lock_timeout=2000') as conn:
+        with conn.cursor() as cur:
+            cur.execute('''UPDATE nexus_meta_test_reply_attempts
+                SET state=%s,provider_id_digest=%s WHERE clinic_id=%s
+                  AND inbound_event_key=%s AND run_binding_digest=%s
+                  AND state='attempted' ''',
+                (state, provider_digest, config['clinic'], key, binding))
+            if cur.rowcount != 1:
+                raise ValueError('Private result acknowledgement unavailable')
+
+
+def send_private_approved_test_reply(env, approval, *, clock=time.time):
+    """PRIVATE authenticated-terminal boundary only; no automatic retry.
+
+    Caller must already hold explicit approval for this exact fixed test and
+    recipient; it cannot promote arbitrary IDs into authority. Original lab
+    gates/recipient/channel stay required. Failed/uncertain claims burn the run
+    if committed; changing its payload never creates a second approval attempt.
+    A new approval is a separate human action, never generated here.
+    """
+    try:
+        config = preflight(env)
+        if env.get('NEXUS_META_PRIVATE_TEST_RUN_ENABLED') != '1':
+            raise PermissionError()
+        started = int(clock())
+        key, binding, body = _private_run_binding(config, approval, started)
+        deadline = _claim_private_test_run(config, approval, key, binding, started)
+        fresh = int(clock())
+        if not started <= fresh < deadline:
+            raise PermissionError()
+        _private_run_binding(config, approval, fresh)
+    except Exception:
+        raise PermissionError('Private test run unavailable; reconcile before any new attempt') from None
+    accepted, provider_digest = False, None
+    try:
+        provider_digest = _private_test_post(config, body, clock=clock, earliest=fresh, deadline=deadline)
+        accepted = True
+    except Exception:
+        # Includes transport construction/HTTP errors. Never assume not sent.
+        pass
+    persisted = False
+    try:
+        _finish_private_test_run(config, key, binding,
+            'accepted' if accepted else 'unknown', provider_digest)
+        persisted = True
+    except Exception:
+        pass
+    return {'provider_accepted': accepted, 'delivery_confirmed': False,
+        'result_persisted': persisted, 'reconciliation_required': not accepted or not persisted,
+        'retry_allowed': False, 'test_only': True}
