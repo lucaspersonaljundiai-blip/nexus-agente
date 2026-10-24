@@ -28,7 +28,7 @@ _POLICY_KEYS = frozenset((
     "source_ref", "config_digest", "buffer_before_seconds", "buffer_after_seconds",
 ))
 _OFFER_KEYS = _SELECTION_KEYS | {"command_sha256", "offer_ref", "expires_at",
-                                  "policy_revision", "config_digest"}
+                                  "policy_revision", "policy_source_ref", "config_digest"}
 _SOURCE_KEYS = frozenset((
     "clinic_id", "patient_ref", "confirmation_ref", "command_sha256",
     "offer_ref", "inbound_event_ref", "source_message_ref", "patient_action",
@@ -119,6 +119,7 @@ def check_confirmation_review_packet(canonical_command, *, offer, source, policy
     if (any(policy[k] != command[k] for k in
             ("clinic_id", "professional_id", "unit_id", "service_id"))
             or offer["policy_revision"] != policy["revision"]
+            or offer["policy_source_ref"] != policy["source_ref"]
             or offer["config_digest"] != policy["config_digest"]
             or type(policy["config_digest"]) is not str
             or len(policy["config_digest"]) != 64
