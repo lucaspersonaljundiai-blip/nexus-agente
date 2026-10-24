@@ -129,6 +129,7 @@ class StoredGoogleReadCredential:
     access_token: str = field(repr=False, compare=False)
     expires_at: datetime
     granted_scopes: tuple[str, ...]
+    read_envelope_ref: str | None = field(default=None, repr=False)
 
     def __repr__(self):
         return "StoredGoogleReadCredential(<redacted>, authorization_granted=False)"
@@ -298,6 +299,10 @@ class PostgresOAuthStorage:
         return VaultReceipt(binding.clinic_id, binding.calendar_id, True)
 
     def load_read_credential(self, binding):
+        """Access-only exact binding snapshot; never authorization or activation."""
+        return self._load_read_credential(binding)
+
+    def _load_read_credential(self, binding, *, expected_principal=None):
         """Read an exact trusted binding without writes, refresh or activation.
 
         The single SELECT observes token/lock state at one database snapshot.
@@ -316,12 +321,20 @@ class PostgresOAuthStorage:
                 raise ValueError()
             locator = self._binding(binding)
             with self._tx() as cur:
+                if expected_principal is not None:
+                    from .google_service_delegation_pg import _principal
+                    from .google_service_read_credential import _check_source_read_custody
+                    if _principal(cur) != expected_principal:raise ValueError()
+                    _check_source_read_custody(cur,expected_principal,'vault')
                 cur.execute(
                     "SELECT t.key_id,t.nonce,t.ciphertext FROM nexus_oauth_v1.tokens t "
                     "WHERE t.binding_hash=%s AND NOT EXISTS "
                     "(SELECT 1 FROM nexus_oauth_v1.enrollment_locks l "
                     "WHERE l.binding_hash=t.binding_hash)", (locator,))
                 row = cur.fetchone()
+                if expected_principal is not None:
+                    _check_source_read_custody(cur,expected_principal,'vault')
+                    if _principal(cur) != expected_principal:raise ValueError()
             if row is None:
                 raise ValueError()
             plaintext = self._cipher.open("tokens", locator, row)
@@ -350,7 +363,9 @@ class PostgresOAuthStorage:
                 raise ValueError()
             return StoredGoogleReadCredential(
                 binding.clinic_id, binding.calendar_id, binding.google_account,
-                data["access_token"], expiry, tuple(data["granted_scopes"]))
+                data["access_token"], expiry, tuple(data["granted_scopes"]),
+                _digest(self._index_key, "calendar-read-envelope-reference-v1",
+                    [locator.hex(), row[0], bytes(row[1]).hex(), bytes(row[2]).hex()]).hex())
         except Exception:
             # Storage/decryption/provider exceptions can contain secret material.
             raise PermissionError("Stored Google read credential unavailable") from None

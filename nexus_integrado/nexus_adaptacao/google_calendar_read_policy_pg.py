@@ -83,25 +83,47 @@ class PostgresCalendarReadPolicyRepository:
         return 'PostgresCalendarReadPolicyRepository(<trusted dependencies>)'
 
     def load_read_policy(self, context):
+        if type(context) is not OperatorContext:
+            raise CalendarReadPolicyRejected('Current Calendar read policy unavailable') from None
+        return self._load_binding(dict(operator_id=context.operator_id,
+            clinic_id=context.clinic_id, calendar_id=context.calendar_id,
+            google_account=context.expected_google_account), context.expires_at)
+
+    def _load_binding(self, binding, deadline, *, expected_principal=None):
+        """Internal custody lookup, NOT authorization or an alternate human API.
+
+        Service composition supplies a current protected delegation deadline;
+        human entry point above retains its exact OperatorContext requirement.
+        """
         connection = cursor = None
         try:
             before = _aware(self._clock())
-            if type(context) is not OperatorContext or before >= context.expires_at:
+            deadline = _aware(deadline)
+            if (type(binding) is not dict or set(binding) !=
+                    {'operator_id', 'clinic_id', 'calendar_id', 'google_account'}
+                    or before >= deadline):
                 raise ValueError()
-            binding = dict(operator_id=context.operator_id, clinic_id=context.clinic_id,
-                           calendar_id=context.calendar_id,
-                           google_account=context.expected_google_account)
+            binding = {key: binding[key] for key in
+                       ('operator_id', 'clinic_id', 'calendar_id', 'google_account')}
             values = [_text(value) for value in binding.values()]
             locator = _digest(self._index_key, 'calendar-read-policy-binding', values)
             connection = self._connect()
             if getattr(connection, 'autocommit', None) is not False:
                 raise ValueError()
             cursor = connection.cursor()
+            if expected_principal is not None:
+                from .google_service_delegation_pg import _principal
+                from .google_service_read_credential import _check_source_read_custody
+                if _principal(cursor) != expected_principal:raise ValueError()
+                _check_source_read_custody(cursor,expected_principal,'policy')
             cursor.execute(
                 'SELECT revision,valid_until,read_authorized,clinic_consented,paused,revoked,'
                 'key_id,nonce,ciphertext,clock_timestamp() '
                 'FROM nexus_calendar_policy_v1.policies WHERE binding_hash=%s', (locator,))
             row = cursor.fetchone()
+            if expected_principal is not None:
+                _check_source_read_custody(cursor,expected_principal,'policy')
+                if _principal(cursor) != expected_principal:raise ValueError()
             connection.commit()
             if row is None or len(row) != 10:
                 raise ValueError()
@@ -120,15 +142,15 @@ class PostgresCalendarReadPolicyRepository:
                 raise ValueError()
             if any(_text(data[key]) != value for key, value in binding.items()):
                 raise ValueError()
-            scope = CalendarScope(context.calendar_id, _text(data['professional_id']),
+            scope = CalendarScope(binding['calendar_id'], _text(data['professional_id']),
                                   _text(data['unit_id']))
             zone = _text(data['calendar_timezone'])
             ZoneInfo(zone)
             now = _aware(self._clock())
-            if now < before or now >= expiry or now >= context.expires_at:
+            if now < before or now >= expiry or now >= deadline:
                 raise ValueError()
-            return CurrentCalendarReadPolicy(context.operator_id, context.clinic_id,
-                context.expected_google_account, scope, zone, str(revision), expiry,
+            return CurrentCalendarReadPolicy(binding['operator_id'], binding['clinic_id'],
+                binding['google_account'], scope, zone, str(revision), expiry,
                 authorized, consented, paused, revoked)
         except Exception:
             if connection is not None:
