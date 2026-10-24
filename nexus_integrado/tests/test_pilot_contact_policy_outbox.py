@@ -1,5 +1,6 @@
 """Integration regressions for the simulated, never-sending cascade outbox."""
 import sqlite3
+from dataclasses import replace
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,6 +57,39 @@ class LocalContactOutboxTests(unittest.TestCase):
             lease.offer_id, lease.claim_token, now=NOW)['permitted_now'])
         with sqlite3.connect(legacy_path) as db:
             self.assertEqual(db.execute('SELECT COUNT(*) FROM cascade_contact_attempts').fetchone()[0], 1)
+
+
+    def test_direct_ack_rejects_revoked_contact_authorization(self):
+        # Exercise the primitive with its lock held. The public Engine wrapper
+        # already reconciles, but a future handoff worker must not bypass consent.
+        self.engine.cancel('ba', now=NOW)
+        lease = self.engine.claim_outbox(now=NOW)[0]
+        with self.engine.agenda.lock:
+            previous = self.engine.agenda.patients[lease.patient_token]
+            self.engine.agenda.patients[lease.patient_token] = replace(
+                previous, contact_authorized=False)
+            with self.assertRaisesRegex(ValueError, 'inactive lease'):
+                self.engine.outbox.acknowledge(
+                    lease.offer_id, lease.claim_token, now=NOW)
+            row = self.engine.agenda.lock.db.execute(
+                "SELECT status FROM cascade_outbox WHERE clinic_id=? AND offer_id=?",
+                ('clinica', lease.offer_id)).fetchone()
+            self.assertEqual(row, ('leased',))
+
+    def test_direct_ack_rejects_job_no_longer_prepared(self):
+        self.engine.cancel('ba', now=NOW)
+        lease = self.engine.claim_outbox(now=NOW)[0]
+        with self.engine.agenda.lock:
+            db = self.engine.agenda.lock.db
+            db.execute("""UPDATE cascade_jobs SET status='ready'
+                WHERE clinic_id=? AND offer_id=?""", ('clinica', lease.offer_id))
+            with self.assertRaisesRegex(ValueError, 'inactive lease'):
+                self.engine.outbox.acknowledge(
+                    lease.offer_id, lease.claim_token, now=NOW)
+            row = db.execute(
+                "SELECT status FROM cascade_outbox WHERE clinic_id=? AND offer_id=?",
+                ('clinica', lease.offer_id)).fetchone()
+            self.assertEqual(row, ('leased',))
 
 
 if __name__ == '__main__':
