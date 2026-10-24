@@ -90,6 +90,19 @@ class PostgresWriteCredentialVault:
                                    context.calendar_id,context.expected_google_account)]
         return _digest(self._index,'write-credential-binding-v1',values)
 
+    def preview_credential_reference(self,context,*,enrollment_reference):
+        """Pure deterministic identifier preview, NOT storage or authority.
+
+        A separately approved enrollment policy may prebind this reference while
+        CREATE remains disabled. No session/policy permission is inferred here.
+        """
+        try:
+            binding=self._binding(context);_text(enrollment_reference)
+            enrollment=_digest(self._index,'write-enrollment-metadata-v1',[enrollment_reference])
+            return _digest(self._index,'write-credential-reference-v1',[binding.hex(),enrollment.hex()]).hex()
+        except Exception:
+            raise WriteVaultRejected('WRITE credential reference unavailable') from None
+
     def _fresh(self,context,previous):
         now=_aware(self._clock())
         if now<previous or now>=_aware(context.expires_at):raise ValueError()
@@ -109,7 +122,8 @@ class PostgresWriteCredentialVault:
                     or started+timedelta(minutes=5)>=_aware(tokens.expires_at)):
                 raise ValueError()
             enrollment=_digest(self._index,'write-enrollment-metadata-v1',[enrollment_reference])
-            reference=_digest(self._index,'write-credential-reference-v1',[binding.hex(),enrollment.hex()])
+            reference=bytes.fromhex(self.preview_credential_reference(context,
+                enrollment_reference=enrollment_reference))
             data=dict(operator_id=tokens.operator_id,clinic_id=tokens.clinic_id,
                 calendar_id=tokens.calendar_id,google_account=tokens.google_account,
                 access_token=tokens.access_token,refresh_token=tokens.refresh_token,

@@ -16,7 +16,8 @@ from .google_oauth_backend_http import OperatorContext
 from .google_oauth_pg_storage import EnvelopeCipher, _digest, _unique_object
 from .google_oauth_readonly_preflight import _CLIENT, _validate_redirect
 from .google_oauth_write_exchange import (
-    ClaimedWriteOAuthIntent, WRITE_PURPOSE, WRITE_SCOPES, _OPAQUE, _VERIFIER, _aware)
+    ClaimedWriteOAuthIntent, WriteEnrollmentBinding, _validate_enrollment_binding,
+    WRITE_PURPOSE, WRITE_SCOPES, _OPAQUE, _VERIFIER, _aware)
 
 SCHEMA_SQL = """
 CREATE SCHEMA nexus_google_write_oauth_v1;
@@ -57,6 +58,8 @@ def _validate(intent):
             or _aware(intent.expires_at)>_aware(intent.context.expires_at)):
         raise ValueError()
     _validate_redirect(intent.redirect_uri)
+    if intent.enrollment_binding is not None:
+        _validate_enrollment_binding(intent.enrollment_binding)
 
 
 class PostgresWriteOAuthIntentStore:
@@ -161,6 +164,10 @@ class PostgresWriteOAuthIntentStore:
             data['expires_at']=datetime.fromisoformat(data['expires_at'])
             if type(data['scopes']) is not list:raise ValueError()
             data['scopes']=tuple(data['scopes'])
+            enrollment=data['enrollment_binding']
+            if enrollment is not None:
+                if type(enrollment) is not dict or set(enrollment)!=set(WriteEnrollmentBinding.__dataclass_fields__):raise ValueError()
+                data['enrollment_binding']=WriteEnrollmentBinding(**enrollment)
             intent=ClaimedWriteOAuthIntent(**data);_validate(intent)
             final=_aware(self._clock())
             if (intent.context!=context or intent.state!=state or intent.expires_at!=row[0]

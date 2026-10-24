@@ -26,6 +26,30 @@ _TOKEN = re.compile(r'[!-~]{32,4096}\Z')
 
 
 @dataclass(frozen=True, repr=False)
+class WriteEnrollmentBinding:
+    """Server-owned metadata persisted INSIDE the encrypted one-use intent."""
+    enrollment_reference: str
+    professional_id: str
+    unit_id: str
+    policy_ref: str
+    policy_revision: int
+    consent_ref: str
+    credential_ref: str
+
+
+def _validate_enrollment_binding(value):
+    if (type(value) is not WriteEnrollmentBinding
+            or type(value.policy_revision) is not int or not 1<=value.policy_revision<=9223372036854775807
+            or any(type(item) is not str or not 1<=len(item)<=250
+                   or any(not 33<=ord(c)<=126 for c in item)
+                   for item in (value.enrollment_reference,value.professional_id,value.unit_id,
+                                value.policy_ref,value.consent_ref,value.credential_ref))
+            or len(value.policy_ref)>128 or len(value.credential_ref)!=64
+            or any(c not in '0123456789abcdef' for c in value.credential_ref)):
+        raise ValueError()
+
+
+@dataclass(frozen=True, repr=False)
 class ClaimedWriteOAuthIntent:
     """Return value of a trusted DURABLE claim, not request/approval evidence.
 
@@ -44,6 +68,7 @@ class ClaimedWriteOAuthIntent:
     expires_at: datetime
     scopes: tuple[str, ...]
     purpose: str
+    enrollment_binding: WriteEnrollmentBinding | None = None
 
 
 @dataclass(frozen=True, repr=False)
