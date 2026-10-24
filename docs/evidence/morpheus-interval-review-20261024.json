@@ -1,0 +1,31 @@
+{
+  "target": "9e899fc645d9f3991d006a22a784923ba9d8ab26",
+  "date": "2026-10-24",
+  "python": "3.12.14",
+  "original_pins": [
+    {
+      "path": "nexus_integrado/trinity_owner_interval_reference.py",
+      "sha": "ab3424ad198d2fda8dd1b68ad8362fa127afcd1d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_trinity_owner_interval_reference.py",
+      "sha": "488539e2fd83536e5b03f25a606e6dac6e8fa320"
+    },
+    {
+      "path": "nexus_integrado/tests/test_trinity_cross_lane_exclusion_contract.py",
+      "sha": "ded76bbdd553fbaf1217d8603e8b086857b69746"
+    }
+  ],
+  "command": "PYTHONPATH=.:tests python -m unittest -v test_trinity_owner_interval_reference test_trinity_cross_lane_exclusion_contract test_interval_independent_grid",
+  "tests": 20,
+  "failures": 0,
+  "errors": 0,
+  "skips": 0,
+  "new_grid_pairs": 1600,
+  "new_offset_cases": 200,
+  "new_microsecond_cases": 3,
+  "log": "test_no_buffer_adjacency_does_not_conflict (test_trinity_owner_interval_reference.IntervalReferenceTests.test_no_buffer_adjacency_does_not_conflict) ... ok\ntest_other_calendar_or_unit_does_not_erase_same_doctor_conflict (test_trinity_owner_interval_reference.IntervalReferenceTests.test_other_calendar_or_unit_does_not_erase_same_doctor_conflict) ... ok\ntest_pure_reference_does_not_hold_or_commit_booking (test_trinity_owner_interval_reference.IntervalReferenceTests.test_pure_reference_does_not_hold_or_commit_booking) ... ok\ntest_reject_invalid_types (test_trinity_owner_interval_reference.IntervalReferenceTests.test_reject_invalid_types) ... ok\ntest_reject_naive_datetimes_and_mixed_zones (test_trinity_owner_interval_reference.IntervalReferenceTests.test_reject_naive_datetimes_and_mixed_zones) ... ok\ntest_reject_negative_and_unbounded_buffers (test_trinity_owner_interval_reference.IntervalReferenceTests.test_reject_negative_and_unbounded_buffers) ... ok\ntest_reject_non_string_resource_identity (test_trinity_owner_interval_reference.IntervalReferenceTests.test_reject_non_string_resource_identity) ... ok\ntest_reject_overflowed_expansion (test_trinity_owner_interval_reference.IntervalReferenceTests.test_reject_overflowed_expansion) ... ok\ntest_reject_zero_and_reverse_durations (test_trinity_owner_interval_reference.IntervalReferenceTests.test_reject_zero_and_reverse_durations) ... ok\ntest_ten_specification_vectors (test_trinity_owner_interval_reference.IntervalReferenceTests.test_ten_specification_vectors)\n6 of 10 conflict; key equality alone sees only one exact match. ... ok\ntest_timezone_offsets_are_normalized_to_utc (test_trinity_owner_interval_reference.IntervalReferenceTests.test_timezone_offsets_are_normalized_to_utc) ... ok\ntest_asymmetric_buffers_do_not_require_equal_settings (test_trinity_cross_lane_exclusion_contract.CrossLaneContractTests.test_asymmetric_buffers_do_not_require_equal_settings) ... ok\ntest_corrupt_held_row_rejected_even_after_known_collision (test_trinity_cross_lane_exclusion_contract.CrossLaneContractTests.test_corrupt_held_row_rejected_even_after_known_collision) ... ok\ntest_old_and_target_are_distinct_holds_until_final_authoritative_commit (test_trinity_cross_lane_exclusion_contract.CrossLaneContractTests.test_old_and_target_are_distinct_holds_until_final_authoritative_commit) ... ok\ntest_reject_malformed_cross_lane_candidate_even_when_no_held_rows (test_trinity_cross_lane_exclusion_contract.CrossLaneContractTests.test_reject_malformed_cross_lane_candidate_even_when_no_held_rows) ... ok\ntest_resource_scope_ignores_unit_calendar_labels (test_trinity_cross_lane_exclusion_contract.CrossLaneContractTests.test_resource_scope_ignores_unit_calendar_labels) ... ok\ntest_twelve_cross_lane_acceptance_vectors (test_trinity_cross_lane_exclusion_contract.CrossLaneContractTests.test_twelve_cross_lane_acceptance_vectors)\nExpected snapshots, not proof any live journal holds these rows. ... ok\ntest_microsecond_at_half_open_boundary (test_interval_independent_grid.IndependentIntervalGrid.test_microsecond_at_half_open_boundary) ... ok\ntest_minute_cell_intersection_matches_reference (test_interval_independent_grid.IndependentIntervalGrid.test_minute_cell_intersection_matches_reference) ... ok\ntest_same_instants_in_different_offsets_preserve_grid_results (test_interval_independent_grid.IndependentIntervalGrid.test_same_instants_in_different_offsets_preserve_grid_results) ... ok\n\n----------------------------------------------------------------------\nRan 20 tests in 0.040s\n\nOK\n",
+  "sql_executed": false,
+  "provider_calls": 0,
+  "application_modified": false
+}
