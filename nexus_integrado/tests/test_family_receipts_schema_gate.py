@@ -97,6 +97,21 @@ class ReceiptSchemaGateTests(unittest.TestCase):
                     self.assertNotIn('SECRET',str(caught.exception));http.assert_not_called()
                     self.assertTrue(all(q.lstrip().startswith('SELECT ') for q,_ in db.cur.calls))
                     if entry!='report':self.assertEqual(1,db.rollbacks);self.assertEqual(0,db.commits)
+    def test_varchar_receipt_state_fixture_blocks_send_and_ingress_with_rollback(self):
+        columns,_=catalog()
+        columns=[row[:3]+('character varying(16)',)+row[4:]
+                 if row[0]==RECEIPT and row[2]=='provider_state' else row
+                 for row in columns]
+        for entry in ('send','ingest'):
+            with self.subTest(entry=entry):
+                db=Connection(schema_steps(columns=columns)[:3]);http=Mock()
+                with patch.dict(sys.modules,{'psycopg':types.SimpleNamespace(connect=Mock(return_value=db))}),patch.object(sender.urllib.request,'build_opener',http),patch.object(ingress,'_parse',return_value=self.event):
+                    with self.assertRaises(ledger.ReceiptSchemaUnavailable):getattr(self,entry)()
+                http.assert_not_called()
+                self.assertEqual([],db.cur.steps)
+                self.assertEqual(1,db.rollbacks);self.assertEqual(0,db.commits)
+                self.assertTrue(all(q.lstrip().startswith('SELECT ') for q,_ in db.cur.calls))
+
     def test_sender_dml_only_schema_valid_claim_before_single_http_unknown(self):
         first=Connection(schema_steps()+[('SELECT e.reply_text',('synthetic reply','queued')),('UPDATE nexus_family_pilot_events',None)])
         second=Connection([('UPDATE nexus_family_pilot_events',None)])

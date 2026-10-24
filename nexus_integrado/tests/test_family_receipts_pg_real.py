@@ -139,10 +139,16 @@ class RealReceiptSchemaTests(unittest.TestCase):
         self.reject()
         with self.connect(True) as db:self.assertIsNone(db.execute("SELECT to_regclass('nexus_family_reply_receipts')").fetchone()[0])
     def test_03_incompatible_ledger_fails_before_http_without_repair(self):
-        with self.connect(True) as db:db.execute('ALTER TABLE nexus_family_reply_receipts ALTER COLUMN provider_state DROP NOT NULL')
+        # A PK column cannot drop NOT NULL in PostgreSQL. A narrower string
+        # type is realizable while retaining the PK/CHECK, but violates TEXT.
+        with self.connect(True) as db:
+            db.execute('ALTER TABLE nexus_family_reply_receipts ALTER COLUMN provider_state TYPE VARCHAR(16)')
+            self.assertEqual(('character varying(16)',True),db.execute(
+                "SELECT format_type(atttypid,atttypmod),attnotnull FROM pg_attribute WHERE attrelid='nexus_family_reply_receipts'::regclass AND attname='provider_state'").fetchone())
         self.reject()
         self.assertTrue(any('FROM pg_catalog.pg_class' in q for q in self.queries))
         with self.connect(True) as db:
-            self.assertFalse(db.execute("SELECT attnotnull FROM pg_attribute WHERE attrelid='nexus_family_reply_receipts'::regclass AND attname='provider_state'").fetchone()[0])
+            self.assertEqual(('character varying(16)',True),db.execute(
+                "SELECT format_type(atttypid,atttypmod),attnotnull FROM pg_attribute WHERE attrelid='nexus_family_reply_receipts'::regclass AND attname='provider_state'").fetchone())
 
 if __name__=='__main__':unittest.main()

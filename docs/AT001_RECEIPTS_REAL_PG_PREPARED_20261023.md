@@ -23,8 +23,11 @@ operational grants prescription. All contact/provider values are fictional.
    links the receipt. The actual pg_catalog SQL is executed, never substituted.
 2. Admin removes receipt table. Sender and signed receipt ingress fail closed,
    no HTTP, no runtime DDL, claim remains queued and table remains absent.
-3. Admin removes required NOT NULL constraint. Both paths fail closed, no HTTP,
-   no runtime DDL, queued claim and incompatible metadata remain unchanged.
+3. Admin changes `provider_state` from TEXT to VARCHAR(16), retaining NOT NULL
+   and the PK/CHECK. Both paths fail closed, no HTTP, no runtime DDL, queued
+   claim and incompatible type/nullability metadata remain unchanged.
+   The original DROP NOT NULL fixture was rejected because this is a PK column;
+   this replacement targets the runtime exact-TEXT metadata requirement.
 
 All runtime cursor SQL is observed and forwarded to real PostgreSQL; any
 non-SELECT/INSERT/UPDATE statement is rejected by the test observer. It does
@@ -54,3 +57,13 @@ Offline verification: `PYTHONPATH=.:tests python -m unittest
 The three guard tests verify early opt-in/marker refusal, exact case count and
 transparent SELECT forwarding/DDL rejection; they do not establish PG SQL or
 ACL correctness. Existing 736-test reviewed fix is not reclassified as PG.
+
+## Fixture correction — 2026-10-24
+
+Morpheus reported 2 PASS and 1 fixture ERROR (zero skips) on remote `4fd6a68`
+([report](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6378596391)).
+Case 3 failed during setup, not runtime validation. This test-only correction
+also adds an offline exact VARCHAR(16) catalog regression for sender and ingress:
+SELECT-only rejection, no HTTP, rollback and zero commits. It is not real-PG
+evidence. Re-run all three cases on the corrected SHA in the authorized lab;
+no PostgreSQL/socket execution was attempted here and 3/3 remains unproved.
