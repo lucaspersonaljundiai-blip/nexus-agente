@@ -232,3 +232,76 @@ Ordem sugerida, adaptada às evidências disponíveis:
 Sem merge, deploy, custo novo, uso de credenciais reais, envio a pessoas ou alteração de agenda operacional nesta tarefa. Se uma integração depender de informação ainda ausente, registrar o bloqueio e continuar a preparação independente; não produzir apenas atualizações repetidas de status.
 
 Guia já preparado para leitura pelos participantes: [NEXUS_Guia_dos_Participantes_Teste_Piloto.docx](https://chatgpt.com/library?file_id=libfile_ca8a1282c6d881918b329511a4c06d5a&account_id=personal). A escala humana deve respeitar a distinção entre papéis e número de voluntários explicada acima.
+
+
+## Atualização — conciliação de regressões single-slot (24/10/2026; Morpheus)
+
+**Origem fixada:** PR #86 DRAFT, branch `morpheus/pilot-flow-20261024`;
+anterior `6ccf0eb181dc890c071812f290de49db49a7dca8`.
+Revisão independente no mesmo SHA:
+[#46/6380408737](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6380408737)
+e [review PR86](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/86#pullrequestreview-5637016185).
+No HEAD analisado nessa revisão, **17 testes focados PASS** após três correções de assertions
+na branch `review/morpheus-pr86-single-slot-20261024`; em sete módulos
+**117 executados, 116 PASS, 1 FAIL**, sendo o único FAIL
+`test_advance_bridge.AdvanceBridgeTests.test_52_legacy_unprotected_mode_stays_local_only`.
+Essas contagens são **da revisão do SHA anterior**, não de uma execução desta composição.
+
+**Causa reproduzida documentalmente pela revisão:** a fixture oferece vários slots
+a um paciente já agendado; `SchedulingService` constrói `CascadeEngine` com
+`single_slot=True` mesmo quando o bridge externo está desabilitado.
+O guard de `CascadeEngine.respond` rejeita corretamente o menu automático
+multivaga com `reason=single_slot_policy`. O teste antigo exigia
+`local_confirmed`; a expectativa era incompatível com o comportamento
+protegido. Esta rodada não mudou o guard nem afrouxou o limite.
+
+**Código nesta atualização:**
+- `581d6660f0eceebb0f7aaff851fac53c01c057d6`:
+  `nexus_integrado/tests/test_advance_bridge.py`, agora verifica rejeição
+  do menu multivaga sem mudar `s3`, sem escrita Google ou mensagem; acrescenta
+  `test_53_unprotected_mode_single_option_stays_local_only`, com oferta
+  sintética reduzida a uma escolha antes do clique, esperando confirmação
+  **somente local**, nunca provedor.
+- `c46ccd59ef51883f8083889a0cda6b47b0405902`:
+  incorpora **exatamente** o blob `04751f97c99db8d4ff69f93c0cd530e5d5deaa9c`
+  da revisão independente `a418555428eab5d0ab5157a6b7519b6c1a13744c`
+  em `nexus_integrado/tests/test_pilot_single_slot_cascade.py`; as três
+  consultas ao helper protegido voltam a ocorrer sob `agenda.lock`.
+  Nenhum arquivo da implementação (bridge, cascade, OAuth, PG, Meta ou Google) mudou.
+- O blob do teste de bridge atualizado é
+  `2e766e84aceb080dd7da7703c62ba8494f9ca5c5`.
+  Origens, dois caminhos e escopo foram registrados **antes** das edições em
+  [#46/6380796647](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6380796647)
+  e [#46/6380812619](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/46#issuecomment-6380812619).
+
+**Verificações realmente executadas nesta rodada:**
+```bash
+git ls-remote https://github.com/lucaspersonaljundiai-blip/nexus-agente.git HEAD
+# FALHOU: DNS / Could not resolve host: github.com; sem clone integral
+
+# Dois arquivos pequenos foram copiados literalmente do conector GitHub,
+# preservando conteúdo e blobs do SHA 6ccf0eb:
+git hash-object nexus_adaptacao/pilot_slot_policy.py tests/test_pilot_slot_policy_sqlite.py
+# 0aea0b3f1c14592bae4469aa09b5b17301c14d42
+# 171f7df4bf3237abb043635fadecc60c045127dc
+PYTHONPATH=. python -m unittest discover -s tests -p test_pilot_slot_policy_sqlite.py -v
+# 9 testes SQLite/helper PASS; 0 falhas/erros, 0 skips
+```
+Os **9 testes** exercitam a política persistida **que não mudou** nesta
+rodada; não são execução dos novos `test_52`/`test_53`. O novo teste de
+bridge e o teste com assertions da revisão foram conferidos no conteúdo e no
+SHA GitHub, mas **NÃO executados localmente** nesta composição pela
+indisponibilidade do checkout e das demais dependências. Sem CI confirmada,
+teste com banco PostgreSQL real ou integração WhatsApp/Google.
+
+**Checkpoint/continuidade:** após estes dois commits, HEAD de código
+`c46ccd59ef51883f8083889a0cda6b47b0405902`; o commit que
+salvar esta seção passa a ser o novo HEAD. Próxima ação é materializar
+o checkout integral em versão fixa e executar somente os módulos afetados
+(`test_advance_bridge.py` e `test_pilot_single_slot_cascade.py`), verificar
+`test_52` e `test_53`, corrigir falhas efetivamente observadas, e conferir
+novamente o cenário fictício se houver mudança semântica. A revisão independente
+não foi substituída por autovalidação. P1–P8 permanecem pendentes de evidência
+real; manter quatro **papéis** fictícios de pacientes e alocação humana
+conforme decisão formal da coordenação; nenhuma convocação nesta rodada.
+Nenhum merge, deploy, credencial, agenda real, mensagem ou custo.
