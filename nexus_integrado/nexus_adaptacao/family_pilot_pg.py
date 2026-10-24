@@ -7,8 +7,8 @@ module accepts ONLY signed Meta events already validated by the WSGI layer;
 it never transmits anything or changes Google Calendar, medical records,
 billing, or real appointments.
 
-All patient replies use fixed numeric choices; arbitrary clinical narratives
-are neither recorded nor forwarded. Every WhatsApp event is deduplicated
+Questionnaire replies use fixed numeric choices; slot replies use offer-bound
+codes. Arbitrary clinical narratives are neither recorded nor forwarded. Every WhatsApp event is deduplicated
 before returning HTTP acknowledgment. Roles require individual opt-in.
 """
 from __future__ import annotations
@@ -17,6 +17,8 @@ import hashlib
 import hmac
 import json
 import re
+import secrets
+from datetime import datetime, timedelta, timezone
 
 from .integration_envelope import _reject_duplicate_json_fields
 
@@ -41,9 +43,20 @@ _STAGES = frozenset(("idle", "motive", "visit", "exams", "exam_kind",
 _SESSION_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_sessions (
   clinic_id TEXT NOT NULL, contact_digest TEXT NOT NULL,
   stage TEXT NOT NULL, motive TEXT, visit_kind TEXT, exams TEXT,
-  exam_kind TEXT, selected_slot TEXT,
+  exam_kind TEXT, selected_slot TEXT, offer_snapshot TEXT,
   PRIMARY KEY(clinic_id, contact_digest)
 )"""
+# Specification only: existing installations require separately authorized review
+# and migration. CREATE IF NOT EXISTS above does NOT migrate existing tables.
+# Never run DDL from a patient turn. Missing column fails closed on SELECT.
+_OFFER_SCHEMA_UPGRADE_SQL = """ALTER TABLE nexus_family_pilot_sessions
+    ADD COLUMN IF NOT EXISTS offer_snapshot TEXT"""
+# Proposed pilot UX/TTL, not approved business policy; review before activation.
+_OFFER_TTL_SECONDS = 180
+_OFFER_CODE = re.compile(r"([A-F0-9]{32})-([1-9][0-9]*)\Z")
+_SESSION_FIELDS = ("stage", "motive", "visit_kind", "exams", "exam_kind",
+                   "selected_slot", "offer_snapshot")
+
 _BOOKING_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_bookings (
   clinic_id TEXT NOT NULL, slot_id TEXT NOT NULL,
   contact_digest TEXT NOT NULL, role TEXT NOT NULL,
@@ -158,13 +171,73 @@ def _slots_available(cur, clinic_id: str) -> tuple[tuple[str,str], ...]:
     return tuple((code, label) for code, label in SLOTS if code not in filled)
 
 
-def _menu(cur, clinic_id: str) -> str:
+def _offer_now(cur) -> datetime:
+    cur.execute("SELECT CLOCK_TIMESTAMP()")
+    now = cur.fetchone()[0]
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise RuntimeError("Invalid offer clock")
+    return now.astimezone(timezone.utc)
+
+
+def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
+    """Fail closed for legacy, corrupt, foreign, expired or changed offers."""
+    try:
+        raw = session.get("offer_snapshot")
+        if not isinstance(raw, str) or len(raw) > 8192:
+            return None
+        offer = json.loads(raw, object_pairs_hook=_reject_duplicate_json_fields)
+        if (type(offer) is not dict or type(offer.get("v")) is not int
+                or offer["v"] != 1 or offer.get("clinic") != clinic
+                or offer.get("contact") != digest
+                or not isinstance(offer.get("id"), str)
+                or not re.fullmatch(r"[A-F0-9]{32}", offer["id"])):
+            return None
+        created = datetime.fromisoformat(offer["created"])
+        expires = datetime.fromisoformat(offer["expires"])
+        if (created.tzinfo is None or expires.tzinfo is None
+                or not created <= now < expires
+                or expires - created != timedelta(seconds=_OFFER_TTL_SECONDS)):
+            return None
+        options = offer["options"]
+        if (type(options) is not list or not 1 <= len(options) <= len(SLOTS)
+                or any(type(x) is not list or len(x) != 2
+                       or any(type(v) is not str for v in x) for x in options)
+                or len({x[0] for x in options}) != len(options)):
+            return None
+        return offer
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return None
+
+
+def _offer_code(offer: dict, index: int) -> str:
+    return f"{offer['id']}-{index}"
+
+
+def _menu(cur, clinic_id: str, contact_digest: str, session: dict) -> str:
+    """Persist exactly the list rendered, before caller records its reply.
+
+    UX change (inactive pilot): generation-bound codes, not bare numbers.
+    Requires main team/Trinity approval before activation. This is not proof of delivery.
+    """
     available = _slots_available(cur, clinic_id)
-    if not available:
-        return "SIMULACAO: todos os horarios ficticios estao ocupados."
-    return ("SIMULACAO: escolha um horario (apenas ficticio): " +
-            "; ".join(f"{i}. {label}" for i, (_, label) in enumerate(available, 1)) +
-            ". Envie o NUMERO e depois CONFIRMAR.")
+    now = _offer_now(cur)
+    session.update(stage="slots", selected_slot=None, offer_snapshot=None)
+    if available:
+        offer = {"v": 1, "id": secrets.token_hex(16).upper(),
+                 "clinic": clinic_id, "contact": contact_digest,
+                 "created": now.isoformat(),
+                 "expires": (now + timedelta(seconds=_OFFER_TTL_SECONDS)).isoformat(),
+                 "options": [list(x) for x in available]}
+        session["offer_snapshot"] = json.dumps(offer, separators=(",", ":"))
+        response = ("SIMULACAO: escolha um horario ficticio pelo CODIGO: " +
+                    "; ".join(f"{i}. {label} [" + _offer_code(offer, i) + "]"
+                              for i, (_, label) in enumerate(available, 1)) +
+                    ". Copie o codigo completo; numeros sozinhos nao selecionam. "
+                    "Validade: 3 minutos. Depois confirme com o mesmo codigo.")
+    else:
+        response = "SIMULACAO: todos os horarios ficticios estao ocupados."
+    _save_session(cur, clinic_id, contact_digest, session)
+    return response
 
 
 def _doctor_view(cur, clinic_id: str) -> str:
@@ -190,23 +263,21 @@ def _get_session(cur, clinic_id: str, contact_digest: str) -> dict:
     cur.execute("""INSERT INTO nexus_family_pilot_sessions
         (clinic_id,contact_digest,stage) VALUES (%s,%s,'idle')
         ON CONFLICT DO NOTHING""", (clinic_id, contact_digest))
-    cur.execute("""SELECT stage,motive,visit_kind,exams,exam_kind,selected_slot
+    cur.execute("""SELECT stage,motive,visit_kind,exams,exam_kind,selected_slot,offer_snapshot
         FROM nexus_family_pilot_sessions
         WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
         (clinic_id, contact_digest))
     row = cur.fetchone()
     if not row or row[0] not in _STAGES:
         raise RuntimeError("Invalid simulation session")
-    return dict(zip(("stage","motive","visit_kind","exams","exam_kind","selected_slot"),
-                    row))
+    return dict(zip(_SESSION_FIELDS, row))
 
 
 def _save_session(cur, clinic_id: str, contact_digest: str, session: dict):
     cur.execute("""UPDATE nexus_family_pilot_sessions
-        SET stage=%s,motive=%s,visit_kind=%s,exams=%s,exam_kind=%s,selected_slot=%s
+        SET stage=%s,motive=%s,visit_kind=%s,exams=%s,exam_kind=%s,selected_slot=%s,offer_snapshot=%s
         WHERE clinic_id=%s AND contact_digest=%s""",
-        tuple(session[x] for x in
-              ("stage","motive","visit_kind","exams","exam_kind","selected_slot"))
+        tuple(session[x] for x in _SESSION_FIELDS)
         + (clinic_id, contact_digest))
 
 
@@ -229,7 +300,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         return "Esse botao nao vale mais. Responda a pergunta atual."
     text = choice
     if text in ("PARAR", "STOP"):
-        session["stage"] = "stopped"
+        session.update(stage="stopped", selected_slot=None, offer_snapshot=None)
         _save_session(cur,clinic,digest,session)
         return "Simulacao encerrada. Nenhum agendamento real foi alterado."
     if phase == "booked":
@@ -239,7 +310,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                 "A recepcao real ainda nao foi notificada.")
     if text in ("REINICIAR", "NEXUS PILOTO") and phase != "booked":
         session.update(stage="motive",motive=None,visit_kind=None,exams=None,
-                       exam_kind=None,selected_slot=None)
+                       exam_kind=None,selected_slot=None,offer_snapshot=None)
         _save_session(cur,clinic,digest,session)
         return ("BEM-VINDO A CLINICA FICTICIA. Motivo da consulta: "
                 "1. Avaliacao; 2. Limpeza; 3. Revisao. "
@@ -264,27 +335,48 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         session["exams"] = EXAMS[text]
         session["stage"] = "exam_kind" if text == "1" else "slots"
         response = ("Qual exame ficticio? 1. Radiografia; 2. Tomografia; 3. Outro."
-                    if text == "1" else _menu(cur, clinic))
+                    if text == "1" else _menu(cur, clinic, digest, session))
     elif phase == "exam_kind":
         if text not in EXAM_KIND:
             return "Exame ficticio: 1. Radiografia; 2. Tomografia; 3. Outro."
         session["exam_kind"] = EXAM_KIND[text]
         session["stage"] = "slots"
-        response = _menu(cur,clinic)
+        response = _menu(cur, clinic, digest, session)
     elif phase == "slots":
-        available = _slots_available(cur,clinic)
-        if not text.isascii() or not text.isdecimal() or not 1 <= int(text) <= len(available):
-            return _menu(cur,clinic)
-        slot, label = available[int(text)-1]
+        offer = _read_offer(session, clinic, digest, _offer_now(cur))
+        if offer is None:
+            return "Oferta vencida ou invalida. Escolha novamente. " + _menu(cur, clinic, digest, session)
+        match = _OFFER_CODE.fullmatch(text)
+        if not match or match[1] != offer["id"] or not 1 <= int(match[2]) <= len(offer["options"]):
+            # Do not replace a valid offer on an unrelated/stale message.
+            return "Use o CODIGO completo da oferta atual; numero ou codigo antigo nao seleciona."
+        slot, label = offer["options"][int(match[2])-1]
+        if (slot, label) not in SLOTS or (slot, label) not in _slots_available(cur, clinic):
+            return "Esse horario mudou ou ficou indisponivel. Escolha novamente. " + _menu(cur, clinic, digest, session)
         session["selected_slot"] = slot
         session["stage"] = "confirm"
-        response = f"Voce escolheu {label} (FICTICIO). Responda CONFIRMAR ou VOLTAR."
+        # Deliberately not the legacy 'Voce escolheu' prefix: its static
+        # NX_CONF buttons cannot bind a confirmation to an offer generation.
+        response = (f"Selecao ficticia: {label}. Envie CONFIRMAR {text} "
+                    "ou VOLTAR. Numero/CONFIRMAR sem codigo nao confirma.")
     elif phase == "confirm":
         if text == "VOLTAR":
             session["stage"] = "slots"
             session["selected_slot"] = None
-            response = _menu(cur, clinic)
-        elif text == "CONFIRMAR":
+            response = _menu(cur, clinic, digest, session)
+        elif text.startswith("CONFIRMAR "):
+            offer = _read_offer(session, clinic, digest, _offer_now(cur))
+            if offer is None:
+                return "Oferta vencida ou invalida. Escolha novamente. " + _menu(cur, clinic, digest, session)
+            slot = session["selected_slot"]
+            match = _OFFER_CODE.fullmatch(text[len("CONFIRMAR "):])
+            if (not match or match[1] != offer["id"]
+                    or not 1 <= int(match[2]) <= len(offer["options"])
+                    or offer["options"][int(match[2])-1][0] != slot):
+                return "Confirme com o mesmo CODIGO da selecao atual."
+            chosen = tuple(offer["options"][int(match[2])-1])
+            if chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
+                return "Esse horario mudou ou ficou indisponivel. Escolha novamente. " + _menu(cur, clinic, digest, session)
             # Recheck immediately before the INSERT: a slow conversation
             # starting at 04:59 must not reserve at 05:00 or later.
             if enforce_window:
@@ -311,9 +403,10 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                       AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
                       AND CLOCK_TIMESTAMP() >= w.opens_at
                       AND CLOCK_TIMESTAMP() < w.closes_at
+                      AND CLOCK_TIMESTAMP() < %s::timestamptz
                     ON CONFLICT DO NOTHING""",
                     (clinic,slot,digest,session["motive"],session["visit_kind"],
-                     session["exams"],session["exam_kind"],clinic,digest))
+                     session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
             else:
                 # Historical synthetic test only (never exposed to Meta).
                 cur.execute("""INSERT INTO nexus_family_pilot_bookings
@@ -321,9 +414,10 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                     SELECT %s,%s,%s,role,%s,%s,%s,%s
                     FROM nexus_family_pilot_contacts
                     WHERE clinic_id=%s AND contact_digest=%s
+                      AND CLOCK_TIMESTAMP() < %s::timestamptz
                     ON CONFLICT DO NOTHING""",
                     (clinic,slot,digest,session["motive"],session["visit_kind"],
-                     session["exams"],session["exam_kind"],clinic,digest))
+                     session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
             if cur.rowcount == 1:
                 session["stage"] = "booked"
                 response = ("SIMULACAO CONFIRMADA! Sua vaga ficticia foi reservada. "
@@ -335,9 +429,9 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             else:
                 session["stage"] = "slots"
                 session["selected_slot"] = None
-                response = "Outro participante reservou essa vaga primeiro. " + _menu(cur,clinic)
+                response = "A vaga nao foi reservada (indisponivel ou prazo encerrado). Escolha novamente. " + _menu(cur, clinic, digest, session)
         else:
-            return "Responda CONFIRMAR ou VOLTAR."
+            return "Envie CONFIRMAR seguido do CODIGO da selecao atual, ou VOLTAR."
     else:
         raise RuntimeError("Unknown fictional phase")
     _save_session(cur,clinic,digest,session)
