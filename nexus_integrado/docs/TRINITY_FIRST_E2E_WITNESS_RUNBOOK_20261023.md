@@ -47,6 +47,7 @@ A coleta precisa impedir que um **sidecar** com `run_id`/`deployed_sha` plausív
 | 10 | Permissões mínimas, identidade/consentimento, segregação, proteção de dados, limites, autorização e cleanup comprovados | Skynet (técnica), Trinity (aceite) | PENDENTE |
 
 ## Como adjudicar sem falsos positivos
+**Independência da revisão:** parecer técnico de outro agente de IA é uma revisão consultiva, não substitui o sign-off humano final nem, isoladamente, satisfaz o requisito de revisão por pessoa diferente do executor para marcar PASSOU. O revisor humano deve verificar as provas primárias e registrar sua decisão após a execução.
 Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), FALHOU (prova negativa), ALEGADO (há prova que ainda não foi correlacionada/revisada) ou PASSOU (evidência primária correlacionada e revisada por pessoa diferente de quem executou). O parecer detalha fonte, SHA/deploy, instante UTC, cenário e revisor. Resultado local mock/PG isolado classifica no máximo a **capacidade parcial**, nunca PASSOU E2E. Se houver falha contradizendo um sucesso, prevalece FALHOU até esclarecimento reproduzível. A mesma referência copiada não conta como evidência independente. URL válida não comprova conteúdo ou proveniência.
 
 ### Duas decisões distintas — não confundir teste com aceite operacional
@@ -55,6 +56,7 @@ Cada gate tem exatamente um estado no parecer: PENDENTE (sem prova suficiente), 
 **APROVADO PARA PILOTO OPERACIONAL** é decisão *posterior à execução*: exige os dez gates PASSOU no mesmo conjunto correlacionado de cenários de teste, revisão independente e autorização humana final específica. Qualquer PENDENTE, FALHOU ou ALEGADO mantém **NO-GO OPERACIONAL**, mesmo quando a execução controlada tiver sido autorizada. O primeiro agendamento isolado pode fornecer provas 01–07, mas não transforma 08–10 em PASSOU sem subcenários de remarcação, cancelamento, falhas e segurança. A Trinity publica julgamento somente após verificar links imutáveis, hash da versão de produção de prova, cadeia run_id, eventuais logs sanitizados e autorização explícita. Nenhum parser ou robô promove os gates.
 
 ## Checklist operacional para o revisor Trinity (somente leitura)
+**Verificação V2 obrigatória para pacote vinculado:** quando a CLI do PR #75 estiver disponível no ambiente isolado, usar explicitamente `--require-v2` com manifesto e sidecar V2, conferindo `manifest_digest_binding_verified=true`. Um exit 0 valida apenas o vínculo documental dos bytes; não comprova provedor, autoria ou aceite E2E. Não presumir que o PR #75 esteja integrado ao host.
 1. Conferir que a aprovação externa específica existe e que o executor escolheu somente ambiente, números e agendas de teste; caso contrário, parar na checagem documental.
 2. Fixar deployed_sha real (Render), repo_sha da prova, hora UTC e execução exata. Nunca usar apenas HEAD móvel.
 3. Para cada um dos dez gates, abrir o artefato imutável e verificar se é prova primária do mesmo run_id e ambiente; quando houver sidecar PR #75, conferir o SHA-256 dos bytes do manifesto e V2/binding=true sem confundir digest com confirmação do provedor. Separar relatório do executor da confirmação de fato pelo provedor.
@@ -103,4 +105,4 @@ Skynet: OAuth real do backend, identidades/vínculos, Meta, PostgreSQL, permiss�
 **Próxima ação da Trinity (independente de novas integrações):** manter lista de lacunas por gate, conferir proveniência e preparar formulário de parecer com links reais quando os executores fornecerem evidência. **Não executar** nenhum teste Meta/Google nem alterar a implantação por este runbook.
 
 ## Verificação deste documento
-Documento estático; verificação local de estrutura exige exatamente dez linhas de gate (01–10), dez estados iniciais PENDENTE, uma regra explícita de NO-GO e separação de responsabilidades. Essa checagem **não testa provedores** e não conta como PASSOU na matriz #47.
+Documento estático; a matriz de testemunho tem exatamente dez linhas de gate (01–10), e o formulário final possui outras dez linhas (G01–G10). São duas tabelas distintas, cada qual com dez estados iniciais PENDENTE — não exigir apenas dez linhas no documento inteiro. Verificar também regra explícita de NO-GO e separação de responsabilidades. Essa checagem **não testa provedores** e não conta como PASSOU na matriz #47.
