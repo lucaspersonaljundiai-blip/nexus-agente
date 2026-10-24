@@ -154,6 +154,7 @@ class CeremonyApplication:
             else:
                 if outcome.get('operator_authenticated') is not True:raise ValueError()
                 message='Login concluído. Sua sessão foi criada. Esta etapa não autoriza a Agenda Google.'
-            html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Resultado NEXUS</title><h1>Resultado do cadastro</h1><p id="completed">'+message+'</p><a href="/operator/enroll">Voltar ao cadastro</a><script src="/operator/enroll/script" defer></script></html>'
+            calendar_link='<p><a href="/operator/calendar">Continuar para a etapa separada da Agenda Google</a></p>' if target.startswith('/operator/login') else ''
+            html='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Resultado NEXUS</title><h1>Resultado do cadastro</h1><p id="completed">'+message+'</p>'+calendar_link+'<a href="/operator/enroll">Voltar ao cadastro</a><script src="/operator/enroll/script" defer></script></html>'
             return _reply(start,'200 OK',html,'text/html; charset=utf-8',[(k,v) for k,v in values if k.lower()=='set-cookie'])
         start(status,values);return body

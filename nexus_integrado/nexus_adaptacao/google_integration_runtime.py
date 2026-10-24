@@ -26,6 +26,7 @@ from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
 from .google_operator_identification_pg import PostgresOperatorIdentificationStore
 from .google_operator_ceremony import CeremonyApplication, ROUTES as CEREMONY_ROUTES
+from .google_calendar_handoff import CalendarHandoff, ROUTES as CALENDAR_HANDOFF_ROUTES
 from .google_operator_identification_http import BROWSER_COOKIE
 from .google_operator_login_http import _cookies
 
@@ -273,11 +274,12 @@ class GoogleIntegrationRuntime:
                     'administrator_authorized': False, 'google_connected': False,
                     'production_ready': False})
             return self.identification(environ, start_response)
-        if path not in ROUTES:
+        if path not in ROUTES and path not in CALENDAR_HANDOFF_ROUTES:
             return _response(start_response, '404 Not Found', {'error': 'not_found'})
-        if environ.get('REQUEST_METHOD') != ROUTES[path]:
+        expected_method = ROUTES.get(path, CALENDAR_HANDOFF_ROUTES.get(path))
+        if environ.get('REQUEST_METHOD') != expected_method:
             return _response(start_response, '405 Method Not Allowed',
-                {'error': 'method_not_allowed'}, [('Allow', ROUTES[path])])
+                {'error': 'method_not_allowed'}, [('Allow', expected_method)])
         status = configuration_status(self.env)
         if not status['enabled'] or status['missing_settings']:
             return _response(start_response, '503 Service Unavailable', {
@@ -298,6 +300,9 @@ class GoogleIntegrationRuntime:
                         certificates_valid_until=expires)
                     self._apps, self._expires = apps, expires
                 oauth, login = self._apps
+            if path in CALENDAR_HANDOFF_ROUTES or (path == '/oauth/google/callback'
+                    and 'text/html' in environ.get('HTTP_ACCEPT', '').split(',')):
+                return CalendarHandoff(oauth)(environ, start_response)
             return (login if path.startswith('/operator/') else oauth)(environ, start_response)
         except Exception:
             return _response(start_response, '503 Service Unavailable', {

@@ -16,7 +16,7 @@ import test_google_identification_runtime as fixtures
 
 SOURCE = Path(__file__).parents[1]/'nexus_adaptacao/meta_webhook_wsgi.py'
 OLD = '    from .google_integration_runtime import ROUTES, application as google_application\n    if environ.get("PATH_INFO") in ROUTES:'
-NEW = '    from .google_integration_runtime import ROUTES, IDENTIFICATION_ROUTES, CEREMONY_ROUTES, application as google_application\n    if environ.get("PATH_INFO") in ROUTES or environ.get("PATH_INFO") in IDENTIFICATION_ROUTES or environ.get("PATH_INFO") in CEREMONY_ROUTES:'
+NEW = '    from .google_integration_runtime import ROUTES, IDENTIFICATION_ROUTES, CEREMONY_ROUTES, CALENDAR_HANDOFF_ROUTES, application as google_application\n    if environ.get("PATH_INFO") in ROUTES or environ.get("PATH_INFO") in IDENTIFICATION_ROUTES or environ.get("PATH_INFO") in CEREMONY_ROUTES or environ.get("PATH_INFO") in CALENDAR_HANDOFF_ROUTES:'
 
 def boundary():
     nodes=[]

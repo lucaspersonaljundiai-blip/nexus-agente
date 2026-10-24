@@ -196,8 +196,8 @@ def application(environ, start_response):
     NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
     POST ACK is disabled by default; a separate explicit test-only Postgres gate exists.
     """
-    from .google_integration_runtime import ROUTES, IDENTIFICATION_ROUTES, CEREMONY_ROUTES, application as google_application
-    if environ.get("PATH_INFO") in ROUTES or environ.get("PATH_INFO") in IDENTIFICATION_ROUTES or environ.get("PATH_INFO") in CEREMONY_ROUTES:
+    from .google_integration_runtime import ROUTES, IDENTIFICATION_ROUTES, CEREMONY_ROUTES, CALENDAR_HANDOFF_ROUTES, application as google_application
+    if environ.get("PATH_INFO") in ROUTES or environ.get("PATH_INFO") in IDENTIFICATION_ROUTES or environ.get("PATH_INFO") in CEREMONY_ROUTES or environ.get("PATH_INFO") in CALENDAR_HANDOFF_ROUTES:
         return google_application(environ, start_response)
     if environ.get("PATH_INFO") == HEALTH_PATH:
         # Independent of NEXUS_META_PROBE_ENABLED and all credentials.
