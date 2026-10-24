@@ -1,0 +1,39 @@
+{
+  "target_sha": "082628fbdb016ace5b3fe0edf06deda596881ca7",
+  "recorded_at_utc": "2026-10-24T01:32:08.158440+00:00",
+  "python": "3.12.14",
+  "source_git_blobs": [
+    {
+      "path": "nexus_integrado/trinity_acceptance.py",
+      "git_blob": "f6419cdd2be133a023400438063b9eff2e0a4d6b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_trinity_witness_correlation.py",
+      "git_blob": "5c5e5b7db5e5eb102d182149b97bce1a9bf79aec"
+    },
+    {
+      "path": "nexus_integrado/tests/test_trinity_acceptance.py",
+      "git_blob": "504e620276c7d8ca383c3662e6e9411c7da6204d"
+    },
+    {
+      "path": "nexus_integrado/trinity_witness_correlation.py",
+      "git_blob": "93708b536882841fcc4b1076449cbc3520a31ef7"
+    }
+  ],
+  "verified_before_and_after": true,
+  "tests": {
+    "pr62": 52,
+    "pr75": 27,
+    "independent_previous": 17,
+    "independent_strict_new": 3,
+    "total": 99,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 1.944
+  },
+  "log_sha256": "be29928885c50b78d72bbd430e7505a492b6601ec6630f60e8e1a2ee5c3805e5",
+  "provider_calls": 0,
+  "pg_executed": false,
+  "gates_approved": 0
+}
