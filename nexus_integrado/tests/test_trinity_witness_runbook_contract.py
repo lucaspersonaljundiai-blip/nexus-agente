@@ -52,6 +52,15 @@ def _gate(text: str, number: int, *, form: bool = False) -> str:
     return matches[0]
 
 
+def _require_pending_report_form(text: str) -> None:
+    """Reject forged gate statuses; check Status, not the review column."""
+    rows = _gate_rows(text, form=True)
+    if [gate for gate, _ in rows] != list(range(1, 11)):
+        raise AssertionError("expected exactly G01-G10 report rows")
+    if any(row.split("|")[0].strip() != "PENDENTE" for _, row in rows):
+        raise AssertionError("non-pending status in report form")
+
+
 class TrinityWitnessRunbookContractTests(unittest.TestCase):
     """Strictly documentary gates; test against checked-in runbook by default."""
 
@@ -66,9 +75,22 @@ class TrinityWitnessRunbookContractTests(unittest.TestCase):
         self.assertTrue(all(row.split("|")[-2].strip() == "PENDENTE" for _, row in rows))
 
     def test_report_form_exactly_ten_pending_gates(self):
-        rows = _gate_rows(self.document, form=True)
-        self.assertEqual([gate for gate, _ in rows], list(range(1, 11)))
-        self.assertTrue(all(row.split("|")[0].strip() == "PENDENTE" for _, row in rows))
+        _require_pending_report_form(self.document)
+
+    def test_report_form_rejects_mutated_status_with_pending_review(self):
+        # The last column may remain PENDENTE while Status is forged PASSOU.
+        for number in range(1, 11):
+            pattern = rf"^(\| G{number:02d} \|) PENDENTE (\|[^\n]*)$"
+            altered, count = re.subn(pattern, r"\1 PASSOU \2",
+                                     self.document, count=1, flags=re.M)
+            with self.subTest(gate=number):
+                self.assertEqual(count, 1)
+                rows = _gate_rows(altered, form=True)
+                self.assertEqual([gate for gate, _ in rows], list(range(1, 11)))
+                self.assertTrue(all(row.split("|")[-2].strip() == "PENDENTE"
+                                    for _, row in rows))
+                with self.assertRaisesRegex(AssertionError, "non-pending status"):
+                    _require_pending_report_form(altered)
 
     def test_g01_requires_committed_business_operation_and_independent_read(self):
         line = _gate(self.document, 1).lower()
