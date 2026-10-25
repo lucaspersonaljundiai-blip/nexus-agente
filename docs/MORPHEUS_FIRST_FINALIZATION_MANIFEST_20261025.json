@@ -1,0 +1,122 @@
+{
+  "base_commit": "ced446bc3716e40228c872cdc2189eb7cf9c067e",
+  "reviewed_dependency_commit": "09fddd82d6b1f8a532defc80b10866aa7639b85b",
+  "repo_sources_checked": [
+    {
+      "path": "nexus_integrado/morpheus_change_evidence.py",
+      "git_blob": "463aa04cbcde88447215e3658445fbe41c2b9322"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/__init__.py",
+      "git_blob": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/durable_agenda.py",
+      "git_blob": "b8407d421094c70301cd153219123ba47e235e4e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_clinic_reader.py",
+      "git_blob": "ba9e220b03f6d395a2bc16c66a45f108143ab818"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_confirmed_create_owner_pg.py",
+      "git_blob": "5522d203bb0901b90c9ad69b3c10fadd0dd7bb34"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_booking.py",
+      "git_blob": "3c0cdfc0b9b26a59a8e529a7a7dbed6dae8f4cbd"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_origin_release.py",
+      "git_blob": "4160245d2bdd82b17bc2d8c919f924d18b00556f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_gate.py",
+      "git_blob": "03917c75018da87a036aa5d5e19f1171df248d35"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py",
+      "git_blob": "87d516aa27fb2f8f0b64841d53fcd554307519b2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py",
+      "git_blob": "aee6e8b4eaf099ee8281bac09567159d517aeea2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py",
+      "git_blob": "670fd8164bdaa97de6e421be84fa46fb3e747eb0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_operator_session.py",
+      "git_blob": "aacf35a5802e85189a81ddea2fdc8248623083b6"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py",
+      "git_blob": "86cb4b0e60196d3615f54f0b4eb26f75609b9bd9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py",
+      "git_blob": "8b052804fb714efa2037dde9990bb3878d4f0500"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_occupancy_identity.py",
+      "git_blob": "675b170dc341081c516761deae3c9340837a2197"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_availability.py",
+      "git_blob": "5a0176417e02d6122d572a7c36746d64c7d52d34"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_calendar_reader.py",
+      "git_blob": "10183ce4846fe124c8c774966e92d5d66844bac1"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_readonly.py",
+      "git_blob": "169a6528c1973fa67a3fbf1bf90a3494ae06da39"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_shared_occupancy_projection.py",
+      "git_blob": "4ddabf867d054f704226fd330c4b74f3ba712e55"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/rules.py",
+      "git_blob": "517c1a2921036c4b7bed60f30927a4eb2216e97e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/workflow.py",
+      "git_blob": "3cbe5c38d8a64a4e082f580795f09cbab383d9ae"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_create_origin_release.py",
+      "git_blob": "3fc4b227bd8737a8d6a171a12c67c52dad4621dc"
+    },
+    {
+      "path": "nexus_integrado/tests/test_morpheus_change_evidence.py",
+      "git_blob": "389ad5b3b372290fe711e972d7c9ea6b100ad5de"
+    }
+  ],
+  "external_import_fixtures_not_in_base_tree": [
+    {
+      "path": "fixture/nexus_adaptacao/calendar_write_candidate.py",
+      "sha256": "49824ee4d7971a56335ea6d68de479869a09e505030f39a6512cfe257bce112a"
+    },
+    {
+      "path": "fixture/trinity_booking_boundary.py",
+      "sha256": "59d4d82c8dc33e6be760f8c7fe8e9167247b48c766ec5a49c1a3388f1a5fa2a6"
+    },
+    {
+      "path": "fixture/trinity_calendar_adapter.py",
+      "sha256": "e5c2acedaddf282f83021cc974c7ea4a6853dff1317e68c27bcb2af1b44956ab"
+    }
+  ],
+  "environment": "Python 3.12.14; scripted DBAPI, original origin-release hook; no PostgreSQL, Meta or Google calls",
+  "external_fixture_git_blobs": {
+    "fixture/trinity_calendar_adapter.py": "d60db8dfb813031a307eb95651ff029b6759affe",
+    "fixture/trinity_booking_boundary.py": "eaa056a8a783054c0c28dff7c3aa74172137e6a7",
+    "fixture/nexus_adaptacao/calendar_write_candidate.py": "b8aada1366ac8c8455ebba80a1aad531a7d770cc"
+  },
+  "new_code_sha256": {
+    "nexus_integrado/morpheus_change_finalize_v2.py": "8079b86f19c9f8b7fc093fc574dd05765c9d2b775c67071e230bdbf86eb26182",
+    "nexus_integrado/tests/test_morpheus_change_finalize_v2.py": "a83ee963b152fabf21b3ad299ee2b7b76611b3a56952ddd13317b266df2a7659"
+  }
+}
