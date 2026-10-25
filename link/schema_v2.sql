@@ -10,7 +10,9 @@ CREATE TABLE IF NOT EXISTS link_tasks (
  lease_until timestamptz,
  last_timestamp bigint NOT NULL DEFAULT 0 CHECK (last_timestamp >= 0),
  updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
- CHECK ((state IN ('claimed','running')) = (agent_id IS NOT NULL AND lease_until IS NOT NULL))
+ -- Preserve the final lease identity required by the worker contract.
+ -- CREATE IF NOT EXISTS does not migrate an already-created table.
+ CHECK ((state IN ('claimed','running','succeeded','failed')) = (agent_id IS NOT NULL AND lease_until IS NOT NULL))
 );
 CREATE TABLE IF NOT EXISTS link_event_receipts (
  event_id text PRIMARY KEY,
