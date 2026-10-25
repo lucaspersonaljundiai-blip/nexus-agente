@@ -368,6 +368,7 @@ def application(environ, start_response):
         try:
             turn = ingest_pilot_message(
                 raw, clinic_id=inspected["clinic_id"],
+                offer_ttl_seconds=300,
                 digest_key=os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8"),
                 test_phone_number_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
                 dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
