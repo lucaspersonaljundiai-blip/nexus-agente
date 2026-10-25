@@ -2,7 +2,8 @@
 
 Responsável proposto: Morpheus, em um processo temporário no executor da sessão,
 fora do serviço Render. Esta entrega prepara o componente; NÃO ativa uma chave,
-credencial GitHub, endpoint, transporte ou implantação.
+credencial GitHub, endpoint ou implantação. O chamador `identity_transport.py`
+completa o envio finito, também desativado por padrão.
 
 ## Custódia e escopo
 
@@ -31,9 +32,12 @@ Não usar o vetor público de teste como chave operacional.
 
 1. Antes de criar chave, confirmar autorização, ambiente externo, alcance HTTPS
    ao diagnóstico existente, fonte segura da credencial GitHub e configuração
-   preparada. O executor desta sessão apresentou TIMEOUT ao consultar o `/health`
-   público em 25/10/2026. Isso não identifica a causa, não prova falha do Render
-   e NÃO comprova um emissor remoto operacional. Não contornar restrições de rede.
+   preparada. A primeira consulta pública expirou; sua fase permanece desconhecida.
+   Em 25/10/2026 16:36:50 BRT, uma consulta instrumentada pela MESMA seleção de
+   proxy/TLS recebeu HTTP200 em6,212s (corpo `OK` do diagnóstico antigo). CONNECT
+   ocupou ~6s nessa nova amostra; isso não explica retrospectivamente o timeout.
+   O caminho público foi comprovado nessa amostra, sem garantir POST assinado,
+   disponibilidade contínua ou o servidor PR143. Não contornar restrições de rede.
 2. Após a autorização específica, iniciar o processo temporário e criar um objeto
    habilitado. Publicar somente a política pública no destino autorizado; a chave
    privada nunca vai para o Render. Salvar Secret Files é parte da implantação.
@@ -41,11 +45,11 @@ Não usar o vetor público de teste como chave operacional.
    LIVE/SHA e aquecer `/health` antes de chamar `issue()`. Se o processo cair ou
    passar de 600s, não recuperar a chave nem reusar política antiga: invalidar a
    tentativa e replanejar a substituição da chave pública com o operador.
-4. Chamar `issue(authorization_id=<id único>, ttl_seconds=60)` no processo externo.
-   Enviar os bytes diretamente pelo transporte HTTPS autorizado ao endpoint fixo
-   `/admin/github-identity-read`; não imprimir o envelope. O helper NÃO fornece
-   transporte: seu chamador ainda precisa de acesso comprovado, TLS válido,
-   destino fixo, redirects/retries bloqueados e resposta limitada/sanitizada.
+4. Usar `identity_transport.run_once(issuer, IdentityHTTPS(enabled=True),
+   authorization_id=<id único>)` no processo externo. Esse chamador verifica health
+   JSON, só então chama `issue(..., ttl_seconds=60)` e envia os bytes ao endpoint
+   fixo `/admin/github-identity-read`; não imprimir o envelope. Nunca executar o
+   trecho de teste/vetor público como configuração operacional.
 5. Encerrar/fechar mesmo em timeout; não repetir automaticamente. Registrar apenas
    autorização identificada sem assinatura, serviço/SHA/horário e resultado
    sanitizado. `verified`/200/`account_matches=true` prova só a identidade GitHub.
@@ -73,3 +77,49 @@ Documentação da biblioteca consultada: https://cryptography.io/en/latest/hazma
 O teste local usa Python 3.12.14 e cryptography 50.0.2; isso não certifica o host
 remoto nem a proteção de memória desse host. A revisão final de código e custódia
 permanece com Engenheiro/Guardião; sem aprovação de deploy implícita.
+
+## Chamador HTTPS finito
+
+`identity_transport.py` fixa origem HTTPS
+`https://nexus-github-diagnostico.onrender.com` e audiência
+`nexus-github-diagnostico.identity-read.v1`. Não recebe URL do visitante. Há
+somente GET `/health` e POST `/admin/github-identity-read`; nenhuma chamada
+direta ao GitHub. Health200 com `OK` NÃO habilita emissão: exige JSON estrito
+`{"status":"ok"}`. A assinatura é emitida DEPOIS de health aprovado e o emissor
+é fechado em `finally`, inclusive se o envio falhar.
+
+Cada objeto habilitado admite uma chamada health e uma tentativa submit; sem
+repetição em erro. Isso não é limitação global entre objetos/processos. Cada
+requisição roda em filho Python sem chave privada, com corpo via pipe stdin/EOF
+(não argumentos/arquivo/env), resposta remota limitada a4096bytes, saída fixa
+sanitizada e stderr descartado. O pai usa `subprocess.run(timeout=20)` para matar
+e recolher o filho em timeout, inclusive DNS/leitura lenta. O prazo vale após
+criação do processo; não há garantia de tempo estrito da criação no SO nem de
+cancelar um GET já iniciado pelo servidor. Resultado incerto não autoriza retry.
+
+Mantém as variáveis existentes de proxy/no_proxy/CA e REQUEST_METHOD que afeta
+a seleção de proxy do urllib; não imprime valores, não troca rotas e não copia
+as demais variáveis/segredos/PYTHONPATH. TLS usa `ssl.create_default_context` com
+hostname/certificado verificados. Redirects são recusados; não há loop de retry.
+A autorização curta transita pelo caminho TLS autorizado e não é prova de
+confidencialidade contra operadores de proxy/host que integrem a confiança local.
+
+O filho só aceita envelope estrito para identidade/audiência fixas. A verificação
+criptográfica permanece no servidor. O retorno aceita somente campos/resultados
+conhecidos; bodies, Location, exceções, assinaturas e cabeçalhos não são publicados.
+Nenhum token GitHub entra no chamador.
+
+Sete testes NOVOS de transporte PASS no incremento: configuração fechada,
+destino/TLS/limites, redirects/falhas/resposta estranha, pipe/deadline/env mínimo,
+ordem health→issue→submit/close, filho REAL rejeitando entrada inválida sem rede,
+e composição com emissor + assinatura + IdentityAdmin reais usando vetor PÚBLICO
+RFC8032 (HTTP/subprocesso de rede simulados). São13 casos distintos acumulados
+na PR144; não uma suíte13 repetida. Os6 casos anteriores do emissor não mudaram.
+
+```text
+python -B -m unittest analyst.operational.test_identity_transport -v
+```
+
+O chamador novo não foi exercitado contra Render. Somente a sonda pública
+instrumentada usou rede real. Aprovação específica de credencial, chave pública,
+provisionamento/deploy e chamada assinada continua pendente.
