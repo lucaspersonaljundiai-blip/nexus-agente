@@ -1,12 +1,15 @@
-"""Offline UX audit of the NEXUS fictional WhatsApp slot-selection flow.
+"""Offline, synthetic UX audit of NEXUS WhatsApp slot-selection interactions.
 
-This module inspects *already constructed* interactive payloads; it neither
-creates booking tokens nor checks security, consent, delivery or availability.
-It does not choose product policy or a timeout for the pilot.
+Inspects already-built interactive payloads only. It does not produce, send,
+authenticate or authorize bookings, and cannot measure real device behavior.
+Product must separately approve a two-decision vs two-touch rule and TTL.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
+
+_NAV_ID = re.compile(r"nexus\.nav\.(?:back|next)\.(0|[1-9][0-9]*)\Z")
 
 
 @dataclass(frozen=True)
@@ -46,15 +49,52 @@ def _replies(buttons: object) -> list[dict]:
     return result
 
 
-def audit_slot_flow(offer: dict, confirmation: dict, *, navigation_taps: int = 0) -> TapAudit:
-    """Estimate ideal minimum taps: buttons=1, list=open+select, confirm=1.
+def _list_choices(action: dict) -> tuple[list[dict], int]:
+    if not isinstance(action.get("button"), str) or not action["button"]:
+        raise ValueError("List requires a visible open-menu button")
+    sections = action.get("sections")
+    if type(sections) is not list or len(sections) != 1 or type(sections[0]) is not dict:
+        raise ValueError("Invalid list sections")
+    rows = sections[0].get("rows")
+    if type(rows) is not list or not 1 <= len(rows) <= 10:
+        raise ValueError("List must have 1-10 rows")
+    if any(type(row) is not dict or not isinstance(row.get("id"), str) or not row["id"] for row in rows):
+        raise ValueError("Invalid list row")
+    if len({row["id"] for row in rows}) != len(rows):
+        raise ValueError("Duplicate list row identities")
+    choices: list[dict] = []
+    navigation_pages: set[int] = set()
+    previous_page = None
+    for row in rows:
+        identity = row["id"]
+        if identity.startswith("nexus.nav."):
+            match = _NAV_ID.fullmatch(identity)
+            if not match:
+                raise ValueError("Unknown navigation identity")
+            page = int(match.group(1))
+            navigation_pages.add(page)
+            if identity.startswith("nexus.nav.back."):
+                previous_page = page
+        else:
+            choices.append(row)
+    if not choices:
+        raise ValueError("No bookable options on menu")
+    if len(navigation_pages) > 1:
+        raise ValueError("Inconsistent navigation page IDs")
+    return choices, (previous_page if previous_page is not None else 0)
 
-    ``navigation_taps`` represents additional physical touches taken to reach
-    another list page. The tool *never* claims that a two-decision sequence is
-    a literal two-touch sequence, or that an E2E booking was executed.
+
+def audit_slot_flow(offer: dict, confirmation: dict, *, navigation_steps: int = 0) -> TapAudit:
+    """Estimate minimum touches for a specific route, not a real UI observation.
+
+    Button selection = one touch; list = open + select = two touches;
+    confirmation = one touch. Each additional *list navigation step* itself
+    requires two touches (open list + choose navigation row). The list-page
+    back ID, if present, gives a minimum route distance from initial page 0.
+    Navigation is not a booking decision and does not count as a slot.
     """
-    if type(navigation_taps) is not int or navigation_taps < 0:
-        raise ValueError("Invalid additional navigation taps")
+    if type(navigation_steps) is not int or navigation_steps < 0:
+        raise ValueError("Invalid list navigation steps")
     menu = _interactive(offer)
     confirm = _interactive(confirmation)
     if confirm["type"] != "button":
@@ -66,19 +106,9 @@ def audit_slot_flow(offer: dict, confirmation: dict, *, navigation_taps: int = 0
         choices = _replies(menu["action"].get("buttons"))
         taps_for_offer = 1
     else:
-        action = menu["action"]
-        if not isinstance(action.get("button"), str) or not action["button"]:
-            raise ValueError("List requires a visible open-menu button")
-        sections = action.get("sections")
-        if type(sections) is not list or len(sections) != 1 or type(sections[0]) is not dict:
-            raise ValueError("Invalid list sections")
-        choices = sections[0].get("rows")
-        if type(choices) is not list or not 1 <= len(choices) <= 10:
-            raise ValueError("List must have 1-10 rows")
-        if any(type(row) is not dict or not isinstance(row.get("id"), str) or not row["id"] for row in choices):
-            raise ValueError("Invalid list row")
-        if len({row["id"] for row in choices}) != len(choices):
-            raise ValueError("Duplicate list row identities")
+        choices, minimum_steps = _list_choices(menu["action"])
+        if navigation_steps < minimum_steps:
+            raise ValueError("Navigation steps understate displayed list page")
         taps_for_offer = 2
-    count = taps_for_offer + 1 + navigation_taps
+    count = taps_for_offer + 1 + 2 * navigation_steps
     return TapAudit(menu["type"], len(choices), count, 2, count <= 2, True)
