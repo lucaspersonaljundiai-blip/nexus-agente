@@ -132,8 +132,8 @@ terminal+resultado continuam atômicos e ACK do Analista separado, como na PR131
 Nenhum outbox externo foi criado. Não há garantia de exactly-once, chats conectados,
 PostgreSQL ou operação contínua.
 
-O schema físico da PR131 permanece igual e bancos existentes são aceitos sem
-migração. Código antigo trata pending sem terminal como reconciliação e não o
+Na PR132, o schema físico da PR131 permanecia igual. O incremento de transporte
+abaixo exige esquema v2, sem migração automática. Código antigo trata pending sem terminal como reconciliação e não o
 executa. Não usar ferramentas externas para resetar estado/lease; isso quebraria
 a prova de ausência de execução. A autoridade de um comando pendente é reavaliada
 no consumo; policy/relógio não são concedidos pelo conteúdo persistido.
@@ -148,3 +148,73 @@ Cobre enqueue/encerramento/consumo/retorno/replay, conflito e principais inváli
 pending expirado, interrupção após claim e após efeito antes do terminal seguida
 de lease expirado (zero redispatch). A suíte original de runtime é regressão
 relevante porque submit/status/CLI foram modificados; não é nova prova remota.
+
+## Ponte GitHub desativada por padrão — composição offline
+
+Base deste incremento: PR132 `7cd0b7075171421066b44171668b8d7d6525161b`.
+`github_bridge.run_once` compõe HTTP injetado com enqueue, consume e read_return
+reais, inclusive processos separados e SQLite persistente. Não conecta chats.
+PR108 github_adapter descobre issues; não oferece admissão de comentários ou
+retorno autenticado, portanto não foi usado como identidade nem executor.
+
+O host fornece Store, Policy(repository, issue_number, issuer,
+publication_actor_id, verifier), transport, source_comment_id, authorization e
+signature; deve passar enabled=True explicitamente. Ausência de política falha
+fechada. O corpo do comentário é somente o JSON estrito de AnalystCommand já
+documentado, nunca Markdown, shell ou instrução livre. Autor GitHub compartilhado
+não distingue agentes e não concede autoridade. A política sintética permanece fixa.
+
+A autorização chega separadamente pelo host: objeto com exatamente version=1,
+repository, issue_number, source_comment_id, issuer, sender_id, recipient_id,
+command_sha256, valid_from e valid_until (segundos Unix inteiros). O hash vincula
+runtime.canonical(asdict(command)); Ed25519 verifica os bytes do prefixo
+`b'nexus-command-authorization-v1\x00'` seguidos de runtime.canonical(authorization)
+em UTF-8. O host fixa a chave pública e o emissor. Não há assinador no runtime.
+Validade/escopo são revalidados antes de consumo e publicação. Política, relógio,
+verificador e transporte são fronteiras confiáveis do host; não aceitar esses
+objetos do comentário. O worker continua revalidando sua política local.
+
+O esquema **v2 é incompatível com bancos v1**: rejeita e preserva arquivos antigos,
+sem migrar/apagar. Inicializar arquivo novo explicitamente. external_delivery no
+mesmo SQLite vincula fonte, ID e digest antes do consumo e registra a tentativa
+de publicação antes do POST. Não substitui command_binding/link_tasks nem cria
+outra fila de execução. Uma corrida de fontes divergentes pode deixar um comando
+pending não consumido; o vínculo transacional impede que a ponte o execute.
+Esse pendente exige inspeção, não drenagem automática. Um futuro consumidor de
+fila precisará incluir o vínculo da fonte na admissão atômica.
+
+Uma tentativa persistida nunca autoriza novo POST, mesmo se a conexão falhou antes
+do envio. reconcile(..., enabled=True) somente lê recibos externos e confirma
+corpo/ator/ID estável atuais. Ausência, ambiguidade ou listagem incompleta mantém
+publication_uncertain e exige decisão humana. internal_analyst_ack é confirmação
+local separada de publication_confirmed; esta apenas prova existência do comentário,
+não leitura por outro agente. SELF-ACK não muda. Não há exatamente uma execução,
+entrega garantida ou recuperação de efeito sem terminal: reconciliation_required
+continua bloqueando reinvocação.
+
+GitHubHTTP é opcional, não ativado pela CLI: recebe callback do host para cabeçalho
+de autorização, não busca env/segredos. Usa API fixa, sem redirects/proxy ambiente,
+timeout de 5s por requisição, resposta máxima de 64KiB, corpo do comando de 8KiB,
+sem retries. Reconciliação examina no máximo duas páginas de 100 comentários e
+relê o ID encontrado. Timeout por socket não garante prazo total de rede; transporte
+injetado deve respeitar os limites. Não há polling/serviço permanente.
+
+Verificação reproduzível, sem sockets nem credenciais reais:
+
+```sh
+python -B -m unittest analyst.operational.test_github_bridge -v
+python -B -m unittest analyst.operational.test_runtime.RuntimeTests.test_incompatible_schema_and_reinit_preserve_existing_file -v
+```
+
+Seis testes novos: default off; composição assinada/replay/conflito de fonte;
+assinatura/binding/tempo inválidos; timeout após POST reconciliado sem repost;
+timeout antes de POST e limite de corpo; efeito sem terminal bloqueia execução e
+publicação. Mais uma regressão focal de preservação de esquema/arquivo. Fixtures
+usam o vetor público RFC8032, nunca chave de implantação. cryptography 50.0.0 já
+estava instalado; nenhum pacote foi baixado. A biblioteca é requisito explícito
+do verificador Ed25519 e dos testes; não há fallback sem assinatura.
+
+Ativação externa ainda depende de identificar emissor real e chave pública fixada,
+canal independente para autorização assinada, transporte GitHub autenticado e
+aprovação operacional do host/banco. Nada disso foi configurado ou testado online.
+Processos continuam sob o mesmo usuário local confiável; SQLite não prova PostgreSQL.

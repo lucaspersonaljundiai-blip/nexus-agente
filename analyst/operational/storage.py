@@ -17,7 +17,12 @@ CREATE TABLE link_event_receipts(event_id TEXT PRIMARY KEY, digest TEXT NOT NULL
 CREATE TABLE command_binding(message_id TEXT PRIMARY KEY, raw TEXT NOT NULL,
  task_id TEXT UNIQUE NOT NULL REFERENCES link_tasks(task_id), result TEXT,
  analyst_ack TEXT);
-PRAGMA user_version=1;
+CREATE TABLE external_delivery(source_key TEXT PRIMARY KEY,
+ message_id TEXT NOT NULL REFERENCES command_binding(message_id),
+ command_digest TEXT NOT NULL, body TEXT,
+ state TEXT NOT NULL CHECK(state IN ('received','posting','confirmed')),
+ comment_id INTEGER, started_at INTEGER NOT NULL);
+PRAGMA user_version=2;
 '''
 
 
@@ -100,7 +105,7 @@ class Store:
                              uri=True, timeout=5, isolation_level=None)
         try:
             db.execute('PRAGMA foreign_keys=ON')
-            if db.execute('PRAGMA user_version').fetchone()[0] != 1 or shape(db) != self.expected:
+            if db.execute('PRAGMA user_version').fetchone()[0] != 2 or shape(db) != self.expected:
                 raise ContractError('incompatible_local_schema')
             yield db
         finally:
