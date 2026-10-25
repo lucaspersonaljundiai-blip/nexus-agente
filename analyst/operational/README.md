@@ -425,3 +425,45 @@ concorrência1/revalidação temporal; falha sem retry e repetição possível a
 Fixtures RFC8032 públicas, nenhuma credencial real. Ativação depende de aprovar
 montagem protegida, autoridade independente/chave pública, tipo/capacidade de usuário
 do host e deploy separado. Nenhuma dessas ações foi executada nesta entrega.
+
+### Servidor mínimo executável, sem deploy aplicado
+
+Start Command exato para health seguro + rota administrativa **desligada**:
+
+```sh
+python -B -m analyst.operational.identity_server
+```
+
+Usa PORT do host (padrão8000), bind0.0.0.0, uma instância IdentityAdmin e servidor
+síncrono de um worker, backlog1. Não serve arquivos. GET /health retorna ok;
+rota administrativa fica503 sem confiança/capacidade completas. Nenhum preflight
+é executado ao iniciar/reiniciar. Listener HTTP exige terminação HTTPS confiável
+na futura montagem; não expor autorização assinada em HTTP público.
+
+Antes da WSGI, cabeçalhos+corpo têm prazo absoluto de2s (também interrompe envio
+gota a gota), corpo<=4096 e buffer completo. Content-Length duplicado, Transfer-
+Encoding, Expect e tamanhos inválidos são rejeitados antes da aplicação. Timeout
+pode simplesmente fechar conexão; cliente não deve presumir execução. Socket de
+resposta também tem timeout. O servidor não registra requests, headers, corpos ou
+tracebacks. Limites locais não garantem disponibilidade/rate limit global.
+
+Contrato futuro do host: --enable --host-policy /caminho/publico.json --auth-fd N.
+Arquivo público estrito: audience, account_login, account_id, public_key_hex,
+capability_kind='github_user'. Instância valida configuração antes de consumir o
+pipe privado herdado do host; reutiliza read_auth_pipe existente. Callback retém
+capacidade somente em memória. Nada procura token no env/disco nem recebe token
+do visitante. Configuração ausente/inválida ou pipe falho inicia health seguro e
+rota fechada. PORT é a única variável lida pelo entrypoint. Não fornecemos fonte
+de credencial nem configuramos o serviço; um launcher confiável ainda precisa
+prover pipe se/quando aprovado. Não usar token em argv/arquivo/log.
+
+```sh
+python -B -m unittest analyst.operational.test_identity_server -v
+```
+
+Quatro testes novos em loopback apenas: health/default-off/sem arquivos; limites
+HTTP antes da app; corpo interrompido/timeout e recuperação; cabeçalhos incompletos
+com deadline e um worker. Primeiro ensaio revelou entrada na app após EOF causado
+pelo timer; corrigido com conferência do prazo antes da WSGI, quatro testes PASS.
+Revisão independente sem bloqueio essencial. Não repetimos testes externos nem
+suítes sem impacto. Nenhuma montagem, deploy, credencial real ou custo realizado.
