@@ -218,3 +218,84 @@ Ativação externa ainda depende de identificar emissor real e chave pública fi
 canal independente para autorização assinada, transporte GitHub autenticado e
 aprovação operacional do host/banco. Nada disso foi configurado ou testado online.
 Processos continuam sob o mesmo usuário local confiável; SQLite não prova PostgreSQL.
+
+## Entrypoint finito da ponte (sobre PR135)
+
+Base: `f82748085cf00735b61726fbb551326b3f3332a5`. O módulo github_cli compõe
+GitHubHTTP real, Ed25519Verifier, Store existente e run_once/reconcile. Continua
+desativado por padrão; não instala serviço, não faz polling e não assina comandos.
+
+```sh
+python -B -m analyst.operational.github_cli run-once
+python -B -m analyst.operational.github_cli reconcile
+# Ambos retornam {"status": "disabled"}, sem abrir banco/pipe/rede.
+```
+
+O arquivo público de política do host exige exatamente repository, issue_number,
+issuer, publication_actor_id (ID numérico da conta técnica GitHub) e public_key_hex
+(chave pública Ed25519 em 64 caracteres hexadecimais minúsculos). Fica no diretório
+confiável do host, fora do comentário; não confiar em configuração enviada por
+remetente remoto. Não contém token nem chave privada. O host fixa os valores antes
+da execução; argumentos públicos não substituem controle de acesso do host.
+
+Preparação offline, com política pública e comando já escolhidos pelo host:
+
+```sh
+python -B -m analyst.operational.github_cli prepare --policy policy.json --command command.json --comment-id 123
+```
+
+Retorna authorization e signing_bytes_base64: exatamente domínio e JSON canônico
+que um emissor independente poderia aprovar e assinar. Não concede autoridade,
+não gera chaves, não verifica uma assinatura nem promete que o comando será aceito.
+Não solicita configuração de signer ao usuário nesta etapa. Uma futura assinatura
+viria de um ambiente confiável do emissor; a chave privada não pertence ao executor.
+
+Invocação **futura**, somente depois de autorizar destino/conta/envio e fornecer
+autorização destacada válida; os exemplos abaixo não foram executados contra rede:
+
+```sh
+python -B -m analyst.operational.github_cli run-once --enable --policy policy.json --db local-runtime.sqlite --comment-id 123 --authorization authorization.json --signature-hex signature.hex --auth-fd 3
+python -B -m analyst.operational.github_cli reconcile --enable --policy policy.json --db local-runtime.sqlite --comment-id 123 --auth-fd 3
+```
+
+O descritor 3 é apenas exemplo: um processo host confiável deve criar os.pipe(),
+passar somente a ponta de leitura com subprocess pass_fds, escrever o cabeçalho
+`Bearer ...` sem newline e fechar a ponta de escrita. A origem da autenticação
+não está implementada/configurada: o host recebe uma capacidade efêmera autorizada;
+não procuramos token no ambiente, arquivo ou CLI. Não usar redirecionamento de
+arquivo, argumento de shell ou fixture pública como credencial real. Pipe exige
+EOF em até 5s, máximo 4096 bytes, rejeita arquivo regular e CR/LF, fecha após leitura
+e desabilita herança. Não há garantia de apagar cópias em memória ou isolamento
+contra o mesmo UID/host. A CLI encerra após uma operação.
+
+Antes de consumir, GET /user deve corresponder exatamente a publication_actor_id.
+A mesma conferência ocorre imediatamente antes de POST, restrito à issue fixada.
+Conta técnica não autentica agente/chat. Em falha antes do POST mas depois de
+persistir a tentativa, o resultado permanece incerto e não autoriza repetir envio.
+Reconcile também exige preflight e somente lê a publicação; pode atualizar o recibo
+local. Retorna confirmação de existência externa, não ACK de outro agente.
+
+Falhas retornam JSON sanitizado bridge_request_failed com código de saída 1, sem
+traceback, caminhos, corpo remoto ou credenciais. Esse erro **não prova ausência de
+efeito**: consultar estado local e reconciliar; nunca apagar banco/reiniciar binding
+para forçar execução. Estados disabled/publication_uncertain também são resultados
+JSON explícitos; código 0 sozinho não significa entrega confirmada. O banco precisa
+existir e ter esquema v2; a CLI da ponte não inicializa nem migra arquivos.
+
+Teste focal offline reproduzível:
+
+```sh
+python -B -m unittest analyst.operational.test_github_cli -v
+```
+
+Seis testes PASS: default-off/erros sanitizados; bytes canônicos sem assinador;
+CLI→cliente HTTP real com opener simulado→runtime/processos→retorno/replay;
+conta divergente sem consumo; timeout depois do POST e reconciliação sem repost;
+pipe rejeita arquivo/injeção de cabeçalho/excesso e fecha descritor. Somente fixture
+pública em memória; zero sockets reais. Revisão estática independente sem bloqueio
+essencial. Não repetimos suítes anteriores sem mudança nos respectivos componentes.
+
+Ponto de ativação restante: identificar e aprovar emissor/chave pública e autorização
+assinada independente, conta GitHub e destino exatos, e autorizar um envio sintético
+limitado com capacidade HTTP efêmera fornecida pelo host. Nenhuma dessas capacidades
+foi criada/acessada. Não há prova de rede autenticada, conexão aos chats ou autonomia.
