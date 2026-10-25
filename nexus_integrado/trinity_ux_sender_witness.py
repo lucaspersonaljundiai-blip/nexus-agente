@@ -10,6 +10,7 @@ from __future__ import annotations
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Callable
+import unicodedata
 
 from nexus_integrado.trinity_ux_tap_audit import TapAudit, audit_slot_flow
 
@@ -49,7 +50,7 @@ def _has_ambiguous_visible_titles(payload: dict) -> bool:
         raise ValueError("Unknown interactive kind")
     if any(type(title) is not str for title in titles):
         raise ValueError("Invalid visible title")
-    folded = [title.strip().casefold() for title in titles]
+    folded = [unicodedata.normalize("NFC", title.strip().casefold()) for title in titles]
     return len(folded) != len(set(folded))
 
 
