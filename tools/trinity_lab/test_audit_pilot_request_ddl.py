@@ -1,0 +1,101 @@
+"""Offline synthetic unit tests only; the NEXUS application is never imported."""
+import importlib.util
+import io
+from pathlib import Path
+from contextlib import redirect_stdout
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location("ddl_auditor", Path(__file__).with_name("audit_pilot_request_ddl.py"))
+a = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(a)
+
+E = '''_S = "CREATE TABLE IF NOT EXISTS s (id int)"
+_B = "CREATE TABLE IF NOT EXISTS b (id int)"
+_E = "CREATE TABLE IF NOT EXISTS e (id int)"
+_M = "CREATE TABLE IF NOT EXISTS m (id int)"
+def ingest_pilot_message(x):
+    from .family_pilot_window import bootstrap, phase
+    from .family_pilot_receipts import install_schema
+    cur.execute(_S)
+    cur.execute(_B)
+    cur.execute(_E)
+    cur.execute(_M)
+    bootstrap(cur)
+    install_schema(cur)
+    phase(cur)
+    cur.execute("SELECT role FROM contacts")
+'''
+W = '''_W = "CREATE TABLE IF NOT EXISTS w(id int)"
+_A = "CREATE TABLE IF NOT EXISTS audit(id int)"
+def bootstrap(cur):
+    cur.execute(_W)
+    cur.execute(_A)
+def phase(cur):
+    bootstrap(cur)
+'''
+R = '''_SCHEMA = ("CREATE TABLE IF NOT EXISTS ref(id int)", "CREATE TABLE IF NOT EXISTS receipt(id int)")
+def install_schema(cur):
+    for statement in _SCHEMA:
+        cur.execute(statement)
+'''
+
+
+def check(engine=E, window=W, receipts=R):
+    data = {k: text.encode() for k, text in dict(engine=engine, window=window, receipts=receipts).items()}
+    return a.audit(data, {k: a.blob(b) for k, b in data.items()})
+
+
+class AuditTests(unittest.TestCase):
+    def test_eight_creation_statements_and_phase(self):
+        x = check()
+        self.assertEqual((x["state"], x["direct_request_ddl_sites"], x["downstream_phase_ddl_sites"]),
+                         ("DDL_IN_REQUEST", 8, 2))
+        self.assertFalse(x["runtime_or_e2e_proven"])
+
+    def test_removed_schema_calls_still_flags_phase(self):
+        e = E.replace('    cur.execute(_S)\n', '').replace('    cur.execute(_B)\n', '').replace('    cur.execute(_E)\n', '').replace('    cur.execute(_M)\n', '').replace('    bootstrap(cur)\n', '').replace('    install_schema(cur)\n', '')
+        x = check(engine=e)
+        self.assertEqual((x["state"], x["direct_request_ddl_sites"], x["downstream_phase_ddl_sites"]),
+                         ("DDL_IN_REQUEST", 0, 2))
+
+    def test_clean_inspected_calls_are_not_e2e(self):
+        e = '''def ingest_pilot_message(x):\n    from .family_pilot_window import bootstrap\n    from .family_pilot_receipts import install_schema\n    cur.execute("SELECT 1")\n'''
+        x = check(engine=e)
+        self.assertEqual(x["state"], "CHECKED_PATHS_CLEAN")
+        self.assertFalse(x["runtime_or_e2e_proven"])
+
+    def test_dynamic_sql_fails_closed(self):
+        e = E.replace('cur.execute(_S)', 'cur.execute(dynamic_sql())')
+        self.assertGreater(check(engine=e)["unresolved"], 0)
+
+    def test_bad_helper_source_inconclusive(self):
+        e = '''def ingest_pilot_message(x):\n    from unknown import bootstrap\n    bootstrap(cur)\n'''
+        self.assertEqual(check(engine=e)["state"], "INDETERMINATE")
+
+    def test_hash_tampering_and_nonexecuting_ast(self):
+        data = {k: text.encode() for k, text in dict(engine=E, window=W, receipts=R).items()}
+        shas = {k: a.blob(b) for k, b in data.items()}
+        data["engine"] += b'\nraise RuntimeError("this must not run")\n'
+        with self.assertRaisesRegex(ValueError, "Git blob mismatch"):
+            a.audit(data, shas)
+        self.assertEqual(check(engine=data["engine"].decode())["state"], "DDL_IN_REQUEST")
+
+    def test_cli_blocked_when_sha_wrong(self):
+        with tempfile.TemporaryDirectory() as root:
+            args = ["--source-root", root]
+            for name, rel in a.FILES.items():
+                path = Path(root) / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                data = dict(engine=E, window=W, receipts=R)[name].encode()
+                path.write_bytes(data)
+                args += ["--sha-" + name, a.blob(data)]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(a.main(args), 2)
+            args[-1] = "0" * 40
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(a.main(args), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
