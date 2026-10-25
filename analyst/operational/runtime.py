@@ -1,4 +1,4 @@
-"""Bounded local CLI: init, submit one synthetic command, or persistent status."""
+"""Bounded local CLI: durable enqueue, explicit consume, submit and readback."""
 import argparse
 from dataclasses import asdict
 import hashlib
@@ -103,7 +103,9 @@ def event_id(message_id, suffix):
 def status(store, message_id):
     # Local CLI invocation is authorized by the host OS account, not JSON identity.
     with store.connection(readonly=True) as db:
-        row = db.execute('SELECT raw,result,analyst_ack,task_id FROM command_binding WHERE message_id=?',
+        row = db.execute('''SELECT b.raw,b.result,b.analyst_ack,b.task_id,t.state
+          FROM command_binding b LEFT JOIN link_tasks t ON t.task_id=b.task_id
+          WHERE b.message_id=?''',
                          (message_id,)).fetchone()
     if row is None:
         return {'status': 'not_found', 'message_id': message_id}
@@ -113,7 +115,10 @@ def status(store, message_id):
             or command.sender_id != ANALYST or command.recipient_id != WORKER):
         raise ContractError('local_command_binding_mismatch')
     if row[1] is None:
-        return {'status': 'reconciliation_required', 'message_id': message_id}
+        state = 'reconciliation_required'
+        if row[4] == 'pending':
+            state = 'pending' if int(time.time()) < command.valid_until else 'pending_expired'
+        return {'status': state, 'message_id': message_id}
     receipt = read_terminal_receipt(store, event_id=event_id(message_id, 'done'),
         task_id=command.task.task_id, attempt=1, verified_agent_id=WORKER,
         authorized_task_ids=frozenset([command.task.task_id]), enabled=True)
@@ -139,7 +144,47 @@ def status(store, message_id):
                 analyst_ack=row[2] is not None, self_ack=False)
 
 
+def read_return(store, message_id, *, verified_recipient_id):
+    """Historical return authorized by the host, not SELF-ACK or remote login.
+
+    Local OS callers may read synthetic results as ANALYST. Never copy the
+    principal from JSON; a remote caller requires a new authenticated boundary.
+    """
+    if type(verified_recipient_id) is not str or verified_recipient_id != ANALYST:
+        raise ContractError('return_recipient_denied')
+    return status(store, message_id)
+
+
+def enqueue(store, body):
+    """Persist the immutable command as pending; never start a worker."""
+    return _submit(store, body, enqueue_only=True)
+
+
+def consume(store, message_id, *, verified_executor_id):
+    """Consume one pending command; never reset an admitted uncertain command.
+
+    Host supplies the current executor independently of the stored envelope.
+    Fixed local policy is checked under the claim lock and before execution.
+    """
+    if type(verified_executor_id) is not str or verified_executor_id != WORKER:
+        raise ContractError('consumer_identity_denied')
+    current = status(store, message_id)
+    if current['status'] not in ('pending', 'completed'):
+        return current
+    with store.connection(readonly=True) as db:
+        row = db.execute('SELECT raw FROM command_binding WHERE message_id=?',
+                         (message_id,)).fetchone()
+    if row is None:
+        raise ContractError('unknown_command')
+    return _submit(store, parse(row[0]), consume_pending=True)
+
+
 def submit(store, body):
+    """Compatible immediate path; existing pending commands require consume."""
+    return _submit(store, body)
+
+
+def _submit(store, body, *, enqueue_only=False, consume_pending=False):
     source = Child(analyst)
     destination = None
     admitted = False
@@ -153,13 +198,32 @@ def submit(store, body):
                                      (command.message_id,)).fetchone()
             if existing and existing[0] != raw:
                 raise ContractError('command_id_conflict')
+            if consume_pending and not existing:
+                raise ContractError('unknown_command')
             admitted = True  # writes/commit or previous admission can be uncertain
+            execute = not existing and not enqueue_only
             if not existing:
                 tx.db.execute('INSERT INTO link_tasks VALUES(?,?,?,?,?,?)',
-                    (command.task.task_id, WORKER, 1, command.valid_until, 'claimed', 0))
+                    (command.task.task_id, WORKER, 1, command.valid_until,
+                     'pending' if enqueue_only else 'claimed', 0))
                 tx.db.execute('INSERT INTO command_binding VALUES(?,?,?,NULL,NULL)',
                     (command.message_id, raw, command.task.task_id))
-        if not existing:
+            elif consume_pending:
+                validate(command)  # current time after acquiring the admission lock
+                state = tx.db.execute('SELECT state FROM link_tasks WHERE task_id=?',
+                                      (command.task.task_id,)).fetchone()
+                if state and state[0] == 'pending':
+                    changed = tx.db.execute('''UPDATE link_tasks SET state='claimed'
+                      WHERE task_id=? AND state='pending' AND agent_id=? AND attempt=1
+                      AND lease_until=? AND last_timestamp=0
+                      AND NOT EXISTS (SELECT 1 FROM link_event_receipts WHERE task_id=?)''',
+                      (command.task.task_id, WORKER, command.valid_until, command.task.task_id))
+                    if changed.rowcount != 1:
+                        raise ContractError('pending_claim_conflict')
+                    execute = True
+        if enqueue_only:
+            return read_return(store, command.message_id, verified_recipient_id=ANALYST)
+        if execute:
             authority = dict(verified_agent_id=WORKER,
                 authorized_task_ids=frozenset([command.task.task_id]), clock=lambda:int(time.time()))
             start = WorkerEvent(command.task.task_id, WORKER, event_id(command.message_id,'start'),
@@ -210,7 +274,7 @@ def submit(store, body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['init','submit','status'])
+    parser.add_argument('action', choices=['init','enqueue','consume','submit','status'])
     parser.add_argument('--db', required=True)
     parser.add_argument('--command')
     parser.add_argument('--message-id')
@@ -219,16 +283,19 @@ def main():
         if args.action == 'init':
             initialize(args.db)
             answer = {'status': 'initialized', 'backend': 'local_sqlite'}
-        elif args.action == 'status':
+        elif args.action in ('status', 'consume'):
             if not args.message_id:
                 raise ContractError('message_id_required')
-            answer = status(Store(args.db), args.message_id)
+            store = Store(args.db)
+            answer = (read_return(store, args.message_id, verified_recipient_id=ANALYST)
+                      if args.action == 'status' else
+                      consume(store, args.message_id, verified_executor_id=WORKER))
         else:
             if not args.command:
                 raise ContractError('command_file_required')
             with open(args.command, 'rb') as stream:
                 body = parse(stream.read(LIMIT + 1))
-            answer = submit(Store(args.db), body)
+            answer = (enqueue if args.action == 'enqueue' else submit)(Store(args.db), body)
         print(canonical(answer))
         return 0
     except ReconciliationRequired:

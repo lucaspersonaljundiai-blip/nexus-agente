@@ -82,3 +82,69 @@ Cinco testes: CLI/processos/readback após encerramento/replay; conflito e
 identidade/atividade inválida; falha injetada após worker real retornar e antes do
 terminal (reconciliação sem reinvocação); esquema incompatível/reinit preservam
 bytes; readback rejeita resultado/vínculo terminal inconsistentes. Não são prova de integração dos chats nem autenticação externa.
+
+
+## Entrada durável e consumo explícito (#128)
+
+Incremento empilhado na PR131 `81b07e68459974432c01274cc7b8bbc1d8ee5cf2`.
+Sem alterar schema, criar outra fila ou substituir Store por PgLedger. As mesmas
+linhas `command_binding` / `link_tasks` agora admitem `pending`: conteúdo já
+persistido, mas **sem admissão de execução**, sem evento e sem worker iniciado.
+`Lease`/eventos LINK só são usados após transição para `claimed`.
+
+```sh
+python -B -m analyst.operational.runtime enqueue --db ./local-runtime.sqlite --command ./command.json
+# O processo terminou; o comando continua persistido como pending.
+python -B -m analyst.operational.runtime consume --db ./local-runtime.sqlite --message-id request-1
+python -B -m analyst.operational.runtime status --db ./local-runtime.sqlite --message-id request-1
+```
+
+Não executar o `submit` imediato antes deste exemplo para o mesmo ID. Para um
+comando já concluído, enqueue/consume não executam novamente. `submit` permanece
+compatível para comandos novos; para um binding pending já existente ele apenas
+retorna pending, exigindo consume explícito.
+
+Símbolos de encaixe em `runtime.py`:
+
+- `enqueue(store, body)`: valida entrada do processo Analista pela política local
+  do host, vincula conteúdo canônico/ID e tarefa atomicamente, não executa.
+- `consume(store, message_id, *, verified_executor_id)`: exige principal worker
+  fornecido pelo host, busca payload persistido, revalida política/tempo e reclama
+  um pending sob a mesma transação serializada. A transição exige geração 1,
+  identidade/validade esperadas, last_timestamp=0 e ausência de eventos anteriores.
+- `read_return(store, message_id, *, verified_recipient_id)`: exige principal
+  Analista do host e reutiliza readback validado. Autoriza leitura histórica
+  separadamente da identidade histórica do executor, sem alterar SELF-ACK.
+
+A CLI não aceita esses principais em opções ou JSON: associa os papéis pela
+invocação local e pipes que controla. Isso não autentica usuários remotos. O host
+continua permitindo somente a política sintética fixa; uma fronteira remota não
+pode copiar esses parâmetros do envelope. `status` interno é leitura de baixo
+nível, não endpoint de autorização externa.
+
+Distinção conservadora: pending válido pode ser consumido; pending vencido retorna
+pending_expired sem claim. Uma interrupção antes do commit da transição deixa
+pending; depois do commit deixa claimed. Qualquer claimed/running admitido sem
+terminal continua reconciliation_required, mesmo após lease vencido. Não há
+retorno para ready/pending, tentativa nova automática ou chamada a RECOVER_SQL
+da PR108. Reenvio reencontra o mesmo binding e não cria execução. Em conclusão,
+terminal+resultado continuam atômicos e ACK do Analista separado, como na PR131.
+Nenhum outbox externo foi criado. Não há garantia de exactly-once, chats conectados,
+PostgreSQL ou operação contínua.
+
+O schema físico da PR131 permanece igual e bancos existentes são aceitos sem
+migração. Código antigo trata pending sem terminal como reconciliação e não o
+executa. Não usar ferramentas externas para resetar estado/lease; isso quebraria
+a prova de ausência de execução. A autoridade de um comando pendente é reavaliada
+no consumo; policy/relógio não são concedidos pelo conteúdo persistido.
+
+Teste focal novo (4 casos, sem repetir a suíte DTO):
+
+```sh
+python -B -m unittest analyst.operational.test_entry.EntryTests -v
+```
+
+Cobre enqueue/encerramento/consumo/retorno/replay, conflito e principais inválidos,
+pending expirado, interrupção após claim e após efeito antes do terminal seguida
+de lease expirado (zero redispatch). A suíte original de runtime é regressão
+relevante porque submit/status/CLI foram modificados; não é nova prova remota.
