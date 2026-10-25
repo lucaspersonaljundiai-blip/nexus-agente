@@ -12,6 +12,7 @@ import argparse
 import copy
 import hashlib
 import sys
+import types
 import unicodedata
 import unittest
 from pathlib import Path
@@ -28,16 +29,72 @@ PINNED_FILES = {
 }
 
 
-def preflight(root: Path) -> None:
+# Import order is deliberate: dependencies precede the two consumers.
+_IMPORT_ORDER = (
+    ("nexus_integrado.trinity_ux_tap_audit",
+     "nexus_integrado/trinity_ux_tap_audit.py"),
+    ("nexus_integrado.nexus_adaptacao.channel_presentation",
+     "nexus_integrado/nexus_adaptacao/channel_presentation.py"),
+    ("nexus_integrado.nexus_adaptacao.family_pilot_buttons",
+     "nexus_integrado/nexus_adaptacao/family_pilot_buttons.py"),
+    ("nexus_integrado.trinity_ux_sender_witness",
+     "nexus_integrado/trinity_ux_sender_witness.py"),
+)
+_PACKAGE_NAMES = ("nexus_integrado", "nexus_integrado.nexus_adaptacao")
+
+
+def preflight(root: Path) -> dict[str, bytes]:
+    """Return verified byte snapshots so a later path swap cannot change imports."""
+    snapshots = {}
     for relative, expected in PINNED_FILES.items():
         src = root / relative
         if not src.is_file():
             raise SystemExit(f"BLOCKED missing original source: {relative}")
         data = src.read_bytes()
-        actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\x00" + data).hexdigest()
+        actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\x00" + data).hexdigest()
         if actual != expected:
             raise SystemExit(f"BLOCKED blob mismatch {relative}: {actual} != {expected}")
         print(f"PIN VERIFIED {relative}: {actual}", flush=True)
+        snapshots[relative] = data
+    return snapshots
+
+
+def load_pinned_sources(root: Path, snapshots: dict[str, bytes]):
+    """Execute only four verified snapshots; never import unpinned package __init__.
+
+    The original package __init__ imports additional source (rules.py). A normal
+    Python import executes that code even if the four leaf blobs were verified.
+    In this isolated witness, empty-path package shells prevent filesystem
+    discovery; dataclass imports can still resolve their own module identity.
+    """
+    for name in (*_PACKAGE_NAMES, *(name for name, _ in _IMPORT_ORDER)):
+        if name in sys.modules:
+            raise SystemExit(f"BLOCKED preloaded module: {name}")
+
+    for package in _PACKAGE_NAMES:
+        module = types.ModuleType(package)
+        module.__path__ = []
+        module.__package__ = package
+        sys.modules[package] = module
+        if "." in package:
+            parent, _, child = package.rpartition(".")
+            setattr(sys.modules[parent], child, module)
+
+    for name, relative in _IMPORT_ORDER:
+        module = types.ModuleType(name)
+        module.__file__ = str(root / relative)
+        module.__package__ = name.rpartition(".")[0]
+        sys.modules[name] = module
+        parent, _, child = name.rpartition(".")
+        setattr(sys.modules[parent], child, module)
+        exec(compile(snapshots[relative], module.__file__, "exec"), module.__dict__)
+
+    return (
+        sys.modules["nexus_integrado.trinity_ux_sender_witness"].witness_sender_then_ux,
+        sys.modules["nexus_integrado.nexus_adaptacao.family_pilot_buttons"].build_slot_menu,
+        sys.modules["nexus_integrado.nexus_adaptacao.family_pilot_buttons"].build_slot_confirmation,
+        sys.modules["nexus_integrado.nexus_adaptacao.family_pilot_buttons"].validate_slot_payload,
+    )
 
 
 if __name__ == "__main__":
@@ -46,12 +103,9 @@ if __name__ == "__main__":
                         help="Directory containing the four pinned Python source files")
     args = parser.parse_args()
     root = args.source_root.resolve()
-    preflight(root)
-    sys.path.insert(0, str(root))
-    from nexus_integrado.trinity_ux_sender_witness import witness_sender_then_ux
-    from nexus_integrado.nexus_adaptacao.family_pilot_buttons import (
-        build_slot_menu, build_slot_confirmation, validate_slot_payload
-    )
+    verified_snapshots = preflight(root)
+    (witness_sender_then_ux, build_slot_menu,
+     build_slot_confirmation, validate_slot_payload) = load_pinned_sources(root, verified_snapshots)
 
 def sid(i):
     return "NXS1." + format(i, "064x")
