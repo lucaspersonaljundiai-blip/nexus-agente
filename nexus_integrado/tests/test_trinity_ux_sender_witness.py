@@ -177,5 +177,75 @@ class UXSenderWitnessTests(unittest.TestCase):
         self.assertEqual(verdict.reason, "offer_validator_returned_value")
 
 
+    def test_same_visible_title_in_two_buttons_rejected(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[1]["reply"]["title"] = replies[0]["reply"]["title"]
+        self.assertTrue(audit_slot_flow(offer, confirmation()).meets_literal_two_taps)
+        verdict = self.check(offer)
+        self.assertTrue(verdict.sender_shape_passed)
+        self.assertEqual(verdict.reason, "offer_ambiguous_visible_titles")
+        self.assertIsNone(verdict.tap_audit)
+        self.assertFalse(verdict.compatible_offline)
+
+    def test_same_visible_title_in_three_buttons_rejected(self):
+        offer = button_menu(3)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[2]["reply"]["title"] = replies[0]["reply"]["title"]
+        self.assertEqual(self.check(offer).reason, "offer_ambiguous_visible_titles")
+
+    def test_same_visible_title_in_list_rejected(self):
+        offer = list_menu(5)
+        rows = offer["interactive"]["action"]["sections"][0]["rows"]
+        rows[2]["title"] = rows[0]["title"]
+        verdict = self.check(offer)
+        self.assertEqual(verdict.reason, "offer_ambiguous_visible_titles")
+        self.assertFalse(verdict.meets_two_decisions)
+
+    def test_duplicate_confirmation_labels_rejected(self):
+        confirm = confirmation()
+        replies = confirm["interactive"]["action"]["buttons"]
+        replies[1]["reply"]["title"] = "Confirmar"
+        verdict = self.check(button_menu(2), confirm)
+        self.assertEqual(verdict.reason, "confirmation_ambiguous_visible_titles")
+        self.assertFalse(verdict.compatible_offline)
+
+    def test_title_normalization_rejects_case_and_whitespace(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[1]["reply"]["title"] = " hORA 0 "
+        self.assertEqual(self.check(offer).reason, "offer_ambiguous_visible_titles")
+
+    def test_distinct_titles_keep_two_touches(self):
+        verdict = self.check(button_menu(3))
+        self.assertTrue(verdict.compatible_offline)
+        self.assertEqual(verdict.tap_audit.minimum_physical_taps, 2)
+
+    def test_distinct_titles_keep_list_three_touches(self):
+        verdict = self.check(list_menu(5))
+        self.assertTrue(verdict.compatible_offline)
+        self.assertEqual(verdict.tap_audit.minimum_physical_taps, 3)
+
+    def test_sender_error_precedes_ambiguous_title_check(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[1]["reply"]["title"] = replies[0]["reply"]["title"]
+        replies[1]["reply"]["id"] = replies[0]["reply"]["id"]
+        self.assertEqual(self.check(offer).reason, "offer_sender_rejected")
+
+    def test_ambiguous_titles_do_not_mutate_inputs(self):
+        offer, confirm = button_menu(2), confirmation()
+        offer["interactive"]["action"]["buttons"][1]["reply"]["title"] = "Hora 0"
+        saved = deepcopy((offer, confirm))
+        self.check(offer, confirm)
+        self.assertEqual((offer, confirm), saved)
+
+    def test_false_return_validator_precedes_ambiguous_title_check(self):
+        offer = button_menu(2)
+        offer["interactive"]["action"]["buttons"][1]["reply"]["title"] = "Hora 0"
+        verdict = witness_sender_then_ux(offer, confirmation(), validate_sender=lambda _: False)
+        self.assertEqual(verdict.reason, "offer_validator_returned_value")
+
+
 if __name__ == "__main__":
     unittest.main()
