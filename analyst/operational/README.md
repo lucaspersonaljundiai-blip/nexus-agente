@@ -330,3 +330,46 @@ Três testes novos de rota/limites e uma regressão de composição da CLI: opt-
 não habilita execução, rota fixa e túnel HTTPS, CA/hostname validados, redirects
 off, destino inválido antes de autenticação, timeout sem fallback e erro sanitizado.
 Todas as aberturas são simuladas; nenhum teste comprova conectividade pelo proxy.
+
+## Preflight finito exclusivo de identidade (sem ativação Render)
+
+Base PR137 `4019c9b6daae5d26bead902ca4939cc16ef5b0d1`. O helper
+`identity_preflight.run_once(enabled=False, authorization_header=None,
+expected_login=None, expected_id=None, managed_proxy=False)` reutiliza GitHubHTTP:
+único GET fixo https://api.github.com/user, TLS/hostname/CA existentes, redirects
+bloqueados, timeout 5s e resposta máxima 8192 bytes. Não executa a ponte/tarefa,
+não publica comentário e não consulta credenciais no ambiente ou disco.
+
+Host confiável fornece explicitamente política de login/ID e callback de capacidade
+efêmera, somente após autorizar aquela invocação. Sem enabled=True, não toca o
+callback nem rede. Retorna verified somente com HTTP200 e login/ID exatos; saída
+contém somente status, HTTPstatus, comparação e identidade esperada quando válida.
+Outros campos do perfil, identidade divergente, corpo/headers/erros e capacidade
+nunca são retornados. unverified não distingue por si só DNS/TLS/política/token;
+HTTP401 só é informado quando observado. Sem retry/fallback. Rota administrada
+segue opt-in do host e exige autorização própria; não contorna egress negado.
+
+```sh
+python -B -m analyst.operational.identity_preflight
+# {"status": "disabled"}; sem flag para ativar pelo módulo.
+python -B -m unittest analyst.operational.test_identity_preflight -v
+```
+
+Quatro testes novos offline: default-off/política inválida sem acesso à capacidade;
+GET fixo com comparação dupla e descarte dos demais dados; divergência/tipos/chaves
+duplicadas/corpo excessivo/header inválido rejeitados; HTTP401/erro de transporte
+sanitizados sem retry. Fixtures públicas somente; nenhum ensaio externo.
+
+**Execução futura no serviço Free permanece bloqueada.** Sem Shell/SSH/job avulso,
+o servidor atual não oferece invocação finita aprovada. Este helper não cria
+endpoint público, hook de startup/restart, serviço, marcador local ou credencial.
+Reinícios/spindown não são autorização nem garantem exactly-once; chamadas repetidas
+ao helper fazem novas consultas, exigindo controle externo do host. Não usar este
+módulo como start command esperando executar preflight autenticado.
+
+Antes de executar será necessário definir mecanismo seguro de invocação explícita
+no ambiente escolhido e autorizar uso de capacidade existente adequada, sem exigir
+credencial nova por presunção. Nenhuma presença/valor de credencial foi consultada
+nesta entrega. Diagnóstico operacional e ambiente permanecem sob coordenação do
+executor responsável; não houve alteração na branch de diagnóstico nem deploy.
+HTTPS anônimo comprovado em outro runtime não autentica conta, chats ou canal.
