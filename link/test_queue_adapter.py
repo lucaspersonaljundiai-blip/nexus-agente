@@ -11,6 +11,24 @@ class QueueAdapterTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 scoped_task_id(repo, issue)
 
+    def test_identifier_boundary_160_accepted_161_rejected_without_truncation(self):
+        repository = "o" * 39 + "/" + "r" * 100
+        expected = f"github:{repository}:100000000000"
+        self.assertEqual(len(expected), 160)
+        self.assertEqual(scoped_task_id(repository, 100000000000), expected)
+        self.assertEqual(len(f"github:{repository}:1000000000000"), 161)
+        with self.assertRaisesRegex(ValueError, "^task_id_too_long$"):
+            scoped_task_id(repository, 1000000000000)
+
+    def test_current_repository_identifier_unchanged(self):
+        self.assertEqual(scoped_task_id("lucaspersonaljundiai-blip/nexus-agente", 113),
+                         "github:lucaspersonaljundiai-blip/nexus-agente:113")
+
+    def test_select_offers_rejects_oversized_identity(self):
+        with self.assertRaisesRegex(ValueError, "^task_id_too_long$"):
+            select_offers("owner/" + "r" * 160,
+                          [Task(1, "proposal", "P0")], set(), set())
+
     def test_priority_and_blocked(self):
         tasks = [Task(9, "P1", "P1"), Task(46, "pilot", "P0"),
                  Task(10, "blocked", "P0", state="blocked")]

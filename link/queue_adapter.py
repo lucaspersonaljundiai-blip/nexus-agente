@@ -7,6 +7,7 @@ import re
 from task_queue import Task, eligible
 
 _REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+_MAX_TASK_ID_LENGTH = 160  # Matches the WorkerEvent/Lease identifier contract.
 
 @dataclass(frozen=True)
 class TaskOffer:
@@ -20,7 +21,10 @@ def scoped_task_id(repository: str, issue_number: int) -> str:
         raise ValueError("invalid_repository")
     if type(issue_number) is not int or issue_number <= 0:
         raise ValueError("invalid_issue_number")
-    return f"github:{repository}:{issue_number}"
+    task_id = f"github:{repository}:{issue_number}"
+    if len(task_id) > _MAX_TASK_ID_LENGTH:
+        raise ValueError("task_id_too_long")
+    return task_id
 
 def select_offers(repository: str, tasks: list[Task],
                   completed: set[int], capabilities: set[str]) -> list[TaskOffer]:
