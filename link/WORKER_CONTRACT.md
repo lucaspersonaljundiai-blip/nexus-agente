@@ -94,6 +94,8 @@ source is PR #111 `f49a7f184bde0208c727fad4c57dc2762d64bbb3`.
 | Symbol | Contract |
 | --- | --- |
 | `ContractError(ValueError)` | Rejection with a fixed safe reason code. Transport must sanitize other exception types. |
+| `MAX_EVENT_BYTES = 2048` | Maximum raw encoded envelope size; a parser resource bound, not scheduling policy. |
+| `decode_worker_event(raw: bytes) -> WorkerEvent` | Strict UTF-8 JSON decoder: bounded body, exactly seven fields, no duplicate keys or NaN/Infinity constants; delegates domain validation to `WorkerEvent`. Does NOT authenticate. |
 | `WorkerEvent(task_id: str, agent_id: str, event_id: str, lease_until: int, attempt: int, timestamp: int, status: str)` | Frozen validated envelope. Status is `running`, `heartbeat`, `succeeded` or `failed`; constructor rejects malformed identifiers, positive-integer fields or status. |
 | `WorkerEvent.digest() -> str` | SHA-256 of the canonical JSON envelope; dedup fingerprint, NOT a signature/authenticator. |
 | `Lease(task_id: str, agent_id: str, attempt: int, lease_until: int, status: str = "claimed", last_timestamp: int = 0)` | Frozen coordinator-owned snapshot. Status is `claimed`, `running`, `succeeded` or `failed`. Must never be constructed from an untrusted worker-supplied lease. |
@@ -164,3 +166,28 @@ scenarios and Python 3.11 execution, and obtains Engenheiro/Guardião review.
 Do not substitute the SQLite fixture for that ledger, trust request identity
 fields, or dispatch side effects from `accepted`/`duplicate`. These requirements
 do not authorize provisioning, deploying or using the pilot WhatsApp database.
+
+### Strict envelope decoder increment
+
+The decoder is independent of transport/claim policy. The current seven-field
+schema with three IDs capped at 160 ASCII characters fits well below 2 KiB in
+normal JSON; 2048 bytes leaves serialization margin while bounding parser work.
+Excess whitespace or verbose escape encodings may exceed that explicit wire
+limit and are rejected. Future payload/schema growth requires a reviewed bound.
+The transport must enforce a corresponding streaming/request-body limit before
+allocating a large body; checking existing bytes does not bound network ingress.
+
+Rejected inputs include missing/extra fields, duplicate keys (including escaped
+equivalent keys), invalid UTF-8/JSON, non-object or nested field values,
+nonstandard numeric constants and invalid domain scalars (e.g. boolean timestamps).
+Malformed JSON/depth errors become fixed `ContractError` codes without payload
+content. Reuse `WorkerEvent` validation rather than maintaining a second schema.
+Authentication and scope still come exclusively from the verified transport;
+successful decoding does not grant permission or change ledger state. Signature
+verification, where applicable, must use the original request bytes, not the
+canonical digest (which is only a deduplication fingerprint).
+
+Increment evidence: **7 new decoder tests + 18 existing contract tests = 25
+distinct focused cases PASS on Python 3.12.14**. The six unchanged prototype tests
+were not rerun for this parser-only change; their earlier result remains
+historical. No full-suite, Python 3.11 runtime or CI pass is inferred.

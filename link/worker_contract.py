@@ -10,6 +10,9 @@ import re
 from typing import Callable, ContextManager, Protocol
 
 
+MAX_EVENT_BYTES = 2048
+
+
 class ContractError(ValueError):
     """Fixed safe reason code; never includes the received payload."""
 
@@ -45,6 +48,41 @@ class WorkerEvent:
     def digest(self):
         raw = json.dumps(asdict(self), sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def decode_worker_event(raw: bytes) -> WorkerEvent:
+    """Decode one bounded UTF-8 JSON envelope, NOT authenticate its sender.
+
+    Seven flat fields fit well below 2 KiB with the existing 160-character IDs.
+    This wire-format resource bound is not a claim/priority/retry policy.
+    Reuse WorkerEvent validation; never include input in rejection messages.
+    """
+    if type(raw) is not bytes:
+        raise ContractError("invalid_body_type")
+    if not raw or len(raw) > MAX_EVENT_BYTES:
+        raise ContractError("invalid_body_size")
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ContractError("duplicate_field")
+            result[key] = value
+        return result
+
+    def reject_constant(_value):
+        raise ContractError("invalid_json_constant")
+
+    try:
+        body = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object,
+                          parse_constant=reject_constant)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
+        raise ContractError("invalid_json") from None
+    fields = {"task_id", "agent_id", "event_id", "lease_until", "attempt",
+              "timestamp", "status"}
+    if type(body) is not dict or body.keys() != fields:
+        raise ContractError("invalid_fields")
+    return WorkerEvent(**body)
 
 
 @dataclass(frozen=True)

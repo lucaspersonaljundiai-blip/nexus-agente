@@ -10,7 +10,8 @@ import threading
 import unittest
 
 from task_queue import Task, eligible
-from worker_contract import ContractError, Lease, WorkerEvent, apply_event
+from worker_contract import (ContractError, Lease, MAX_EVENT_BYTES, WorkerEvent,
+                             apply_event, decode_worker_event)
 
 
 class SQLiteFixture:
@@ -276,6 +277,72 @@ class WorkerContractTests(unittest.TestCase):
     def test_prototype_priority_unmodified(self):
         tasks = [Task(107, "Integration", "P1"), Task(46, "Pilot", "P0")]
         self.assertEqual([task.issue for task in eligible(tasks, set(), set())], [46, 107])
+
+
+class WorkerDecoderTests(unittest.TestCase):
+    def setUp(self):
+        self.event = WorkerEvent("github:owner/repo:46", "worker-a", "evt-1",
+                                 1100, 1, 1000, "running")
+        self.body = json.dumps(asdict(self.event)).encode("utf-8")
+
+    def rejects(self, raw, code):
+        with self.assertRaises(ContractError) as error:
+            decode_worker_event(raw)
+        self.assertEqual(str(error.exception), code)
+
+    def test_valid_envelope_roundtrips_and_preserves_digest(self):
+        decoded = decode_worker_event(self.body)
+        self.assertEqual(decoded, self.event)
+        self.assertEqual(decoded.digest(), self.event.digest())
+
+    def test_byte_bound_and_type(self):
+        padded = self.body + b" " * (MAX_EVENT_BYTES - len(self.body))
+        self.assertEqual(decode_worker_event(padded), self.event)
+        self.rejects(padded + b" ", "invalid_body_size")
+        self.rejects(b"", "invalid_body_size")
+        self.rejects(self.body.decode(), "invalid_body_type")
+
+    def test_bad_utf8_json_and_deep_structure_are_safe(self):
+        for raw in (b"\xffprivate-token", b'{"private-token":',
+                    b"[" * 1000 + b"0" + b"]" * 1000):
+            with self.subTest(size=len(raw)):
+                # A deep array either hits the parser recursion bound or is
+                # decoded then rejected for not being an envelope object.
+                with self.assertRaises(ContractError) as error:
+                    decode_worker_event(raw)
+                self.assertIn(str(error.exception), ("invalid_json", "invalid_fields"))
+                self.assertNotIn("private-token", str(error.exception))
+
+    def test_duplicate_including_escaped_key_is_rejected(self):
+        self.rejects(self.body[:-1] + b', "task_id": "other"}', "duplicate_field")
+        self.rejects(self.body[:-1] + b', "task_\\u0069d": "other"}', "duplicate_field")
+
+    def test_missing_unknown_and_nonobject_fields(self):
+        missing = asdict(self.event)
+        del missing["timestamp"]
+        extra = {**asdict(self.event), "private-token": "do-not-log"}
+        for body in (missing, extra, [], None, "private-token", 12):
+            with self.subTest(kind=type(body).__name__):
+                self.rejects(json.dumps(body).encode(), "invalid_fields")
+
+    def test_nonstandard_json_numbers_rejected(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            self.rejects(self.body.replace(b'1000', value.encode()),
+                         "invalid_json_constant")
+
+    def test_domain_validation_reused_for_bad_scalars_and_structures(self):
+        cases = [("timestamp", True, "invalid_integer"),
+                 ("attempt", 1.0, "invalid_integer"),
+                 ("lease_until", 2**63, "invalid_integer"),
+                 ("timestamp", -1, "invalid_integer"),
+                 ("timestamp", 1e100, "invalid_integer"),
+                 ("task_id", {"nested": "private-token"}, "invalid_identifier"),
+                 ("agent_id", ["worker-a"], "invalid_identifier"),
+                 ("status", {"nested": []}, "invalid_status")]
+        for field, value, code in cases:
+            with self.subTest(field=field, value_type=type(value).__name__):
+                body = {**asdict(self.event), field: value}
+                self.rejects(json.dumps(body).encode(), code)
 
 
 if __name__ == "__main__":
