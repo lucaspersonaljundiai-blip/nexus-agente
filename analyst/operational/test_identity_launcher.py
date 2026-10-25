@@ -109,6 +109,48 @@ class LauncherTests(unittest.TestCase):
         with self.assertRaises(OSError):
             os.fstat(seen[0])
 
+    def test_render_projection_is_explicit_and_confined(self):
+        root=self.root/'mount'
+        root.mkdir()
+        version=root/'version'
+        version.mkdir()
+        name='capability'
+        (version/name).write_bytes(FIXTURE)
+        (root/'..data').symlink_to('version',target_is_directory=True)
+        (root/name).symlink_to('..data/'+name)
+        self.assertEqual(launcher._read_beneath(str(root),name),FIXTURE)
+        with self.assertRaises(OSError):
+            launcher.read_designated(root/name)
+        with self.assertRaises(ValueError):
+            launcher.read_render_designated(root/name)
+        (root/name).unlink()
+        (root/name).symlink_to(version/name)
+        self.assertEqual(launcher._read_beneath(str(root),name),FIXTURE)
+        (root/name).unlink()
+        (root/name).symlink_to('../'+name)
+        with self.assertRaises(ValueError):
+            launcher._read_beneath(str(root),name)
+        (root/name).unlink()
+        (root/name).symlink_to(self.secret)
+        with self.assertRaises(ValueError):
+            launcher._read_beneath(str(root),name)
+
+    def test_render_projection_rejects_loop_nonfile_and_leaf_switch(self):
+        root=self.root/'mount'
+        root.mkdir()
+        name='capability'
+        (root/name).symlink_to(name)
+        with self.assertRaises(OSError):
+            launcher._read_beneath(str(root),name)
+        (root/name).unlink()
+        (root/name).mkdir()
+        with self.assertRaises(ValueError):
+            launcher._read_beneath(str(root),name)
+        (root/name).rmdir()
+        (root/name).symlink_to('different-name')
+        with self.assertRaises(ValueError):
+            launcher._read_beneath(str(root),name)
+
     def test_wait_failure_and_sigterm_stop_and_reap_child(self):
         child=Mock()
         child.poll.return_value=None

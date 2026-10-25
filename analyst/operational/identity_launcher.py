@@ -21,6 +21,10 @@ def read_designated(path):
     if not Path(path).is_absolute():
         raise ValueError()
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    return read_fd_and_close(fd)
+
+
+def read_fd_and_close(fd):
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size > 4096:
@@ -37,7 +41,77 @@ def read_designated(path):
         os.close(fd)
 
 
-def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', diagnostic=None):
+def _read_beneath(directory, name):
+    """Resolve a host-projected file only inside an already designated directory.
+
+    Each opened component uses O_NOFOLLOW; symlinks are read as metadata and
+    resolved under the pinned directory descriptor. No outside path is opened.
+    This trusts the host to provision this directory, not an untrusted caller.
+    """
+    if not name or name in ('.','..') or '/' in name:
+        raise ValueError()
+    root = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    current = root
+    remaining = [name]
+    walked = []
+    links = 0
+    try:
+        while remaining:
+            part, rest = remaining[0], remaining[1:]
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+            if rest:
+                flags |= os.O_DIRECTORY
+            try:
+                fd = os.open(part, flags, dir_fd=current)
+            except OSError as error:
+                if error.errno not in (errno.ELOOP, errno.ENOTDIR) or links >= 8:
+                    raise
+                target = os.readlink(part, dir_fd=current)
+                links += 1
+                if os.path.isabs(target):
+                    # Absolute links are acceptable only within this exact root.
+                    target = str(Path(target).relative_to(directory))
+                    path = []
+                else:
+                    path = walked.copy()
+                for component in target.split('/') + rest:
+                    if component in ('', '.'):
+                        continue
+                    if component == '..':
+                        if not path:
+                            raise ValueError()
+                        path.pop()
+                    else:
+                        path.append(component)
+                if not path or path[-1] != name:
+                    raise ValueError()
+                if current != root:
+                    os.close(current)
+                current, walked, remaining = root, [], path
+                continue
+            if not rest:
+                return read_fd_and_close(fd)
+            if current != root:
+                os.close(current)
+            current = fd
+            walked.append(part)
+            remaining = rest
+        raise ValueError()
+    finally:
+        if current != root:
+            os.close(current)
+        os.close(root)
+
+
+def read_render_designated(path):
+    path = Path(path)
+    if path.parent != Path('/etc/secrets') or not path.is_absolute():
+        raise ValueError()
+    return _read_beneath('/etc/secrets', path.name)
+
+
+def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', diagnostic=None,
+           render_projected_secret=False):
     """Returns a sanitized exit code; never passes parent environment to child."""
     read_fd = write_fd = None
     child = None
@@ -65,7 +139,8 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', di
             if not check.active:
                 return 1
             phase = 'secret_file_invalid'
-            value = read_designated(secret_file)
+            value = (read_render_designated(secret_file) if render_projected_secret is True
+                     else read_designated(secret_file))
             phase = 'private_pipe_failed'
             read_fd, write_fd = os.pipe()
             # <=4007 bytes, fits POSIX PIPE_BUF on this Linux host before spawn.
@@ -138,12 +213,14 @@ def main(argv=None):
     parser.add_argument('--enable',action='store_true')
     parser.add_argument('--host-policy')
     parser.add_argument('--secret-file')
+    parser.add_argument('--render-projected-secret',action='store_true',
+                        help='Explicit host opt-in to confined /etc/secrets projection links')
     reasons = []
     try:
         args = parser.parse_args(argv)
         code = launch(enabled=args.enable,policy_path=args.host_policy,
                       secret_file=args.secret_file,port=os.environ.get('PORT','8000'),
-                      diagnostic=reasons.append)
+                      diagnostic=reasons.append,render_projected_secret=args.render_projected_secret)
     except Exception:
         code = 1
     if code:
