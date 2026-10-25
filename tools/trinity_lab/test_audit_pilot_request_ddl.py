@@ -81,6 +81,71 @@ class AuditTests(unittest.TestCase):
             a.audit(data, shas)
         self.assertEqual(check(engine=data["engine"].decode())["state"], "DDL_IN_REQUEST")
 
+    def test_phase_direct_ddl_not_mistaken_for_clean(self):
+        e = """def ingest_pilot_message(x):
+    from .family_pilot_window import phase
+    phase(cur)
+"""
+        w = """def bootstrap(cur):
+    cur.execute("SELECT 1")
+def phase(cur):
+    cur.execute("CREATE TABLE dangerous (id int)")
+"""
+        x = check(engine=e, window=w)
+        self.assertEqual(x["state"], "DDL_IN_REQUEST")
+        self.assertEqual(x["downstream_phase_ddl_sites"], 1)
+
+    def test_phase_dynamic_sql_not_mistaken_for_clean(self):
+        e = """def ingest_pilot_message(x):
+    from .family_pilot_window import phase
+    phase(cur)
+"""
+        w = """def bootstrap(cur):
+    cur.execute("SELECT 1")
+def phase(cur):
+    cur.execute(dynamic_sql)
+"""
+        x = check(engine=e, window=w)
+        self.assertEqual(x["state"], "INDETERMINATE")
+        self.assertGreater(x["unresolved"], 0)
+
+    def test_unsupported_sql_sink_fails_closed(self):
+        e = """def ingest_pilot_message(x):
+    cur.executemany("CREATE TABLE hidden (id int)", [])
+    cur.executescript("CREATE TABLE also_hidden (id int)")
+"""
+        x = check(engine=e)
+        self.assertEqual(x["state"], "INDETERMINATE")
+        self.assertEqual(x["unresolved"], 2)
+
+    def test_execute_without_sql_is_unresolved(self):
+        e = """def ingest_pilot_message(x):
+    cur.execute()
+"""
+        self.assertEqual(check(engine=e)["state"], "INDETERMINATE")
+
+    def test_aliased_bootstrap_is_not_silently_clean(self):
+        e = """def ingest_pilot_message(x):
+    from .family_pilot_window import bootstrap as setup
+    setup(cur)
+"""
+        x = check(engine=e)
+        self.assertEqual(x["state"], "DDL_IN_REQUEST")
+        self.assertEqual(x["breakdown"]["window_bootstrap"], 2)
+
+    def test_unreached_phase_is_not_promoted_to_live_path(self):
+        e = """def ingest_pilot_message(x):
+    cur.execute("SELECT 1")
+"""
+        w = """def bootstrap(cur):
+    cur.execute("SELECT 1")
+def phase(cur):
+    cur.execute("CREATE TABLE not_reached (id int)")
+"""
+        x = check(engine=e, window=w)
+        self.assertEqual(x["state"], "CHECKED_PATHS_CLEAN")
+        self.assertEqual(x["downstream_phase_ddl_sites"], 0)
+
     def test_cli_blocked_when_sha_wrong(self):
         with tempfile.TemporaryDirectory() as root:
             args = ["--source-root", root]
