@@ -33,6 +33,26 @@ class UXSenderWitness:
         return self.compatible_offline and self.tap_audit.meets_two_decisions
 
 
+def _has_ambiguous_visible_titles(payload: dict) -> bool:
+    """Reject visually indistinguishable choices, independently of unique IDs.
+
+    This is a conservative *witness* rule, not a claim about current Meta API
+    enforcement. Inspect final displayed titles, not internal slot identities.
+    """
+    obj = payload["interactive"]
+    action = obj["action"]
+    if obj["type"] == "button":
+        titles = [button["reply"]["title"] for button in action["buttons"]]
+    elif obj["type"] == "list":
+        titles = [row["title"] for section in action["sections"] for row in section["rows"]]
+    else:
+        raise ValueError("Unknown interactive kind")
+    if any(type(title) is not str for title in titles):
+        raise ValueError("Invalid visible title")
+    folded = [title.strip().casefold() for title in titles]
+    return len(folded) != len(set(folded))
+
+
 def witness_sender_then_ux(
     offer: dict,
     confirmation: dict,
@@ -68,6 +88,11 @@ def witness_sender_then_ux(
                 return UXSenderWitness(False, None, f"{name}_validator_returned_value")
             if candidate != payload:
                 return UXSenderWitness(False, None, f"{name}_validator_mutated_payload")
+        # A strict sender may accept two different slot IDs with identical
+        # visible labels. Never call such a menu UX-compatible offline.
+        for name, payload in (("offer", frozen_offer), ("confirmation", frozen_confirmation)):
+            if _has_ambiguous_visible_titles(payload):
+                return UXSenderWitness(True, None, f"{name}_ambiguous_visible_titles")
         try:
             taps = audit_slot_flow(
                 frozen_offer, frozen_confirmation, navigation_steps=navigation_steps
