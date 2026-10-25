@@ -107,9 +107,13 @@ def make_server(port, *, app=None, host='0.0.0.0'):
     return server
 
 
-def host_application(*, enabled=False, policy_path=None, auth_fd=None):
+def host_application(*, enabled=False, policy_path=None, auth_fd=None, repository_read=False):
     """Only explicit host file + inherited pipe; never consult visitor fields."""
-    closed = IdentityAdmin()
+    app_type = IdentityAdmin
+    if repository_read is True:
+        from analyst.operational.repository_read import RepositoryReadAdmin
+        app_type = RepositoryReadAdmin
+    closed = app_type()
     if enabled is not True or policy_path is None or auth_fd is None:
         return closed
     try:
@@ -122,7 +126,7 @@ def host_application(*, enabled=False, policy_path=None, auth_fd=None):
             return closed
         # Validate all public configuration before touching the private pipe.
         header = None
-        app = IdentityAdmin(enabled=True, trust=Trust(policy['audience'],
+        app = app_type(enabled=True, trust=Trust(policy['audience'],
             policy['account_login'],policy['account_id'],bytes.fromhex(key)),
             capability_kind=policy['capability_kind'], authorization_header=lambda:header)
         if not app.active:
@@ -138,6 +142,7 @@ def main(argv=None):
     parser.add_argument('--enable',action='store_true')
     parser.add_argument('--host-policy')
     parser.add_argument('--auth-fd',type=int)
+    parser.add_argument('--repository-read',action='store_true')
     try:
         args = parser.parse_args(argv)
     except Exception:
@@ -146,10 +151,12 @@ def main(argv=None):
     port = os.environ.get('PORT','8000')
     if not re.fullmatch(r'[0-9]{1,5}',port) or not 1 <= int(port) <= 65535:
         raise SystemExit('invalid PORT')
-    app = host_application(enabled=args.enable,policy_path=args.host_policy,auth_fd=args.auth_fd)
+    app = host_application(enabled=args.enable,policy_path=args.host_policy,auth_fd=args.auth_fd,
+                           repository_read=args.repository_read)
     with make_server(int(port),app=app) as server:
         server.serve_forever(poll_interval=0.2)
 
 
 if __name__ == '__main__':
     main()
+

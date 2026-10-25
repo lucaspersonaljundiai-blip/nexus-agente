@@ -111,7 +111,7 @@ def read_render_designated(path):
 
 
 def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', diagnostic=None,
-           render_projected_secret=False):
+           render_projected_secret=False, repository_read=False):
     """Returns a sanitized exit code; never passes parent environment to child."""
     read_fd = write_fd = None
     child = None
@@ -123,6 +123,11 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', di
         if type(port) is not str or not re.fullmatch(r'[0-9]{1,5}',port) or not 1 <= int(port) <= 65535:
             return 1
         command = [sys.executable,'-B','-m','analyst.operational.identity_server']
+        app_type = IdentityAdmin
+        if repository_read is True:
+            from analyst.operational.repository_read import RepositoryReadAdmin
+            app_type = RepositoryReadAdmin
+            command += ['--repository-read']
         if enabled is True:
             # Fail before secret access/spawn if host's public configuration is bad.
             phase = 'public_policy_invalid'
@@ -133,7 +138,7 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', di
             key = policy['public_key_hex']
             if type(key) is not str or not re.fullmatch('[0-9a-f]{64}',key):
                 return 1
-            check = IdentityAdmin(enabled=True,trust=Trust(policy['audience'],
+            check = app_type(enabled=True,trust=Trust(policy['audience'],
                 policy['account_login'],policy['account_id'],bytes.fromhex(key)),
                 capability_kind=policy['capability_kind'],authorization_header=lambda:None)
             if not check.active:
@@ -213,6 +218,7 @@ def main(argv=None):
     parser.add_argument('--enable',action='store_true')
     parser.add_argument('--host-policy')
     parser.add_argument('--secret-file')
+    parser.add_argument('--repository-read',action='store_true')
     parser.add_argument('--render-projected-secret',action='store_true',
                         help='Explicit host opt-in to confined /etc/secrets projection links')
     reasons = []
@@ -220,7 +226,8 @@ def main(argv=None):
         args = parser.parse_args(argv)
         code = launch(enabled=args.enable,policy_path=args.host_policy,
                       secret_file=args.secret_file,port=os.environ.get('PORT','8000'),
-                      diagnostic=reasons.append,render_projected_secret=args.render_projected_secret)
+                      diagnostic=reasons.append,render_projected_secret=args.render_projected_secret,
+                      repository_read=args.repository_read)
     except Exception:
         code = 1
     if code:
