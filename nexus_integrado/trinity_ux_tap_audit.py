@@ -28,6 +28,12 @@ def _interactive(payload: dict) -> dict:
     obj = payload.get("interactive")
     if type(obj) is not dict or obj.get("type") not in ("button", "list"):
         raise ValueError("Unsupported interactive WhatsApp shape")
+    # Reject obviously unsendable UX fixtures. This is intentionally a
+    # minimal presentation check, not a replacement for transport validation.
+    body = obj.get("body")
+    if (type(body) is not dict or type(body.get("text")) is not str
+            or not body["text"].strip() or len(body["text"]) > 1024):
+        raise ValueError("Invalid visible interactive body")
     if type(obj.get("action")) is not dict:
         raise ValueError("Missing interactive action")
     return obj
@@ -41,8 +47,11 @@ def _replies(buttons: object) -> list[dict]:
         if type(item) is not dict or item.get("type") != "reply":
             raise ValueError("Invalid reply button")
         reply = item.get("reply")
-        if type(reply) is not dict or not isinstance(reply.get("id"), str) or not reply["id"]:
+        if type(reply) is not dict or type(reply.get("id")) is not str or not reply["id"]:
             raise ValueError("Missing reply identity")
+        if (type(reply.get("title")) is not str or not reply["title"].strip()
+                or len(reply["title"]) > 20):
+            raise ValueError("Invalid visible reply title")
         result.append(reply)
     if len({item["id"] for item in result}) != len(result):
         raise ValueError("Duplicate reply identities")
@@ -50,16 +59,22 @@ def _replies(buttons: object) -> list[dict]:
 
 
 def _list_choices(action: dict) -> tuple[list[dict], int]:
-    if not isinstance(action.get("button"), str) or not action["button"]:
+    if (type(action.get("button")) is not str or not action["button"].strip()
+            or len(action["button"]) > 20):
         raise ValueError("List requires a visible open-menu button")
     sections = action.get("sections")
     if type(sections) is not list or len(sections) != 1 or type(sections[0]) is not dict:
         raise ValueError("Invalid list sections")
+    title = sections[0].get("title")
+    if type(title) is not str or not title.strip() or len(title) > 24:
+        raise ValueError("Invalid visible list section title")
     rows = sections[0].get("rows")
     if type(rows) is not list or not 1 <= len(rows) <= 10:
         raise ValueError("List must have 1-10 rows")
-    if any(type(row) is not dict or not isinstance(row.get("id"), str) or not row["id"] for row in rows):
-        raise ValueError("Invalid list row")
+    if any(type(row) is not dict or type(row.get("id")) is not str or not row["id"]
+           or type(row.get("title")) is not str or not row["title"].strip()
+           or len(row["title"]) > 24 for row in rows):
+        raise ValueError("Invalid visible list row")
     if len({row["id"] for row in rows}) != len(rows):
         raise ValueError("Duplicate list row identities")
     choices: list[dict] = []
