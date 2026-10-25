@@ -46,8 +46,17 @@ def sql(fn, consts):
             loops[n.target.id] = consts.get(n.iter.id)
     ddl, unknown = 0, 0
     for n in ast.walk(fn):
-        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-                and n.func.attr == "execute" and n.args):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)):
+            continue
+        # These sinks can execute SQL but need a different semantic analysis.
+        # Never certify a clean request by silently skipping them.
+        if n.func.attr in ("executemany", "executescript"):
+            unknown += 1
+            continue
+        if n.func.attr != "execute":
+            continue
+        if not n.args:
+            unknown += 1
             continue
         arg = n.args[0]
         val = arg.value if isinstance(arg, ast.Constant) else (
@@ -73,43 +82,60 @@ def audit(sources, shas):
     direct, u1 = sql(ingest, constants(eng))
     wcount, u2 = sql(bootstrap, constants(win))
     rcount, u3 = sql(install, constants(rec))
-    called = {n.func.id for n in ast.walk(ingest)
-              if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
-    imported = {(n.module, a.name) for n in ast.walk(ingest)
-                if isinstance(n, ast.ImportFrom) for a in n.names}
+    def calls(fn):
+        return {n.func.id for n in ast.walk(fn)
+                if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)}
+
+    def binds(fn):
+        return {(n.module, a.name, a.asname or a.name)
+                for n in ast.walk(fn) if isinstance(n, ast.ImportFrom)
+                for a in n.names}
+
+    called, imported = calls(ingest), binds(ingest)
+
+    def reaches(bound, called_names, module, name):
+        return any(m == module and f == name and alias in called_names
+                   for m, f, alias in bound)
+
     unknown = u1 + u2 + u3
     for fn, mod in (("bootstrap", "family_pilot_window"),
                     ("install_schema", "family_pilot_receipts")):
-        if fn in called and (mod, fn) not in imported:
+        if fn in called and not reaches(imported, called, mod, fn):
             unknown += 1
+    bootstrap_reached = reaches(imported, called, "family_pilot_window", "bootstrap")
+    install_reached = reaches(imported, called, "family_pilot_receipts", "install_schema")
     breakdown = {
         "direct": direct,
-        "window_bootstrap": wcount if ("family_pilot_window", "bootstrap") in imported and "bootstrap" in called else 0,
-        "receipts_install": rcount if ("family_pilot_receipts", "install_schema") in imported and "install_schema" in called else 0,
+        "window_bootstrap": wcount if bootstrap_reached else 0,
+        "receipts_install": rcount if install_reached else 0,
     }
     phase = function(win, "phase")
+    # The old scanner followed phase->bootstrap, but skipped SQL in phase itself.
+    # Report direct and transitively reached DDL separately, without double-counting.
+    phase_direct, phase_unknown = sql(phase, constants(win))
     phase_bootstraps = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
                            and n.func.id == "bootstrap" for n in ast.walk(phase))
-    phase_reached = "phase" in called and ("family_pilot_window", "phase") in imported
+    phase_reached = reaches(imported, called, "family_pilot_window", "phase")
     if "_patient_turn" in called:
         patient = function(eng, "_patient_turn")
-        patient_called = any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
-                             and n.func.id == "phase" for n in ast.walk(patient))
-        patient_import = any(isinstance(n, ast.ImportFrom) and n.module == "family_pilot_window"
-                             and any(a.name == "phase" for a in n.names) for n in ast.walk(patient))
-        phase_reached |= patient_called and patient_import
-        if patient_called and not patient_import:
+        patient_called, patient_imports = calls(patient), binds(patient)
+        phase_reached |= reaches(patient_imports, patient_called, "family_pilot_window", "phase")
+        if "phase" in patient_called and not reaches(patient_imports, patient_called,
+                                                      "family_pilot_window", "phase"):
             unknown += 1
-    if "phase" in called and ("family_pilot_window", "phase") not in imported:
+    if "phase" in called and not reaches(imported, called, "family_pilot_window", "phase"):
         unknown += 1
-    downstream = wcount if phase_reached and phase_bootstraps else 0
+    if phase_reached:
+        unknown += phase_unknown
+    downstream = (phase_direct + (wcount if phase_bootstraps else 0)) if phase_reached else 0
     total = sum(breakdown.values())
     state = "DDL_IN_REQUEST" if total or downstream else ("INDETERMINATE" if unknown else "CHECKED_PATHS_CLEAN")
     return {"state": state, "direct_request_ddl_sites": total,
             "breakdown": breakdown, "downstream_phase_ddl_sites": downstream,
+            "phase_direct_ddl_sites": phase_direct if phase_reached else 0,
             "unresolved": unknown, "blobs": {k: shas[k] for k in FILES},
             "runtime_or_e2e_proven": False,
-            "scope": "limited AST paths: ingest, bootstrap, install_schema, ingest/patient_turn->phase"}
+            "scope": "limited AST paths: ingest, bootstrap, install_schema, ingest/patient_turn->phase; unsupported SQL sinks indeterminate"}
 
 
 def main(argv=None):
