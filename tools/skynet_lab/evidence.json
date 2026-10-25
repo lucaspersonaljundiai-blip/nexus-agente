@@ -1,0 +1,39 @@
+{
+  "base_sha": "3c8cc98ee06dfd56244765f725c31c927b4be574",
+  "cases": {
+    "conflicting_message": "PASS: rejected",
+    "effect_before_persist_failure": "PASS: reconcile, no reinvocation",
+    "exact_replay": "PASS: one invocation",
+    "lost_ack_readback": "PASS: persisted result, no reinvocation",
+    "revoked": "PASS: no execution",
+    "wrong_recipient": "PASS: no execution",
+    "wrong_sender": "PASS: no execution"
+  },
+  "handler_calls": 1,
+  "host_pid": 1706,
+  "kind": "SQLite local transport rehearsal; not operational Skynet",
+  "pids": {
+    "analyst-operational": 1708,
+    "skynet-test-worker": 1709
+  },
+  "python": "3.12.14",
+  "roundtrip": {
+    "analyst_ack": true,
+    "result": {
+      "code": "completed",
+      "correlation_id": "lab-correlation-1",
+      "executor_id": "skynet-test-worker",
+      "fixture_digest": "2b43d16e6c02280a8cbc51a4e42812f4dea7e0589ba1abfb8874a5c70126cc57",
+      "invocation_index": 1,
+      "message_id": "lab-message-1",
+      "pid": 1709,
+      "reviewed": true
+    },
+    "result_digest": "def6ebf205e9544fd1b5163f67d57d5931f8db6622d25d77ade169e2c51e05fc",
+    "self_ack": false,
+    "status": "received",
+    "terminal_digest": "0234bfb6f2751d7a31850cb004ee85681f70662a3566390edfc46389f3ba41d1"
+  },
+  "sqlite": "3.53.1",
+  "timestamp": 1792935769
+}
