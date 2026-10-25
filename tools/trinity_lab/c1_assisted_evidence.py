@@ -1,0 +1,164 @@
+"""Offline, fail-closed QA of *assisted* NEXUS GitHub contact evidence.
+
+Input is a curated JSON array of issue-comment snapshots. No network, token,
+executor, or storage writes. A PASS certifies only the document-level exchange.
+"""
+
+import json
+import re
+import sys
+from collections import Counter
+
+ISSUE_URL = "https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/134"
+REQUEST_TYPES = {"TESTE_ASSISTIDO", "CONTATO_ASSISTIDO"}
+ACK_TYPES = {"ACK_ASSISTIDO", "ACK_RECEBIDO_ASSISTIDO"}
+DIRECTIONS = {("Skynet", "Analista"), ("Analista", "Skynet")}
+FIELDS = {"origem", "destinatário", "tipo", "correlation_id", "mensagem_original", "status"}
+CORRELATION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{8,160}$")
+COMMENT_LINK = re.compile(re.escape(ISSUE_URL) + r"#issuecomment-([1-9][0-9]*)\Z")
+
+
+def _fields(body):
+    if not isinstance(body, str):
+        raise ValueError("body não é texto")
+    result = {}
+    for line in body.splitlines():
+        match = re.fullmatch(r"([A-Za-z_áéíóúãõçÁÉÍÓÚÃÕÇ]+):\s*(.*?)\s*", line)
+        if match and match.group(1).lower() in FIELDS:
+            name = match.group(1).lower()
+            if name in result:
+                raise ValueError("campo duplicado: " + name)
+            result[name] = match.group(2)
+    return result
+
+
+def _url_of(comment):
+    url = comment.get("url", "")
+    if not isinstance(url, str):
+        raise ValueError("URL não textual")
+    match = COMMENT_LINK.fullmatch(url)
+    if not match:
+        raise ValueError("URL fora da issue #134 ou não canônica")
+    if str(comment.get("id", "")) != match.group(1):
+        raise ValueError("ID não coincide com fragmento da URL")
+    return url
+
+
+def _ack_actor(body, fields):
+    if "origem" in fields:
+        return fields["origem"]
+    first = body.splitlines()[0].strip() if body.splitlines() else ""
+    match = re.fullmatch(r"(?i)(SKYNET|ANALISTA)\s*\|\s*ACK\b.*", first)
+    return match.group(1).capitalize() if match else None
+
+
+def inspect_comments(comments):
+    """Return a conservative evidence verdict without certifying autonomy.
+
+    Comment format: {id, url, body, user: {login}}. This audits exactly
+    two directed assisted request/ACK pairs, not a general GitHub queue.
+    """
+    errors, parsed, logins = [], [], []
+    if not isinstance(comments, list) or not comments:
+        errors.append("snapshot vazio ou inválido")
+        comments = []
+    identifiers = set()
+    for index, comment in enumerate(comments):
+        try:
+            if not isinstance(comment, dict):
+                raise ValueError("comentário inválido")
+            url = _url_of(comment)
+            if url in identifiers:
+                raise ValueError("comentário duplicado")
+            identifiers.add(url)
+            actor = comment.get("user") or {}
+            login = actor.get("login") if isinstance(actor, dict) else None
+            if not isinstance(login, str) or not login.strip():
+                raise ValueError("autor GitHub ausente")
+            logins.append(login)
+            body = comment.get("body", "")
+            fields = _fields(body)
+            corr = fields.get("correlation_id", "")
+            if not CORRELATION.fullmatch(corr):
+                raise ValueError("correlation_id inválido/ausente")
+            kind = fields.get("tipo", "")
+            if kind in REQUEST_TYPES:
+                if (fields.get("origem"), fields.get("destinatário")) not in DIRECTIONS:
+                    raise ValueError("direção da solicitação inválida")
+                role = "request"
+            elif kind in ACK_TYPES or ("ACK" in body.splitlines()[0].upper() and "RECEBIDO" in body.splitlines()[0].upper()):
+                if kind and kind not in ACK_TYPES:
+                    raise ValueError("tipo de ACK conflitante")
+                if "RECEBIDO" not in body.upper():
+                    raise ValueError("ACK não confirma recebimento")
+                role = "ack"
+            else:
+                raise ValueError("tipo não é contato assistido/ACK")
+            parsed.append({"url": url, "body": body, "fields": fields, "role": role, "login": login})
+        except (TypeError, ValueError, KeyError) as exc:
+            errors.append(f"comentário[{index}]: {exc}")
+
+    requests = [entry for entry in parsed if entry["role"] == "request"]
+    acknowledgments = [entry for entry in parsed if entry["role"] == "ack"]
+    seen_correlation = Counter(entry["fields"]["correlation_id"] for entry in requests)
+    if any(n != 1 for n in seen_correlation.values()):
+        errors.append("correlation_id reutilizado entre solicitações")
+    actual_directions = Counter((entry["fields"]["origem"], entry["fields"]["destinatário"]) for entry in requests)
+    if actual_directions != Counter({direction: 1 for direction in DIRECTIONS}):
+        errors.append("exige exatamente uma solicitação em cada sentido")
+    if len(requests) != 2 or len(acknowledgments) != 2:
+        errors.append("exige exatamente duas solicitações e dois ACKs")
+
+    used_acks, valid_pairs = set(), 0
+    for req in requests:
+        rf = req["fields"]
+        target = req["url"]
+        linked = [ack for ack in acknowledgments if ack["fields"].get("mensagem_original") == target]
+        if len(linked) != 1:
+            errors.append("ACK ausente/duplicado para " + target)
+            continue
+        ack = linked[0]
+        used_acks.add(ack["url"])
+        af = ack["fields"]
+        if af["correlation_id"] != rf["correlation_id"]:
+            errors.append("ACK com correlation_id divergente")
+            continue
+        if _ack_actor(ack["body"], af) != rf["destinatário"]:
+            errors.append("autor autodeclarado do ACK não corresponde ao destinatário")
+            continue
+        if af.get("destinatário") and af["destinatário"] != rf["origem"]:
+            errors.append("destinatário de retorno divergente")
+            continue
+        valid_pairs += 1
+    if len(used_acks) != len(acknowledgments):
+        errors.append("ACK sem solicitação original associada")
+
+    return {
+        "status": "PASS_CONTATO_ASSISTIDO" if not errors else "FALHA_EVIDENCIA_ASSISTIDA",
+        "valid_pairs": valid_pairs,
+        "expected_pairs": 2,
+        "comments_seen": len(comments),
+        "github_logins": sorted(set(logins)),
+        "github_account_shared": len(set(logins)) == 1 if logins else None,
+        "independent_chat_identities_proven": False,
+        "automatic_invocation_proven": False,
+        "executed_command_proven": False,
+        "atomic_claim_proven": False,
+        "worker_durable_ack_proven": False,
+        "errors": errors,
+    }
+
+
+def main():
+    try:
+        result = inspect_comments(json.load(sys.stdin))
+    except (ValueError, json.JSONDecodeError, TypeError) as exc:
+        result = {"status": "FALHA_EVIDENCIA_ASSISTIDA", "errors": [str(exc)],
+                  "automatic_invocation_proven": False}
+    json.dump(result, sys.stdout, ensure_ascii=False, sort_keys=True)
+    sys.stdout.write("\n")
+    return 0 if result["status"] == "PASS_CONTATO_ASSISTIDO" else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
