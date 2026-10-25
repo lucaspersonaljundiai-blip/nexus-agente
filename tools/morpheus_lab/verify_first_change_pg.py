@@ -46,7 +46,7 @@ def insert(c,table,row):
 
 
 def run(db):
-    sys.path[:0]=[str(ROOT/'nexus_integrado'),str(ROOT/'nexus_integrado/tests'),str(ROOT/'fixture')]
+    sys.path[:0]=[str(ROOT/'nexus_integrado'),str(ROOT/'nexus_integrado/tests')]
     import test_morpheus_change_finalize_v2 as f
     import morpheus_change_claim_v2 as claim
     import morpheus_change_finalize_v2 as finish
