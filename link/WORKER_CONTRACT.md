@@ -79,3 +79,88 @@ The full NEXUS suite is not available in this partial snapshot; no full-suite
 PASS is claimed. Engenheiro must review the chosen ledger/claim integration.
 
 No deployment, environment changes, remote database, secrets or new costs.
+
+## Public API and compatibility — response to LINK review
+
+Reviewed against PR #108 `38d17b149117e534d3ff58c801814e019f5fec87`:
+its only change since the original reference is `link/INTEGRATION_PLAN.md`.
+The discovery/selection Python interfaces are unchanged. Published contract
+source is PR #111 `f49a7f184bde0208c727fad4c57dc2762d64bbb3`.
+
+### File interfaces
+
+`worker_contract.py` exports the integration API (all standard library):
+
+| Symbol | Contract |
+| --- | --- |
+| `ContractError(ValueError)` | Rejection with a fixed safe reason code. Transport must sanitize other exception types. |
+| `WorkerEvent(task_id: str, agent_id: str, event_id: str, lease_until: int, attempt: int, timestamp: int, status: str)` | Frozen validated envelope. Status is `running`, `heartbeat`, `succeeded` or `failed`; constructor rejects malformed identifiers, positive-integer fields or status. |
+| `WorkerEvent.digest() -> str` | SHA-256 of the canonical JSON envelope; dedup fingerprint, NOT a signature/authenticator. |
+| `Lease(task_id: str, agent_id: str, attempt: int, lease_until: int, status: str = "claimed", last_timestamp: int = 0)` | Frozen coordinator-owned snapshot. Status is `claimed`, `running`, `succeeded` or `failed`. Must never be constructed from an untrusted worker-supplied lease. |
+| `Transaction.receipt(event_id: str) -> str \| None` | Read globally unique durable event digest. |
+| `Transaction.lease(task_id: str) -> Lease \| None` | Read authoritative lease under the grant/recovery lock. |
+| `Transaction.record(event: WorkerEvent, lease: Lease) -> None` | Atomically record accepted envelope/receipt and next lease within the same transaction; no external work. |
+| `Ledger.transaction() -> ContextManager[Transaction]` | Serialize events with coordinator grants/recovery, commit on success and roll back on failure; obey the lock/linearization requirements above. No production implementation is included. |
+
+Entry point:
+
+```python
+apply_event(
+    ledger: Ledger,
+    event: WorkerEvent,
+    *,
+    verified_agent_id: str,
+    authorized_task_ids: frozenset[str],
+    clock: Callable[[], int],
+    max_lease_seconds: int = 120,
+    max_clock_skew: int = 30,
+) -> str
+```
+
+It returns `accepted` only after a successful transaction exit, or `duplicate`
+for an identical already-recorded envelope after authorization. Neither return
+executes or dispatches work. A changed envelope with the same ID is rejected.
+Malformed input/policy, unauthorized scope, unknown task, stale owner/generation,
+expired lease, terminal state, timestamp skew/order, invalid renewal or illegal
+state transition raise `ContractError`. Clock/ledger failures propagate to the
+transport for sanitization; they must not be interpreted as permission to retry
+an external side effect. Commit uncertainty requires ledger reconciliation.
+
+`test_worker_contract.py` exposes **no supported runtime API**. `SQLiteFixture`,
+`SQLiteTransaction` and `WorkerContractTests` are test helpers only, not a ledger
+to import into LINK production. Run with unittest discovery as above.
+`WORKER_CONTRACT.md` is the integration specification, not an executable module.
+
+### Python versions: evidence versus intended compatibility
+
+- The 24 distinct tests were executed on **Python 3.12.14**.
+- Repository workflow `nexus-pr-regression.yml` declares **Python 3.11**. No
+  separate LINK version pin was found in the inspected tree.
+- These modules use Python 3.10+ syntax/standard-library APIs; intended LINK
+  target is 3.11. Static parsing with Python 3.11 grammar passed for both Python
+  files. This is **not** execution on 3.11 or proof of runtime compatibility.
+- Python 3.11 is unavailable in the current executor; a 3.11 runtime test remains
+  an integration gate. No runtime was installed and no redundant suite rerun
+  was performed for this documentation update. Existing CI path filters do not
+  trigger for `link/**`; no CI pass is claimed for PR #111.
+
+### Requested acceptance scenarios: precise current evidence
+
+All PASS entries below are offline, not deployed-worker integration results.
+
+| LINK scenario | Evidence in the 24-test suite | Remaining gate |
+| --- | --- | --- |
+| 1. Two workers dispute one task | **Partial PASS:** `test_concurrent_recovery_fixture_has_one_grant` models two agents disputing an expired lease, yielding one grant; `test_distinct_concurrent_start_cannot_start_twice` admits one start for an existing grant. | Initial-claim race is not tested; no production claim API or connected workers exist. LINK must implement/test sole-authority ledger claim. |
+| 2. Expiry and fencing token | **PASS at contract/fixture boundary:** `test_expired_recovery_fences_previous_attempt_including_same_agent` records generations 1/2 and rejects stale completion. | Production ledger recovery, durable audit retention and downstream side-effect fencing remain untested. |
+| 3. Duplicate event | **PASS at ledger boundary:** `test_simultaneous_duplicate_has_one_acceptance` and `test_durable_duplicate_after_reopen_and_expiry`; one acceptance, exact duplicate on reopen, changed-payload conflict. | No evidence of exactly-once external effects; reopening SQLite is not a deployed-process crash/restart test. |
+| 4. Crash between effect and ack | **NOT IMPLEMENTED / NOT TESTED.** `test_partial_record_failure_rolls_back_receipt_and_lease` covers only a local transaction error, not an external effect or lost ack. | Executor/outbox, provider idempotency and reconciliation must be supplied and fault-injected before real effects. |
+| 5. Late heartbeat | **PASS at contract boundary:** heartbeat expiry and recovery race tests; `test_blocking_lease_read_cannot_renew_expired_lease` rejects a read delayed from 1099 to 1101 for expiry 1100, writes no receipt. Independently reproduced counterprobe. | No guarantee of lease validity until COMMIT or at downstream effect time; adapter/provider need stronger checks where required. |
+| 6. Authentication failure | **Partial PASS:** `test_identity_and_task_authorization_fail_closed` rejects mismatched externally supplied identity and missing task scope. | No real authentication, invalid-signature/token/mTLS tests, or pre-claim authentication gate is implemented. A string comparison is not authentication. |
+| 7. P0 priority | **PASS for pure selection:** `test_prototype_priority_unmodified` and original priority test order P0 before P1/lower priorities without modifying LINK policy. | No live scheduler, priority enforcement at claim time, or preemption of an already-running task is tested. |
+
+Fail-safe commissioning: remain disconnected/default-off until LINK supplies a
+reviewed authoritative ledger and verified-identity transport, completes missing
+scenarios and Python 3.11 execution, and obtains Engenheiro/Guardião review.
+Do not substitute the SQLite fixture for that ledger, trust request identity
+fields, or dispatch side effects from `accepted`/`duplicate`. These requirements
+do not authorize provisioning, deploying or using the pilot WhatsApp database.
