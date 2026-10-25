@@ -1,0 +1,84 @@
+# Executor local isolado: entrada explícita e persistência
+
+Base: PR129 `3c8cc98ee06dfd56244765f725c31c927b4be574`. Runtime bounded,
+sem daemon, rede, modelo, shell recebido, serviço ou credencial. Não é ligação
+aos chats/rotinas existentes nem executor produtivo. O perfil permanece inativo;
+a CLI autoriza explicitamente uma tarefa sintética local por invocação.
+
+## Usar
+
+Na raiz do repo, com Python 3.10+ (execução verificada em 3.12.14):
+
+```sh
+python -B -m analyst.operational.runtime init --db ./local-runtime.sqlite
+python - <<'PY'
+import json, time
+from pathlib import Path
+now = int(time.time())
+Path('command.json').write_text(json.dumps({
+    'message_id': 'request-1', 'correlation_id': 'conversation-1',
+    'sender_id': 'analyst-operational', 'recipient_id': 'skynet-local-worker',
+    'task': {'task_id': 'synthetic:request-1', 'activity': 'review_evidence',
+             'instruction_version': '1.0.0'},
+    'valid_from': now, 'valid_until': now + 120}))
+PY
+python -B -m analyst.operational.runtime submit --db ./local-runtime.sqlite --command ./command.json
+python -B -m analyst.operational.runtime status --db ./local-runtime.sqlite --message-id request-1
+```
+
+`init` exige arquivo inexistente, cria com modo 0600 e nunca apaga/substitui banco.
+Falha de inicialização também preserva o arquivo para inspeção. `submit` e `status`
+exigem banco existente com versão e definição exata de tabelas/índices/triggers;
+não migram esquema desconhecido. Não versionar banco, command.json ou journals.
+Diretório e arquivos pertencem ao operador local confiável; não usar diretório
+compartilhado/adulterável. Não há proteção contra outro processo com o mesmo UID.
+
+`submit` aceita até 8192 bytes de JSON, rejeita chaves duplicadas e campo extra,
+usa IDs/correlação fornecidos e permite somente a política compilada
+`synthetic:<message_id>` + `review_evidence` + versão `1.0.0`. A tarefa somente
+calcula o digest de uma fixture fictícia imutável. Nenhum texto/código/handler da
+entrada é executado. Autoridade não vem de `sender_id`: o host inicia o processo
+Analista e associa seu pipe ao papel esperado. O worker separado é iniciado só
+após commit da admissão e running; ele também revalida o tempo antes do efeito.
+IDs do JSON são comparados com a política do host, não autenticação externa.
+
+## Persistência e retorno
+
+Adaptador SQLite local direto das interfaces LINK: usa Lease, WorkerEvent,
+apply_event, apply_terminal e read_terminal_receipt sem importar módulos de teste
+ou traduzir SQL PostgreSQL. Estado é persistido entre invocações. Binding canônico
+completo e claim inicial são atômicos; eventos usam IDs derivados de message_id,
+não correlation_id. Resultado adicional e recibo terminal são gravados na mesma
+transação. Replay válido só relê; mesmo ID com conteúdo divergente é rejeitado.
+Novos IDs correspondem a novas tarefas sintéticas autorizadas pela política.
+
+Host faz leitura no contexto local do executor e autoriza entrega ao pipe Analista.
+O processo Analista confirma o digest recebido; esse ACK é salvo separadamente.
+`consumed_by` permanece NULL: SELF-ACK não foi reinterpretado como ACK cruzado.
+`status` usa autorização do usuário local que abriu a CLI, não identidade enviada
+em JSON, e permite ler resultado histórico mesmo após expiração do comando.
+Reenvio por `submit` requer validade atual. Não existe revogação dinâmica/ACL por
+usuário neste backend; adicionar usuários remotos exige outra fronteira autenticada.
+
+Qualquer binding sem terminal fica `reconciliation_required`: não concede segunda
+execução, nem mesmo se houver crash antes do handler. Falha após efeito e antes do
+commit não recupera o resultado perdido. Não há lease recovery automático, retry
+cego ou promessa de exatamente uma execução. Após erro de I/O/commit, consultar
+`status` antes de qualquer decisão. Não editar estado para forçar execução.
+
+Os processos compartilham host/usuário, não são sandbox. Timeout de pipe é 10s;
+filhos são encerrados ao fim/falha. SQLite usa transações serializadas locais,
+sem provar comportamento PostgreSQL/produção ou resistência a queda de energia.
+Não há upgrade de esquema nesta versão. Backups, reparo e migração exigem decisão
+separada; banco incompatível é rejeitado e preservado.
+
+## Verificação focal
+
+```sh
+python -B -m unittest analyst.operational.test_runtime -v
+```
+
+Cinco testes: CLI/processos/readback após encerramento/replay; conflito e
+identidade/atividade inválida; falha injetada após worker real retornar e antes do
+terminal (reconciliação sem reinvocação); esquema incompatível/reinit preservam
+bytes; readback rejeita resultado/vínculo terminal inconsistentes. Não são prova de integração dos chats nem autenticação externa.
