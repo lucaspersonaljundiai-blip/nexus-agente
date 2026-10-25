@@ -109,6 +109,47 @@ class TransportTests(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout),{'status':'request_rejected'})
         self.assertEqual(result.stderr,b'')
 
+    def test_disabled_admin_health_is_compatible_but_never_authenticated(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from analyst.operational import identity_issuer, identity_admin
+        from analyst.operational.github_bridge import GitHubHTTP
+        seed=bytes.fromhex('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60')
+        app=identity_admin.IdentityAdmin(enabled=False)
+        observed=[]
+        def http(request,timeout):
+            raw=request.data or b''
+            env=dict(PATH_INFO=request.full_url.removeprefix(transport.BASE),
+                REQUEST_METHOD=request.method,CONTENT_TYPE='application/json',
+                CONTENT_LENGTH=str(len(raw)),QUERY_STRING='',**{'wsgi.input':io.BytesIO(raw)})
+            status=[]
+            body=b''.join(app(env,lambda code,headers:status.append(int(code.split()[0]))))
+            observed.append((request.method,status[0],json.loads(body)))
+            if status[0] >= 400:
+                raise urllib.error.HTTPError(request.full_url,status[0],'fixture',{},io.BytesIO(body))
+            return response(body,status[0])
+        def child(args,**kwargs):
+            result=transport._request(args[-1],kwargs['input'])
+            return subprocess.CompletedProcess(args,0,stdout=json.dumps(result).encode())
+        opener=Mock()
+        opener.open.side_effect=http
+        with patch.object(identity_issuer,'_new_private_key',return_value=Ed25519PrivateKey.from_private_bytes(seed)), \
+                patch.object(transport.urllib.request,'build_opener',return_value=opener), \
+                patch.object(transport.subprocess,'run',side_effect=child), \
+                patch.object(GitHubHTTP,'request') as github:
+            signer=identity_issuer.IdentityReadIssuer(enabled=True,audience=transport.AUDIENCE,
+                account_login='fixture-user',account_id=42)
+            client=transport.IdentityHTTPS(enabled=True)
+            self.assertEqual(transport.run_once(signer,client,authorization_id='disabled-case'),
+                {'status':'http_rejected','http_status':503})
+            self.assertEqual(observed,[('GET',200,{'status':'ok'}),('POST',503,{'status':'disabled'})])
+            github.assert_not_called()
+            with self.assertRaises(identity_issuer.IssuerError):
+                signer.issue(authorization_id='second')
+            self.assertEqual(client.submit(fixture()),{'status':'transport_unavailable'})
+            self.assertEqual(transport.run_once(signer,client,authorization_id='again'),{'status':'not_ready'})
+            self.assertEqual(opener.open.call_count,2)
+            github.assert_not_called()
+
     def test_public_fixture_issuer_transport_admin_composition(self):
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
         from analyst.operational import identity_issuer, identity_admin

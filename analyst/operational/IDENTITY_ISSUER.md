@@ -123,3 +123,25 @@ python -B -m unittest analyst.operational.test_identity_transport -v
 O chamador novo não foi exercitado contra Render. Somente a sonda pública
 instrumentada usou rede real. Aprovação específica de credencial, chave pública,
 provisionamento/deploy e chamada assinada continua pendente.
+
+## Critérios separados de aceite — AT053
+
+| Critério | Evidência necessária |
+|---|---|
+| HEALTH_COMPATIBLE | GET /health200 com JSON esperado. Também ocorre com IdentityAdmin desativada; `ready` do cliente significa APENAS compatibilidade/saúde. |
+| ADMIN_AUTHORIZED | A aplicação aceitou a autorização assinada no escopo/audiência/tempo corretos. Não inferir do health. |
+| GITHUB_IDENTITY_VERIFIED | GET /user real no Render, `verified`, HTTP200 e conta/ID esperados. |
+| PRIVATE_REPO_READ_VERIFIED | Consulta posterior autorizada ao repositório privado correto. GET /user não comprova essa permissão. |
+
+O teste focal solicitado pelo Analista (AT053, PR144/6402328932) usa a aplicação
+REAL com `enabled=False`: health200/JSON compatível, POST503/disabled, zero
+chamadas GitHub, emissor encerrado e segunda tentativa recusada sem rede extra.
+Vetor público RFC8032, HTTP/subprocesso simulados; nenhuma chave operacional.
+Somente esse caso novo foi executado nesta rodada; os7 anteriores não foram
+repetidos. Total acumulado:14 casos distintos (6 emissor +8 transporte).
+
+```text
+python -B -m unittest analyst.operational.test_identity_transport.TransportTests.test_disabled_admin_health_is_compatible_but_never_authenticated -v
+```
+
+O caso PASS comprova falha fechada na composição offline, não autenticação real.
