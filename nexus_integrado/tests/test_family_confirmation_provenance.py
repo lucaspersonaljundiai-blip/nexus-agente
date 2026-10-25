@@ -23,8 +23,17 @@ class CaptureCursor(DeadlineCursor):
     def __exit__(self, *args): return False
 
     def execute(self, sql, args=()):
-        if sql.startswith('CREATE TABLE'):
-            self.calls.append((sql,args)); return
+        if sql.startswith(('CREATE ', 'ALTER ')):
+            raise AssertionError('Request attempted DDL')
+        if sql.startswith('SELECT\n        s.clinic_id,') and sql.rstrip().endswith('WHERE FALSE'):
+            self.calls.append((sql,args)); self.result=[]; return
+        if sql.startswith('SELECT confirmation_event_digest,confirmation_offer_snapshot'):
+            self.calls.append((sql,args))
+            if self.fail_schema:
+                error = RuntimeError('synthetic missing migration')
+                error.sqlstate = '42703'
+                raise error
+            self.result=[]; return
         if sql.startswith('SELECT role,consent_confirmed'):
             self.calls.append((sql,args)); self.result=[('PAI',True)]; return
         if sql.startswith('SELECT reply_text FROM nexus_family_pilot_events'):
@@ -79,9 +88,7 @@ class ProvenanceTests(unittest.TestCase):
     def ingest(self, **kw):
         self.conn=Connection(self.cur)
         with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.conn)}), \
-             patch('nexus_adaptacao.family_pilot_window.bootstrap'), \
-             patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'), \
-             patch('nexus_adaptacao.family_pilot_receipts.install_schema'):
+             patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
             return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
                 test_phone_number_id=PHONE,dsn='postgresql://fixture-not-connected',
                 offer_ttl_seconds=TTL,**kw)
