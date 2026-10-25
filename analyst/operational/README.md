@@ -467,3 +467,59 @@ com deadline e um worker. Primeiro ensaio revelou entrada na app após EOF causa
 pelo timer; corrigido com conferência do prazo antes da WSGI, quatro testes PASS.
 Revisão independente sem bloqueio essencial. Não repetimos testes externos nem
 suítes sem impacto. Nenhuma montagem, deploy, credencial real ou custo realizado.
+
+### Launcher de Secret File designado — contrato futuro, não provisionamento
+
+identity_launcher fecha a ligação arquivo→pipe→servidor existente. Apenas --enable
+permite ler o caminho absoluto explícito --secret-file; não descobre arquivos nem
+consulta GH_TOKEN. Política pública é validada primeiro. Arquivo deve ser regular,
+sem symlink final, <=4096 bytes, contendo `Bearer <capacidade>` e opcionalmente um
+único LF final. CR/LF interno, arquivo ausente/excessivo e política incompatível
+falham fechados antes de iniciar servidor/rede. Diretórios/arquivo são do host
+confiável; confirmar compatibilidade do arquivo materializado antes de ativar,
+sem relaxar silenciosamente a rejeição de symlink.
+
+Launcher escreve no pipe anônimo, fecha a escrita, herda somente a leitura para
+identity_server e fecha sua cópia. Valor não vai em argv, env, logs ou arquivo
+adicional. Filho recebe somente PORT e PYTHONDONTWRITEBYTECODE; não copia env do pai,
+incluindo proxies/configurações de CA. Usa CA padrão do sistema; isso precisa ser
+adequado ao host escolhido. Stdout/stderr do filho descartados, erro do launcher
+é JSON fixo. Capacidade fica em memória até encerramento, sem promessa de zeragem.
+Sem --enable inicia o servidor fechado e não lê arquivo algum de capacidade.
+
+Build candidato, **não executado aqui**, na raiz (manifesto existente declara
+cryptography==50.0.2; contém também dependências da aplicação existente):
+
+```sh
+python -m pip install -r nexus_integrado/requirements-hosted-demo.txt
+```
+
+Start futuro após autorização específica e provisionamento pelo operador:
+
+```sh
+python -B -m analyst.operational.identity_launcher --enable --host-policy /etc/secrets/identity-policy.json --secret-file /etc/secrets/github-user-capability
+```
+
+Nomes acima são designações propostas, não arquivos existentes. Campos públicos
+da política: audience, account_login, account_id, public_key_hex, capability_kind
+(github_user). O outro arquivo contém capacidade de usuário autorizada; não token
+de instalação por presunção. Chave privada do assinador fica FORA do runtime.
+Não incluímos signer, geração de chaves ou credenciais: autoridade independente
+ainda precisa produzir a assinatura do contrato existente de TTL<=60s.
+
+Morpheus poderá montar no recurso já aprovado somente após confirmar autorização,
+SHA/configuração e custo/franquia do build. Preparar build/start/política antes de
+salvar Secret Files: save pode disparar deploy; conferir resultado antes de outro
+trigger. Aquecer /health antes de assinar o TTL. Enviar uma solicitação assinada;
+teto técnico continua3 por processo, não1. Timeout/resultado incerto exige parar.
+Essas são instruções futuras, nenhum deploy ou acesso real foi realizado.
+
+```sh
+python -B -m unittest analyst.operational.test_identity_launcher -v
+```
+
+Quatro testes de fixtures falsas: pipe/EOF/FD/env mínimo sem segredo em argv; formato,
+tamanho/symlink/política inválidos sem spawn e erro redigido; default-off sem leitura
+e fechamento após falha de spawn; supervisão SIGTERM/falha de wait com término,
+espera limitada e kill/reap. Revisão encontrou risco de filho órfão, corrigido antes
+da publicação. Nenhuma suíte anterior repetida nesta rodada.
