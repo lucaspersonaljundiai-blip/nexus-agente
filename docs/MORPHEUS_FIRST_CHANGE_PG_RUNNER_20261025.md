@@ -1,0 +1,19 @@
+# Rollback-only first-change PostgreSQL smoke suite — PREPARED, NOT RUN
+
+25/10/2026. Parent2bd5cba031401f6d3632ee0e5cfa7c1a3dc8fed7. No application source changed. Local environment has no postgres/psql/initdb/pg_ctl/docker or psycopg/psycopg2/pglite; no database connection attempted. Render external allowlist left unchanged.
+
+Prepared tools/morpheus_lab/verify_first_change_pg.py exercises the original claim/projection/finalizer/release on one PostgreSQL connection: reschedule, cancel, buffered overlap refusal and rollback of all finalization writes after an injected wrong CREATE fence. Each scenario rolls back to a savepoint; outer transaction rolls back all DDL, then verifies objects are absent. No COMMIT. This does NOT test cross-connection durability or concurrency.
+
+Safety: explicit NEXUS_LAB_PG_ACK=disposable-local-rollback-only; host must be literal127.0.0.1 (hostaddr explicitly pinned too); database must match nexus_lab_[a-z0-9_]+; role and port required. No DSN argument or automatic install. Refuses existing morpheus_changes_v1 schema or visible CREATE table. Timeouts5s statement/2s lock,5s connect. Failure output contains only exception class, no driver message, credentials or rows. Python optimization refused because scenario assertions must run. Use only a separately provisioned disposable local database, never a tunnel to Render.
+
+Original ChangeStore v1 DDL is extracted by AST literal, without importing/executing its module. The preceding base did not contain that source file, so the exact original file from09fddd82d6b1f8a532defc80b10866aa7639b85b is included only under tools/morpheus_lab/fixtures/morpheus_booking_changes_source.py (Git blob6b5892f7931515c9222c1291b69671367c186440). This does not add a legacy runtime implementation. The existing v2 SQL migration is used after verifying and removing exactly its outer BEGIN/COMMIT; nested transaction control is refused.
+
+CREATE is a MINIMAL temporary compatible table containing the columns consumed by the reviewed projection/hook, with types inferred from the fixed synthetic fixture. It is not the full production CREATE schema, indexes, ACLs or migration. The original test fixture and three external import fixtures from MORPHEUS_FIRST_FINALIZATION_MANIFEST_20261025.json are required. Nothing calls Meta or Google. Full deployed-schema and multi-connection testing remain separate gates.
+
+Prepared invocation after psycopg3/PostgreSQL and fixtures are available: set NEXUS_LAB_PG_ACK, NEXUS_LAB_PG_HOST, NEXUS_LAB_PG_DATABASE, NEXUS_LAB_PG_USER, NEXUS_LAB_PG_PORT, optionally NEXUS_LAB_PG_PASSWORD securely in the process environment, then run `python tools/morpheus_lab/verify_first_change_pg.py`. Do not put secrets in GitHub/chat. Success will print four scenario names and outer_rollback_verified; it explicitly marks concurrency_tested and durable_commit_tested false. There is currently NO success output from this runner.
+
+Executed evidence this round: seven offline guard tests PASS, zero skips (local target restrictions, missing fields, remote hosts, invalid database/ports, AST nonexecution, real migration envelope, sanitized refusal before driver import). These validate runner guards only, NOT the four PostgreSQL scenarios. Syntax checked; original dependency hash verified. No repeated old 67-test count claimed as new evidence.
+
+Fresh lab HEADc2d1646/live Renderd7a1211 (dep-dbeigrjncjis73ec1d1g) revalidated. PR123 Trinity work preserved. No provider/database/credential/configuration/deployment changes, no costs, no operational gate promoted.
+
+Next: execute this reviewed suite in an existing disposable local PG environment, fix any SQL/runtime failure, then add explicit multi-connection claim races and COMMIT-ack reconciliation tests. Engenheiro notified before work; handoff via existing PR87, no duplicate PR.
