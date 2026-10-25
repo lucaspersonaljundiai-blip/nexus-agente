@@ -299,3 +299,34 @@ Ponto de ativação restante: identificar e aprovar emissor/chave pública e aut
 assinada independente, conta GitHub e destino exatos, e autorizar um envio sintético
 limitado com capacidade HTTP efêmera fornecida pelo host. Nenhuma dessas capacidades
 foi criada/acessada. Não há prova de rede autenticada, conexão aos chats ou autonomia.
+
+## Rota administrada opcional (offline, sobre PR136)
+
+Base `d2d03d564e33ddef2125c7101cce1deec7d20844`. GitHubHTTP aceita somente
+`managed_proxy=True/False`; o host pode escolher a rota fixa do ambiente
+`http://proxy:8080`, sem usuário/senha. Não aceita URL de proxy do comentário,
+argumento livre ou variável de ambiente. Na CLI, `--managed-proxy` seleciona essa
+rota, mas **não substitui --enable**. Sem opt-in, ProxyHandler({}) continua direto.
+Não há fallback entre rotas, retries ou mudança de configuração de rede.
+
+A seleção explícita ignora NO_PROXY para não cair silenciosamente na rota direta.
+O proxy transporta HTTPS para api.github.com por CONNECT; a validação TLS/hostname
+usa ssl.create_default_context() e o bundle de CA já configurado pelo host. Não
+instalamos certificados nem desligamos validação. GitHubHTTP rejeita outros hosts,
+HTTP simples, userinfo e fragmentos antes de obter o cabeçalho de autenticação.
+Redirects continuam proibidos; limites de tempo/corpo permanecem iguais.
+
+O proxy administrado e sua CA integram a fronteira de confiança: interceptação TLS
+administrada pode observar o cabeçalho. Não prometer segredo visível somente ao
+GitHub. A autorização para GET autenticado por essa rota está **pendente**; esta
+entrega apenas implementa o encaixe offline. Nenhuma rede real de transporte,
+credencial, proxy ambiente ou certificado foi alterado/exercitado nestes testes.
+
+```sh
+python -B -m unittest analyst.operational.test_managed_route analyst.operational.test_github_cli.CLITests.test_cli_real_http_client_runtime_and_readonly_reconcile -v
+```
+
+Três testes novos de rota/limites e uma regressão de composição da CLI: opt-in
+não habilita execução, rota fixa e túnel HTTPS, CA/hostname validados, redirects
+off, destino inválido antes de autenticação, timeout sem fallback e erro sanitizado.
+Todas as aberturas são simuladas; nenhum teste comprova conectividade pelo proxy.

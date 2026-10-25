@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 import json
 import re
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -61,17 +62,31 @@ class Policy:
 class GitHubHTTP:
     """Optional real transport: host injects ephemeral Authorization header.
 
-    Never instantiated by tests/CLI. No env/token lookup, redirects, ambient proxy,
-    retry or unbounded read. Using this externally requires separate activation.
+    No env/token lookup, redirects, implicit ambient proxy, retry or unbounded read.
+    Host opt-in can select the fixed managed route. External use needs activation.
     """
-    def __init__(self, authorization_header):
+    def __init__(self, authorization_header, *, managed_proxy=False):
+        if type(managed_proxy) is not bool:
+            raise ContractError('invalid_managed_route')
         self.authorization_header = authorization_header
+        self.managed_proxy = managed_proxy
 
     def request(self, method, url, body, *, timeout, max_bytes):
+        target = urllib.parse.urlsplit(url)
+        if target.scheme != 'https' or target.netloc != 'api.github.com' or target.fragment:
+            raise ContractError('invalid_github_destination')
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
                 return None
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        class ManagedProxy(urllib.request.ProxyHandler):
+            def proxy_open(self, request, proxy, protocol):
+                # Fixed host-approved route, never a URL from the envelope/env.
+                # Ignore ambient NO_PROXY: opt-in must not silently become direct.
+                request.set_proxy('proxy:8080', 'http')
+                return None
+        route = ManagedProxy({'https': 'http://proxy:8080'}) if self.managed_proxy else urllib.request.ProxyHandler({})
+        opener = urllib.request.build_opener(route, NoRedirect(),
+            urllib.request.HTTPSHandler(context=ssl.create_default_context()))
         request = urllib.request.Request(url, data=body, method=method, headers={
             'Authorization': self.authorization_header(),
             'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json',

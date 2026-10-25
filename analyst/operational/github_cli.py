@@ -72,9 +72,9 @@ def read_auth_pipe(fd):
 
 class AccountCheckedHTTP:
     """Pin authenticated technical account, never infer an agent from that account."""
-    def __init__(self, policy, header):
+    def __init__(self, policy, header, *, managed_proxy=False):
         self.policy = policy
-        self.http = bridge.GitHubHTTP(lambda: header)
+        self.http = bridge.GitHubHTTP(lambda: header, managed_proxy=managed_proxy)
 
     def preflight(self):
         code, user = bridge._request(self.http, 'GET', bridge.API + '/user')
@@ -119,6 +119,8 @@ def main(argv=None):
     parser = Parser(description=__doc__)
     parser.add_argument('action', choices=('run-once', 'reconcile', 'prepare'))
     parser.add_argument('--enable', action='store_true')
+    parser.add_argument('--managed-proxy', action='store_true',
+                        help='Host opt-in to the environment route proxy:8080; never enables execution by itself')
     parser.add_argument('--policy')
     parser.add_argument('--db')
     parser.add_argument('--comment-id', type=int)
@@ -150,7 +152,8 @@ def main(argv=None):
                     if not re.fullmatch('[0-9a-f]{128}', signature_hex):
                         raise ContractError('invalid_signature_encoding')
                     signature = bytes.fromhex(signature_hex)
-                transport = AccountCheckedHTTP(policy, read_auth_pipe(args.auth_fd))
+                transport = AccountCheckedHTTP(policy, read_auth_pipe(args.auth_fd),
+                                               managed_proxy=args.managed_proxy)
                 transport.preflight()
                 if args.action == 'run-once':
                     output = bridge.run_once(store=store, policy=policy, transport=transport,
