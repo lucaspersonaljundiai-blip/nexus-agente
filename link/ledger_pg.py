@@ -89,6 +89,24 @@ class PgTransaction:
                VALUES (%s,%s,%s,%s)""",
             (event.event_id, terminal_digest(raw), event.task_id, raw))
 
+    def terminal_consumer(self, event_id):
+        row = self.conn.execute(
+            "SELECT consumed_by FROM link_event_receipts WHERE event_id=%s FOR UPDATE",
+            (event_id,)).fetchone()
+        if row is None:
+            raise ValueError("unknown_terminal_receipt")
+        return row[0]
+
+    def ack_terminal(self, event_id, task_id, digest, raw, consumer):
+        # Only consumed_by changes: receipt/event/result identity stays immutable.
+        changed = self.conn.execute(
+            """UPDATE link_event_receipts SET consumed_by=%s
+               WHERE event_id=%s AND task_id=%s AND digest=%s
+                 AND terminal_result=%s AND consumed_by IS NULL""",
+            (consumer, event_id, task_id, digest, raw))
+        if changed.rowcount != 1:
+            raise RuntimeError("terminal_ack_conflict")
+
 class PgLedger:
     def __init__(self, connect: Callable):
         self.connect = connect
