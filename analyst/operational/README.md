@@ -373,3 +373,55 @@ credencial nova por presunção. Nenhuma presença/valor de credencial foi consu
 nesta entrega. Diagnóstico operacional e ambiente permanecem sob coordenação do
 executor responsável; não houve alteração na branch de diagnóstico nem deploy.
 HTTPS anônimo comprovado em outro runtime não autentica conta, chats ou canal.
+
+## Invocação administrativa assinada — proposta offline
+
+Sobre PR142 `392466330bd3fbb90b484609c147fab81a57880a`, IdentityAdmin é uma aplicação
+WSGI sem servidor/startup: GET /health apenas responde ok; POST administrativo
+/admin/github-identity-read exige assinatura e só pode disparar GET /user externo.
+Não há POST ao GitHub, tarefa, outbox, banco ou publicação automática de resultado.
+Não montar/ativar no serviço existente sem alinhamento e aprovação per-action.
+
+Host constrói uma única instância por processo com enabled=True, Trust(audience,
+account_login, account_id, public_key), callback authorization_header e
+capability_kind='github_user'. Qualquer configuração incompleta/tipo incompatível
+fica disabled. A categoria é declaração confiável do host, não detecção por token:
+GET /user é preflight de capacidade de usuário (PAT/user access), não verificador
+universal de installation token. Não há troca automática de endpoint; 401/403 não
+significam automaticamente credencial inválida, nem /user comprova acesso ao repo.
+
+Entrada administrativa exige Content-Type application/json, Content-Length até4096,
+sem query/transfer encoding, JSON sem duplicatas e exatamente authorization e
+signature_hex. Authorization contém exatamente operation='github_identity_read',
+audience, account_login, account_id, authorization_id, issued_at, expires_at.
+Campos de identidade/escopo devem coincidir com host; ID não vazio limitado,
+tempos inteiros Unix, issued<=now<expires e 0<TTL<=60s. Assinatura Ed25519 independente
+sobre b'nexus-identity-read-v1\\0' (byte NUL final) + JSON canônico UTF-8 do objeto
+authorization. Chave pública é do host, nunca do visitante. Não se aceita token,
+proxy, URL ou operação arbitrária do payload. Reutiliza Ed25519Verifier e preflight.
+
+Assinatura e validade são verificadas em toda chamada, inclusive replay; tempo
+revalidado após aquisição do lock. A consulta só inicia dentro da validade; sua
+conclusão pode ocorrer depois. Uma operação por instância; chamadas simultâneas
+recebem busy. Teto padrão de3 tentativas autenticadas por vida da instância,
+configurável pelo host entre1 e10; falhas também consomem tentativa. Até expires,
+mesmo authorization_id/conteúdo relê cache, divergência retorna conflito. Falhas
+ficam em cache e não são repetidas automaticamente. Não há logs da autorização,
+secretos ou perfil; respostas JSON sanitizadas usam Cache-Control:no-store.
+
+Reinício perde cache/teto e pode repetir SOMENTE GET durante a validade, consumindo
+quota. Múltiplos processos/instâncias multiplicam limites; não é rate limit global
+nem exactly-once. Não estender essa regra a comandos mutantes/POST/outbox. Host deve
+impor timeout de leitura do corpo no servidor e não registrar corpo/assinatura/
+cabeçalhos; esta aplicação não fornece servidor nem defesa global contra tráfego.
+
+```sh
+python -B -m unittest analyst.operational.test_identity_admin -v
+```
+
+Quatro testes offline: desligado/health/assinatura/escopo/tempo/categoria/parsing
+inválidos antes do cliente; GET fixo/resposta sanitizada/cache/conflito/teto;
+concorrência1/revalidação temporal; falha sem retry e repetição possível após restart.
+Fixtures RFC8032 públicas, nenhuma credencial real. Ativação depende de aprovar
+montagem protegida, autoridade independente/chave pública, tipo/capacidade de usuário
+do host e deploy separado. Nenhuma dessas ações foi executada nesta entrega.
