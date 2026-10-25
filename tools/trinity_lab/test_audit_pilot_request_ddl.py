@@ -146,6 +146,77 @@ def phase(cur):
         self.assertEqual(x["state"], "CHECKED_PATHS_CLEAN")
         self.assertEqual(x["downstream_phase_ddl_sites"], 0)
 
+    def test_phase_known_select_plus_optional_for_share(self):
+        e = """def ingest_pilot_message(x):
+    from .family_pilot_window import phase
+    phase(cur)
+"""
+        w = """def bootstrap(cur):
+    cur.execute("SELECT 1")
+def phase(cur, lock=False):
+    cur.execute("SELECT opens_at FROM windows" + (" FOR SHARE" if lock else ""))
+"""
+        x = check(engine=e, window=w)
+        self.assertEqual((x["state"], x["unresolved"], x["downstream_phase_ddl_sites"]),
+                         ("CHECKED_PATHS_CLEAN", 0, 0))
+        self.assertFalse(x["runtime_or_e2e_proven"])
+
+    def test_conditional_ddl_cannot_be_hidden_in_else(self):
+        e = """def ingest_pilot_message(x):
+    from .family_pilot_window import phase
+    phase(cur)
+"""
+        w = """def bootstrap(cur):
+    cur.execute("SELECT 1")
+def phase(cur, lock=False):
+    cur.execute("SELECT 1" if lock else "CREATE TABLE hidden (id int)")
+"""
+        x = check(engine=e, window=w)
+        self.assertEqual((x["state"], x["downstream_phase_ddl_sites"]), ("DDL_IN_REQUEST", 1))
+
+    def test_conditional_two_ddls_one_site(self):
+        e = """def ingest_pilot_message(x):
+    cur.execute("CREATE TABLE a (id int)" if x else "ALTER TABLE a ADD COLUMN b int")
+"""
+        x = check(engine=e)
+        self.assertEqual((x["state"], x["breakdown"]["direct"]), ("DDL_IN_REQUEST", 1))
+
+    def test_dynamic_concat_remains_indeterminate(self):
+        e = """def ingest_pilot_message(x):
+    from .family_pilot_window import phase
+    phase(cur)
+"""
+        w = """def bootstrap(cur):
+    cur.execute("SELECT 1")
+def phase(cur, suffix):
+    cur.execute("SELECT 1" + suffix)
+"""
+        self.assertEqual(check(engine=e, window=w)["state"], "INDETERMINATE")
+
+    def test_multiple_statements_no_false_clean(self):
+        e = """def ingest_pilot_message(x):
+    cur.execute("SELECT 1" + ("; DROP TABLE unsafe" if x else ""))
+"""
+        self.assertEqual(check(engine=e)["state"], "INDETERMINATE")
+
+    def test_sql_comment_no_false_clean(self):
+        e = """def ingest_pilot_message(x):
+    cur.execute("SELECT 1 /* suffix */")
+"""
+        self.assertEqual(check(engine=e)["state"], "INDETERMINATE")
+
+    def test_fstring_remains_indeterminate(self):
+        e = """def ingest_pilot_message(x):
+    cur.execute(f"SELECT {x}")
+"""
+        self.assertEqual(check(engine=e)["state"], "INDETERMINATE")
+
+    def test_combinatorial_conditions_over_limit_fail_closed(self):
+        # Five nested conditional suffixes: 32 possible values, beyond 16.
+        expr = '"SELECT 1"' + ''.join(' + (" FOR SHARE" if flag%d else "")' % i for i in range(5))
+        e = 'def ingest_pilot_message(x):\n    cur.execute(' + expr + ')\n'
+        self.assertEqual(check(engine=e)["state"], "INDETERMINATE")
+
     def test_cli_blocked_when_sha_wrong(self):
         with tempfile.TemporaryDirectory() as root:
             args = ["--source-root", root]
