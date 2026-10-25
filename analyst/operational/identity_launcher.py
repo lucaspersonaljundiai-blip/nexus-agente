@@ -3,6 +3,8 @@
 No discovery, token creation, environment credential lookup, or network calls.
 The host must authorize provisioning/reading the file separately from this code.
 """
+import errno
+import json
 import os
 from pathlib import Path
 import re
@@ -35,18 +37,21 @@ def read_designated(path):
         os.close(fd)
 
 
-def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000'):
+def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000', diagnostic=None):
     """Returns a sanitized exit code; never passes parent environment to child."""
     read_fd = write_fd = None
     child = None
     previous_signals = {}
     stopping = False
+    phase = 'port_invalid'
+    success = False
     try:
         if type(port) is not str or not re.fullmatch(r'[0-9]{1,5}',port) or not 1 <= int(port) <= 65535:
             return 1
         command = [sys.executable,'-B','-m','analyst.operational.identity_server']
         if enabled is True:
             # Fail before secret access/spawn if host's public configuration is bad.
+            phase = 'public_policy_invalid'
             policy = public_json(policy_path)
             if type(policy) is not dict or policy.keys() != {
                     'audience','account_login','account_id','public_key_hex','capability_kind'}:
@@ -59,7 +64,9 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000'):
                 capability_kind=policy['capability_kind'],authorization_header=lambda:None)
             if not check.active:
                 return 1
+            phase = 'secret_file_invalid'
             value = read_designated(secret_file)
+            phase = 'private_pipe_failed'
             read_fd, write_fd = os.pipe()
             # <=4007 bytes, fits POSIX PIPE_BUF on this Linux host before spawn.
             if len(value) > os.fpathconf(write_fd,'PC_PIPE_BUF'):
@@ -76,8 +83,10 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000'):
             # Do not interrupt Popen before its handle is assigned, or cleanup.
             nonlocal stopping
             stopping = True
+        phase = 'signal_setup_failed'
         for signum in (signal.SIGTERM, signal.SIGINT):
             previous_signals[signum] = signal.signal(signum, stop)
+        phase = 'child_spawn_failed'
         child = subprocess.Popen(command,cwd=Path(__file__).resolve().parents[2],
             env={'PORT':port,'PYTHONDONTWRITEBYTECODE':'1'},close_fds=True,
             pass_fds=() if read_fd is None else (read_fd,),
@@ -85,12 +94,20 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000'):
         if read_fd is not None:
             os.close(read_fd)
             read_fd = None
+        phase = 'child_exited'
         while not stopping:
             try:
                 code = child.wait(timeout=0.25)
-                return 0 if code == 0 and not stopping else 1
+                success = code == 0 and not stopping
+                return 0 if success else 1
             except subprocess.TimeoutExpired:
                 continue
+        phase = 'host_stopped'
+        return 1
+    except OSError as error:
+        if phase == 'secret_file_invalid':
+            phase = {errno.ELOOP:'secret_file_symlink',errno.ENOENT:'secret_file_missing',
+                     errno.EACCES:'secret_file_denied'}.get(error.errno,'secret_file_unavailable')
         return 1
     except Exception:
         return 1
@@ -111,6 +128,9 @@ def launch(*, enabled=False, policy_path=None, secret_file=None, port='8000'):
         for fd in (read_fd,write_fd):
             if fd is not None:
                 os.close(fd)
+        if not success and diagnostic is not None:
+            # Only fixed local labels: no exception, credential, policy or path.
+            diagnostic(phase)
 
 
 def main(argv=None):
@@ -118,16 +138,19 @@ def main(argv=None):
     parser.add_argument('--enable',action='store_true')
     parser.add_argument('--host-policy')
     parser.add_argument('--secret-file')
+    reasons = []
     try:
         args = parser.parse_args(argv)
         code = launch(enabled=args.enable,policy_path=args.host_policy,
-                      secret_file=args.secret_file,port=os.environ.get('PORT','8000'))
+                      secret_file=args.secret_file,port=os.environ.get('PORT','8000'),
+                      diagnostic=reasons.append)
     except Exception:
         code = 1
     if code:
-        print('{"status":"launcher_failed"}')
+        print(json.dumps({'status':'launcher_failed','reason':reasons[-1] if reasons else 'invalid_arguments'}))
     return code
 
 
 if __name__ == '__main__':
     raise SystemExit(main())
+

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from analyst.operational import identity_launcher as launcher
-from analyst.operational.test_github_bridge import TEST_PUBLIC
+TEST_PUBLIC = bytes.fromhex('d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a')
 
 FIXTURE = b'Bearer PUBLIC-FAKE-FIXTURE'
 
@@ -66,7 +66,32 @@ class LauncherTests(unittest.TestCase):
         out=io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(launcher.main(['--unknown=PRIVATE-SENTINEL']),1)
-        self.assertEqual(out.getvalue(),'{"status":"launcher_failed"}\n')
+        self.assertEqual(json.loads(out.getvalue()),
+                         {'status':'launcher_failed','reason':'invalid_arguments'})
+
+    def test_diagnostics_are_fixed_labels_and_never_secret_or_exception(self):
+        def run():
+            out=io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(launcher.main(['--enable','--host-policy',str(self.policy),
+                                               '--secret-file',str(self.secret)]),1)
+            self.assertNotIn('PRIVATE-SENTINEL',out.getvalue())
+            self.assertNotIn(str(self.root),out.getvalue())
+            return json.loads(out.getvalue())['reason']
+        with patch.object(launcher.subprocess,'Popen') as spawn:
+            self.secret.write_bytes(b'PRIVATE-SENTINEL')
+            self.assertEqual(run(),'secret_file_invalid')
+            self.secret.unlink()
+            self.assertEqual(run(),'secret_file_missing')
+            self.secret.symlink_to(self.policy)
+            self.assertEqual(run(),'secret_file_symlink')
+            self.policy.write_text('{PRIVATE-SENTINEL')
+            self.assertEqual(run(),'public_policy_invalid')
+            spawn.assert_not_called()
+        reasons=[]
+        with patch.object(launcher.subprocess,'Popen',side_effect=OSError('PRIVATE-SENTINEL')):
+            self.assertEqual(launcher.launch(diagnostic=reasons.append),1)
+        self.assertEqual(reasons,['child_spawn_failed'])
 
     def test_default_off_never_reads_designated_file_and_spawn_failure_closes_pipe(self):
         with patch.object(launcher,'read_designated') as read, \
@@ -126,3 +151,4 @@ class LauncherTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
