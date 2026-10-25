@@ -39,6 +39,37 @@ def constants(tree):
     return result
 
 
+# Bounded syntactic alternatives only: no eval, variable values, or runtime branches.
+# Every branch is considered, so a hidden DDL alternative cannot be ignored.
+def static_sql_variants(node, consts, loops, depth=0):
+    if depth > 12:
+        return None
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return (node.value,)
+    if isinstance(node, ast.Name):
+        value = consts.get(node.id, loops.get(node.id))
+        if isinstance(value, str):
+            return (value,)
+        if isinstance(value, (tuple, list)) and 0 < len(value) <= 16 and all(
+                isinstance(v, str) for v in value):
+            return tuple(value)
+        return None
+    if isinstance(node, ast.IfExp):
+        body = static_sql_variants(node.body, consts, loops, depth + 1)
+        other = static_sql_variants(node.orelse, consts, loops, depth + 1)
+        if body is None or other is None or len(body) + len(other) > 16:
+            return None
+        return body + other
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left = static_sql_variants(node.left, consts, loops, depth + 1)
+        right = static_sql_variants(node.right, consts, loops, depth + 1)
+        if left is None or right is None or len(left) * len(right) > 16:
+            return None
+        combined = tuple(a + b for a in left for b in right)
+        return combined if all(len(v) <= 16384 for v in combined) else None
+    return None
+
+
 def sql(fn, consts):
     loops = {}
     for n in ast.walk(fn):
@@ -59,13 +90,21 @@ def sql(fn, consts):
             unknown += 1
             continue
         arg = n.args[0]
-        val = arg.value if isinstance(arg, ast.Constant) else (
-            consts.get(arg.id, loops.get(arg.id)) if isinstance(arg, ast.Name) else None)
-        values = [val] if isinstance(val, str) else val
-        if not isinstance(values, (tuple, list)) or not all(isinstance(v, str) for v in values):
+        values = static_sql_variants(arg, consts, loops)
+        if values is None:
             unknown += 1
-        else:
+            continue
+        # A semicolon, SQL comment or NUL may conceal later statements. This
+        # limited witness must not classify such text as a clean request.
+        if any(any(mark in v for mark in (";", "--", "/*", "*/", "\x00"))
+               for v in values):
+            unknown += 1
+        # A loop over a literal schema tuple executes multiple statements;
+        # conditional alternatives are possible SQL texts at one call site.
+        if isinstance(arg, ast.Name) and isinstance(loops.get(arg.id), (tuple, list)):
             ddl += sum(bool(DDL.match(v)) for v in values)
+        else:
+            ddl += int(any(DDL.match(v) for v in values))
     return ddl, unknown
 
 
