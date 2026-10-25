@@ -21,6 +21,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from .integration_envelope import _reject_duplicate_json_fields
+from .family_pilot_schema import schema_boundary, require_runtime_schema
 
 TEST_NUMBER = "1368227223044885"
 SLOTS = (
@@ -551,6 +552,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
     return response
 
 
+@schema_boundary
 def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
                          offer_ttl_seconds=None, capture_confirmation: bool = False) -> dict:
@@ -575,18 +577,16 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                            event["kind"], event["provider_id"],
                            event.get("status", ""))
     import psycopg
-    from .family_pilot_window import bootstrap, phase, phase_reply
+    from .family_pilot_window import phase, phase_reply
 
     with psycopg.connect(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         with conn.cursor() as cur:
-            cur.execute(_SESSION_SQL)
-            cur.execute(_BOOKING_SQL)
-            cur.execute(_EVENTS_SQL)
-            cur.execute(_META_STATUS_SQL)
-            bootstrap(cur)
-            from .family_pilot_receipts import install_schema, record_verified_receipt
-            install_schema(cur)
+            # Schema provisioning is an explicit operator migration, never
+            # a webhook side effect. Any missing schema rolls this transaction
+            # back and propagates a controlled error (no authorized ACK).
+            require_runtime_schema(cur, capture_confirmation=capture_confirmation)
+            from .family_pilot_receipts import record_verified_receipt
             cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
                 (clinic_id, sender_digest))

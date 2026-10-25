@@ -2,8 +2,8 @@
 
 This ledger does not send, connect, commit, bootstrap on import, or alter the
 pilot's delivery_state. Callers must supply a transactional DB cursor, roll
-back on EVERY exception, and commit before acknowledging a receipt. The authorized test runtime installs the two additive ledger tables before
-sending or recording statuses. No real-patient or Calendar data is touched.
+back on EVERY exception, and commit before acknowledging a receipt. An explicit
+operator migration installs the ledger tables before the runtime is enabled. No real-patient or Calendar data is touched.
 
 A verified signed status and an accepted provider response must use the SAME
 clinic, Meta test phone, contact digest, and digest key. Preserve the original
@@ -21,6 +21,8 @@ import hashlib
 import hmac
 import json
 import re
+
+from .family_pilot_schema import schema_boundary
 
 _TEST_PHONE = "1368227223044885"
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
@@ -47,9 +49,22 @@ _SCHEMA = (
 
 
 def install_schema(cur) -> None:
-    """Explicit migration primitive; NEVER call implicitly on runtime import."""
+    """Explicit migration primitive; NEVER call from the request/send path or on import."""
     for statement in _SCHEMA:
         cur.execute(statement)
+
+
+@schema_boundary
+def require_schema(cur) -> None:
+    """Read-only pre-send check; no schema repair and no send permission.
+
+    Run in the claim transaction before any external attempt. Selecting actual
+    columns detects missing relations and legacy/incomplete ledger layouts.
+    """
+    cur.execute("""SELECT clinic_id,provider_ref,event_digest
+        FROM nexus_family_reply_refs WHERE FALSE""")
+    cur.execute("""SELECT clinic_id,provider_ref,provider_state
+        FROM nexus_family_reply_receipts WHERE FALSE""")
 
 
 def _identity(*, clinic_id: str, phone_id: str, sender_digest: str,
@@ -83,6 +98,7 @@ def _snapshot(cur, clinic_id: str, provider_ref: str) -> dict:
             "retry_allowed": False}
 
 
+@schema_boundary
 def bind_accepted_reply(cur, *, event_digest: str, clinic_id: str,
                         phone_id: str, sender_digest: str, provider_id: str,
                         digest_key: bytes) -> dict:
@@ -113,6 +129,7 @@ def bind_accepted_reply(cur, *, event_digest: str, clinic_id: str,
     return _snapshot(cur, clinic_id, ref)
 
 
+@schema_boundary
 def record_verified_receipt(cur, *, provider_state: str, clinic_id: str,
                             phone_id: str, sender_digest: str,
                             provider_id: str, digest_key: bytes) -> dict:
@@ -134,6 +151,7 @@ def record_verified_receipt(cur, *, provider_state: str, clinic_id: str,
     return _snapshot(cur, clinic_id, ref)
 
 
+@schema_boundary
 def inspect_reply_receipts(cur, *, clinic_id: str, event_digest: str) -> dict:
     """Read durable correlation after restart without needing the raw wamid."""
     if (type(clinic_id) is not str or not 0 < len(clinic_id) <= 200 or

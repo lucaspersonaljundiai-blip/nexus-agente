@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from .family_pilot_schema import schema_boundary
+
 _WINDOW_DDL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_window (
     clinic_id TEXT PRIMARY KEY,
     opens_at TIMESTAMPTZ NOT NULL,
@@ -34,6 +36,7 @@ _AUDIT_DDL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_audit (
 
 
 def bootstrap(cur) -> None:
+    """Explicit migration primitive; never call from a request/phase check."""
     cur.execute(_WINDOW_DDL)
     cur.execute(_AUDIT_DDL)
 
@@ -54,6 +57,7 @@ def parse_local_start(day: str, clock: str) -> datetime:
     return aware.astimezone(timezone.utc)
 
 
+@schema_boundary
 def configure(cur, clinic_id: str, *, starts_at: datetime) -> dict:
     """One test window per clinic: don't quietly re-open finished challenges.
 
@@ -65,7 +69,6 @@ def configure(cur, clinic_id: str, *, starts_at: datetime) -> dict:
     if (not isinstance(starts_at, datetime) or starts_at.tzinfo is None
             or starts_at.utcoffset() is None):
         raise ValueError("Timestamp must be timezone aware")
-    bootstrap(cur)
     cur.execute("""SELECT CLOCK_TIMESTAMP()""")
     now = cur.fetchone()[0]
     if starts_at <= now or starts_at > now + timedelta(days=30):
@@ -83,12 +86,12 @@ def configure(cur, clinic_id: str, *, starts_at: datetime) -> dict:
             "duration_seconds": 300}
 
 
+@schema_boundary
 def phase(cur, clinic_id: str, *, lock: bool = False) -> str:
     """A DB-clock verdict: unscheduled, waiting, open or closed.
 
     lock=True serializes confirmation with rescheduling/configuration.
     """
-    bootstrap(cur)
     cur.execute("""SELECT opens_at,closes_at FROM nexus_family_pilot_window
         WHERE clinic_id=%s""" + (" FOR SHARE" if lock else ""),
         (clinic_id,))
