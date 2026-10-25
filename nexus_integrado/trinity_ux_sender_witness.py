@@ -43,8 +43,9 @@ def witness_sender_then_ux(
     """Check sendable *shape* before counting touches, using one frozen snapshot.
 
     validate_sender must be Skynet's trusted, side-effect-free, strict payload
-    validator; arbitrary stubs cannot prove the real transport's contract.
-    Reject exceptions and validator mutation conservatively. This is not proof
+    validator, which must return None upon success and raise upon rejection;
+    arbitrary stubs cannot prove the real transport's contract. Reject a
+    non-None return, exceptions and validator mutation conservatively. Not proof
     of Meta acceptance, successful user interactions, or operational E2E.
     """
     if not callable(validate_sender):
@@ -58,9 +59,13 @@ def witness_sender_then_ux(
         for name, payload in (("offer", frozen_offer), ("confirmation", frozen_confirmation)):
             candidate = deepcopy(payload)
             try:
-                validate_sender(candidate)
+                result = validate_sender(candidate)
             except Exception:
                 return UXSenderWitness(False, None, f"{name}_sender_rejected")
+            # A bool-returning predicate is not this contract. Without this
+            # check, False (a rejection) is silently treated as success.
+            if result is not None:
+                return UXSenderWitness(False, None, f"{name}_validator_returned_value")
             if candidate != payload:
                 return UXSenderWitness(False, None, f"{name}_validator_mutated_payload")
         try:
