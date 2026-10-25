@@ -257,8 +257,10 @@ class GoogleOperatorLogin:
             fields=parse_qsl(raw_query,keep_blank_values=True,strict_parsing=True,
                              encoding='utf-8',errors='strict',max_num_fields=12)
             params=dict(fields)
-            if (len(params)!=len(fields) or not set(params)<={'state','code','error','scope','authuser','prompt','hd'}
+            # Optional response issuer is checked exactly, never used as identity proof.
+            if (len(params)!=len(fields) or not set(params)<={'state','code','error','scope','authuser','prompt','hd','iss'}
                     or any(not v or any(ord(c)<32 or ord(c)==127 for c in v) for v in params.values())
+                    or ('iss' in params and params['iss']!='https://accounts.google.com')
                     or ('scope' in params and params['scope']!='openid')):
                 raise ValueError()
             intent=self.repository.take_intent(_digest(b'login-state',params.get('state')),
@@ -286,6 +288,11 @@ class GoogleOperatorLogin:
                 'token_uri':'https://oauth2.googleapis.com/token','redirect_uris':[self.client.redirect_uri]}}
             flow=self.flow_factory(config,scopes=list(_SCOPE),state=params['state'],code_verifier=intent.verifier)
             flow.redirect_uri=self.client.redirect_uri
+            before_fetch=self.clock()
+            if (not _aware(before_fetch) or not now<=before_fetch<intent.expires_at
+                    or before_fetch>=self.verifier.certificates_valid_until
+                    or (intent.bootstrap and before_fetch>=intent.bootstrap.expires_at)):raise ValueError()
+            now=before_fetch
             flow.fetch_token(code=params['code'],code_verifier=intent.verifier)
             credentials=flow.credentials
             # No Calendar scopes, even if previous app consent had broader grants.

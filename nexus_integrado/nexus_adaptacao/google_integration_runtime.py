@@ -7,6 +7,7 @@ supply a binding or enrollment. This host never writes Calendar events.
 """
 from datetime import datetime, timedelta, timezone
 import base64
+import http.client
 import json
 import logging
 import os
@@ -25,11 +26,29 @@ from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerif
 from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
 
+from .google_operator_identification_pg import PostgresOperatorIdentificationStore
+from .google_operator_ceremony import CeremonyApplication, ROUTES as CEREMONY_ROUTES
+from .google_operator_identification_http import BROWSER_COOKIE
+from .google_operator_login_http import _cookies
+from .google_operator_identification import GoogleOperatorIdentification
+from .google_operator_identification_http import GoogleOperatorIdentificationHTTP
+from .google_operator_candidate_pg import PostgresIdentificationCandidateIntake
+from .google_operator_login import _digest as _login_digest
+
+IDENTIFICATION_ROUTES = frozenset(('/operator/identify', '/operator/identify/start',
+                                   '/operator/identify/callback'))
+
 ROUTES = {
     '/oauth/google/status': 'GET', '/oauth/google/start': 'POST',
     '/oauth/google/callback': 'GET', '/operator/login': 'GET',
     '/operator/login/start': 'POST', '/operator/login/callback': 'GET',
 }
+# Existing WSGI dispatches membership in ROUTES; no shared-host edits needed.
+# Ceremony method/origin/CSRF enforcement remains inside its reviewed application.
+ROUTES.update({path: ('POST' if path.endswith(('-start', '/reset')) else 'GET')
+               for path in CEREMONY_ROUTES})
+ROUTES.update({'/operator/identify':'GET', '/operator/identify/start':'POST',
+               '/operator/identify/callback':'GET'})
 _REQUIRED = ('NEXUS_GOOGLE_CLIENT_ID', 'NEXUS_GOOGLE_CLIENT_SECRET',
     'NEXUS_GOOGLE_ORIGIN', 'NEXUS_GOOGLE_BINDINGS_JSON',
     'NEXUS_GOOGLE_ENCRYPTION_KEY_B64', 'NEXUS_GOOGLE_INDEX_KEY_B64',
@@ -71,13 +90,43 @@ def fetch_google_certificates(now):
     return certs, now + timedelta(seconds=ttl)
 
 
+def _require_safe_oauth_diagnostics():
+    """Refuse known SDK secret diagnostics without changing host settings.
+
+    requests-oauthlib logs token request/response bodies and headers at DEBUG.
+    Check inherited levels as well as explicitly configured child loggers. This
+    is a point-in-time guard, not protection against concurrent reconfiguration,
+    arbitrary host hooks/handlers, or other third-party diagnostic mechanisms.
+    """
+    prefixes = ('oauthlib', 'requests_oauthlib', 'google_auth_oauthlib')
+    if (os.environ.get('SSLKEYLOGFILE')
+            or http.client.HTTPConnection.debuglevel != 0
+            or http.client.HTTPSConnection.debuglevel != 0):
+        raise ValueError('OAuth diagnostics configuration unavailable')
+    names = set(prefixes)
+    names.update(name for name in tuple(logging.Logger.manager.loggerDict)
+                 if any(name.startswith(prefix + '.') for prefix in prefixes))
+    if any(logging.getLogger(name).isEnabledFor(logging.DEBUG) for name in names):
+        raise ValueError('OAuth diagnostics configuration unavailable')
+
+
 def bounded_flow(config, **kwargs):
+    _require_safe_oauth_diagnostics()
     from google_auth_oauthlib.flow import Flow
+    _require_safe_oauth_diagnostics()  # Include loggers registered by SDK imports.
     flow = Flow.from_client_config(config, **kwargs)
+    # Keep official Flow, but never inherit requests' proxy/netrc/CA overrides.
+    # Host diagnostics are checked separately; no process-global settings change.
+    flow.oauth2session.trust_env = False
+    flow.oauth2session.verify = True
+    flow.oauth2session.proxies = {}
     fetch = flow.fetch_token
     def bounded_fetch(**params):
+        _require_safe_oauth_diagnostics()
         params['timeout'] = 10
         params['allow_redirects'] = False
+        params['verify'] = True
+        params['proxies'] = {}
         return fetch(**params)
     flow.fetch_token = bounded_fetch
     return flow
@@ -151,6 +200,68 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
     return oauth, login
 
 
+def build_identification_application(*, client, verifier, identification_store,
+        browser_store, supervisor_challenge, browser_digest, clock,
+        flow_factory=bounded_flow, enabled=False):
+    """Compose existing reviewed parts for ONE pre-provisioned ceremony.
+
+    No env reader, provisioning, cookie delivery, DDL or grant. The same clock,
+    challenge and identification store are shared by core and private intake.
+    Browser digest is server-supplied provisioning context, never request JSON.
+    Missing dependencies raise before any connection; default is disabled.
+    """
+    digest = _login_digest(b'identification-supervisor', supervisor_challenge)
+    intake = PostgresIdentificationCandidateIntake(
+        identification_store=identification_store, challenge_digest=digest,
+        browser_digest=browser_digest, clock=clock)
+    core = GoogleOperatorIdentification(client=client, verifier=verifier,
+        store=identification_store, flow_factory=flow_factory, clock=clock,
+        enabled=enabled)
+    return GoogleOperatorIdentificationHTTP(core=core, browser_store=browser_store,
+        supervisor_challenge=supervisor_challenge, candidate_sink=intake,
+        clock=clock, enabled=enabled)
+
+
+def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
+                   flow_factory=bounded_flow, clock=lambda:datetime.now(timezone.utc)):
+    """Opt-in restricted-runtime composition, independent of Calendar bindings.
+
+    No private adapter/admin connection imported here. Missing config fails closed.
+    Administrative provisioning remains an explicit terminal-only operation.
+    """
+    if env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED')!='1':raise ValueError('Ceremony disabled')
+    origin=env['NEXUS_GOOGLE_ORIGIN']
+    key=base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'],validate=True)
+    index=base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'],validate=True)
+    if len(key)!=32 or len(index)!=32 or key==index:raise ValueError('Independent stable keys required')
+    if connect is None:
+        dsn=env['NEXUS_META_POSTGRES_DSN']
+        if not dsn.startswith(('postgresql://','postgres://')):raise ValueError('Postgres required')
+        def connect():
+            import psycopg
+            return psycopg.connect(dsn,sslmode='require',connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000',autocommit=False)
+    cipher=EnvelopeCipher(_KeyProvider(key))
+    operator_store=PostgresOperatorLoginStore(connect,cipher,index_key=index)
+    identification_store=PostgresOperatorIdentificationStore(connect,cipher,index_key=index)
+    client_id=env['NEXUS_GOOGLE_CLIENT_ID'];secret=env['NEXUS_GOOGLE_CLIENT_SECRET']
+    def components(context):
+        now=clock();certificates,expires=cert_fetch(now)
+        verifier=GoogleLoginIdentityVerifier(client_id=client_id,certificates=certificates,certificates_valid_until=expires)
+        identification_client=GoogleWebClientSecret(client_id,secret,origin+'/operator/identify/callback')
+        identification=build_identification_application(client=identification_client,verifier=verifier,
+            identification_store=identification_store,browser_store=operator_store,
+            supervisor_challenge=context[0],browser_digest=context[2],clock=clock,
+            flow_factory=flow_factory,enabled=True)
+        login_client=GoogleWebClientSecret(client_id,secret,origin+'/operator/login/callback')
+        core=GoogleOperatorLogin(client=login_client,verifier=verifier,repository=operator_store,
+            flow_factory=flow_factory,clock=clock,enabled=True)
+        def login(approval):
+            return GoogleOperatorLoginHTTP(core=core,browser_store=operator_store,bootstrap=approval,clock=clock,enabled=True)
+        return identification,login,operator_store
+    return CeremonyApplication(origin=origin,index_key=index,components=components,clock=clock,enabled=True)
+
+
 class GoogleIntegrationRuntime:
     def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime):
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
@@ -159,7 +270,35 @@ class GoogleIntegrationRuntime:
         self._expires = None
 
     def __call__(self, environ, start_response):
+        # Buffer exactly once; server/output errors must never replay a claim.
+        prepared = []
+        def prepare(status, headers):
+            prepared.append((status, headers))
+        try:
+            body = self._handle(environ, prepare)
+            if len(prepared) != 1:
+                raise ValueError('Invalid buffered response')
+        except Exception:
+            return _response(start_response, '503 Service Unavailable', {
+                'error': 'oauth_host_unavailable', 'google_connected': False,
+                'production_ready': False})
+        start_response(*prepared[0])
+        return body
+
+    def _handle(self, environ, start_response):
         path = environ.get('PATH_INFO')
+        if (path in CEREMONY_ROUTES or path in IDENTIFICATION_ROUTES or
+                (self.env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED') == '1'
+                 and path in ('/operator/login', '/operator/login/start', '/operator/login/callback')
+                 and BROWSER_COOKIE in _cookies(environ.get('HTTP_COOKIE')))):
+            if self.env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED') != '1':
+                return _response(start_response, '503 Service Unavailable',
+                                 {'error': 'ceremony_disabled'})
+            try:
+                return build_ceremony(self.env, cert_fetch=self.cert_fetch)(environ, start_response)
+            except Exception:
+                return _response(start_response, '503 Service Unavailable',
+                                 {'error': 'ceremony_unavailable'})
         if path not in ROUTES:
             return _response(start_response, '404 Not Found', {'error': 'not_found'})
         if environ.get('REQUEST_METHOD') != ROUTES[path]:
