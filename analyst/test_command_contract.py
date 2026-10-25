@@ -1,5 +1,5 @@
 """Offline synthetic boundary checks; not evidence of operational integration."""
-from dataclasses import replace
+from dataclasses import fields, replace
 import unittest
 
 from analyst.command_contract import AnalystCommand, validate_command
@@ -91,6 +91,27 @@ class CommandContractTests(unittest.TestCase):
                 with self.assertRaises(ContractError) as error:
                     replace(self.command, **change)
                 self.assertRegex(str(error.exception), r"^[a-z_]+$")
+
+    def test_missing_required_dto_fields_raise_safe_contract_error(self):
+        # Cover presence only; Morpheus owns the independent mutation suite.
+        for target in ("command", "profile", "command_task", "authorized_task"):
+            template = {"command": self.command, "profile": self.authority["profile"],
+                        "command_task": self.task, "authorized_task": self.task}[target]
+            for field in fields(template):
+                with self.subTest(target=target, field=field.name):
+                    broken = replace(template)
+                    object.__delattr__(broken, field.name)
+                    command = self.command
+                    authority = {}
+                    if target == "command":
+                        command = broken
+                    elif target == "command_task":
+                        command = replace(self.command)
+                        object.__setattr__(command, "task", broken)
+                    else:
+                        authority[target] = broken
+                    with self.assertRaisesRegex(ContractError, "^missing_command_field$"):
+                        self.validate(command, **authority)
 
     def test_identifier_subclasses_cannot_bypass_exact_host_scope(self):
         class PermissiveString(str):

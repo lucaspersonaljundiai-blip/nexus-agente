@@ -5,15 +5,23 @@ Host authority MUST come from independently verified policy, never this envelope
 This does not adapt execute_local to Skynet or change WorkerEvent.agent_id (the
 executor) or SELF-ACK. LINK still owns transport and durable replay/conflict checks.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 from analyst.task_interface import AnalystProfile, AnalystTask
 from link.worker_contract import ContractError, _identifier, _integer
 
 
+def _require_fields(value):
+    # Called only after exact DTO type checks. Inspect instance storage so a
+    # deleted field with a class-level default cannot silently regain authority.
+    if any(field.name not in vars(value) for field in fields(value)):
+        raise ContractError("missing_command_field")
+
+
 def _validate_task(task):
     if type(task) is not AnalystTask:
         raise ContractError("invalid_command_task")
+    _require_fields(task)
     for value in (task.task_id, task.activity, task.instruction_version):
         if type(value) is not str:
             raise ContractError("invalid_command_task")
@@ -65,6 +73,8 @@ def validate_command(command: AnalystCommand, *, profile: AnalystProfile,
     if (type(command) is not AnalystCommand or type(profile) is not AnalystProfile
             or type(authorized_task) is not AnalystTask):
         raise ContractError("invalid_command_context")
+    _require_fields(command)
+    _require_fields(profile)
     command.__post_init__()
     _validate_task(authorized_task)
     for value in (verified_sender_id, authorized_recipient_id,
