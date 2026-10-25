@@ -153,5 +153,29 @@ class UXSenderWitnessTests(unittest.TestCase):
         self.assertEqual((offer, confirm), prior)
 
 
+    def test_boolean_false_predicate_on_offer_fails_closed(self):
+        # A predicate validator may reject by returning False, not raising.
+        verdict = witness_sender_then_ux(button_menu(2), confirmation(),
+                                          validate_sender=lambda payload: False)
+        self.assertFalse(verdict.compatible_offline)
+        self.assertEqual(verdict.reason, "offer_validator_returned_value")
+
+    def test_boolean_false_predicate_on_confirmation_fails_closed(self):
+        def reject_confirm(payload):
+            if payload["interactive"]["body"]["text"] == "Confirma?":
+                return False
+            strict_sender_subset(payload)
+        verdict = witness_sender_then_ux(button_menu(2), confirmation(),
+                                          validate_sender=reject_confirm)
+        self.assertFalse(verdict.compatible_offline)
+        self.assertEqual(verdict.reason, "confirmation_validator_returned_value")
+
+    def test_boolean_true_predicate_on_offer_fails_closed(self):
+        verdict = witness_sender_then_ux(button_menu(2), confirmation(),
+                                          validate_sender=lambda payload: True)
+        self.assertFalse(verdict.compatible_offline)
+        self.assertEqual(verdict.reason, "offer_validator_returned_value")
+
+
 if __name__ == "__main__":
     unittest.main()
