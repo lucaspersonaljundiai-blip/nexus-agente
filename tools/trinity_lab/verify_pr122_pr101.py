@@ -51,7 +51,7 @@ def preflight(root: Path) -> dict[str, bytes]:
         if not src.is_file():
             raise SystemExit(f"BLOCKED missing original source: {relative}")
         data = src.read_bytes()
-        actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\x00" + data).hexdigest()
+        actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\x00" + data).hexdigest()
         if actual != expected:
             raise SystemExit(f"BLOCKED blob mismatch {relative}: {actual} != {expected}")
         print(f"PIN VERIFIED {relative}: {actual}", flush=True)
