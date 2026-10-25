@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import re
+import unicodedata
 import unittest
 
 from nexus_integrado.trinity_ux_sender_witness import witness_sender_then_ux
@@ -245,6 +246,62 @@ class UXSenderWitnessTests(unittest.TestCase):
         offer["interactive"]["action"]["buttons"][1]["reply"]["title"] = "Hora 0"
         verdict = witness_sender_then_ux(offer, confirmation(), validate_sender=lambda _: False)
         self.assertEqual(verdict.reason, "offer_validator_returned_value")
+
+    def test_nfc_nfd_button_labels_rejected(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[0]["reply"]["title"] = "Clínica 09:00"
+        replies[1]["reply"]["title"] = unicodedata.normalize("NFD", "Clínica 09:00")
+        self.assertNotEqual(replies[0]["reply"]["title"], replies[1]["reply"]["title"])
+        verdict = self.check(offer)
+        self.assertTrue(verdict.sender_shape_passed)
+        self.assertEqual(verdict.reason, "offer_ambiguous_visible_titles")
+        self.assertFalse(verdict.compatible_offline)
+
+    def test_nfc_nfd_list_row_labels_rejected(self):
+        offer = list_menu(5)
+        rows = offer["interactive"]["action"]["sections"][0]["rows"]
+        rows[0]["title"] = "Revisão 09:00"
+        rows[3]["title"] = unicodedata.normalize("NFD", "Revisão 09:00")
+        verdict = self.check(offer)
+        self.assertEqual(verdict.reason, "offer_ambiguous_visible_titles")
+        self.assertFalse(verdict.meets_two_decisions)
+
+    def test_nfc_nfd_confirmation_labels_rejected(self):
+        confirm = confirmation()
+        buttons = confirm["interactive"]["action"]["buttons"]
+        buttons[1]["reply"]["title"] = "Revisão"
+        buttons.append({"type": "reply", "reply": {"id": slot_id(52),
+            "title": unicodedata.normalize("NFD", "Revisão")}})
+        # Explicit Confirmar remains present, so this tests only ambiguity.
+        self.assertTrue(audit_slot_flow(button_menu(2), confirm).meets_literal_two_taps)
+        verdict = self.check(button_menu(2), confirm)
+        self.assertEqual(verdict.reason, "confirmation_ambiguous_visible_titles")
+        self.assertFalse(verdict.compatible_offline)
+
+    def test_nfc_different_accents_remain_distinct(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[0]["reply"]["title"] = "Clínica 09:00"
+        replies[1]["reply"]["title"] = "Clínica 10:00"
+        self.assertTrue(self.check(offer).compatible_offline)
+
+    def test_nfc_does_not_apply_compatibility_nfkc(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[0]["reply"]["title"] = "① horário"
+        replies[1]["reply"]["title"] = "1 horário"
+        self.assertTrue(self.check(offer).compatible_offline)
+
+    def test_nfc_nfd_rejection_does_not_mutate_input(self):
+        offer = button_menu(2)
+        replies = offer["interactive"]["action"]["buttons"]
+        replies[0]["reply"]["title"] = "Clínica 09:00"
+        replies[1]["reply"]["title"] = unicodedata.normalize("NFD", "Clínica 09:00")
+        confirm = confirmation()
+        originals = deepcopy((offer, confirm))
+        self.check(offer, confirm)
+        self.assertEqual((offer, confirm), originals)
 
 if __name__ == "__main__":
     unittest.main()
