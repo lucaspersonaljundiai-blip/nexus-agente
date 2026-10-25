@@ -21,8 +21,8 @@ def listing(count):
 def confirm():
     return {"type": "interactive", "interactive": {"type": "button",
         "body": {"text": "Confirma este horario ficticio?"}, "action": {
-        "buttons": [{"type": "reply", "reply": {"id": "confirm-id", "title": "Confirmar"}},
-                    {"type": "reply", "reply": {"id": "back-id", "title": "Voltar"}}]}}}
+        "buttons": [{"type": "reply", "reply": {"id": f"NXS1.{40:064x}", "title": "Confirmar"}},
+                    {"type": "reply", "reply": {"id": f"NXS1.{41:064x}", "title": "Voltar"}}]}}}
 
 
 def nav(menu, row_id):
@@ -109,6 +109,10 @@ class UXAuditTest(unittest.TestCase):
                 self.assertTrue(payload["interactive"]["body"]["text"])
         self.assertEqual(listing(5)["interactive"]["action"]["sections"][0]["title"],
                          "Opcoes disponiveis")
+        # Match the opaque slot-ID grammar required by PR #101, not dummy IDs.
+        import re
+        for id_ in [x["reply"]["id"] for x in confirm()["interactive"]["action"]["buttons"]]:
+            self.assertRegex(id_, r"\ANXS1\.[0-9a-f]{64}\Z")
 
     def test_missing_or_empty_visible_body_is_rejected(self):
         for target in ("offer", "confirm"):
