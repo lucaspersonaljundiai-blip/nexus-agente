@@ -246,6 +246,5 @@ class UXSenderWitnessTests(unittest.TestCase):
         verdict = witness_sender_then_ux(offer, confirmation(), validate_sender=lambda _: False)
         self.assertEqual(verdict.reason, "offer_validator_returned_value")
 
-
 if __name__ == "__main__":
     unittest.main()
