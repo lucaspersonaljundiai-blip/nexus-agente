@@ -15,7 +15,7 @@ def listing(count):
     return {"type": "interactive", "interactive": {"type": "list",
         "body": {"text": "Escolha um horario ficticio"}, "action": {
         "button": "Ver horarios", "sections": [{"title": "Opcoes disponiveis", "rows": [
-            {"id": f"NXS1.{i:064x}", "title": f"Horario {i}"} for i in range(count)]}]}}
+            {"id": f"NXS1.{i:064x}", "title": f"Horario {i}"} for i in range(count)]}]}}}
 
 
 def confirm():
