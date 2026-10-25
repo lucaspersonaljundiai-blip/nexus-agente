@@ -232,8 +232,19 @@ class HarnessGuardTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "Ambient"):
                 preflight()
             run.assert_not_called()
+    def test_changed_source_rejected_before_process_or_binary_lookup(self):
+        # Preserve the original acceptance pin: newer code inherits NO PG proof.
+        with patch.dict(os.environ, {}, clear=True), patch.object(hashlib, "sha1") as digest, patch.object(shutil, "which") as which, patch.object(subprocess, "run") as run:
+            digest.return_value.hexdigest.return_value = "0" * 40
+            with self.assertRaisesRegex(RuntimeError, "does not match reviewed"):
+                preflight()
+            which.assert_not_called()
+            run.assert_not_called()
+
     def test_missing_binary_is_error_not_real_pass(self):
-        with patch.dict(os.environ, {}, clear=True), patch.object(shutil, "which", return_value=None), patch.object(Path, "glob", return_value=[]):
+        # Unit-isolate the binary guard, NOT a real matching-source/PG claim.
+        with patch.dict(os.environ, {}, clear=True), patch.object(hashlib, "sha1") as digest, patch.object(shutil, "which", return_value=None), patch.object(Path, "glob", return_value=[]):
+            digest.return_value.hexdigest.return_value = EXPECTED_BLOB
             with self.assertRaisesRegex(RuntimeError, "missing: postgres"):
                 preflight()
 

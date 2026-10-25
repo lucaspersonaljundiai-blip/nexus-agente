@@ -344,7 +344,15 @@ def _save_session(cur, clinic_id: str, contact_digest: str, session: dict):
 def _patient_turn(cur, clinic: str, digest: str, text: str,
                   *, enforce_window: bool = False, offer_ttl_seconds=None,
                   digest_key: bytes | None = None, input_kind: str = "text",
-                  reply_plan: dict | None = None) -> str:
+                  reply_plan: dict | None = None, capture_confirmation: bool = False,
+                  _confirmation_event_digest: str | None = None) -> str:
+    # The supported caller supplies this locator from the trusted ingest path.
+    # Shape/context checks do NOT authenticate arbitrary Python callers; host
+    # HMAC verification remains required. Missing event IDs are never invented.
+    if type(capture_confirmation) is not bool or (capture_confirmation and (
+            enforce_window is not True or type(_confirmation_event_digest) is not str
+            or re.fullmatch(r"[0-9a-f]{64}", _confirmation_event_digest) is None)):
+        raise ValueError("Confirmation source unavailable")
     if reply_plan is None:
         reply_plan = {}
     else:
@@ -470,9 +478,16 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                     # statement which claims the slot, not just before it.
                     # A post-INSERT check below also handles elapsed time during
                     # uniqueness waits; real PostgreSQL acceptance remains pending.
-                    cur.execute("""INSERT INTO nexus_family_pilot_bookings
-                        (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
-                        SELECT %s,%s,%s,c.role,%s,%s,%s,%s
+                    # Capture validated structure in canonical TEXT, not raw
+                    # webhook bytes and not JSONB byte-preservation claims.
+                    extra_columns = ",confirmation_event_digest,confirmation_offer_snapshot" if capture_confirmation else ""
+                    extra_values = ",%s,%s" if capture_confirmation else ""
+                    provenance = ((_confirmation_event_digest,
+                        json.dumps(offer, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+                        if capture_confirmation else ())
+                    cur.execute(f"""INSERT INTO nexus_family_pilot_bookings
+                        (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind{extra_columns})
+                        SELECT %s,%s,%s,c.role,%s,%s,%s,%s{extra_values}
                         FROM nexus_family_pilot_contacts AS c
                         JOIN nexus_family_pilot_window AS w ON w.clinic_id=c.clinic_id
                         WHERE c.clinic_id=%s AND c.contact_digest=%s
@@ -483,7 +498,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                           AND CLOCK_TIMESTAMP() < %s::timestamptz
                         ON CONFLICT DO NOTHING""",
                         (clinic,slot,digest,session["motive"],session["visit_kind"],
-                         session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
+                         session["exams"],session["exam_kind"]) + provenance +
+                        (clinic,digest,offer["expires"]))
                 else:
                     # Historical synthetic test only (never exposed to Meta).
                     cur.execute("""INSERT INTO nexus_family_pilot_bookings
@@ -537,12 +553,18 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
 
 def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
-                         offer_ttl_seconds=None) -> dict:
+                         offer_ttl_seconds=None, capture_confirmation: bool = False) -> dict:
     """Verified signature/route must already have been checked by caller.
+
+    capture_confirmation is opt-in and requires the separately reviewed schema.
+    It preserves fictional confirmation provenance ONLY, not Google consent or
+    CREATE authority. No legacy backfill, schema application or host gate here.
 
     The returning sender is ephemeral, used by a separate opt-in sender
     module only after a DB claim and explicit feature gates.
     """
+    if type(capture_confirmation) is not bool:
+        raise ValueError("Invalid confirmation capture mode")
     if (not isinstance(clinic_id,str) or not clinic_id or
             not isinstance(digest_key,bytes) or len(digest_key) < 32 or
             not isinstance(dsn,str) or not dsn.startswith(("postgresql://","postgres://"))):
@@ -646,7 +668,9 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 reply = _patient_turn(cur,clinic_id,sender_digest,event["body"],
                                       enforce_window=True, input_kind=event.get("input_kind", "text"),
                                       offer_ttl_seconds=offer_ttl_seconds,
-                                      digest_key=digest_key, reply_plan=reply_plan)
+                                      digest_key=digest_key, reply_plan=reply_plan,
+                                      capture_confirmation=capture_confirmation,
+                                      _confirmation_event_digest=event_digest)
                 if reply.startswith("O desafio ainda nao abriu"):
                     outcome = "before_open"
                 elif reply.startswith("DESAFIO ENCERRADO"):
