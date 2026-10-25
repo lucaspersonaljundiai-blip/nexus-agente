@@ -1,0 +1,33 @@
+{
+  "source_commit": "b54019a4175a41371063943ce15b79494aa56035",
+  "repo_verified": {
+    "nexus_integrado/nexus_adaptacao/google_gate.py": "03917c75018da87a036aa5d5e19f1171df248d35",
+    "nexus_integrado/nexus_adaptacao/google_create_origin_release.py": "4160245d2bdd82b17bc2d8c919f924d18b00556f",
+    "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py": "8b052804fb714efa2037dde9990bb3878d4f0500",
+    "nexus_integrado/nexus_adaptacao/workflow.py": "3cbe5c38d8a64a4e082f580795f09cbab383d9ae",
+    "nexus_integrado/nexus_adaptacao/google_readonly.py": "169a6528c1973fa67a3fbf1bf90a3494ae06da39",
+    "nexus_integrado/nexus_adaptacao/google_occupancy_identity.py": "675b170dc341081c516761deae3c9340837a2197",
+    "nexus_integrado/nexus_adaptacao/google_operator_calendar_reader.py": "10183ce4846fe124c8c774966e92d5d66844bac1",
+    "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py": "86cb4b0e60196d3615f54f0b4eb26f75609b9bd9",
+    "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py": "670fd8164bdaa97de6e421be84fa46fb3e747eb0",
+    "nexus_integrado/nexus_adaptacao/google_create_booking.py": "3c0cdfc0b9b26a59a8e529a7a7dbed6dae8f4cbd",
+    "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py": "87d516aa27fb2f8f0b64841d53fcd554307519b2",
+    "nexus_integrado/nexus_adaptacao/durable_agenda.py": "b8407d421094c70301cd153219123ba47e235e4e",
+    "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py": "aee6e8b4eaf099ee8281bac09567159d517aeea2",
+    "nexus_integrado/nexus_adaptacao/google_confirmed_create_owner_pg.py": "5522d203bb0901b90c9ad69b3c10fadd0dd7bb34",
+    "nexus_integrado/nexus_adaptacao/google_shared_occupancy_projection.py": "4ddabf867d054f704226fd330c4b74f3ba712e55",
+    "nexus_integrado/nexus_adaptacao/google_clinic_reader.py": "ba9e220b03f6d395a2bc16c66a45f108143ab818",
+    "nexus_integrado/nexus_adaptacao/google_oauth_operator_session.py": "aacf35a5802e85189a81ddea2fdc8248623083b6",
+    "nexus_integrado/nexus_adaptacao/rules.py": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+    "nexus_integrado/nexus_adaptacao/__init__.py": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+    "nexus_integrado/nexus_adaptacao/google_operator_availability.py": "5a0176417e02d6122d572a7c36746d64c7d52d34",
+    "nexus_integrado/tests/test_google_shared_occupancy_projection.py": "7655dd1bee31ddae0c16c874f17b39e15f8c3419",
+    "nexus_integrado/tests/test_google_create_origin_release.py": "3fc4b227bd8737a8d6a171a12c67c52dad4621dc"
+  },
+  "external_fixtures": {
+    "fixture/trinity_calendar_adapter.py": "d60db8dfb813031a307eb95651ff029b6759affe",
+    "fixture/trinity_booking_boundary.py": "eaa056a8a783054c0c28dff7c3aa74172137e6a7",
+    "fixture/nexus_adaptacao/calendar_write_candidate.py": "b8aada1366ac8c8455ebba80a1aad531a7d770cc"
+  },
+  "new_test": "cdfb4981de8cfbe40e2086f079b9eeca0b03892c"
+}
