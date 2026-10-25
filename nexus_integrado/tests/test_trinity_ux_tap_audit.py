@@ -5,19 +5,22 @@ from nexus_integrado.trinity_ux_tap_audit import audit_slot_flow
 
 
 def buttons(count):
-    return {"type": "interactive", "interactive": {"type": "button", "action": {
+    return {"type": "interactive", "interactive": {"type": "button",
+        "body": {"text": "Escolha um horario ficticio"}, "action": {
         "buttons": [{"type": "reply", "reply": {"id": f"NXS1.{i:064x}", "title": f"Horario {i}"}}
                     for i in range(count)]}}}
 
 
 def listing(count):
-    return {"type": "interactive", "interactive": {"type": "list", "action": {
-        "button": "Ver horarios", "sections": [{"rows": [
+    return {"type": "interactive", "interactive": {"type": "list",
+        "body": {"text": "Escolha um horario ficticio"}, "action": {
+        "button": "Ver horarios", "sections": [{"title": "Opcoes disponiveis", "rows": [
             {"id": f"NXS1.{i:064x}", "title": f"Horario {i}"} for i in range(count)]}]}}
 
 
 def confirm():
-    return {"type": "interactive", "interactive": {"type": "button", "action": {
+    return {"type": "interactive", "interactive": {"type": "button",
+        "body": {"text": "Confirma este horario ficticio?"}, "action": {
         "buttons": [{"type": "reply", "reply": {"id": "confirm-id", "title": "Confirmar"}},
                     {"type": "reply", "reply": {"id": "back-id", "title": "Voltar"}}]}}}
 
@@ -97,6 +100,63 @@ class UXAuditTest(unittest.TestCase):
         payload["interactive"]["action"]["sections"][0]["rows"][1]["id"] = payload["interactive"]["action"]["sections"][0]["rows"][0]["id"]
         with self.assertRaises(ValueError):
             audit_slot_flow(payload, confirm())
+
+    def test_fixtures_model_deliverable_slot_payloads(self):
+        # The PR #101 slot validator requires visible body text and a titled
+        # list section. A UX audit of impossible messages is a false positive.
+        for payload in (buttons(3), listing(5), confirm()):
+            with self.subTest(kind=payload["interactive"]["type"]):
+                self.assertTrue(payload["interactive"]["body"]["text"])
+        self.assertEqual(listing(5)["interactive"]["action"]["sections"][0]["title"],
+                         "Opcoes disponiveis")
+
+    def test_missing_or_empty_visible_body_is_rejected(self):
+        for target in ("offer", "confirm"):
+            for body in (None, {"text": ""}, {"text": " "}, {"text": "x" * 1025}):
+                with self.subTest(target=target, body=str(body)[:15]):
+                    first, second = buttons(2), confirm()
+                    if target == "offer":
+                        if body is None:
+                            first["interactive"].pop("body")
+                        else:
+                            first["interactive"]["body"] = body
+                    else:
+                        if body is None:
+                            second["interactive"].pop("body")
+                        else:
+                            second["interactive"]["body"] = body
+                    with self.assertRaises(ValueError):
+                        audit_slot_flow(first, second)
+
+    def test_missing_and_overlong_reply_titles_are_rejected(self):
+        for target in ("offer", "confirm"):
+            for title in (None, "", " ", "x" * 21):
+                with self.subTest(target=target, title=str(title)[:10]):
+                    first, second = buttons(2), confirm()
+                    reply = (first if target == "offer" else second)[
+                        "interactive"]["action"]["buttons"][0]["reply"]
+                    if title is None:
+                        reply.pop("title")
+                    else:
+                        reply["title"] = title
+                    with self.assertRaises(ValueError):
+                        audit_slot_flow(first, second)
+
+    def test_invalid_list_titles_and_labels_are_rejected(self):
+        for field in ("button", "section", "row"):
+            for title in (None, "", " ", "x" * 25):
+                with self.subTest(field=field, title=str(title)[:10]):
+                    first = listing(2)
+                    action = first["interactive"]["action"]
+                    obj, key = ((action, "button") if field == "button" else
+                                (action["sections"][0], "title") if field == "section" else
+                                (action["sections"][0]["rows"][0], "title"))
+                    if title is None:
+                        obj.pop(key)
+                    else:
+                        obj[key] = title
+                    with self.assertRaises(ValueError):
+                        audit_slot_flow(first, confirm())
 
     def test_invalid_navigation_count_is_rejected(self):
         for value in (-1, True, 1.5):
