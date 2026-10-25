@@ -92,6 +92,36 @@ class CommandContractTests(unittest.TestCase):
                     replace(self.command, **change)
                 self.assertRegex(str(error.exception), r"^[a-z_]+$")
 
+    def test_identifier_subclasses_cannot_bypass_exact_host_scope(self):
+        class PermissiveString(str):
+            def __eq__(self, other):
+                return True
+
+            def __ne__(self, other):
+                return False
+
+        invalid = PermissiveString("not-authorized")
+        for field in ("task_id", "activity", "instruction_version"):
+            with self.subTest(task_field=field):
+                task = replace(self.task, **{field: invalid})
+                with self.assertRaisesRegex(ContractError, "^invalid_command_task$"):
+                    self.validate(authorized_task=task)
+                with self.assertRaisesRegex(ContractError, "^invalid_command_task$"):
+                    replace(self.command, task=task)
+        for field in ("agent_id", "instruction_version"):
+            with self.subTest(profile_field=field):
+                profile = replace(self.authority["profile"], **{field: invalid})
+                with self.assertRaisesRegex(ContractError, "^invalid_command_context$"):
+                    self.validate(profile=profile)
+        for field in ("verified_sender_id", "authorized_recipient_id"):
+            with self.subTest(authority_field=field):
+                with self.assertRaisesRegex(ContractError, "^invalid_command_context$"):
+                    self.validate(**{field: invalid})
+        for field in ("message_id", "correlation_id", "sender_id", "recipient_id"):
+            with self.subTest(command_field=field):
+                with self.assertRaisesRegex(ContractError, "^invalid_command_identifier$"):
+                    replace(self.command, **{field: invalid})
+
 
 if __name__ == "__main__":
     unittest.main()

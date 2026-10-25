@@ -11,6 +11,15 @@ from analyst.task_interface import AnalystProfile, AnalystTask
 from link.worker_contract import ContractError, _identifier, _integer
 
 
+def _validate_task(task):
+    if type(task) is not AnalystTask:
+        raise ContractError("invalid_command_task")
+    for value in (task.task_id, task.activity, task.instruction_version):
+        if type(value) is not str:
+            raise ContractError("invalid_command_task")
+        _identifier(value)
+
+
 @dataclass(frozen=True)
 class AnalystCommand:
     """Untrusted description, not a credential. IDs have separate semantics.
@@ -33,13 +42,7 @@ class AnalystCommand:
             if type(value) is not str:
                 raise ContractError("invalid_command_identifier")
             _identifier(value)
-        if type(self.task) is not AnalystTask:
-            raise ContractError("invalid_command_task")
-        for value in (self.task.task_id, self.task.activity,
-                      self.task.instruction_version):
-            if type(value) is not str:
-                raise ContractError("invalid_command_task")
-            _identifier(value)
+        _validate_task(self.task)
         _integer(self.valid_from)
         _integer(self.valid_until)
         if self.valid_from >= self.valid_until:
@@ -63,11 +66,13 @@ def validate_command(command: AnalystCommand, *, profile: AnalystProfile,
             or type(authorized_task) is not AnalystTask):
         raise ContractError("invalid_command_context")
     command.__post_init__()
-    profile.__post_init__()
-    for value in (verified_sender_id, authorized_recipient_id):
+    _validate_task(authorized_task)
+    for value in (verified_sender_id, authorized_recipient_id,
+                  profile.agent_id, profile.instruction_version):
         if type(value) is not str:
             raise ContractError("invalid_command_context")
         _identifier(value)
+    profile.__post_init__()
     for value in (authorization_valid_from, authorization_valid_until, now):
         _integer(value)
     if (command.sender_id != profile.agent_id
