@@ -24,6 +24,7 @@ class RecoveryCompositionTests(unittest.TestCase):
         self.binding=replace(binding,offer_sha256=hashlib.sha256(raw.encode()).hexdigest())
         f.now+=timedelta(seconds=1); f.refresh()
         with f.provider('clinic',f.contact) as scope,f.connect() as conn,closing(conn.cursor()) as cur:
+            scope.begin(cur)
             scope.revalidate_selection(cur,self.binding,offer)
             cur.execute('INSERT INTO nexus_family_pilot_bookings VALUES(%s,%s,%s,%s,%s)',
                         ('clinic','slot',f.contact,f.source,raw))

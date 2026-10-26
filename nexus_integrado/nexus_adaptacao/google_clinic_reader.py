@@ -21,7 +21,7 @@ from .google_readonly import (
 )
 
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
-_READ_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
+from .google_oauth_readonly_preflight import _READ_SCOPE, is_calendar_scope_profile
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class ClinicGoogleReadGrant:
                     set(self.calendar_ids)):
             raise ValueError("Vínculo calendário/profissional/unidade incompleto")
         if (type(self.granted_scopes) is not tuple or
-                self.granted_scopes != (_READ_SCOPE,)):
+                not is_calendar_scope_profile(self.granted_scopes)):
             raise PermissionError("Exige exclusivamente o escopo de leitura de eventos")
         if (not isinstance(self.expires_at, datetime) or
                 self.expires_at.tzinfo is None or

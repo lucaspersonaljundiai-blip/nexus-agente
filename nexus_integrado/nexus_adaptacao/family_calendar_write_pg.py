@@ -112,6 +112,21 @@ class FamilyCalendarWritePG:
         cur.execute(_SELECT + (' FOR UPDATE' if lock else ''), (clinic, operation))
         return cur.fetchone()
 
+    @staticmethod
+    def _begin(cur,check):
+        scope=getattr(check,'__self__',check)
+        begin=getattr(scope,'begin',None)
+        if not callable(begin):
+            raise CalendarJournalRejected('Cursor common-lock authority required')
+        begin(cur)
+
+    @staticmethod
+    def _owner(check,name,*args,**kwargs):
+        scope=getattr(check,'__self__',check)
+        method=getattr(scope,name,None)
+        if not callable(method):raise CalendarJournalRejected('Existing CREATE owner integration required')
+        return method(*args,**kwargs)
+
     def _source(self, cur, binding, check, *, recovery=False):
         # Recovery/finalization proves ownership and immutable provenance, not
         # vacancy: a successful CREATE may itself appear in the busy snapshot.
@@ -172,11 +187,13 @@ class FamilyCalendarWritePG:
         self._enabled_check()
         raw = _encode(binding)
         i = binding.intent
+        self._begin(cur,check)
         old = self._read(cur, i.clinic_id, i.operation_id, lock=True)
         if old:
             if old[0] != raw:
                 raise CalendarJournalRejected('Immutable intent conflict')
             return JournalProgress(old[1], False, old[1] == 'applied')
+        self._owner(check,'prepare',cur,binding)
         self._source(cur, binding, check)
         cur.execute('''INSERT INTO nexus_family_calendar_writes
           (clinic_id,operation_id,booking_id,slot_id,contact_digest,
@@ -202,6 +219,7 @@ class FamilyCalendarWritePG:
                     raise CalendarJournalRejected('Stored identity mismatch')
             with self._authority(binding) as check:
                 with self._connect() as conn, closing(conn.cursor()) as cur:
+                    self._begin(cur,check)
                     row = self._read(cur, clinic_id, operation_id, lock=True)
                     if row[0] != initial[0]:
                         raise CalendarJournalRejected('Stored intent changed')
@@ -213,6 +231,7 @@ class FamilyCalendarWritePG:
                             raise CalendarJournalRejected('Invalid journal state')
                         action = 'attempt' if row[1] == 'staged' else 'reconcile'
                         self._source(cur, binding, check, recovery=action == 'reconcile')
+                        self._owner(check,'claim',cur,binding,recovery=action=='reconcile')
                         revision = row[2] + 1
                         cur.execute('''UPDATE nexus_family_calendar_writes
                           SET state=%s,revision=%s,attempted_at=COALESCE(attempted_at,CURRENT_TIMESTAMP),
@@ -230,6 +249,7 @@ class FamilyCalendarWritePG:
                     if intent != binding.intent:
                         return False
                     with self._connect() as conn, closing(conn.cursor()) as cur:
+                        self._begin(cur,check)
                         current = self._read(cur, clinic_id, operation_id, lock=True)
                         if not current or current[1:3] != ('attempted', revision):
                             return False
@@ -248,10 +268,12 @@ class FamilyCalendarWritePG:
                         or (outcome.state == 'applied' and not outcome.etag)):
                     outcome = WriteOutcome('unknown', 'invalid_outcome', binding.intent.event_id)
                 with self._connect() as conn, closing(conn.cursor()) as cur:
+                    self._begin(cur,check)
                     current = self._read(cur, clinic_id, operation_id, lock=True)
                     if not current or current[2] != revision or current[1] not in ('attempted', 'unknown'):
                         raise CalendarJournalRejected('Finalization claim changed')
                     self._source(cur, binding, check, recovery=True)
+                    self._owner(check,'finalize',cur,binding,outcome)
                     cur.execute('''UPDATE nexus_family_calendar_writes
                       SET state=%s,event_id=%s,etag=%s,updated_at=CURRENT_TIMESTAMP
                       WHERE clinic_id=%s AND operation_id=%s AND revision=%s''',
@@ -274,3 +296,4 @@ class FamilyCalendarWritePG:
             return JournalProgress('unknown', False)
         except Exception:
             return JournalProgress('unknown', False)
+

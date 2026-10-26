@@ -26,6 +26,24 @@ import sqlite3
 
 _GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 _READ_SCOPE = "https://www.googleapis.com/auth/calendar.events.readonly"
+_WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+
+
+def calendar_scope_profile(*, write=False, identity_profile_enabled=False):
+    """Canonical existing OAuth profiles; not authorization or scope negotiation.
+
+    Keep the complete granted profile, including openid. WRITE enrollment still
+    requires its existing OIDC profile; legacy grants remain consumer-compatible.
+    """
+    if type(write) is not bool or type(identity_profile_enabled) is not bool:
+        raise ValueError('Explicit scope profile required')
+    return ((_WRITE_SCOPE if write else _READ_SCOPE),) + (('openid',) if identity_profile_enabled else ())
+
+
+def is_calendar_scope_profile(scopes, *, write=False):
+    return type(scopes) is tuple and scopes in (
+        calendar_scope_profile(write=write),
+        calendar_scope_profile(write=write,identity_profile_enabled=True))
 _CLINIC = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _STATE = re.compile(r"[A-Za-z0-9_-]{35,128}\Z")
 _VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}\Z")
@@ -203,7 +221,7 @@ class GoogleOAuthReadOnlyPreflight:
             "client_id": self.client_id,
             "redirect_uri": self.redirect_uri,
             "response_type": "code",
-            "scope": _READ_SCOPE + (" openid" if self.identity_profile_enabled else ""),
+            "scope": " ".join(calendar_scope_profile(identity_profile_enabled=self.identity_profile_enabled)),
             "state": state,
             "code_challenge": challenge,
             "code_challenge_method": "S256",

@@ -695,6 +695,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     if calendar_enabled and calendar_provider is not None and event['kind'] == 'message'
                     and event['body'] != 'PARAR' else None)
         with conn.cursor() as cur:
+            if calendar is not None:
+                calendar.begin(cur)
             # Schema provisioning is an explicit operator migration, never
             # a webhook side effect. Any missing schema rolls this transaction
             # back and propagates a controlled error (no authorized ACK).

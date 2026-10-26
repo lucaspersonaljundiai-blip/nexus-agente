@@ -16,7 +16,7 @@ import re
 from typing import Callable
 from urllib.parse import quote
 
-WRITE_SCOPE = "https://www.googleapis.com/auth/calendar.events"
+from .google_oauth_readonly_preflight import _WRITE_SCOPE as WRITE_SCOPE, is_calendar_scope_profile
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _ETAG = re.compile(r'"[\x21\x23-\x7e]{1,200}"\Z')
 _BASE = "https://www.googleapis.com/calendar/v3/calendars/"
@@ -138,7 +138,7 @@ class CalendarWriteCandidate:
                 g.clinic_id, g.calendar_id, g.professional_id, g.unit_id):
             raise CandidateRejected("Binding mismatch")
         if (g.enabled is not True or type(g.scopes) is not tuple
-                or g.scopes != (WRITE_SCOPE,) or not _aware(g.expires_at)):
+                or not is_calendar_scope_profile(g.scopes,write=True) or not _aware(g.expires_at)):
             raise CandidateRejected("Write grant unavailable")
         if (type(g.token) is not str or not 20 <= len(g.token) <= 8192
                 or any(ord(c) < 33 or ord(c) > 126 for c in g.token)):

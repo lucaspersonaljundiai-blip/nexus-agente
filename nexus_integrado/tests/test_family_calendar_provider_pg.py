@@ -16,6 +16,7 @@ from nexus_adaptacao.family_calendar_provider_pg import (
 from nexus_adaptacao.family_calendar_write_pg import _encode
 from nexus_adaptacao.google_readonly import GoogleBusySnapshot, CalendarReadOnlyError
 from nexus_adaptacao.rules import ServiceProfile, Practitioner, Slot, Appointment
+from test_family_calendar_write_pg import FixtureHooks, guard_sql
 
 
 class ProviderTests(unittest.TestCase):
@@ -56,6 +57,7 @@ class ProviderTests(unittest.TestCase):
         class Cursor:
             def __init__(self,db): self.cur=db.cursor(); self.clock=False
             def execute(self,sql,args=()):
+                guard_sql(self,sql)
                 self.clock=sql=='SELECT CLOCK_TIMESTAMP()'
                 if not self.clock:
                     self.cur.execute(sql.replace(' FOR UPDATE OF b,e','').replace(' FOR UPDATE','').replace('%s','?'),args)
@@ -83,6 +85,16 @@ class ProviderTests(unittest.TestCase):
         self.assertTrue(self.locked); self.assertGreater(self.active,0)
         return tuple(self.holds)
 
+    def begin(self,cur):
+        self.assertTrue(self.locked)
+        self.assertGreater(self.active,0)
+        cur._begun=True
+
+    def prepare(self,cur,binding): FixtureHooks(self.check).prepare(cur,binding)
+    def claim(self,cur,binding,*,recovery=False):
+        FixtureHooks(self.check).claim(cur,binding,recovery=recovery)
+    def finalize(self,cur,binding,outcome): FixtureHooks(self.check).finalize(cur,binding,outcome)
+
     def check(self,cur,binding):
         self.assertTrue(self.locked)
         return self.owner_approved
@@ -103,6 +115,7 @@ class ProviderTests(unittest.TestCase):
     def options(self):
         before=self.reader_calls
         with self.provider('clinic',self.contact) as scope, self.connect() as conn, closing(conn.cursor()) as cur:
+            scope.begin(cur)
             result=scope.options(cur)
         self.assertEqual(self.reader_calls,before)
         return result
@@ -116,6 +129,7 @@ class ProviderTests(unittest.TestCase):
             'options':[['slot',self.start.isoformat()]],'calendar_bindings':{'slot':_encode(template)},
             'selected_at':self.now.isoformat()}
         with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+            scope.begin(cur)
             scope.record_selection(cur,offer,'slot','c'*64,self.now)
             cur.execute('INSERT INTO nexus_family_pilot_sessions VALUES(%s,%s,%s)',
                 ('clinic',self.contact,json.dumps(offer)))
@@ -125,6 +139,7 @@ class ProviderTests(unittest.TestCase):
     def test_refresh_persists_and_post_click_revalidation_is_local(self):
         offer,binding,original=self.prepare_selection()
         with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+            scope.begin(cur)
             with self.assertRaisesRegex(ProviderUnavailable,'after selection'):
                 scope.revalidate_selection(cur,binding,offer)
         self.now+=timedelta(seconds=1); newer=self.refresh()
@@ -132,10 +147,12 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(self.options()[0][1].availability_ref,original)
         calls=self.reader_calls
         with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+            scope.begin(cur)
             self.assertTrue(scope.revalidate_selection(cur,binding,offer))
             self.assertTrue(scope.check(cur,binding))
         self.assertEqual(calls,self.reader_calls)
         with self.provider.write_authority(binding) as check,self.connect() as conn,closing(conn.cursor()) as cur:
+            check.begin(cur)
             self.assertTrue(check(cur,binding))
         with closing(sqlite3.connect(self.path)) as db:
             row=db.execute('SELECT evidence_id,selected_at FROM nexus_family_calendar_revalidations').fetchone()
@@ -199,6 +216,7 @@ class ProviderTests(unittest.TestCase):
         self.now+=timedelta(seconds=1); self.refresh()
         offer['selected_at']=(self.now-timedelta(seconds=10)).isoformat()
         with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+            scope.begin(cur)
             with self.assertRaisesRegex(ProviderUnavailable,'explicit selection'):
                 scope.revalidate_selection(cur,binding,offer)
 

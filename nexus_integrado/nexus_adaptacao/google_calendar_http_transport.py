@@ -14,6 +14,7 @@ import ssl
 from urllib.parse import quote, urlsplit
 
 from .calendar_write_candidate import HttpRequest, HttpResponse, TestCalendarGrant, WRITE_SCOPE
+from .google_oauth_readonly_preflight import is_calendar_scope_profile
 
 MAX_RESPONSE_BYTES = 3_000_000
 MAX_TIMEOUT_SECONDS = 15
@@ -36,7 +37,7 @@ class GoogleCalendarHttpTransport:
 
     def _validate(self, request):
         g = self._grant
-        if self._enabled is not True or g.enabled is not True or g.scopes != (WRITE_SCOPE,):
+        if self._enabled is not True or g.enabled is not True or not is_calendar_scope_profile(g.scopes,write=True):
             raise CalendarTransportError("Calendar transport disabled")
         if (type(g.calendar_id) is not str or not 1 <= len(g.calendar_id) <= 250
                 or any(ord(c) < 33 or ord(c) > 126 for c in g.calendar_id)

@@ -12,8 +12,8 @@ Connection/pool/proxy logging must redact SQL parameters and all OAuth queries.
 No production identity or Google verification is supplied by this module.
 """
 from contextlib import contextmanager
-from dataclasses import asdict
-from datetime import datetime
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 import hmac
@@ -115,6 +115,35 @@ class EnvelopeCipher:
         return "EnvelopeCipher(<injected provider>)"
 
 
+@dataclass(frozen=True, repr=False)
+class StoredGoogleReadCredential:
+    """Access-only vault snapshot, NOT a grant or durable authorization.
+
+    The host must independently authorize each use, check current revocation,
+    clinic/professional/unit bindings and pause state. No refresh or activation
+    capability is exposed. Never serialize this sensitive memory-only object.
+    """
+    clinic_id: str
+    calendar_id: str
+    google_account: str = field(repr=False)
+    access_token: str = field(repr=False, compare=False)
+    expires_at: datetime
+    granted_scopes: tuple[str, ...]
+    read_envelope_ref: str | None = field(default=None, repr=False)
+
+    def __repr__(self):
+        return "StoredGoogleReadCredential(<redacted>, authorization_granted=False)"
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate stored field")
+        result[key] = value
+    return result
+
+
 class PostgresOAuthStorage:
     """Implements both HTTP intent-store and vault interfaces.
 
@@ -124,7 +153,8 @@ class PostgresOAuthStorage:
     Owner is a session/context fingerprint, not an independent fencing token;
     only the trusted HTTP orchestrator may call release after its own acquisition.
     Tokens are insert-only, preventing silent replacement of an existing grant.
-    No token-reading/activation API: receipt proves storage only, not connection.
+    Access-only snapshot reads never activate a grant: receipt proves storage
+    only, not connection.
     Pass this instance as state_store to GoogleOAuthReadOnlyPreflight to avoid
     its legacy SQLite path. Neither constructor applies schema or connects.
     """
@@ -267,6 +297,78 @@ class PostgresOAuthStorage:
         if not stored:
             raise PermissionError("Existing grant requires reconciliation")
         return VaultReceipt(binding.clinic_id, binding.calendar_id, True)
+
+    def load_read_credential(self, binding):
+        """Access-only exact binding snapshot; never authorization or activation."""
+        return self._load_read_credential(binding)
+
+    def _load_read_credential(self, binding, *, expected_principal=None):
+        """Read an exact trusted binding without writes, refresh or activation.
+
+        The single SELECT observes token/lock state at one database snapshot.
+        A later enrollment/revocation can invalidate it immediately; this method
+        is NOT a lease and does not authorize a provider request. The trusted
+        host must revalidate current authorization at the eventual read boundary.
+        No cache, retry, HTTP input adapter or grant issuer is provided.
+        """
+        try:
+            before = _aware(self._clock())
+            if (type(binding) is not VerifiedAccountBinding or
+                    any(type(value) is not str or not 1 <= len(value) <= 512
+                        or any(ord(c) < 33 or ord(c) == 127 for c in value)
+                        for value in (binding.clinic_id, binding.calendar_id,
+                                      binding.google_account))):
+                raise ValueError()
+            locator = self._binding(binding)
+            with self._tx() as cur:
+                if expected_principal is not None:
+                    from .google_service_delegation_pg import _principal
+                    from .google_service_read_credential import _check_source_read_custody
+                    if _principal(cur) != expected_principal:raise ValueError()
+                    _check_source_read_custody(cur,expected_principal,'vault')
+                cur.execute(
+                    "SELECT t.key_id,t.nonce,t.ciphertext FROM nexus_oauth_v1.tokens t "
+                    "WHERE t.binding_hash=%s AND NOT EXISTS "
+                    "(SELECT 1 FROM nexus_oauth_v1.enrollment_locks l "
+                    "WHERE l.binding_hash=t.binding_hash)", (locator,))
+                row = cur.fetchone()
+                if expected_principal is not None:
+                    _check_source_read_custody(cur,expected_principal,'vault')
+                    if _principal(cur) != expected_principal:raise ValueError()
+            if row is None:
+                raise ValueError()
+            plaintext = self._cipher.open("tokens", locator, row)
+            if type(plaintext) is not bytes or len(plaintext) > 65536:
+                raise ValueError()
+            data = json.loads(plaintext, object_pairs_hook=_unique_object)
+            required = {"clinic_id", "calendar_id", "google_account", "access_token",
+                        "refresh_token", "expires_at", "granted_scopes"}
+            if type(data) is not dict or set(data) != required:
+                raise ValueError()
+            if any(type(data[key]) is not str or data[key] != getattr(binding, key)
+                   for key in ("clinic_id", "calendar_id", "google_account")):
+                raise ValueError()
+            expected = [_SCOPE, "openid"] if self.identity_profile_enabled else [_SCOPE]
+            if type(data["granted_scopes"]) is not list or data["granted_scopes"] != expected:
+                raise ValueError()
+            if any(type(data[key]) is not str or not 32 <= len(data[key]) <= 4096
+                   or any(not 33 <= ord(c) <= 126 for c in data[key])
+                   for key in ("access_token", "refresh_token")):
+                raise ValueError()
+            if type(data["expires_at"]) is not str:
+                raise ValueError()
+            expiry = _aware(datetime.fromisoformat(data["expires_at"]))
+            now = _aware(self._clock())
+            if now < before or now + timedelta(minutes=2) >= expiry:
+                raise ValueError()
+            return StoredGoogleReadCredential(
+                binding.clinic_id, binding.calendar_id, binding.google_account,
+                data["access_token"], expiry, tuple(data["granted_scopes"]),
+                _digest(self._index_key, "calendar-read-envelope-reference-v1",
+                    [locator.hex(), row[0], bytes(row[1]).hex(), bytes(row[2]).hex()]).hex())
+        except Exception:
+            # Storage/decryption/provider exceptions can contain secret material.
+            raise PermissionError("Stored Google read credential unavailable") from None
 
     def __repr__(self):
         return "PostgresOAuthStorage(<injected dependencies>, not_activated=True)"

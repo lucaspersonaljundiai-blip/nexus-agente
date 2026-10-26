@@ -188,7 +188,7 @@ class FamilyCalendarProviderPG:
         # Its appointments() includes uncertain holds; check() validates current
         # ownership/consent, including this request's durable booking provenance.
         with self.authority(clinic,digest) as owner:
-            if not all(callable(getattr(owner,n,None)) for n in ('appointments','check')):
+            if not all(callable(getattr(owner,n,None)) for n in ('begin','appointments','check','prepare','claim','finalize')):
                 raise ProviderUnavailable('Incomplete common authority')
             yield _Scope(self,owner,clinic,digest)
 
@@ -205,6 +205,21 @@ class _Scope:
 
     def __call__(self,cur,binding):
         return self.check(cur,binding)
+
+    def begin(self,cur):
+        # Host acquires the EXISTING common lock on this cursor, before any
+        # row lock. It revalidates its protected clinic/professional pins.
+        # This is not a session lock held across provider I/O.
+        self.owner.begin(cur)
+
+    def prepare(self,cur,binding):
+        return self.owner.prepare(cur,binding)
+
+    def claim(self,cur,binding,*,recovery=False):
+        return self.owner.claim(cur,binding,recovery=recovery)
+
+    def finalize(self,cur,binding,outcome):
+        return self.owner.finalize(cur,binding,outcome)
 
     def _load(self,cur):
         c,raw,sha=self.provider._config(cur,self.clinic)
@@ -324,3 +339,4 @@ class _Scope:
         if self.check(cur,binding) is not True:
             raise ProviderUnavailable('Selection authority rejected')
         return True
+

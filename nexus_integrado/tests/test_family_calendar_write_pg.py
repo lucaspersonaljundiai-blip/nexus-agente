@@ -29,6 +29,42 @@ class Crash(BaseException):
     pass
 
 
+def guard_sql(cur, sql):
+    """Fixture assertion, never a production authority or grant."""
+    if 'FOR UPDATE' in sql:
+        assert getattr(cur, '_begun', False), 'row lock before common lock'
+    if 'INSERT INTO nexus_family_calendar_writes' in sql:
+        assert getattr(cur, '_prepared', False), 'prepare hook missing'
+    if 'SET state=%s,revision=%s' in sql:
+        assert getattr(cur, '_claimed', False), 'claim hook missing'
+    if 'SET state=%s,event_id=%s' in sql:
+        assert getattr(cur, '_finalized', False), 'finalize hook missing'
+
+
+class FixtureHooks:
+    def __init__(self, authorize): self.authorize=authorize
+    def begin(self, cur): cur._begun=True
+    def verify(self, cur, binding):
+        assert getattr(cur, '_begun', False), 'common lock missing'
+        assert self.authorize(cur,binding) is True, 'fixture authority rejected'
+    def prepare(self, cur, binding):
+        self.verify(cur,binding); cur._prepared=True
+    def claim(self, cur, binding, *, recovery=False):
+        self.verify(cur,binding)
+        cur.execute('SELECT state FROM nexus_family_calendar_writes WHERE clinic_id=%s AND operation_id=%s',
+                    (binding.intent.clinic_id,binding.intent.operation_id))
+        state=cur.fetchone()[0]
+        assert state in (('attempted','unknown') if recovery else ('staged',)), 'invalid claim/replay'
+        cur._claimed=True
+    def finalize(self, cur, binding, outcome):
+        self.verify(cur,binding)
+        assert outcome.event_id==binding.intent.event_id, 'foreign provider result'
+        cur.execute('SELECT state FROM nexus_family_calendar_writes WHERE clinic_id=%s AND operation_id=%s',
+                    (binding.intent.clinic_id,binding.intent.operation_id))
+        assert cur.fetchone()[0] in ('attempted','unknown'), 'finalize without claim'
+        cur._finalized=True
+
+
 class Database:
     def __init__(self, path):
         self.path = path
@@ -60,6 +96,7 @@ class Database:
                 self.connection = connection
                 self.cursor = connection.db.cursor()
             def execute(self, sql, args=()):
+                guard_sql(self,sql)
                 if 'SET state=%s,revision=%s' in sql and args[0] == 'attempted':
                     self.connection.claim = True
                 if 'SET state=%s,event_id=%s' in sql:
@@ -102,6 +139,9 @@ class Database:
         # occupancy across all lanes, not a per-adapter lock or boolean flag.
         with self.authority_lock:
             def check(cursor, current): return current == binding
+            hooks=FixtureHooks(check)
+            check.begin=hooks.begin; check.prepare=hooks.prepare
+            check.claim=hooks.claim; check.finalize=hooks.finalize
             # Explicit synthetic ownership contract for recovery; no real host.
             check.reconcile = check
             yield check

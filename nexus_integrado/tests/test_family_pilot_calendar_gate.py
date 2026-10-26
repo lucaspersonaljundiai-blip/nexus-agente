@@ -15,6 +15,7 @@ from nexus_adaptacao.family_calendar_write_pg import BookingBinding, FamilyCalen
 import test_family_confirmation_provenance as provenance
 from test_family_pilot_pg import event, PHONE, PATIENT
 from test_family_pilot_offer_snapshot import KEY, TTL, NOW
+from test_family_calendar_write_pg import guard_sql
 
 
 class Cursor(provenance.CaptureCursor):
@@ -23,6 +24,7 @@ class Cursor(provenance.CaptureCursor):
         self.journal = {}; self.event_rows = {}; self.fail_journal = False
 
     def execute(self, sql, args=()):
+        if getattr(self,'calendar_scope',False): guard_sql(self,sql)
         normalized = ' '.join(sql.split())
         if normalized.startswith('SELECT binding_json,state,revision,event_id,etag'):
             self.calls.append((sql,args)); self.result = [self.journal[args]] if args in self.journal else []; return
@@ -43,6 +45,7 @@ class Cursor(provenance.CaptureCursor):
 
 class Connection(provenance.Connection):
     def __enter__(self):
+        self.cur._begun=False; self.cur._prepared=False
         self.extra = copy.deepcopy((self.cur.journal,self.cur.event_rows))
         return super().__enter__()
 
@@ -70,7 +73,21 @@ class CalendarGateTests(unittest.TestCase):
 
     def options(self,cur):
         self.assertTrue(self.locked)
+        self.assertTrue(cur._begun)
         return (('Approved test interval',self.template),)
+
+    def begin(self,cur):
+        self.assertTrue(self.locked)
+        self.assertIs(cur,self.cur)
+        cur._begun=True; cur.calendar_scope=True
+
+    def prepare(self,cur,binding):
+        self.assertTrue(cur._begun)
+        self.assertTrue(self.check(cur,binding))
+        proof=cur.proofs.get((binding.intent.clinic_id,binding.slot_id))
+        self.assertIsNotNone(proof)
+        self.assertEqual(proof[:2],(binding.contact_digest,binding.source_event_digest))
+        cur._prepared=True
 
     def check(self,cur,binding):
         self.assertTrue(self.locked)

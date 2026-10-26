@@ -227,8 +227,15 @@ class GoogleOAuthBackend:
         self.enabled, self.clock = exchange_enabled is True, clock
 
     def __call__(self, environ, start_response):
+        # Keep transport failures outside application error handlers. This
+        # boundary emits a small buffered JSON response, not a streaming body.
+        prepared = []
+        def prepare(status, headers):
+            prepared.append((status, headers))
         try:
-            return self._handle(environ, start_response)
+            body = self._handle(environ, prepare)
+            if len(prepared) != 1:
+                raise ValueError("Invalid buffered response")
         except Exception:
             # A failed host dependency may include secrets in its exception.
             # Never let that reach a WSGI exception/access logger.
@@ -236,6 +243,8 @@ class GoogleOAuthBackend:
                 "error": "oauth_backend_unavailable", "google_connected": False,
                 "production_ready": False,
             })
+        start_response(*prepared[0])
+        return body
 
     def _handle(self, environ, start_response):
         # The WSGI server/proxy must establish scheme/host without trusting raw
@@ -296,7 +305,8 @@ class GoogleOAuthBackend:
             }, [("Location", started.authorization_url)])
         # Never echo callback input or exception text; all stages have fixed codes.
         try:
-            parsed = parse_google_callback_query(query)
+            parsed = parse_google_callback_query(
+                query, identity_profile_enabled=self.identity_profile_enabled)
             intent = self.intents.take(parsed.state, context, now)
         except Exception:
             return _response(start_response, "403 Forbidden", {"error": "callback_rejected"})
@@ -320,12 +330,17 @@ class GoogleOAuthBackend:
                 "error": "authorization_incomplete", "restart_consent_required": True,
             })
         try:
+            # External exchange/verifier work can outlive either authorization.
+            # Apply this boundary to both profiles, including legacy read-only.
+            deadline = min(intent.expires_at, intent.context.expires_at, context.expires_at)
+            verification_now = _aware(self.clock())
+            if verification_now >= deadline:
+                raise PermissionError("Authorization expired")
             if self.identity_profile_enabled:
                 from .google_oauth_identity import IdentityIntent
                 from .google_oauth_readonly_preflight import oidc_nonce_for_verifier
                 # Exchange I/O can cross seconds or intent/session expiry.
                 # Never verify a newly issued ID token against request-start time.
-                verification_now = _aware(self.clock())
                 proof = self.identity_verifier.verify(
                     id_token=tokens.id_token, access_token=tokens.access_token,
                     intent=IdentityIntent(intent.context, oidc_nonce_for_verifier(intent.verifier),
@@ -338,6 +353,10 @@ class GoogleOAuthBackend:
                     binding.calendar_id != context.calendar_id or
                     binding.google_account != context.expected_google_account):
                 raise PermissionError("Unverified account")
+            # A trusted verifier can also perform slow I/O. Never start storage
+            # with authorization that expired while verification was running.
+            if _aware(self.clock()) >= deadline:
+                raise PermissionError("Authorization expired")
         except Exception:
             self.intents.release_binding(context)
             return _response(start_response, "403 Forbidden", {
