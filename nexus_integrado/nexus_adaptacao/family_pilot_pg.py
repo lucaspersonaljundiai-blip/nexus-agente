@@ -18,6 +18,9 @@ import hmac
 import json
 import re
 import secrets
+from contextlib import ExitStack, contextmanager
+from dataclasses import replace
+import sys
 from datetime import datetime, timedelta, timezone
 
 from .integration_envelope import _reject_duplicate_json_fields
@@ -190,6 +193,60 @@ def _slots_available(cur, clinic_id: str) -> tuple[tuple[str,str], ...]:
     return tuple((code, label) for code, label in SLOTS if code not in filled)
 
 
+def _calendar_options(cur, clinic, digest, calendar):
+    """Trusted host scope: options(cur) -> ((label, BookingBinding), ...).
+
+    Mapping must come from persisted approved Google availability, with stable
+    CREATE identities and exact calendar/professional/unit/aware dates. The
+    scope holds the host's SHARED occupancy authority until ingest commits;
+    check(cur,binding) validates that source, consent and current occupation.
+    Neither callback may perform network I/O inside this SQL transaction.
+    This dependency is deliberately not constructed from webhook/env fields.
+    """
+    from .family_calendar_write_pg import _encode, CalendarJournalRejected
+    result = []
+    for label, template in calendar.options(cur):
+        raw = _encode(template)
+        if (template.intent.clinic_id != clinic or template.contact_digest != digest
+                or template.source_event_digest != '0' * 64
+                or template.offer_sha256 != '0' * 64
+                or type(label) is not str or not 1 <= len(label) <= 72
+                or calendar.check(cur, template) is not True):
+            raise CalendarJournalRejected('Approved persisted Google mapping required')
+        result.append((template.slot_id, label, raw))
+        if len(result) > 5:
+            raise CalendarJournalRejected('Too many mapped slots')
+    if len({x[0] for x in result}) != len(result):
+        raise CalendarJournalRejected('Duplicate mapped slot')
+    return tuple(result)
+
+
+@contextmanager
+def _calendar_scope(provider, clinic, digest):
+    """Release host authority after commit/rollback without suppressing errors.
+
+    An injected manager's truthy __exit__ must never turn an ingest/commit
+    failure into an authorized webhook ACK. Cleanup exceptions also propagate.
+    """
+    manager = provider(clinic, digest)
+    calendar = manager.__enter__()
+    try:
+        yield calendar
+    finally:
+        manager.__exit__(*sys.exc_info())  # deliberately ignore suppression result
+
+
+def _calendar_binding(cur, clinic, digest, offer, slot, event_digest, calendar):
+    from .family_calendar_write_pg import _decode, _canonical, CalendarJournalRejected
+    current = _calendar_options(cur, clinic, digest, calendar)
+    option = next((x for x in current if x[0] == slot), None)
+    if (not option or offer.get('calendar_bindings', {}).get(slot) != option[2]
+            or [slot, option[1]] not in offer['options']):
+        raise CalendarJournalRejected('Persisted offer mapping changed')
+    return replace(_decode(option[2]), source_event_digest=event_digest,
+                   offer_sha256=hashlib.sha256(_canonical(offer).encode()).hexdigest())
+
+
 def _offer_now(cur) -> datetime:
     cur.execute("SELECT CLOCK_TIMESTAMP()")
     now = cur.fetchone()[0]
@@ -274,13 +331,15 @@ def _validate_offer_configuration(offer_ttl_seconds, digest_key):
 
 
 def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
-          offer_ttl_seconds, digest_key: bytes, reply_plan: dict, notice: str = "") -> str:
+          offer_ttl_seconds, digest_key: bytes, reply_plan: dict, notice: str = "",
+          _calendar=None) -> str:
     """Persist the offered order; IDs go ONLY in the outbound payload.
 
     UX still requires main team/Trinity approval. This is not proof of delivery.
     """
     _validate_offer_configuration(offer_ttl_seconds, digest_key)
-    available = _slots_available(cur, clinic_id)
+    mapped = _calendar_options(cur, clinic_id, contact_digest, _calendar) if _calendar is not None else ()
+    available = tuple((x[0], x[1]) for x in mapped) if _calendar is not None else _slots_available(cur, clinic_id)
     now = _offer_now(cur)
     session.update(stage="slots", selected_slot=None, offer_snapshot=None)
     if available:
@@ -289,14 +348,22 @@ def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
                  "created": now.isoformat(), "ttl_seconds": offer_ttl_seconds,
                  "expires": (now + timedelta(seconds=offer_ttl_seconds)).isoformat(),
                  "options": [list(x) for x in available]}
+        if _calendar is not None:
+            offer['calendar_bindings'] = {x[0]: x[2] for x in mapped}
         session["offer_snapshot"] = json.dumps(offer, separators=(",", ":"))
+        if _calendar is not None and len(session['offer_snapshot']) > 8192:
+            raise ValueError('Mapped offer exceeds snapshot limit')
         response = notice + "SIMULACAO: escolha um horario ficticio no menu."
+        if _calendar is not None:
+            response = notice + 'Escolha um horario de teste na agenda aprovada. A reserva ainda nao esta confirmada.'
         from .family_pilot_buttons import build_slot_menu
         reply_plan.update(build_slot_menu(response, tuple(
             (_offer_code(offer, slot, "select", digest_key), label)
             for slot, label in available)))
     else:
         response = notice + "SIMULACAO: todos os horarios ficticios estao ocupados."
+        if _calendar is not None:
+            response = notice + 'Nenhum horario aprovado disponivel. Nenhum agendamento confirmado.'
     _save_session(cur, clinic_id, contact_digest, session)
     return response
 
@@ -346,7 +413,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                   *, enforce_window: bool = False, offer_ttl_seconds=None,
                   digest_key: bytes | None = None, input_kind: str = "text",
                   reply_plan: dict | None = None, capture_confirmation: bool = False,
-                  _confirmation_event_digest: str | None = None) -> str:
+                  _confirmation_event_digest: str | None = None,
+                  _calendar=None, _calendar_pending=None) -> str:
     # The supported caller supplies this locator from the trusted ingest path.
     # Shape/context checks do NOT authenticate arbitrary Python callers; host
     # HMAC verification remains required. Missing event IDs are never invented.
@@ -358,6 +426,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         reply_plan = {}
     else:
         reply_plan.clear()
+    if _calendar is not None and (not capture_confirmation or type(_calendar_pending) is not dict):
+        raise ValueError('Calendar requires held confirmation provenance')
     # Keep original pure fixture/smoke runs independent of scheduling.
     # Every REAL signed-pilot turn uses the database clock instead.
     if enforce_window:
@@ -367,10 +437,13 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    if _calendar is not None and phase == 'booked':
+        # Never promote a historical fictional reservation or echo confirmation.
+        return 'Solicitacao ja registrada. Aguarde o resultado; nenhuma nova confirmacao foi emitida.'
     def fresh_menu(notice=""):
         return _menu(cur, clinic, digest, session,
                      offer_ttl_seconds=offer_ttl_seconds, digest_key=digest_key,
-                     reply_plan=reply_plan, notice=notice)
+                     reply_plan=reply_plan, notice=notice, _calendar=_calendar)
     # Resolve only buttons from the current step. A tap on an older
     # questionnaire button must not silently answer another question.
     from .family_pilot_buttons import resolve_button_choice
@@ -435,11 +508,19 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         if chosen is None:
             return fresh_menu('Esse menu nao e mais valido. Escolha novamente. ')
         slot, label = chosen
-        if chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
+        if _calendar is not None:
+            _calendar_binding(cur, clinic, digest, offer, slot, _confirmation_event_digest, _calendar)
+            selected_at = _offer_now(cur)
+            _calendar.record_selection(cur,offer,slot,_confirmation_event_digest,selected_at)
+            offer['selected_at'] = selected_at.isoformat()
+            session['offer_snapshot'] = json.dumps(offer,sort_keys=True,separators=(',',':'),ensure_ascii=True)
+        elif chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
             return fresh_menu('Esse horario mudou ou ficou indisponivel. Escolha novamente. ')
         session["selected_slot"] = slot
         session["stage"] = "confirm"
         response = f"SIMULACAO: confirmar {label}?"
+        if _calendar is not None:
+            response = f'Solicitar reserva de teste para {label}? A confirmacao depende da agenda.'
         from .family_pilot_buttons import build_slot_confirmation
         reply_plan.update(build_slot_confirmation(response,
             _offer_code(offer, slot, "confirm", digest_key),
@@ -458,7 +539,13 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         if hmac.compare_digest(text, _offer_code(offer, slot, "back", digest_key)):
             response = fresh_menu()
         elif hmac.compare_digest(text, _offer_code(offer, slot, "confirm", digest_key)):
-            if chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
+            binding = None
+            if _calendar is not None:
+                binding = _calendar_binding(cur, clinic, digest, offer, slot,
+                                            _confirmation_event_digest, _calendar)
+                if _calendar.revalidate_selection(cur,binding,offer) is not True:
+                    raise ValueError('Calendar selection revalidation required')
+            elif chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
                 return fresh_menu('Esse horario mudou ou ficou indisponivel. Escolha novamente. ')
             # Recheck immediately before the INSERT: a slow conversation
             # starting at 04:59 must not reserve at 05:00 or later.
@@ -536,6 +623,10 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                 session["stage"] = "booked"
                 response = ("SIMULACAO CONFIRMADA! Sua vaga ficticia foi reservada. "
                             "Nenhuma consulta real foi marcada.")
+                if _calendar is not None:
+                    _calendar_pending['binding'] = binding
+                    reply_plan.clear()
+                    response = ''  # source event remains held until applied+outbox commit
             elif enforce_window and (state := phase(cur,clinic,lock=True)) != "open":
                 # The five-minute window elapsed DURING confirmation.
                 # Retain no booking and do not mistake this for slot contention.
@@ -555,18 +646,37 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
 @schema_boundary
 def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
-                         offer_ttl_seconds=None, capture_confirmation: bool = False) -> dict:
+                         offer_ttl_seconds=None, capture_confirmation: bool = False,
+                         calendar_enabled: bool = False, calendar_provider=None,
+                         calendar_adapter=None) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
     It preserves fictional confirmation provenance ONLY, not Google consent or
     CREATE authority. No legacy backfill, schema application or host gate here.
 
+    calendar_enabled is independently default-off. When enabled, missing trusted
+    provider fails closed without fictional slots. provider(clinic,digest) is a
+    context manager yielding options(cur)/check(cur,binding), see
+    _calendar_options. Its shared occupancy lock must last through COMMIT.
+    Adapter only stages on this cursor; candidate/network execution happens
+    separately after commit. No scheduler, provider or Google authority is wired
+    by this module. Use only an approved test calendar, never clinical production.
+
     The returning sender is ephemeral, used by a separate opt-in sender
     module only after a DB claim and explicit feature gates.
     """
     if type(capture_confirmation) is not bool:
         raise ValueError("Invalid confirmation capture mode")
+    if type(calendar_enabled) is not bool:
+        raise ValueError('Invalid Calendar mode')
+    if calendar_enabled:
+        capture_confirmation = True
+        if calendar_provider is not None:
+            from .family_calendar_write_pg import FamilyCalendarWritePG
+            if not callable(calendar_provider) or type(calendar_adapter) is not FamilyCalendarWritePG:
+                raise ValueError('Trusted Calendar provider and journal required')
+            calendar_adapter._enabled_check()
     if (not isinstance(clinic_id,str) or not clinic_id or
             not isinstance(digest_key,bytes) or len(digest_key) < 32 or
             not isinstance(dsn,str) or not dsn.startswith(("postgresql://","postgres://"))):
@@ -579,8 +689,11 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
     import psycopg
     from .family_pilot_window import phase, phase_reply
 
-    with psycopg.connect(dsn, connect_timeout=5,
+    with ExitStack() as gate_scope, psycopg.connect(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
+        calendar = (gate_scope.enter_context(_calendar_scope(calendar_provider, clinic_id, sender_digest))
+                    if calendar_enabled and calendar_provider is not None and event['kind'] == 'message'
+                    and event['body'] != 'PARAR' else None)
         with conn.cursor() as cur:
             # Schema provisioning is an explicit operator migration, never
             # a webhook side effect. Any missing schema rolls this transaction
@@ -611,6 +724,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         "reply": None, "kind": event["kind"], "receipt": receipt}
             outcome = "prompt"
             reply_plan = {}
+            calendar_pending = {}
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -628,6 +742,26 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 # Consent revoked: no message may be queued or sent.
                 reply = ""
                 outcome = "opted_out"
+            elif calendar_enabled:
+                if not consent and event['body'] == 'ACEITO':
+                    cur.execute('''UPDATE nexus_family_pilot_contacts SET consent_confirmed=TRUE
+                        WHERE clinic_id=%s AND contact_digest=%s''', (clinic_id,sender_digest))
+                    consent = True
+                if not consent:
+                    reply = ''
+                    outcome = 'waiting_consent'
+                elif calendar is None or role == 'MEDICO':
+                    reply = 'Agenda aprovada indisponivel neste canal. Nenhum agendamento confirmado.'
+                    outcome = 'calendar_unavailable'
+                else:
+                    reply = _patient_turn(cur,clinic_id,sender_digest,
+                        'NEXUS PILOTO' if event['body'] == 'ACEITO' else event['body'],
+                        enforce_window=True, input_kind=event.get('input_kind','text'),
+                        offer_ttl_seconds=offer_ttl_seconds,digest_key=digest_key,
+                        reply_plan=reply_plan,capture_confirmation=True,
+                        _confirmation_event_digest=event_digest,
+                        _calendar=calendar,_calendar_pending=calendar_pending)
+                    outcome = 'calendar_pending' if calendar_pending else 'calendar_prompt'
             elif not consent:
                 if event["body"] == "ACEITO":
                     cur.execute("""UPDATE nexus_family_pilot_contacts
@@ -696,8 +830,11 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 (clinic_id,event_digest,sender_digest,reply,
                  json.dumps(reply_plan, separators=(",", ":")) if reply_plan else None,
                  "queued" if reply else "none"))
+            if calendar_pending:
+                # Event FK and journal are in THIS transaction. Any failure rolls
+                # back reservation, session, dedup and held event together.
+                calendar_adapter.prepare_in_transaction(cur, calendar_pending['binding'], calendar.check)
     return {"ack_authorized": True, "new": True,
             "sender": event["sender"] if reply else None,
             "event_digest": event_digest, "reply": reply or None,
             "kind": event["kind"], "real_booking": False, "receipt": receipt}
-
