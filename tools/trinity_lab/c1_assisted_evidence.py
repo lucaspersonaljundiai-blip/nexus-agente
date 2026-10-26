@@ -21,6 +21,9 @@ COMMENT_LINK = re.compile(re.escape(ISSUE_URL) + r"#issuecomment-([1-9][0-9]*)\Z
 ACK_RECEIVED_HEADER = re.compile(
     r"(?i)(?:(?:SKYNET|ANALISTA)\s*\|\s*)?ACK(?:\s+ASSISTIDO)?\s*[—-]\s*RECEBIDO\s*\Z"
 )
+# A request must not masquerade as any ACK (positive or negative) in its
+# leading header while declaring tipo: TESTE_ASSISTIDO/CONTATO_ASSISTIDO.
+ACK_CLAIM_PREFIX = re.compile(r"(?i)\A(?:(?:SKYNET|ANALISTA)\s*\|\s*)?ACK\b")
 
 
 def _fields(body):
@@ -92,6 +95,9 @@ def inspect_comments(comments):
                 raise ValueError("correlation_id inválido/ausente")
             kind = fields.get("tipo", "")
             if kind in REQUEST_TYPES:
+                first_meaningful_line = next((line.strip() for line in body.splitlines() if line.strip()), "")
+                if ACK_CLAIM_PREFIX.match(first_meaningful_line):
+                    raise ValueError("tipo de solicitação contradiz cabeçalho de ACK")
                 if (fields.get("origem"), fields.get("destinatário")) not in DIRECTIONS:
                     raise ValueError("direção da solicitação inválida")
                 role = "request"
