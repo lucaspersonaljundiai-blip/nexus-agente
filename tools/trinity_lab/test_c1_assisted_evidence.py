@@ -171,6 +171,21 @@ class AssistedEvidenceTests(unittest.TestCase):
         self.assertEqual(inspect_comments(records)["status"], "PASS_CONTATO_ASSISTIDO")
 
 
+    def test_markdown_ack_heading_cannot_masquerade_as_request(self):
+        for header in ("# ACK — NÃO RECEBIDO", "## ACK — RECEBIDO",
+                       "###### SKYNET | ACK ASSISTIDO — RECEBIDO"):
+            with self.subTest(header=header):
+                self.fail_case(lambda records, h=header: records[0].update(
+                    body=h + "\n" + records[0]["body"]
+                ))
+
+    def test_non_ack_markdown_heading_still_allowed_in_request(self):
+        records = evidence()
+        records[0]["body"] = "# Solicitação assistida\n" + records[0]["body"]
+        verdict = inspect_comments(records)
+        self.assertEqual(verdict["status"], "PASS_CONTATO_ASSISTIDO", verdict)
+
+
 
 if __name__ == "__main__":
     unittest.main()
