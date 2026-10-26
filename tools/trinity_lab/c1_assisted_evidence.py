@@ -50,11 +50,15 @@ def _url_of(comment):
 
 
 def _ack_actor(body, fields):
-    if "origem" in fields:
-        return fields["origem"]
+    # A signed-looking header is still self-declared, and must not contradict
+    # the structured `origem`. Do not prefer one unsupported identity claim.
     first = body.splitlines()[0].strip() if body.splitlines() else ""
     match = re.fullmatch(r"(?i)(SKYNET|ANALISTA)\s*\|\s*ACK\b.*", first)
-    return match.group(1).capitalize() if match else None
+    header_actor = match.group(1).capitalize() if match else None
+    structured_actor = fields.get("origem")
+    if header_actor and structured_actor and header_actor != structured_actor:
+        return None  # fail closed during request↔ACK correlation
+    return structured_actor or header_actor
 
 
 def inspect_comments(comments):
