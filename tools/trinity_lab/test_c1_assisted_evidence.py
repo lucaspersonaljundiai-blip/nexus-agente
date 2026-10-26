@@ -187,5 +187,28 @@ class AssistedEvidenceTests(unittest.TestCase):
 
 
 
+
+    def test_blank_prefixed_negative_ack_with_positive_status_rejected(self):
+        self.fail_case(lambda records: records[3].update(
+            body="\n\n" + records[3]["body"].replace(
+                "ACK — RECEBIDO", "ACK — NÃO RECEBIDO"
+            ) + "\nstatus: RECEBIDO"
+        ))
+
+    def test_blank_prefixed_ack_actor_conflict_rejected(self):
+        self.fail_case(lambda records: records[3].update(
+            body="\n" + records[3]["body"].replace(
+                "ACK — RECEBIDO", "ANALISTA | ACK ASSISTIDO — RECEBIDO"
+            ) + "\nstatus: RECEBIDO"
+        ))
+
+    def test_valid_ack_with_leading_blanks_and_positive_status_allowed(self):
+        records = evidence()
+        records[3]["body"] = "\n\n" + records[3]["body"] + "\nstatus: RECEBIDO"
+        verdict = inspect_comments(records)
+        self.assertEqual((verdict["status"], verdict["valid_pairs"]),
+                         ("PASS_CONTATO_ASSISTIDO", 2), verdict)
+
+
 if __name__ == "__main__":
     unittest.main()
