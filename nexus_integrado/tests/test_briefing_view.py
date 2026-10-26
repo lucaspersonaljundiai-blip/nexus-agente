@@ -60,7 +60,7 @@ class BriefingViewTests(unittest.TestCase):
         self.assertEqual(out['resumo_whatsapp']['exames'], 'Raio-X e ultrassom')
         self.assertEqual(out['resumo_whatsapp']['retorno'], 'Sim')
         self.assertEqual(set(out['painel']), {'resumo', 'historico', 'consultas', 'alteracoes',
-                         'exames', 'convenio', 'observacoes'})
+                         'exames', 'convenio', 'observacoes', 'prontuario'})
         self.assertEqual(set(out['painel']['resumo']), {'motivo', 'retorno', 'exames'})
 
     def test_explicit_no_exams_does_not_request_names(self):

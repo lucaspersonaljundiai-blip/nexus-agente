@@ -50,12 +50,36 @@ class MetaDurableReplyTests(unittest.TestCase):
     def test_valid_receipt_claimed_in_database_before_transport(self):
         cursor = FakeCursor()
         db, operation = self.invoke(cursor)
-        self.assertEqual(operation(), "hashed-inbound-key")
+        self.assertEqual(operation(), "lab-single-reply-user-approved-2026-10-22")
         self.assertTrue(db.committed)
         self.assertEqual(len(cursor.operations), 3)
         self.assertIn("nexus_meta_sandbox_events", cursor.operations[1][0])
         self.assertIn("ON CONFLICT", cursor.operations[2][0])
         self.assertNotIn(SENDER, str(cursor.operations))
+
+    def test_different_inbounds_use_the_same_single_approval_claim(self):
+        claims = []
+        for inbound in ("first-authenticated-inbound", "later-authenticated-inbound"):
+            cursor = FakeCursor(row=(inbound,))
+            db, operation = self.invoke(cursor)
+            claimed = operation()
+            self.assertTrue(db.committed)
+            sql, params = cursor.operations[-1]
+            self.assertIn("ON CONFLICT (clinic_id, inbound_event_key) DO NOTHING", sql)
+            self.assertEqual(params[1], claimed)
+            self.assertNotEqual(params[1], inbound)
+            claims.append(params[:2])
+        # Same database uniqueness key, regardless of the newest inbound.
+        self.assertEqual(claims[0], claims[1])
+
+    def test_later_inbound_cannot_bypass_an_existing_approval_claim(self):
+        cursor = FakeCursor(row=("later-authenticated-inbound",), inserted=0)
+        db, operation = self.invoke(cursor)
+        with self.assertRaisesRegex(PermissionError, "Already attempted"):
+            operation()
+        self.assertFalse(db.committed)
+        self.assertEqual(cursor.operations[-1][1][1],
+                         "lab-single-reply-user-approved-2026-10-22")
 
     def test_existing_claim_prevents_duplicate(self):
         db, operation = self.invoke(FakeCursor(inserted=0))

@@ -1,6 +1,8 @@
 """No external Meta send or database activity; validate fictional pilot inputs."""
 import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from nexus_adaptacao import family_pilot_pg as p
 from nexus_adaptacao import family_pilot_send_once as sender
@@ -60,10 +62,35 @@ class FamilyPilotParserTests(unittest.TestCase):
             "NEXUS_META_FAMILY_PILOT_ENABLED":"1",
             "NEXUS_META_FAMILY_PILOT_SEND_ENABLED":"1",
             "NEXUS_META_FAMILY_SEND_APPROVED":"1",
+            "NEXUS_FAMILY_SEND_ALLOWED_ROLE":"PAI",
         }
-        with self.assertRaises(ValueError):
+        db = Mock()
+        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=db)}), \
+                patch.object(sender.urllib.request, "build_opener") as transport, \
+                self.assertRaisesRegex(ValueError, "Invalid pilot sender"):
             sender.send_prepared_reply_once(env,
                  clinic_id="clinic",sender="external-url",event_digest="0"*64)
+        db.assert_not_called()
+        transport.assert_not_called()
+
+    def test_unapproved_roles_are_denied_before_database_or_transport(self):
+        for role in (None, "", "ESPOSA", "MAE", "IRMA", "MEDICO", "pai"):
+            with self.subTest(role=role):
+                env = {
+                    "NEXUS_META_FAMILY_PILOT_ENABLED": "1",
+                    "NEXUS_META_FAMILY_PILOT_SEND_ENABLED": "1",
+                    "NEXUS_META_FAMILY_SEND_APPROVED": "1",
+                }
+                if role is not None:
+                    env["NEXUS_FAMILY_SEND_ALLOWED_ROLE"] = role
+                db = Mock()
+                with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=db)}), \
+                        patch.object(sender.urllib.request, "build_opener") as transport, \
+                        self.assertRaisesRegex(PermissionError, "target role not authorized"):
+                    sender.send_prepared_reply_once(env, clinic_id="clinic",
+                                                    sender=PATIENT, event_digest="0"*64)
+                db.assert_not_called()
+                transport.assert_not_called()
 
     def test_slot_count_is_fictional(self):
         self.assertEqual(len(p.SLOTS),5)
