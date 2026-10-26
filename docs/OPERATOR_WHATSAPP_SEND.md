@@ -16,8 +16,10 @@ Set only the new service variables, preserving every other variable:
 - `NEXUS_OPERATOR_WHATSAPP_ENABLED=1` activates the authenticated routes.
 - `NEXUS_OPERATOR_WHATSAPP_ALLOWED_TO` is the one operator-approved E.164
   recipient, digits only. Never put a real recipient into source or logs.
-- `NEXUS_OPERATOR_WHATSAPP_TOKEN` is a new independent random secret of at
-  least 32 characters, supplied as `Authorization: Bearer ...`.
+- `NEXUS_OPERATOR_WHATSAPP_TOKEN_SHA256` is the SHA-256 verifier of a new
+  independent random secret of at least 32 characters. Keep the actual secret
+  only in the operator's private store and supply it as `Authorization: Bearer
+  ...`. The server stores only its verifier, never the actual operator token.
 - `NEXUS_OPERATOR_WHATSAPP_MIGRATE=1` explicitly enables the additive startup
   migration of the two isolated operator tables. It sends no message.
 

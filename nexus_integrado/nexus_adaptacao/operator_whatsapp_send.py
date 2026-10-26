@@ -65,7 +65,7 @@ def _config(env):
         "clinic": env.get("NEXUS_META_TEST_CLINIC_ID", ""),
         "phone": env.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
         "recipient": env.get("NEXUS_OPERATOR_WHATSAPP_ALLOWED_TO", ""),
-        "operator_token": env.get("NEXUS_OPERATOR_WHATSAPP_TOKEN", ""),
+        "operator_token_digest": env.get("NEXUS_OPERATOR_WHATSAPP_TOKEN_SHA256", ""),
         "meta_token": env.get("NEXUS_META_ACCESS_TOKEN", ""),
         "version": env.get("NEXUS_META_GRAPH_VERSION", ""),
         "dsn": env.get("NEXUS_META_POSTGRES_DSN", ""),
@@ -78,8 +78,8 @@ def _config(env):
             or not _VERSION.fullmatch(config["version"])
             or not config["dsn"].startswith(("postgresql://", "postgres://"))
             or len(config["key"].encode()) < 32
-            or any(len(config[k]) < 32 or any(c.isspace() for c in config[k])
-                   for k in ("operator_token", "meta_token"))):
+            or not re.fullmatch(r"[0-9a-f]{64}", config["operator_token_digest"])
+            or len(config["meta_token"]) < 32 or any(c.isspace() for c in config["meta_token"])):
         raise SendError("configuration_incomplete", "503 Service Unavailable")
     try:
         routes = json.loads(env.get("NEXUS_META_CLINIC_PHONE_IDS_JSON", ""),
@@ -327,8 +327,10 @@ def application(environ, start_response, env):
     try:
         config = _config(env)
         auth = environ.get("HTTP_AUTHORIZATION", "")
-        expected = "Bearer " + config["operator_token"]
-        if type(auth) is not str or not hmac.compare_digest(auth.encode(), expected.encode()):
+        if (type(auth) is not str or not auth.startswith("Bearer ")
+                or not 32 <= len(auth[7:]) <= 512
+                or not hmac.compare_digest(hashlib.sha256(auth[7:].encode()).hexdigest(),
+                                           config["operator_token_digest"])):
             raise SendError("unauthorized", "401 Unauthorized")
         path, method = environ.get("PATH_INFO"), environ.get("REQUEST_METHOD")
         if path == STATUS_PATH and method == "GET":

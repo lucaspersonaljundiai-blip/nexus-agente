@@ -1,5 +1,6 @@
 """Focused regression with real SQLite transactions and mocked Meta HTTP only."""
 import io
+import hashlib
 import json
 import sqlite3
 import tempfile
@@ -48,7 +49,7 @@ class OperatorSenderTests(unittest.TestCase):
             "NEXUS_OPERATOR_WHATSAPP_ENABLED": "1",
             "NEXUS_OPERATOR_WHATSAPP_MIGRATE": "1",
             "NEXUS_OPERATOR_WHATSAPP_ALLOWED_TO": "5511900000001",
-            "NEXUS_OPERATOR_WHATSAPP_TOKEN": "operator-fixture-" + "x" * 40,
+            "NEXUS_OPERATOR_WHATSAPP_TOKEN_SHA256": hashlib.sha256(("operator-fixture-" + "x" * 40).encode()).hexdigest(),
             "NEXUS_META_TEST_CLINIC_ID": "fictional-test",
             "NEXUS_META_TEST_PHONE_NUMBER_ID": sender.TEST_PHONE_ID,
             "NEXUS_META_ACCESS_TOKEN": "meta-fixture-" + "x" * 40,
@@ -85,7 +86,7 @@ class OperatorSenderTests(unittest.TestCase):
         environ = {"PATH_INFO": path, "REQUEST_METHOD": method, "CONTENT_TYPE": "application/json",
                    "CONTENT_LENGTH": str(len(body)), "wsgi.input": io.BytesIO(body), "QUERY_STRING": query}
         if auth:
-            environ["HTTP_AUTHORIZATION"] = "Bearer " + self.env["NEXUS_OPERATOR_WHATSAPP_TOKEN"]
+            environ["HTTP_AUTHORIZATION"] = "Bearer " + "operator-fixture-" + "x" * 40
         response = []
         data = b"".join(sender.application(environ, lambda status, headers: response.append(status), self.env))
         return response[0], json.loads(data)
