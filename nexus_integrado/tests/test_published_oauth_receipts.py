@@ -1,4 +1,8 @@
-"""Published host and actual sender/receipt SQL with synthetic provider replies."""
+"""Published host and sender/receipt code with synthetic provider replies.
+
+SQLite SQL adapter with explicit fixture provisioning, not a PostgreSQL
+migration, JSONB typing, locking or live-provider integration test.
+"""
 import base64
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -14,6 +18,7 @@ from unittest.mock import Mock, patch
 
 from nexus_adaptacao import family_pilot_pg as pilot
 from nexus_adaptacao import family_pilot_receipts as ledger
+from nexus_adaptacao import family_pilot_window as window
 from nexus_adaptacao import family_pilot_send_once as sender
 from nexus_adaptacao import google_integration_runtime as google
 from nexus_adaptacao.meta_webhook_wsgi import application
@@ -41,10 +46,14 @@ ENV={
 
 
 class Cursor:
- def __init__(self, db): self.cur=db.cursor()
+ def __init__(self, db, owner): self.cur=db.cursor(); self.owner=owner
  def __enter__(self): return self
  def __exit__(self,*args): self.cur.close()
  def execute(self,sql,args=()):
+  if self.owner.request_active and re.match(r'^\s*(CREATE|ALTER|DROP|TRUNCATE)\b',sql,re.I):
+   raise AssertionError('Request attempted schema mutation')
+  # PostgreSQL JSONB cast is represented as TEXT storage in this SQLite fixture.
+  sql=sql.replace('%s::jsonb','%s')
   sql=sql.replace('%s','?').replace(' FOR UPDATE OF e','').replace(' FOR UPDATE','')
   sql=sql.replace('DEFAULT CLOCK_TIMESTAMP()','DEFAULT CURRENT_TIMESTAMP').replace('DEFAULT NOW()','DEFAULT CURRENT_TIMESTAMP')
   sql=sql.replace(",\n    CONSTRAINT five_minutes_only CHECK (closes_at=opens_at + INTERVAL '5 minutes')",'')
@@ -61,10 +70,11 @@ class Connection:
   self.db=sqlite3.connect(owner.path)
   self.db.execute('PRAGMA foreign_keys=ON')
  def __enter__(self): return self
- def cursor(self): return Cursor(self.db)
+ def cursor(self): return Cursor(self.db,self.owner)
  def __exit__(self,kind,value,tb):
   try:
-   if kind: self.db.rollback()
+   if kind:
+    self.db.rollback(); self.owner.rollbacks += 1
    elif self.owner.fail_commit:
     self.db.rollback()
     raise RuntimeError('synthetic commit failure')
@@ -76,12 +86,19 @@ class ReceiptRuntimeTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
   self.path=self.tmp.name+'/fixture.db';self.fail_commit=False
+  self.request_active=False;self.rollbacks=0
   self.digest=pilot._digest(KEY.encode(),'family_contact',CLINIC,PATIENT)
   with Connection(self) as conn:
    cur=conn.cursor()
    cur.execute('CREATE TABLE nexus_family_pilot_contacts (clinic_id TEXT,contact_digest TEXT,role TEXT,consent_confirmed BOOLEAN)')
    cur.execute('INSERT INTO nexus_family_pilot_contacts VALUES (%s,%s,%s,TRUE)',(CLINIC,self.digest,'PAI'))
-   cur.execute(pilot._EVENTS_SQL)
+   # Provision before runtime, matching the base-schema migration's CREATEs.
+   # Fresh tables already include offer_snapshot/reply_payload, so PostgreSQL's
+   # legacy ADD COLUMN migration is not emulated by SQLite.
+   for statement in (pilot._SESSION_SQL,pilot._BOOKING_SQL,pilot._EVENTS_SQL,
+                     pilot._META_STATUS_SQL):
+    cur.execute(statement)
+   window.bootstrap(cur)
    cur.execute('INSERT INTO nexus_family_pilot_events (clinic_id,event_digest,sender_digest,reply_text,delivery_state) VALUES (%s,%s,%s,%s,%s)',(CLINIC,EVENT,self.digest,'SIMULACAO fixture','queued'))
    ledger.install_schema(cur)
   self.connect=patch('psycopg.connect',side_effect=lambda *a,**k:Connection(self)).start()
@@ -92,7 +109,8 @@ class ReceiptRuntimeTests(unittest.TestCase):
   self.opener=Mock();self.opener.open.return_value=context
   patch.object(sender.urllib.request,'build_opener',return_value=self.opener).start()
  def send(self):
-  return sender.send_prepared_reply_once(ENV,clinic_id=CLINIC,sender=PATIENT,event_digest=EVENT)
+  with patch.object(self,'request_active',True):
+   return sender.send_prepared_reply_once(ENV,clinic_id=CLINIC,sender=PATIENT,event_digest=EVENT)
  def raw(self,state='delivered'):
   return json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[{'field':'messages','value':{
    'messaging_product':'whatsapp','metadata':{'phone_number_id':PHONE},
@@ -103,7 +121,7 @@ class ReceiptRuntimeTests(unittest.TestCase):
   request={'REQUEST_METHOD':'POST','PATH_INFO':'/webhooks/whatsapp','QUERY_STRING':'',
    'CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),'wsgi.input':BytesIO(raw),
    'HTTP_X_HUB_SIGNATURE_256':'sha256='+(sig if valid else '0'*64)}
-  with patch.dict(os.environ,ENV,clear=True):
+  with patch.dict(os.environ,ENV,clear=True), patch.object(self,'request_active',True):
    body=b''.join(application(request,lambda status,headers:captured.update(status=status)))
   return captured['status'],body
  def inspect(self):
@@ -146,10 +164,24 @@ class ReceiptRuntimeTests(unittest.TestCase):
   with Connection(self) as conn:conn.cursor().execute('UPDATE nexus_family_pilot_contacts SET consent_confirmed=FALSE')
   self.assertEqual(self.receive()[0],'200 OK');self.assertTrue(self.inspect()['delivery_confirmed'])
   self.assertEqual(self.opener.open.call_count,1)
- def test_schema_failure_prevents_provider_attempt(self):
-  with patch.object(ledger,'install_schema',side_effect=RuntimeError('fixture')):
-   with self.assertRaises(RuntimeError):self.send()
+ def assert_schema_failure_before_send(self, damage_sql, expected_error):
+  # Damage is explicit fixture setup, never implicit runtime schema repair.
+  with sqlite3.connect(self.path) as db: db.execute(damage_sql)
+  before=self.rollbacks
+  with self.assertRaisesRegex(sqlite3.OperationalError,expected_error):self.send()
+  self.assertEqual(self.rollbacks,before+1)
   self.opener.open.assert_not_called()
+  with sqlite3.connect(self.path) as db:
+   state=db.execute('SELECT delivery_state FROM nexus_family_pilot_events '
+                    'WHERE clinic_id=? AND event_digest=?',(CLINIC,EVENT)).fetchone()
+  self.assertEqual(state,('queued',))
+ def test_schema_failure_prevents_provider_attempt(self):
+  self.assert_schema_failure_before_send('DROP TABLE nexus_family_reply_refs',
+                                        'no such table')
+ def test_missing_ledger_column_prevents_provider_attempt(self):
+  self.assert_schema_failure_before_send(
+   'ALTER TABLE nexus_family_reply_refs RENAME COLUMN provider_ref TO legacy_ref',
+   'no such column')
  def test_report_counts_only_correlated_outgoing_responses(self):
   from nexus_adaptacao.family_pilot_report import prepare_family_report
   self.receive();self.send()

@@ -151,12 +151,16 @@ class GoogleLoginTests(unittest.TestCase):
         return start,params['state'][0],preauth
 
     def finish(self,started,query=None,**changes):
+        with patch('socket.socket',side_effect=AssertionError('No network')):
+            return self._finish_under_network_guard(started,query=query,**changes)
+
+    def _finish_under_network_guard(self,started,query=None,**changes):
+        # Caller owns one process-global guard for the full worker lifetime.
         start,state,preauth=started
         args=dict(raw_query=query or urlencode({'state':state,'code':'synthetic-code-long'}),
                   preauth_cookie=preauth,csrf_token=start.csrf_token)
         args.update(changes)
-        with patch('socket.socket',side_effect=AssertionError('No network')):
-            return self.app.complete(**args)
+        return self.app.complete(**args)
 
     def test_disabled_default_never_creates_intent_or_calls_provider(self):
         self.app=self.build(enabled=False)
@@ -222,10 +226,11 @@ class GoogleLoginTests(unittest.TestCase):
     def test_concurrent_bootstrap_exactly_one_admin_and_session(self):
         starts=[self.begin(),self.begin()]
         def run(start):
-            try:self.finish(start);return True
+            try:self._finish_under_network_guard(start);return True
             except LoginRejected:return False
         # No real network possible: injected fake flow only.
-        with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(run,starts))
+        with patch('socket.socket',side_effect=AssertionError('No network')):
+            with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(run,starts))
         self.assertEqual(1,sum(results));self.assertEqual(1,self.repo.commit_count)
         self.assertEqual(1,len(self.repo.sessions));self.assertEqual(1,len(self.repo.principals))
 
@@ -241,9 +246,10 @@ class GoogleLoginTests(unittest.TestCase):
     def test_concurrent_callback_one_exchange_only(self):
         started=self.begin()
         def run(_):
-            try:self.finish(started);return True
+            try:self._finish_under_network_guard(started);return True
             except LoginRejected:return False
-        with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(run,range(2)))
+        with patch('socket.socket',side_effect=AssertionError('No network')):
+            with ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(run,range(2)))
         self.assertEqual(1,sum(results));self.assertEqual(1,len(self.exchange_calls))
         self.assertEqual(1,self.repo.commit_count)
 
