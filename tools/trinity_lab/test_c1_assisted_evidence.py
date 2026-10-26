@@ -210,5 +210,18 @@ class AssistedEvidenceTests(unittest.TestCase):
                          ("PASS_CONTATO_ASSISTIDO", 2), verdict)
 
 
+    def test_negative_receipt_heading_cannot_be_overridden_by_status(self):
+        # No literal ACK: the previous parser trusted status: RECEBIDO
+        # and falsely classified these clearly negative receipts as PASS.
+        for heading in ("NÃO RECEBIDO", "NAO RECEBIDO",
+                        "SKYNET | NÃO RECEBIDO", "## NÃO RECEBIDO"):
+            with self.subTest(heading=heading):
+                self.fail_case(lambda records, h=heading: records[3].update(
+                    body=h + "\n" + records[3]["body"].replace(
+                        "ACK — RECEBIDO\n", ""
+                    ) + "\nstatus: RECEBIDO"
+                ))
+
+
 if __name__ == "__main__":
     unittest.main()
