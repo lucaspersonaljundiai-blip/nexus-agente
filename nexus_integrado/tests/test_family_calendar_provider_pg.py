@@ -57,7 +57,10 @@ class ProviderTests(unittest.TestCase):
             def __init__(self,db): self.cur=db.cursor(); self.clock=False
             def execute(self,sql,args=()):
                 self.clock=sql=='SELECT CLOCK_TIMESTAMP()'
-                if not self.clock: self.cur.execute(sql.replace('%s','?'),args)
+                if not self.clock:
+                    self.cur.execute(sql.replace(' FOR UPDATE OF b,e','').replace(' FOR UPDATE','').replace('%s','?'),args)
+            @property
+            def rowcount(self): return self.cur.rowcount
             def fetchone(self): return (test.now,) if self.clock else self.cur.fetchone()
             def close(self): self.cur.close()
         class Connection:

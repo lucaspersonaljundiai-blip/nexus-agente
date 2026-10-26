@@ -196,12 +196,15 @@ class FamilyCalendarProviderPG:
     def write_authority(self,binding):
         """Same host authority for FamilyCalendarWritePG, with persisted proof."""
         with self(binding.intent.clinic_id,binding.contact_digest) as scope:
-            yield scope.check
+            yield scope
 
 
 class _Scope:
     def __init__(self,provider,owner,clinic,digest):
         self.provider,self.owner,self.clinic,self.digest=provider,owner,clinic,digest
+
+    def __call__(self,cur,binding):
+        return self.check(cur,binding)
 
     def _load(self,cur):
         c,raw,sha=self.provider._config(cur,self.clinic)
@@ -259,24 +262,43 @@ class _Scope:
                 out.append((slot.start.isoformat(),template))
         return tuple(out)
 
-    def check(self,cur,binding):
+    def _bound(self,cur,binding):
         c,sha,evidence,started,snap,now=self._load(cur)
         slot=next((s for s in c.slots if s.slot_id==binding.slot_id),None)
-        if slot is None: return False
+        if slot is None: return None
         expected=self._template(c,slot,binding.availability_ref)
         if (binding.intent!=expected.intent or binding.contact_digest!=self.digest
-                or binding.mapping_revision!=c.revision): return False
+                or binding.mapping_revision!=c.revision): return None
         cur.execute('''SELECT configuration_sha FROM nexus_family_calendar_evidence
             WHERE clinic_id=%s AND evidence_id=%s''',(self.clinic,binding.availability_ref))
-        if cur.fetchone()!=(sha,): return False
+        if cur.fetchone()!=(sha,): return None
         if binding.source_event_digest!='0'*64:
             cur.execute('''SELECT selected_at,binding_fingerprint FROM nexus_family_calendar_revalidations
                 WHERE clinic_id=%s AND source_event_digest=%s AND contact_digest=%s''',
                 (self.clinic,binding.source_event_digest,self.digest))
             proof=cur.fetchone()
             if (not proof or proof[1]!=binding.intent.fingerprint
-                    or not _aware(datetime.fromisoformat(str(proof[0])))<started): return False
+                    or not _aware(datetime.fromisoformat(str(proof[0])))<started): return None
+        return c,slot,snap,now
+
+    def check(self,cur,binding):
+        bound=self._bound(cur,binding)
+        if bound is None: return False
+        c,slot,snap,now=bound
         return self._eligible(cur,c,slot,binding,snap,now)
+
+    def reconcile(self,cur,binding):
+        """Ownership/provenance only; NEVER permission for another CREATE.
+
+        Retains authenticated config, exact mapping, persisted Google evidence,
+        post-selection proof and host consent/owned hold. Busy entries, including
+        foreign entries, remain untouched and still block every CREATE check.
+        Only the durable adapter's attempted/unknown GET-only path and result
+        finalization may use this method. Candidate independently verifies exact
+        event/operation/fingerprint; this method cannot establish applied.
+        """
+        return (binding.source_event_digest!='0'*64 and self._bound(cur,binding) is not None
+                and self.owner.check(cur,binding) is True)
 
     def record_selection(self,cur,offer,slot,event_digest,selected_at):
         selected_at=_aware(selected_at)

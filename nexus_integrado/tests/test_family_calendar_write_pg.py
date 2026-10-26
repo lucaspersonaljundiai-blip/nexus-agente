@@ -101,7 +101,10 @@ class Database:
         # Test stand-in only. Production host must reuse interval/buffer
         # occupancy across all lanes, not a per-adapter lock or boolean flag.
         with self.authority_lock:
-            yield lambda cursor, current: current == binding
+            def check(cursor, current): return current == binding
+            # Explicit synthetic ownership contract for recovery; no real host.
+            check.reconcile = check
+            yield check
 
 
 class JournalTests(unittest.TestCase):

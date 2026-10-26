@@ -112,7 +112,13 @@ class FamilyCalendarWritePG:
         cur.execute(_SELECT + (' FOR UPDATE' if lock else ''), (clinic, operation))
         return cur.fetchone()
 
-    def _source(self, cur, binding, check):
+    def _source(self, cur, binding, check, *, recovery=False):
+        # Recovery/finalization proves ownership and immutable provenance, not
+        # vacancy: a successful CREATE may itself appear in the busy snapshot.
+        # No fallback to a weaker boolean when the host lacks this contract.
+        validation = getattr(check, 'reconcile', None) if recovery else check
+        if not callable(validation):
+            raise CalendarJournalRejected('Explicit recovery authority required')
         i = binding.intent
         cur.execute('''SELECT b.confirmation_event_digest,b.confirmation_offer_snapshot,
           e.delivery_state,e.reply_text,e.reply_payload
@@ -131,7 +137,7 @@ class FamilyCalendarWritePG:
                 or offer.get('contact') != binding.contact_digest
                 or type(offer.get('options')) is not list
                 or not any(type(x) is list and len(x) == 2 and x[0] == binding.slot_id
-                           for x in offer['options']) or check(cur, binding) is not True):
+                           for x in offer['options']) or validation(cur, binding) is not True):
             raise CalendarJournalRejected('Source or scheduling authority rejected')
 
     @staticmethod
@@ -205,8 +211,8 @@ class FamilyCalendarWritePG:
                     else:
                         if row[1] not in ('staged', 'attempted', 'unknown'):
                             raise CalendarJournalRejected('Invalid journal state')
-                        self._source(cur, binding, check)
                         action = 'attempt' if row[1] == 'staged' else 'reconcile'
+                        self._source(cur, binding, check, recovery=action == 'reconcile')
                         revision = row[2] + 1
                         cur.execute('''UPDATE nexus_family_calendar_writes
                           SET state=%s,revision=%s,attempted_at=COALESCE(attempted_at,CURRENT_TIMESTAMP),
@@ -245,7 +251,7 @@ class FamilyCalendarWritePG:
                     current = self._read(cur, clinic_id, operation_id, lock=True)
                     if not current or current[2] != revision or current[1] not in ('attempted', 'unknown'):
                         raise CalendarJournalRejected('Finalization claim changed')
-                    self._source(cur, binding, check)
+                    self._source(cur, binding, check, recovery=True)
                     cur.execute('''UPDATE nexus_family_calendar_writes
                       SET state=%s,event_id=%s,etag=%s,updated_at=CURRENT_TIMESTAMP
                       WHERE clinic_id=%s AND operation_id=%s AND revision=%s''',
