@@ -133,5 +133,24 @@ class AssistedEvidenceTests(unittest.TestCase):
         self.fail_case(lambda records: records[0].update(id=123))
 
 
+    def test_ack_header_and_origem_mismatch_rejected(self):
+        # The historical second ACK has origem: Skynet. Spoofing a conflicting
+        # ANALISTA header must not silently let origem override that claim.
+        self.fail_case(lambda records: records[3].update(
+            body=records[3]["body"].replace(
+                "ACK — RECEBIDO", "ANALISTA | ACK ASSISTIDO — RECEBIDO"
+            )
+        ))
+
+    def test_ack_header_and_origem_consistent_allowed(self):
+        records = evidence()
+        records[3]["body"] = records[3]["body"].replace(
+            "ACK — RECEBIDO", "SKYNET | ACK ASSISTIDO — RECEBIDO"
+        )
+        verdict = inspect_comments(records)
+        self.assertEqual(verdict["status"], "PASS_CONTATO_ASSISTIDO", verdict)
+        self.assertFalse(verdict["automatic_invocation_proven"])
+
+
 if __name__ == "__main__":
     unittest.main()
