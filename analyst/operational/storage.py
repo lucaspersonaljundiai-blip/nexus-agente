@@ -1,5 +1,5 @@
 """Explicit persistent LOCAL SQLite adapter, not PostgreSQL or production LINK."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import os
 from pathlib import Path
 import sqlite3
@@ -34,7 +34,7 @@ def initialize(path):
     # Explicit init only. O_EXCL prevents replacement of any existing file/link.
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db, db:
         db.executescript('BEGIN IMMEDIATE;\n' + SCHEMA + '\nCOMMIT;')
     # Failed initialization is deliberately preserved, never deleted/recreated.
 
@@ -91,7 +91,7 @@ class Store:
     def __init__(self, path):
         self.path = Path(path).absolute()
         self.output = None
-        with sqlite3.connect(':memory:') as expected:
+        with closing(sqlite3.connect(':memory:')) as expected, expected:
             expected.executescript(SCHEMA)
             self.expected = shape(expected)
         with self.connection(readonly=True):
