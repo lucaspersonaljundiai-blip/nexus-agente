@@ -152,5 +152,25 @@ class AssistedEvidenceTests(unittest.TestCase):
         self.assertFalse(verdict["automatic_invocation_proven"])
 
 
+    def test_request_cannot_masquerade_as_ack_in_header(self):
+        for header in ("ACK — RECEBIDO", "ACK — NÃO RECEBIDO",
+                       "SKYNET | ACK ASSISTIDO — RECEBIDO"):
+            with self.subTest(header=header):
+                self.fail_case(lambda records, h=header: records[0].update(
+                    body=h + "\n" + records[0]["body"]
+                ))
+
+    def test_blank_lines_do_not_hide_request_ack_conflict(self):
+        self.fail_case(lambda records: records[0].update(
+            body="\n\nACK — NÃO RECEBIDO\n" + records[0]["body"]
+        ))
+
+    def test_request_prose_may_mention_ack_after_fields(self):
+        records = evidence()
+        records[0]["body"] += "\nNota: ACK será enviado depois."
+        self.assertEqual(inspect_comments(records)["status"], "PASS_CONTATO_ASSISTIDO")
+
+
+
 if __name__ == "__main__":
     unittest.main()
