@@ -16,6 +16,11 @@ DIRECTIONS = {("Skynet", "Analista"), ("Analista", "Skynet")}
 FIELDS = {"origem", "destinatário", "tipo", "correlation_id", "mensagem_original", "status"}
 CORRELATION = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{8,160}$")
 COMMENT_LINK = re.compile(re.escape(ISSUE_URL) + r"#issuecomment-([1-9][0-9]*)\Z")
+# Strict, affirmative ACK header variants observed in #134. Never treat a bare
+# substring (e.g. "NAO RECEBIDO") or a mention in explanatory prose as receipt.
+ACK_RECEIVED_HEADER = re.compile(
+    r"(?i)(?:(?:SKYNET|ANALISTA)\s*\|\s*)?ACK(?:\s+ASSISTIDO)?\s*[—-]\s*RECEBIDO\s*\Z"
+)
 
 
 def _fields(body):
@@ -86,11 +91,18 @@ def inspect_comments(comments):
                 if (fields.get("origem"), fields.get("destinatário")) not in DIRECTIONS:
                     raise ValueError("direção da solicitação inválida")
                 role = "request"
-            elif kind in ACK_TYPES or ("ACK" in body.splitlines()[0].upper() and "RECEBIDO" in body.splitlines()[0].upper()):
+            elif kind in ACK_TYPES or ACK_RECEIVED_HEADER.fullmatch(body.splitlines()[0].strip() if body.splitlines() else ""):
                 if kind and kind not in ACK_TYPES:
                     raise ValueError("tipo de ACK conflitante")
-                if "RECEBIDO" not in body.upper():
-                    raise ValueError("ACK não confirma recebimento")
+                first_line = body.splitlines()[0].strip() if body.splitlines() else ""
+                # If an ACK-like header exists, it must be *affirmative*; a
+                # contradictory status field must never be silently ignored.
+                if "ACK" in first_line.upper() and not ACK_RECEIVED_HEADER.fullmatch(first_line):
+                    raise ValueError("cabeçalho de ACK ausente/negado/ambíguo")
+                if "status" in fields and fields["status"] != "RECEBIDO":
+                    raise ValueError("status de ACK não é RECEBIDO")
+                if not (ACK_RECEIVED_HEADER.fullmatch(first_line) or fields.get("status") == "RECEBIDO"):
+                    raise ValueError("ACK sem confirmação afirmativa estruturada")
                 role = "ack"
             else:
                 raise ValueError("tipo não é contato assistido/ACK")
