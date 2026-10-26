@@ -1,6 +1,7 @@
 """Late retry readback on original PR135; real temporary SQLite, synthetic worker."""
 from dataclasses import asdict
 from pathlib import Path
+from contextlib import closing
 import sqlite3
 import tempfile
 import time
@@ -31,7 +32,7 @@ class LateRetryReadback(unittest.TestCase):
                 return original_child(target)
 
             def snapshot():
-                with sqlite3.connect(db) as conn:
+                with closing(sqlite3.connect(db)) as conn, conn:
                     return tuple(conn.execute("SELECT * FROM " + table + " ORDER BY 1").fetchall()
                         for table in ("command_binding", "link_tasks", "link_event_receipts", "external_delivery"))
 

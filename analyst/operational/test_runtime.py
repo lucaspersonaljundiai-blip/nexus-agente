@@ -1,5 +1,5 @@
 """Essential local persistence/process checks; no provider or test backend imports."""
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from dataclasses import asdict
 import io
 import json
@@ -50,7 +50,7 @@ class RuntimeTests(unittest.TestCase):
         code, replay = self.cli('submit','--command',str(self.command_file))
         self.assertEqual(code,0)
         self.assertEqual(replay['result'],first['result'])
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             self.assertEqual(db.execute('SELECT count(*) FROM link_event_receipts').fetchone()[0],2)
             self.assertEqual(db.execute('SELECT count(*) FROM command_binding').fetchone()[0],1)
             self.assertEqual(db.execute('SELECT count(*) FROM link_event_receipts WHERE consumed_by IS NOT NULL').fetchone()[0],0)
@@ -87,24 +87,24 @@ class RuntimeTests(unittest.TestCase):
         for change in ({'message_id':'other'}, {'correlation_id':'other'},
                        {'fixture_digest':'0'*64}):
             with self.subTest(change=change):
-                with sqlite3.connect(self.db) as db:
+                with closing(sqlite3.connect(self.db)) as db, db:
                     db.execute('UPDATE command_binding SET result=?',
                                (runtime.canonical(original | change),))
                 with self.assertRaisesRegex(ContractError,'^local_result_mismatch$'):
                     runtime.status(Store(self.db),'request-1')
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('UPDATE command_binding SET result=?',(runtime.canonical(original),))
             db.execute("UPDATE link_event_receipts SET task_id='other' WHERE terminal_result IS NOT NULL")
         with self.assertRaisesRegex(ContractError,'^terminal_read_unavailable$'):
             runtime.status(Store(self.db),'request-1')
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('UPDATE command_binding SET task_id=?',('other',))
         with self.assertRaisesRegex(ContractError,'^local_command_binding_mismatch$'):
             runtime.status(Store(self.db),'request-1')
 
     def test_incompatible_schema_and_reinit_preserve_existing_file(self):
         initialize(self.db)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db, db:
             db.execute('ALTER TABLE command_binding ADD COLUMN incompatible TEXT')
         before = self.db.read_bytes()
         with self.assertRaisesRegex(ContractError,'^incompatible_local_schema$'):

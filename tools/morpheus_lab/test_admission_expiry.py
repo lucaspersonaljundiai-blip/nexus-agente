@@ -1,4 +1,5 @@
 """AT066: expiration after admission, before consume; no network or real credentials."""
+from contextlib import closing
 import sqlite3
 import unittest
 from unittest.mock import patch
@@ -23,7 +24,7 @@ class AdmissionExpiryTest(unittest.TestCase):
             return result
 
         def snapshot():
-            with sqlite3.connect(fixture.path) as db:
+            with closing(sqlite3.connect(fixture.path)) as db, db:
                 return tuple(db.execute("SELECT * FROM " + table + " ORDER BY 1").fetchall()
                     for table in ("command_binding", "link_tasks", "link_event_receipts", "external_delivery"))
 

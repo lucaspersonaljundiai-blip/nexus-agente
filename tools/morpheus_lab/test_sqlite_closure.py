@@ -1,5 +1,5 @@
 """Real SQLite connection lifecycle; retain handles so GC cannot mask leaks."""
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -34,7 +34,7 @@ class SQLiteClosureTests(unittest.TestCase):
             path = Path(directory) / "store.sqlite"
             storage.initialize(path)
             self.assert_closed(connections)
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 2)
                 self.assertEqual(db.execute("SELECT count(*) FROM command_binding").fetchone()[0], 0)
 
@@ -46,7 +46,7 @@ class SQLiteClosureTests(unittest.TestCase):
                     storage.initialize(path)
             self.assert_closed(connections)
             self.assertTrue(path.exists())
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 self.assertEqual(db.execute("SELECT name FROM sqlite_master").fetchall(), [])
 
     def test_store_closes_memory_and_readonly_connections(self):
