@@ -24,6 +24,11 @@ ACK_RECEIVED_HEADER = re.compile(
 # A request must not masquerade as any ACK (positive or negative) in its
 # leading header while declaring tipo: TESTE_ASSISTIDO/CONTATO_ASSISTIDO.
 ACK_CLAIM_PREFIX = re.compile(r"(?i)\A(?:#{1,6}[ \t]+)?(?:(?:SKYNET|ANALISTA)\s*\|\s*)?ACK\b")
+# A structured positive status cannot override an explicit negative receipt
+# heading that omits the literal "ACK" (e.g. "NÃO RECEBIDO").
+NEGATED_RECEIPT_HEADER = re.compile(
+    r"(?i)\A(?:#{1,6}[ \t]+)?(?:(?:SKYNET|ANALISTA)\s*\|\s*)?(?:NÃO|NAO)\s+RECEBIDO\b"
+)
 
 
 def _fields(body):
@@ -110,6 +115,8 @@ def inspect_comments(comments):
                 if kind and kind not in ACK_TYPES:
                     raise ValueError("tipo de ACK conflitante")
                 first_line = _first_meaningful_line(body)
+                if NEGATED_RECEIPT_HEADER.match(first_line):
+                    raise ValueError("cabeçalho declara NÃO RECEBIDO")
                 # If an ACK-like header exists, it must be *affirmative*; a
                 # contradictory status field must never be silently ignored.
                 if "ACK" in first_line.upper() and not ACK_RECEIVED_HEADER.fullmatch(first_line):
