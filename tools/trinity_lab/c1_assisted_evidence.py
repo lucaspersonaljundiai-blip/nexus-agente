@@ -23,7 +23,7 @@ ACK_RECEIVED_HEADER = re.compile(
 )
 # A request must not masquerade as any ACK (positive or negative) in its
 # leading header while declaring tipo: TESTE_ASSISTIDO/CONTATO_ASSISTIDO.
-ACK_CLAIM_PREFIX = re.compile(r"(?i)\A(?:(?:SKYNET|ANALISTA)\s*\|\s*)?ACK\b")
+ACK_CLAIM_PREFIX = re.compile(r"(?i)\A(?:#{1,6}[ \t]+)?(?:(?:SKYNET|ANALISTA)\s*\|\s*)?ACK\b")
 
 
 def _fields(body):
