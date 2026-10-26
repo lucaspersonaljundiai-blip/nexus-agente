@@ -25,7 +25,7 @@ _MAX_BATCH = 100
 _TEST_TEXT = "NEXUS TESTE"
 
 
-def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
+def _parse_test_events(raw: bytes, *, correlate_receipts: bool, clinic_id: str, digest_key: bytes,
                       test_phone_number_id: str,
                       allowed_test_sender: str) -> list[tuple]:
     """Parse only explicitly allowed sandbox events; never return message bodies.
@@ -113,13 +113,35 @@ def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     key = digest("key", clinic_id, kind, event_id, state, timestamp)
                     fingerprint = digest("fp", clinic_id, kind, event_id,
                                          timestamp, state, recipient)
-                rows.append((clinic_id, key, kind, state, sender_digest,
-                             fingerprint, int(timestamp)))
+                row = (clinic_id, key, kind, state, sender_digest, fingerprint, int(timestamp))
+                if correlate_receipts:
+                    row += (_outbound_provider_digest(digest_key, clinic_id, event_id)
+                            if kind == 'status' else None,)
+                rows.append(row)
                 if len(rows) > _MAX_BATCH:
                     raise ValueError("Oversize batch")
     if not rows:
         raise ValueError("Empty batch")
     return rows
+
+
+def _outbound_provider_digest(digest_key: bytes, clinic_id: str, provider_id: str) -> str:
+    """Existing sandbox outbound domain, not a generic multi-channel identity.
+
+    Same clinic and SAME key custody as the fixed-test sender are mandatory.
+    No raw provider ID is returned/persisted. Key rotation breaks old linkage;
+    do not reinterpret old hashes or backfill from timestamps.
+    """
+    return hmac.new(digest_key, ('outbound\0'+clinic_id+'\0'+provider_id).encode('utf-8'),
+                    hashlib.sha256).hexdigest()
+
+
+def parse_test_events(raw: bytes, *, clinic_id: str, digest_key: bytes,
+                      test_phone_number_id: str, allowed_test_sender: str) -> list[tuple]:
+    """Legacy seven-field API unchanged; caller must authenticate raw bytes first."""
+    return _parse_test_events(raw, correlate_receipts=False, clinic_id=clinic_id,
+        digest_key=digest_key, test_phone_number_id=test_phone_number_id,
+        allowed_test_sender=allowed_test_sender)
 
 
 _SCHEMA = """CREATE TABLE IF NOT EXISTS nexus_meta_sandbox_events (
@@ -176,10 +198,73 @@ def persist_test_events(dsn: str, rows: list[tuple], *, now: int | None = None) 
             "patient_content_stored": False, "messages_sent": 0}
 
 
+def _persist_correlated_test_events(dsn: str, rows: list[tuple], *, now=None) -> dict:
+    """Opt-in path: requires preinstalled schema; never DDL or legacy backfill.
+
+    Caller supplies only freshly authenticated/parsed rows. A known duplicate
+    with old NULL linkage remains uncorrelated; no UPDATE silently enriches it.
+    Every ACK follows transaction commit; uncertain commit raises, not success.
+    """
+    if type(dsn) is not str or not dsn.startswith(('postgres://', 'postgresql://')):
+        raise ValueError('Invalid correlated inbox configuration')
+    if type(rows) is not list or not 1 <= len(rows) <= _MAX_BATCH:
+        raise ValueError('Invalid correlated inbox rows')
+    if now is None:
+        now = int(time.time())
+    if type(now) is not int or now <= 0:
+        raise ValueError('Invalid correlated inbox clock')
+    for row in rows:
+        if (type(row) is not tuple or len(row) != 8 or
+                (row[2] == 'message' and row[7] is not None) or
+                (row[2] == 'status' and (type(row[7]) is not str or
+                    re.fullmatch(r'[0-9a-f]{64}', row[7]) is None)) or
+                row[2] not in ('message', 'status')):
+            raise ValueError('Invalid correlated inbox row')
+    import psycopg
+    inserted = duplicates = legacy_uncorrelated = 0
+    with psycopg.connect(dsn, connect_timeout=5,
+            options='-c statement_timeout=5000 -c lock_timeout=2000') as conn:
+        with conn.cursor() as cur:
+            for row in rows:
+                cur.execute("""INSERT INTO nexus_meta_sandbox_events
+                    (clinic_id,event_key,kind,delivery_state,sender_digest,
+                     fingerprint,event_timestamp,provider_id_digest,received_at)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (clinic_id,event_key) DO NOTHING""", (*row, now))
+                if cur.rowcount == 1:
+                    inserted += 1
+                else:
+                    cur.execute("""SELECT fingerprint,provider_id_digest
+                        FROM nexus_meta_sandbox_events WHERE clinic_id=%s AND event_key=%s""",
+                        (row[0], row[1]))
+                    found = cur.fetchone()
+                    if (not found or len(found) != 2 or type(found[0]) is not str or
+                            not hmac.compare_digest(found[0], row[5]) or
+                            (found[1] is not None and found[1] != row[7])):
+                        raise ValueError('Correlated provider identity collision')
+                    if found[1] is None and row[7] is not None:
+                        legacy_uncorrelated += 1
+                    duplicates += 1
+    return {'stored': inserted, 'duplicates': duplicates,
+        'legacy_uncorrelated': legacy_uncorrelated, 'technical_only': True,
+        'ack_authorized': True, 'patient_content_stored': False, 'messages_sent': 0}
+
+
 def ingest_test_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         test_phone_number_id: str, allowed_test_sender: str,
-                        dsn: str) -> dict:
-    """Only call AFTER verified signature, routing and sandbox feature gates."""
+                        dsn: str, correlate_receipts: bool = False) -> dict:
+    """Only call AFTER verified signature/routing/gates. Correlation default OFF.
+
+    Opt-in requires a separately approved migration first. Missing schema fails
+    closed without DDL or ACK; no attempt/send/credential/family record changes.
+    """
+    if type(correlate_receipts) is not bool:
+        raise ValueError('Explicit correlation flag required')
+    if correlate_receipts:
+        rows = _parse_test_events(raw, correlate_receipts=True, clinic_id=clinic_id,
+            digest_key=digest_key, test_phone_number_id=test_phone_number_id,
+            allowed_test_sender=allowed_test_sender)
+        return _persist_correlated_test_events(dsn, rows)
     rows = parse_test_events(raw, clinic_id=clinic_id, digest_key=digest_key,
                              test_phone_number_id=test_phone_number_id,
                              allowed_test_sender=allowed_test_sender)

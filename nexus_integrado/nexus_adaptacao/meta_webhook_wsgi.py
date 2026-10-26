@@ -20,6 +20,7 @@ from . import family_contacts_pg as _family_contacts_module
 from . import family_pilot_pg as _family_pilot_module
 from . import family_pilot_send_once as _family_sender_module
 from . import family_pilot_buttons as _family_buttons_module
+from . import operator_whatsapp_send as _operator_whatsapp
 from .meta_config_startup_audit import (
     emit_once as _audit_private_preflight,
     emit_database_once as _audit_private_database,
@@ -28,6 +29,7 @@ from .meta_config_startup_audit import (
 # Optional private worker-start audits. No public routes are added.
 _audit_private_preflight(os.environ)
 _audit_private_database(os.environ)
+_operator_whatsapp.migrate_if_enabled(os.environ)
 
 if os.environ.get("NEXUS_FAMILY_SMOKE_ENABLED") == "1":
     try:
@@ -196,6 +198,8 @@ def application(environ, start_response):
     NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
     POST ACK is disabled by default; a separate explicit test-only Postgres gate exists.
     """
+    if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:
+        return _operator_whatsapp.application(environ, start_response, os.environ)
     from .google_integration_runtime import ROUTES, application as google_application
     if environ.get("PATH_INFO") in ROUTES:
         return google_application(environ, start_response)
@@ -300,6 +304,15 @@ def application(environ, start_response):
         logging.getLogger("nexus.meta.lab").warning(
             "NEXUS_META_REJECT stage=envelope reason=invalid_structure")
         return _answer(start_response, "400 Bad Request", b"bad_request")
+
+    # This observer runs ONLY after the existing Meta HMAC and clinic checks.
+    # Consume matched operator receipts; leave unrelated pilot events intact.
+    try:
+        if _operator_whatsapp.record_verified_statuses(raw, inspected["clinic_id"], os.environ):
+            return _answer(start_response, "200 OK", b"ok")
+    except Exception:
+        logging.getLogger("nexus.operator.whatsapp").warning(
+            "NEXUS_OPERATOR_WHATSAPP receipt=storage_or_runtime_unavailable")
 
     # Operator-only registration of the five consenting participants for a
     # later fictional pilot. Distinct from the one-shot outbound permissions.
@@ -432,7 +445,9 @@ def application(environ, start_response):
             result = ingest_test_message(
                 raw, clinic_id=inspected["clinic_id"], digest_key=digest_key,
                 test_phone_number_id=test_phone,
-                allowed_test_sender=allowed_sender, dsn=dsn)
+                allowed_test_sender=allowed_sender, dsn=dsn,
+                correlate_receipts=(
+                    os.environ.get("NEXUS_META_TEST_RECEIPT_CORRELATION_ENABLED") == "1"))
             if result.get("ack_authorized") is not True:
                 raise RuntimeError("No durable acknowledgment")
         except PermissionError:
@@ -497,4 +512,5 @@ def application(environ, start_response):
     # A 2xx would tell Meta the event can be discarded. Retriable 503 is safer.
     return _answer(start_response, "503 Service Unavailable", b"inbox_not_ready",
                    extra=(("Retry-After", "300"),))
+
 
