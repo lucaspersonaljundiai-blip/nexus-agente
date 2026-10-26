@@ -52,10 +52,15 @@ def _url_of(comment):
     return url
 
 
+def _first_meaningful_line(body):
+    # Leading blank lines do not neutralize a declared ACK or its actor.
+    return next((line.strip() for line in body.splitlines() if line.strip()), "")
+
+
 def _ack_actor(body, fields):
     # A signed-looking header is still self-declared, and must not contradict
     # the structured `origem`. Do not prefer one unsupported identity claim.
-    first = body.splitlines()[0].strip() if body.splitlines() else ""
+    first = _first_meaningful_line(body)
     match = re.fullmatch(r"(?i)(SKYNET|ANALISTA)\s*\|\s*ACK\b.*", first)
     header_actor = match.group(1).capitalize() if match else None
     structured_actor = fields.get("origem")
@@ -95,16 +100,16 @@ def inspect_comments(comments):
                 raise ValueError("correlation_id inválido/ausente")
             kind = fields.get("tipo", "")
             if kind in REQUEST_TYPES:
-                first_meaningful_line = next((line.strip() for line in body.splitlines() if line.strip()), "")
+                first_meaningful_line = _first_meaningful_line(body)
                 if ACK_CLAIM_PREFIX.match(first_meaningful_line):
                     raise ValueError("tipo de solicitação contradiz cabeçalho de ACK")
                 if (fields.get("origem"), fields.get("destinatário")) not in DIRECTIONS:
                     raise ValueError("direção da solicitação inválida")
                 role = "request"
-            elif kind in ACK_TYPES or ACK_RECEIVED_HEADER.fullmatch(body.splitlines()[0].strip() if body.splitlines() else ""):
+            elif kind in ACK_TYPES or ACK_RECEIVED_HEADER.fullmatch(_first_meaningful_line(body)):
                 if kind and kind not in ACK_TYPES:
                     raise ValueError("tipo de ACK conflitante")
-                first_line = body.splitlines()[0].strip() if body.splitlines() else ""
+                first_line = _first_meaningful_line(body)
                 # If an ACK-like header exists, it must be *affirmative*; a
                 # contradictory status field must never be silently ignored.
                 if "ACK" in first_line.upper() and not ACK_RECEIVED_HEADER.fullmatch(first_line):
