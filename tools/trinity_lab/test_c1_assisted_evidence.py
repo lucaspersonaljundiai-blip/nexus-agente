@@ -96,6 +96,39 @@ class AssistedEvidenceTests(unittest.TestCase):
             self.assertEqual(main(), 0)
         self.assertFalse(json.loads(out.getvalue())["automatic_invocation_proven"])
 
+    def test_negated_ack_headers_rejected(self):
+        for index in (1, 3):
+            with self.subTest(index=index):
+                self.fail_case(lambda records, idx=index: records[idx].update(
+                    body=records[idx]["body"].replace("— RECEBIDO", "— NÃO RECEBIDO")
+                ))
+
+    def test_negated_ack_with_receipt_in_prose_rejected(self):
+        def mutate(records):
+            records[3]["body"] = records[3]["body"].replace(
+                "ACK — RECEBIDO", "ACK — NÃO RECEBIDO"
+            ) + "\nRecebido aparece apenas em explicação, não na confirmação."
+        self.fail_case(mutate)
+
+    def test_conflicting_structured_status_rejected(self):
+        self.fail_case(lambda records: records[3].update(
+            body=records[3]["body"] + "\nstatus: REJEITADO"
+        ))
+
+    def test_affirmative_structured_status_allowed_without_header(self):
+        records = evidence()
+        records[3]["body"] = records[3]["body"].replace(
+            "ACK — RECEBIDO\n", ""
+        ) + "\nstatus: RECEBIDO"
+        self.assertEqual(inspect_comments(records)["status"], "PASS_CONTATO_ASSISTIDO")
+
+    def test_header_negation_overrides_structured_status(self):
+        def mutate(records):
+            records[3]["body"] = records[3]["body"].replace(
+                "ACK — RECEBIDO", "ACK — NÃO RECEBIDO"
+            ) + "\nstatus: RECEBIDO"
+        self.fail_case(mutate)
+
     def test_bad_id_fails_closed(self):
         self.fail_case(lambda records: records[0].update(id=123))
 
