@@ -174,9 +174,11 @@ def create_application(config_path=None, *, legacy_application=None, environment
                        enabled=False, calendar_read=False, calendar_write=False):
     """Concrete startup caller; disabled does not read config, environment or keys.
 
-    Enabled startup requires a safe existing WSGI callable explicitly injected by
-    the host. Its GET verification/other routes remain delegated unchanged.
-    This module never imports meta_webhook_wsgi, whose startup may have effects.
+    Enabled startup uses the extracted request-only legacy callable by default;
+    a host may still inject its own reviewed callable. GET and other routes are
+    delegated unchanged. The legacy handler reads its existing os.environ at
+    request time: the optional environment argument here configures only family
+    custody, not legacy GET/OAuth. No legacy worker-start hooks are imported.
     SEND is deliberately not exposed: existing separate sending authority stays off.
     """
     from family_launcher import configure_host, application
@@ -185,6 +187,8 @@ def create_application(config_path=None, *, legacy_application=None, environment
     if not enabled:
         configure_host(enabled=False, calendar_read=calendar_read, calendar_write=calendar_write)
         return application
+    if legacy_application is None:
+        from nexus_adaptacao.meta_webhook_application import application as legacy_application
     if not callable(legacy_application):
         raise ValueError('Safe legacy WSGI callable required for GET verification and other routes')
     configuration = load_configuration(config_path)

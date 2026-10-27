@@ -97,7 +97,8 @@ class BootstrapTests(unittest.TestCase):
         self.driver.connect.assert_not_called()
         self.launcher = module('family_launcher', ROOT/'family_launcher.py')
         with self.assertRaisesRegex(ValueError, 'legacy WSGI'):
-            self.bootstrap.create_application('/not-read', enabled=True, environment=self.env)
+            self.bootstrap.create_application('/not-read', enabled=True, environment=self.env,
+                                              legacy_application=object())
         typed = self.bootstrap.FamilyHostConfiguration.from_mapping(self.config)
         assembled = self.bootstrap.load_bootstrap(self.env, typed)
         self.assertEqual(assembled['read_scope']['credential_ref'], 'read-reference')

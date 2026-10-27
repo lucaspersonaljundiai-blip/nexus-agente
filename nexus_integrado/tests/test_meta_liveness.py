@@ -26,7 +26,7 @@ class MetaLabHealthTests(unittest.TestCase):
                 "NEXUS_META_REPLY_ONE_SHOT_ENABLED": "0",
                 "NEXUS_META_OUTBOUND_OPERATOR_APPROVAL": "0",
         }, clear=True):
-            with patch("nexus_adaptacao.meta_webhook_wsgi.inspect_signed_webhook") as signature:
+            with patch("nexus_adaptacao.meta_webhook_application.inspect_signed_webhook") as signature:
                 result = b"".join(application(env, start))
                 signature.assert_not_called()
         return received["status"], received["headers"], result
