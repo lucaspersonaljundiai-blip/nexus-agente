@@ -30,7 +30,7 @@ def _imports_sender(tree: ast.Module) -> bool:
         isinstance(n, ast.ImportFrom) and n.level == 1 and n.module is None
         and any(a.name == "operator_whatsapp_send" and
                 a.asname == "_operator_whatsapp" for a in n.names)
-        for n in ast.walk(tree)
+        for n in tree.body
     )
 
 
@@ -56,7 +56,9 @@ def inspect_sources(entry: str, handler: str, sender: str) -> dict[str, bool]:
             "operator_dispatch", "signed_receipt_order")}
 
     modules = (entry_ast, handler_ast)
-    functions = [n for m in modules for n in ast.walk(m)
+    # Only module-level WSGI callables count; a nested dead-code decoy cannot
+    # provide the callable imported by Gunicorn.
+    functions = [n for m in modules for n in m.body
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
                  and n.name == "application"]
     sender_defs = {n.name for n in sender_ast.body
@@ -70,12 +72,11 @@ def inspect_sources(entry: str, handler: str, sender: str) -> dict[str, bool]:
         "migrate_if_enabled", "record_verified_statuses", "application"
     }.issubset(sender_defs)
 
-    # The migration call belongs in the worker's startup module, not the
-    # HTTP request handler, and must not be hidden inside a function body.
-    startup_calls = [n for statement in entry_ast.body
-                     if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef,
-                                                   ast.ClassDef))
-                     for n in ast.walk(statement) if isinstance(n, ast.Call)]
+    # Require a direct startup expression, rather than a call concealed under
+    # a dead conditional or an uninvoked nested scope.
+    startup_calls = [stmt.value for stmt in entry_ast.body
+                     if isinstance(stmt, ast.Expr)
+                     and isinstance(stmt.value, ast.Call)]
     migration = any(_name(n.func) == "_operator_whatsapp.migrate_if_enabled"
                     for n in startup_calls)
 
