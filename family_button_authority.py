@@ -168,9 +168,12 @@ class _Owner:
 
     def proof(self,cur,binding,action):
         row,r,_,_,_,config,now=self.begin(cur)
+        # begin() holds the shared occupancy transaction lock. This proof is
+        # INSERT/SELECT-only under family_button_provenance_v1.sql custody;
+        # FOR UPDATE would require forbidden UPDATE rights on insert-only evidence.
         cur.execute('''SELECT roster_id,roster_revision,offer_json,binding_json,intent_fingerprint,
           confirmation_ref,execution_fence,confirmed_at FROM nexus_family_button_confirmations
-          WHERE clinic_id=%s AND operation_id=%s FOR UPDATE''',(self.clinic,binding.intent.operation_id))
+          WHERE clinic_id=%s AND operation_id=%s''',(self.clinic,binding.intent.operation_id))
         p=cur.fetchone()
         d=self.a._open(cur,self.clinic,event=binding.source_event_digest)
         if (not p or p[:2]!=(self.roster,row[0]) or p[3]!=_encode(binding)
