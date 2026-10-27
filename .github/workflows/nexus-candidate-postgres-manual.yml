@@ -1,0 +1,61 @@
+name: NEXUS — candidato PostgreSQL manual
+
+# PREPARED ONLY: publishing/dispatching requires approval and a confirmed budget.
+# No push, pull_request, schedule, secrets, provider or deployment trigger.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nexus-candidate-postgres-manual
+  cancel-in-progress: false
+
+jobs:
+  candidate-real-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16.15
+        env:
+          POSTGRES_USER: nexus_fixture
+          POSTGRES_PASSWORD: nexus_fixture
+          POSTGRES_DB: nexus_fixture
+        ports:
+          - 127.0.0.1:55449:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_fixture -d nexus_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout approved harness revision
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: harness
+          persist-credentials: false
+      - name: Checkout immutable application candidate
+        uses: actions/checkout@v4
+        with:
+          ref: 17fe367b7d8cabfd0d14da4af81f9c95cc54af76
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install only candidate-pinned database driver
+        run: |
+          set -euo pipefail
+          grep -Fx 'psycopg[binary]==3.3.6' candidate/nexus_integrado/requirements-hosted-demo.txt
+          python -m pip install --only-binary=:all: 'psycopg[binary]==3.3.6'
+      - name: Verify immutable source pins without starting application code
+        run: >-
+          python harness/nexus_integrado/tests/test_family_pilot_candidate_real_pg.py
+          --source-root candidate/nexus_integrado --check-only
+      - name: One real PostgreSQL commit, independent read and replay proof
+        run: >-
+          python harness/nexus_integrado/tests/test_family_pilot_candidate_real_pg.py
+          --source-root candidate/nexus_integrado --run-github-service
