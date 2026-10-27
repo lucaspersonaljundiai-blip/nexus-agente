@@ -1,0 +1,69 @@
+"""Synthetic-only regression cases; no NEXUS imports, credentials or HTTP."""
+from __future__ import annotations
+
+import unittest
+
+from meta_composition_contract import inspect_sources
+
+
+ENTRY = '''\
+from . import operator_whatsapp_send as _operator_whatsapp
+_operator_whatsapp.migrate_if_enabled({})
+def application(environ, start_response):
+    if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:
+        return _operator_whatsapp.application(environ, start_response, {})
+    inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})
+    if _operator_whatsapp.record_verified_statuses(b"payload", inspected["clinic_id"], {}):
+        return [b"ok"]
+    return [b"other"]
+'''
+SENDER = '''\
+ROUTES = frozenset(("/operator/whatsapp/send", "/operator/whatsapp/status"))
+def migrate_if_enabled(env): pass
+def record_verified_statuses(raw, clinic, env): return False
+def application(environ, start_response, env): return [b"ok"]
+'''
+
+
+class ContractChecks(unittest.TestCase):
+    def test_monolithic_valid_shape(self):
+        self.assertTrue(all(inspect_sources(ENTRY, "", SENDER).values()))
+
+    def test_split_entry_handler(self):
+        starter = "from . import operator_whatsapp_send as _operator_whatsapp\n_operator_whatsapp.migrate_if_enabled({})"
+        handler = ENTRY.replace("_operator_whatsapp.migrate_if_enabled({})", "")
+        self.assertTrue(all(inspect_sources(starter, handler, SENDER).values()))
+
+    def test_missing_sender(self):
+        self.assertFalse(inspect_sources(ENTRY, "", "")["sender_contract"])
+
+    def test_missing_import(self):
+        self.assertFalse(inspect_sources(ENTRY.replace("from . import operator_whatsapp_send as _operator_whatsapp", ""), "", SENDER)["sender_import"])
+
+    def test_no_startup_migration(self):
+        self.assertFalse(inspect_sources(ENTRY.replace("_operator_whatsapp.migrate_if_enabled({})", ""), "", SENDER)["startup_migration"])
+
+    def test_dispatch_must_be_under_operator_route(self):
+        source = ENTRY.replace('environ.get("PATH_INFO") in _operator_whatsapp.ROUTES', 'environ.get("PATH_INFO") == "/unrelated"')
+        self.assertFalse(inspect_sources(source, "", SENDER)["operator_dispatch"])
+
+    def test_missing_receipt(self):
+        source = ENTRY.replace("_operator_whatsapp.record_verified_statuses", "not_a_receipt")
+        self.assertFalse(inspect_sources(source, "", SENDER)["signed_receipt_order"])
+
+    def test_receipt_before_inspection(self):
+        line = '    inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})\n'
+        source = ENTRY.replace(line, "")
+        source = source.replace('    return [b"other"]', line + '    return [b"other"]')
+        self.assertFalse(inspect_sources(source, "", SENDER)["signed_receipt_order"])
+
+    def test_invalid_syntax_fails_closed(self):
+        self.assertFalse(any(inspect_sources("def broken(:", "", SENDER).values()))
+
+    def test_no_sender_import_in_comments(self):
+        source = ENTRY.replace("from . import operator_whatsapp_send as _operator_whatsapp", "# from . import operator_whatsapp_send as _operator_whatsapp")
+        self.assertFalse(inspect_sources(source, "", SENDER)["sender_import"])
+
+
+if __name__ == "__main__":
+    unittest.main()
