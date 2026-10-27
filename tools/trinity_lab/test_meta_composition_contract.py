@@ -60,6 +60,28 @@ class ContractChecks(unittest.TestCase):
     def test_invalid_syntax_fails_closed(self):
         self.assertFalse(any(inspect_sources("def broken(:", "", SENDER).values()))
 
+    def test_sender_import_nested_in_unused_function_is_not_startup_import(self):
+        source = ENTRY.replace(
+            "from . import operator_whatsapp_send as _operator_whatsapp",
+            "def unused():\n    from . import operator_whatsapp_send as _operator_whatsapp",
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["sender_import"])
+
+    def test_nested_decoy_application_is_not_wsgi_entrypoint(self):
+        before, body = ENTRY.split("def application(environ, start_response):", 1)
+        source = before + "def unused():\n    def application(environ, start_response):" \
+            + "".join("    " + line + "\n" for line in body.splitlines())
+        checks = inspect_sources(source, "", SENDER)
+        self.assertFalse(checks["operator_dispatch"])
+        self.assertFalse(checks["signed_receipt_order"])
+
+    def test_migration_hidden_in_unreachable_if_is_not_startup_call(self):
+        source = ENTRY.replace(
+            "_operator_whatsapp.migrate_if_enabled({})",
+            "if False:\n    _operator_whatsapp.migrate_if_enabled({})",
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["startup_migration"])
+
     def test_no_sender_import_in_comments(self):
         source = ENTRY.replace("from . import operator_whatsapp_send as _operator_whatsapp", "# from . import operator_whatsapp_send as _operator_whatsapp")
         self.assertFalse(inspect_sources(source, "", SENDER)["sender_import"])
