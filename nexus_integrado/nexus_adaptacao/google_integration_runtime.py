@@ -83,6 +83,41 @@ def bounded_flow(config, **kwargs):
     return flow
 
 
+class StorageDependencies:
+    """Existing connection/cipher/index custody; never serialize or log values."""
+    __slots__ = ('connect', 'cipher', 'index_key', 'clock')
+
+    def __init__(self, connect, cipher, index_key, clock):
+        self.connect, self.cipher, self.index_key, self.clock = connect, cipher, index_key, clock
+
+    def __repr__(self):
+        return 'StorageDependencies(<redacted>)'
+
+
+def build_storage_dependencies(env, *, connect=None):
+    """Pure construction from existing names; no connection or provisioning.
+
+    Public reuse of the original OAuth host's key provider, TLS and timeouts.
+    Stable key values and the key ID are unchanged. Missing dependencies fail.
+    """
+    key = base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'], validate=True)
+    index_key = base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'], validate=True)
+    if len(key) != 32 or len(index_key) != 32 or key == index_key:
+        raise ValueError('Independent stable keys required')
+    dsn = env['NEXUS_META_POSTGRES_DSN']
+    if not dsn.startswith(('postgresql://', 'postgres://')):
+        raise ValueError('Postgres required')
+    if connect is None:
+        import psycopg
+        def connect():
+            return psycopg.connect(dsn, sslmode='require', connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000',
+                autocommit=False)
+    clock = lambda: datetime.now(timezone.utc)
+    cipher = EnvelopeCipher(_KeyProvider(key))
+    return StorageDependencies(connect, cipher, index_key, clock)
+
+
 def build_runtime(env, *, now, certificates, certificates_valid_until,
                   connect=None, flow_factory=bounded_flow):
     """Compose the existing reviewed boundaries; no schema/bootstrap mutation.
@@ -106,21 +141,9 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
            any(type(v) is not str or not v for v in row) for row in rows):
         raise ValueError('Invalid bindings')
     allowlist = frozenset(tuple(row) for row in rows)
-    key = base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'], validate=True)
-    index_key = base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'], validate=True)
-    if len(key) != 32 or len(index_key) != 32 or key == index_key:
-        raise ValueError('Independent stable keys required')
-    dsn = env['NEXUS_META_POSTGRES_DSN']
-    if not dsn.startswith(('postgresql://', 'postgres://')):
-        raise ValueError('Postgres required')
-    if connect is None:
-        import psycopg
-        def connect():
-            return psycopg.connect(dsn, sslmode='require', connect_timeout=5,
-                options='-c statement_timeout=5000 -c lock_timeout=2000',
-                autocommit=False)
-    clock = lambda: datetime.now(timezone.utc)
-    cipher = EnvelopeCipher(_KeyProvider(key))
+    storage_dependencies = build_storage_dependencies(env, connect=connect)
+    connect, cipher, index_key, clock = (storage_dependencies.connect, storage_dependencies.cipher,
+        storage_dependencies.index_key, storage_dependencies.clock)
     operator_store = PostgresOperatorLoginStore(connect, cipher, index_key=index_key)
     storage = PostgresOAuthStorage(connect, cipher, clock=clock,
         index_key=index_key, identity_profile_enabled=True)
