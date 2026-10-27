@@ -62,14 +62,15 @@ class ButtonRecordChain(unittest.TestCase):
         principal=patch('nexus_adaptacao.google_service_delegation_pg._principal',return_value={'role_oid':7})
         principal.start();self.addCleanup(principal.stop)
         data={'claim':None,'proof':None}
+        proof_reads=[]
         # Scripted PG boundary; all production owner/projection validation runs.
         original=f.store.connect
         class Cursor:
-            def __init__(self,base):self.base=base;self.connection=NS(autocommit=False);self.rows=[];self.result=None
+            def __init__(self,base):self.base=base;self.connection=NS(autocommit=False);self.rows=[];self.result=None;self.occupancy_locked=False
             def execute(self,sql,args=()):
                 self.result=None;self.rows=[]
                 if sql=='SHOW transaction_isolation':self.result=('read committed',)
-                elif 'pg_advisory_xact_lock' in sql:pass
+                elif 'pg_advisory_xact_lock' in sql:self.occupancy_locked=True
                 elif sql=='SELECT CLOCK_TIMESTAMP()':self.result=(now,)
                 elif 'nextval' in sql:self.result=(1,)
                 elif sql.startswith('SELECT consent_confirmed'):self.result=(True,'PAI')
@@ -78,6 +79,12 @@ class ButtonRecordChain(unittest.TestCase):
                     if data['proof'] is not None:raise ValueError('unique confirmation')
                     data['proof']=(args[5],args[6],args[7],args[8],args[9],args[10],args[11],args[12])
                 elif 'FROM nexus_family_button_confirmations' in sql:
+                    # Model the documented INSERT/SELECT-only authority.
+                    if any(lock in sql.upper() for lock in ('FOR UPDATE','FOR SHARE','FOR KEY SHARE','FOR NO KEY UPDATE')):
+                        raise PermissionError('Proof custody does not grant UPDATE')
+                    if sql.startswith('SELECT roster_id'):
+                        if not self.occupancy_locked:raise AssertionError('Shared lock must precede proof read')
+                        proof_reads.append(sql)
                     self.result=((data['proof'][4],) if sql.startswith('SELECT intent_fingerprint') else data['proof']) if data['proof'] else None
                 elif sql.startswith('INSERT INTO trinity_test_booking_claim'):
                     if data['claim']:raise ValueError('unique hold')
@@ -168,6 +175,7 @@ class ButtonRecordChain(unittest.TestCase):
         self.assertEqual(('applied',True,True),(result.state,result.persisted,result.confirmation_queued))
         self.assertEqual('applied',data['claim']['state']);self.assertEqual('queued',f.outbox()[0])
         self.assertEqual(['GET','POST'],f.calls)
+        self.assertTrue(proof_reads, 'Exercise immutable proof reads without UPDATE rights')
         with self.assertRaises(ValueError):
             with connect() as conn:own.prepare(conn.cursor(),f.binding)
 
