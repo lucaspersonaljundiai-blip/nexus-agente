@@ -1,0 +1,32 @@
+{
+  "scope": "offline-only",
+  "runtime_base": "496dfc8a0e61f6513ed1a3bae83b95c232aec41a",
+  "verified_source_blobs": 378,
+  "fixture_adapted_contracts": {
+    "tests": 52,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "passed": true
+  },
+  "scram_driver_contracts": {
+    "tests": 14,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "passed": true
+  },
+  "exact_300_second_boundaries": {
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "passed": true
+  },
+  "external_calls": 0,
+  "real_postgresql": false,
+  "real_meta": false,
+  "real_calendar": false,
+  "deployed": false,
+  "passed": true
+}

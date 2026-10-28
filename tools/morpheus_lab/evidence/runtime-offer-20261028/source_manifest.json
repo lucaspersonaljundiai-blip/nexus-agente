@@ -1,0 +1,1517 @@
+{
+  "runtime_base": "496dfc8a0e61f6513ed1a3bae83b95c232aec41a",
+  "sources": [
+    {
+      "path": ".github/workflows/nexus-offline.yml",
+      "git_blob_sha": "2f7dd90719c4685861474df6313a4f650ad3e8e1"
+    },
+    {
+      "path": "family_bootstrap.py",
+      "git_blob_sha": "6976c4d2ee51fcb923b5733efbeed206764a8ec9"
+    },
+    {
+      "path": "family_button_authority.py",
+      "git_blob_sha": "81a3f768abd96552ff225f00527a7bc2a9bc6e6b"
+    },
+    {
+      "path": "family_button_provenance_v1.sql",
+      "git_blob_sha": "943ee2cfd689846be88ab762573f53f5af6dec2d"
+    },
+    {
+      "path": "family_host.py",
+      "git_blob_sha": "ccac8bd88f4d3d6020f7759fe988180df27c9bc6"
+    },
+    {
+      "path": "family_launcher.py",
+      "git_blob_sha": "5f0732d5f5ee024cf066684fe96ff2a5052aabf3"
+    },
+    {
+      "path": "family_runtime.py",
+      "git_blob_sha": "412a11d35499b5bcfe5aa27c4e9c88ae814211ea"
+    },
+    {
+      "path": "family_runtime_wsgi.py",
+      "git_blob_sha": "85d014dfdeb2076764e692b515e0af72d43f9b25"
+    },
+    {
+      "path": "nexus_integrado/.gitignore",
+      "git_blob_sha": "300350cec37ab328f0361ee60dcd4a9f61b73b1d"
+    },
+    {
+      "path": "nexus_integrado/CONTINUAR_SEM_WORK.md",
+      "git_blob_sha": "48260d5f37bd2f78fa972abde434abdb62ad5200"
+    },
+    {
+      "path": "nexus_integrado/DEMONSTRACAO_RECUPERACAO_ENTREGA_2026-10-20.json",
+      "git_blob_sha": "f9f617d6d83227554ef795f8b6166b2a1cadb7bb"
+    },
+    {
+      "path": "nexus_integrado/DEMO_FENCING_PAUSA_2026-10-20.json",
+      "git_blob_sha": "6e92b4cb644f1f81754b8e9d9dcc4338cf76f03c"
+    },
+    {
+      "path": "nexus_integrado/EVIDENCIAS_FENCING_HANDOFFS_1192.json",
+      "git_blob_sha": "86b9b42c9133fab43f92192979ae0ea08d9f8f9c"
+    },
+    {
+      "path": "nexus_integrado/EVIDENCIAS_REVALIDACAO_1169.json",
+      "git_blob_sha": "049517965360d2ed93a08e013d2197d47e896400"
+    },
+    {
+      "path": "nexus_integrado/HISTORICAL_MANIFEST.json",
+      "git_blob_sha": "8865e60e1bf47116c184f45dc319a7b1e0039e8a"
+    },
+    {
+      "path": "nexus_integrado/LEIA_PRIMEIRO_WORK.md",
+      "git_blob_sha": "ecf8cfc9df64e4a46f02f816ff11f894ae584de9"
+    },
+    {
+      "path": "nexus_integrado/NEXUS_Painel_Integrado_Offline.html",
+      "git_blob_sha": "7c5ad8b88ef6805196f66a51b90f1d4270bdfdd9"
+    },
+    {
+      "path": "nexus_integrado/PROMPT_WORK_HISTORICO.md",
+      "git_blob_sha": "4a342a1f48c843b94248ad349621adb1a078bb8c"
+    },
+    {
+      "path": "nexus_integrado/PROMPT_WORK_PAINEL.md",
+      "git_blob_sha": "65e193fd4d944c9569abdc91fc141bcbdc321272"
+    },
+    {
+      "path": "nexus_integrado/PROMPT_WORK_PROXIMA_ETAPA.md",
+      "git_blob_sha": "3e66e52e07f9a1d804cb4bc8204e5a9a7aa7831d"
+    },
+    {
+      "path": "nexus_integrado/README_ADVANCE_BRIDGE.md",
+      "git_blob_sha": "151166397cab0bfdfd31e50375d3e51107c4ad38"
+    },
+    {
+      "path": "nexus_integrado/README_BOOKING_BRIDGE.md",
+      "git_blob_sha": "bcb84abe6217d0d893a46dd5765fa4349326dbbf"
+    },
+    {
+      "path": "nexus_integrado/README_BRIEFING_INTEGRADO.md",
+      "git_blob_sha": "6bdc0a415dc1e5fc639c06075eb0387240a20f09"
+    },
+    {
+      "path": "nexus_integrado/README_CANCEL_BRIDGE.md",
+      "git_blob_sha": "017a0067f52c9b5be4b64e737ff3b3241f6667d1"
+    },
+    {
+      "path": "nexus_integrado/README_CASCATA.md",
+      "git_blob_sha": "ab10decd12d6a46934c7dc2c97435fd8bfd18dee"
+    },
+    {
+      "path": "nexus_integrado/README_ENTREGA_INCERTA.md",
+      "git_blob_sha": "51be7e20ec2e67b55096adfd2d4eb2a57afa5250"
+    },
+    {
+      "path": "nexus_integrado/README_FENCING_HANDOFFS.md",
+      "git_blob_sha": "0aad8616b1923bd024a1deb94918a9b1bc9a7cb5"
+    },
+    {
+      "path": "nexus_integrado/README_GOOGLE_GATE.md",
+      "git_blob_sha": "9d904548d02024f7e43ec13116f3dfa3f9612d74"
+    },
+    {
+      "path": "nexus_integrado/README_INCIDENT_REVIEW.md",
+      "git_blob_sha": "5b483fb0d4feed749556f6dac081751bb4dae9c5"
+    },
+    {
+      "path": "nexus_integrado/README_OFFER_DELIVERY_GATE.md",
+      "git_blob_sha": "d20b6bfa416815147e54566535a96b433ddff9ad"
+    },
+    {
+      "path": "nexus_integrado/README_OPERATIONAL_SAFETY.md",
+      "git_blob_sha": "e53514d7683d9db24d6e1b417289531af6426880"
+    },
+    {
+      "path": "nexus_integrado/README_OUTBOX.md",
+      "git_blob_sha": "9ddb39454144f3a25539f91838a7f88d743cd66a"
+    },
+    {
+      "path": "nexus_integrado/README_PAINEL.md",
+      "git_blob_sha": "4fc047f9c87179d8d71a6a0e540ec871cc782f6e"
+    },
+    {
+      "path": "nexus_integrado/README_PERSISTENCIA.md",
+      "git_blob_sha": "78c360fd1e1da2bce86cdd0af5bcf5f8b175d6c5"
+    },
+    {
+      "path": "nexus_integrado/README_RECONCILIATION.md",
+      "git_blob_sha": "6a36d4e4a8a9496c0f8587ba6e41f8a6b3a73245"
+    },
+    {
+      "path": "nexus_integrado/README_RELIABILITY.md",
+      "git_blob_sha": "d82e93fb42702994ab83b0df000e138c4a46eb51"
+    },
+    {
+      "path": "nexus_integrado/README_REVALIDACAO_RETOMADA.md",
+      "git_blob_sha": "f156025fc34e2dd1daebf5aeb751ee0b325210a1"
+    },
+    {
+      "path": "nexus_integrado/README_SAGA.md",
+      "git_blob_sha": "67e982d511f3bdae0affa09478f69e48c4391e26"
+    },
+    {
+      "path": "nexus_integrado/README_WHATSAPP_SANDBOX.md",
+      "git_blob_sha": "991c73f06bba4a9bc686add6ace4b155ab5b1275"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_CASCATA_2026-10-20.md",
+      "git_blob_sha": "a6598133f90447a5c9bee61e0709ded4c2e062d5"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_CONTINUIDADE.md",
+      "git_blob_sha": "26d5650895ba1ac2547cdc23b990e71f28c1f61b"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_ETAPA_ICS.md",
+      "git_blob_sha": "610621f56ed26f39d9868a05ea29aab4ea795b39"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_FENCING_HANDOFFS_1192_TESTES_2026-10-20.md",
+      "git_blob_sha": "6c02b08636755f1d51edd5b7e511c0ca8270af58"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_GOOGLE_GATE_2026-10-20.md",
+      "git_blob_sha": "7bf4e365a4f2e36a39c4802cfdaa0cb46f1a2f2a"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_GUARDRAILS_2026-10-20.md",
+      "git_blob_sha": "c9ac8f1cc5fdf2ee7f1c9c6dc95cdd416608463f"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_OUTBOX_2026-10-20.md",
+      "git_blob_sha": "b31dc0a690336260c86b8448eb63767538504b99"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_PAUSA_OPERACIONAL_2026-10-20.md",
+      "git_blob_sha": "8ba63bbd8ca586cb106cd70cfa51a41ee1a37253"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_RECUPERACAO_ENTREGA_1210_TESTES_2026-10-20.md",
+      "git_blob_sha": "3c4e07aa0f5b5e2f2b969fbced5ccd0ef6319609"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_REVALIDACAO_1169_TESTES_2026-10-20.md",
+      "git_blob_sha": "c92c3cf4436a99a8b5bb744521a70da40ba7662b"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_REVISAO_INCIDENTES_2026-10-20.md",
+      "git_blob_sha": "2f2e44519818588d3cb960c78a45b31c6ab82319"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_SAGA_2026-10-20.md",
+      "git_blob_sha": "6e68e7fc42d56d3be9021173111a8faf440b6dbe"
+    },
+    {
+      "path": "nexus_integrado/RELATORIO_WHATSAPP_SANDBOX_1231_TESTES_2026-10-20.md",
+      "git_blob_sha": "bb6a7e58f5cd393ce970ac36071f08af0bd54505"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_CASCATA_TESTES.txt",
+      "git_blob_sha": "1abe1bc10143edda5fb8daa21bae54813ae785cf"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_CONFIRMATION_994.txt",
+      "git_blob_sha": "6556f48bb8260a1c991ced686120d41d9c2d3517"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_DEMONSTRACAO.txt",
+      "git_blob_sha": "23be6e0909c0623d597053850d34d5f53effffb9"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_DEMO_ICS.txt",
+      "git_blob_sha": "79cf3625a2702c288588f7681fe1485d4ae01bd5"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_FENCING_FINAL_GRUPO1.txt",
+      "git_blob_sha": "81308119a1c96476f0e3c5ca3623184c89e28ff1"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_FENCING_FINAL_GRUPO2.txt",
+      "git_blob_sha": "824d077925cf924aebfbe22575aeb3888973c7e3"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_FENCING_FINAL_GRUPO3.txt",
+      "git_blob_sha": "42f4074ae3be64d116504593a076a78827976d4a"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_FENCING_FINAL_GRUPO4.txt",
+      "git_blob_sha": "4c4bf634016958ee0a9b137c351b1a51d505c9c1"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_FENCING_FINAL_HISTORICOS.txt",
+      "git_blob_sha": "5c19ee0cc074644cec390511d8429007c6e4a79d"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_GOOGLE_GATE_DEMO.txt",
+      "git_blob_sha": "d5381601f00ea418128a2deb3071f605e21e1b2e"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_GOOGLE_GATE_TESTES.txt",
+      "git_blob_sha": "4e01aa0cf90d62c2dfac9fe0024b3742d37d962d"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_GUARDRAILS_TESTES.txt",
+      "git_blob_sha": "5031c47b50aee6b240f81acc2521588f3e364ca4"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_INCIDENTES_TESTES.json",
+      "git_blob_sha": "a6178e41a6c451fc6873c651a0b6c6a191b036fb"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_RECONCILIACAO_TESTES.txt",
+      "git_blob_sha": "9467d7ba31e7295a6c3cea3aa016a666cc2b9edd"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_RECUPERACAO_ENTREGA_2026-10-20.txt",
+      "git_blob_sha": "c51e037352be2eb45252528e65113729716a8ddd"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_RECUPERACAO_GRUPO3.txt",
+      "git_blob_sha": "9bc2198b4d9788f3a93cec4f058ad505b5863e66"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_RECUPERACAO_GRUPO4.txt",
+      "git_blob_sha": "152992f8a0d89d580485ba1ab6a97e87b67ceaef"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_REVALIDACAO_GRUPO1.txt",
+      "git_blob_sha": "464aec9e2eb82b7d3d16a3522d2531a18472727a"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_REVALIDACAO_GRUPO2.txt",
+      "git_blob_sha": "9a2e908d6b8583d0787f803ea6d4e1a8e07f26a8"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_REVALIDACAO_GRUPO3.txt",
+      "git_blob_sha": "2833e96b919fd68bfa72c44a860a427e8489c52d"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_REVALIDACAO_GRUPO4.txt",
+      "git_blob_sha": "b418a469757ae8bf3576de67294898dc935d2b3d"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_REVALIDACAO_HISTORICOS.txt",
+      "git_blob_sha": "34a085b2c36a7528ff4785fa042881b732210ae9"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_TESTES.txt",
+      "git_blob_sha": "751b35d7a9d7d0141b4ead41bfc50753ccfaf164"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_TESTES_ATUAIS.txt",
+      "git_blob_sha": "8484a9cf85d79d4594d4a7afc6bac10220dc8aee"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_UI.txt",
+      "git_blob_sha": "33c98f76ddd06d77bb50604d0f9cc85108068b2a"
+    },
+    {
+      "path": "nexus_integrado/RESULTADO_WORK.txt",
+      "git_blob_sha": "58c82fc600605063393bd74523e200c309fea7e6"
+    },
+    {
+      "path": "nexus_integrado/access_cli.py",
+      "git_blob_sha": "55e97936f481ce309c6bea68df4fc7453aa9b920"
+    },
+    {
+      "path": "nexus_integrado/check_google_readonly.py",
+      "git_blob_sha": "5eb73b63bbe6eef9272e4aaaaf1a17d31f96bc66"
+    },
+    {
+      "path": "nexus_integrado/check_integrated_google.py",
+      "git_blob_sha": "e2d7dacc6fe012e99993c7b84a7ba593fa13ef5e"
+    },
+    {
+      "path": "nexus_integrado/criar_agenda_teste.py",
+      "git_blob_sha": "282aa5add39d546adabc1311f7411231b18ba8d0"
+    },
+    {
+      "path": "nexus_integrado/demo.py",
+      "git_blob_sha": "0f4c84c84a3c6d10b6fded727cfa25cc8bebe96a"
+    },
+    {
+      "path": "nexus_integrado/demo_advance_bridge.py",
+      "git_blob_sha": "265f64008b8876b71f2660f3101b0efd161debb1"
+    },
+    {
+      "path": "nexus_integrado/demo_agenda_duravel.py",
+      "git_blob_sha": "0370841f3df3989126c29ec55952a51874b15f2b"
+    },
+    {
+      "path": "nexus_integrado/demo_agenda_google.py",
+      "git_blob_sha": "0baba485be3a999121c89425731aa2305b17c02a"
+    },
+    {
+      "path": "nexus_integrado/demo_agenda_ics.py",
+      "git_blob_sha": "24458eecf4dfe3b624e4819fd236d6cd2c2e553c"
+    },
+    {
+      "path": "nexus_integrado/demo_atendimento_automatico.py",
+      "git_blob_sha": "83ac590a6dd90e0b136a9e51575cf6b7ebeec0fb"
+    },
+    {
+      "path": "nexus_integrado/demo_booking_bridge.py",
+      "git_blob_sha": "c7ffef5a7057e90588753415c7b917e7ce4ab889"
+    },
+    {
+      "path": "nexus_integrado/demo_briefing_integrado.py",
+      "git_blob_sha": "23c99052c8894e6ed4c54cdf25d5ffc0ba957208"
+    },
+    {
+      "path": "nexus_integrado/demo_calendar_saga.py",
+      "git_blob_sha": "7e4f0fdb48c0818fc8037f23adecbeeed8e9fd31"
+    },
+    {
+      "path": "nexus_integrado/demo_cancel_bridge.py",
+      "git_blob_sha": "11ee7f00f4f5959b12915aa00c8597f3a5c5b7b6"
+    },
+    {
+      "path": "nexus_integrado/demo_cascata.py",
+      "git_blob_sha": "81103adcd8d5e997dcecda049e27e709e7966c57"
+    },
+    {
+      "path": "nexus_integrado/demo_conecta.py",
+      "git_blob_sha": "c65224667be5e127ca8dc1bbce111ad1f16ec1f1"
+    },
+    {
+      "path": "nexus_integrado/demo_google_gate.py",
+      "git_blob_sha": "33ea7265ed8ad9215f6495661bec51cba3d53136"
+    },
+    {
+      "path": "nexus_integrado/demo_google_readonly_simulado.py",
+      "git_blob_sha": "eac7f1fa86d753fd2f0fb63f52ec8ed17a513f1e"
+    },
+    {
+      "path": "nexus_integrado/demo_guardrails.py",
+      "git_blob_sha": "b204214b5ceceb52d51d669bccd377fe7c369af5"
+    },
+    {
+      "path": "nexus_integrado/demo_historico_paciente.py",
+      "git_blob_sha": "8d7326784e1abbb1bfc1ff663b0143fe0385341a"
+    },
+    {
+      "path": "nexus_integrado/demo_incident_review.py",
+      "git_blob_sha": "6145a4e9fff69093338b2c97c8fd6bff66cbfaaf"
+    },
+    {
+      "path": "nexus_integrado/demo_integracao_v07.py",
+      "git_blob_sha": "573c9aa69d7608d2c4590c42e48977ae0b44093d"
+    },
+    {
+      "path": "nexus_integrado/demo_monitor_agenda.py",
+      "git_blob_sha": "903785afc055e1a35175c1132ac5a1cf90cfbc0d"
+    },
+    {
+      "path": "nexus_integrado/demo_offer_delivery_gate.py",
+      "git_blob_sha": "c7f9cfa24581a732340d958d69171f9cf9dcb6cb"
+    },
+    {
+      "path": "nexus_integrado/demo_operacao.py",
+      "git_blob_sha": "6eb948bdcd89c80da77cf2c3222255becccc6744"
+    },
+    {
+      "path": "nexus_integrado/demo_operational_safety.py",
+      "git_blob_sha": "47b750555b91ad0c48df5625dc8d883b12318c0d"
+    },
+    {
+      "path": "nexus_integrado/demo_outbox_recovery.py",
+      "git_blob_sha": "6eb5df917514fa2c46ef9b6d8ebfe2069301bf14"
+    },
+    {
+      "path": "nexus_integrado/demo_painel.py",
+      "git_blob_sha": "d3d5ef164f2c8c0166e69b445794bedce156744c"
+    },
+    {
+      "path": "nexus_integrado/demo_pause_handoff_fencing.py",
+      "git_blob_sha": "c95a2757fafb31c5b6cb394be5b07d0d1eb8a07d"
+    },
+    {
+      "path": "nexus_integrado/demo_persistence.py",
+      "git_blob_sha": "2b82c118344829f4083fb40128908d1b0c4f781d"
+    },
+    {
+      "path": "nexus_integrado/demo_reconciliation.py",
+      "git_blob_sha": "57fba89ddba8e97530fb9dc0a684b52256ad9aa7"
+    },
+    {
+      "path": "nexus_integrado/demo_recuperacao.py",
+      "git_blob_sha": "d73706b1e8bb2378c7fff5cc8ab9c66ee9d53b28"
+    },
+    {
+      "path": "nexus_integrado/demo_sincronizacao_v08.py",
+      "git_blob_sha": "17d500dd29e2927843149359f8f3a456d51b27bd"
+    },
+    {
+      "path": "nexus_integrado/demo_uncertain_delivery.py",
+      "git_blob_sha": "c4f508b7ec159b4e75c7e74c4b03f8bf55195cf8"
+    },
+    {
+      "path": "nexus_integrado/demo_whatsapp_sandbox.py",
+      "git_blob_sha": "6caf75b7c6aa04ee61d48e6454be861642002045"
+    },
+    {
+      "path": "nexus_integrado/demonstracao.py",
+      "git_blob_sha": "19d7589e260615557f3577435917aa3e5e1d8feb"
+    },
+    {
+      "path": "nexus_integrado/exportar_painel_offline.py",
+      "git_blob_sha": "00d47cbf2c7e9f60c85ff17d9b2aef11f094c949"
+    },
+    {
+      "path": "nexus_integrado/local_server.py",
+      "git_blob_sha": "148c6b0469a4fb11f743d0c19f1927b7ba90cba1"
+    },
+    {
+      "path": "nexus_integrado/monitorar_google_uma_vez.py",
+      "git_blob_sha": "8d66baf1cacfcb9acb1dd7b3bd96e8631cb2a9f8"
+    },
+    {
+      "path": "nexus_integrado/morpheus_change_claim_v2.py",
+      "git_blob_sha": "3ba3649badaa0c93f5d82ec7202ca3d8da869cfc"
+    },
+    {
+      "path": "nexus_integrado/morpheus_change_evidence.py",
+      "git_blob_sha": "463aa04cbcde88447215e3658445fbe41c2b9322"
+    },
+    {
+      "path": "nexus_integrado/morpheus_change_finalize_v2.py",
+      "git_blob_sha": "3e969ce537a33daebc6282a2f659ddf0d0a1d656"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/__init__.py",
+      "git_blob_sha": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/access.py",
+      "git_blob_sha": "00ce2b8b70ed80960507c822d12a059e877f55f9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/admin_agent.py",
+      "git_blob_sha": "18fdd68055576b25d747bc262309cea6d6349c3f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/admin_agent_cli.py",
+      "git_blob_sha": "1df13a641a83c4f4a6e37ddc7af2307a93098f50"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/advance_bridge.py",
+      "git_blob_sha": "237dee4c16052210ca809019e3e8899a19236a68"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/aggregate_metrics.py",
+      "git_blob_sha": "00b7b60b5f7b82e2270f1b103382ec2dc86609ee"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/availability_contract.py",
+      "git_blob_sha": "da88eee74a48404786921f314eb9b04f3e6a9c67"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/billing.py",
+      "git_blob_sha": "dac61e98b8e7eb563b8da407dbf13d2e2a266de5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/billing_close.py",
+      "git_blob_sha": "0dfdaf57ea2047ede2fcaf0311a460a03d51652b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/booking_bridge.py",
+      "git_blob_sha": "06204d8606231b556a4b7cac8434c910bf8a50b9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/briefing_contract.py",
+      "git_blob_sha": "9c0ed3d27ae30a32a66bdd09f46ae3cbe81ec836"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/briefing_view.py",
+      "git_blob_sha": "bb36fd78957dbabdccda38edc76a3c490a13854b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_bound_selection.py",
+      "git_blob_sha": "1535ebf4b3328b78bb70921748d468a31e2ec360"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_ics.py",
+      "git_blob_sha": "d60262ae68b94518b0b0d5104db03b4717d0fa22"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_saga.py",
+      "git_blob_sha": "34ebf007140ea4362e2e009cc332fcfd57662e2d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_source_gate.py",
+      "git_blob_sha": "c629fd0b5ee103b650168542bddc6e7dced27f4a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_write_candidate.py",
+      "git_blob_sha": "e8d44de309b67fc70134f9ffbcd5d61957e7e369"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cancel_bridge.py",
+      "git_blob_sha": "bb0bbc90a91e661c54628d4cb0d2de21e7ebbd5e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/capacity_value.py",
+      "git_blob_sha": "08897ba99f7e65e2cc38aed90110f51300c0cce5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cascade.py",
+      "git_blob_sha": "c4d997f98f917f3b11ff226994fb87177abfd015"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cascade_outbox.py",
+      "git_blob_sha": "74d9ff38f1cc3e6d49afc47853c3cf056e418248"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/channel_presentation.py",
+      "git_blob_sha": "ce9243d45356bef3429222b63d41bf381615774f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/clinic_access.py",
+      "git_blob_sha": "d88b802111a66648dbcfacb10997ee6624bb0e42"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/clinic_economics.py",
+      "git_blob_sha": "5365fed527e1c330d3912ad2edf743d09e3a4696"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/conversations.py",
+      "git_blob_sha": "618cb8ead89c79db12e9a21fb5e09d15d6343302"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cost_guardrails.py",
+      "git_blob_sha": "4385985bd7ce6f63a48e5aa25b38633535654c7a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cost_receipt_sandbox.py",
+      "git_blob_sha": "536a1ae8f7e7e62870bd424acfa9e35e28da23e4"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cost_stress.py",
+      "git_blob_sha": "32ba2a6b413fc50de3ec2192701063d22e8b983c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/dashboard.py",
+      "git_blob_sha": "6601f76ea6f9bc225b4bb4e4efd00182f21a0652"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/demo_menu_reply_ledger.py",
+      "git_blob_sha": "cb113860a60229f9a6fc297ffe68338eae0f1852"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/durable_agenda.py",
+      "git_blob_sha": "b8407d421094c70301cd153219123ba47e235e4e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_calendar_provider_pg.py",
+      "git_blob_sha": "63ebd8017ce225e60e4d1df763c34c7ab35ab16b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_calendar_write_pg.py",
+      "git_blob_sha": "e3b6681c7aa3bbcb224db980042d396501fa17af"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_contacts_pg.py",
+      "git_blob_sha": "7d1fc29373310ec8356a96e876e8dc9c9ac7f0eb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_buttons.py",
+      "git_blob_sha": "b547e9a758ce0ce882ea0a0dbe35bdb3d667beb8"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_lab.py",
+      "git_blob_sha": "f574255750f3a7f380ed7163a56287649d4a6f7f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_migration.py",
+      "git_blob_sha": "1b31f72a611214b0735a6bd6611ffd22ebb2a0c6"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_pg.py",
+      "git_blob_sha": "f98cd694b159063fd6363a18e30cb0f5ad661352"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_pg_smoke.py",
+      "git_blob_sha": "b4287090ad5cba2f9fab183f77443409b54c338e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_receipts.py",
+      "git_blob_sha": "e435f0bfbf1f208d6a35710b35915eac10627a00"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_report.py",
+      "git_blob_sha": "544f2afd46c8c2ebd0d62dd3da8dbbac4b271d85"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_schema.py",
+      "git_blob_sha": "f10df43a5c7c661c4f80c08611d81f8691767f29"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_send_once.py",
+      "git_blob_sha": "a9a29608651f4c946154803254c5b4a5069591d0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_signed_pg_smoke.py",
+      "git_blob_sha": "fc4655a1562f7ca9df0460350750023d264487d0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_smoke.py",
+      "git_blob_sha": "b12857b17909d378164500675a85eb6d9b73e388"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_window.py",
+      "git_blob_sha": "b5fbd38c32485bf481c18635b2a99e424e6a2dd7"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_window_smoke.py",
+      "git_blob_sha": "7f6ed8d302bbd364d72549474f42bba9fe2238c5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/financial_scenarios.py",
+      "git_blob_sha": "0915032caebc16848d42c04037f329a9bcb93a94"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/five_fronts_demo.py",
+      "git_blob_sha": "80fe9640a12125b9af39c562a967c374acf28a0c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/five_fronts_operational_gate.py",
+      "git_blob_sha": "dc6a5019f80953257d809eed5afdf8f805d422c2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/five_fronts_preflight.py",
+      "git_blob_sha": "c99c16a0a24fcbfff5cf371a914fe995bbb5f182"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/founder_offer.py",
+      "git_blob_sha": "af72dcc7147cffe2bd232b87b7a25ee0a496ea1f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_approved_scheduling_content.py",
+      "git_blob_sha": "fcae65bc84bc6a79832554a0c4394e3ecc190ad5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_approved_service_config_pg.py",
+      "git_blob_sha": "c4360a694463d316f8c0b1d6a255687828d908a2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_calendar_http_transport.py",
+      "git_blob_sha": "71b9c119fe3cece75b427210a16a2cf80bd0aff5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_calendar_read_policy_pg.py",
+      "git_blob_sha": "400319b4e7e2e3ca20c7cb1577305af6e3d16f60"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_clinic_reader.py",
+      "git_blob_sha": "655786c9e9e2280849e16989ce3e4591ab60c250"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_confirmed_create_owner_pg.py",
+      "git_blob_sha": "f26c26366cebc7731cc082c0048346235f729140"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_booking.py",
+      "git_blob_sha": "a1e67e4ced0a8130a4bf6556cc85c49a8f9bf72c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_origin_release.py",
+      "git_blob_sha": "4160245d2bdd82b17bc2d8c919f924d18b00556f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_gate.py",
+      "git_blob_sha": "03917c75018da87a036aa5d5e19f1171df248d35"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_integration_runtime.py",
+      "git_blob_sha": "aac66a10e316e7f9655f3ba83d1134ddbf1747e8"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py",
+      "git_blob_sha": "87d516aa27fb2f8f0b64841d53fcd554307519b2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py",
+      "git_blob_sha": "aee6e8b4eaf099ee8281bac09567159d517aeea2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_composition.py",
+      "git_blob_sha": "8642a3dbe16f0585099f2ecc561707e351351e2b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_identity.py",
+      "git_blob_sha": "6d15bed9f8a3358fdb9962a9bc28be1a12b9a279"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_mock_activation.py",
+      "git_blob_sha": "d3d66779ab00941af871d7549c5dea248f875de9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py",
+      "git_blob_sha": "670fd8164bdaa97de6e421be84fa46fb3e747eb0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_operator_session.py",
+      "git_blob_sha": "aacf35a5802e85189a81ddea2fdc8248623083b6"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py",
+      "git_blob_sha": "4db28a530daa3f5e40cd458898eb6d45e24b37fb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py",
+      "git_blob_sha": "6c8777d749814cc972168c9665498b01b477ba2e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_write_exchange.py",
+      "git_blob_sha": "5380a613d4e9809e6aaad818f06e327adfd46304"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_write_intents_pg.py",
+      "git_blob_sha": "02374a48da1740ae2e92884a8e0c2a3d91024d0d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_write_vault_pg.py",
+      "git_blob_sha": "f3cce90be6a5a20ac3eb7e14674d31d367e4bac8"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_occupancy_identity.py",
+      "git_blob_sha": "675b170dc341081c516761deae3c9340837a2197"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_availability.py",
+      "git_blob_sha": "5a0176417e02d6122d572a7c36746d64c7d52d34"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_calendar_reader.py",
+      "git_blob_sha": "10183ce4846fe124c8c774966e92d5d66844bac1"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_candidate_approval_pg.py",
+      "git_blob_sha": "6993cdb2145089235034e39980a975d03ce1ad0b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_candidate_pg.py",
+      "git_blob_sha": "f3a67b2fff86e044cdd1f668ca753bb814d5b902"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_ceremony.py",
+      "git_blob_sha": "e864bd267ac173901031471569d8fcd502221c30"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_ceremony_admin.py",
+      "git_blob_sha": "03f73d707481bc4741f568b0005b95ce140ccca9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification.py",
+      "git_blob_sha": "b3770ebea7bd181ac7f1a83faf416034ee2f69e8"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification_http.py",
+      "git_blob_sha": "9489ee8ad41d41956767b566b2c09893f27d6069"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification_pg.py",
+      "git_blob_sha": "d0b35ff0775ba49cf2334cf864dedb5dd6656c8c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login.py",
+      "git_blob_sha": "26f29c5b2971aeb5ad1083c5451dd2aeee2f9377"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login_http.py",
+      "git_blob_sha": "68ed2eb2afcb371509f2ba8fcebc4ce89662165d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login_pg.py",
+      "git_blob_sha": "45f29856f34d91a5f29e46e414b5d621ffe1e05d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_readonly.py",
+      "git_blob_sha": "968cc029f5171dbb7c81634e51ea6c9a31f6a539"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_approved_config_pg.py",
+      "git_blob_sha": "634146ef13d44d3aea1d8687475edd00c4cd2af3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_config_admin_pg.py",
+      "git_blob_sha": "1c61510a58ccc57fa0086b429aca3ec14731d2b3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_delegation_pg.py",
+      "git_blob_sha": "d43c0b0a8dee6222407096cfc36cc409f7a1622e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_read_credential.py",
+      "git_blob_sha": "9dbacba4f9a9e56497b68f19e7c9f37e907f3099"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_scram_pg.py",
+      "git_blob_sha": "5765a358a7b65b8bab862bce10328847674a8bbc"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_write_credential.py",
+      "git_blob_sha": "2e578557106248d17e9bf014dd83567da13f519a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_shared_occupancy_projection.py",
+      "git_blob_sha": "4ddabf867d054f704226fd330c4b74f3ba712e55"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_enrollment.py",
+      "git_blob_sha": "2b790c387e63e7c985389c6bb1715e47c5876b75"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_enrollment_http.py",
+      "git_blob_sha": "9264442acf7e3a0b31efd55557d3d592b25b577c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_enrollment_runtime.py",
+      "git_blob_sha": "b5dfa513ad8c813d4d3337eaabeef7c8b896ce55"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_policy_pg.py",
+      "git_blob_sha": "34159f5d3ec60a83ebbd87dd137a7359e4e5b333"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/incident_review.py",
+      "git_blob_sha": "b56c76d7ee5836510d4e340d3f05eee43c3e7517"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrated_google.py",
+      "git_blob_sha": "7aa35a8c6b2de51b8e6c15ba1da67c1b5dc20e93"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrated_offline_dashboard.py",
+      "git_blob_sha": "73d3daaef79aa621e4f965cfee327098439ae9ca"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integration_envelope.py",
+      "git_blob_sha": "fd8c642ea95e193be245499b7383330ad4504242"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrity.py",
+      "git_blob_sha": "56d66bca49354e221b765e5ff38a2ca944b20365"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/interactive_menu_context.py",
+      "git_blob_sha": "7a568d12a92a057cfc9783ad72fd8b2cc694a7ba"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/lead_pipeline.py",
+      "git_blob_sha": "a284e02803d90daa49e71691580bdf25e3f64a3d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/lead_qualification.py",
+      "git_blob_sha": "5ac61146b160245068cb7ac17d0308b0c1fa8575"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/lead_tenant_binding.py",
+      "git_blob_sha": "819edcfab4030b52faee8ad220d8120d3f2845a3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/medical_record_smoke.py",
+      "git_blob_sha": "b751646a48b472a3168c8e7e3a754770e7eba43e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/message_cost_ledger.py",
+      "git_blob_sha": "d1b9f0304dbcac8bde212bab320b8fbb5f5d44d9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_authenticated_ingress_pg.py",
+      "git_blob_sha": "34b87b6768ab3860d54d99fecaf2893b5fa8cd1e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_briefing_preview_bridge.py",
+      "git_blob_sha": "a12b5b5d463098cf82377cc05ec314a48f21d17a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_config_startup_audit.py",
+      "git_blob_sha": "f1f7d856f7991f95429663d6015d0c4856df8271"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_invite_template_probe.py",
+      "git_blob_sha": "79c08c40ecef0e02c353414849818abf12fbef0c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_test_operator_cli.py",
+      "git_blob_sha": "284ec76dbe3d212f08542ef090ca15402d550c74"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_test_pg_inbox.py",
+      "git_blob_sha": "f252cf8a337fffb58ba46fa7ba4a8b0ef76e1103"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_test_reply_once.py",
+      "git_blob_sha": "8052147a4823b6c346636153b487e5a204aabe4a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_application.py",
+      "git_blob_sha": "06d159c36475237c7c50a04c92ddbef6dedba8b0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_handshake.py",
+      "git_blob_sha": "9337f7da6521c74c1d494a62cb533ef9773c8f95"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_wsgi.py",
+      "git_blob_sha": "d0057651e2faa3e9144134e878faf00c62172a25"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/mock_calendar_writer.py",
+      "git_blob_sha": "3e64ffc80c37c4b19796f4f4841d87be3c6aab79"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operational_safety.py",
+      "git_blob_sha": "e89838cac08ed32e90e6880fed7d511f59672ccf"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_demo_access.py",
+      "git_blob_sha": "38a5e5d7799c9408e114c7aca7dfb20279cee2ea"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_whatsapp_send.py",
+      "git_blob_sha": "e2ddfc28c0dd56e13876a71e27ec661ff78e03ab"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/patient_history.py",
+      "git_blob_sha": "2c1fe215a603bee891f80ca6e3bee27c5f9bedec"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/persistence.py",
+      "git_blob_sha": "4d1134d1a95cd4291f11c5f55a5546818e56c477"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_decision.py",
+      "git_blob_sha": "6804b61b242b71f037bd6b3a01c66e54b4cf52dc"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_readiness.py",
+      "git_blob_sha": "9e578a8651d4535bc25301d0878da4e80899dee3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/preference_polls.py",
+      "git_blob_sha": "118976d1144f3afc810dd6ff35260293f05174dd"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/privacy_dashboard.py",
+      "git_blob_sha": "20059f5575f6fd73ea2cbf9ebdc9968131dbe987"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/provider_receipts.py",
+      "git_blob_sha": "0b0e2755a8dc404fe830bda772a00d3a51be709c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/published_integration_pg_smoke.py",
+      "git_blob_sha": "30797e10a8a5e1ae78ea137acdafa37dc848e89e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/reconciliation.py",
+      "git_blob_sha": "06abb308ce61a1fea6715f8d08ea6e516b18c526"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/rules.py",
+      "git_blob_sha": "517c1a2921036c4b7bed60f30927a4eb2216e97e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/scheduling_service.py",
+      "git_blob_sha": "106c555877cb1779678eab09db731294e0d2b006"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/six_fronts_demo_gate.py",
+      "git_blob_sha": "94f17e1c031a29032fbac1d037052106033f9016"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/six_fronts_integrated_flow.py",
+      "git_blob_sha": "e7a8d7661213bc02e35f9160237513ef5db47d01"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/sponsor_prospect_agent.py",
+      "git_blob_sha": "8ae21d353c7272f28c6b9c12ed1d6ec9f40aa213"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/ten_fronts_release.py",
+      "git_blob_sha": "cb62cf3e81d4aec6c39bf9f1d5d3b5e388042814"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/tier_stress_recommendation.py",
+      "git_blob_sha": "1b5191896e9bb146c9d204d816ec93372650c06a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/two_tester_booking_demo.py",
+      "git_blob_sha": "6b5f5ad1a6e289ea8628160213fbcaea4e6947f7"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/two_tester_booking_lab.py",
+      "git_blob_sha": "20268d3168382e0ed752c02f851a5ea308b01ae0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_briefing_lab.py",
+      "git_blob_sha": "730f8f1e42a4cf36756561efe31bc3d722bd1a22"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_confirmation.py",
+      "git_blob_sha": "466d55d56a5d2b3576a5e2e2b24fb2068ad4afc5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_replies.py",
+      "git_blob_sha": "2330688b21407040b2dca10967e5c36b39177d15"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_sandbox.py",
+      "git_blob_sha": "40992e62e7e258914beaae5493aec2d0c1fb601c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/workflow.py",
+      "git_blob_sha": "3cbe5c38d8a64a4e082f580795f09cbab383d9ae"
+    },
+    {
+      "path": "nexus_integrado/nexus_agenda_google.py",
+      "git_blob_sha": "f09719663e419bf2d700715a2807342a4fb17910"
+    },
+    {
+      "path": "nexus_integrado/nexus_conecta.py",
+      "git_blob_sha": "8cdc551457c46d1f5d622ab168e98109b56ef1b9"
+    },
+    {
+      "path": "nexus_integrado/nexus_engine.py",
+      "git_blob_sha": "22e42522173af9a472d266651f7e1d1c1278576a"
+    },
+    {
+      "path": "nexus_integrado/nexus_google_v09.py",
+      "git_blob_sha": "fb5b7b2775d0ae4c76be8701bdafeb35fb106f01"
+    },
+    {
+      "path": "nexus_integrado/nexus_integracao_v07.py",
+      "git_blob_sha": "73a501f7b988999f090fdce58b5590ac8d9f71cb"
+    },
+    {
+      "path": "nexus_integrado/nexus_monitor_agenda.py",
+      "git_blob_sha": "ea46d313640ddbdd3935f6d6ebf54d0adaa5d53b"
+    },
+    {
+      "path": "nexus_integrado/nexus_operacao.py",
+      "git_blob_sha": "31f2c9c2ea24ff3cfd5945fdd0933f1c064a588c"
+    },
+    {
+      "path": "nexus_integrado/nexus_sincronizacao_v08.py",
+      "git_blob_sha": "e9d34abdf27ce055298d271438ba58c7e564997c"
+    },
+    {
+      "path": "nexus_integrado/painel_autenticado_local.html",
+      "git_blob_sha": "58368f45a523c00899273d96f250088f1e91b677"
+    },
+    {
+      "path": "nexus_integrado/painel_local_atualizavel.html",
+      "git_blob_sha": "6bd265f7b277cc6851eb96fdba2252e29dc7974d"
+    },
+    {
+      "path": "nexus_integrado/painel_nexus_demo.html",
+      "git_blob_sha": "e5975df8390a0d69d3aa44f138458d3d1577beeb"
+    },
+    {
+      "path": "nexus_integrado/painel_nexus_demo.json",
+      "git_blob_sha": "946d79f2a4e058e1272ab0cb866fb9da3b393336"
+    },
+    {
+      "path": "nexus_integrado/painel_offline_template.html",
+      "git_blob_sha": "84d3ca05c0ae6cc9e7e1a5b6f004c980379a0e63"
+    },
+    {
+      "path": "nexus_integrado/painel_template.html",
+      "git_blob_sha": "513369e2ff2ce6c3273d22a036c832a1afc61753"
+    },
+    {
+      "path": "nexus_integrado/relatorio_exemplo_ficticio.json",
+      "git_blob_sha": "230d35560f1205733327f5d2494ab1f7fa5a4229"
+    },
+    {
+      "path": "nexus_integrado/requirements-google-v09.txt",
+      "git_blob_sha": "6be150d6959adf7e95959135ec9c7effe0546227"
+    },
+    {
+      "path": "nexus_integrado/run_tests.py",
+      "git_blob_sha": "feb7a7bc458ca7c0958f70931ecae6f192955b90"
+    },
+    {
+      "path": "nexus_integrado/run_tests_partitioned.py",
+      "git_blob_sha": "80566b9e6423b98999ea7e769c122c393123c607"
+    },
+    {
+      "path": "nexus_integrado/scheduling_ui/app.css",
+      "git_blob_sha": "42dc1e9b86535abbe25a4ac0d3dbbc72d53fd98f"
+    },
+    {
+      "path": "nexus_integrado/scheduling_ui/app.js",
+      "git_blob_sha": "f3f01b16df3298d758d502ba90c35078e1b17516"
+    },
+    {
+      "path": "nexus_integrado/scheduling_ui/index.html",
+      "git_blob_sha": "09985fadc35b2b8546659446970eef73aeb29a1e"
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql",
+      "git_blob_sha": "d85f15c8ed8f27d572f237bb5b844a6f3f2a23d1"
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_availability_v1.sql",
+      "git_blob_sha": "d9f6ce8ae155e63a00ce9fb7373845a517e0d6e0"
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_write_v1.sql",
+      "git_blob_sha": "ed9fd0ca117370dc4a627dfc1a4aa4d85ed8fbfc"
+    },
+    {
+      "path": "nexus_integrado/sql/family_confirmation_provenance_v1.sql",
+      "git_blob_sha": "7d7712d430ca73fe0c1653b0745f87c8e34d2b4d"
+    },
+    {
+      "path": "nexus_integrado/sql/google_approved_service_config_v1.sql",
+      "git_blob_sha": "49b61f4eb858efe7e0bae748f76efb3171999fc4"
+    },
+    {
+      "path": "nexus_integrado/sql/google_service_config_admin_v1.sql",
+      "git_blob_sha": "cc5ef74cd9e434648f0313ced99de860194e005d"
+    },
+    {
+      "path": "nexus_integrado/sql/google_service_delegation_v1.sql",
+      "git_blob_sha": "72fd5f58e35c041bdddbc3c95f94cc5a296c8ac3"
+    },
+    {
+      "path": "nexus_integrado/sql/meta_authenticated_ingress_v1.sql",
+      "git_blob_sha": "a3e61a7799097b3616f8ad5e5c582c1ddea0202b"
+    },
+    {
+      "path": "nexus_integrado/sql/meta_pilot_self_request_v1.sql",
+      "git_blob_sha": "914d9fb3d66bd1c96c738a0ef7b29250ec0db0af"
+    },
+    {
+      "path": "nexus_integrado/sql/meta_pilot_service_selection_v1.sql",
+      "git_blob_sha": "7e41f4122a34fb4c68e97f9a8f751fa6f05fe573"
+    },
+    {
+      "path": "nexus_integrado/sql/meta_private_test_run_v1.sql",
+      "git_blob_sha": "eaa1f208adc26436b5189a3cda1e02ca4ec7c74a"
+    },
+    {
+      "path": "nexus_integrado/sql/morpheus_changes_base_extracted.sql",
+      "git_blob_sha": "28a0d3dc3ff966ec2cf52f0e34d8b36648bfc0bc"
+    },
+    {
+      "path": "nexus_integrado/sql/morpheus_changes_occupancy_v2.sql",
+      "git_blob_sha": "ce963dd3bb7aa7d5c849f506d342260579c0642b"
+    },
+    {
+      "path": "nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql",
+      "git_blob_sha": "30f8dbea940518f9b22b6dd2e4fca639289e6ceb"
+    },
+    {
+      "path": "nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql",
+      "git_blob_sha": "e017b7d7d689bb0279e90a5a171238d546bd5220"
+    },
+    {
+      "path": "nexus_integrado/teste_agenda_google.py",
+      "git_blob_sha": "41206bb6e28cb052480fde93b3eaff63c6f73d2d"
+    },
+    {
+      "path": "nexus_integrado/teste_conecta.py",
+      "git_blob_sha": "14d39d7fee4f0b0d507d15be5a26f34ba188861f"
+    },
+    {
+      "path": "nexus_integrado/teste_google_v09.py",
+      "git_blob_sha": "0424d93d58ed3b4554a19c44dc9f0032016c635c"
+    },
+    {
+      "path": "nexus_integrado/teste_integracao_v07.py",
+      "git_blob_sha": "abbe81e7e630b49ef1e15ce5dac0370cc0a02696"
+    },
+    {
+      "path": "nexus_integrado/teste_monitor_agenda.py",
+      "git_blob_sha": "3bc2dd79e26a2549e9c405d89d0227857b24c1ef"
+    },
+    {
+      "path": "nexus_integrado/teste_motor.py",
+      "git_blob_sha": "16ebd5cc029abed329bd43260522473f7dee098f"
+    },
+    {
+      "path": "nexus_integrado/teste_operacao.py",
+      "git_blob_sha": "34df82bbacfd53bbbc9f5abb95a5e498a2387b2a"
+    },
+    {
+      "path": "nexus_integrado/teste_resiliencia.py",
+      "git_blob_sha": "681966d13dd7a9edcc9fe67c15f9d5d53f8e43c7"
+    },
+    {
+      "path": "nexus_integrado/teste_sincronizacao_v08.py",
+      "git_blob_sha": "493ffb94d66181352e63c48fac34618e32b1f72d"
+    },
+    {
+      "path": "nexus_integrado/tests/fixture_agenda_nexus_teste.ics",
+      "git_blob_sha": "b893a658a90bea08d134c5facaee36f9ebcab7ca"
+    },
+    {
+      "path": "nexus_integrado/tests/test_access.py",
+      "git_blob_sha": "19e7246ab89b3b04f901ec306665ec9216c15e98"
+    },
+    {
+      "path": "nexus_integrado/tests/test_authenticated_server.py",
+      "git_blob_sha": "ee61efdd879c8ac93ee39e31c6105e12efafb2d5"
+    },
+    {
+      "path": "nexus_integrado/tests/test_booking_bridge.py",
+      "git_blob_sha": "e9dbc4b0e82606018491331ad2f442a7313cb016"
+    },
+    {
+      "path": "nexus_integrado/tests/test_calendar_ics.py",
+      "git_blob_sha": "2fbfce365cc41560bb6bc9504f0db247d3daec59"
+    },
+    {
+      "path": "nexus_integrado/tests/test_calendar_resume.py",
+      "git_blob_sha": "96a760a085a54dd4352ea8a9ba0ee6f82ccb4794"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cancel_bridge.py",
+      "git_blob_sha": "8adabc00b1e55e8fa78f3460a64a2f8a9b16758e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade.py",
+      "git_blob_sha": "07b62928bd55136dd83a20e176aa1431c8f716c6"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_api.py",
+      "git_blob_sha": "7d98483420eaf670b1fe878689eec25a75b48c1c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_outbox.py",
+      "git_blob_sha": "cbeb811db409be10d5a23d3824274c968c44832a"
+    },
+    {
+      "path": "nexus_integrado/tests/test_cascade_outbox_api.py",
+      "git_blob_sha": "98a80eb1c1f059f3b1f0c354666485cf6226f1f4"
+    },
+    {
+      "path": "nexus_integrado/tests/test_conversations.py",
+      "git_blob_sha": "e51fe0070b0de02ae8658c636cf2d31e6f63f918"
+    },
+    {
+      "path": "nexus_integrado/tests/test_dashboard.py",
+      "git_blob_sha": "639d9a8fbd5b6e4cee59191937c2005c92832edb"
+    },
+    {
+      "path": "nexus_integrado/tests/test_durable_agenda.py",
+      "git_blob_sha": "1b8c44276f6843aef48a640a6c89e6bf37815a74"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_calendar_audit_outcomes.py",
+      "git_blob_sha": "72e5760d0a5c9feb2a887a8ff0e3749996c869d9"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_calendar_provider_pg.py",
+      "git_blob_sha": "4aca5eee09d800dffdd9f8c14d3f62d31defa7ce"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_calendar_recovery_composition.py",
+      "git_blob_sha": "388380e7911929764b4ecfa35816a94963d70687"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_calendar_write_pg.py",
+      "git_blob_sha": "aca3344418a21fdf47ae37140950a330076f752b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_confirmation_provenance.py",
+      "git_blob_sha": "a3d1c34ab69d94945bc58e80fb7275d4bf400b99"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_contacts_pg.py",
+      "git_blob_sha": "31067851053b5143d599f140dd8cebadefcbc59f"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_buttons.py",
+      "git_blob_sha": "53865a02f8dd38097ed9c345e647e9a652e103b2"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_calendar_gate.py",
+      "git_blob_sha": "c8e74413c620cf0727e2ea0416c5ef6031c0fc89"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_interactive_bound.py",
+      "git_blob_sha": "870bd3c21e054c909133d7be9219f603bd389de7"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_lab.py",
+      "git_blob_sha": "5ca030184bbd0adb31527b8881817b719431d904"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_local_pg_deadline.py",
+      "git_blob_sha": "b75bef08669556620069a17af4c4bf0ea8314957"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py",
+      "git_blob_sha": "d99cdc6d09bd27ca9ef2de01de832616cd79d99e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_offer_snapshot.py",
+      "git_blob_sha": "d1aec299e0dbfeba7ca9137b0d61d9d1690d2099"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_pg.py",
+      "git_blob_sha": "9c16fd4809a5f6b29f5dce176721ac9e409116ad"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_post_insert_deadline.py",
+      "git_blob_sha": "a612b00ac14a3d47772614e0af9ecff4f116e83b"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_receipts.py",
+      "git_blob_sha": "59dde3479ff8e0bb7f1973c820fa50202ce2a504"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_pilot_wsgi_ttl300.py",
+      "git_blob_sha": "755dc8def9fb3f6ef6693a7800fcd1cedc055128"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_flow.py",
+      "git_blob_sha": "90ee6f03c9991cc68c7d931c79ae98cce1b79de9"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_gate.py",
+      "git_blob_sha": "1d21bf7bb39db2e806d37d775c9bafba0f4925a6"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_gate_integration.py",
+      "git_blob_sha": "68e8da60b52a3e5196ea52b668ba24d05ec5e40e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_readonly.py",
+      "git_blob_sha": "3e8e5cfb05f6cc90f871e187479033d9b72fd84c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_google_service_scram_pg.py",
+      "git_blob_sha": "864e964bd1611cce0c268ffcaea2ce14e5834e01"
+    },
+    {
+      "path": "nexus_integrado/tests/test_incident_review.py",
+      "git_blob_sha": "a1ac139a84ed66489a10584067c10832368219e6"
+    },
+    {
+      "path": "nexus_integrado/tests/test_integrity.py",
+      "git_blob_sha": "7bd7cf3dc735cf58a1f8ec2b79156ae71d6773ae"
+    },
+    {
+      "path": "nexus_integrado/tests/test_local_server.py",
+      "git_blob_sha": "8acfb39a48c46d59670f819a9af335eabc204da2"
+    },
+    {
+      "path": "nexus_integrado/tests/test_offer_delivery_gate.py",
+      "git_blob_sha": "7de5549297205e90c023e54c9ba0d87c53f0a372"
+    },
+    {
+      "path": "nexus_integrado/tests/test_operational_safety.py",
+      "git_blob_sha": "a8fa4a67d403f866223f1487a0e9e8ea49d8a63d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_operator_whatsapp_send.py",
+      "git_blob_sha": "660a5be2a03d28cd31565412c459fb76b28dd5b3"
+    },
+    {
+      "path": "nexus_integrado/tests/test_operator_whatsapp_split_mount.py",
+      "git_blob_sha": "097466b71c467b820cdc4a720eee71cae4f9d05c"
+    },
+    {
+      "path": "nexus_integrado/tests/test_outbox_recovery_demo.py",
+      "git_blob_sha": "cc358a67a02980c7b105c830d84417f3f8ee3b92"
+    },
+    {
+      "path": "nexus_integrado/tests/test_outbox_retry_policy.py",
+      "git_blob_sha": "bbf346fbe4c1205f475b2940581a4f180d881e4e"
+    },
+    {
+      "path": "nexus_integrado/tests/test_patient_history.py",
+      "git_blob_sha": "dc823d735e806592ebb5f7ae376d1d79159b0912"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pause_handoff_fencing.py",
+      "git_blob_sha": "2916502eb84becc71e21fb162f17eb815d9d531d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_persistence.py",
+      "git_blob_sha": "43618528ad9f0ed6e3f03fd17a58621aa1a9a92f"
+    },
+    {
+      "path": "nexus_integrado/tests/test_reconciliation.py",
+      "git_blob_sha": "c0851cf1a25a1c6c1e5abd7cac60d3bb04aafe53"
+    },
+    {
+      "path": "nexus_integrado/tests/test_rules.py",
+      "git_blob_sha": "ba64a4edcc500b239105b6e99e3b25a9f2eb8761"
+    },
+    {
+      "path": "nexus_integrado/tests/test_scheduling_api.py",
+      "git_blob_sha": "7b9d32048be52db61fbefb019ffd8b6a01dd23ac"
+    },
+    {
+      "path": "nexus_integrado/tests/test_uncertain_delivery_recovery.py",
+      "git_blob_sha": "4ed01f4d0f5e213c5af99712019e6808a4a8b4d4"
+    },
+    {
+      "path": "nexus_integrado/tests/test_work_integration.py",
+      "git_blob_sha": "8ccd1148912c0efde95d90766f239ffed43bb53d"
+    },
+    {
+      "path": "nexus_integrado/tests/test_workflow.py",
+      "git_blob_sha": "6668ed84a517945be13d3f5f2847848b54340a53"
+    },
+    {
+      "path": "nexus_integrado/validate_browser.py",
+      "git_blob_sha": "3c4e1f8ffaa44dbf971495da89eb4365ff1cd284"
+    },
+    {
+      "path": "pilot_entry.py",
+      "git_blob_sha": "06bf0d8c871142fe1d9b3f17aabf242b14edbd14"
+    },
+    {
+      "path": "sql/trinity_test_booking_claim.sql",
+      "git_blob_sha": "516f874529971d28452f82538156d0ce18bbe010"
+    },
+    {
+      "path": "test_family_host.py",
+      "git_blob_sha": "dae517985bf2e18c8e3b18c39c6febad32a18e40"
+    },
+    {
+      "path": "test_family_runtime_wsgi.py",
+      "git_blob_sha": "e028e023463509ab0f494e1aacdeaf6bae6bdd10"
+    },
+    {
+      "path": "test_participant_admin_pg.py",
+      "git_blob_sha": "5ed5964e505e1894e13311d3a2e7cbd8f24ac090"
+    },
+    {
+      "path": "test_participant_admin_v1.sql",
+      "git_blob_sha": "7fda5d32a2a4b5483b92813ad2716e6157358afd"
+    },
+    {
+      "path": "test_participant_create_pg.py",
+      "git_blob_sha": "0d700de428b2804a46f7eb078d79d36a0e7608fe"
+    },
+    {
+      "path": "test_participant_create_v1.sql",
+      "git_blob_sha": "30bba963f28b4cc4976f920590633a9240d8e5e7"
+    },
+    {
+      "path": "test_runtime_chain.py",
+      "git_blob_sha": "9eaaf65e5e61161c5f49e501d503f87352ff1c82"
+    },
+    {
+      "path": "test_scope_profiles.py",
+      "git_blob_sha": "be989323147e236cd7b61a4fe8ef4299ad4ce435"
+    },
+    {
+      "path": "tools/morpheus_lab/fixtures/morpheus_booking_changes_source.py",
+      "git_blob_sha": "6b5892f7931515c9222c1291b69671367c186440"
+    }
+  ]
+}
