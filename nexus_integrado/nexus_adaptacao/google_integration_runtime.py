@@ -21,7 +21,7 @@ from .google_oauth_official_exchange import GoogleWebClientSecret
 from .google_oauth_operator_session import GoogleOAuthOperatorSessionResolver
 from .google_oauth_pg_storage import EnvelopeCipher, PostgresOAuthStorage
 from .google_oauth_readonly_preflight import GoogleOAuthReadOnlyPreflight
-from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerifier
+from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerifier, SupervisedFirstAdmin
 from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
 
@@ -121,11 +121,14 @@ def build_storage_dependencies(env, *, connect=None):
 
 
 def build_runtime(env, *, now, certificates, certificates_valid_until,
-                  connect=None, flow_factory=bounded_flow):
+                  connect=None, flow_factory=bounded_flow, bootstrap=None):
     """Compose the existing reviewed boundaries; no schema/bootstrap mutation.
 
-    The first principal must be provisioned by the supervised enrollment path.
-    Merely setting these environment variables never enrolls a Google account.
+    A trusted host may inject an existing supervised first-admin approval.
+    This does not provision it: the repository must still verify and consume
+    the matching durable approval at login completion. No request/env field
+    creates an approval or turns an email into a Google subject. After confirmed
+    enrollment, restart the trusted host without bootstrap for normal logins.
     """
     status = configuration_status(env)
     if not status['enabled'] or status['missing_settings']:
@@ -143,6 +146,13 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
            any(type(v) is not str or not v for v in row) for row in rows):
         raise ValueError('Invalid bindings')
     allowlist = frozenset(tuple(row) for row in rows)
+    if bootstrap is not None:
+        if (type(bootstrap) is not SupervisedFirstAdmin
+                or type(now) is not datetime or now.tzinfo is None or now.utcoffset() is None
+                or now >= bootstrap.expires_at
+                or (bootstrap.operator_id, bootstrap.clinic_id, bootstrap.calendar_id,
+                    bootstrap.expected_subject) not in allowlist):
+            raise ValueError('Supervised login approval unavailable')
     storage_dependencies = build_storage_dependencies(env, connect=connect)
     connect, cipher, index_key, clock = (storage_dependencies.connect, storage_dependencies.cipher,
         storage_dependencies.index_key, storage_dependencies.clock)
@@ -172,13 +182,19 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
     login_core = GoogleOperatorLogin(client=login_client, verifier=login_verifier,
         repository=operator_store, flow_factory=flow_factory, clock=clock, enabled=True)
     login = GoogleOperatorLoginHTTP(core=login_core, browser_store=operator_store,
-        clock=clock, enabled=True)
+        bootstrap=bootstrap, clock=clock, enabled=True)
     return oauth, login
 
 
 class GoogleIntegrationRuntime:
-    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime):
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime,
+                 bootstrap=None):
+        # Explicit host injection only. The default application remains inert;
+        # public requests and environment values never choose an administrator.
+        if bootstrap is not None and type(bootstrap) is not SupervisedFirstAdmin:
+            raise ValueError('Supervised login approval unavailable')
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
+        self._bootstrap = bootstrap
         self._lock = Lock()
         self._apps = None
         self._expires = None
@@ -214,8 +230,9 @@ class GoogleIntegrationRuntime:
                 now = datetime.now(timezone.utc)
                 if self._apps is None or now >= self._expires:
                     certificates, expires = self.cert_fetch(now)
+                    bootstrap_args = {} if self._bootstrap is None else {'bootstrap': self._bootstrap}
                     apps = self.builder(self.env, now=now, certificates=certificates,
-                        certificates_valid_until=expires)
+                        certificates_valid_until=expires, **bootstrap_args)
                     self._apps, self._expires = apps, expires
                 oauth, login = self._apps
             return (login if path.startswith('/operator/') else oauth)(environ, start_response)
