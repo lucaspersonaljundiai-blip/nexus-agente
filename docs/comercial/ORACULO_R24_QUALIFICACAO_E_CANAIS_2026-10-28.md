@@ -1,0 +1,42 @@
+# ORÁCULO — R24 | Qualificação, canal divergente e deduplicação (28/10/2026)
+
+**Vínculo:** [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168) e [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169). **Escopo: pesquisa documental e materiais operacionais. NÃO houve mensagem/ligação, entrevista, parceria, gasto, comissão ou treinamento comprovado.** A linha comercial própria e a autorização para contato não foram comprovadas.
+
+## 1. Duas novas organizações documentais, ainda NÃO abordáveis
+
+### A28 — Contabilidade Zen, Holambra/SP
+- Página institucional principal: [www.contabilidadezen.com.br/sobre/](https://www.contabilidadezen.com.br/sobre/); [segmento dentistas](https://www.contabilidadezen.com.br/segmentos/contabilidade-para-dentistas/) e [clínicas](https://www.contabilidadezen.com.br/segmentos/contabilidade-para-clinicas-e-consultorios/). Apresenta sede na Rua Aster 324, Holambra/SP, atendimento digital a Jundiaí/SP e profissões odontológicas. CNPJ 46.466.747/0001-30 e CRC-SP 337693/O-7 são **declarações do site, não conferência de registro profissional**.
+- **DIVERGÊNCIA CRÍTICA DE WHATSAPP:** domínio principal identifica **(19) 97415-8342** como WhatsApp/telefone. Página com mesma identidade visual/nome no [subdomínio contabilidadezen.lovable.app/contato](https://contabilidadezen.lovable.app/contato) destaca **(19) 97187-2235** como WhatsApp com link `wa.me/5519971872235`, mas em seu corpo também lista (19) 97415-8342 como telefone. **Não foi comprovado que o segundo domínio é canal vigente oficialmente controlado pela mesma empresa. Não enviar WhatsApp para nenhum deles até resolver a titularidade/canal preferencial por evidência pública inequívoca.**
+- E-mail institucional: **contato@contabilidadezen.com.br** conforme contato de página indexada, sem enviar comunicação. O espelho menciona **Thomas Broek** como contador responsável; identidade não foi verificada por fonte externa, portanto o contato é **institucional**, sem afirmar responsável individual comprovado.
+- **Status:** nova ficha documental A28; contabilidade para dentistas/clínicas demonstrada pelo escopo publicado, atuação presencial em Jundiaí não demonstrada, acesso direto a donos de clínica não comprovado. **RESERVA BLOQUEADA PARA WHATSAPP**.
+
+### C26 — Clube Odonto, atendimento nacional remoto
+- Fonte primária: [clubeodonto.com](https://clubeodonto.com/), consultoria voltada a consultórios odontológicos: gestão, indicadores, processos, scripts de secretária e marketing. O site identifica como cofundadores **Sheron Nardelli, Matheus Aquino, Dannilo Barbosa e Júnior Soares**. **Quatro nomes = uma única organização.**
+- **WhatsApp institucional (24) 99320-5129**, publicado no rodapé e vinculado ao destino `https://wa.me/5524993205129`; **contato@clubeodonto.com**. O site declara atendimento remoto nacional, mas não comprova cidade-sede nem presença física em Jundiaí ou SP.
+- A própria empresa declara atuar diretamente com dentistas/consultórios, mas a **carteira atual e a relação efetiva com proprietários ainda não são comprovadas independentemente**. Indicadores de faturamento/ROI divulgados são **alegações da empresa, não validação**. Há sobreposição potencial com CRM/WhatsApp/treinamento; não compartilhar tecnologia ou informações confidenciais NEXUS.
+- **Status:** nova C26, reserva documental de menor prioridade geográfica; **nenhum contato autorizado/enviado**.
+
+## 2. Revalidações úteis SEM novos IDs
+- **A01 Consultiva Contabilidade:** [APCD, página oficial de benefícios](https://www.apcd.org.br/beneficios/consultiva-contabilidade), confirma **parceria efetiva com APCD e ABCD**, escopo especializado para cirurgiões-dentistas, atendimento presencial em APCD Regional Jundiaí e APCD Central São Paulo, números (11) 2923-7850 (Jundiaí), (11) 3504-8277 (São Paulo), e **WhatsApp institucional (11) 93905-2840**. **Fonte independente da empresa**, forte indício de relação setorial institucional, **não significa parceria NEXUS nem acesso individual a donos**. A01 já compõe o lote original de nove, NÃO recadastrar.
+- **R16 Cristiane de Athayde Marcondes Nami** e **R17 Héber Matos:** [lista oficial Poul Sorensen](https://www.poulsorensen.com.br/p/representante) publica atuação, respectivamente, na Grande São Paulo/ABC/Baixada e no interior de SP. R16 tel. (11) 98660-8696, e-mail cris.sp.crepresentacoes@gmail.com. R17 tels. (18) 99779-1429, (18) 98127-9686, e-mail hebermc@ig.com.br. **Números apresentados como telefones, não comprovados como WhatsApp.** Já constam da base e não geram R35/R36. Vínculo com proprietários ainda não comprovado.
+- **C25 Fosforilar:** permanece reserva com telefone profissional (11) 99756-5251, **WhatsApp não identificado**; [site](https://www.fosforilar.com.br/) e [referência EasyDental](https://easydental.com.br/suporte/) evidenciam possível relação com software do setor; considerar conflito comercial. Não recadastrar.
+- **A27 Barão, C18 Altera:** divergência antiga de canais mantida, nenhum envio.
+- **Exclusões por qualidade:** não cadastrar empresas de equipamentos exclusivamente fitness como representantes odonto, nem marcas com número fictício genérico; não transformar colaboradores/fundadores em firmas distintas.
+
+## 3. Verificação antiduplicidade e consolidação
+Busca textual feita nas 56 abas do mestre histórico R19 e nas abas disponíveis dos arquivos R20/R21/R22/R23: **“Contabilidade Zen”, “contabilidadezen”, “Thomas Broek”, “Clube Odonto”, “clubeodonto”, “Sheron Nardelli”, “Matheus Aquino”, “Dannilo”, “Júnior Soares”** — não localizados como fichas anteriores. Trata-se de varredura textual, **não auditoria societária/cadastral definitiva**. Consultiva e Poul Sorensen **foram encontrados como registros já existentes e não foram contados como novos**.
+
+Teto documental R23: **86 IDs brutos**, menos duplicações conhecidas R32=R05, A24=A11, C23=C02 = **até 83 fichas distintas** (33 representantes/vendedores/fornecedores, 26 contabilidade, 24 consultoria). **R24 +2 novas fichas A28 e C26 => até 85 fichas distintas, 33 / 27 / 25** (88 IDs brutos - 3 clones). **Não declarar 85 empresas auditadas, 85 parceiros, nem 10 representantes individuais independentes comprovados.** A meta de 10×3 continua triada documentalmente, mas com lacunas na qualificação.
+
+**Nove priorizados inalterados:** R05/R04/R18, A01/A02/A11, C02/C06/C11. R05 é loja da cooperativa Uniodonto, não representante individual; categorização importa. A28/C26 permanecem RESERVAS, não entram no lote inicial.
+
+## 4. Entrega à Úrsula e sequência condicionada
+Materiais produzidos localmente para o fundador, **não anexados a este GitHub**:
+- `NEXUS_Parceiros_R24_Auditoria_2026-10-28.xlsx`: preserva 7 abas do R23, acrescenta **R24 - Novos, R24 - Auditoria, R24 - Controle, R24 - Painel**. Contém URLs, deduplicação, status e controle D0/D1/D2/D3.
+- `NEXUS_Oraculo_Cartao_Ursula_R24_2026-10-28.docx`: **duas páginas renderizadas e inspecionadas**, três modelos de WhatsApp individual, abertura da ligação, perguntas, objeções, procedimento de registro e alerta sobre números divergentes. **Não substitui o roteiro-base revisado em #169. Não há evidência de que Úrsula recebeu treinamento por voz ou fez ligações.**
+
+**Plano NÃO iniciado**: (1) comprovar número próprio NEXUS e autorização para contato; (2) verificar canal/empresa e garantir uma abordagem por organização; (3) **D0** = envio individual de WhatsApp efetivamente realizado e registrado com status; (4) **D1/D2** = dois dias úteis completos subsequentes sem resposta/recusa/descadastro, descontados feriados relevantes; (5) **D3** = no máximo uma ligação humana autorizada, apenas se silêncio, em horário comercial; (6) registrar retorno, recusa e encaminhamento. Não usar número de teste Meta, não enviar em massa, não solicitar dados de pacientes, não prometer comissões, faturamento nem integrações não validadas.
+
+**Execução externa nesta R24: 0 mensagens, 0 ligações, 0 reuniões, 0 parceiros, 0 gastos.** Pesquisa e documentos são ações desta sessão; nenhuma ação ou confirmação de agente separado é presumida. P0 piloto técnico da Skynet permanece prioritário.
+
+**Próxima pesquisa útil:** resolver divergência de WhatsApp A28 por fonte institucional primária inequívoca sem contato; confirmar relação com diretores de clínicas de A01/R16/R17; qualificar os representantes independentes da triagem; não incrementar cadastro com fornecedores genéricos sem enquadramento correto.
