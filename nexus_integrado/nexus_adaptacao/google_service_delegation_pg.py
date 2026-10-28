@@ -7,7 +7,9 @@ PostgreSQL authority using authenticated TLS (or reviewed equivalent). No DSN,
 role name, principal header or credential is accepted from a request here.
 
 PG16+ SYSTEM_USER must identify original SCRAM login, matching session/current
-role; trust/peer/cert/MD5 or unsupported servers fail closed in this narrow profile.
+role; trust/peer/cert/MD5 exchanges or unsupported servers fail closed. An md5
+HBA label is accepted only with live trusted-factory SCRAM evidence for this
+exact connection and expected role, never from the label alone.
 This avoids treating a superuser's SET SESSION AUTHORIZATION as original login.
 Role OIDs are database-cluster-local identities, not globally immutable IDs;
 drop/recreate/restore/rename requires separately reviewed re-provisioning. Role
@@ -90,8 +92,12 @@ def _principal(cur):
     cur.execute(_PRINCIPAL_SQL);row=cur.fetchone()
     if type(row) not in (tuple,list) or len(row)!=21:raise ValueError()
     session,current,original,dboid,dbname,oid,name,*flags=row
+    original_ok=original=='scram-sha-256:'+session if type(session) is str else False
+    if not original_ok and type(session) is str and original=='md5:'+session:
+        from .google_service_scram_pg import _expected_scram_role
+        original_ok=_expected_scram_role(cur)==session
     if (not all(_label(v) for v in (session,current,dbname,name)) or session!=current or session!=name
-            or original!='scram-sha-256:'+session
+            or not original_ok
             or any(type(v) is not int or not 1<=v<=4294967295 for v in (dboid,oid))
             or any(type(flag) is not bool for flag in flags)
             or flags[0] is not True or any(flags[1:])):raise ValueError()

@@ -65,9 +65,9 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
     sender_digest = hmac.new(key.encode("utf-8"),
         ("family_contact\0" + clinic_id + "\0" + sender).encode("utf-8"),
         hashlib.sha256).hexdigest()
-    import psycopg
+    from .google_service_scram_pg import connect_service
 
-    with psycopg.connect(dsn, connect_timeout=5,
+    with connect_service(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         with conn.cursor() as cur:
             # Verify the pre-migrated lab ledger before committing a send claim.
@@ -131,7 +131,7 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
     correlation=None
     persisted=False
     try:
-        with psycopg.connect(dsn, connect_timeout=5,
+        with connect_service(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
             with conn.cursor() as cur:
                 if accepted:

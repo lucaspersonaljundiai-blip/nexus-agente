@@ -108,9 +108,9 @@ def build_storage_dependencies(env, *, connect=None):
     if not dsn.startswith(('postgresql://', 'postgres://')):
         raise ValueError('Postgres required')
     if connect is None:
-        import psycopg
+        from .google_service_scram_pg import connect_service
         def connect():
-            return psycopg.connect(dsn, sslmode='require', connect_timeout=5,
+            return connect_service(dsn, sslmode='require', connect_timeout=5,
                 options='-c statement_timeout=5000 -c lock_timeout=2000',
                 autocommit=False)
     clock = lambda: datetime.now(timezone.utc)

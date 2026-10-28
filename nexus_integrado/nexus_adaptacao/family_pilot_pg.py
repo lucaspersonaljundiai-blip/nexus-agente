@@ -686,10 +686,10 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
     event_digest = _digest(digest_key, "family_pilot_event", clinic_id,
                            event["kind"], event["provider_id"],
                            event.get("status", ""))
-    import psycopg
+    from .google_service_scram_pg import connect_service
     from .family_pilot_window import phase, phase_reply
 
-    with ExitStack() as gate_scope, psycopg.connect(dsn, connect_timeout=5,
+    with ExitStack() as gate_scope, connect_service(dsn, connect_timeout=5,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         calendar = (gate_scope.enter_context(_calendar_scope(calendar_provider, clinic_id, sender_digest))
                     if calendar_enabled and calendar_provider is not None and event['kind'] == 'message'
