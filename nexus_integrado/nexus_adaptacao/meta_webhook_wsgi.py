@@ -20,6 +20,7 @@ from . import family_contacts_pg as _family_contacts_module
 from . import family_pilot_pg as _family_pilot_module
 from . import family_pilot_send_once as _family_sender_module
 from . import family_pilot_buttons as _family_buttons_module
+from . import operator_whatsapp_send as _operator_whatsapp
 from .meta_config_startup_audit import (
     emit_once as _audit_private_preflight,
     emit_database_once as _audit_private_database,
@@ -28,6 +29,7 @@ from .meta_config_startup_audit import (
 # Optional private worker-start audits. No public routes are added.
 _audit_private_preflight(os.environ)
 _audit_private_database(os.environ)
+_operator_whatsapp.migrate_if_enabled(os.environ)
 
 if os.environ.get("NEXUS_FAMILY_SMOKE_ENABLED") == "1":
     try:

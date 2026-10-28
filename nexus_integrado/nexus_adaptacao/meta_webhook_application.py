@@ -13,6 +13,7 @@ import logging
 
 from .integration_envelope import inspect_signed_webhook
 from .meta_webhook_handshake import verify_meta_subscription_query
+from . import operator_whatsapp_send as _operator_whatsapp
 
 PATH = "/webhooks/whatsapp"
 # Public liveness only. Never equate this route with Meta verification,
@@ -44,8 +45,10 @@ def application(environ, start_response):
     NEXUS_META_CLINIC_PHONE_IDS_JSON, e.g. {"test-clinic":"12345678901"}.
     POST ACK is disabled by default; a separate explicit test-only Postgres gate exists.
     """
-    from .google_integration_runtime import ROUTES, application as google_application
-    if environ.get("PATH_INFO") in ROUTES:
+    if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:
+        return _operator_whatsapp.application(environ, start_response, os.environ)
+    from .google_integration_runtime import ROUTES, WRITE_ENROLLMENT_ROUTES, application as google_application
+    if environ.get("PATH_INFO") in ROUTES or environ.get("PATH_INFO") in WRITE_ENROLLMENT_ROUTES:
         return google_application(environ, start_response)
     if environ.get("PATH_INFO") == HEALTH_PATH:
         # Independent of NEXUS_META_PROBE_ENABLED and all credentials.
@@ -148,6 +151,15 @@ def application(environ, start_response):
         logging.getLogger("nexus.meta.lab").warning(
             "NEXUS_META_REJECT stage=envelope reason=invalid_structure")
         return _answer(start_response, "400 Bad Request", b"bad_request")
+
+    # This observer runs ONLY after the existing Meta HMAC and clinic checks.
+    # Consume matched operator receipts; leave unrelated pilot events intact.
+    try:
+        if _operator_whatsapp.record_verified_statuses(raw, inspected["clinic_id"], os.environ):
+            return _answer(start_response, "200 OK", b"ok")
+    except Exception:
+        logging.getLogger("nexus.operator.whatsapp").warning(
+            "NEXUS_OPERATOR_WHATSAPP receipt=storage_or_runtime_unavailable")
 
     # Operator-only registration of the five consenting participants for a
     # later fictional pilot. Distinct from the one-shot outbound permissions.

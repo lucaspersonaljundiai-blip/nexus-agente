@@ -25,6 +25,8 @@ from .google_operator_login import GoogleOperatorLogin, GoogleLoginIdentityVerif
 from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
 
+from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
+
 ROUTES = {
     '/oauth/google/status': 'GET', '/oauth/google/start': 'POST',
     '/oauth/google/callback': 'GET', '/operator/login': 'GET',
@@ -180,9 +182,17 @@ class GoogleIntegrationRuntime:
         self._lock = Lock()
         self._apps = None
         self._expires = None
+        self._write_runtime = None
 
     def __call__(self, environ, start_response):
         path = environ.get('PATH_INFO')
+        if path in WRITE_ENROLLMENT_ROUTES:
+            # Independent default-off gate; no READ/login configuration prerequisite.
+            # Lazy construction avoids a cycle through shared transport helpers.
+            if self._write_runtime is None:
+                from .google_write_enrollment_runtime import GoogleWriteEnrollmentRuntime
+                self._write_runtime = GoogleWriteEnrollmentRuntime(self.env, cert_fetch=self.cert_fetch)
+            return self._write_runtime(environ, start_response)
         if path not in ROUTES:
             return _response(start_response, '404 Not Found', {'error': 'not_found'})
         if environ.get('REQUEST_METHOD') != ROUTES[path]:
