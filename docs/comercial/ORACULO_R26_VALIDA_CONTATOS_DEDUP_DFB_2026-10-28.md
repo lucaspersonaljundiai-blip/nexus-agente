@@ -1,0 +1,36 @@
+# ORÁCULO — R26 | 28/10/2026 — quatro reservas novas e correção DIORS/DFB
+
+**Escopo:** continuidade de [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168) e [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169). Consulta ao GitHub, relatório R25, mestre R19 (76 fichas na época, 56 abas) e adendo R25 (15 abas). Fontes públicas consultadas em 28/10/2026. **Nenhum WhatsApp, ligação, reunião, acordo, treinamento ou gasto realizado.**
+
+## Quatro fichas documentais novas — somente reservas
+
+| ID | Organização / categoria | Cidade | Contato profissional / origem | Limitação |
+| --- | --- | --- | --- | --- |
+| **R35** | **Hi Plus Produtos Ortodônticos**, representante **exclusiva American Orthodontics no Brasil**, distribuidora, não indivíduo | **Paulínia/SP** | **WhatsApp institucional (19) 3213-1270**, e-mail **contato@hiplus.com.br**. [Contato oficial](https://hiplus.com.br/contato), [representação oficial declarada](https://hiplus.com.br/sobre-a-hiplus). | Especialização em ortodontia comprovada; carteira de clínicas e relação com donos ainda não confirmadas. **RESERVA**, não entra no lote de nove. |
+| **R36** | **Tecnodent**, fabricante/fornecedor de instrumentais odontológicos, não pessoa representante | **Indaiatuba/SP** | [Site oficial](https://tecnodent.com.br/) tem botão **COMERCIAL** apontando a **WhatsApp (19) 99355-7599** (link https://wa.me/5519993557599); botão **SAC** aponta a número diferente, **(19) 98287-5530**. | **Usar somente canal COMERCIAL** se autorizado; relacionamento com donos ainda não comprovado. **RESERVA**. |
+| **A30** | **LV Contabilidade Consultiva** | **Campinas/SP** | [Site oficial](https://lvcontabilidadeconsultoria.com.br/) lista **dentistas** entre segmentos; **telefone (19) 97117-7812**, e-mail **contato@lvcontabilidadeconsultiva.com.br** e botão WhatsApp cujo número de destino não foi validado. [Matéria de 21/03/2026](https://alocampinaseregiao.com.br/lv-contabilidade-chega-ao-clube-de-empresarios-campinas-e-reforca-a-nova-geracao-da-contabilidade-consultiva-no-interior-paulista/) identifica sócios Luis/Sabrina Viana e redes empresariais. | **Não afirmar número ser WhatsApp validado**, nem carteira de clínicas/atendimento exclusivamente odontológico. **RESERVA**. |
+| **C27** | **Sanmy Saraiva / Metodologia S**, consultoria de gestão odontológica | Experiência declarada em **São Paulo e interior**; sede atual não verificada | [Site profissional](https://sanmysaraiva.com.br/) apresenta trabalho com gestão de clínicas, agenda e equipes, e **formulário de contato**. [Artigo profissional](https://sanmysaraiva.com.br/as-maiores-queixas-de-donos-de-consultorios-e-clinicas-odontologicas/) demonstra aderência ao problema. | **Sem telefone/WhatsApp profissional confirmado**; não usar e-mail antigo de cadastros de terceiros. Reserva para pesquisa, não elegível a WhatsApp D0. |
+
+**Deduplicação de novas fichas:** nomes/domínios acima não apareceram em buscas no mestre R19 e no adendo R25; isso **não** substitui auditoria societária de toda a base, nem confirma 30 empresas independentes e prontas.
+
+## Correção de qualidade crítica — R34 DIORS não deve contar como fornecedor independente comprovado
+A [DIORS](https://diors.com.br/contato) divulga **Av. Henrique Andrés, 585, Jundiaí, WA (11) 96650-4335**. A [Clínica DFB](https://clinicadfb.com.br/contato) divulga **o MESMO endereço e WhatsApp**. A [página da própria clínica](https://clinicadfb.com.br/diors) afirma que **DIORS é dispositivo exclusivo da DFB**. Portanto, **R34** deve permanecer como **alias histórico de marca/produto vinculado à clínica**; **não contabilizar como empresa de representação independente adicional**, salvo prova posterior de autonomia jurídica/operacional. O site DIORS oferece suporte a prescritores, mas isso não é evidência de empresa independente nem de representante individual. Também não usar telefone da clínica para abordagem de representante externo.
+
+## Repetições evitadas e exclusões
+- **A16 TheDoctorCon.** já está na aba "R10 - seis novos" do mestre R19, WA **(11) 91091-4145**, [fonte](https://thedoctorcon.com.br/onde-estamos/campinas/). **Não recadastrar**.
+- **A13 Cabrini Contabilidade**, [site](https://cabrinicontabilidade.com.br/), já A13 na mesma aba histórica. **Não recadastrar**.
+- **C17 GOFRE / Alessandro Freitas**, [site](https://gofre.com.br/), já C17 histórico. **Não recadastrar**.
+- **GF Consultoria**, [site](https://gfconsultoriabr.com.br/), já está na aba R12 do mestre. **Não recadastrar**.
+- **CR Crepaldi / C C R Equipamentos**, Campinas: [cadastro empresarial](https://leadcnpj.com/52830273000167), CNPJ 52.830.273/0001-67 e telefone (19) 99741-0110. **Apenas pesquisado, NÃO incluído** por faltar fonte empresarial primária de canal/WhatsApp e especialização efetiva exclusivamente odontológica; CNAE é médico-hospitalar e odontológico.
+
+## Números e método
+**R25 = até 86 fichas documentais distintas após 3 clones corrigidos (R32=R05, A24=A11, C23=C02): 33 R/28 A/25 C.** Esta rodada inclui **4 reservas novas**, e aplica **−1 organização independente prudencial** pelo vínculo R34 DIORS/DFB. **Novo teto operacional conservador: até 89** (**34 R / 29 A / 26 C**). Pode ser menor. Não são 89 organizações plenamente auditadas ou 89 parceiros; mistura representantes individuais, empresas fornecedoras, contadores e consultores. A triagem **10×3** existe documentalmente, ainda carece validação integral de WhatsApp e acesso efetivo a proprietários de clínicas.
+
+Lote inicial de **9 permanece**: **R05/R04/R18; A01/A02/A11; C02/C06/C11**. R05 é fornecedor, não representante pessoa física. Nenhuma abordagem realizada.
+
+## Materiais para Úrsula e procedimento condicionado
+**Criados no chat, NÃO anexados ao GitHub:** planilha **NEXUS_Parceiros_R26_Validacao_e_Correcoes_2026-10-28.xlsx** (15 abas históricas do adendo R25 preservadas + 5 abas R26: Novos, Auditoria, Painel com fórmulas, Abordagens, Controle) e cartão **NEXUS_Ursula_Cartao_R26_2026-10-28.docx** (2 páginas renderizadas e verificadas). O material mantém a abertura humana **"Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas"** e os textos curtos por segmento, sem simular treinamento.
+
+**Sem autorização operacional e linha comercial NEXUS comprovadas não realizar contato.** Não utilizar linha de teste Meta. Somente após autorização: **D0** WhatsApp individual real e comprovado; aguardar **dois dias úteis COMPLETOS posteriores D1/D2**, respeitando feriados; **D3** no máximo **uma ligação humana** se silêncio, sem resposta ou recusa, em horário comercial. Registrar canal, fonte, hora, resposta, opt-out e responsável. Não solicitar dados de pacientes nem prometer comissões, retorno financeiro, integrações ou piloto concluído.
+
+**Executado nesta rodada:** pesquisa e confirmação documental em fontes públicas, 4 reservas, 1 correção material de vinculação econômica, 4 recadastros evitados, artefatos locais. **Não executado:** mensagens 0, ligações 0, reuniões 0, parcerias 0, despesas 0, treinamento efetivo 0; trabalho de agentes separados não presumido. Próximo passo: confirmar quem atende proprietários em R35/R36, validar WhatsApp da A30 e canal da C27; manter piloto técnico P0 como prioridade.
