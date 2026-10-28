@@ -57,7 +57,9 @@ class PilotLab:
         self.initial_ids = {}
         for patient in f['patients']:
             if patient['initial_slot']:
-                offer = self.agenda.create_offer(patient['token'], now=self.now)
+                offer = self.agenda.create_offer(
+                    patient['token'], now=self.now,
+                    ttl_minutes=f['policy']['offer_ttl_minutes'])
                 progress = self.booking.submit(offer.offer_id, patient['initial_slot'],
                                                'initial-' + patient['token'], now=self.now)
                 if progress.status != 'confirmed':
@@ -75,7 +77,8 @@ class PilotLab:
         self.engine = CascadeEngine(self.agenda, refresh=lambda now: None,
                                     max_depth=2, waiting_list_first=True,
                                     single_slot=True, persist_single_slot=True,
-                                    max_daily_contact_attempts=1)
+                                    max_daily_contact_attempts=1,
+                                    offer_ttl_minutes=self.fixture['policy']['offer_ttl_minutes'])
         self.advance.cascade = self.engine
 
     def positions(self):
@@ -122,6 +125,7 @@ def run():
                 raise AssertionError('Replay changed result')
             timeline.append({'action': 'accepted_automatic_offer', 'patient': patient,
                              'from': old, 'to': target, 'parent_depth': depth,
+                             'offer_expires_at': offer.expires_at,
                              'staged_status': staged.status, 'final_status': result.status,
                              'duplicate_replay': 'same_result'})
         offer = lab.next_offer('diego', 'H3', 2)
@@ -129,12 +133,18 @@ def run():
         if result.status != 'confirmed':
             raise AssertionError(result)
         timeline.append({'action': 'accepted_new_booking', 'patient': 'diego',
-                         'to': 'H3', 'parent_depth': 2, 'status': result.status})
+                         'to': 'H3', 'parent_depth': 2, 'status': result.status,
+                         'offer_expires_at': offer.expires_at})
         final = lab.positions()
         if final != {'bruno': 'H1', 'carla': 'H2', 'diego': 'H3'}:
             raise AssertionError(final)
         final_tick = lab.engine.tick(now=lab.now)
         with lab.agenda.lock:
+            offer_lifetimes = sorted({
+                int((offer.expires_at - offer.created_at).total_seconds())
+                for offer in lab.agenda.offers.values()})
+            if offer_lifetimes != [lab.fixture['policy']['offer_ttl_minutes'] * 60]:
+                raise AssertionError('Persisted offer lifetime disagrees with pilot policy')
             automatic = [asdict(x) for x in lab.agenda.audit if x.event == 'antecipacao_confirmada']
             lineage = lab.agenda.lock.db.execute(
                 'SELECT depth FROM cascade_offer_lineage WHERE clinic_id=? ORDER BY depth',
@@ -154,6 +164,7 @@ def run():
             'messages_sent': 0, 'whatsapp_delivery': 'not_exercised',
             'doctor_notification': 'not_exercised', 'postgres': 'not_exercised',
             'policy': lab.fixture['policy'], 'initial_bookings': initial,
+            'observed_offer_ttl_seconds': offer_lifetimes,
             'timeline': timeline, 'final_bookings': final,
             'queue': list(final_tick.queue), 'offer_parent_depths': [x[0] for x in lineage],
             'automatic_moves': len(automatic), 'integrity_issues': errors,

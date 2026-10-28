@@ -6,7 +6,38 @@ Composição com a entrega concorrente `7416cd31e19652ba46f31d21c62b68dac1563aa3
 
 **Pronto para ensaio local com dados fictícios. Ainda não aprovado para um piloto integrado com pessoas pelo WhatsApp.** O objetivo continua sendo resolver a jornada do paciente pelo WhatsApp e recuperar vagas. Esta preparação não retira esse objetivo nem afirma que a integração externa já funciona.
 
-## Atualização mais recente — autorização vinculada à consulta e integração local validada
+## Atualização mais recente — validade de oferta de 300 segundos (28/10/2026)
+
+Incremento sobre `f767aef8c45fd842a647a418d93d4a6f91df64f0`, no PR #86.
+A decisão de produto de 25/10 na #47 exige 5 minutos de validade. O laboratório
+ainda declarava e aplicava 20 minutos. Sete de dez regressões iniciais
+reproduziram o desvio: aceitavam confirmação aos 300/301 segundos, inclusive
+após reinício ou seleção anterior, sem respeitar a nova regra de produto.
+
+A fixture e seu contrato agora exigem 5 minutos; `PilotLab` passa o parâmetro
+explicitamente à criação das consultas iniciais e à cascata. O argumento
+opcional atravessa `CascadeEngine` e `next_offer_for_vacancy` até `create_offer`.
+O prazo absoluto continua no registro da oferta SQLite, sem renovação ao
+reiniciar. A confirmação tardia falha antes da gravação mock, preservando
+consulta original, eventos, revisões e operações do provedor simulado.
+O relatório mede os prazos armazenados e inclui os vencimentos na linha do tempo.
+
+**186 testes selecionados em 7 módulos PASS, zero falhas/erros/skips**, incluindo
+13 novos casos (12 de validade e 1 da fixture). Cenário `passed_offline`, uma
+vaga recuperada, duas antecipações, três eventos ativos no mock, TTL observado
+300 s e zero inconsistências. Reprodução, relatório, log, hashes e falha inicial:
+[offer-expiry-20261028](evidence/offer-expiry-20261028/README.md).
+
+Escopo: laboratório novo e descartável. Consumidores genéricos que omitem o
+argumento continuam com o padrão legado de 20 minutos; ofertas antigas não
+são migradas, encurtadas nem reabertas. O prazo de resposta da lista de espera
+e o desafio do `PilotPatientRequestGate` são controles separados e não foram
+alterados. O relógio e o instante de início acima são somente os do ensaio
+local; não constituem decisão sobre o runtime de integração da Skynet.
+Nenhuma comunicação WhatsApp/Google/PG real foi executada. P1–P8/#47 continuam
+sem promoção E2E por esta entrega; não é um requisito novo para executar M0.
+
+## Histórico — autorização vinculada à consulta e integração local validada
 
 Incremento sobre `f7c82ab1672ff6e63320ba172764e8b22a56e08d`, em 24/10/2026.
 Implementado `PilotPatientRequestGate`, consumidor offline desativado por padrão,
@@ -130,7 +161,7 @@ Usar uma pasta nova de relatório por rodada. O cenário cria e remove seus pró
 3. Uma pessoa elegível na lista de espera tem preferência para preencher diretamente a vaga. Isso reduz o número de pacientes deslocados. A fixture faz Diego aceitar apenas H3 para exercitar também as duas antecipações.
 4. Uma oferta automática contém uma vaga específica; não abre várias ramificações de uma cascata. O paciente vê data, hora, profissional e unidade antes de aceitar.
 5. Autorização para receber ofertas e aceite daquela mudança são registros diferentes. Silêncio não é aceite; recusa ou expiração mantém a consulta original quando nenhuma gravação externa ocorreu.
-6. O prazo demonstrativo da oferta é 20 minutos. Não é um SLA clínico; deve ser configurado e validado antes de usar datas reais. A oferta, sozinha, não garante reserva externa.
+6. A validade da oferta é **5 minutos/300 segundos**, conforme a decisão de produto na #47 em 25/10. No laboratório, começa em `Offer.created_at`, fornecido pelo relógio fictício, e termina em `expires_at` persistido; `now >= expires_at` rejeita o primeiro aceite. Seleção prévia não prorroga a validade. Isso não define nem altera o prazo de resposta da lista de espera e não garante reserva externa. O instante inicial do runtime real permanece com a frente de integração.
 7. Um pedido explícito do paciente para remarcar continua válido mesmo após uma antecipação. O servidor precisa verificar identidade e intenção; um campo enviado pelo cliente não pode liberar exceções.
 8. As regras de serviço, profissional, duração, equipamento, intervalo e necessidade de avaliação humana continuam valendo. A otimização não altera prioridade clínica nem escolhe pacientes por maior preço.
 9. A confirmação final só é enviada depois de comprovar o resultado na agenda oficial. Estado pendente, divergente ou incerto interrompe a cadeia afetada e entra em revisão; nunca se inventa sucesso ou se solta uma vaga ainda incerta.

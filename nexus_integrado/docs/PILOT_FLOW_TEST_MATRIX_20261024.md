@@ -10,7 +10,7 @@
 | F04 | Diego aceita H3 na profundidade 2 | Novo agendamento permitido; sem terceira antecipação | Cenário principal; `test_golden_flow_records_recovery_without_inventing_revenue` | LOCAL APROVADO |
 | F05 | Pessoa da espera aceita diretamente H1 | Preenche H1 sem mover Bruno ou Carla | `test_eligible_waitlist_fills_directly_without_moving_booked_patients` | LOCAL APROVADO |
 | F06 | Bruno recusa | Original preservado; não insistir na mesma oferta | `test_decline_preserves_original_and_does_not_contact_same_candidate_again` | LOCAL APROVADO |
-| F07 | Bruno fica em silêncio e aceita após 20 min | Oferta expirada rejeitada; original preservado | `test_silence_expires_and_late_acceptance_cannot_move_patient` | LOCAL APROVADO |
+| F07 | Bruno fica em silêncio e aceita após 5 min | Oferta expirada rejeitada; original preservado | `test_silence_expires_and_late_acceptance_cannot_move_patient` | Ver evidência de 28/10: `offer-expiry-20261028` |
 | F08 | Autorização de contato retirada depois da oferta | Não prosseguir com oferta pendente | `test_withdrawn_contact_permission_blocks_pending_offer` | LOCAL APROVADO |
 | F09 | Mesma consulta já antecipada; aparece horário melhor | Nova antecipação automática bloqueada após restart/replay | `test_one_automatic_move_per_booking_survives_restart_and_replay` | LOCAL APROVADO |
 | F10 | Paciente pede nova alteração após antecipação | Pedido próprio distinto; contador automático não zera | `test_18_second_automatic_advance_blocked_but_patient_request_allowed` | LOCAL APROVADO (antecipar protegido) |

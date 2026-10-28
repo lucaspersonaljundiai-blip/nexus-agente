@@ -18,5 +18,5 @@
     {"token": "carla", "initial_slot": "H3", "first_acceptable_slot": "H2", "last_acceptable_slot": "H3"},
     {"token": "diego", "initial_slot": null, "first_acceptable_slot": "H3", "last_acceptable_slot": "H3"}
   ],
-  "policy": {"max_automatic_moves_per_booking": 1, "max_automatic_moves_per_chain": 2, "prefer_eligible_waitlist": true, "single_slot_per_automatic_offer": true, "offer_ttl_minutes": 20}
+  "policy": {"max_automatic_moves_per_booking": 1, "max_automatic_moves_per_chain": 2, "prefer_eligible_waitlist": true, "single_slot_per_automatic_offer": true, "offer_ttl_minutes": 5}
 }

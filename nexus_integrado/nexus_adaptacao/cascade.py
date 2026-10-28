@@ -63,11 +63,14 @@ class CascadeEngine:
                  hold_uncertain_delivery: bool = False,
                  waiting_list_first: bool = False, single_slot: bool = True,
                  persist_single_slot: bool = False,
-                 max_daily_contact_attempts: int | None = None):
+                 max_daily_contact_attempts: int | None = None,
+                 offer_ttl_minutes: int = 20):
         if not isinstance(agenda, DurableAgenda):
             raise TypeError('Cascade requires a durable agenda')
         if not callable(refresh):
             raise TypeError('Explicit refresh is required')
+        if type(offer_ttl_minutes) is not int or offer_ttl_minutes <= 0:
+            raise ValueError('Offer lifetime must be a positive integer in minutes')
         if type(waiting_list_first) is not bool:
             raise TypeError('Explicit waitlist priority flag required')
         if type(single_slot) is not bool or type(persist_single_slot) is not bool:
@@ -79,6 +82,7 @@ class CascadeEngine:
         self.agenda = agenda
         self.refresh = refresh
         self.single_slot = single_slot
+        self.offer_ttl_minutes = offer_ttl_minutes
         self.clinic = agenda.lock.clinic_id
         self.outbox = CascadeOutbox(agenda, retry_policy=retry_policy,
                                     hold_uncertain_delivery=hold_uncertain_delivery)
@@ -324,7 +328,8 @@ class CascadeEngine:
             offer = self.agenda.next_offer_for_vacancy(
                 slot_id, now=now, allow_advancements=depth < self.max_depth,
                 waiting_list_first=waiting_first,
-                single_slot=self._single_slot_required())
+                single_slot=self._single_slot_required(),
+                ttl_minutes=self.offer_ttl_minutes)
             if offer is None:
                 self._set(slot_id, 'exhausted', now=now)
                 continue

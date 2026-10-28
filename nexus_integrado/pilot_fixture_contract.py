@@ -14,7 +14,7 @@ EXPECTED_POLICY = {
     'max_automatic_moves_per_chain': 2,
     'prefer_eligible_waitlist': True,
     'single_slot_per_automatic_offer': True,
-    'offer_ttl_minutes': 20,
+    'offer_ttl_minutes': 5,
 }
 EXPECTED_PATIENT_SLOTS = {
     'ana': 'H1', 'bruno': 'H2', 'carla': 'H3', 'diego': None,

@@ -1,0 +1,54 @@
+{
+  "source_base_sha": "f767aef8c45fd842a647a418d93d4a6f91df64f0",
+  "python": "3.12.14",
+  "materialization": "GitHub connector, exact Git blob verification",
+  "changed_sources": {
+    "nexus_integrado/docs/PILOT_FLOW_PREPARATION_20261024.md": {
+      "git_blob_sha": "a79ba2831a072ea1321e2059d4429237a780fec7",
+      "sha256": "26bbbfce209b2551792a2324b3108b37a7ff398fbd79bef6c92840d5f1f08b3b"
+    },
+    "nexus_integrado/docs/PILOT_FLOW_TEST_MATRIX_20261024.md": {
+      "git_blob_sha": "ddfcdc63bc99245ae9efcca31abfa0b633ead393",
+      "sha256": "e0368247b558c392b8b047c07433b5b355ac8f647066f730fdb8f92ee6add4a3"
+    },
+    "nexus_integrado/fixtures/pilot_flow_20261024.json": {
+      "git_blob_sha": "1a66d3aa1c0a41e9e95b1bae7aa20b48ee104fa4",
+      "sha256": "6b51ecf56c8b44294ab1ca3dfd998bbcde91a9cd86dcf1aa6bad78b6b1bb3d74"
+    },
+    "nexus_integrado/nexus_adaptacao/cascade.py": {
+      "git_blob_sha": "0632e0abd34ec310f20fa23c82a6204cd19bd4cc",
+      "sha256": "003d669d29827327b7087b912111edfae6840d61a6e800c447eed177548c5e79"
+    },
+    "nexus_integrado/nexus_adaptacao/workflow.py": {
+      "git_blob_sha": "65de6fc633084a23e95aec27c405e6d72e362ccc",
+      "sha256": "7555aa4e19729bf42b1231c4bb7b2963d91c9213408d3f3ab7e53f48f285bcb3"
+    },
+    "nexus_integrado/pilot_fixture_contract.py": {
+      "git_blob_sha": "1f15ace900e8833f27d094d119b45b02e1e27aad",
+      "sha256": "4de19866c0d285dba4ccfbb0109405473f88801e7e76399d4e8b0ddc5f07bf8b"
+    },
+    "nexus_integrado/pilot_flow_scenario.py": {
+      "git_blob_sha": "ec1adaaa21ab6dbae04def1b491eb3660eb42adc",
+      "sha256": "ea827336fe0020ac6dda354aedd47d0886c654806b2912bb281efda946e8ba82"
+    },
+    "nexus_integrado/tests/test_pilot_fixture_contract.py": {
+      "git_blob_sha": "d474b134f1fcfb670b52ad4c3d1a21cb604f6873",
+      "sha256": "32a6a8c77591e27738d7b1900c02681a1a7be892bc38c77724af0ddf9b1046aa"
+    },
+    "nexus_integrado/tests/test_pilot_flow_policy.py": {
+      "git_blob_sha": "fd4a0e842c0639cf3ac1f99ee789dd1fd4de82f7",
+      "sha256": "c0f61eae3e203e1ea498deebf8d9e00c80462288d700aa2f0ad339392ee631ce"
+    },
+    "nexus_integrado/verify_pilot_flow.py": {
+      "git_blob_sha": "099532d67e4315e2c32541e49c364b39ae8e5be4",
+      "sha256": "fe78f9e9ee4261a62e9d5208ddf040d0e004770857e366de6db4bf3268580e30"
+    },
+    "nexus_integrado/tests/test_pilot_offer_expiry.py": {
+      "git_blob_sha": "21f17cdedaec6807fc49ac279abe545c6cfbbe17",
+      "sha256": "c025d25a23eafb3ccc94a9ed889b46e40d11d9c48ce3233612e0832790d52e99"
+    }
+  },
+  "compile_result": "PASS",
+  "diff_check": "PASS",
+  "external_provider_calls": 0
+}

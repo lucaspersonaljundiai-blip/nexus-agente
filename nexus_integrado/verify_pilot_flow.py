@@ -28,6 +28,7 @@ SUITE = (
     'test_pilot_contact_policy_sqlite.py', 'test_pilot_single_slot_cascade.py',
     'test_pilot_slot_policy_sqlite.py', 'test_pilot_fixture_contract.py',
     'test_contact_budget_concurrency_review.py',
+    'test_pilot_offer_expiry.py',
 )
 BASE_COMMIT = '7b14d266105c07a5d16e96629c30890a55552ada'
 

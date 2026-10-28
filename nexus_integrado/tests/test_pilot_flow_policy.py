@@ -49,7 +49,7 @@ class PilotFlowPolicyTests(unittest.TestCase):
 
     def test_silence_expires_and_late_acceptance_cannot_move_patient(self):
         offer = self.first_offer()
-        self.lab.now += timedelta(minutes=21)
+        self.lab.now += timedelta(seconds=301)
         self.lab.reopen()
         self.lab.engine.tick(now=self.lab.now)
         with self.assertRaises(AdvanceRejected):

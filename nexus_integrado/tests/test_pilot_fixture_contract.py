@@ -32,6 +32,12 @@ class PilotFixtureContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'policy differs'):
             validate_pilot_fixture(f)
 
+    def test_rejects_superseded_twenty_minute_offer_policy(self):
+        f = self.modified()
+        f['policy']['offer_ttl_minutes'] = 20
+        with self.assertRaisesRegex(ValueError, 'policy differs'):
+            validate_pilot_fixture(f)
+
     def test_rejects_missing_or_duplicate_role(self):
         f = self.modified()
         f['patients'][3]['token'] = 'ana'

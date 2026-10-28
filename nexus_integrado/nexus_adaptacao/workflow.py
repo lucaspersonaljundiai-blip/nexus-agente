@@ -440,16 +440,20 @@ class SimulatedAgenda:
     def next_offer_for_vacancy(self, slot_id: str, *, now: datetime,
                                allow_advancements: bool = True,
                                waiting_list_first: bool = False,
-                               single_slot: bool = False) -> Offer | None:
+                               single_slot: bool = False,
+                               ttl_minutes: int = 20) -> Offer | None:
         """Seleciona UM candidato compatível, sem disparar comunicação.
 
         single_slot restringe o convite à vaga que iniciou a seleção.
         waiting_list_first prioriza quem aguarda nova consulta, depois de
         verificar consentimento e compatibilidade; não altera ofertas pendentes.
+        ttl_minutes vale para novas ofertas; não renova o prazo das existentes.
         """
         _ensure_aware(now)
         if type(waiting_list_first) is not bool:
             raise TypeError('Explicit waitlist priority flag required')
+        if type(ttl_minutes) is not int or ttl_minutes <= 0:
+            raise ValueError('Offer lifetime must be a positive integer in minutes')
         with self.lock:
             if slot_id not in self.slots:
                 raise KeyError(slot_id)
@@ -478,7 +482,7 @@ class SimulatedAgenda:
                     candidates.append((priority, patient_token))
             for _, patient_token in sorted(candidates):
                 offer = self.create_offer(patient_token, now=now, require_slot_id=slot_id,
-                                          single_slot=single_slot)
+                                          single_slot=single_slot, ttl_minutes=ttl_minutes)
                 if offer is not None:
                     self.attempted.add((slot_id, patient_token))
                     return offer
