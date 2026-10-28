@@ -87,5 +87,38 @@ class ContractChecks(unittest.TestCase):
         self.assertFalse(inspect_sources(source, "", SENDER)["sender_import"])
 
 
+    def test_dead_verifier_is_not_receipt_authorization(self):
+        source = ENTRY.replace(
+            '    inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})',
+            '    if False:\n        inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})',
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["signed_receipt_order"])
+
+    def test_uninvoked_verifier_helper_is_not_receipt_authorization(self):
+        source = ENTRY.replace(
+            '    inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})',
+            '    def never_called():\n        return inspect_signed_webhook(b"payload", "sig", "secret", {})',
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["signed_receipt_order"])
+
+    def test_dead_route_branch_is_not_dispatch(self):
+        source = ENTRY.replace(
+            '    if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:\n'
+            '        return _operator_whatsapp.application(environ, start_response, {})',
+            '    if False:\n'
+            '        if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:\n'
+            '            return _operator_whatsapp.application(environ, start_response, {})',
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["operator_dispatch"])
+
+    def test_unused_dispatch_helper_under_route_is_not_dispatch(self):
+        source = ENTRY.replace(
+            '        return _operator_whatsapp.application(environ, start_response, {})',
+            '        def never_called():\n'
+            '            return _operator_whatsapp.application(environ, start_response, {})\n'
+            '        return [b"not_a_dispatch"]',
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["operator_dispatch"])
+
 if __name__ == "__main__":
     unittest.main()

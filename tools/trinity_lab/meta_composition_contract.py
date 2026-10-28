@@ -20,8 +20,26 @@ def _name(node: ast.AST) -> str:
     return ""
 
 
+def _active_nodes(root: ast.AST) -> list[ast.AST]:
+    """Exclude literal dead branches and nested, uninvoked definitions."""
+    def visit(node: ast.AST):
+        yield node
+        if node is not root and isinstance(
+                node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            return
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Constant) \
+                and node.test.value is False:
+            for child in node.orelse:
+                yield from visit(child)
+            return
+        for child in ast.iter_child_nodes(node):
+            yield from visit(child)
+
+    return list(visit(root))
+
+
 def _calls(node: ast.AST, name: str) -> list[ast.Call]:
-    return [n for n in ast.walk(node)
+    return [n for n in _active_nodes(node)
             if isinstance(n, ast.Call) and _name(n.func) == name]
 
 
@@ -82,9 +100,9 @@ def inspect_sources(entry: str, handler: str, sender: str) -> dict[str, bool]:
 
     dispatch = any(
         isinstance(node, ast.If) and _route_in_if(node)
-        and any(_calls(statement, "_operator_whatsapp.application")
-                for statement in node.body)
-        for fun in functions for node in ast.walk(fun)
+        and _calls(ast.Module(body=node.body, type_ignores=[]),
+                   "_operator_whatsapp.application")
+        for fun in functions for node in _active_nodes(fun)
     )
 
     signed_receipt = any(
