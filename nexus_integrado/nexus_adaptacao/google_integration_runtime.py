@@ -115,7 +115,7 @@ class StorageDependencies:
         return 'StorageDependencies(<redacted>)'
 
 
-def build_storage_dependencies(env, *, connect=None):
+def build_storage_dependencies(env, *, connect=None, dsn=None):
     """Pure construction from existing names; no connection or provisioning.
 
     Public reuse of the original OAuth host's key provider, TLS and timeouts.
@@ -125,7 +125,9 @@ def build_storage_dependencies(env, *, connect=None):
     index_key = base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'], validate=True)
     if len(key) != 32 or len(index_key) != 32 or key == index_key:
         raise ValueError('Independent stable keys required')
-    dsn = env['NEXUS_META_POSTGRES_DSN']
+    # Explicit enrollment custody must not read the legacy Meta/default DSN.
+    if dsn is None:
+        dsn = env['NEXUS_META_POSTGRES_DSN']
     if not dsn.startswith(('postgresql://', 'postgres://')):
         raise ValueError('Postgres required')
     if connect is None:
@@ -225,8 +227,18 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
     Administrative provisioning remains an explicit terminal-only operation.
     """
     if env.get('NEXUS_GOOGLE_ENROLLMENT_ENABLED')!='1':raise ValueError('Ceremony disabled')
+    # Parse exactly as the SCRAM connector does, including URI user overrides.
+    # No fallback: the private approval CLI and legacy Meta custody stay separate.
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+        dsn = env.get('NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN')
+        if (type(dsn) is not str or not dsn.startswith(('postgresql://', 'postgres://'))
+                or conninfo_to_dict(dsn).get('user') != 'nexus_pilot_runtime_v1'):
+            raise ValueError()
+    except Exception:
+        raise ValueError('Enrollment runtime DSN required') from None
     origin=env['NEXUS_GOOGLE_ORIGIN']
-    dependencies = build_storage_dependencies(env, connect=connect)
+    dependencies = build_storage_dependencies(env, connect=connect, dsn=dsn)
     operator_store = PostgresOperatorLoginStore(dependencies.connect,
         dependencies.cipher, index_key=dependencies.index_key)
     identification_store = PostgresOperatorIdentificationStore(dependencies.connect,

@@ -19,7 +19,7 @@ class PortTests(unittest.TestCase):
             NEXUS_GOOGLE_ENCRYPTION_KEY_B64=base64.b64encode(b'e'*32).decode(),
             NEXUS_GOOGLE_INDEX_KEY_B64=base64.b64encode(b'i'*32).decode(),
             NEXUS_GOOGLE_CLIENT_ID='fixture-client',NEXUS_GOOGLE_CLIENT_SECRET='fixture-secret',
-            NEXUS_META_POSTGRES_DSN='postgresql://fixture-never-connected')
+            NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN='postgresql://nexus_pilot_runtime_v1@fixture.invalid/fixture')
     def request(self, app, path=PAGE, method='GET', **changes):
         env={'PATH_INFO':path,'REQUEST_METHOD':method,'HTTP_HOST':'fixture.invalid',
              'wsgi.url_scheme':'https','QUERY_STRING':'','CONTENT_LENGTH':'0'}
@@ -111,6 +111,70 @@ class PortTests(unittest.TestCase):
             self.assertEqual(3,ceremony.call_count);write.assert_called_once()
 
 
+class EnrollmentDSNTests(unittest.TestCase):
+    def test_missing_or_nonruntime_dsn_rejected_before_any_dependencies(self):
+        env=PortTests().env()
+        key='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'
+        env['NEXUS_META_POSTGRES_DSN']='postgresql://owner@fixture.invalid/fixture'
+        invalid=(None,'','postgresql://owner@fixture.invalid/fixture',
+            'postgresql://fixture.invalid/fixture','not-a-postgres-uri',
+            'postgresql://nexus_pilot_runtime_v1@fixture.invalid/fixture?user=owner')
+        certs=Mock(side_effect=AssertionError('No certificates'))
+        connect=Mock(side_effect=AssertionError('No connection'))
+        with patch.object(r,'build_storage_dependencies',side_effect=AssertionError('No storage construction')) as storage:
+            for value in invalid:
+                settings=dict(env)
+                if value is None:settings.pop(key)
+                else:settings[key]=value
+                with self.subTest(value=value),self.assertRaisesRegex(ValueError,'^Enrollment runtime DSN required$'):
+                    r.build_ceremony(settings,cert_fetch=certs,connect=connect)
+                result=PortTests().request(r.GoogleIntegrationRuntime(settings,cert_fetch=certs))
+                self.assertEqual('503 Service Unavailable',result['status'])
+                self.assertNotIn(b'owner',result['body'])
+            storage.assert_not_called()
+        certs.assert_not_called();connect.assert_not_called()
+
+    def test_explicit_custody_never_reads_legacy_dsn(self):
+        class NoLegacyDSN(dict):
+            def __getitem__(self,key):
+                if key=='NEXUS_META_POSTGRES_DSN':raise AssertionError('Legacy DSN read')
+                return super().__getitem__(key)
+            def get(self,key,default=None):
+                if key=='NEXUS_META_POSTGRES_DSN':raise AssertionError('Legacy DSN read')
+                return super().get(key,default)
+        env=NoLegacyDSN(PortTests().env());sentinel=object()
+        with patch('nexus_adaptacao.google_service_scram_pg.connect_service',return_value=sentinel) as connector:
+            # Construction of the real ceremony and explicit storage is lazy.
+            r.build_ceremony(env)
+            dependencies=r.build_storage_dependencies(env,dsn=env['NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'])
+            connector.assert_not_called()
+            self.assertIs(sentinel,dependencies.connect())
+            connector.assert_called_once_with(env['NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'],
+                sslmode='require',connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000',autocommit=False)
+
+    def test_disabled_ceremony_does_not_read_dedicated_dsn(self):
+        class GateOnly(dict):
+            def get(self,key,default=None):
+                if key!='NEXUS_GOOGLE_ENROLLMENT_ENABLED':raise AssertionError('Config read while off')
+                return super().get(key,default)
+            def __getitem__(self,key):raise AssertionError('Config read while off')
+        for gate in (None,'0','true','yes'):
+            with self.assertRaisesRegex(ValueError,'^Ceremony disabled$'):
+                r.build_ceremony(GateOnly(NEXUS_GOOGLE_ENROLLMENT_ENABLED=gate))
+
+    def test_legacy_default_still_uses_only_original_dsn(self):
+        env=PortTests().env();legacy='postgresql://legacy_fixture@fixture.invalid/fixture'
+        env['NEXUS_META_POSTGRES_DSN']=legacy
+        with patch('nexus_adaptacao.google_service_scram_pg.connect_service',return_value=object()) as connector:
+            dependencies=r.build_storage_dependencies(env)
+            connector.assert_not_called();dependencies.connect()
+            self.assertEqual((legacy,),connector.call_args.args)
+        status=r.configuration_status(env)
+        self.assertNotIn('NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN',status['missing_settings'])
+        self.assertFalse(status['enabled'])
+
+
 class IssuerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):login.GoogleLoginTests.setUpClass()
@@ -118,7 +182,7 @@ class IssuerTests(unittest.TestCase):
         from nexus_adaptacao.google_operator_ceremony import pairing_context
         from datetime import timedelta
         f=login.GoogleLoginTests();f.setUp();self.addCleanup(f.doCleanups)
-        env=PortTests().env();env['NEXUS_META_POSTGRES_DSN']='postgresql://fixture@invalid.example/fixture'
+        env=PortTests().env();env['NEXUS_META_POSTGRES_DSN']='postgresql://owner@invalid.example/fixture'
         env['NEXUS_GOOGLE_CLIENT_ID']=login.CLIENT
         certs=Mock(return_value=({'fixture-key':f.public},f.now+timedelta(minutes=5)))
         sentinel=object()
@@ -132,7 +196,7 @@ class IssuerTests(unittest.TestCase):
             self.assertIsNone(login_factory(None).bootstrap)
             connect.assert_not_called()
             self.assertIs(sentinel,store._connect())
-            connect.assert_called_once_with(env['NEXUS_META_POSTGRES_DSN'],sslmode='require',
+            connect.assert_called_once_with(env['NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'],sslmode='require',
                 connect_timeout=5,options='-c statement_timeout=5000 -c lock_timeout=2000',autocommit=False)
     def test_exact_optional_issuer_reuses_real_signed_login(self):
         f=login.GoogleLoginTests();f.setUp();self.addCleanup(f.doCleanups)
