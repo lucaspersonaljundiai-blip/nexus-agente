@@ -28,8 +28,9 @@ def _active_nodes(root: ast.AST) -> list[ast.AST]:
                 node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
             return
         if isinstance(node, ast.If) and isinstance(node.test, ast.Constant) \
-                and node.test.value is False:
-            for child in node.orelse:
+                and type(node.test.value) is bool:
+            # A literal True/False chooses exactly one branch, including else.
+            for child in node.body if node.test.value else node.orelse:
                 yield from visit(child)
             return
         for child in ast.iter_child_nodes(node):
