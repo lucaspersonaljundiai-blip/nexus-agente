@@ -2,8 +2,6 @@
 import copy
 import json
 from pathlib import Path
-import sys
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -87,7 +85,8 @@ class ProvenanceTests(unittest.TestCase):
 
     def ingest(self, **kw):
         self.conn=Connection(self.cur)
-        with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.conn)}), \
+        with patch('nexus_adaptacao.google_service_scram_pg.connect_service',
+                   return_value=self.conn), \
              patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
             return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
                 test_phone_number_id=PHONE,dsn='postgresql://fixture-not-connected',
@@ -144,10 +143,12 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(len(self.cur.calls),calls)
 
     def test_nonbool_mode_fails_before_database(self):
-        with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.fail('DB reached'))}):
+        with patch('nexus_adaptacao.google_service_scram_pg.connect_service',
+                   side_effect=AssertionError('DB reached')) as connect:
             with self.assertRaises(ValueError):
                 p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
                     test_phone_number_id=PHONE,dsn='postgresql://fixture',capture_confirmation=1)
+            connect.assert_not_called()
 
     def test_schema_spec_deferred_tenant_sender_fk_and_no_backfill(self):
         sql=(Path(__file__).parents[1]/'sql/family_confirmation_provenance_v1.sql').read_text()

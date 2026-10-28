@@ -16,6 +16,13 @@
     "skips": 0,
     "passed": true
   },
+  "sender_receipt_host_contracts": {
+    "tests": 73,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "passed": true
+  },
   "exact_300_second_boundaries": {
     "tests": 4,
     "failures": 0,

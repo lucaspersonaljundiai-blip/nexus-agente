@@ -24,6 +24,15 @@ MODULES = (
     'test_family_pilot_calendar_gate',
     'test_operator_whatsapp_split_mount',
 )
+SENDER_MODULES = (
+    'test_family_pilot_pg',
+    'test_family_confirmation_provenance',
+    'test_family_pilot_no_runtime_ddl',
+    'test_family_pilot_interactive_bound',
+    'test_family_pilot_receipts',
+    'test_runtime_chain',
+    'test_family_host',
+)
 
 
 def forbidden(*args, **kwargs):
@@ -55,16 +64,18 @@ def main():
         stack.enter_context(patch.object(psycopg, 'connect', side_effect=forbidden))
         stack.enter_context(patch.object(psycopg.Connection, 'connect', side_effect=forbidden))
         contracts = run_modules(MODULES, log)
+        outbound = run_modules(SENDER_MODULES, log)
         boundary = run_modules(('test_runtime_offer_300',), log)
         # These tests mock only the driver connection, not the factory.
         auth = run_modules(('test_google_service_scram_pg',), log)
     report = dict(scope='offline-only', runtime_base='496dfc8a0e61f6513ed1a3bae83b95c232aec41a',
                   verified_source_blobs=len(manifest['sources']),
                   native_fixture_contracts=contracts, scram_driver_contracts=auth,
+                  sender_receipt_host_contracts=outbound,
                   exact_300_second_boundaries=boundary,
                   external_calls=0, real_postgresql=False, real_meta=False,
                   real_calendar=False, deployed=False,
-                  passed=contracts['passed'] and auth['passed'] and boundary['passed'])
+                  passed=all(group['passed'] for group in (contracts, outbound, auth, boundary)))
     sys.stderr.write(log.getvalue())
     print(json.dumps(report, indent=2))
     return 0 if report['passed'] else 1

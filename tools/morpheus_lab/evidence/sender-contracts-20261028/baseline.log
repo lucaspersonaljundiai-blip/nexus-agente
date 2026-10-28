@@ -1,0 +1,404 @@
+test_bad_phone_rejected (test_family_pilot_pg.FamilyPilotParserTests.test_bad_phone_rejected) ... ok
+test_digests_not_plaintext (test_family_pilot_pg.FamilyPilotParserTests.test_digests_not_plaintext) ... ok
+test_fake_sender_does_not_trigger_external_call (test_family_pilot_pg.FamilyPilotParserTests.test_fake_sender_does_not_trigger_external_call) ... ok
+test_long_unstructured_text_rejected (test_family_pilot_pg.FamilyPilotParserTests.test_long_unstructured_text_rejected) ... ok
+test_pilot_never_autosends_by_default (test_family_pilot_pg.FamilyPilotParserTests.test_pilot_never_autosends_by_default) ... ok
+test_regular_pilot_text (test_family_pilot_pg.FamilyPilotParserTests.test_regular_pilot_text) ... ok
+test_slot_count_is_fictional (test_family_pilot_pg.FamilyPilotParserTests.test_slot_count_is_fictional) ... ok
+test_status_only (test_family_pilot_pg.FamilyPilotParserTests.test_status_only) ... ok
+test_unapproved_roles_are_denied_before_database_or_transport (test_family_pilot_pg.FamilyPilotParserTests.test_unapproved_roles_are_denied_before_database_or_transport) ... ok
+test_captured_exact_offer_structure_and_actual_ingest_event_then_replay (test_family_confirmation_provenance.ProvenanceTests.test_captured_exact_offer_structure_and_actual_ingest_event_then_replay) ... ERROR
+test_default_off_keeps_original_insert_without_columns (test_family_confirmation_provenance.ProvenanceTests.test_default_off_keeps_original_insert_without_columns) ... ERROR
+test_direct_call_without_trusted_ingest_context_rejected_before_sql (test_family_confirmation_provenance.ProvenanceTests.test_direct_call_without_trusted_ingest_context_rejected_before_sql) ... ok
+test_event_failure_rolls_back_entire_outer_transaction (test_family_confirmation_provenance.ProvenanceTests.test_event_failure_rolls_back_entire_outer_transaction) ... ERROR
+test_expiry_during_insert_rolls_back_proof_and_reservation (test_family_confirmation_provenance.ProvenanceTests.test_expiry_during_insert_rolls_back_proof_and_reservation) ... ERROR
+test_missing_schema_fails_closed_without_legacy_fallback (test_family_confirmation_provenance.ProvenanceTests.test_missing_schema_fails_closed_without_legacy_fallback) ... ERROR
+test_nonbool_mode_fails_before_database (test_family_confirmation_provenance.ProvenanceTests.test_nonbool_mode_fails_before_database) ... ok
+test_schema_spec_deferred_tenant_sender_fk_and_no_backfill (test_family_confirmation_provenance.ProvenanceTests.test_schema_spec_deferred_tenant_sender_fk_and_no_backfill) ... ok
+test_duplicate_missing_ledger_fails_before_dedup (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_duplicate_missing_ledger_fails_before_dedup) ... ERROR
+test_explicit_migration_contains_all_ddl_and_is_repeatable (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_explicit_migration_contains_all_ddl_and_is_repeatable) ... ok
+test_four_simultaneous_entries_zero_ddl (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_four_simultaneous_entries_zero_ddl) ... ERROR
+test_invalid_request_never_checks_schema_or_connects (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_invalid_request_never_checks_schema_or_connects) ... ok
+test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) ...
+  test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42P01') ... ERROR
+  test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42P01') ... ERROR
+  test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42703') ... ERROR
+  test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42P01') ... ERROR
+  test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42703') ... ERROR
+test_phase_never_bootstraps_and_missing_table_is_not_unscheduled (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_phase_never_bootstraps_and_missing_table_is_not_unscheduled) ... ok
+test_receipt_missing_table_and_readonly_preflight (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_receipt_missing_table_and_readonly_preflight) ... ok
+test_sender_missing_ledger_rolls_back_before_transport (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_sender_missing_ledger_rolls_back_before_transport) ... ERROR
+test_unrelated_database_error_not_hidden (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_unrelated_database_error_not_hidden) ... ERROR
+test_different_visible_reply_and_plan_rejected_before_transport (test_family_pilot_interactive_bound.AdditionalFlowTests.test_different_visible_reply_and_plan_rejected_before_transport) ... ok
+test_four_sessions_select_same_slot_sequential_interleaving_one_booking (test_family_pilot_interactive_bound.AdditionalFlowTests.test_four_sessions_select_same_slot_sequential_interleaving_one_booking) ... ok
+test_visible_notice_matches_persisted_payload_for_unavailable_expired_stale (test_family_pilot_interactive_bound.AdditionalFlowTests.test_visible_notice_matches_persisted_payload_for_unavailable_expired_stale) ... ok
+test_configured_ttl_persisted_no_implicit_180 (test_family_pilot_interactive_bound.BoundUXTests.test_configured_ttl_persisted_no_implicit_180) ... ok
+test_duplicate_or_visible_ids_rejected (test_family_pilot_interactive_bound.BoundUXTests.test_duplicate_or_visible_ids_rejected) ... ok
+test_five_rows_legible_hidden_ids_only (test_family_pilot_interactive_bound.BoundUXTests.test_five_rows_legible_hidden_ids_only) ... ok
+test_hmac_action_clinic_contact_generation_expiry_and_slot_binding (test_family_pilot_interactive_bound.BoundUXTests.test_hmac_action_clinic_contact_generation_expiry_and_slot_binding) ... ok
+test_missing_invalid_ttl_and_key_fail_closed (test_family_pilot_interactive_bound.BoundUXTests.test_missing_invalid_ttl_and_key_fail_closed) ... ok
+test_payload_validation_and_disabled_no_text_fallback (test_family_pilot_interactive_bound.BoundUXTests.test_payload_validation_and_disabled_no_text_fallback) ... ok
+test_text_containing_valid_hidden_id_cannot_select_or_confirm (test_family_pilot_interactive_bound.BoundUXTests.test_text_containing_valid_hidden_id_cannot_select_or_confirm) ... ok
+test_two_decisions_and_bound_back (test_family_pilot_interactive_bound.BoundUXTests.test_two_decisions_and_bound_back) ... ok
+test_plan_persists_in_same_event_and_input_type_ttl_forwarded (test_family_pilot_interactive_bound.IngestionTests.test_plan_persists_in_same_event_and_input_type_ttl_forwarded) ... ERROR
+test_stop_button_revokes_consent_without_patient_turn_or_queued_reply (test_family_pilot_interactive_bound.IngestionTests.test_stop_button_revokes_consent_without_patient_turn_or_queued_reply) ... ERROR
+test_duplicate_keys_rejected_in_signed_json (test_family_pilot_interactive_bound.ParserTests.test_duplicate_keys_rejected_in_signed_json) ... ok
+test_invite_button_ids_normalized_without_title_fallback (test_family_pilot_interactive_bound.ParserTests.test_invite_button_ids_normalized_without_title_fallback) ... ok
+test_mixed_and_unknown_reply_types_rejected (test_family_pilot_interactive_bound.ParserTests.test_mixed_and_unknown_reply_types_rejected) ... ok
+test_signature_failure_cannot_reach_parser (test_family_pilot_interactive_bound.ParserTests.test_signature_failure_cannot_reach_parser) ... ok
+test_signed_list_and_button_round_trip_preserves_id_and_type (test_family_pilot_interactive_bound.ParserTests.test_signed_list_and_button_round_trip_preserves_id_and_type) ... ok
+test_title_is_never_choice_fallback (test_family_pilot_interactive_bound.ParserTests.test_title_is_never_choice_fallback) ... ok
+test_disabled_and_malformed_payload_do_not_consume_claim_or_send (test_family_pilot_interactive_bound.SenderTests.test_disabled_and_malformed_payload_do_not_consume_claim_or_send) ... ERROR
+test_valid_payload_claim_commits_before_one_attempt_unknown_never_retries (test_family_pilot_interactive_bound.SenderTests.test_valid_payload_claim_commits_before_one_attempt_unknown_never_retries) ... ERROR
+test_acceptance_is_not_delivery (test_family_pilot_receipts.ReceiptTests.test_acceptance_is_not_delivery) ... ok
+test_all_status_orders_keep_delivery_and_failure_evidence (test_family_pilot_receipts.ReceiptTests.test_all_status_orders_keep_delivery_and_failure_evidence) ... ok
+test_already_accepted_reply_can_be_bound_without_changing_state (test_family_pilot_receipts.ReceiptTests.test_already_accepted_reply_can_be_bound_without_changing_state) ... ok
+test_binding_requires_matching_attempted_reply (test_family_pilot_receipts.ReceiptTests.test_binding_requires_matching_attempted_reply) ... ok
+test_caller_rollback_removes_uncommitted_evidence (test_family_pilot_receipts.ReceiptTests.test_caller_rollback_removes_uncommitted_evidence) ... ok
+test_conflicting_bindings_fail_closed (test_family_pilot_receipts.ReceiptTests.test_conflicting_bindings_fail_closed) ... ok
+test_database_error_propagates_not_acknowledged (test_family_pilot_receipts.ReceiptTests.test_database_error_propagates_not_acknowledged) ... ok
+test_duplicates_are_idempotent (test_family_pilot_receipts.ReceiptTests.test_duplicates_are_idempotent) ... ok
+test_failed_and_sent_do_not_confirm_delivery (test_family_pilot_receipts.ReceiptTests.test_failed_and_sent_do_not_confirm_delivery) ... ok
+test_identity_validation_before_sql (test_family_pilot_receipts.ReceiptTests.test_identity_validation_before_sql) ... ok
+test_invalid_status_rejected_before_sql (test_family_pilot_receipts.ReceiptTests.test_invalid_status_rejected_before_sql) ... ok
+test_no_raw_id_or_key_in_sql_storage_results (test_family_pilot_receipts.ReceiptTests.test_no_raw_id_or_key_in_sql_storage_results) ... ok
+test_orphan_persists_across_restart_then_binds (test_family_pilot_receipts.ReceiptTests.test_orphan_persists_across_restart_then_binds) ... ok
+test_parameters_not_interpolated (test_family_pilot_receipts.ReceiptTests.test_parameters_not_interpolated) ... ok
+test_persists_across_connection_restart (test_family_pilot_receipts.ReceiptTests.test_persists_across_connection_restart) ... ok
+test_receipt_before_bind_reconciles (test_family_pilot_receipts.ReceiptTests.test_receipt_before_bind_reconciles) ... ok
+test_tenant_and_recipient_isolation (test_family_pilot_receipts.ReceiptTests.test_tenant_and_recipient_isolation) ... ok
+test_unknown_outcome_never_enables_retry_or_changes_send_claim (test_family_pilot_receipts.ReceiptTests.test_unknown_outcome_never_enables_retry_or_changes_send_claim) ... ok
+test_wrong_key_cannot_correlate (test_family_pilot_receipts.ReceiptTests.test_wrong_key_cannot_correlate) ... ok
+test_claim_then_real_candidate_transport_then_applied_outbox (test_runtime_chain.RuntimeChain.test_claim_then_real_candidate_transport_then_applied_outbox) ... ok
+test_timeout_then_reconcile_get_only (test_runtime_chain.RuntimeChain.test_timeout_then_reconcile_get_only) ... ok
+test_uncertain_claim_never_calls_calendar (test_runtime_chain.RuntimeChain.test_uncertain_claim_never_calls_calendar) ... ok
+test_disabled_factory_has_no_io (test_family_host.HostTests.test_disabled_factory_has_no_io) ... ok
+test_existing_calendar_dispatch_without_free_recipient (test_family_host.HostTests.test_existing_calendar_dispatch_without_free_recipient) ... ok
+test_prompt_uses_committed_receipt_and_existing_sender (test_family_host.HostTests.test_prompt_uses_committed_receipt_and_existing_sender) ... ok
+test_receipt_mismatch_prevents_dispatch_and_send (test_family_host.HostTests.test_receipt_mismatch_prevents_dispatch_and_send) ... ok
+
+======================================================================
+ERROR: test_captured_exact_offer_structure_and_actual_ingest_event_then_replay (test_family_confirmation_provenance.ProvenanceTests.test_captured_exact_offer_structure_and_actual_ingest_event_then_replay)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 97, in test_captured_exact_offer_structure_and_actual_ingest_event_then_replay
+    result=self.ingest(capture_confirmation=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 92, in ingest
+    return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_default_off_keeps_original_insert_without_columns (test_family_confirmation_provenance.ProvenanceTests.test_default_off_keeps_original_insert_without_columns)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 113, in test_default_off_keeps_original_insert_without_columns
+    self.ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 92, in ingest
+    return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_event_failure_rolls_back_entire_outer_transaction (test_family_confirmation_provenance.ProvenanceTests.test_event_failure_rolls_back_entire_outer_transaction)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 127, in test_event_failure_rolls_back_entire_outer_transaction
+    with self.assertRaises(RuntimeError): self.ingest(capture_confirmation=True)
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 92, in ingest
+    return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_expiry_during_insert_rolls_back_proof_and_reservation (test_family_confirmation_provenance.ProvenanceTests.test_expiry_during_insert_rolls_back_proof_and_reservation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 120, in test_expiry_during_insert_rolls_back_proof_and_reservation
+    result=self.ingest(capture_confirmation=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 92, in ingest
+    return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_schema_fails_closed_without_legacy_fallback (test_family_confirmation_provenance.ProvenanceTests.test_missing_schema_fails_closed_without_legacy_fallback)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 134, in test_missing_schema_fails_closed_without_legacy_fallback
+    with self.assertRaises(RuntimeError): self.ingest(capture_confirmation=True)
+                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_confirmation_provenance.py", line 92, in ingest
+    return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_duplicate_missing_ledger_fails_before_dedup (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_duplicate_missing_ledger_fails_before_dedup)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 129, in test_duplicate_missing_ledger_fails_before_dedup
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_four_simultaneous_entries_zero_ddl (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_four_simultaneous_entries_zero_ddl)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 97, in test_four_simultaneous_entries_zero_ddl
+    results = list(pool.map(ingest, range(4)))
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/_base.py", line 401, in __get_result
+    raise self._exception
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42P01')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 114, in test_missing_table_and_column_roll_back_without_ack
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42P01')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 114, in test_missing_table_and_column_roll_back_without_ack
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42703')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 114, in test_missing_table_and_column_roll_back_without_ack
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42P01')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 114, in test_missing_table_and_column_roll_back_without_ack
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_table_and_column_roll_back_without_ack (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_missing_table_and_column_roll_back_without_ack) (state='42703')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 114, in test_missing_table_and_column_roll_back_without_ack
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_sender_missing_ledger_rolls_back_before_transport (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_sender_missing_ledger_rolls_back_before_transport)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 183, in test_sender_missing_ledger_rolls_back_before_transport
+    sender.send_prepared_reply_once(
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_send_once.py", line 68, in send_prepared_reply_once
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_unrelated_database_error_not_hidden (test_family_pilot_no_runtime_ddl.NoRuntimeDDLTests.test_unrelated_database_error_not_hidden)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 146, in test_unrelated_database_error_not_hidden
+    ingest()
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_no_runtime_ddl.py", line 77, in ingest
+    return pilot.ingest_pilot_message(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_plan_persists_in_same_event_and_input_type_ttl_forwarded (test_family_pilot_interactive_bound.IngestionTests.test_plan_persists_in_same_event_and_input_type_ttl_forwarded)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_interactive_bound.py", line 312, in test_plan_persists_in_same_event_and_input_type_ttl_forwarded
+    p.ingest_pilot_message(raw_event(), clinic_id="clinic", digest_key=KEY,
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_stop_button_revokes_consent_without_patient_turn_or_queued_reply (test_family_pilot_interactive_bound.IngestionTests.test_stop_button_revokes_consent_without_patient_turn_or_queued_reply)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_interactive_bound.py", line 288, in test_stop_button_revokes_consent_without_patient_turn_or_queued_reply
+    result = p.ingest_pilot_message(raw_event(identity="STOP", kind="button_reply"),
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_disabled_and_malformed_payload_do_not_consume_claim_or_send (test_family_pilot_interactive_bound.SenderTests.test_disabled_and_malformed_payload_do_not_consume_claim_or_send)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_interactive_bound.py", line 253, in test_disabled_and_malformed_payload_do_not_consume_claim_or_send
+    sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_send_once.py", line 68, in send_prepared_reply_once
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_valid_payload_claim_commits_before_one_attempt_unknown_never_retries (test_family_pilot_interactive_bound.SenderTests.test_valid_payload_claim_commits_before_one_attempt_unknown_never_retries)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_interactive_bound.py", line 271, in test_valid_payload_claim_commits_before_one_attempt_unknown_never_retries
+    result = sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_send_once.py", line 68, in send_prepared_reply_once
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+----------------------------------------------------------------------
+Ran 73 tests in 0.213s
+
+FAILED (errors=18)

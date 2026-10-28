@@ -4,7 +4,6 @@ import hashlib
 import hmac
 import json
 from datetime import timedelta
-from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import urllib.error
@@ -246,7 +245,7 @@ class SenderTests(unittest.TestCase):
         _, _, _, plan = make_offer()
         for payload, enabled, exc in ((plan, False, PermissionError), ({}, True, ValueError)):
             cur, connect, env, commits = self.fixture(payload, enabled=enabled)
-            with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=connect)}), \
+            with patch("nexus_adaptacao.google_service_scram_pg.connect_service", connect), \
                     patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
                     patch.object(sender.urllib.request, "build_opener") as network:
                 with self.assertRaises(exc):
@@ -265,7 +264,7 @@ class SenderTests(unittest.TestCase):
             raise urllib.error.URLError("synthetic unknown, no real network")
         transport = Mock()
         transport.open.side_effect = attempt
-        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=connect)}), \
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", connect), \
                 patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
                 patch.object(sender.urllib.request, "build_opener", return_value=transport):
             result = sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
@@ -282,7 +281,7 @@ class IngestionTests(unittest.TestCase):
         cur.__enter__ = Mock(return_value=cur); cur.__exit__ = Mock(return_value=False)
         conn = Mock(); conn.cursor.return_value = cur
         conn.__enter__ = Mock(return_value=conn); conn.__exit__ = Mock(return_value=False)
-        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=Mock(return_value=conn))}), \
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", return_value=conn), \
                 patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
                 patch("nexus_adaptacao.family_pilot_window.bootstrap"), patch.object(p, "_patient_turn") as turn:
             result = p.ingest_pilot_message(raw_event(identity="STOP", kind="button_reply"),
@@ -306,7 +305,7 @@ class IngestionTests(unittest.TestCase):
             self.assertEqual(kw["offer_ttl_seconds"], TTL)
             kw["reply_plan"].update(plan)
             return plan["interactive"]["body"]["text"]
-        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=Mock(return_value=conn))}), \
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", return_value=conn), \
                 patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
                 patch("nexus_adaptacao.family_pilot_window.bootstrap"), patch.object(p, "_patient_turn", side_effect=turn):
             p.ingest_pilot_message(raw_event(), clinic_id="clinic", digest_key=KEY,

@@ -2,7 +2,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import re
-import sys
 import threading
 from types import SimpleNamespace
 import unittest
@@ -92,7 +91,7 @@ class NoRuntimeDDLTests(unittest.TestCase):
                 connections.append(conn)
             barrier.wait(timeout=5)
             return conn
-        with patch.dict(sys.modules, {"psycopg": SimpleNamespace(connect=connect)}):
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", connect):
             with ThreadPoolExecutor(max_workers=4) as pool:
                 results = list(pool.map(ingest, range(4)))
         self.assertEqual(len(connections), 4)
@@ -109,7 +108,7 @@ class NoRuntimeDDLTests(unittest.TestCase):
                                 ("42703", "SELECT stage,motive")):
             with self.subTest(state=state):
                 conn = Connection(Cursor(fragment, MissingSchema(state)))
-                with patch.dict(sys.modules, {"psycopg": SimpleNamespace(connect=lambda *a, **k: conn)}):
+                with patch("nexus_adaptacao.google_service_scram_pg.connect_service", return_value=conn):
                     with self.assertRaises(PilotSchemaUnavailable):
                         ingest()
                 self.assertTrue(conn.rolled_back)
@@ -124,24 +123,25 @@ class NoRuntimeDDLTests(unittest.TestCase):
                     self.result = ("previous reply",)
         conn = Connection(DuplicateCursor("CROSS JOIN nexus_family_reply_receipts",
                                           MissingSchema("42P01")))
-        with patch.dict(sys.modules, {"psycopg": SimpleNamespace(connect=lambda *a, **k: conn)}):
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", return_value=conn):
             with self.assertRaises(PilotSchemaUnavailable):
                 ingest()
         self.assertTrue(conn.rolled_back)
         self.assertFalse(any("SELECT reply_text" in s for s in conn.cur.calls))
 
     def test_invalid_request_never_checks_schema_or_connects(self):
-        with patch.dict(sys.modules, {"psycopg": SimpleNamespace(
-                connect=lambda *a, **k: self.fail("Invalid request connected"))}):
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service",
+                   side_effect=AssertionError("Invalid request connected")) as connect:
             with self.assertRaises(ValueError):
                 pilot.ingest_pilot_message(
                     b"invalid-json", clinic_id="offline", digest_key=b"x"*32,
                     test_phone_number_id=PHONE, dsn="postgresql://unused-offline")
+            connect.assert_not_called()
 
     def test_unrelated_database_error_not_hidden(self):
         error = RuntimeError("connection lost")
         conn = Connection(Cursor("SELECT role,consent_confirmed", error))
-        with patch.dict(sys.modules, {"psycopg": SimpleNamespace(connect=lambda *a, **k: conn)}):
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", return_value=conn):
             with self.assertRaises(RuntimeError) as caught:
                 ingest()
         self.assertIs(caught.exception, error)
@@ -177,7 +177,7 @@ class NoRuntimeDDLTests(unittest.TestCase):
             "NEXUS_META_POSTGRES_DSN": "postgresql://unused-offline",
         }
         conn = Connection(Cursor("FROM nexus_family_reply_refs", MissingSchema("42P01")))
-        with patch.dict(sys.modules, {"psycopg": SimpleNamespace(connect=lambda *a, **k: conn)}):
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", return_value=conn):
             with patch.object(sender.urllib.request, "build_opener") as transport:
                 with self.assertRaises(PilotSchemaUnavailable):
                     sender.send_prepared_reply_once(

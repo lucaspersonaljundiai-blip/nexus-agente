@@ -1,7 +1,6 @@
 """No external Meta send or database activity; validate fictional pilot inputs."""
 import json
 import unittest
-from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from nexus_adaptacao import family_pilot_pg as p
@@ -65,7 +64,7 @@ class FamilyPilotParserTests(unittest.TestCase):
             "NEXUS_FAMILY_SEND_ALLOWED_ROLE":"PAI",
         }
         db = Mock()
-        with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=db)}), \
+        with patch("nexus_adaptacao.google_service_scram_pg.connect_service", db), \
                 patch.object(sender.urllib.request, "build_opener") as transport, \
                 self.assertRaisesRegex(ValueError, "Invalid pilot sender"):
             sender.send_prepared_reply_once(env,
@@ -84,7 +83,7 @@ class FamilyPilotParserTests(unittest.TestCase):
                 if role is not None:
                     env["NEXUS_FAMILY_SEND_ALLOWED_ROLE"] = role
                 db = Mock()
-                with patch.dict("sys.modules", {"psycopg": SimpleNamespace(connect=db)}), \
+                with patch("nexus_adaptacao.google_service_scram_pg.connect_service", db), \
                         patch.object(sender.urllib.request, "build_opener") as transport, \
                         self.assertRaisesRegex(PermissionError, "target role not authorized"):
                     sender.send_prepared_reply_once(env, clinic_id="clinic",
