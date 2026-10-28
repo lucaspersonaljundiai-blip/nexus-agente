@@ -77,7 +77,9 @@ def inspect_sources(entry: str, handler: str, sender: str) -> dict[str, bool]:
     modules = (entry_ast, handler_ast)
     # Only module-level WSGI callables count; a nested dead-code decoy cannot
     # provide the callable imported by Gunicorn.
-    functions = [n for m in modules for n in m.body
+    # Python modules have separate global namespaces. A sender imported in
+    # WSGI is NOT available by that name in a separately imported handler.
+    functions = [(m, n) for m in modules for n in m.body
                  if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
                  and n.name == "application"]
     sender_defs = {n.name for n in sender_ast.body
@@ -96,25 +98,31 @@ def inspect_sources(entry: str, handler: str, sender: str) -> dict[str, bool]:
     startup_calls = [stmt.value for stmt in entry_ast.body
                      if isinstance(stmt, ast.Expr)
                      and isinstance(stmt.value, ast.Call)]
-    migration = any(_name(n.func) == "_operator_whatsapp.migrate_if_enabled"
-                    for n in startup_calls)
+    migration = _imports_sender(entry_ast) and any(
+        _name(n.func) == "_operator_whatsapp.migrate_if_enabled"
+        for n in startup_calls)
 
     dispatch = any(
-        isinstance(node, ast.If) and _route_in_if(node)
+        _imports_sender(module) and isinstance(node, ast.If)
+        and _route_in_if(node)
         and _calls(ast.Module(body=node.body, type_ignores=[]),
                    "_operator_whatsapp.application")
-        for fun in functions for node in _active_nodes(fun)
+        for module, fun in functions for node in _active_nodes(fun)
     )
 
     signed_receipt = any(
-        any(verified.lineno < receipt.lineno
+        _imports_sender(module) and any(
+            verified.lineno < receipt.lineno
             for verified in _calls(fun, "inspect_signed_webhook")
             for receipt in _calls(fun, "_operator_whatsapp.record_verified_statuses"))
-        for fun in functions
+        for module, fun in functions
     )
     return {
         "sender_contract": sender_contract,
-        "sender_import": any(_imports_sender(m) for m in modules),
+        "sender_import": _imports_sender(entry_ast) and all(
+            _imports_sender(module) for module, fun in functions
+            if _calls(fun, "_operator_whatsapp.application")
+            or _calls(fun, "_operator_whatsapp.record_verified_statuses")),
         "startup_migration": migration,
         "operator_dispatch": dispatch,
         "signed_receipt_order": signed_receipt,
