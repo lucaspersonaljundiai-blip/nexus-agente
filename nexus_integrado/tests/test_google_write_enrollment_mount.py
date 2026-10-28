@@ -118,7 +118,8 @@ class SplitHostRegressionTests(unittest.TestCase):
         expected = {'/oauth/google/status': 'GET', '/oauth/google/start': 'POST',
             '/oauth/google/callback': 'GET', '/operator/login': 'GET',
             '/operator/login/start': 'POST', '/operator/login/callback': 'GET'}
-        self.assertEqual(expected, gi.ROUTES)
+        self.assertEqual(expected, {path: gi.ROUTES[path] for path in expected})
+        self.assertEqual(set(expected) | gi.CEREMONY_ROUTES | gi.IDENTIFICATION_ROUTES, set(gi.ROUTES))
         for path, method in expected.items():
             env = {'PATH_INFO': path, 'REQUEST_METHOD': method}
             start = Mock(); result = [b'unchanged-read-login']
@@ -150,7 +151,7 @@ class SplitHostRegressionTests(unittest.TestCase):
         with patch.object(gi, 'application', google), patch.dict(os.environ, {}, clear=True):
             self.assertEqual((200, b'alive'), tuple(self.request('/healthz')[k] for k in ('status', 'body')))
             self.assertEqual(503, self.request('/webhooks/whatsapp')['status'])
-            for path in (PAGE+'/', PAGE+'/create', PAGE+'/callback/other', '/operator/enroll'):
+            for path in (PAGE+'/', PAGE+'/create', PAGE+'/callback/other', '/operator/enroll/unknown'):
                 self.assertEqual(404, self.request(path)['status'])
             with patch.dict(os.environ, {'NEXUS_META_PROBE_ENABLED': '1',
                     'NEXUS_META_VERIFY_TOKEN': 'synthetic-private-token-012345678901234567890'}):
