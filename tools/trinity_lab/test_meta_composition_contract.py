@@ -138,5 +138,22 @@ class ContractChecks(unittest.TestCase):
         )
         self.assertFalse(inspect_sources(source, "", SENDER)["operator_dispatch"])
 
+    def test_split_handler_does_not_inherit_wsgi_sender_import(self):
+        starter = "from . import operator_whatsapp_send as _operator_whatsapp\n_operator_whatsapp.migrate_if_enabled({})"
+        handler = ENTRY.replace(
+            "from . import operator_whatsapp_send as _operator_whatsapp\n", ""
+        ).replace("_operator_whatsapp.migrate_if_enabled({})\n", "")
+        checks = inspect_sources(starter, handler, SENDER)
+        self.assertFalse(checks["sender_import"])
+        self.assertFalse(checks["operator_dispatch"])
+        self.assertFalse(checks["signed_receipt_order"])
+
+    def test_split_wsgi_migration_does_not_inherit_handler_sender_import(self):
+        starter = "_operator_whatsapp.migrate_if_enabled({})"
+        handler = ENTRY.replace("_operator_whatsapp.migrate_if_enabled({})\n", "")
+        checks = inspect_sources(starter, handler, SENDER)
+        self.assertFalse(checks["sender_import"])
+        self.assertFalse(checks["startup_migration"])
+
 if __name__ == "__main__":
     unittest.main()
