@@ -7,8 +7,6 @@ import hmac
 from io import BytesIO
 import json
 import os
-import sys
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -105,8 +103,8 @@ class FamilyPilotWSGITTLTests(unittest.TestCase):
         for state in ("42P01", "42703"):
             with self.subTest(sqlstate=state):
                 connection = FailingConnection(state)
-                with patch.dict(sys.modules, {"psycopg": SimpleNamespace(
-                        connect=lambda *a, **k: connection)}):
+                with patch("nexus_adaptacao.google_service_scram_pg.connect_service",
+                           return_value=connection) as connect:
                     with patch.object(pilot, "ingest_pilot_message",
                                       wraps=pilot.ingest_pilot_message) as ingest:
                         with patch.object(sender, "send_prepared_reply_once") as send:
@@ -114,6 +112,9 @@ class FamilyPilotWSGITTLTests(unittest.TestCase):
                 self.assertEqual(response["status"], "503 Service Unavailable")
                 self.assertEqual(response["body"], b"inbox_unavailable")
                 self.assertEqual(response["headers"]["Retry-After"], "300")
+                connect.assert_called_once_with(
+                    ENV["NEXUS_META_POSTGRES_DSN"], connect_timeout=5,
+                    options="-c statement_timeout=5000 -c lock_timeout=2000")
                 self.assertTrue(connection.rolled_back)
                 self.assertEqual(len(connection.calls), 1)
                 self.assertEqual(ingest.call_args.kwargs["offer_ttl_seconds"], 300)

@@ -1,40 +1,52 @@
-# Compatibilidade offline das ofertas — 28/10/2026
+# Contratos offline do piloto — 28/10/2026
 
-Base Skynet: `496dfc8a0e61f6513ed1a3bae83b95c232aec41a`, branch `feat/skynet-piloto-google-whatsapp-20261028`.
-Referências: PR #86 (laboratório Morpheus), #46 (piloto), #171 (leitura do banco já concluída).
+Base de produto Skynet: `496dfc8a0e61f6513ed1a3bae83b95c232aec41a`. Proposta: PR #174. Referências: #46, #86 e #171.
 
-## Resultado e mudança
+## Problema corrigido
 
-O handler Meta desta base já passa `offer_ttl_seconds=300`. Não é necessário copiar o motor SQLite da PR #86 para esse runtime PostgreSQL. O caminho Calendar separado recebe o prazo pelo bootstrap administrativo; este ensaio não afirma que a configuração implantada seja de 300 segundos.
+Os testes de ingestão Calendar e de erro de schema no WSGI substituíam o módulo `psycopg` inteiro. O produto passou a conectar pela fábrica `google_service_scram_pg.connect_service`, que importa partes reais do driver. Assim, os testes falhavam antes de alcançar as transações que deveriam verificar.
 
-Foi acrescentado somente um verificador Morpheus e quatro testes de fronteira em `tools/morpheus_lab`, com evidências. Nenhum módulo ou teste existente da Skynet, sender, recibos, configuração ou workflow foi alterado.
+Nesta rodada, o comando normal dos dois módulos reproduziu **14 testes, 2 falhas de subtestes e 9 erros** (`fixture_baseline.log`). As duas fixtures agora substituem apenas `connect_service`, devolvendo os mesmos doubles transacionais. O teste WSGI também exige a chamada com a DSN e os timeouts esperados. Todas as assertivas anteriores de rollback, journal, deduplicação, assinatura e bloqueio de envio permanecem. Nenhum módulo de produto foi alterado.
 
-A execução direta dos 52 contratos legados terminou com 2 falhas de subtestes e 9 erros (`baseline.log`). Os doubles substituíam `sys.modules['psycopg']`, mas o runtime passou a importar e chamar `google_service_scram_pg.connect_service`; os doubles não representam esse novo ponto de conexão. A primeira falha de import não demonstra defeito no PostgreSQL hospedado.
+O runner Morpheus deixou de instalar o adaptador global de compatibilidade. As fixtures corrigidas funcionam diretamente com `unittest`; os testes SCRAM continuam exercitando a fábrica real com doubles do driver, em escopo separado. O driver instalado não comprova autenticação negociada em rede.
 
-O verificador faz uma adaptação exclusivamente no processo de testes: encaminha a fábrica de conexão ao double explícito de cada teste e rejeita o driver real nessa etapa. Em seguida restaura a fábrica e testa seu contrato de autenticação separadamente. Essa adaptação não corrige nem torna verde automaticamente o comando antigo de CI; os testes originais permanecem intactos.
+## Resultado desta rodada
 
-| Grupo executado | Testes | Resultado |
+| Grupo | Testes distintos | Resultado |
 |---|---:|---|
-| WSGI/HMAC, snapshot, vencimento após INSERT, journal Calendar e sender/recibos, com adaptação de fixtures | 52 | PASS |
-| Fronteiras exatas de 300 segundos no motor atual | 4 | PASS |
-| Fábrica SCRAM e conexão dos consumidores, sem adaptação da fábrica | 14 | PASS |
+| WSGI/HMAC, snapshots, vencimento durante INSERT, journal Calendar e sender/recibos | 52 | PASS |
+| Limites exatos de 299/300 segundos | 4 | PASS |
+| Contratos da fábrica SCRAM e seus consumidores | 14 | PASS |
 
-Total desta execução: **70 testes locais, zero falhas/erros/skips**. Não somar aos 186 testes históricos da PR #86. Os quatro casos novos verificam confirmação aos 299 segundos e replay único; rejeição aos 300 após restauração de sessão serializada; seleção vencida; rollback de uma inserção cuja espera atravessa o prazo. A restauração de uma linha em um novo cursor simulado não é teste de reinício real do processo ou do banco.
+**70 testes distintos, zero falhas, erros ou skips**, executados em dois modos: `unittest` direto (`native_unittest.log`) e runner atualizado (`validation.log` / `result.json`). Os dois modos não somam 140 testes distintos. Não somar resultados de execuções anteriores ou da PR #86.
+
+Os quatro casos de fronteira verificam confirmação aos 299 segundos e replay único; rejeição aos 300 após restauração de sessão serializada; seleção vencida; rollback de uma inserção cuja espera atravessa o prazo. São doubles SQL, não reinício real de processo/banco. O caminho Meta já passa 300 segundos. O caminho Calendar separado recebe o prazo da configuração administrativa; sua configuração implantada não foi inspecionada nesta rodada.
 
 ## Reprodução
 
-Usar a árvore desta entrega, com as dependências do repositório já disponíveis, e executar da raiz:
+Da raiz da árvore desta PR, com as dependências do repositório instaladas:
 
 ```bash
+PYTHONDONTWRITEBYTECODE=1 \
+PYTHONPATH=.:nexus_integrado:nexus_integrado/tests:tools/morpheus_lab \
+python -m unittest -v \
+  test_family_pilot_wsgi_ttl300 \
+  test_family_pilot_offer_snapshot \
+  test_family_pilot_post_insert_deadline \
+  test_family_pilot_calendar_gate \
+  test_operator_whatsapp_split_mount \
+  test_runtime_offer_300 \
+  test_google_service_scram_pg
+
 PYTHONDONTWRITEBYTECODE=1 python tools/morpheus_lab/verify_runtime_offer_300.py
 ```
 
-Ambiente executado: Python 3.12.14, psycopg 3.3.6 e libpq 18.6 reutilizados do ambiente local. O runner verifica os hashes Git dos 378 arquivos-base materializados antes de importar o código. `source_manifest.json` permite reproduzir essa conferência em um checkout completo. O teste não executa todos os arquivos do manifesto nem representa a suíte integral.
+Python 3.12.14, psycopg 3.3.6, libpq 18.6 reutilizados do ambiente local. Os subprocessos foram executados sem configuração operacional herdada. No runner, sockets e conexões reais do driver ficam bloqueados, além do ambiente vazio. `source_manifest.json` verifica 378 blobs antes dos imports; os dois testes alterados também guardam `base_git_blob_sha` para comparação com a base Skynet. Os demais 376 arquivos do manifesto permanecem iguais à base. O manifesto não significa que todos esses arquivos foram executados.
 
-`result.json` é o resultado da execução final; `validation.log` contém os nomes dos testes. Sockets e conexões reais do driver ficam bloqueados, ambiente de configuração vazio, fixtures sintéticas, zero I/O de provedores. O baseline foi executado com dependência disponível; a tentativa preliminar sem driver não é contada como resultado do produto.
+`baseline.log` preserva a execução histórica anterior da PR; o baseline da correção atual é `fixture_baseline.log`. Os logs usam apenas fixtures sintéticas.
 
-## Limites e próxima dependência
+## Limites e continuidade
 
-Não houve merge, deploy, alteração de dados/configuração/credenciais, mensagem real, gasto ou CI remota. PostgreSQL, autenticação SCRAM negociada em rede, Meta e Google reais **não foram validados**. O GET/POST do WSGI é chamado localmente; os contratos de ingestão e Calendar usam doubles, não uma única jornada externa.
+Não foi executada a suíte integral do repositório nem CI remota. A correção dos dois módulos não garante que todas as fixtures antigas do projeto estejam migradas. Não houve merge, deploy, alteração de serviço, banco, credencial ou configuração, mensagem real ou custo novo. Nenhuma conexão com PostgreSQL, Meta ou Google reais foi validada.
 
-A leitura manual de privilégios/estrutura já foi encerrada na #171: não pedir nova coleta. Resta executar M0 no host de integração autorizado, com bootstrap, concessões e agenda de testes válidos e evidência correlacionada de uma mesma execução. Esta rodada não consultou o serviço Render nem confirma seu SHA atual. Não cria novo gate antes do piloto nem altera a matriz E2E.
+A coleta manual da #171 já foi concluída e não deve ser repetida. A próxima dependência operacional continua sendo uma jornada M0 no host de integração autorizado, com oferta, escolha, confirmação, persistência, evento Google e recibo Meta correlacionados. Esta entrega não cria gate adicional nem promove critérios E2E. Render não foi consultado nesta rodada.

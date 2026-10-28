@@ -64,7 +64,7 @@ test_sender_absent_off_nonliteral_gate_returns_503_without_io (test_operator_wha
 test_unmatched_receipt_and_observer_failure_keep_legacy_fail_closed (test_operator_whatsapp_split_mount.OperatorSplitMountTests.test_unmatched_receipt_and_observer_failure_keep_legacy_fail_closed) ... ok
 
 ----------------------------------------------------------------------
-Ran 52 tests in 0.051s
+Ran 52 tests in 0.033s
 
 OK
 test_confirmation_at_299_after_restore_and_replay_inserts_once (test_runtime_offer_300.RuntimeOffer300Tests.test_confirmation_at_299_after_restore_and_replay_inserts_once) ... ok
@@ -92,6 +92,6 @@ test_production_four_connection_sites_use_shared_factory (test_google_service_sc
 test_sender_auth_failure_prevents_provider_attempt (test_google_service_scram_pg.WiringTests.test_sender_auth_failure_prevents_provider_attempt) ... ok
 
 ----------------------------------------------------------------------
-Ran 14 tests in 0.025s
+Ran 14 tests in 0.024s
 
 OK

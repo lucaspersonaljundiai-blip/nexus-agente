@@ -1,0 +1,227 @@
+NEXUS_GOOGLE_RUNTIME {"enabled": false, "google_connected": false, "missing_settings": ["NEXUS_GOOGLE_CLIENT_ID", "NEXUS_GOOGLE_CLIENT_SECRET", "NEXUS_GOOGLE_ORIGIN", "NEXUS_GOOGLE_BINDINGS_JSON", "NEXUS_GOOGLE_ENCRYPTION_KEY_B64", "NEXUS_GOOGLE_INDEX_KEY_B64", "NEXUS_META_POSTGRES_DSN"], "oauth_routes_published": true}
+test_confirmation_stages_same_transaction_holds_outbox_and_deduplicates (test_family_pilot_calendar_gate.CalendarGateTests.test_confirmation_stages_same_transaction_holds_outbox_and_deduplicates) ... ERROR
+test_default_off_ignores_provider_and_retains_legacy_menu (test_family_pilot_calendar_gate.CalendarGateTests.test_default_off_ignores_provider_and_retains_legacy_menu) ... ERROR
+test_disabled_journal_rejected_before_ingest (test_family_pilot_calendar_gate.CalendarGateTests.test_disabled_journal_rejected_before_ingest) ... ok
+test_journal_failure_rolls_back_booking_event_and_session (test_family_pilot_calendar_gate.CalendarGateTests.test_journal_failure_rolls_back_booking_event_and_session) ... ERROR
+test_legacy_offer_not_promoted_to_google (test_family_pilot_calendar_gate.CalendarGateTests.test_legacy_offer_not_promoted_to_google) ... ERROR
+test_mapping_change_rejected_without_booking (test_family_pilot_calendar_gate.CalendarGateTests.test_mapping_change_rejected_without_booking) ... ERROR
+test_missing_mapping_never_offers_fictional_slots (test_family_pilot_calendar_gate.CalendarGateTests.test_missing_mapping_never_offers_fictional_slots) ... ERROR
+test_naive_dates_rejected_before_offer (test_family_pilot_calendar_gate.CalendarGateTests.test_naive_dates_rejected_before_offer) ... ERROR
+test_provider_cannot_suppress_failed_transaction_and_authorize_ack (test_family_pilot_calendar_gate.CalendarGateTests.test_provider_cannot_suppress_failed_transaction_and_authorize_ack) ... ERROR
+test_provider_cannot_suppress_lost_commit_ack (test_family_pilot_calendar_gate.CalendarGateTests.test_provider_cannot_suppress_lost_commit_ack) ... ERROR
+test_disabled_pilot_stays_disabled (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_disabled_pilot_stays_disabled) ... ok
+test_invalid_signature_never_reaches_pilot_or_send (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_invalid_signature_never_reaches_pilot_or_send) ... NEXUS_META_REJECT stage=signature_or_route reason=signature_mismatch
+ok
+test_missing_schema_returns_503_without_success_ack_or_send (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_missing_schema_returns_503_without_success_ack_or_send) ... NEXUS_FAMILY_PILOT result=persistence_failure
+
+  test_missing_schema_returns_503_without_success_ack_or_send (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_missing_schema_returns_503_without_success_ack_or_send) (sqlstate='42P01') ... FAIL
+NEXUS_FAMILY_PILOT result=persistence_failure
+  test_missing_schema_returns_503_without_success_ack_or_send (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_missing_schema_returns_503_without_success_ack_or_send) (sqlstate='42703') ... FAIL
+test_verified_fictional_event_passes_explicit_300_to_caller (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_verified_fictional_event_passes_explicit_300_to_caller) ... NEXUS_FAMILY_PILOT result=accepted kind=message new=false
+ok
+
+======================================================================
+ERROR: test_confirmation_stages_same_transaction_holds_outbox_and_deduplicates (test_family_pilot_calendar_gate.CalendarGateTests.test_confirmation_stages_same_transaction_holds_outbox_and_deduplicates)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 155, in test_confirmation_stages_same_transaction_holds_outbox_and_deduplicates
+    offer=self.select()
+          ^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 133, in select
+    result=self.ingest(self.raw('2'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_default_off_ignores_provider_and_retains_legacy_menu (test_family_pilot_calendar_gate.CalendarGateTests.test_default_off_ignores_provider_and_retains_legacy_menu)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 147, in test_default_off_ignores_provider_and_retains_legacy_menu
+    result=self.ingest(self.raw('2'),calendar_enabled=False,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_journal_failure_rolls_back_booking_event_and_session (test_family_pilot_calendar_gate.CalendarGateTests.test_journal_failure_rolls_back_booking_event_and_session)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 173, in test_journal_failure_rolls_back_booking_event_and_session
+    offer=self.select(); self.cur.fail_journal=True
+          ^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 133, in select
+    result=self.ingest(self.raw('2'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_legacy_offer_not_promoted_to_google (test_family_pilot_calendar_gate.CalendarGateTests.test_legacy_offer_not_promoted_to_google)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 190, in test_legacy_offer_not_promoted_to_google
+    self.ingest(self.raw('2'),calendar_enabled=False)
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_mapping_change_rejected_without_booking (test_family_pilot_calendar_gate.CalendarGateTests.test_mapping_change_rejected_without_booking)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 183, in test_mapping_change_rejected_without_booking
+    offer=self.select()
+          ^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 133, in select
+    result=self.ingest(self.raw('2'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_missing_mapping_never_offers_fictional_slots (test_family_pilot_calendar_gate.CalendarGateTests.test_missing_mapping_never_offers_fictional_slots)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 141, in test_missing_mapping_never_offers_fictional_slots
+    result=self.ingest(self.raw('2'),calendar_provider=None,calendar_adapter=None)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_naive_dates_rejected_before_offer (test_family_pilot_calendar_gate.CalendarGateTests.test_naive_dates_rejected_before_offer)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 198, in test_naive_dates_rejected_before_offer
+    with self.assertRaises(CalendarJournalRejected): self.ingest(self.raw('2'))
+                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_provider_cannot_suppress_failed_transaction_and_authorize_ack (test_family_pilot_calendar_gate.CalendarGateTests.test_provider_cannot_suppress_failed_transaction_and_authorize_ack)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 207, in test_provider_cannot_suppress_failed_transaction_and_authorize_ack
+    offer=self.select(); self.cur.fail_journal=True
+          ^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 133, in select
+    result=self.ingest(self.raw('2'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+ERROR: test_provider_cannot_suppress_lost_commit_ack (test_family_pilot_calendar_gate.CalendarGateTests.test_provider_cannot_suppress_lost_commit_ack)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 220, in test_provider_cannot_suppress_lost_commit_ack
+    offer=self.select()
+          ^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 133, in select
+    result=self.ingest(self.raw('2'))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_calendar_gate.py", line 129, in ingest
+    return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_schema.py", line 18, in checked
+    return function(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/family_pilot_pg.py", line 689, in ingest_pilot_message
+    from .google_service_scram_pg import connect_service
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/nexus_adaptacao/google_service_scram_pg.py", line 9, in <module>
+    from psycopg.conninfo import conninfo_to_dict
+ModuleNotFoundError: No module named 'psycopg.conninfo'; 'psycopg' is not a package
+
+======================================================================
+FAIL: test_missing_schema_returns_503_without_success_ack_or_send (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_missing_schema_returns_503_without_success_ack_or_send) (sqlstate='42P01')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_wsgi_ttl300.py", line 117, in test_missing_schema_returns_503_without_success_ack_or_send
+    self.assertTrue(connection.rolled_back)
+AssertionError: False is not true
+
+======================================================================
+FAIL: test_missing_schema_returns_503_without_success_ack_or_send (test_family_pilot_wsgi_ttl300.FamilyPilotWSGITTLTests.test_missing_schema_returns_503_without_success_ack_or_send) (sqlstate='42703')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/c0b41b3023aa/nexus-integration/nexus_integrado/tests/test_family_pilot_wsgi_ttl300.py", line 117, in test_missing_schema_returns_503_without_success_ack_or_send
+    self.assertTrue(connection.rolled_back)
+AssertionError: False is not true
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.020s
+
+FAILED (failures=2, errors=9)

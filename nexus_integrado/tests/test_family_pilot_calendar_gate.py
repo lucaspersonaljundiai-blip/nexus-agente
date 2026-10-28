@@ -4,8 +4,6 @@ from dataclasses import replace
 from datetime import timedelta
 import copy
 import json
-import sys
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -124,7 +122,8 @@ class CalendarGateTests(unittest.TestCase):
         self.conn=Connection(self.cur)
         args=dict(calendar_enabled=True,calendar_provider=self.provider,calendar_adapter=self.adapter)
         args.update(kwargs)
-        with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.conn)}), \
+        with patch('nexus_adaptacao.google_service_scram_pg.connect_service',
+                   return_value=self.conn), \
              patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
             return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
                 test_phone_number_id=PHONE,dsn='postgresql://offline',offer_ttl_seconds=TTL,**args)

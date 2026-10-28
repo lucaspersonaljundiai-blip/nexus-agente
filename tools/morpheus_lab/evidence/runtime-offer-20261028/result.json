@@ -2,7 +2,7 @@
   "scope": "offline-only",
   "runtime_base": "496dfc8a0e61f6513ed1a3bae83b95c232aec41a",
   "verified_source_blobs": 378,
-  "fixture_adapted_contracts": {
+  "native_fixture_contracts": {
     "tests": 52,
     "failures": 0,
     "errors": 0,
