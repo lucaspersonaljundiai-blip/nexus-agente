@@ -120,5 +120,23 @@ class ContractChecks(unittest.TestCase):
         )
         self.assertFalse(inspect_sources(source, "", SENDER)["operator_dispatch"])
 
+    def test_unreachable_true_else_does_not_prove_signed_receipt(self):
+        source = ENTRY.replace(
+            '    inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})',
+            '    if True:\n        pass\n    else:\n'
+            '        inspected = inspect_signed_webhook(b"payload", "sig", "secret", {})',
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["signed_receipt_order"])
+
+    def test_unreachable_true_else_does_not_prove_operator_dispatch(self):
+        source = ENTRY.replace(
+            '    if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:\n'
+            '        return _operator_whatsapp.application(environ, start_response, {})',
+            '    if True:\n        pass\n    else:\n'
+            '        if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:\n'
+            '            return _operator_whatsapp.application(environ, start_response, {})',
+        )
+        self.assertFalse(inspect_sources(source, "", SENDER)["operator_dispatch"])
+
 if __name__ == "__main__":
     unittest.main()
