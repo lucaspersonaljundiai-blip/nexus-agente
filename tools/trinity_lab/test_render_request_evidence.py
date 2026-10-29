@@ -37,6 +37,38 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertEqual(safe_request_row(request('/operator/calendar/read/start',
                     method='POST', statusCode='200'))['path'], '/operator/calendar/read/start')
 
+    def test_read_check_preserves_diagnostic_route_only(self):
+        row = request('/operator/calendar/read/check?patient=PRIVATE_PATIENT',
+                      method='POST', statusCode='503')
+        actual = safe_request_row(row)
+        self.assertEqual(actual['path'], '/operator/calendar/read/check')
+        self.assertEqual(actual['status'], 503)
+        self.assertNotIn('PRIVATE', repr(actual))
+
+    def test_write_enrollment_routes_preserve_only_exact_path(self):
+        paths = ('/operator/calendar/write/session', '/operator/calendar/write/start',
+                 '/operator/calendar/write/callback')
+        for endpoint in paths:
+            with self.subTest(endpoint=endpoint):
+                actual = safe_request_row(request(endpoint + '?code=PRIVATE_CODE&state=PRIVATE_STATE'))
+                self.assertEqual(actual['path'], endpoint)
+                self.assertNotIn('PRIVATE_', repr(actual))
+
+    def test_google_callback_query_sanitized(self):
+        actual = safe_request_row(request('/oauth/google/callback?code=PRIVATE_CODE&state=PRIVATE_STATE'))
+        self.assertEqual(actual['path'], '/oauth/google/callback')
+        self.assertNotIn('PRIVATE', repr(actual))
+
+    def test_path_prefixes_and_suspicious_segments_fail_closed(self):
+        for endpoint in ('/operator/calendar/write/callback/patient42',
+                         '/operator/calendar/read/check/secret',
+                         '/oauth/google/callback/token',
+                         '/operator/calendar/write/unknown?code=SECRET'):
+            with self.subTest(endpoint=endpoint):
+                actual = safe_request_row(request(endpoint))
+                self.assertEqual(actual['path'], '[redacted-path]')
+                self.assertNotIn('SECRET', repr(actual))
+
     def test_input_with_non_request_type_skipped(self):
         self.assertIsNone(safe_request_row(request('/operator/login', type='app')))
 
