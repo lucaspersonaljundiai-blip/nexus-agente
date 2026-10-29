@@ -120,6 +120,29 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                 self.assertEqual(json.loads(stream.getvalue()), expected_result)
                 self.assertNotIn('PRIVATE', stream.getvalue())
 
+    def test_cli_rejects_malformed_log_records_instead_of_claiming_zero_requests(self):
+        malformed_pages = (
+            {'logs': [{'labels': 'PRIVATE_INVALID_RECORD'}]},
+            {'logs': [None]},
+            {'logs': [request('/operator/login'), {'labels': {'type': 'request'}}]},
+        )
+        for page in malformed_pages:
+            with self.subTest(page_type=type(page['logs'][-1]).__name__):
+                stdout = io.StringIO()
+                with patch('sys.stdin', io.StringIO(json.dumps(page))), contextlib.redirect_stdout(stdout):
+                    code = main()
+                self.assertEqual(code, 2)
+                self.assertEqual(json.loads(stdout.getvalue()), {'requests': [], 'error': 'invalid_input'})
+                self.assertNotIn('PRIVATE', stdout.getvalue())
+
+    def test_cli_valid_app_only_page_is_empty_but_not_an_error(self):
+        payload = {'logs': [request('/operator/login', type='app')]}
+        stdout = io.StringIO()
+        with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
+            code = main()
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue()), {'requests': []})
+
 
 if __name__ == '__main__':
     unittest.main()
