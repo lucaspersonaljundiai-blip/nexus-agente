@@ -29,6 +29,10 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         actual = safe_request_row(request('/patient/secret-id/jane?token=PRIVATE'))
         self.assertEqual(actual['path'], '[redacted-path]')
 
+    def test_malformed_url_authority_redacted(self):
+        actual = safe_request_row(request('//[PRIVATE?code=SECRET'))
+        self.assertEqual(actual['path'], '[redacted-path]')
+
     def test_known_calendar_path_is_safe(self):
         self.assertEqual(safe_request_row(request('/operator/calendar/read/start',
                     method='POST', statusCode='200'))['path'], '/operator/calendar/read/start')
