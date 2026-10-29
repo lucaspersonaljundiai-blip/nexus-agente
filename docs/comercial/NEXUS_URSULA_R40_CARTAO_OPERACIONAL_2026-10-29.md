@@ -1,0 +1,27 @@
+# NEXUS • Úrsula | Cartão operacional R40 (29/10/2026)
+
+**Material de preparação; nenhum contato, treinamento real, gasto ou autorização de disparo nesta rodada.** Projeto NEXUS está **em desenvolvimento**, sem alegação de piloto homologado, ganhos garantidos, integração completa ou comissão.
+
+## WhatsApp — mensagens curtas e individuais (D0 futuro, autorizado)
+
+**Representante odontológico:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Estamos ouvindo profissionais do setor sobre desafios de agenda e atendimento nas clínicas odontológicas. Como você conhece esse mercado, faria sentido uma conversa breve para contribuir com a pesquisa?”
+
+**Contador de clínicas:** “Olá! Sou Úrsula, da equipe do NEXUS. Estamos pesquisando como clínicas odontológicas lidam com faltas, cancelamentos e agenda ociosa. Sua experiência com consultórios pode ajudar a entender o problema real. Posso explicar a pesquisa em dois minutos?”
+
+**Consultor de gestão:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS. Estamos estudando uma secretária digital para consultórios e ouvindo quem atua com gestão de clínicas. Gostaria de fazer duas perguntas rápidas para saber se uma colaboração faria sentido. Podemos conversar?”
+
+## Ligação humana — até 30 segundos, **somente depois de D1/D2**
+
+“Bom dia, meu nome é Úrsula e falo pelo Projeto NEXUS, criado pelo Lucas. Enviamos uma mensagem há alguns dias sobre uma pesquisa com profissionais que conhecem clínicas odontológicas. Estamos estudando como facilitar a agenda e o atendimento pelo WhatsApp. Você pode conversar por dois minutos ou prefere que eu não volte a incomodar?”
+
+**Perguntas de qualificação (usar duas):** (1) “Você atende ou visita donos de clínicas com frequência?” (2) “Qual dificuldade de agenda você mais ouve?” (3) “Gostaria de responder à pesquisa ou encaminhar convite a algum gestor somente se ele concordar?”
+
+**Objeções:** “Estou ocupado” → “Compreendo. Prefere só a mensagem ou que encerremos?” | “O que vendem?” → “É uma secretária digital em desenvolvimento; hoje estamos ouvindo o mercado, não fechando venda.” | “Pagam comissão?” → “Não há comissão aprovada para esta pesquisa.” | “Onde acharam meu contato?” → “No canal profissional público informado pela empresa/fabricante; podemos cessar os contatos.” | “Não tenho interesse” → agradecer, registrar recusa, não insistir.
+
+## Controle e validações
+
+Propostos **3 R** (R04 Amanda, R18 Carlos, R31 Fabrício), **3 A** (A01 Consultiva, A11 Alvo, A04 HGA), **3 C** (C02 VPRO, C06 Tomaz, C20 BKZ). **C02 WhatsApp foi reconfirmado em R40 via botão oficial: (11) 96577-6388**. **C06 usar número do botão (11) 99805-6748, não confundir com outro número comercial no rodapé**. C11 DO! e C18 Altera estão bloqueados. Não inventar D0.
+
+Linha comercial NEXUS e autorização aplicável → D0 WhatsApp individual registrado (horário/data reais) → D1 e D2 dias úteis **inteiros** de espera → D3 até 1 ligação humana, se silêncio e sem recusa, respeitando feriados locais e **Finados em 02/11/2026**. Uma organização/pessoa = sequência única. Registrar resposta/recusa sem dados de pacientes.
+
+**Fontes e ressalvas:** [relatório R40](https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/main/docs/comercial/ORACULO_R40_REVALIDACAO_PENDENCIAS_WA_E_CADENCIA_2026-10-29.md) · [issue #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168) · [issue #169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169).
