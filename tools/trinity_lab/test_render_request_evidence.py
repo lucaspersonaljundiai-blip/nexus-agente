@@ -1,0 +1,60 @@
+"""Purely synthetic negative checks; never fetch Render, OAuth, or patient data."""
+import unittest
+
+from render_request_evidence import safe_request_row, safe_request_rows
+
+
+def request(path, **overrides):
+    labels = {'type': 'request', 'method': 'GET', 'statusCode': '200', 'path': path}
+    labels.update(overrides)
+    return {
+        'timestamp': '2026-10-29T10:50:38.836901509Z',
+        'message': 'clientIP="192.0.2.1" requestID="private-id" userAgent="private-UA"',
+        'labels': [{'name': key, 'value': value} for key, value in labels.items()],
+        'id': 'private-log-id',
+    }
+
+
+class RenderRequestEvidenceTests(unittest.TestCase):
+    def test_oauth_callback_redacts_query_and_all_metadata(self):
+        row = request('/operator/login/callback?code=VERY_PRIVATE_CODE&state=PRIVATE_STATE&authuser=1')
+        actual = safe_request_row(row)
+        self.assertEqual(actual, {'method': 'GET', 'path': '/operator/login/callback',
+                                  'status': 200, 'timestamp_utc': row['timestamp']})
+        self.assertNotIn('PRIVATE', repr(actual))
+        self.assertNotIn('192.0.2.1', repr(actual))
+        self.assertNotIn('private-id', repr(actual))
+
+    def test_unknown_patient_path_redacted(self):
+        actual = safe_request_row(request('/patient/secret-id/jane?token=PRIVATE'))
+        self.assertEqual(actual['path'], '[redacted-path]')
+
+    def test_known_calendar_path_is_safe(self):
+        self.assertEqual(safe_request_row(request('/operator/calendar/read/start',
+                    method='POST', statusCode='200'))['path'], '/operator/calendar/read/start')
+
+    def test_input_with_non_request_type_skipped(self):
+        self.assertIsNone(safe_request_row(request('/operator/login', type='app')))
+
+    def test_bad_status_or_method_skipped(self):
+        self.assertIsNone(safe_request_row(request('/operator/login', statusCode='200; secret')))
+        self.assertIsNone(safe_request_row(request('/operator/login', method='G\nET')))
+
+    def test_malformed_rows_fail_closed(self):
+        self.assertIsNone(safe_request_row({'labels': 'secret'}))
+        self.assertIsNone(safe_request_row({'labels': [None, {'name': 'type', 'value': 'request'}]}))
+        self.assertEqual(safe_request_rows({'logs': []}), [])
+
+    def test_invalid_timestamp_omitted(self):
+        row = request('/operator/login')
+        row['timestamp'] = '2026-10-29T10:00Z\nPRIVATE'
+        self.assertNotIn('timestamp_utc', safe_request_row(row))
+
+    def test_list_drops_other_log_types(self):
+        rows = [request('/operator/login/callback?code=SECRET'), request('/operator/login', type='app')]
+        self.assertEqual(len(safe_request_rows(rows)), 1)
+        self.assertNotIn('SECRET', repr(safe_request_rows(rows)))
+
+
+if __name__ == '__main__':
+    unittest.main()
