@@ -47,7 +47,10 @@ def safe_request_row(row: object) -> dict[str, object] | None:
         path = '[redacted-path]'
     else:
         # Relative path only; all query parameters are discarded unconditionally.
-        clean_path = urlsplit(raw_path).path
+        try:
+            clean_path = urlsplit(raw_path).path
+        except ValueError:
+            clean_path = ''
         path = clean_path if clean_path in PUBLIC_PATHS else '[redacted-path]'
     result: dict[str, object] = {'method': method, 'path': path, 'status': int(status)}
     timestamp = row.get('timestamp')
