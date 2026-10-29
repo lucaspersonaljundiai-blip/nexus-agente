@@ -39,8 +39,13 @@ def safe_request_row(row: object) -> dict[str, object] | None:
         if not isinstance(item, dict):
             continue
         name, value = item.get('name'), item.get('value')
-        if isinstance(name, str) and name in {'type', 'method', 'statusCode', 'path'} and isinstance(value, str):
-            labels[name] = value
+        if isinstance(name, str) and name in {'type', 'method', 'statusCode', 'path'}:
+            # Contradictory/duplicated labels would make this audit ambiguous.
+            # Do not silently accept the last claimed status or path.
+            if name in labels:
+                return None
+            if isinstance(value, str):
+                labels[name] = value
     if labels.get('type') != 'request':
         return None
     method, status = labels.get('method'), labels.get('statusCode')
@@ -74,7 +79,13 @@ def main() -> int:
     """Read Render logs JSON on stdin; print only sanitized request rows."""
     try:
         source = json.load(sys.stdin)
-        rows = source.get('logs') if isinstance(source, dict) else source
+        if isinstance(source, dict):
+            rows = source.get('logs')
+        else:
+            rows = source
+        # An API error envelope or truncated response is NOT an empty log page.
+        if not isinstance(rows, list):
+            raise ValueError('invalid_render_log_envelope')
         print(json.dumps({'requests': safe_request_rows(rows)}, sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError):
