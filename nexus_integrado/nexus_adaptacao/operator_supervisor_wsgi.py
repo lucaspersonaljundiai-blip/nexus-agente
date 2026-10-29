@@ -132,7 +132,7 @@ class OperatorSupervisorApplication:
         # Never expose legacy/admin connection configuration to child runtimes.
         runtime_env = {k: v for k, v in env.items() if k not in
             ('NEXUS_META_POSTGRES_DSN', 'NEXUS_GOOGLE_ENROLLMENT_ADMIN_DSN',
-             'NEXUS_GOOGLE_ENROLLMENT_ENABLED', 'NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')}
+             'NEXUS_GOOGLE_ENROLLMENT_ENABLED')}
         def guard():
             if (self._closed or os.getpid() != self._pid or
                     self._snapshot()[1] != fingerprint):
@@ -163,7 +163,7 @@ class OperatorSupervisorApplication:
                 return transport(request)
             return send
         runtime = GoogleIntegrationRuntime(runtime_env, cert_fetch=cert_fetch,
-            builder=builder, dsn_setting=DSN_SETTING,
+            builder=builder, dsn_setting=DSN_SETTING, write_connect=connect,
             read_reader_factory=lambda oauth: build_host_reader(oauth=oauth,
                 page_loader=page_loader, enabled=True))
         oauth = runtime.backend(environ)

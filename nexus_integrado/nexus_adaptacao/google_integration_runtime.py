@@ -268,7 +268,7 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
 
 
 class GoogleIntegrationRuntime:
-    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN"):
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN", write_connect=None):
         if read_reader_factory is not None and not callable(read_reader_factory):
             raise ValueError('Explicit READ reader factory required')
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
@@ -278,6 +278,8 @@ class GoogleIntegrationRuntime:
         self._apps = None
         self._expires = None
         self._configuration_hash = None
+        if write_connect is not None and not callable(write_connect): raise ValueError()
+        self._write_connect = write_connect
         self._write_runtime = None
 
     def __call__(self, environ, start_response):
@@ -353,7 +355,8 @@ class GoogleIntegrationRuntime:
             # Lazy construction avoids a cycle through shared transport helpers.
             if self._write_runtime is None:
                 from .google_write_enrollment_runtime import GoogleWriteEnrollmentRuntime
-                self._write_runtime = GoogleWriteEnrollmentRuntime(self.env, cert_fetch=self.cert_fetch)
+                self._write_runtime = GoogleWriteEnrollmentRuntime(self.env, cert_fetch=self.cert_fetch,
+                    dsn_setting=self._dsn_setting, connect=self._write_connect)
             return self._write_runtime(environ, start_response)
         if path not in ROUTES:
             return _response(start_response, '404 Not Found', {'error': 'not_found'})

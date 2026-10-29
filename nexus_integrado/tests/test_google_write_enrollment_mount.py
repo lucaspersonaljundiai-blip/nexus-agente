@@ -31,6 +31,53 @@ class WriteMountTests(unittest.TestCase):
         env=self.h.f.env|{'PATH_INFO':path,'REQUEST_METHOD':method,'QUERY_STRING':''}|changes
         out={};raw=b''.join(self.runtime(env,lambda status,headers:out.update(status=int(status[:3]),headers=dict(headers))))
         out['body']=json.loads(raw);return out
+    def test_dedicated_runtime_uses_explicit_guarded_connection_no_admin_setting(self):
+        setting='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'
+        self.env[setting]='postgresql://nexus_pilot_runtime_v1:fixture@fixture.invalid/db'
+        self.env['NEXUS_META_POSTGRES_DSN']='postgresql://admin:SECRET@other.invalid/db'
+        connection=Mock(side_effect=AssertionError('no DB'))
+        self.runtime=GoogleWriteEnrollmentRuntime(self.env,cert_fetch=self.fetch,builder=self.builder,
+            clock=self.clock,dsn_setting=setting,connect=connection)
+        self.assertEqual(self.request()['status'],200)
+        settings=self.builder.call_args.args[0]
+        self.assertNotIn('NEXUS_META_POSTGRES_DSN',settings)
+        self.assertEqual(settings[setting],self.env[setting])
+        self.assertEqual(self.builder.call_args.kwargs['dsn_setting'],setting)
+        self.assertIs(self.builder.call_args.kwargs['connect'],connection)
+        connection.assert_not_called()
+    def test_dedicated_setting_never_falls_back_or_accepts_admin(self):
+        setting='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'
+        for value in (None,'postgresql://admin@fixture.invalid/db',
+                      'postgresql://nexus_pilot_runtime_v1@fixture.invalid/db?user=admin'):
+            self.env[setting]=value
+            self.runtime=GoogleWriteEnrollmentRuntime(self.env,cert_fetch=self.fetch,builder=self.builder,
+                clock=self.clock,dsn_setting=setting)
+            self.assertEqual(self.request()['status'],503)
+        self.fetch.assert_not_called();self.builder.assert_not_called()
+    def test_integration_dispatch_forwards_dedicated_custody(self):
+        connection=Mock(side_effect=AssertionError('no DB'))
+        runtime=gi.GoogleIntegrationRuntime({},dsn_setting='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN',write_connect=connection)
+        with patch('nexus_adaptacao.google_write_enrollment_runtime.GoogleWriteEnrollmentRuntime',return_value=self.runtime) as factory:
+            env=self.h.f.env|{'PATH_INFO':PAGE,'REQUEST_METHOD':'GET','QUERY_STRING':''}
+            out={};runtime(env,lambda status,headers:out.update(status=status))
+            self.assertTrue(out['status'].startswith('200'))
+            self.assertEqual(factory.call_args.kwargs['dsn_setting'],'NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN')
+            self.assertIs(factory.call_args.kwargs['connect'],connection)
+        connection.assert_not_called()
+    def test_dedicated_actual_factory_reuses_connection_and_no_create(self):
+        from nexus_adaptacao.google_write_enrollment_runtime import build_write_enrollment_application
+        setting='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'
+        self.env[setting]='postgresql://nexus_pilot_runtime_v1:fixture@fixture.invalid/db'
+        self.env.pop('NEXUS_META_POSTGRES_DSN')
+        connection=Mock(side_effect=AssertionError('no DB'))
+        app=build_write_enrollment_application(self.env,certificates=dict(self.h.f.e.verifier.certificates),
+            certificates_valid_until=self.now+timedelta(minutes=5),clock=self.clock,enabled=True,
+            dsn_setting=setting,connect=connection)
+        for core in app._cores.values():
+            self.assertIs(core._policy._db._connect,connection)
+            self.assertIs(core._intents._connect,connection)
+            self.assertIs(core._vault._db._connect,connection)
+        connection.assert_not_called()
     def test_import_construction_disabled_and_bad_config_no_io(self):
         self.fetch.assert_not_called();self.builder.assert_not_called();self.clock.assert_not_called()
         self.env['NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED']='0'

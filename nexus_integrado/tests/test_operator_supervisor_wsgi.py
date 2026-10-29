@@ -136,6 +136,25 @@ class Tests(unittest.TestCase):
         self.assertNotIn('NEXUS_GOOGLE_ENROLLMENT_ENABLED',runtime.env)
         self.connect.assert_not_called()
 
+    def test_write_enrollment_preserves_gate_with_guarded_restricted_connection(self):
+        self.env['NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED']='1'
+        self.env['NEXUS_META_POSTGRES_DSN']='postgresql://admin@fixture.invalid/db'
+        self.call()
+        runtime=self.app._control._runtime
+        self.assertEqual(runtime.env['NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED'],'1')
+        self.assertNotIn('NEXUS_META_POSTGRES_DSN',runtime.env)
+        self.assertEqual(runtime._dsn_setting,w.DSN_SETTING)
+        self.assertIs(runtime._write_connect,self.app._control._builder._connect)
+        self.assertIsNone(self.app._control._host)
+        self.env['NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED']='0'
+        with self.assertRaises(PermissionError):runtime._write_connect()
+        self.connect.assert_not_called();self.page.assert_not_called();self.transport.assert_not_called()
+    def test_write_default_off_no_start_no_database_or_provider(self):
+        out,_=self.call(PATH_INFO='/operator/calendar/write')
+        self.assertEqual(out['status'],'503 Service Unavailable')
+        self.assertIsNone(self.app._control._host)
+        self.connect.assert_not_called();self.page.assert_not_called();self.transport.assert_not_called()
+
     def test_default_connection_is_existing_scram_connector(self):
         self.app._connect=None
         with patch('nexus_adaptacao.google_service_scram_pg.connect_service') as connector:

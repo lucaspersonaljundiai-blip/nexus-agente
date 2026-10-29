@@ -33,8 +33,14 @@ _REQUIRED_WRITE=('NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_CLIENT_ID','NEXUS_GOOGLE_CL
                   'NEXUS_META_POSTGRES_DSN','NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON')
 
 
-def _configuration(env):
-    if any(type(env.get(name)) is not str or not env[name] for name in _REQUIRED_WRITE):raise ValueError()
+def _required(dsn_setting):
+    if dsn_setting not in ('NEXUS_META_POSTGRES_DSN','NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'):
+        raise ValueError('Explicit WRITE database setting required')
+    return tuple(dsn_setting if name=='NEXUS_META_POSTGRES_DSN' else name for name in _REQUIRED_WRITE)
+
+
+def _configuration(env,dsn_setting='NEXUS_META_POSTGRES_DSN'):
+    if any(type(env.get(name)) is not str or not env[name] for name in _required(dsn_setting)):raise ValueError()
     fields={'operator_id','clinic_id','calendar_id','google_account',
             'professional_id','unit_id','enrollment_reference'}
     rows=json.loads(env['NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON'],object_pairs_hook=_unique_object)
@@ -51,8 +57,11 @@ def _configuration(env):
     key=base64.b64decode(env['NEXUS_GOOGLE_ENCRYPTION_KEY_B64'],validate=True)
     index=base64.b64decode(env['NEXUS_GOOGLE_INDEX_KEY_B64'],validate=True)
     if len(key)!=32 or len(index)!=32 or key==index:raise ValueError()
-    dsn=env['NEXUS_META_POSTGRES_DSN']
+    dsn=env[dsn_setting]
     if not dsn.startswith(('postgresql://','postgres://')):raise ValueError()
+    if dsn_setting=='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN':
+        from psycopg.conninfo import conninfo_to_dict
+        if conninfo_to_dict(dsn).get('user')!='nexus_pilot_runtime_v1':raise ValueError()
     origin=env['NEXUS_GOOGLE_ORIGIN'];parsed=urlsplit(origin)
     if (parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password
             or parsed.port not in (None,443) or parsed.path or parsed.query or parsed.fragment
@@ -62,7 +71,8 @@ def _configuration(env):
 
 
 def build_write_enrollment_application(env,*,certificates=None,certificates_valid_until=None,
-        connect=None,flow_factory=bounded_flow,clock=lambda:datetime.now(timezone.utc),enabled=False):
+        connect=None,flow_factory=bounded_flow,clock=lambda:datetime.now(timezone.utc),enabled=False,
+        dsn_setting="NEXUS_META_POSTGRES_DSN"):
     """Two explicit gates, independent of readonly/link/CREATE enablement.
 
     NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON is an administrator-owned list of exact
@@ -76,7 +86,7 @@ def build_write_enrollment_application(env,*,certificates=None,certificates_vali
     try:
         if (enabled is not True or env.get('NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')!='1'):
             raise ValueError()
-        mappings,key,index,dsn=_configuration(env)
+        mappings,key,index,dsn=_configuration(env,dsn_setting)
         if connect is None:
             def connect():
                 from .google_service_scram_pg import connect_service
@@ -115,14 +125,18 @@ class GoogleWriteEnrollmentRuntime:
     mechanism for an already in-flight authorized request.
     """
     def __init__(self,env,*,cert_fetch=fetch_google_certificates,
-                 builder=build_write_enrollment_application,clock=lambda:datetime.now(timezone.utc)):
+                 builder=build_write_enrollment_application,clock=lambda:datetime.now(timezone.utc),
+                 dsn_setting="NEXUS_META_POSTGRES_DSN",connect=None):
         if not all(callable(dep) for dep in (cert_fetch,builder,clock)):
             raise ValueError('Explicit WRITE runtime dependencies required')
+        _required(dsn_setting)
+        if connect is not None and not callable(connect):raise ValueError()
+        self._dsn_setting,self._connect=dsn_setting,connect
         self.env,self._fetch,self._builder,self._clock=env,cert_fetch,builder,clock
         self._lock=Lock();self._app=None;self._snapshot=None;self._expires=None;self._last=None
     def __repr__(self):return 'GoogleWriteEnrollmentRuntime(<private configuration>)'
     def _settings(self):
-        return {name:self.env.get(name) for name in (*_REQUIRED_WRITE,'NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')}
+        return {name:self.env.get(name) for name in (*_required(self._dsn_setting),'NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')}
     def __call__(self,environ,start_response):
         prepared=[]
         def prepare(status,headers):prepared.append((status,headers))
@@ -141,7 +155,7 @@ class GoogleWriteEnrollmentRuntime:
             return _reply(start,'404 Not Found',{'error':'not_found'})
         if e.get('REQUEST_METHOD')!=WRITE_ENROLLMENT_ROUTES[path]:
             return _reply(start,'405 Method Not Allowed',{'error':'method_not_allowed'})
-        settings=self._settings();_configuration(settings)
+        settings=self._settings();_configuration(settings,self._dsn_setting)
         origin=settings['NEXUS_GOOGLE_ORIGIN']
         if (e.get('wsgi.url_scheme')!='https' or e.get('HTTP_HOST')!=urlsplit(origin).netloc
                 or e.get('HTTP_ORIGIN') not in (None,origin)
@@ -162,7 +176,8 @@ class GoogleWriteEnrollmentRuntime:
                 if fresh<now or fresh>=expires or self._settings()!=settings:raise ValueError()
                 expires=min(expires,fresh+timedelta(minutes=5))
                 app=self._builder(dict(settings),certificates=certificates,
-                    certificates_valid_until=expires,clock=self._clock,enabled=True)
+                    certificates_valid_until=expires,clock=self._clock,enabled=True,
+                    dsn_setting=self._dsn_setting,connect=self._connect)
                 after=_aware(self._clock())
                 if (not callable(app) or after<fresh or after>=expires
                         or self._settings()!=settings):raise ValueError()
