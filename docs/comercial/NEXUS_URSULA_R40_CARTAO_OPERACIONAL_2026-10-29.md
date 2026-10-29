@@ -2,6 +2,9 @@
 
 **Material de preparação; nenhum contato, treinamento real, gasto ou autorização de disparo nesta rodada.** Projeto NEXUS está **em desenvolvimento**, sem alegação de piloto homologado, ganhos garantidos, integração completa ou comissão.
 
+
+> **ESTADO ATUAL R58 (29/10/2026; prevalece sobre classificações históricas abaixo):** C11 **DO! Consultoria/SP** possui agora **WhatsApp institucional comprovado por CTA próprio** (página inicial [DO!](https://doconsultoria.com.br/) → `wa.me/5511974520752`, telefone **(11) 97452-0752**). Um [blog da mesma empresa](https://doconsultoria.com.br/blog-consultoria-organizacional/) publica final **0852**, número **não validado como WhatsApp**; utilizar apenas o CTA oficial do 0752 caso haja autorização futura. Status acumulado: **23/30** com WhatsApp anunciado/documentado; **7 sem WA comprovado** (R01/R02/R03/R11/R16/R20/C18); C04 permanece HOLD competitivo; **0 de 30 autorizados para abordagem**, **0 D0 reais**. Não confundir canais institucionais da Poul Sorensen com o telefone individual R16. [Relatório R58](https://github.com/lucaspersonaljundiai-blip/nexus-agente/blob/main/docs/comercial/ORACULO_R58_CONFIRMACAO_WHATSAPP_C11_E_AUDITORIA_C18_2026-10-29.md). **A descoberta não inicia contato.**
+
 ## WhatsApp — mensagens curtas e individuais (D0 futuro, autorizado)
 
 **Representante odontológico:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Estamos ouvindo profissionais do setor sobre desafios de agenda e atendimento nas clínicas odontológicas. Como você conhece esse mercado, faria sentido uma conversa breve para contribuir com a pesquisa?”
