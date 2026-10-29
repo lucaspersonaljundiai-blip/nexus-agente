@@ -151,6 +151,45 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                 self.assertEqual(json.loads(stdout.getvalue()), {'requests': [], 'error': 'invalid_input'})
                 self.assertNotIn('PRIVATE', stdout.getvalue())
 
+    def test_cli_rejects_discarded_request_rows_instead_of_false_zero(self):
+        baseline = request('/webhooks/whatsapp?code=PRIVATE', method='POST', statusCode='503')
+        cases = {
+            'invalid_http_status': request('/webhooks/whatsapp', statusCode='PRIVATE_BAD'),
+            'invalid_method': request('/webhooks/whatsapp', method='G\nET'),
+            'missing_status': {**baseline, 'labels': [x for x in baseline['labels']
+                                                  if x['name'] != 'statusCode']},
+            'duplicated_status': {**baseline, 'labels': baseline['labels'] +
+                                  [{'name': 'statusCode', 'value': '200'}]},
+            'duplicated_type': {**baseline, 'labels': baseline['labels'] +
+                                [{'name': 'type', 'value': 'app'}]},
+            'missing_type': {**baseline, 'labels': [x for x in baseline['labels']
+                                                if x['name'] != 'type']},
+            'non_object_label': {**baseline, 'labels': baseline['labels'] + ['PRIVATE_LABEL']},
+        }
+        for name, bad_row in cases.items():
+            with self.subTest(case=name):
+                stdout = io.StringIO()
+                payload = {'logs': [request('/operator/login', type='app'), bad_row]}
+                with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
+                    exit_code = main()
+                self.assertEqual(exit_code, 2)
+                self.assertEqual(json.loads(stdout.getvalue()),
+                                 {'error': 'invalid_input', 'requests': []})
+                self.assertNotIn('PRIVATE', stdout.getvalue())
+
+    def test_cli_preserves_real_request_503_and_skips_app_logs(self):
+        page = {'logs': [request('/webhooks/whatsapp?token=PRIVATE',
+                                 method='POST', statusCode='503'),
+                         request('/operator/login', type='app')]}
+        stdout = io.StringIO()
+        with patch('sys.stdin', io.StringIO(json.dumps(page))), contextlib.redirect_stdout(stdout):
+            exit_code = main()
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(json.loads(stdout.getvalue()), {'requests': [
+            {'method': 'POST', 'path': '/webhooks/whatsapp', 'status': 503,
+             'timestamp_utc': page['logs'][0]['timestamp']}]})
+        self.assertNotIn('PRIVATE', stdout.getvalue())
+
     def test_cli_valid_app_only_page_is_empty_but_not_an_error(self):
         payload = {'logs': [request('/operator/login', type='app')]}
         stdout = io.StringIO()
