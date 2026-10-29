@@ -119,7 +119,7 @@ class SplitHostRegressionTests(unittest.TestCase):
             '/oauth/google/callback': 'GET', '/operator/login': 'GET',
             '/operator/login/start': 'POST', '/operator/login/callback': 'GET'}
         self.assertEqual(expected, {path: gi.ROUTES[path] for path in expected})
-        self.assertEqual(set(expected) | gi.CEREMONY_ROUTES | gi.IDENTIFICATION_ROUTES, set(gi.ROUTES))
+        self.assertEqual(set(expected) | gi.CEREMONY_ROUTES | gi.IDENTIFICATION_ROUTES | set(gi.READ_UI_ROUTES), set(gi.ROUTES))
         for path, method in expected.items():
             env = {'PATH_INFO': path, 'REQUEST_METHOD': method}
             start = Mock(); result = [b'unchanged-read-login']

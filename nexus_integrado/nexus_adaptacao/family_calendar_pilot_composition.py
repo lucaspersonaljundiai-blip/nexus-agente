@@ -1,0 +1,38 @@
+"""Explicit host composition for family pilot Calendar; disabled by default.
+
+No WSGI mount, scheduler, database, policy, grant or transport is created here.
+The trusted host owns webhook verification, enrollment, provider and authority.
+Ingest stages a held confirmation; only an independently invoked worker can
+process an already staged operation. Unknown outcomes must be reconciled by the
+journal, never retried as a fresh CREATE. No method sends a WhatsApp message.
+"""
+from .family_calendar_write_pg import FamilyCalendarWritePG
+from .family_pilot_pg import ingest_pilot_message
+
+
+class FamilyCalendarPilotComposition:
+    def __init__(self, *, calendar_provider, calendar_adapter, enabled=False):
+        if (type(enabled) is not bool or not callable(calendar_provider)
+                or type(calendar_adapter) is not FamilyCalendarWritePG):
+            raise ValueError('Explicit trusted calendar dependencies required')
+        self._provider=calendar_provider
+        self._adapter=calendar_adapter
+        self._enabled=enabled
+
+    def ingest(self, raw, *, clinic_id, digest_key, test_phone_number_id, dsn,
+               offer_ttl_seconds):
+        if self._enabled is not True:
+            raise PermissionError('Calendar pilot unavailable')
+        # This function MUST be invoked only after existing Meta signature/route
+        # verification; no caller-supplied flags can select a weaker flow.
+        return ingest_pilot_message(raw,clinic_id=clinic_id,digest_key=digest_key,
+            test_phone_number_id=test_phone_number_id,dsn=dsn,
+            offer_ttl_seconds=offer_ttl_seconds,calendar_enabled=True,
+            calendar_provider=self._provider,calendar_adapter=self._adapter)
+
+    def process_staged(self, *, clinic_id, operation_id):
+        if self._enabled is not True:
+            raise PermissionError('Calendar pilot unavailable')
+        # Only an authenticated worker supplies these IDs from a durable
+        # journal lookup. process rechecks immutable provenance and authority.
+        return self._adapter.process(clinic_id,operation_id)

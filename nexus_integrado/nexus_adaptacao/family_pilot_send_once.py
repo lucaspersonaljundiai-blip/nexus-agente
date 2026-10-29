@@ -28,12 +28,14 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
-                             event_digest: str) -> dict:
+                             event_digest: str, pre_http_check=None) -> dict:
     """Claim -> commit -> one provider attempt -> record accepted/unknown.
 
     Returning 'accepted' proves Meta accepted a send, NOT device delivery.
     Passing a stale/replayed event cannot send a second reply.
     """
+    if pre_http_check is not None and not callable(pre_http_check):
+        raise ValueError('Invalid pre-send check')
     if (env.get("NEXUS_META_FAMILY_PILOT_ENABLED") != "1" or
             env.get("NEXUS_META_FAMILY_PILOT_SEND_ENABLED") != "1" or
             env.get("NEXUS_META_FAMILY_SEND_APPROVED") != "1"):
@@ -110,6 +112,10 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
     accepted=False
     provider_id=None
     try:
+        if pre_http_check is not None:
+            try: permitted=pre_http_check() is True
+            except Exception: permitted=False
+            if not permitted:raise OSError('Pre-send authorization unavailable')
         with urllib.request.build_opener(_NoRedirect).open(req,timeout=10) as response:
             if response.status == 200:
                 raw_response=response.read(4097)

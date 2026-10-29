@@ -8,6 +8,7 @@ activation still requires separate operational and UX approval. This module neve
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime
 import json
 import re
 
@@ -143,10 +144,32 @@ def validate_slot_payload(payload: dict) -> None:
         raise ValueError("Slot payload too large")
 
 
+def _slot_title(label: str) -> str:
+    """Compact an exact aware ISO timestamp to fit a WhatsApp list title.
+
+    Persisted offer/binding and confirmation remain unchanged. Never truncate
+    precision or a non-minute UTC offset to make an ambiguous time fit.
+    """
+    value = label.removesuffix(" - fictício")
+    if len(value) <= 24:
+        return value
+    try:
+        instant = datetime.fromisoformat(value)
+        offset = instant.utcoffset()
+        if offset is None or instant.microsecond or offset.total_seconds() % 60:
+            raise ValueError()
+        compact = instant.strftime("%d/%m/%y %H:%M:%S %z")
+        if not 1 <= len(compact) <= 24:
+            raise ValueError()
+        return compact
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Título de horário inválido") from None
+
+
 def build_slot_menu(body: str, options: tuple[tuple[str, str], ...]) -> dict:
     """Adapt the existing menu planner; no second scheduling engine."""
-    # Pilot labels are fixed fictional day/time strings, not patient input.
-    choices = tuple(MenuChoice(identity, label.removesuffix(" - fictício"))
+    # Persisted labels stay exact; only the interactive title is compacted.
+    choices = tuple(MenuChoice(identity, _slot_title(label))
                     for identity, label in options)
     plan = plan_interactive_menu(body, choices)
     if plan["kind"] == "button":

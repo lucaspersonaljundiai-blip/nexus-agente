@@ -414,7 +414,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                   digest_key: bytes | None = None, input_kind: str = "text",
                   reply_plan: dict | None = None, capture_confirmation: bool = False,
                   _confirmation_event_digest: str | None = None,
-                  _calendar=None, _calendar_pending=None) -> str:
+                  _calendar=None, _calendar_pending=None, _calendar_selected=None) -> str:
     # The supported caller supplies this locator from the trusted ingest path.
     # Shape/context checks do NOT authenticate arbitrary Python callers; host
     # HMAC verification remains required. Missing event IDs are never invented.
@@ -512,6 +512,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             _calendar_binding(cur, clinic, digest, offer, slot, _confirmation_event_digest, _calendar)
             selected_at = _offer_now(cur)
             _calendar.record_selection(cur,offer,slot,_confirmation_event_digest,selected_at)
+            if _calendar_selected is not None:
+                _calendar_selected.update(clinic=clinic,contact=digest,offer=offer['id'],event=_confirmation_event_digest)
             offer['selected_at'] = selected_at.isoformat()
             session['offer_snapshot'] = json.dumps(offer,sort_keys=True,separators=(',',':'),ensure_ascii=True)
         elif chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
@@ -625,6 +627,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                             "Nenhuma consulta real foi marcada.")
                 if _calendar is not None:
                     _calendar_pending['binding'] = binding
+                    _calendar_pending['offer_expires'] = offer['expires']
                     reply_plan.clear()
                     response = ''  # source event remains held until applied+outbox commit
             elif enforce_window and (state := phase(cur,clinic,lock=True)) != "open":
@@ -727,6 +730,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             outcome = "prompt"
             reply_plan = {}
             calendar_pending = {}
+            calendar_selected = {}
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -762,7 +766,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         offer_ttl_seconds=offer_ttl_seconds,digest_key=digest_key,
                         reply_plan=reply_plan,capture_confirmation=True,
                         _confirmation_event_digest=event_digest,
-                        _calendar=calendar,_calendar_pending=calendar_pending)
+                        _calendar=calendar,_calendar_pending=calendar_pending,_calendar_selected=calendar_selected)
                     outcome = 'calendar_pending' if calendar_pending else 'calendar_prompt'
             elif not consent:
                 if event["body"] == "ACEITO":
@@ -831,12 +835,22 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 VALUES(%s,%s,%s,%s,%s::jsonb,%s)""",
                 (clinic_id,event_digest,sender_digest,reply,
                  json.dumps(reply_plan, separators=(",", ":")) if reply_plan else None,
-                 "queued" if reply else "none"))
+                 "queued" if reply and not calendar_selected else "none"))
             if calendar_pending:
                 # Event FK and journal are in THIS transaction. Any failure rolls
                 # back reservation, session, dedup and held event together.
                 calendar_adapter.prepare_in_transaction(cur, calendar_pending['binding'], calendar.check)
-    return {"ack_authorized": True, "new": True,
+    result = {"ack_authorized": True, "new": True,
             "sender": event["sender"] if reply else None,
             "event_digest": event_digest, "reply": reply or None,
             "kind": event["kind"], "real_booking": False, "receipt": receipt}
+    # Internal-only locator, after the outer transaction has committed. No raw
+    # recipient is returned; the HTTP host must never serialize this field.
+    if calendar_pending:
+        binding=calendar_pending['binding']
+        result['_private_staged']=(binding.intent.clinic_id,binding.contact_digest,
+            binding.source_event_digest,binding.intent.operation_id,calendar_pending['offer_expires'],role)
+    if calendar_selected:
+        result['_private_selection']=(calendar_selected['clinic'],calendar_selected['contact'],
+                                      calendar_selected['offer'],calendar_selected['event'])
+    return result

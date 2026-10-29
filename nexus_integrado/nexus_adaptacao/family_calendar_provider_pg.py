@@ -22,6 +22,10 @@ class ProviderUnavailable(ValueError):
     """Fail closed; sanitized reason, not a provider response or credential."""
 
 
+class SelectionRefreshPending(ProviderUnavailable):
+    """Selection has not yet been followed by a fresh occupancy read."""
+
+
 @dataclass(frozen=True)
 class ApprovedConfiguration:
     clinic_id: str
@@ -145,18 +149,23 @@ class FamilyCalendarProviderPG:
             raise ProviderUnavailable('Configuration provenance not authenticated')
         return config,encoded,_sha(encoded)
 
-    def refresh(self,clinic,grant,period_start,period_end):
+    def refresh(self,clinic,grant,period_start,period_end,*,still_active=None):
         """One bounded external read; no connection held during reader().
 
         Injectable reader is a trusted test/host capability, not accepted through
         HTTP. Production uses read_scoped_google_busy. No credential persisted.
         """
-        _aware(period_start); _aware(period_end)
+        if still_active is not None and not callable(still_active):raise ProviderUnavailable('Invalid supervisor guard')
+        def check_active():
+            if still_active is not None and still_active() is not True:
+                raise ProviderUnavailable('Supervisor unavailable')
+        check_active();_aware(period_start); _aware(period_end)
         if period_start>=period_end: raise ProviderUnavailable('Invalid read window')
         with self.connect() as conn, closing(conn.cursor()) as cur:
             config,encoded,config_sha=self._config(cur,clinic)
             started=_now(cur)
-        snap=self.reader(config,grant,period_start,period_end,started)
+        check_active();snap=self.reader(config,grant,period_start,period_end,started)
+        check_active()
         with self.connect() as conn, closing(conn.cursor()) as cur:
             current,current_raw,current_sha=self._config(cur,clinic)
             observed=_now(cur)
@@ -166,6 +175,7 @@ class FamilyCalendarProviderPG:
             if (snap.fetched_at!=started or observed<started
                     or snap.period_start!=period_start or snap.period_end!=period_end):
                 raise ProviderUnavailable('Read timestamps or window differ')
+            check_active()
             raw=_json(asdict(snap))
             evidence_id=_sha(_json([clinic,config_sha,started,observed,raw]))
             cur.execute('''INSERT INTO nexus_family_calendar_configurations
@@ -178,6 +188,7 @@ class FamilyCalendarProviderPG:
                 (clinic_id,evidence_id,configuration_sha,query_started_at,observed_at,snapshot_json)
                 VALUES(%s,%s,%s,%s,%s,%s)''',
                 (clinic,evidence_id,config_sha,started.isoformat(),observed.isoformat(),raw))
+            check_active()
         return evidence_id  # Only after persistence commit acknowledged.
 
     @contextmanager
@@ -331,7 +342,7 @@ class _Scope:
             raise ProviderUnavailable('Persisted explicit selection required')
         c,sha,evidence,started,snap,now=self._load(cur)
         if not selected<started<=now:
-            raise ProviderUnavailable('New Google read after selection required')
+            raise SelectionRefreshPending('New Google read after selection required')
         cur.execute('''INSERT INTO nexus_family_calendar_revalidations
             (clinic_id,source_event_digest,contact_digest,offer_id,evidence_id,selected_at,binding_fingerprint)
             VALUES(%s,%s,%s,%s,%s,%s,%s)''',(self.clinic,binding.source_event_digest,self.digest,

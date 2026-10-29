@@ -14,3 +14,19 @@ Check upstream proxy/access logs separately; this only controls Gunicorn.
 
 accesslog = "-"
 access_log_format = '%(m)s %(U)s %(s)s'
+
+
+def post_worker_init(worker):
+    # Only an explicitly assembled application starts a consumer. Legacy WSGI
+    # stays default-off. Gunicorn calls this after fork and application init.
+    from nexus_adaptacao.family_supervised_host import SupervisedHost
+    app=getattr(worker,'wsgi',None)
+    if type(app) is SupervisedHost:app.start()
+
+
+def worker_exit(server,worker):
+    from nexus_adaptacao.family_supervised_host import SupervisedHost
+    app=getattr(worker,'wsgi',None)
+    if type(app) is SupervisedHost:
+        if app.stop() is not True:
+            worker.log.warning('NEXUS_FAMILY_SHUTDOWN result=reconciliation_required')

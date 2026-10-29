@@ -36,7 +36,30 @@ def _answer(start_response, status: str, body: bytes, *,
     return [body]
 
 
-def application(environ, start_response):
+class _QueuedResponse:
+    """Release a committed task only after response iteration completes."""
+    def __init__(self, response, queue, ticket):
+        self._iterator=iter(response);self._queue=queue;self._ticket=ticket;self._done=False
+    def __iter__(self):return self
+    def __next__(self):
+        if self._done:raise StopIteration
+        try:return next(self._iterator)
+        except StopIteration:
+            try:self._queue.release(self._ticket)
+            except Exception:
+                self._queue.abandon(self._ticket);self._done=True
+                logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_HANDOFF result=reconciliation_required')
+                raise
+            self._done=True
+            raise
+        except BaseException:
+            self.close();raise
+    def close(self):
+        if not self._done:
+            self._done=True;self._queue.abandon(self._ticket)
+
+
+def application(environ, start_response, *, calendar_pilot=None, google_runtime=None, recipient_handoff=None, pilot_queue=None):
     """WSGI callable for isolated OFFLINE integration testing only.
 
     Required for the GET challenge: NEXUS_META_PROBE_ENABLED=1,
@@ -47,9 +70,9 @@ def application(environ, start_response):
     """
     if environ.get("PATH_INFO") in _operator_whatsapp.ROUTES:
         return _operator_whatsapp.application(environ, start_response, os.environ)
-    from .google_integration_runtime import ROUTES, WRITE_ENROLLMENT_ROUTES, application as google_application
+    from .google_integration_runtime import ROUTES, WRITE_ENROLLMENT_ROUTES, application as default_google_application
     if environ.get("PATH_INFO") in ROUTES or environ.get("PATH_INFO") in WRITE_ENROLLMENT_ROUTES:
-        return google_application(environ, start_response)
+        return (default_google_application if google_runtime is None else google_runtime)(environ, start_response)
     if environ.get("PATH_INFO") == HEALTH_PATH:
         # Independent of NEXUS_META_PROBE_ENABLED and all credentials.
         # Zero database, signature verification or outbound Meta calls.
@@ -224,32 +247,129 @@ def application(environ, start_response):
     # Only enrolled people may enter. The signed payload never reaches the
     # production clinic or patient scheduling engines.
     if os.environ.get("NEXUS_META_FAMILY_PILOT_ENABLED") == "1":
-        from .family_pilot_pg import ingest_pilot_message, NotPilotMessage
+        from .family_pilot_pg import ingest_pilot_message, NotPilotMessage, _parse
+        from .family_calendar_provider_pg import ProviderUnavailable, SelectionRefreshPending
+        from .google_readonly import CalendarReadOnlyError
+        if calendar_pilot is not None and pilot_queue is None:
+            return _answer(start_response,'503 Service Unavailable',b'supervisor_required')
+        reservation=None
+        if pilot_queue is not None:
+            try:
+                from .family_reserved_queue import ReservedQueue
+                from .family_ephemeral_recipient import EphemeralRecipientHandoff
+                if (type(pilot_queue) is not ReservedQueue or type(recipient_handoff) is not EphemeralRecipientHandoff
+                        or recipient_handoff._worker._composition is not calendar_pilot):raise ValueError()
+                reservation=pilot_queue.reserve()
+            except Exception:
+                return _answer(start_response,'503 Service Unavailable',b'reconciliation_required')
         try:
-            turn = ingest_pilot_message(
+            if calendar_pilot is None:
+                ingest = ingest_pilot_message
+            else:
+                from .family_calendar_pilot_composition import FamilyCalendarPilotComposition
+                if type(calendar_pilot) is not FamilyCalendarPilotComposition:
+                    raise PermissionError('Explicit calendar pilot composition required')
+                ingest = calendar_pilot.ingest
+            turn = ingest(
                 raw, clinic_id=inspected["clinic_id"],
                 offer_ttl_seconds=300,
                 digest_key=os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8"),
                 test_phone_number_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
                 dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
         except NotPilotMessage:
+            if reservation is not None:pilot_queue.cancel(reservation)
             # Non-enrolled sender or legacy owner-status: fail closed via
             # the existing single-sender lab receiver.
             pass
         except PermissionError:
+            if reservation is not None:pilot_queue.cancel(reservation)
             logging.getLogger("nexus.meta.family").warning(
                 "NEXUS_FAMILY_PILOT result=unauthorized")
             return _answer(start_response,"403 Forbidden",b"forbidden")
+        except SelectionRefreshPending:
+            if reservation is not None:pilot_queue.cancel(reservation)
+            logging.getLogger("nexus.meta.family").warning("NEXUS_FAMILY_PILOT result=calendar_refresh_pending")
+            return _answer(start_response,"503 Service Unavailable",b"inbox_unavailable")
+        except (ProviderUnavailable, CalendarReadOnlyError):
+            if reservation is not None:pilot_queue.cancel(reservation)
+            logging.getLogger("nexus.meta.family").warning("NEXUS_FAMILY_PILOT result=calendar_unavailable")
+            return _answer(start_response,"503 Service Unavailable",b"inbox_unavailable")
         except (ValueError,TypeError,UnicodeError,KeyError,json.JSONDecodeError):
+            if reservation is not None:pilot_queue.cancel(reservation)
             logging.getLogger("nexus.meta.family").warning(
                 "NEXUS_FAMILY_PILOT result=unsupported_event")
             return _answer(start_response,"400 Bad Request",b"unsupported_event")
         except Exception:
+            if reservation is not None:pilot_queue.cancel(reservation)
             logging.getLogger("nexus.meta.family").warning(
                 "NEXUS_FAMILY_PILOT result=persistence_failure")
             return _answer(start_response,"503 Service Unavailable",b"inbox_unavailable",
                            extra=(("Retry-After","300"),))
         else:
+            if reservation is not None:
+                cleanup=None
+                try:
+                    parsed=_parse(raw,phone_id=os.environ.get('NEXUS_META_TEST_PHONE_NUMBER_ID',''))
+                    replay=(turn.get('new') is False and turn.get('kind')=='message' and
+                            parsed.get('input_kind') in ('button_reply','list_reply'))
+                    args=dict(raw=raw,clinic_id=inspected['clinic_id'],
+                        digest_key=os.environ.get('NEXUS_META_EVENT_DIGEST_KEY','').encode('utf-8'),
+                        phone_id=os.environ.get('NEXUS_META_TEST_PHONE_NUMBER_ID',''),
+                        signature=environ.get('HTTP_X_HUB_SIGNATURE_256',''),app_secret=secret.encode('utf-8'),routes=routes)
+                    selection=turn.get('_private_selection')
+                    recovered_confirmation=False
+                    if replay and parsed.get('input_kind')=='button_reply':
+                        try:
+                            recipient_handoff.recover_redelivery(**args);recovered_confirmation=True
+                        except PermissionError:
+                            pass
+                    if replay and not recovered_confirmation:
+                        from .family_pilot_pg import _digest
+                        contact=_digest(args['digest_key'],'family_contact',inspected['clinic_id'],parsed['sender'])
+                        selection=recipient_handoff._worker.recover_selection(clinic_id=inspected['clinic_id'],
+                            contact_digest=contact,event_digest=turn['event_digest'],choice=parsed['body'],
+                            digest_key=args['digest_key'])
+                    if selection is not None:
+                        if (type(selection) is not tuple or len(selection)!=4 or selection[0]!=inspected['clinic_id']
+                                or selection[3]!=turn.get('event_digest')):raise ValueError()
+                        recipient_handoff.capture_selection(selection=selection,**args)
+                    elif turn.get('_private_staged') is not None:
+                        recipient_handoff.capture(turn=turn,**args)
+                    elif recovered_confirmation:
+                        pass
+                    else:
+                        pilot_queue.cancel(reservation);reservation=None
+                    if reservation is not None:
+                        task,cleanup=recipient_handoff.queue_task(send_env=os.environ)
+                        pilot_queue.publish(reservation,task,cleanup)
+                        response=_answer(start_response,'200 OK',b'ok')
+                        return _QueuedResponse(response,pilot_queue,reservation)
+                except Exception:
+                    try:
+                        if cleanup is not None:cleanup()
+                    except Exception:
+                        pass
+                    try:pilot_queue.abandon(reservation)
+                    except Exception:pass
+                    logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_HANDOFF result=reconciliation_required')
+                    return _answer(start_response,'503 Service Unavailable',b'reconciliation_required')
+            # The signed, routed event and committed staged locator are passed
+            # only to an explicitly injected same-process, memory-only handoff.
+            # Capture does not run the worker, provider or sender in this request.
+            if recipient_handoff is not None and turn.get('_private_staged') is not None:
+                try:
+                    from .family_ephemeral_recipient import EphemeralRecipientHandoff
+                    if (type(recipient_handoff) is not EphemeralRecipientHandoff or
+                            recipient_handoff._worker._composition is not calendar_pilot):
+                        raise ValueError('Wrong protected handoff')
+                    recipient_handoff.capture(raw=raw,turn=turn,clinic_id=inspected['clinic_id'],
+                        digest_key=os.environ.get('NEXUS_META_EVENT_DIGEST_KEY','').encode('utf-8'),
+                        phone_id=os.environ.get('NEXUS_META_TEST_PHONE_NUMBER_ID',''),
+                        signature=environ.get('HTTP_X_HUB_SIGNATURE_256',''),
+                        app_secret=secret.encode('utf-8'),routes=routes)
+                except Exception:
+                    logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_HANDOFF result=unavailable')
+                    return _answer(start_response,'503 Service Unavailable',b'reconciliation_required')
             # The response is claimed once, in the same Postgres sandbox.
             # Never send on a duplicate incoming webhook.
             if (turn.get("new") is True and turn.get("reply") and
@@ -359,3 +479,37 @@ def application(environ, start_response):
     return _answer(start_response, "503 Service Unavailable", b"inbox_not_ready",
                    extra=(("Retry-After", "300"),))
 
+
+
+def bind_calendar_pilot(composition):
+    """Explicit host-only mount; default application never enables Calendar."""
+    from .family_calendar_pilot_composition import FamilyCalendarPilotComposition
+    if type(composition) is not FamilyCalendarPilotComposition or composition._enabled is not True:
+        raise ValueError('Enabled trusted calendar composition required')
+    def bound(environ, start_response):
+        return application(environ, start_response, calendar_pilot=composition)
+    return bound
+
+
+def bind_integrated_pilot(*, google_runtime, calendar_pilot, recipient_handoff=None, pilot_queue=None, enabled=False):
+    """Explicit host-only composition, never enabled through a request."""
+    from .google_integration_runtime import GoogleIntegrationRuntime
+    from .family_calendar_pilot_composition import FamilyCalendarPilotComposition
+    if (enabled is not True or type(google_runtime) is not GoogleIntegrationRuntime
+            or not callable(google_runtime._read_reader_factory)
+            or type(calendar_pilot) is not FamilyCalendarPilotComposition
+            or calendar_pilot._enabled is not True):
+        raise ValueError('Explicit trusted integrated host required')
+    if recipient_handoff is not None:
+        from .family_ephemeral_recipient import EphemeralRecipientHandoff
+        if (type(recipient_handoff) is not EphemeralRecipientHandoff
+                or recipient_handoff._worker._composition is not calendar_pilot):
+            raise ValueError('Matching protected handoff required')
+    if pilot_queue is not None:
+        from .family_reserved_queue import ReservedQueue
+        if type(pilot_queue) is not ReservedQueue or recipient_handoff is None:
+            raise ValueError('Explicit bounded queue and handoff required')
+    def bound(environ, start_response):
+        return application(environ, start_response, calendar_pilot=calendar_pilot,
+                           google_runtime=google_runtime, recipient_handoff=recipient_handoff,pilot_queue=pilot_queue)
+    return bound

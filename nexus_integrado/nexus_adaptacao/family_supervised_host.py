@@ -1,0 +1,140 @@
+"""Explicit same-process laboratory consumer; no thread or I/O on import.
+
+Call create_supervised_host with already authenticated short-lived operator
+capabilities. Gunicorn post_worker_init starts it after fork; worker_exit stops
+it. WSGI iteration completion is not evidence of delivery to the client.
+"""
+import logging
+import os
+from datetime import datetime
+from threading import Event, Lock, Thread, Timer
+from .family_calendar_pilot_composition import FamilyCalendarPilotComposition
+from .family_ephemeral_recipient import EphemeralRecipientHandoff
+from .family_operator_write_factory import OperatorWriteCandidateFactory
+from .family_reserved_queue import ReservedQueue, QueueUnavailable
+from .family_supervised_calendar_worker import SupervisedCalendarWorker
+from .google_integration_runtime import GoogleIntegrationRuntime
+from .meta_webhook_application import bind_integrated_pilot, _answer
+
+
+class SupervisedHost:
+    def __init__(self, *, google_runtime, worker, clock, capacity, enabled=False):
+        if (enabled is not True or type(google_runtime) is not GoogleIntegrationRuntime
+                or type(worker) is not SupervisedCalendarWorker or not callable(clock)
+                or type(worker._composition) is not FamilyCalendarPilotComposition
+                or type(worker._composition._adapter._candidate) is not OperatorWriteCandidateFactory
+                or getattr(worker._composition._adapter._candidate,'_supervised_owner',None) is not None):
+            raise ValueError('Explicit operator-supervised host required')
+        self._pid=os.getpid();self._lock=Lock();self._active=Event();self._ready=Event();self._thread=None;self._closed=False;self._starting=False
+        self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True)
+        self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
+        worker._composition._adapter._candidate._supervised_owner=self
+        self._handoff=EphemeralRecipientHandoff(worker=worker,schedule_expiry=self._schedule,
+            clock=clock,can_execute=self._active.is_set,enabled=True)
+        self._app=bind_integrated_pilot(google_runtime=google_runtime,calendar_pilot=worker._composition,
+            recipient_handoff=self._handoff,pilot_queue=self._queue,enabled=True)
+
+    def __repr__(self):return 'SupervisedHost(<protected>)'
+
+    def _allow_write(self):
+        if not self._active.is_set():return False
+        return self._starting or self._handoff.permits_write()
+
+    def _schedule(self, deadline, callback):
+        now=self._clock()
+        if (type(deadline) is not datetime or now.tzinfo is None or deadline.tzinfo is None
+                or not 0<(deadline-now).total_seconds()<=60):raise ValueError('Invalid expiry')
+        def fire():
+            with self._lock:self._timers.discard(timer)
+            callback()
+        timer=Timer((deadline-now).total_seconds(),fire);timer.daemon=True
+        with self._lock:
+            if not self._active.is_set() or self._closed:raise ValueError('Supervisor unavailable')
+            self._timers={item for item in self._timers if item.is_alive()}
+            self._timers.add(timer)
+        try:timer.start()
+        except Exception:
+            with self._lock:self._timers.discard(timer)
+            raise
+        with self._lock:
+            if self._closed or not self._active.is_set():
+                timer.cancel();self._timers.discard(timer);raise ValueError('Supervisor unavailable')
+        # Timer.cancel uses Event.set and never waits for a callback or thread.
+        return timer
+
+    def start(self):
+        with self._lock:
+            if os.getpid()!=self._pid or self._closed:raise PermissionError('Supervisor unavailable')
+            if self._thread is not None:
+                if self._thread.is_alive():return
+                raise PermissionError('Supervisor unavailable')
+            if self._starting:raise PermissionError('Supervisor unavailable')
+            self._starting=True;self._active.set()
+        try:
+            factory=self._worker._composition._adapter._candidate
+            factory.check_ready()
+        except Exception:
+            with self._lock:self._starting=False;self._active.clear()
+            raise
+        with self._lock:
+            if self._closed:
+                self._starting=False;self._active.clear();raise PermissionError('Supervisor unavailable')
+            self._starting=False
+            thread=Thread(target=self._consume,name='nexus-family-consumer',daemon=True)
+            self._thread=thread
+        try:thread.start()
+        except Exception:
+            with self._lock:self._active.clear();self._thread=None
+            raise
+        with self._lock:
+            if self._closed:
+                self._active.clear();raise PermissionError('Supervisor unavailable')
+            self._ready.set()
+
+    def _consume(self):
+        while self._active.is_set():
+            try:task=self._queue.take_wait(0.5)
+            except QueueUnavailable:
+                break
+            if task is None:continue
+            if not self._active.is_set():break
+            try:task()
+            except Exception:
+                logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_JOB result=reconciliation_required')
+
+    def stop(self, timeout=1.0):
+        if type(timeout) not in (int,float) or not 0<=timeout<=2:raise ValueError('Bounded shutdown required')
+        with self._lock:
+            if os.getpid()!=self._pid:raise PermissionError('Supervisor unavailable')
+            if self._closed:return self._thread is None or not self._thread.is_alive()
+            self._closed=True;self._ready.clear();self._active.clear();timers=list(self._timers);self._timers.clear();thread=self._thread
+        for timer in timers:timer.cancel()
+        try:self._queue.shutdown()
+        except Exception:logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_SHUTDOWN result=reconciliation_required')
+        try:self._handoff.cancel()
+        except Exception:logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_SHUTDOWN result=reconciliation_required')
+        if thread is not None and thread.is_alive():thread.join(timeout)
+        # Python cannot interrupt an in-flight HTTP request. False is a bounded,
+        # explicit shutdown result, not proof that an external effect stopped.
+        return thread is None or not thread.is_alive()
+
+    def __call__(self, environ, start_response):
+        if os.getpid()!=self._pid or not self._ready.is_set():
+            return _answer(start_response,'503 Service Unavailable',b'supervisor_unavailable')
+        return self._app(environ,start_response)
+
+
+def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=False):
+    return SupervisedHost(google_runtime=google_runtime,worker=worker,clock=clock,capacity=capacity,enabled=enabled)
+
+
+def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
+        policies, vault, transport_factory, clock, capacity, enabled=False):
+    """Compose the existing WRITE journal and consumer from protected inputs."""
+    from .family_operator_write_factory import build_operator_write_pilot
+    if enabled is not True:raise ValueError('Explicit operator-supervised host required')
+    _,worker=build_operator_write_pilot(provider=provider,authority=authority,
+        snapshot_reader=snapshot_reader,policies=policies,vault=vault,
+        transport_factory=transport_factory,clock=clock,enabled=True)
+    return create_supervised_host(google_runtime=google_runtime,worker=worker,
+                                  clock=clock,capacity=capacity,enabled=True)
