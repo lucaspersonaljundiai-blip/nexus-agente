@@ -1,7 +1,11 @@
 """Purely synthetic negative checks; never fetch Render, OAuth, or patient data."""
+import contextlib
+import io
+import json
 import unittest
+from unittest.mock import patch
 
-from render_request_evidence import safe_request_row, safe_request_rows
+from render_request_evidence import main, safe_request_row, safe_request_rows
 
 
 def request(path, **overrides):
@@ -90,6 +94,31 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         rows = [request('/operator/login/callback?code=SECRET'), request('/operator/login', type='app')]
         self.assertEqual(len(safe_request_rows(rows)), 1)
         self.assertNotIn('SECRET', repr(safe_request_rows(rows)))
+
+    def test_duplicate_critical_labels_are_rejected(self):
+        row = request('/operator/calendar/write/callback?code=SECRET')
+        for name, value in (('statusCode', '503'), ('path', '/operator/login'),
+                            ('statusCode', '200'), ('type', 'app'), ('method', 'POST')):
+            with self.subTest(name=name, value=value):
+                modified = {**row, 'labels': row['labels'] + [{'name': name, 'value': value}]}
+                self.assertIsNone(safe_request_row(modified))
+
+    def test_cli_rejects_bad_envelopes_without_leaking_values(self):
+        cases = (
+            ('{"error": "PRIVATE_UNAUTHORIZED"}', 2, {'requests': [], 'error': 'invalid_input'}),
+            ('{"logs": {"secret": "PRIVATE"}}', 2, {'requests': [], 'error': 'invalid_input'}),
+            ('null', 2, {'requests': [], 'error': 'invalid_input'}),
+            ('{"logs": []}', 0, {'requests': []}),
+            ('[]', 0, {'requests': []}),
+        )
+        for input_json, expected_rc, expected_result in cases:
+            with self.subTest(input_json=input_json[:20]):
+                stream = io.StringIO()
+                with patch('sys.stdin', io.StringIO(input_json)), contextlib.redirect_stdout(stream):
+                    actual_rc = main()
+                self.assertEqual(actual_rc, expected_rc)
+                self.assertEqual(json.loads(stream.getvalue()), expected_result)
+                self.assertNotIn('PRIVATE', stream.getvalue())
 
 
 if __name__ == '__main__':
