@@ -1,4 +1,5 @@
 """No external Meta send or database activity; validate fictional pilot inputs."""
+from contextlib import ExitStack, contextmanager
 import json
 import unittest
 from types import SimpleNamespace
@@ -9,6 +10,29 @@ from nexus_adaptacao import family_pilot_send_once as sender
 
 PHONE = "1368227223044885"
 PATIENT = "5511987654321"
+
+
+@contextmanager
+def forbid_real_io():
+    """Block libpq and sockets; caught I/O attempts must still fail the test."""
+    with ExitStack() as stack:
+        guards = [stack.enter_context(patch(target, side_effect=AssertionError(
+            "No real I/O in pilot fixture"))) for target in (
+                "psycopg.connect", "psycopg.Connection.connect",
+                "socket.socket", "socket.create_connection")]
+        try:
+            yield
+        finally:
+            for guard in guards:
+                guard.assert_not_called()
+
+
+@contextmanager
+def offline_service_connection(connect):
+    """Replace only storage acquisition, preserving real pilot transactions."""
+    from nexus_adaptacao import google_service_scram_pg as service
+    with forbid_real_io(), patch.object(service, "connect_service", side_effect=connect) as factory:
+        yield factory
 
 
 def event(*, sender_id=PATIENT, text="NEXUS PILOTO", identity="wamid.demo001",

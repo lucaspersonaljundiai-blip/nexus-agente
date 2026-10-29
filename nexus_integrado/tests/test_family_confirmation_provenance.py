@@ -2,13 +2,11 @@
 import copy
 import json
 from pathlib import Path
-import sys
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from nexus_adaptacao import family_pilot_pg as p
-from test_family_pilot_pg import event, PHONE, PATIENT
+from test_family_pilot_pg import offline_service_connection, event, PHONE, PATIENT
 from test_family_pilot_post_insert_deadline import DeadlineCursor
 from test_family_pilot_offer_snapshot import KEY, TTL
 
@@ -87,7 +85,7 @@ class ProvenanceTests(unittest.TestCase):
 
     def ingest(self, **kw):
         self.conn=Connection(self.cur)
-        with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.conn)}), \
+        with offline_service_connection(lambda *a,**k:self.conn), \
              patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
             return p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
                 test_phone_number_id=PHONE,dsn='postgresql://fixture-not-connected',
@@ -144,7 +142,7 @@ class ProvenanceTests(unittest.TestCase):
             self.assertEqual(len(self.cur.calls),calls)
 
     def test_nonbool_mode_fails_before_database(self):
-        with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.fail('DB reached'))}):
+        with offline_service_connection(lambda *a,**k:self.fail('DB reached')):
             with self.assertRaises(ValueError):
                 p.ingest_pilot_message(self.raw,clinic_id=self.clinic,digest_key=KEY,
                     test_phone_number_id=PHONE,dsn='postgresql://fixture',capture_confirmation=1)

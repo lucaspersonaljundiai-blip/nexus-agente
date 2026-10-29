@@ -4,8 +4,6 @@ from dataclasses import replace
 from datetime import timedelta
 import copy
 import json
-import sys
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -13,7 +11,7 @@ from nexus_adaptacao import family_pilot_pg as p
 from nexus_adaptacao.calendar_write_candidate import WriteIntent
 from nexus_adaptacao.family_calendar_write_pg import BookingBinding, FamilyCalendarWritePG, CalendarJournalRejected
 import test_family_confirmation_provenance as provenance
-from test_family_pilot_pg import event, PHONE, PATIENT
+from test_family_pilot_pg import offline_service_connection, event, PHONE, PATIENT
 from test_family_pilot_offer_snapshot import KEY, TTL, NOW
 from test_family_calendar_write_pg import guard_sql
 
@@ -124,7 +122,7 @@ class CalendarGateTests(unittest.TestCase):
         self.conn=Connection(self.cur)
         args=dict(calendar_enabled=True,calendar_provider=self.provider,calendar_adapter=self.adapter)
         args.update(kwargs)
-        with patch.dict(sys.modules,{'psycopg':SimpleNamespace(connect=lambda *a,**k:self.conn)}), \
+        with offline_service_connection(lambda *a,**k:self.conn), \
              patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
             return p.ingest_pilot_message(raw,clinic_id=self.clinic,digest_key=KEY,
                 test_phone_number_id=PHONE,dsn='postgresql://offline',offer_ttl_seconds=TTL,**args)

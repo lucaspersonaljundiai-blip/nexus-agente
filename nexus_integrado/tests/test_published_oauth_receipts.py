@@ -21,7 +21,10 @@ from nexus_adaptacao import family_pilot_receipts as ledger
 from nexus_adaptacao import family_pilot_window as window
 from nexus_adaptacao import family_pilot_send_once as sender
 from nexus_adaptacao import google_integration_runtime as google
-from nexus_adaptacao.meta_webhook_wsgi import application
+from test_family_pilot_pg import forbid_real_io, offline_service_connection
+# Never inherit optional worker-start smoke/transport gates from the test host.
+with patch.dict(os.environ, {}, clear=True):
+ from nexus_adaptacao.meta_webhook_wsgi import application
 
 CLINIC='fixture'
 PHONE='1368227223044885'
@@ -101,13 +104,13 @@ class ReceiptRuntimeTests(unittest.TestCase):
    window.bootstrap(cur)
    cur.execute('INSERT INTO nexus_family_pilot_events (clinic_id,event_digest,sender_digest,reply_text,delivery_state) VALUES (%s,%s,%s,%s,%s)',(CLINIC,EVENT,self.digest,'SIMULACAO fixture','queued'))
    ledger.install_schema(cur)
-  self.connect=patch('psycopg.connect',side_effect=lambda *a,**k:Connection(self)).start()
-  self.addCleanup(patch.stopall)
+  self.connect=self.enterContext(offline_service_connection(lambda *a,**k:Connection(self)))
   self.response=Mock();self.response.status=200
   self.response.read.return_value=json.dumps({'messages':[{'id':PROVIDER}]}).encode()
   context=Mock();context.__enter__=Mock(return_value=self.response);context.__exit__=Mock(return_value=False)
   self.opener=Mock();self.opener.open.return_value=context
-  patch.object(sender.urllib.request,'build_opener',return_value=self.opener).start()
+  transport=patch.object(sender.urllib.request,'build_opener',return_value=self.opener)
+  transport.start();self.addCleanup(transport.stop)
  def send(self):
   with patch.object(self,'request_active',True):
    return sender.send_prepared_reply_once(ENV,clinic_id=CLINIC,sender=PATIENT,event_digest=EVENT)
@@ -192,6 +195,8 @@ class ReceiptRuntimeTests(unittest.TestCase):
 
 
 class GoogleRuntimeTests(unittest.TestCase):
+ def setUp(self):
+  self.enterContext(forbid_real_io())
  def call(self,app,path='/oauth/google/status',**changes):
   captured={};env={'PATH_INFO':path,'REQUEST_METHOD':'GET','wsgi.url_scheme':'https','HTTP_HOST':'fixture.example.invalid',**changes}
   body=b''.join(app(env,lambda status,headers:captured.update(status=status,headers=dict(headers))))
@@ -206,10 +211,17 @@ class GoogleRuntimeTests(unittest.TestCase):
  def test_published_routes_no_longer_404_and_never_fake_connection(self):
   with patch.dict(os.environ,{},clear=True):
    for path in google.ROUTES:
-    method=google.ROUTES[path]
-    captured,body=self.call(application,path,REQUEST_METHOD=method)
-    self.assertEqual(captured['status'],'503 Service Unavailable')
-    self.assertTrue(body['oauth_routes_published']);self.assertFalse(body['google_connected'])
+    with self.subTest(path=path):
+     method=google.ROUTES[path]
+     captured,body=self.call(application,path,REQUEST_METHOD=method)
+     self.assertEqual(captured['status'],'503 Service Unavailable')
+     if path in google.CEREMONY_ROUTES or path in google.IDENTIFICATION_ROUTES:
+      # These independently gated routes fail before OAuth configuration.
+      self.assertEqual(body,{'error':'ceremony_disabled'})
+     else:
+      self.assertTrue(body['oauth_routes_published']);self.assertFalse(body['google_connected'])
+      self.assertEqual(body['error'],'oauth_host_configuration_required')
+      self.assertFalse(body['production_ready'])
  def test_missing_settings_never_fetch_certificates(self):
   fetch=Mock(side_effect=AssertionError('network'))
   self.call(google.GoogleIntegrationRuntime({},cert_fetch=fetch));fetch.assert_not_called()

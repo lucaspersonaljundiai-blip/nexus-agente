@@ -2,13 +2,12 @@
 
 Reuses Morpheus a0714ad9 caller delta. Not PostgreSQL, Meta or E2E evidence.
 """
+from contextlib import contextmanager
 import hashlib
 import hmac
 from io import BytesIO
 import json
 import os
-import sys
-from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -17,6 +16,9 @@ with patch.dict(os.environ, {}, clear=True):
     from nexus_adaptacao import meta_webhook_wsgi as wsgi
 from nexus_adaptacao import family_pilot_pg as pilot
 from nexus_adaptacao import family_pilot_send_once as sender
+from nexus_adaptacao import google_service_scram_pg as service
+from nexus_adaptacao.family_pilot_schema import PilotSchemaUnavailable
+from test_family_pilot_pg import forbid_real_io
 
 PHONE = "1368227223044885"
 SECRET = "synthetic-app-secret-not-real-1234567890"
@@ -56,13 +58,17 @@ class FailingConnection:
         self.state = state
         self.calls = []
         self.rolled_back = False
+        self.exit_error = None
     def __enter__(self):
         return self
     def __exit__(self, kind, value, tb):
         self.rolled_back = kind is not None
+        self.exit_error = value
         return False
+    @contextmanager
     def cursor(self):
-        return self
+        # Cursor cleanup must not impersonate the connection transaction exit.
+        yield self
     def execute(self, sql, args=()):
         self.calls.append(sql)
         if not sql.lstrip().startswith("SELECT"):
@@ -71,6 +77,9 @@ class FailingConnection:
 
 
 class FamilyPilotWSGITTLTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(forbid_real_io())
+
     def call(self, *, signature=None, enabled="1"):
         signed = "sha256=" + hmac.new(SECRET.encode(), RAW, hashlib.sha256).hexdigest()
         request = {
@@ -105,8 +114,7 @@ class FamilyPilotWSGITTLTests(unittest.TestCase):
         for state in ("42P01", "42703"):
             with self.subTest(sqlstate=state):
                 connection = FailingConnection(state)
-                with patch.dict(sys.modules, {"psycopg": SimpleNamespace(
-                        connect=lambda *a, **k: connection)}):
+                with patch.object(service, "connect_service", return_value=connection) as connect:
                     with patch.object(pilot, "ingest_pilot_message",
                                       wraps=pilot.ingest_pilot_message) as ingest:
                         with patch.object(sender, "send_prepared_reply_once") as send:
@@ -114,8 +122,17 @@ class FamilyPilotWSGITTLTests(unittest.TestCase):
                 self.assertEqual(response["status"], "503 Service Unavailable")
                 self.assertEqual(response["body"], b"inbox_unavailable")
                 self.assertEqual(response["headers"]["Retry-After"], "300")
+                connect.assert_called_once_with(
+                    ENV["NEXUS_META_POSTGRES_DSN"], connect_timeout=5,
+                    options="-c statement_timeout=5000 -c lock_timeout=2000")
                 self.assertTrue(connection.rolled_back)
+                self.assertIsInstance(connection.exit_error, PilotSchemaUnavailable)
+                self.assertIsInstance(connection.exit_error.__cause__, MissingSchema)
+                self.assertEqual(connection.exit_error.__cause__.sqlstate, state)
                 self.assertEqual(len(connection.calls), 1)
+                self.assertIn("FROM nexus_family_pilot_sessions", connection.calls[0])
+                self.assertIn("WHERE FALSE", connection.calls[0])
+                ingest.assert_called_once()
                 self.assertEqual(ingest.call_args.kwargs["offer_ttl_seconds"], 300)
                 send.assert_not_called()
 

@@ -27,6 +27,7 @@ class SupervisedHost:
             raise ValueError('Explicit operator-supervised host required')
         self._pid=os.getpid();self._lock=Lock();self._active=Event();self._ready=Event();self._thread=None;self._closed=False;self._starting=False
         self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True)
+        self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
         self._handoff=EphemeralRecipientHandoff(worker=worker,schedule_expiry=self._schedule,

@@ -60,11 +60,12 @@ _REQUIRED = ('NEXUS_GOOGLE_CLIENT_ID', 'NEXUS_GOOGLE_CLIENT_SECRET',
     'NEXUS_META_POSTGRES_DSN')
 
 
-def configuration_status(env):
+def configuration_status(env, *, dsn_setting="NEXUS_META_POSTGRES_DSN"):
+    required = tuple(dsn_setting if k == "NEXUS_META_POSTGRES_DSN" else k for k in _REQUIRED)
     # Presence only, never values, fragments, cookies or callback parameters.
     return {'oauth_routes_published': True,
         'enabled': env.get('NEXUS_GOOGLE_OAUTH_ENABLED') == '1',
-        'missing_settings': [key for key in _REQUIRED if not env.get(key)],
+        'missing_settings': [key for key in required if not env.get(key)],
         'google_connected': False}
 
 
@@ -145,13 +146,13 @@ def build_storage_dependencies(env, *, connect=None, dsn=None):
 
 
 def build_runtime(env, *, now, certificates, certificates_valid_until,
-                  connect=None, flow_factory=bounded_flow):
+                  connect=None, flow_factory=bounded_flow, dsn_setting="NEXUS_META_POSTGRES_DSN"):
     """Compose the existing reviewed boundaries; no schema/bootstrap mutation.
 
     The first principal must be provisioned by the supervised enrollment path.
     Merely setting these environment variables never enrolls a Google account.
     """
-    status = configuration_status(env)
+    status = configuration_status(env, dsn_setting=dsn_setting)
     if not status['enabled'] or status['missing_settings']:
         raise ValueError('OAuth configuration incomplete')
     origin = env['NEXUS_GOOGLE_ORIGIN']
@@ -167,7 +168,7 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
            any(type(v) is not str or not v for v in row) for row in rows):
         raise ValueError('Invalid bindings')
     allowlist = frozenset(tuple(row) for row in rows)
-    storage_dependencies = build_storage_dependencies(env, connect=connect)
+    storage_dependencies = build_storage_dependencies(env, connect=connect, dsn=env[dsn_setting])
     connect, cipher, index_key, clock = (storage_dependencies.connect, storage_dependencies.cipher,
         storage_dependencies.index_key, storage_dependencies.clock)
     operator_store = PostgresOperatorLoginStore(connect, cipher, index_key=index_key)
@@ -265,10 +266,11 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
 
 
 class GoogleIntegrationRuntime:
-    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None):
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN"):
         if read_reader_factory is not None and not callable(read_reader_factory):
             raise ValueError('Explicit READ reader factory required')
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
+        self._dsn_setting = dsn_setting
         self._read_reader_factory = read_reader_factory
         self._lock = Lock()
         self._apps = None
@@ -291,6 +293,44 @@ class GoogleIntegrationRuntime:
                 'production_ready': False})
         start_response(*prepared[0])
         return body
+
+    def backend(self, environ):
+        """Return the guarded cached backend; never resolve a session from env.
+
+        Host/origin and configuration are checked before certificate I/O. The
+        returned backend remains a snapshot, not a lease across config changes.
+        """
+        return self._backend_apps(environ)[0]
+
+    def _backend_apps(self, environ):
+        status = configuration_status(self.env, dsn_setting=self._dsn_setting)
+        if not status['enabled'] or status['missing_settings']:
+            raise ValueError('OAuth configuration incomplete')
+        origin = urlsplit(self.env['NEXUS_GOOGLE_ORIGIN'])
+        if (environ.get('wsgi.url_scheme') != 'https' or
+                environ.get('HTTP_HOST') != origin.netloc):
+            raise ValueError('Invalid OAuth origin')
+        def configuration_hash():
+            keys = tuple(self._dsn_setting if k == 'NEXUS_META_POSTGRES_DSN' else k
+                         for k in _REQUIRED) + ('NEXUS_GOOGLE_OAUTH_ENABLED',)
+            return hashlib.sha256(json.dumps([self.env.get(k) for k in keys],
+                ensure_ascii=True, separators=(',', ':')).encode()).digest()
+        with self._lock:
+            now = datetime.now(timezone.utc)
+            snapshot = configuration_hash()
+            if self._apps is None or now >= self._expires or snapshot != self._configuration_hash:
+                self._apps, self._expires, self._configuration_hash = None, None, None
+                certificates, expires = self.cert_fetch(now)
+                kwargs = dict(now=now, certificates=certificates, certificates_valid_until=expires)
+                # Preserve existing custom builder signatures for the legacy host.
+                if self._dsn_setting != 'NEXUS_META_POSTGRES_DSN':
+                    kwargs['dsn_setting'] = self._dsn_setting
+                apps = self.builder(self.env, **kwargs)
+                if snapshot != configuration_hash():
+                    raise ValueError('Configuration changed during build')
+                self._apps, self._expires, self._configuration_hash = apps, expires, snapshot
+            if snapshot != configuration_hash(): raise ValueError('Configuration changed')
+            return self._apps
 
     def _handle(self, environ, start_response):
         path = environ.get('PATH_INFO')
@@ -318,34 +358,17 @@ class GoogleIntegrationRuntime:
         if environ.get('REQUEST_METHOD') != ROUTES[path]:
             return _response(start_response, '405 Method Not Allowed',
                 {'error': 'method_not_allowed'}, [('Allow', ROUTES[path])])
-        status = configuration_status(self.env)
+        status = configuration_status(self.env, dsn_setting=self._dsn_setting)
         if not status['enabled'] or status['missing_settings']:
             return _response(start_response, '503 Service Unavailable', {
                 'error': 'oauth_host_configuration_required',
                 'oauth_routes_published': True, 'google_connected': False,
                 'production_ready': False})
         try:
-            # Do not fetch certificates for arbitrary hosts or HTTP traffic.
             origin = urlsplit(self.env['NEXUS_GOOGLE_ORIGIN'])
-            if (environ.get('wsgi.url_scheme') != 'https' or
-                    environ.get('HTTP_HOST') != origin.netloc):
+            if (environ.get('wsgi.url_scheme') != 'https' or environ.get('HTTP_HOST') != origin.netloc):
                 return _response(start_response, '400 Bad Request', {'error': 'invalid_origin'})
-            def configuration_hash():
-                values=[self.env.get(k) for k in (*_REQUIRED, 'NEXUS_GOOGLE_OAUTH_ENABLED')]
-                return hashlib.sha256(json.dumps(values, ensure_ascii=True, separators=(',', ':')).encode()).digest()
-            with self._lock:
-                now = datetime.now(timezone.utc)
-                snapshot=configuration_hash()
-                if self._apps is None or now >= self._expires or snapshot != self._configuration_hash:
-                    # Never keep stale bindings if configuration changes or rebuild fails.
-                    self._apps, self._expires, self._configuration_hash = None, None, None
-                    certificates, expires = self.cert_fetch(now)
-                    apps = self.builder(self.env, now=now, certificates=certificates,
-                        certificates_valid_until=expires)
-                    if snapshot != configuration_hash(): raise ValueError('Configuration changed during build')
-                    self._apps, self._expires, self._configuration_hash = apps, expires, snapshot
-                if snapshot != configuration_hash(): raise ValueError('Configuration changed')
-                oauth, login = self._apps
+            oauth, login = self._backend_apps(environ)
             if path in READ_UI_ROUTES:
                 return ReadConsentUI(oauth, reader_factory=self._read_reader_factory)(environ, start_response)
             if path == '/oauth/google/callback' and 'text/html' in environ.get('HTTP_ACCEPT', ''):

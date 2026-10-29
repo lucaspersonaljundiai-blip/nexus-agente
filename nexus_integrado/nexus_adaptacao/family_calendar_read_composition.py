@@ -27,7 +27,15 @@ class OperatorSnapshotReader:
                 or any(type(v) is not str or not 1<=len(v)<=512 for v in binding)):
             raise ValueError('Explicit operator READ binding required')
         self._reader=reader
-        self._environ=dict(environ)
+        # Only the session resolver's required fields remain for supervised READ.
+        # Callers must validate the complete cookie header before narrowing it.
+        from .family_current_read_authority_pg import _cookie_digest
+        from .google_oauth_operator_session import COOKIE_NAME
+        _cookie_digest(environ)
+        cookies=dict(part.strip(' ').split('=',1) for part in environ['HTTP_COOKIE'].split(';'))
+        self._environ={'wsgi.url_scheme':environ.get('wsgi.url_scheme'),
+                       'HTTP_HOST':environ.get('HTTP_HOST'),
+                       'HTTP_COOKIE':COOKIE_NAME+'='+cookies[COOKIE_NAME]}
         self._binding=binding
 
     def _current(self, config):

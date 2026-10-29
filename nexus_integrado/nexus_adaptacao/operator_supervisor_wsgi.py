@@ -1,0 +1,214 @@
+"""Opt-in executable composition for the short-lived operator supervisor.
+
+Import is pure: no DB, certificates, provider calls, threads or credential
+provisioning. This does not change the deployed Render command. A separately
+approved deployment may use gunicorn_meta_lab_conf.py, one worker, two threads,
+without preload, and nexus_adaptacao.operator_supervisor_wsgi:application.
+
+Uses ONLY the existing explicit enrollment runtime DSN, never Meta/admin DSNs.
+The expected role name is not proof of ACLs: SCRAM identity checks and protected
+repositories remain mandatory; schemas, policies and privileges are external.
+"""
+import base64
+import html
+import hashlib
+import json
+import os
+from threading import RLock
+from .google_integration_runtime import (GoogleIntegrationRuntime, build_runtime,
+    bounded_flow, fetch_google_certificates)
+from .google_operator_ceremony import _reply
+from .operator_supervisor_control import OperatorSupervisorControl
+
+DSN_SETTING = 'NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'
+ENABLE_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_ENABLED'
+SERVICE_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID'
+CAPACITY_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_CAPACITY'
+
+PAGE = '/operator/pilot/supervisor'
+_SCRIPT = """document.querySelectorAll('button').forEach(function(button) {
+button.addEventListener('click', async function() {
+ document.querySelectorAll('button').forEach(b => b.disabled = true);
+ try {
+  const response = await fetch('/operator/pilot/supervisor/' + button.dataset.action,
+   {method:'POST', credentials:'same-origin', headers:{'X-CSRF-Token':
+    document.querySelector('meta[name="csrf-token"]').content}});
+  document.getElementById('status').textContent = response.ok ?
+   (button.dataset.action === 'start' ? 'Supervisor iniciado.' : 'Supervisor parado; verifique pendências antes de reiniciar.') :
+   'Indisponível. Verifique sessão e autorizações existentes.';
+ } catch (_) { document.getElementById('status').textContent = 'Resultado incerto; verifique antes de repetir.'; }
+ document.querySelectorAll('button').forEach(b => b.disabled = false);
+});
+});"""
+
+
+def _page(control, environ, start_response):
+    from urllib.parse import urlsplit
+    from .google_oauth_backend_http import OperatorContext
+    try:
+        if (environ.get('REQUEST_METHOD') != 'GET' or environ.get('QUERY_STRING', '') or
+                environ.get('wsgi.url_scheme') != 'https' or
+                environ.get('HTTP_HOST') != urlsplit(control._origin).netloc):
+            raise PermissionError()
+        context = control._resolver(environ)
+        if type(context) is not OperatorContext: raise PermissionError()
+        control._narrow(environ)
+        csrf = html.escape(context.csrf_token, quote=True)
+    except Exception:
+        return _reply(start_response, '403 Forbidden', {'error':'operator_required'})
+    body = ('<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
+        '<meta name="csrf-token" content="' + csrf + '">'
+        '<title>Supervisor NEXUS</title><h1>Supervisor temporário</h1>'
+        '<p>Usa somente a sessão atual e autorizações já existentes. Não concede acesso à agenda.</p>'
+        '<button data-action="start">Iniciar</button> <button data-action="stop">Parar</button>'
+        '<p id="status" role="status">Nenhuma ação solicitada nesta página.</p><script>' + _SCRIPT + '</script></html>').encode()
+    digest = base64.b64encode(hashlib.sha256(_SCRIPT.encode()).digest()).decode()
+    start_response('200 OK', [('Content-Type','text/html; charset=utf-8'),
+        ('Content-Length',str(len(body))), ('Cache-Control','no-store'),
+        ('Referrer-Policy','no-referrer'), ('X-Content-Type-Options','nosniff'),
+        ('Content-Security-Policy', "default-src 'none'; script-src 'sha256-" + digest +
+         "'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")])
+    return [body]
+
+
+class OperatorSupervisorApplication:
+    """Lazy, process-local owner. No session/token input is accepted at build."""
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates,
+                 flow_factory=bounded_flow, connect=None, page_loader=None,
+                 transport_factory=None):
+        # Injection is trusted host/test construction only, never HTTP input.
+        self._env = env
+        self._cert_fetch, self._flow = cert_fetch, flow_factory
+        self._connect, self._page, self._transport = connect, page_loader, transport_factory
+        self._pid = os.getpid()
+        self._lock = RLock()
+        self._worker = None
+        self._closed = False
+        self._control = None
+        self._fingerprint = None
+
+    def __repr__(self): return 'OperatorSupervisorApplication(<protected>)'
+
+    def initialize_worker(self, worker):
+        cfg = getattr(worker, 'cfg', None)
+        if (os.getpid() != self._pid or self._closed or
+                getattr(cfg, 'workers', None) != 1 or getattr(cfg, 'threads', None) != 2 or
+                getattr(cfg, 'preload_app', False) is not False):
+            raise PermissionError('Single non-preloaded supervised worker required')
+        self._worker = worker
+
+    def _snapshot(self):
+        # Include every application setting: provider flags and binding/key/DSN
+        # changes invalidate old capabilities, including background DB/HTTP use.
+        values = {k: v for k, v in self._env.items() if k.startswith('NEXUS_')}
+        return values, hashlib.sha256(json.dumps(values, sort_keys=True,
+            separators=(',', ':')).encode()).digest()
+
+    def _discard(self):
+        control, self._control = self._control, None
+        self._fingerprint = None
+        if control is not None: control.close()
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            self._discard()
+
+    def _compose(self, environ, env, fingerprint):
+        from psycopg.conninfo import conninfo_to_dict
+        from .google_service_scram_pg import connect_service
+        from .google_host_read_reader import build_host_reader
+        from .google_readonly import _http_get_json
+        from .google_calendar_http_transport import GoogleCalendarHttpTransport
+        from .google_write_policy_pg import PostgresWritePolicyRepository
+        from .google_oauth_write_vault_pg import PostgresWriteCredentialVault
+        from .operator_pilot_scope_pg import ScopedOperatorHostBuilder
+        dsn = env.get(DSN_SETTING)
+        if (type(dsn) is not str or not dsn.startswith(('postgresql://', 'postgres://')) or
+                conninfo_to_dict(dsn).get('user') != 'nexus_pilot_runtime_v1'):
+            raise ValueError('Explicit restricted runtime DSN required')
+        service = env[SERVICE_SETTING]
+        capacity = int(env.get(CAPACITY_SETTING, '32'))
+        # Never expose legacy/admin connection configuration to child runtimes.
+        runtime_env = {k: v for k, v in env.items() if k not in
+            ('NEXUS_META_POSTGRES_DSN', 'NEXUS_GOOGLE_ENROLLMENT_ADMIN_DSN',
+             'NEXUS_GOOGLE_ENROLLMENT_ENABLED', 'NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')}
+        def guard():
+            if (self._closed or os.getpid() != self._pid or
+                    self._snapshot()[1] != fingerprint):
+                raise PermissionError('Supervisor configuration changed')
+        def connect():
+            guard()
+            if self._connect is not None: return self._connect()
+            return connect_service(dsn, sslmode='require', connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000', autocommit=False)
+        def cert_fetch(now):
+            guard()
+            return self._cert_fetch(now)
+        def flow_factory(*args, **kwargs):
+            guard()
+            return self._flow(*args, **kwargs)
+        def builder(config, **kwargs):
+            guard()
+            return build_runtime(config, connect=connect, flow_factory=flow_factory, **kwargs)
+        def page_loader(*args, **kwargs):
+            guard()
+            return (self._page or _http_get_json)(*args, **kwargs)
+        def transport_factory(grant):
+            guard()
+            transport = (self._transport(grant) if self._transport is not None else
+                         GoogleCalendarHttpTransport(grant, enabled=True))
+            def send(request):
+                guard()
+                return transport(request)
+            return send
+        runtime = GoogleIntegrationRuntime(runtime_env, cert_fetch=cert_fetch,
+            builder=builder, dsn_setting=DSN_SETTING,
+            read_reader_factory=lambda oauth: build_host_reader(oauth=oauth,
+                page_loader=page_loader, enabled=True))
+        oauth = runtime.backend(environ)
+        reader = build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
+        custody = oauth.vault
+        policies = PostgresWritePolicyRepository(custody._connect, custody._cipher,
+            index_key=custody._index_key, clock=oauth.clock)
+        vault = PostgresWriteCredentialVault(custody._connect, custody._cipher,
+            index_key=custody._index_key, clock=oauth.clock)
+        host_builder = ScopedOperatorHostBuilder(runtime=runtime, reader=reader,
+            connect=custody._connect, cipher=custody._cipher, index_key=custody._index_key,
+            clock=oauth.clock, service_id=service, policies=policies, vault=vault,
+            transport_factory=transport_factory, capacity=capacity, enabled=True)
+        control = OperatorSupervisorControl(runtime=runtime, resolver=oauth.resolve_operator,
+            origin=runtime_env['NEXUS_GOOGLE_ORIGIN'], clock=oauth.clock,
+            host_builder=host_builder, enabled=True)
+        guard()
+        control.initialize_worker(self._worker)
+        return control
+
+    def __call__(self, environ, start_response):
+        # Liveness only: never fetch certificates, connect or imply readiness.
+        if environ.get('PATH_INFO') == '/healthz':
+            if environ.get('REQUEST_METHOD') != 'GET':
+                return _reply(start_response, '405 Method Not Allowed',
+                              {'error':'method_not_allowed'})
+            return _reply(start_response, '200 OK',
+                          {'alive':True, 'production_ready':False})
+        try:
+            with self._lock:
+                if self._closed or self._worker is None or os.getpid() != self._pid:
+                    raise PermissionError()
+                env, fingerprint = self._snapshot()
+                if fingerprint != self._fingerprint: self._discard()
+                if env.get(ENABLE_SETTING) != '1': raise PermissionError()
+                if self._control is None:
+                    self._control = self._compose(environ, env, fingerprint)
+                    self._fingerprint = fingerprint
+                control = self._control
+            if environ.get("PATH_INFO") == PAGE:
+                return _page(control, environ, start_response)
+            return control(environ, start_response)
+        except Exception:
+            return _reply(start_response, '503 Service Unavailable',
+                          {'error': 'supervisor_unavailable'})
+
+
+application = OperatorSupervisorApplication(os.environ)

@@ -20,13 +20,20 @@ def post_worker_init(worker):
     # Only an explicitly assembled application starts a consumer. Legacy WSGI
     # stays default-off. Gunicorn calls this after fork and application init.
     from nexus_adaptacao.family_supervised_host import SupervisedHost
+    from nexus_adaptacao.operator_supervisor_control import OperatorSupervisorControl
+    from nexus_adaptacao.operator_supervisor_wsgi import OperatorSupervisorApplication
     app=getattr(worker,'wsgi',None)
     if type(app) is SupervisedHost:app.start()
+    elif type(app) in (OperatorSupervisorControl, OperatorSupervisorApplication):app.initialize_worker(worker)
 
 
 def worker_exit(server,worker):
     from nexus_adaptacao.family_supervised_host import SupervisedHost
+    from nexus_adaptacao.operator_supervisor_control import OperatorSupervisorControl
+    from nexus_adaptacao.operator_supervisor_wsgi import OperatorSupervisorApplication
     app=getattr(worker,'wsgi',None)
     if type(app) is SupervisedHost:
         if app.stop() is not True:
             worker.log.warning('NEXUS_FAMILY_SHUTDOWN result=reconciliation_required')
+    elif type(app) in (OperatorSupervisorControl, OperatorSupervisorApplication):
+        app.close()
