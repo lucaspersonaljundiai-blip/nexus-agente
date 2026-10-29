@@ -23,6 +23,7 @@ PUBLIC_PATHS = frozenset({
     '/operator/calendar/read/check',
     '/operator/calendar/write/session', '/operator/calendar/write/start',
     '/operator/calendar/write/callback',
+    '/operator/pilot/config/session', '/operator/pilot/config/approve',
     '/operator/pilot/supervisor/start', '/operator/pilot/supervisor/stop',
 })
 METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
