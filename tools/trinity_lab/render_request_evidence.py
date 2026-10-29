@@ -86,6 +86,10 @@ def main() -> int:
         # An API error envelope or truncated response is NOT an empty log page.
         if not isinstance(rows, list):
             raise ValueError('invalid_render_log_envelope')
+        # Invalid entries must not masquerade as an empty period of request logs.
+        if any(not isinstance(row, dict) or not isinstance(row.get('labels'), list)
+               for row in rows):
+            raise ValueError('invalid_render_log_record')
         print(json.dumps({'requests': safe_request_rows(rows)}, sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError):
