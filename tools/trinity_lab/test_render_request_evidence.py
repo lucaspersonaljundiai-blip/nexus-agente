@@ -58,6 +58,22 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                 self.assertEqual(actual['path'], endpoint)
                 self.assertNotIn('PRIVATE_', repr(actual))
 
+    def test_pilot_config_evidence_routes_preserve_only_exact_paths(self):
+        # Paths observed in LAB; do not export query, metadata or arbitrary subpaths.
+        for endpoint in ('/operator/pilot/config/session', '/operator/pilot/config/approve'):
+            with self.subTest(endpoint=endpoint):
+                row = request(endpoint + '?code=PRIVATE_CODE&state=PRIVATE_STATE',
+                              method='POST', statusCode='200')
+                actual = safe_request_row(row)
+                self.assertEqual(actual, {
+                    'method': 'POST', 'path': endpoint, 'status': 200,
+                    'timestamp_utc': row['timestamp']})
+                self.assertNotIn('PRIVATE', repr(actual))
+                self.assertNotIn('192.0.2.1', repr(actual))
+                for suffix in ('/private-patient', 'Extra'):
+                    dangerous = safe_request_row(request(endpoint + suffix + '?token=PRIVATE'))
+                    self.assertEqual(dangerous['path'], '[redacted-path]')
+
     def test_google_callback_query_sanitized(self):
         actual = safe_request_row(request('/oauth/google/callback?code=PRIVATE_CODE&state=PRIVATE_STATE'))
         self.assertEqual(actual['path'], '/oauth/google/callback')
