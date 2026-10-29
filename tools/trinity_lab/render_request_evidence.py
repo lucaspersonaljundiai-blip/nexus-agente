@@ -17,8 +17,12 @@ PUBLIC_PATHS = frozenset({
     '/', '/webhooks/whatsapp',
     '/operator/login', '/operator/login/script',
     '/operator/login/ui-start', '/operator/login/callback',
+    '/oauth/google/callback',
     '/operator/calendar/read', '/operator/calendar/read/script',
     '/operator/calendar/read/session', '/operator/calendar/read/start',
+    '/operator/calendar/read/check',
+    '/operator/calendar/write/session', '/operator/calendar/write/start',
+    '/operator/calendar/write/callback',
     '/operator/pilot/supervisor/start', '/operator/pilot/supervisor/stop',
 })
 METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
@@ -67,7 +71,7 @@ def safe_request_rows(rows: object) -> list[dict[str, object]]:
 
 
 def main() -> int:
-    """Read Render `logs` JSON on stdin; print only sanitized request rows."""
+    """Read Render logs JSON on stdin; print only sanitized request rows."""
     try:
         source = json.load(sys.stdin)
         rows = source.get('logs') if isinstance(source, dict) else source
