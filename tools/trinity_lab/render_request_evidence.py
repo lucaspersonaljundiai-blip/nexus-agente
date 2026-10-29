@@ -1,0 +1,79 @@
+"""Export minimal, sanitized Render request-log facts for NEXUS pilot evidence.
+
+This OPTIONAL, offline Trinity helper deliberately ignores application log text,
+request messages, IPs, request IDs, user agents, and URL query/fragment values.
+OAuth authorization codes and state MUST NOT be copied into GitHub reports.
+It does not prove login, Google Calendar access, or M0/E2E completion.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+from urllib.parse import urlsplit
+
+# Exact allowlist only: arbitrary URL path segments can contain patient data.
+PUBLIC_PATHS = frozenset({
+    '/', '/webhooks/whatsapp',
+    '/operator/login', '/operator/login/script',
+    '/operator/login/ui-start', '/operator/login/callback',
+    '/operator/calendar/read', '/operator/calendar/read/script',
+    '/operator/calendar/read/session', '/operator/calendar/read/start',
+    '/operator/pilot/supervisor/start', '/operator/pilot/supervisor/stop',
+})
+METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
+TIMESTAMP = re.compile(r'\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\Z')
+STATUS = re.compile(r'\A[1-5]\d{2}\Z')
+
+
+def safe_request_row(row: object) -> dict[str, object] | None:
+    """Fail closed on malformed rows. Never return a raw label or message."""
+    if not isinstance(row, dict) or not isinstance(row.get('labels'), list):
+        return None
+    labels: dict[str, str] = {}
+    for item in row['labels']:
+        if not isinstance(item, dict):
+            continue
+        name, value = item.get('name'), item.get('value')
+        if isinstance(name, str) and name in {'type', 'method', 'statusCode', 'path'} and isinstance(value, str):
+            labels[name] = value
+    if labels.get('type') != 'request':
+        return None
+    method, status = labels.get('method'), labels.get('statusCode')
+    if method not in METHODS or not isinstance(status, str) or not STATUS.fullmatch(status):
+        return None
+    raw_path = labels.get('path', '')
+    if not raw_path.startswith('/'):
+        path = '[redacted-path]'
+    else:
+        # Relative path only; all query parameters are discarded unconditionally.
+        clean_path = urlsplit(raw_path).path
+        path = clean_path if clean_path in PUBLIC_PATHS else '[redacted-path]'
+    result: dict[str, object] = {'method': method, 'path': path, 'status': int(status)}
+    timestamp = row.get('timestamp')
+    if isinstance(timestamp, str) and TIMESTAMP.fullmatch(timestamp):
+        result['timestamp_utc'] = timestamp
+    return result
+
+
+def safe_request_rows(rows: object) -> list[dict[str, object]]:
+    """Process only iterable JSON arrays. Ignore all other log types."""
+    if not isinstance(rows, list):
+        return []
+    return [safe for row in rows if (safe := safe_request_row(row)) is not None]
+
+
+def main() -> int:
+    """Read Render `logs` JSON on stdin; print only sanitized request rows."""
+    try:
+        source = json.load(sys.stdin)
+        rows = source.get('logs') if isinstance(source, dict) else source
+        print(json.dumps({'requests': safe_request_rows(rows)}, sort_keys=True))
+        return 0
+    except (ValueError, UnicodeError, OSError):
+        print(json.dumps({'requests': [], 'error': 'invalid_input'}, sort_keys=True))
+        return 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
