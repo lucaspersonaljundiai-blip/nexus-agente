@@ -132,7 +132,7 @@ class OperatorSupervisorApplication:
         # Never expose legacy/admin connection configuration to child runtimes.
         runtime_env = {k: v for k, v in env.items() if k not in
             ('NEXUS_META_POSTGRES_DSN', 'NEXUS_GOOGLE_ENROLLMENT_ADMIN_DSN',
-             'NEXUS_GOOGLE_ENROLLMENT_ENABLED')}
+             'NEXUS_GOOGLE_ENROLLMENT_ENABLED', 'NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN')}
         def guard():
             if (self._closed or os.getpid() != self._pid or
                     self._snapshot()[1] != fingerprint):
@@ -162,8 +162,17 @@ class OperatorSupervisorApplication:
                 guard()
                 return transport(request)
             return send
+        def config_approval_factory():
+            guard()
+            from .google_service_config_approval_ui import build_service_config_approval_application
+            approval_env = {key: env.get(key) for key in (
+                'NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED','NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN',
+                'NEXUS_SERVICE_CONFIG_PROPOSAL_JSON','NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_BINDINGS_JSON',
+                'NEXUS_GOOGLE_ENCRYPTION_KEY_B64','NEXUS_GOOGLE_INDEX_KEY_B64')}
+            return build_service_config_approval_application(approval_env, guard=guard)
         runtime = GoogleIntegrationRuntime(runtime_env, cert_fetch=cert_fetch,
             builder=builder, dsn_setting=DSN_SETTING, write_connect=connect,
+            config_approval_factory=config_approval_factory,
             read_reader_factory=lambda oauth: build_host_reader(oauth=oauth,
                 page_loader=page_loader, enabled=True))
         oauth = runtime.backend(environ)

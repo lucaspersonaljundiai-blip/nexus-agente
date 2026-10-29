@@ -27,6 +27,7 @@ from .google_operator_login_http import GoogleOperatorLoginHTTP
 from .google_operator_login_pg import PostgresOperatorLoginStore
 
 from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
+from .google_service_config_approval_ui import CONFIG_APPROVAL_ROUTES
 
 from .google_operator_identification_pg import PostgresOperatorIdentificationStore
 from .google_operator_ceremony import CeremonyApplication, ROUTES as CEREMONY_ROUTES
@@ -54,6 +55,7 @@ ROUTES.update({path: ('POST' if path.endswith(('-start', '/reset')) else 'GET')
                for path in CEREMONY_ROUTES})
 ROUTES.update(READ_UI_ROUTES)
 ROUTES.update(LOGIN_UI_ROUTES)
+ROUTES.update(CONFIG_APPROVAL_ROUTES)
 ROUTES.update({'/operator/identify':'GET', '/operator/identify/start':'POST',
                '/operator/identify/callback':'GET'})
 _REQUIRED = ('NEXUS_GOOGLE_CLIENT_ID', 'NEXUS_GOOGLE_CLIENT_SECRET',
@@ -268,7 +270,7 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
 
 
 class GoogleIntegrationRuntime:
-    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN", write_connect=None):
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN", write_connect=None, config_approval_factory=None):
         if read_reader_factory is not None and not callable(read_reader_factory):
             raise ValueError('Explicit READ reader factory required')
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
@@ -280,6 +282,9 @@ class GoogleIntegrationRuntime:
         self._configuration_hash = None
         if write_connect is not None and not callable(write_connect): raise ValueError()
         self._write_connect = write_connect
+        if config_approval_factory is not None and not callable(config_approval_factory): raise ValueError()
+        self._config_approval_factory = config_approval_factory
+        self._config_approval = None
         self._write_runtime = None
 
     def __call__(self, environ, start_response):
@@ -350,6 +355,12 @@ class GoogleIntegrationRuntime:
             except Exception:
                 return _response(start_response, '503 Service Unavailable',
                                  {'error': 'ceremony_unavailable'})
+        if path in CONFIG_APPROVAL_ROUTES:
+            if self._config_approval_factory is None:
+                return _response(start_response, '503 Service Unavailable', {'error':'configuration_approval_disabled'})
+            if self._config_approval is None:
+                self._config_approval = self._config_approval_factory()
+            return self._config_approval(environ, start_response)
         if path in WRITE_ENROLLMENT_ROUTES:
             # Independent default-off gate; no READ/login configuration prerequisite.
             # Lazy construction avoids a cycle through shared transport helpers.

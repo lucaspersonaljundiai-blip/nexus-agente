@@ -218,6 +218,8 @@ class GoogleRuntimeTests(unittest.TestCase):
      if path in google.CEREMONY_ROUTES or path in google.IDENTIFICATION_ROUTES:
       # These independently gated routes fail before OAuth configuration.
       self.assertEqual(body,{'error':'ceremony_disabled'})
+     elif path in google.CONFIG_APPROVAL_ROUTES:
+      self.assertEqual(body,{'error':'configuration_approval_disabled'})
      else:
       self.assertTrue(body['oauth_routes_published']);self.assertFalse(body['google_connected'])
       self.assertEqual(body['error'],'oauth_host_configuration_required')

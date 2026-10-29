@@ -1,0 +1,165 @@
+"""Default-off first-only service configuration approval through real session/role.
+
+Fixed server proposal only. No CREATE, supervisor START, grants or provider I/O.
+The dedicated approver connection is never the ordinary runtime or owner DSN.
+"""
+from datetime import datetime, timedelta
+from html import escape
+from hashlib import sha256
+import json
+import secrets
+from urllib.parse import urlsplit, parse_qsl
+
+from .google_approved_service_config_pg import GoogleApprovedServiceConfigStore, ServiceConfigContent, _content_data
+from .google_approved_scheduling_content import ApprovedSchedulingContent, ApprovedCandidateContent
+from .google_oauth_pg_storage import _unique_object
+from .google_write_enrollment_http import _reply
+
+PAGE='/operator/pilot/config'
+CONFIG_APPROVAL_ROUTES={PAGE:'GET',PAGE+'/script':'GET',PAGE+'/session':'POST',PAGE+'/approve':'POST'}
+DSN_SETTING='NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN'
+ENABLE_SETTING='NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED'
+PROPOSAL_SETTING='NEXUS_SERVICE_CONFIG_PROPOSAL_JSON'
+ROLE='nexus_pilot_config_approver_v1'
+HOST='dpg-dbcp0h7avr4c73ctspb0-a'
+DB='nexus_whatsapp_test_inbox'
+CALENDAR='8f76086ae1974753d6c94bf59ecabca654c39f3196b64e194dd9740afe7ceda1@group.calendar.google.com'
+SCRIPT="""'use strict';
+const button=document.getElementById('approve-config'),out=document.getElementById('config-result');
+let attempted=false;
+button.onclick=async()=>{
+if(attempted)return;attempted=true;button.disabled=true;
+try{
+const s=await fetch('/operator/pilot/config/session',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-Nexus-Config-UI':'1','X-Nexus-Config-Proposal':button.dataset.proposal},redirect:'error'});
+if(!s.ok)throw Error();const proof=await s.json();
+const r=await fetch('/operator/pilot/config/approve',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':proof.csrf_token,'X-Nexus-Config-Proposal':button.dataset.proposal},redirect:'error'});
+if(!r.ok)throw Error();const result=await r.json();if(result.approval_acknowledged!==true)throw Error();
+out.textContent='Configuração aprovada e relida. Nenhum evento foi criado e o piloto não foi iniciado.';
+}catch(e){out.textContent='Aprovação indisponível ou resultado não confirmado. Não repita; solicite reconciliação privada.';}
+};
+"""
+
+
+def proposal_content(raw):
+    data=json.loads(raw,object_pairs_hook=_unique_object)
+    if (type(data) is not dict or set(data)!={'effective_from','slot_start','valid_until'}
+            or any(type(v) is not str or len(v)>64 for v in data.values())):raise ValueError()
+    times={k:datetime.fromisoformat(v) for k,v in data.items()}
+    if any(t.tzinfo is None or t.utcoffset() is None for t in times.values()):raise ValueError()
+    first,slot,last=(times[k] for k in ('effective_from','slot_start','valid_until'))
+    if not first<=slot<slot+timedelta(minutes=15)<=last:raise ValueError()
+    rules=ApprovedSchedulingContent('teste-ficticio',frozenset(),0,True,False,
+        frozenset({'teste-ficticio'}),frozenset({'consulta-piloto'}),True,first,last,
+        (ApprovedCandidateContent('nexus-teste-20261029-01',slot,slot+timedelta(minutes=15),frozenset(),'available'),))
+    content=ServiceConfigContent('consulta-piloto','profissional-piloto','unidade-piloto',15,0,0,
+        'America/Sao_Paulo',first,last,rules)
+    _content_data(content)
+    return content
+
+
+def configuration(env):
+    rows=json.loads(env['NEXUS_GOOGLE_BINDINGS_JSON'],object_pairs_hook=_unique_object)
+    if (type(rows) is not list or len(rows)!=1 or type(rows[0]) is not list or len(rows[0])!=4
+        or tuple(rows[0][:3])!=('nexus-piloto-admin','nexus-piloto',CALENDAR)
+        or type(rows[0][3]) is not str or not rows[0][3].isascii() or not rows[0][3].isdigit()
+        or not 1<=len(rows[0][3])<=250):raise ValueError()
+    dsn=env[DSN_SETTING];parsed=urlsplit(dsn)
+    if (parsed.scheme not in ('postgres','postgresql') or parsed.hostname!=HOST
+        or parsed.port not in (None,5432) or parsed.path!='/'+DB or parsed.username!=ROLE
+        or parsed.fragment or (parsed.query and parse_qsl(parsed.query,keep_blank_values=True)!=[('sslmode','require')])):raise ValueError()
+    origin=env['NEXUS_GOOGLE_ORIGIN'];url=urlsplit(origin)
+    if (url.scheme!='https' or not url.hostname or url.username or url.password
+        or url.port not in (None,443) or url.path or url.query or url.fragment
+        or any(not 33<=ord(c)<=126 for c in origin) or '\\' in origin):raise ValueError()
+    return dsn,origin,tuple(rows[0]),proposal_content(env[PROPOSAL_SETTING])
+
+
+class ServiceConfigApprovalUI:
+    def __init__(self,*,store,origin,binding,content,guard,enabled=False):
+        if (type(store) is not GoogleApprovedServiceConfigStore or type(content) is not ServiceConfigContent
+            or type(binding) is not tuple or len(binding)!=4 or not callable(guard)
+            or enabled is not True or store._enabled is not True
+            or store._reader._resolve._host!=urlsplit(origin).netloc):raise ValueError()
+        self._proposal_digest=sha256(json.dumps(_content_data(content),sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+        self._store,self._origin,self._binding,self._content,self._guard=store,origin,binding,content,guard
+
+    def __repr__(self):return 'ServiceConfigApprovalUI(<protected>, first_only=True)'
+
+    def _current(self,e):
+        self._guard()
+        c=self._content
+        context,authority,_,_=self._store._authority(e,c.service_id,c.professional_id,c.unit_id)
+        if ((context.operator_id,context.clinic_id,context.calendar_id,context.expected_google_account)!=self._binding
+            or self._store._clock()>=min(context.expires_at,authority.valid_until,c.valid_until)):raise ValueError()
+        return context
+
+    def __call__(self,e,start):
+        prepared=[]
+        def capture(status,headers):prepared.append((status,headers))
+        try:
+            body=self._handle(e,capture)
+            if len(prepared)!=1:raise ValueError()
+        except Exception:
+            prepared=[]
+            body=_reply(capture,'503 Service Unavailable',{'error':'configuration_approval_unavailable','reconciliation_required':True})
+        start(*prepared[0]);return body
+
+    def _handle(self,e,start):
+        self._guard()
+        path=e.get('PATH_INFO');method=e.get('REQUEST_METHOD')
+        if path not in CONFIG_APPROVAL_ROUTES:return _reply(start,'404 Not Found',{'error':'not_found'})
+        if method!=CONFIG_APPROVAL_ROUTES[path]:return _reply(start,'405 Method Not Allowed',{'error':'method_not_allowed'})
+        if (e.get('wsgi.url_scheme')!='https' or e.get('HTTP_HOST')!=urlsplit(self._origin).netloc
+            or e.get('HTTP_ORIGIN') not in (None,self._origin) or e.get('QUERY_STRING','')
+            or e.get('HTTP_TRANSFER_ENCODING') or e.get('CONTENT_LENGTH','0') not in ('','0')):
+            return _reply(start,'400 Bad Request',{'error':'invalid_request'})
+        if path==PAGE+'/script':return _reply(start,'200 OK',SCRIPT,'application/javascript')
+        if method=='POST' and e.get('HTTP_ORIGIN')!=self._origin:
+            return _reply(start,'403 Forbidden',{'error':'origin_required'})
+        if path==PAGE+'/session' and e.get('HTTP_X_NEXUS_CONFIG_UI')!='1':
+            return _reply(start,'403 Forbidden',{'error':'configuration_request_rejected'})
+        if method=='POST' and e.get('HTTP_X_NEXUS_CONFIG_PROPOSAL')!=self._proposal_digest:
+            return _reply(start,'409 Conflict',{'error':'configuration_proposal_changed'})
+        context=self._current(e)
+        if path==PAGE:
+            from zoneinfo import ZoneInfo
+            zone=ZoneInfo('America/Sao_Paulo');c=self._content;slot=c.scheduling_rules.candidates[0]
+            detail='; '.join(("Serviço consulta-piloto; profissional-piloto / unidade-piloto",
+                'Agenda NEXUS — Testes; um horário fictício de 15 minutos; buffers zero',
+                'Início '+slot.start.astimezone(zone).isoformat(),
+                'Fim '+slot.end.astimezone(zone).isoformat(),
+                'Vigência '+c.effective_from.astimezone(zone).isoformat()+' até '+c.valid_until.astimezone(zone).isoformat()))
+            page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Configuração piloto</title><h1>Aprovar configuração fictícia</h1><p>'+escape(detail)+'</p><p>Primeira aprovação somente. Isto não confirma disponibilidade, não cria eventos e não inicia o piloto.</p><button id="approve-config" data-proposal="'+self._proposal_digest+'">Aprovar esta configuração</button><p id="config-result"></p><script src="'+PAGE+'/script" defer></script></html>'
+            return _reply(start,'200 OK',page,'text/html; charset=utf-8')
+        if path==PAGE+'/session':return _reply(start,'200 OK',{'csrf_token':context.csrf_token})
+        token=e.get('HTTP_X_CSRF_TOKEN')
+        if (type(token) is not str or len(token)>512
+            or not secrets.compare_digest(token.encode(),context.csrf_token.encode())):
+            return _reply(start,'403 Forbidden',{'error':'configuration_request_rejected'})
+        result=self._store.approve(e,self._content,expected_current_revision=None)
+        return _reply(start,'200 OK',{'approval_acknowledged':True,'revision':result.revision,
+                                    'event_created':False,'pilot_started':False})
+
+
+def build_service_config_approval_application(env,*,guard=lambda:None):
+    if env.get(ENABLE_SETTING)!='1':
+        return lambda e,start:_reply(start,'503 Service Unavailable',{'error':'configuration_approval_disabled'})
+    try:
+        guard();dsn,origin,binding,content=configuration(env)
+        from .google_integration_runtime import build_storage_dependencies
+        from .google_service_scram_pg import connect_service
+        from .google_operator_login_pg import PostgresOperatorLoginStore
+        from .google_oauth_operator_session import GoogleOAuthOperatorSessionResolver
+        from .google_service_config_admin_pg import PostgresServiceConfigAdminReader
+        def connect():
+            guard()
+            return connect_service(dsn,sslmode='require',connect_timeout=5,autocommit=False,
+                options='-c statement_timeout=5000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000')
+        deps=build_storage_dependencies(env,connect=connect,dsn=dsn)
+        sessions=PostgresOperatorLoginStore(connect,deps.cipher,index_key=deps.index_key)
+        resolver=GoogleOAuthOperatorSessionResolver(origin=origin,load_session_by_digest=sessions.load_session_by_digest,clock=deps.clock)
+        reader=PostgresServiceConfigAdminReader(session_store=sessions,resolve_operator=resolver,clock=deps.clock,enabled=True)
+        store=GoogleApprovedServiceConfigStore(administrative_reader=reader,enabled=True,grant_lock_function=True)
+        return ServiceConfigApprovalUI(store=store,origin=origin,binding=binding,content=content,guard=guard,enabled=True)
+    except Exception:
+        raise ValueError('Service configuration approval setup unavailable') from None

@@ -181,14 +181,15 @@ def _decode_approved_row(store, row, binding, now, *, revision=None, digest=None
 
 
 class GoogleApprovedServiceConfigStore:
-    def __init__(self, *, administrative_reader, enabled=False):
+    def __init__(self, *, administrative_reader, enabled=False, grant_lock_function=False):
         if (type(administrative_reader) is not PostgresServiceConfigAdminReader
-                or type(enabled) is not bool):
+                or type(enabled) is not bool or type(grant_lock_function) is not bool):
             raise ValueError('Explicit protected administrator reader required')
         self._reader = administrative_reader
         self._store = administrative_reader._store
         self._clock = administrative_reader._clock
         self._enabled = enabled
+        self._grant_lock_function = grant_lock_function
 
     def _authority(self, environ, service_id, professional_id, unit_id):
         if not self._enabled or self._reader._enabled is not True:
@@ -211,8 +212,13 @@ class GoogleApprovedServiceConfigStore:
             raise ValueError()
         # Consistent grant -> head ordering. A concurrent UPDATE/revocation must
         # wait for this transaction; acquiring SHARE does not issue a grant.
-        cursor.execute(f'''SELECT {_GRANT_COLUMNS} FROM nexus_service_config_admin_v1.grants
-            WHERE binding_hash=%s FOR SHARE''', (locator,))
+        if self._grant_lock_function:
+            # Fixed reviewed definer function acquires the same row lock without
+            # giving the approval endpoint UPDATE authority over its own grant.
+            cursor.execute('SELECT * FROM nexus_service_config_admin_v1.lock_grant_for_approval(%s)', (locator,))
+        else:
+            cursor.execute(f'''SELECT {_GRANT_COLUMNS} FROM nexus_service_config_admin_v1.grants
+                WHERE binding_hash=%s FOR SHARE''', (locator,))
         row = cursor.fetchone()
         now = self._store._now(cursor, minimum, authority.valid_until)
         if (row is None or len(row) != 9 or type(row[0]) is not int

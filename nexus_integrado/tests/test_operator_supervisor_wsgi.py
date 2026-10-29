@@ -155,6 +155,26 @@ class Tests(unittest.TestCase):
         self.assertIsNone(self.app._control._host)
         self.connect.assert_not_called();self.page.assert_not_called();self.transport.assert_not_called()
 
+    def test_config_approval_default_off_no_db_or_start(self):
+        out,_=self.call(PATH_INFO='/operator/pilot/config')
+        self.assertEqual(out['status'],'503 Service Unavailable')
+        self.assertIsNone(self.app._control._host)
+        self.connect.assert_not_called();self.page.assert_not_called();self.transport.assert_not_called()
+    def test_dedicated_approver_secret_not_in_ordinary_runtime(self):
+        self.env['NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN']='postgresql://approver:SECRET@fixture.invalid/db'
+        self.call()
+        runtime=self.app._control._runtime
+        self.assertNotIn('NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN',runtime.env)
+        with patch('nexus_adaptacao.google_service_config_approval_ui.build_service_config_approval_application') as factory:
+            runtime._config_approval_factory()
+            config=factory.call_args.args[0]
+            self.assertEqual(config['NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN'],self.env['NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN'])
+            self.assertNotIn('NEXUS_META_POSTGRES_DSN',config)
+            guard=factory.call_args.kwargs['guard']
+            self.env['NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED']='1'
+            with self.assertRaises(PermissionError):guard()
+        self.connect.assert_not_called()
+
     def test_default_connection_is_existing_scram_connector(self):
         self.app._connect=None
         with patch('nexus_adaptacao.google_service_scram_pg.connect_service') as connector:
