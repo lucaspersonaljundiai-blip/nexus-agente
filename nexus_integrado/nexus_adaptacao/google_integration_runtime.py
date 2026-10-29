@@ -31,6 +31,7 @@ from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
 from .google_operator_identification_pg import PostgresOperatorIdentificationStore
 from .google_operator_ceremony import CeremonyApplication, ROUTES as CEREMONY_ROUTES
 from .google_read_consent_ui import ReadConsentUI, READ_UI_ROUTES
+from .google_operator_login_ui import NormalLoginUI, LOGIN_UI_ROUTES
 from .google_operator_identification_http import BROWSER_COOKIE
 from .google_operator_login_http import _cookies
 from .google_operator_identification import GoogleOperatorIdentification
@@ -52,6 +53,7 @@ ROUTES = {
 ROUTES.update({path: ('POST' if path.endswith(('-start', '/reset')) else 'GET')
                for path in CEREMONY_ROUTES})
 ROUTES.update(READ_UI_ROUTES)
+ROUTES.update(LOGIN_UI_ROUTES)
 ROUTES.update({'/operator/identify':'GET', '/operator/identify/start':'POST',
                '/operator/identify/callback':'GET'})
 _REQUIRED = ('NEXUS_GOOGLE_CLIENT_ID', 'NEXUS_GOOGLE_CLIENT_SECRET',
@@ -373,6 +375,10 @@ class GoogleIntegrationRuntime:
                 return ReadConsentUI(oauth, reader_factory=self._read_reader_factory)(environ, start_response)
             if path == '/oauth/google/callback' and 'text/html' in environ.get('HTTP_ACCEPT', ''):
                 return ReadConsentUI(oauth).callback(environ, start_response)
+            if (path in LOGIN_UI_ROUTES or
+                    path in ('/operator/login', '/operator/login/callback')
+                    and 'text/html' in environ.get('HTTP_ACCEPT', '')):
+                return NormalLoginUI(login)(environ, start_response)
             return (login if path.startswith('/operator/') else oauth)(environ, start_response)
         except Exception:
             return _response(start_response, '503 Service Unavailable', {
