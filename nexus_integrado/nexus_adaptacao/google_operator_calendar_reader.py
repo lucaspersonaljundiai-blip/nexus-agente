@@ -5,6 +5,7 @@ from login/link permission. No such repository is created here. Injected loader
 execution is explicit; there is no default HTTP transport, refresh, retry, cache,
 grant persistence, availability inference or Calendar write.
 """
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -14,7 +15,7 @@ from .google_gate import CalendarScope
 from .google_oauth_backend_http import VerifiedAccountBinding
 from .google_oauth_operator_session import GoogleOAuthOperatorSessionResolver
 from .google_oauth_pg_storage import StoredGoogleReadCredential
-from .google_readonly import CalendarReadOnlyError
+from .google_readonly import CalendarReadOnlyError, CalendarProviderHTTPError, _PROVIDER_REASONS
 
 _READ = 'https://www.googleapis.com/auth/calendar.events.readonly'
 
@@ -118,6 +119,7 @@ class GoogleOperatorCalendarReader:
 
     def read(self, environ, *, period_start, period_end):
         """Return busy evidence only. No client-supplied clinic/scope/grant IDs."""
+        stage = "input"
         try:
             if not self._enabled:
                 raise ValueError()
@@ -125,7 +127,9 @@ class GoogleOperatorCalendarReader:
             start, end = _aware(period_start), _aware(period_end)
             if not start < end or end - start > timedelta(days=46) or end <= started:
                 raise ValueError()
+            stage = "session"
             context = self._resolve(environ)
+            stage = "policy"
             policy = self._policy(context)
 
 
@@ -133,6 +137,7 @@ class GoogleOperatorCalendarReader:
             if last_checked < started:
                 raise ValueError()
             _check_read_policy(context, policy, last_checked)
+            stage = "vault"
             credential = self._credential(VerifiedAccountBinding(
                 context.clinic_id, context.calendar_id, context.expected_google_account))
             if (type(credential) is not StoredGoogleReadCredential
@@ -144,9 +149,12 @@ class GoogleOperatorCalendarReader:
                 raise ValueError()
 
             def recheck():
-                nonlocal last_checked
+                nonlocal last_checked, stage
+                stage = "session_recheck"
                 current_context = self._resolve(environ)
+                stage = "policy_recheck"
                 current_policy = self._policy(current_context)
+                stage = "authorization_recheck"
                 now = _aware(self._clock())
                 if (now < last_checked or current_context != context
                         or current_policy != policy
@@ -160,6 +168,7 @@ class GoogleOperatorCalendarReader:
             checked_at = recheck()
             # openid is identity evidence, not a broader Calendar permission.
             # Keep the existing Events reader's exclusive-read scope contract.
+            stage = "grant"
             grant = ClinicGoogleReadGrant(
                 clinic_id=context.clinic_id, calendar_ids=(context.calendar_id,),
                 granted_scopes=(_READ,), expires_at=credential.expires_at,
@@ -168,19 +177,38 @@ class GoogleOperatorCalendarReader:
                 integration_paused=False, calendar_scopes=(policy.scope,))
 
             def guarded_page(url, headers):
+                nonlocal stage
                 recheck()
+                stage = "provider"
                 page = self._page(url, headers)
                 recheck()
+                stage = "parser"
                 return page
 
+            stage = "parser"
             snapshot = read_scoped_google_busy(
                 grant=grant, clinic_id=context.clinic_id, scope=policy.scope,
                 period_start=start, period_end=end, now=checked_at,
                 page_loader=guarded_page, calendar_timezone=policy.calendar_timezone)
             completed_at = recheck()
+            stage = "freshness"
             snapshot.require_fresh(now=completed_at, max_age=timedelta(minutes=2))
             return snapshot
-        except Exception:
+        except Exception as error:
+            # Only fixed stages and an exact typed numeric HTTP status may leave here.
+            allowed = {"input", "session", "policy", "vault", "session_recheck",
+                       "policy_recheck", "authorization_recheck", "grant", "provider",
+                       "parser", "freshness"}
+            safe_stage = stage if type(stage) is str and stage in allowed else "unknown"
+            code = error.http_status if type(error) is CalendarProviderHTTPError else 0
+            code = code if type(code) is int and (code in (400,401,403,404,429) or 500 <= code <= 599) else 0
+            reason = error.reason if type(error) is CalendarProviderHTTPError else "unknown"
+            reason = reason if type(reason) is str and reason in _PROVIDER_REASONS else "unknown"
+            try:
+                logging.getLogger(__name__).warning(
+                    "calendar_read_failed stage=%s http_status=%d reason=%s", safe_stage, code, reason)
+            except Exception:
+                pass
             # Dependency errors may contain credentials, cookies or patient data.
             # Never return empty busy/availability on a partial or failed read.
             raise CalendarReadOnlyError('Authorized Calendar read unavailable') from None

@@ -26,6 +26,20 @@ class CalendarReadOnlyError(ValueError):
     """Falha na leitura completa: nunca inferir horários livres."""
 
 
+_PROVIDER_REASONS = frozenset({"accessNotConfigured", "insufficientPermissions", "forbidden",
+    "notFound", "rateLimitExceeded", "userRateLimitExceeded", "quotaExceeded", "unknown"})
+
+
+class CalendarProviderHTTPError(CalendarReadOnlyError):
+    """Fixed diagnostic metadata only; never retain the provider exception."""
+    def __init__(self, status, reason="unknown"):
+        self.http_status = status if type(status) is int and (status in (400,401,403,404,429) or 500 <= status <= 599) else 0
+        self.reason = reason if type(reason) is str and reason in _PROVIDER_REASONS else 'unknown'
+        message = ('Redirecionamento de agenda recusado' if type(status) is int and status in (301,302,303,307,308)
+                   else f'Google Agenda indisponível (HTTP {self.http_status})')
+        super().__init__(message)
+
+
 @dataclass(frozen=True)
 class GoogleBusySnapshot:
     calendar_id: str
@@ -90,8 +104,19 @@ def _http_get_json(url: str, headers: Mapping[str, str]) -> dict[str, Any]:
     except HTTPError as err:
         # Do not expose redirected URLs, error body, tokens or response headers.
         if err.code in (301, 302, 303, 307, 308):
-            raise CalendarReadOnlyError("Redirecionamento de agenda recusado") from None
-        raise CalendarReadOnlyError(f"Google Agenda indisponível (HTTP {err.code})") from None
+            raise CalendarProviderHTTPError(err.code) from None
+        reason = "unknown"
+        try:
+            # Bound error parsing; never return/log body, messages or arbitrary strings.
+            raw = err.read(8193)
+            data = loads(raw) if len(raw) <= 8192 else None
+            entries = data.get('error', {}).get('errors', []) if type(data) is dict else []
+            candidate = entries[0].get('reason') if type(entries) is list and entries and type(entries[0]) is dict else None
+            if type(candidate) is str and candidate in _PROVIDER_REASONS:
+                reason = candidate
+        except Exception:
+            pass
+        raise CalendarProviderHTTPError(err.code, reason) from None
     except (URLError, TimeoutError, OSError, ValueError) as err:
         if isinstance(err, CalendarReadOnlyError):
             raise
