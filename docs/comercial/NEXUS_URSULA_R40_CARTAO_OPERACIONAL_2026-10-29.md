@@ -16,9 +16,14 @@
 
 **Perguntas de qualificação (usar duas):** (1) “Você atende ou visita donos de clínicas com frequência?” (2) “Qual dificuldade de agenda você mais ouve?” (3) “Gostaria de responder à pesquisa ou encaminhar convite a algum gestor somente se ele concordar?”
 
-**Objeções:** “Estou ocupado” → “Compreendo. Prefere só a mensagem ou que encerremos?” | “O que vendem?” → “É uma secretária digital em desenvolvimento; hoje estamos ouvindo o mercado, não fechando venda.” | “Pagam comissão?” → “Não há comissão aprovada para esta pesquisa.” | “Onde acharam meu contato?” → “No canal profissional público informado pela empresa/fabricante; podemos cessar os contatos.” | “Não tenho interesse” → agradecer, registrar recusa, não insistir.
+**Objeções:** “Estou ocupado” → “Compreendo. Prefere só a mensagem ou que encerremos?” | “O que vendem?” → “É uma secretária digital em desenvolvimento; hoje estamos ouvindo o mercado, não fechando venda.” | “Pagam comissão?” → “Não há comissão aprovada para esta pesquisa.” | “Onde acharam meu contato?” → “Encontramos seu contato em **[fonte específica que consta da ficha/URL do próprio destinatário]**. Se preferir, não voltaremos a procurar.” **Não afirmar fabricante/site por padrão; se a origem não estiver comprovada, não abordar.** | “Não tenho interesse” → agradecer, registrar recusa, não insistir.
 
 ## Controle e validações
+
+**R41 — controle de proveniência incorporado após feedback documentado na #169:** antes de enviar ou ligar, conferir e registrar **ID, nome, URL de origem exata, data da checagem, tipo de canal, linha comercial/autorização aplicável e histórico de recusa**. Explicar apenas a fonte que de fato originou o contato. Sem fonte verificável, **bloquear envio e ligação**. Contato público não significa consentimento ou autorização automática.
+
+**R41 — triagem por carteira:** R31 Fabrício (site oferece pedidos para **Clínica/Consultório**) é o melhor indício documental de atendimento direto ao consultório; R04 Amanda está publicada como **varejo**; R18 Carlos cobre **“dentais da prótese”** na capital e parte do interior — qualificar se visita **donos de clínicas**, em vez de presumir. Não há prova de relação com proprietários em nenhum dos três.
+
 
 Propostos **3 R** (R04 Amanda, R18 Carlos, R31 Fabrício), **3 A** (A01 Consultiva, A11 Alvo, A04 HGA), **3 C** (C02 VPRO, C06 Tomaz, C20 BKZ). **C02 WhatsApp foi reconfirmado em R40 via botão oficial: (11) 96577-6388**. **C06 usar número do botão (11) 99805-6748, não confundir com outro número comercial no rodapé**. C11 DO! e C18 Altera estão bloqueados. Não inventar D0.
 
