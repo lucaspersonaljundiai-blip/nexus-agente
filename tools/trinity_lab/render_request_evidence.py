@@ -91,6 +91,17 @@ def main() -> int:
         if any(not isinstance(row, dict) or not isinstance(row.get('labels'), list)
                for row in rows):
             raise ValueError('invalid_render_log_record')
+        # Never turn a rejected request row into a misleading 'zero requests'.
+        # App/build rows remain eligible for intentional omission.
+        for row in rows:
+            if any(not isinstance(label, dict) for label in row['labels']):
+                raise ValueError('invalid_render_log_label')
+            types = [label.get('value') for label in row['labels']
+                     if label.get('name') == 'type']
+            if len(types) != 1 or not isinstance(types[0], str):
+                raise ValueError('invalid_render_log_type')
+            if types[0] == 'request' and safe_request_row(row) is None:
+                raise ValueError('invalid_render_request')
         print(json.dumps({'requests': safe_request_rows(rows)}, sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError):
