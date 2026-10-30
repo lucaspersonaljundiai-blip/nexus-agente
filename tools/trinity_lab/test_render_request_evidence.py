@@ -273,5 +273,40 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertNotIn('PRIVATE_SYNTHETIC', stdout.getvalue())
 
 
+    def test_control_characters_do_not_impersonate_known_routes(self):
+        # urlsplit silently removes CR/LF/TAB before exact route matching.
+        # Untrusted paths must not become evidence of a valid webhook/callback.
+        adversarial = ('/webhooks/\\nwhatsapp', '/webhooks/\\twhatsapp',
+                       '/webhooks/whats\\rapp', '/operator/login/call\\tback',
+                       '/operator/login/callback\\n?code=PRIVATE_SYNTHETIC',
+                       '/webhooks/whatsapp\\x00?token=PRIVATE_SYNTHETIC',
+                       '/webhooks/whatsapp\\x7f?token=PRIVATE_SYNTHETIC')
+        for path in adversarial:
+            with self.subTest(path=repr(path)):
+                actual = safe_request_row(request(path, method='POST', statusCode='503'))
+                self.assertEqual(actual['path'], '[redacted-path]')
+                self.assertEqual(actual['status'], 503)
+                self.assertNotIn('PRIVATE_SYNTHETIC', repr(actual))
+
+    def test_valid_routes_and_queries_still_sanitize_after_control_fix(self):
+        for path, expected in (('/webhooks/whatsapp', '/webhooks/whatsapp'),
+                               ('/webhooks/whatsapp?code=PRIVATE', '/webhooks/whatsapp'),
+                               ('/operator/login/callback?state=PRIVATE', '/operator/login/callback')):
+            with self.subTest(path=path):
+                actual = safe_request_row(request(path))
+                self.assertEqual(actual['path'], expected)
+                self.assertNotIn('PRIVATE', repr(actual))
+
+    def test_cli_control_path_cannot_be_misclassified(self):
+        payload = {'logs': [request('/webhooks/\\nwhatsapp?code=PRIVATE_SYNTHETIC',
+                                    method='POST', statusCode='503')], 'hasMore': False}
+        stdout = io.StringIO()
+        with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
+            code = main()
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())['requests'][0]['path'], '[redacted-path]')
+        self.assertNotIn('PRIVATE_SYNTHETIC', stdout.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()
