@@ -1,0 +1,40 @@
+# Oráculo R70 — oportunidade de gestão + correção de roteamento comercial
+**30/10/2026 · Issues #168 e #169 · pesquisa documental, sem prospecção externa**
+
+## 1. Pesquisa efetivamente executada em fontes oficiais
+| Referência | Evidência observada em 30/10/2026 | Decisão e limite |
+| --- | --- | --- |
+| **Reserva consultoria: Martiniano — Consultoria e Treinamentos, Alex Martiniano (Campinas/SP)** | [Sobre nós](https://amartiniano.com/about-us) identifica Alex como consultor sênior de gestão/vendas de saúde, com experiência anterior em Dabi Atlante, Altera e Dentsply Sirona. [Treinamentos](https://amartiniano.com/treinamentos) menciona explicitamente **clínicas odontológicas, gestão, recepção e jornada de atendimento**. [Contato oficial](https://amartiniano.com/contact) publica **WhatsApp empresarial (19) 98405-1221**, sede Av. Orozimbo Maia, 430, sala 907, Campinas/SP. **O botão WhatsApp foi seguido e seu destino confirmou `phone=5519984051221`**. | **Reserva C extra, fora das dez C canônicas**, com ótima aderência temática a pesquisa sobre agenda/atendimento. Não presumir que Alex atenda pessoalmente o WhatsApp, possua carteira de donos, deseje parceria, ou que resultados/quantidade de consultorias anunciados tenham sido auditados. Relação profissional passada com **Altera (C18)** é informação publicada pela própria Martiniano, **não comprova vínculo empresarial atual ou duplicidade**. Evitar trocar dados sensíveis com possível concorrência. |
+| **Odontomaxi (Jundiaí) — aprimoramento do contato R69, SEM nova ficha** | [Página oficial Representante](https://odontomaxi.com.br/representante/) informa explicitamente para **assuntos comerciais** o e-mail **comercial@odontomaxi.com.br** e telefone **(11) 4587-4800**. Na mesma página o rodapé mostra central **(11) 4527-4800**, e **WhatsApp institucional (11) 93031-1401** compartilhado por cliente/empresa/clínica, incluindo função de acessibilidade. | **Rota comercial identificada para eventual qualificação futura, NÃO enviar e-mail agora.** Não usar automaticamente WhatsApp de atendimento/credenciamento para prospecção; distinguir esses três canais, e reconhecer a diferença entre os dois telefones. Odontomaxi continua **reserva transversal RES-X-R69-01**, fora de R/A/C. |
+| **R03 João Tadeu e R20 Keccia — Polidental** | [Página atual de representantes](https://www.polidental.com.br/representantes) lista **João Tadeu (São Paulo capital, 11 99635-9088)** e **Keccia de Azevedo (interior/Norte/Nordeste/Sul/Baixada SP, 11 93363-6976)**. Informa atendimento a dentais, laboratórios **ou clínicas**. O único WhatsApp publicado com rótulo explícito de SAC é **(11) 4613-6135**; existe outro de finanças, não nominal de Keccia ou João. | **Revalidação de R03/R20 existentes, sem novos IDs;** cobertura regional não garante visita a donos. **Não classificar celulares individuais como WhatsApp confirmado** e não confundir com SAC/financeiro. |
+| **R16 Cristiane — Poul Sorensen** | [Página oficial](https://www.poulsorensen.com.br/p/representante) confirma **Cristiane de Athayde Marcondes Nami**, Grande SP/ABC/Baixada, telefone profissional **(11) 98660-8696**. A mesma página publica contatos WhatsApp **da empresa**, inclusive números **(11) 96388-6187** e **(11) 93317-1458** em seções diferentes. | **R16 revalidada;** nenhum dos WhatsApps institucionais prova linha pessoal da Cristiane. Registro não muda. |
+
+**Conciliação antes de novas fichas:** li a descrição e comentários históricos das issues #168 e #169 e a curadoria R31; procurei `Martiniano`, `SIS700`, `amartiniano` e `984051221` nos comentários #168, sem ocorrência. Busca de código disponível também não retornou registro, **mas isso não prova varredura completa de arquivos históricos/binários**. Por prudência, Martiniano é **reserva provisória única identificada por domínio + telefone**, não uma alteração automática na matriz principal.
+
+## 2. Métrica documental preservada
+**10 representantes/contatos odontológicos + 10 contabilidades + 10 consultorias = 30 candidatos selecionados**, com **24/30 WhatsApps documentados de forma acumulada** (R=5, A=10, C=9) e **6 canais individuais pendentes: R01/R03/R11/R16/R20/C18**. A contagem não representa 30 confirmações novas, identidades de titulares verificadas no app, 30 parceiros aptos, nem dez representantes independentes confirmados. **Nenhuma substituição na matriz, nenhum ID duplicado e nenhum D0 real.**
+
+**Aprendizado comercial:** evitar a métrica artificial “mais reservas”. Priorizar a qualidade: canal adequado, pertinência ao universo de donos/gestores, indicação voluntária e ausência de concorrência que inviabilize a relação. Entre os seis pendentes, a **prioridade é esclarecer canal nominal e papel de R03/R11/R16/R20**, não atribuir WhatsApp de SAC.
+
+## 3. Material prático preparado para Úrsula — NÃO ENVIADO
+**Consultor (inclui reserva Martiniano, apenas se autorizado):**
+> “Olá! Sou Úrsula, do Projeto NEXUS, criado pelo Lucas. Vi no site de vocês os treinamentos de gestão e atendimento para clínicas odontológicas. Estamos desenvolvendo uma secretária digital e ouvindo profissionais do setor sobre problemas de agenda e faltas. Você teria dois minutos para responder duas perguntas, sem compromisso?”
+
+**Representante:** “Olá! Sou Úrsula, da equipe do NEXUS. Encontrei seu contato profissional na página oficial da [fabricante]. Você atende diretamente gestores de consultórios ou principalmente dentais e laboratórios? Estamos pesquisando problemas de agenda e faltas; posso fazer duas perguntas?”
+
+**Contador:** “Olá! Sou Úrsula, do Projeto NEXUS. Sua equipe atende proprietários de clínicas odontológicas? Estamos pesquisando horários vagos e faltas; posso fazer duas perguntas rápidas?”
+
+**Odontomaxi — roteiro apenas futuro para o setor correto:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS. Identificamos o canal comercial público de vocês. Estamos ouvindo profissionais que se relacionam com consultórios odontológicos sobre agendamentos. Há alguém responsável por parcerias de pesquisa? Não buscamos lista de clínicas ou pacientes.”
+
+**Ligação humana, APENAS D3 autorizado:** “Bom dia, sou Úrsula, do NEXUS. Encaminhei uma mensagem sobre uma pesquisa com profissionais que atendem clínicas. É um bom momento para duas perguntas, ou prefere encerrar o contato?”
+
+**Objeções:** não prometemos comissão; projeto em desenvolvimento; origem = fonte profissional pública específica; em recusa, registrar e encerrar. Não solicitar carteira de clientes, dados de pacientes, nem apresentar integração pronta ou resultado garantido.
+
+**Cadência (PLANO):** somente com linha comercial NEXUS e autorização aplicável comprovadas, verificação do canal e ausência de recusa: **D0 WhatsApp individual efetivamente enviado e registrado → dois dias úteis completos D1/D2 → no máximo uma ligação humana D3 se não houve resposta/recusa**. Exemplo **hipotético** D0 30/10/2026 → D1 03/11 → D2 04/11 → primeira ligação 05/11; excluir 02/11 (feriado nacional), conferir expediente real do destinatário. **0 D0, 0 envio.**
+
+## 4. Fechamento operacional
+**EXECUTADO nesta rodada:** leitura dos registros GitHub, pesquisas e evidências primárias nas quatro organizações acima, identificação de uma reserva de consultoria com WhatsApp institucional confirmado no CTA, distinção de canal comercial em Odontomaxi, três fichas históricas revalidadas (R03/R20/R16), prevenção documental de duplicações, novo cartão DOCX local preparado e inspecionado.
+
+**NÃO EXECUTADO:** envio de WhatsApp, e-mail, ligação, conversa com prospect, reunião, treinamento humano de Úrsula, parceria firmada, compra, gasto, atividade de agentes separados. **0 contatos externos; 0 respostas; 0 parcerias.**
+
+**BLOQUEIO para prospecção:** ausência de prova nesta execução de linha comercial própria do NEXUS e da autorização operacional aplicável para abordar cada destinatário. **Próximo passo realista:** qualificar canais pendentes por fonte oficial e selecionar contatos que atendem diretamente **gestores de clínicas**, sem iniciar contatos até liberação. A prioridade técnica P0 do piloto NIA não é alterada.
