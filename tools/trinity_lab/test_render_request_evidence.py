@@ -307,6 +307,23 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue())['requests'][0]['path'], '[redacted-path]')
         self.assertNotIn('PRIVATE_SYNTHETIC', stdout.getvalue())
 
+    def test_cli_rejects_ambiguous_duplicate_json_keys(self):
+        # Python's default JSON decoder keeps the last duplicate value. That
+        # can turn an incomplete Render page or nonempty page into empty/success.
+        examples = (
+            '{"logs":[{"labels":[]}],"logs":[]}',
+            '{"logs":[],"hasMore":true,"hasMore":false}',
+            '{"logs":[],"hasMore":false,"hasMore":false}',
+        )
+        for raw in examples:
+            with self.subTest(case=raw[:40]):
+                stdout = io.StringIO()
+                with patch('sys.stdin', io.StringIO(raw)), contextlib.redirect_stdout(stdout):
+                    code = main()
+                self.assertEqual(code, 2)
+                self.assertEqual(json.loads(stdout.getvalue()),
+                                 {'requests': [], 'error': 'invalid_input'})
+
 
 if __name__ == '__main__':
     unittest.main()
