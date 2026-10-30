@@ -54,7 +54,8 @@ def safe_request_row(row: object) -> dict[str, object] | None:
     if method not in METHODS or not isinstance(status, str) or not STATUS.fullmatch(status):
         return None
     raw_path = labels.get('path', '')
-    if not raw_path.startswith('/'):
+    # Network-path references (//host/route) must not be mistaken for local routes.
+    if not raw_path.startswith('/') or raw_path.startswith('//'):
         path = '[redacted-path]'
     else:
         # Relative path only; all query parameters are discarded unconditionally.
