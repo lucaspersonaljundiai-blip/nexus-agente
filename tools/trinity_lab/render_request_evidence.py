@@ -82,6 +82,14 @@ def main() -> int:
         source = json.load(sys.stdin)
         if isinstance(source, dict):
             rows = source.get('logs')
+            # Render can return only the first page of a larger log window.
+            # A partial page must not be reported as a complete/empty result.
+            if 'hasMore' in source:
+                if type(source['hasMore']) is not bool:
+                    raise ValueError('invalid_render_pagination_flag')
+                if source['hasMore']:
+                    print(json.dumps({'requests': [], 'error': 'incomplete_page'}, sort_keys=True))
+                    return 2
         else:
             rows = source
         # An API error envelope or truncated response is NOT an empty log page.
