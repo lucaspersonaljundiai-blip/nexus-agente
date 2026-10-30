@@ -30,6 +30,9 @@ class SupervisedHost:
         self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
+        worker._composition._offer_refresh=lambda clinic: worker.refresh_before_offer(
+            clinic_id=clinic,still_active=lambda: os.getpid()==self._pid
+                and self._active.is_set() and self._ready.is_set() and not self._closed)
         self._handoff=EphemeralRecipientHandoff(worker=worker,schedule_expiry=self._schedule,
             clock=clock,can_execute=self._active.is_set,enabled=True)
         self._app=bind_integrated_pilot(google_runtime=google_runtime,calendar_pilot=worker._composition,

@@ -18,6 +18,7 @@ class FamilyCalendarPilotComposition:
         self._provider=calendar_provider
         self._adapter=calendar_adapter
         self._enabled=enabled
+        self._offer_refresh=None  # Installed only by the active supervised host.
 
     def ingest(self, raw, *, clinic_id, digest_key, test_phone_number_id, dsn,
                offer_ttl_seconds):
@@ -25,10 +26,21 @@ class FamilyCalendarPilotComposition:
             raise PermissionError('Calendar pilot unavailable')
         # This function MUST be invoked only after existing Meta signature/route
         # verification; no caller-supplied flags can select a weaker flow.
-        return ingest_pilot_message(raw,clinic_id=clinic_id,digest_key=digest_key,
-            test_phone_number_id=test_phone_number_id,dsn=dsn,
-            offer_ttl_seconds=offer_ttl_seconds,calendar_enabled=True,
-            calendar_provider=self._provider,calendar_adapter=self._adapter)
+        from .family_calendar_provider_pg import OfferRefreshRequired
+        def ingest():
+            return ingest_pilot_message(raw,clinic_id=clinic_id,digest_key=digest_key,
+                test_phone_number_id=test_phone_number_id,dsn=dsn,
+                offer_ttl_seconds=offer_ttl_seconds,calendar_enabled=True,
+                calendar_provider=self._provider,calendar_adapter=self._adapter)
+        try:return ingest()
+        except OfferRefreshRequired:
+            # The original ingest transaction and common lock have unwound.
+            # No network in _Scope.options; no committed turn is replayed here.
+            if not callable(self._offer_refresh):raise
+            self._offer_refresh(clinic_id)
+        # Exactly one replay, including fresh consent/window/idempotency checks.
+        # Refresh/commit uncertainty or a second stale result propagates closed.
+        return ingest()
 
     def process_staged(self, *, clinic_id, operation_id):
         if self._enabled is not True:

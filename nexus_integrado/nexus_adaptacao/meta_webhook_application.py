@@ -28,6 +28,31 @@ _COMMON = [
 ]
 
 
+def _family_registration_reason(error: Exception) -> str:
+    """Finite operator-only categories; never return exception/input content.
+
+    Unknown errors deliberately stay unclassified. These labels describe the
+    validation that failed, not consent, delivery or booking success.
+    """
+    return {
+        "Sandbox configuration missing": "config_digest_key_or_clinic",
+        "Owner not configured": "config_owner",
+        "Database not configured": "config_database",
+        "Only the pinned Meta test number": "config_test_phone",
+        "Invalid signed body": "event_body",
+        "Invalid event ID": "event_id",
+        "Message ID collision": "event_id_collision",
+        "Invalid family enrollment command": "command_syntax",
+        "Invalid test role or contact": "command_role_or_contact",
+        "Data ou hora invalida": "command_datetime",
+        "Horario local inexistente": "command_datetime",
+        "Start must be in the future, within 30 days": "window_start_rejected",
+        "Wrong test phone": "request_test_phone",
+        "Only the designated operator may enroll participants": "request_sender",
+        "Owner is not one of the five test recipients": "request_owner_as_recipient",
+    }.get(str(error), "unclassified_validation")
+
+
 def _answer(start_response, status: str, body: bytes, *,
             kind: str = "text/plain; charset=utf-8",
             extra: tuple = ()):
@@ -200,13 +225,15 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
         except NotFamilyCommand:
             # Not a registration; let the pre-existing sandbox handle it.
             pass
-        except PermissionError:
+        except PermissionError as exc:
             logging.getLogger("nexus.meta.family").warning(
-                "NEXUS_FAMILY_REGISTRATION result=unauthorized")
+                "NEXUS_FAMILY_REGISTRATION result=unauthorized reason=%s",
+                _family_registration_reason(exc))
             return _answer(start_response, "403 Forbidden", b"forbidden")
-        except (ValueError, UnicodeError, TypeError, KeyError, json.JSONDecodeError):
+        except (ValueError, UnicodeError, TypeError, KeyError, json.JSONDecodeError) as exc:
             logging.getLogger("nexus.meta.family").warning(
-                "NEXUS_FAMILY_REGISTRATION result=invalid_request")
+                "NEXUS_FAMILY_REGISTRATION result=invalid_request reason=%s",
+                _family_registration_reason(exc))
             return _answer(start_response, "400 Bad Request", b"invalid_request")
         except Exception:
             logging.getLogger("nexus.meta.family").warning(

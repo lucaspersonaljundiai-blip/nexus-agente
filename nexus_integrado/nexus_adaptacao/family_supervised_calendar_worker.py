@@ -32,6 +32,23 @@ class SupervisedCalendarWorker:
 
     def __repr__(self): return 'SupervisedCalendarWorker(<protected session>)'
 
+    def refresh_before_offer(self, *, clinic_id, still_active):
+        """One READ after an offer turn rolled back, never a seeded snapshot."""
+        if clinic_id!=self._authority._binding[1] or not callable(still_active):
+            raise PermissionError('Supervised offer refresh unavailable')
+        if still_active() is not True:raise PermissionError('Supervisor unavailable')
+        with self._provider.connect() as conn, closing(conn.cursor()) as cur:
+            config,_,_=self._provider._config(cur,clinic_id)
+            start=min(s.start-timedelta(minutes=config.service.buffer_before_minutes) for s in config.slots)
+            end=max(s.start+timedelta(minutes=config.service.duration_minutes+
+                config.service.buffer_after_minutes) for s in config.slots)
+            cur.execute('SELECT CLOCK_TIMESTAMP()');now=cur.fetchone()[0]
+            if not start<end or end<=now or end-start>timedelta(days=46):
+                raise PermissionError('Approved offer interval unavailable')
+        # refresh reauthenticates current session/configuration before and after
+        # the real READ, closes SQL around I/O, and validates the resulting scope.
+        return self._provider.refresh(clinic_id,None,start,end,still_active=still_active)
+
     def _selected(self, clinic_id, contact_digest, offer_id, evidence_id=None, selection_event_digest=None):
         # The common authority and DB transaction are closed before refresh.
         with self._provider(clinic_id,contact_digest) as scope:

@@ -26,6 +26,10 @@ class SelectionRefreshPending(ProviderUnavailable):
     """Selection has not yet been followed by a fresh occupancy read."""
 
 
+class OfferRefreshRequired(ProviderUnavailable):
+    """Abort ingest before COMMIT; supervised READ must precede the offer."""
+
+
 @dataclass(frozen=True)
 class ApprovedConfiguration:
     clinic_id: str
@@ -232,22 +236,31 @@ class _Scope:
     def finalize(self,cur,binding,outcome):
         return self.owner.finalize(cur,binding,outcome)
 
-    def _load(self,cur):
+    def _load(self,cur,*,for_offer=False):
         c,raw,sha=self.provider._config(cur,self.clinic)
         cur.execute('''SELECT configuration_json FROM nexus_family_calendar_configurations
             WHERE clinic_id=%s AND configuration_sha=%s''',(self.clinic,sha))
-        if cur.fetchone()!=(raw,): raise ProviderUnavailable('Persisted configuration missing')
+        stored=cur.fetchone()
+        if stored is None and for_offer:raise OfferRefreshRequired('Offer evidence missing')
+        if stored!=(raw,): raise ProviderUnavailable('Persisted configuration missing')
         cur.execute('''SELECT evidence_id,query_started_at,observed_at,snapshot_json
             FROM nexus_family_calendar_evidence WHERE clinic_id=%s AND configuration_sha=%s
             ORDER BY query_started_at DESC,evidence_id DESC LIMIT 1''',(self.clinic,sha))
         row=cur.fetchone()
-        if not row: raise ProviderUnavailable('Persisted Google evidence missing')
+        if not row:
+            if for_offer:raise OfferRefreshRequired('Offer evidence missing')
+            raise ProviderUnavailable('Persisted Google evidence missing')
         started=_aware(datetime.fromisoformat(str(row[1])))
         observed=_aware(datetime.fromisoformat(str(row[2])))
         now=_now(cur); snap=_snapshot(row[3])
         if (row[0]!=_sha(_json([self.clinic,sha,started,observed,row[3]]))
                 or snap.fetched_at!=started or observed<started or observed>now):
             raise ProviderUnavailable('Evidence integrity differs')
+        # Validate scope, coverage and fingerprint before treating age as the
+        # only recoverable problem. Temporal integrity above still rejects future.
+        _validate_snapshot(snap,c,started)
+        if for_offer and now-started>timedelta(seconds=c.max_age_seconds):
+            raise OfferRefreshRequired('Offer evidence expired')
         _validate_snapshot(snap,c,now)
         return c,sha,row[0],started,snap,now
 
@@ -266,7 +279,7 @@ class _Scope:
                 slot,(*snap.blockers,*held),now=now).permitted)
 
     def options(self,cur):
-        c,sha,evidence,started,snap,now=self._load(cur)
+        c,sha,evidence,started,snap,now=self._load(cur,for_offer=True)
         cur.execute('''SELECT offer_snapshot FROM nexus_family_pilot_sessions
             WHERE clinic_id=%s AND contact_digest=%s''',(self.clinic,self.digest))
         row=cur.fetchone(); prior={}
