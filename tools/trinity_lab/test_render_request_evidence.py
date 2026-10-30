@@ -246,5 +246,32 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                 self.assertNotIn('PRIVATE', stdout.getvalue())
 
 
+    def test_network_path_authority_does_not_impersonate_a_known_route(self):
+        # urlsplit('//host/path').path is '/path': without a guard, this
+        # would falsely classify a network-path reference as a NEXUS route.
+        for endpoint in ('/', '/webhooks/whatsapp',
+                         '/operator/calendar/write/callback',
+                         '/operator/pilot/supervisor/start'):
+            with self.subTest(endpoint=endpoint):
+                raw_path = '//example.invalid' + endpoint + '?code=PRIVATE_SYNTHETIC'
+                actual = safe_request_row(request(raw_path, method='POST', statusCode='503'))
+                self.assertEqual(actual['path'], '[redacted-path]')
+                self.assertEqual(actual['status'], 503)
+                self.assertNotIn('PRIVATE_SYNTHETIC', repr(actual))
+        # Normal relative paths with query strings still report the exact safe route.
+        good = safe_request_row(request('/webhooks/whatsapp?code=PRIVATE_SYNTHETIC'))
+        self.assertEqual(good['path'], '/webhooks/whatsapp')
+        self.assertNotIn('PRIVATE_SYNTHETIC', repr(good))
+        # Exercise the offline CLI as well, with no real Render log or network.
+        payload = {'logs': [request('//example.invalid/webhooks/whatsapp?secret=PRIVATE_SYNTHETIC',
+                                    method='POST', statusCode='503')], 'hasMore': False}
+        stdout = io.StringIO()
+        with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
+            code = main()
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())['requests'][0]['path'], '[redacted-path]')
+        self.assertNotIn('PRIVATE_SYNTHETIC', stdout.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()
