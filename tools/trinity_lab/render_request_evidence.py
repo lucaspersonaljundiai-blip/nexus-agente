@@ -86,10 +86,20 @@ def safe_request_rows(rows: object) -> list[dict[str, object]]:
     return [safe for row in rows if (safe := safe_request_row(row)) is not None]
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject ambiguous JSON objects before interpreting Render log pagination."""
+    unique: dict[str, object] = {}
+    for key, value in pairs:
+        if key in unique:
+            raise ValueError('duplicate_json_key')
+        unique[key] = value
+    return unique
+
+
 def main() -> int:
     """Read Render logs JSON on stdin; print only sanitized request rows."""
     try:
-        source = json.load(sys.stdin)
+        source = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys)
         if isinstance(source, dict):
             rows = source.get('logs')
             # Render can return only the first page of a larger log window.
