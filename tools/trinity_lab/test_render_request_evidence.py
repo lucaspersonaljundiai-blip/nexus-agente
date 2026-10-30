@@ -106,6 +106,29 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         row['timestamp'] = '2026-10-29T10:00Z\nPRIVATE'
         self.assertNotIn('timestamp_utc', safe_request_row(row))
 
+    def test_impossible_utc_timestamps_omitted_without_losing_request(self):
+        row = request('/webhooks/whatsapp?token=PRIVATE', method='POST', statusCode='503')
+        invalid = ('2026-99-99T29:99:99Z', '2026-02-29T12:00:00Z',
+                   '2026-13-01T10:00:00Z', '2026-10-30T25:00:00Z',
+                   '2026-10-30T00:61:00Z', '0000-01-01T12:00:00Z')
+        for timestamp in invalid:
+            with self.subTest(timestamp=timestamp):
+                actual = safe_request_row({**row, 'timestamp': timestamp})
+                self.assertNotIn('timestamp_utc', actual)
+                self.assertEqual(actual['path'], '/webhooks/whatsapp')
+                self.assertEqual(actual['status'], 503)
+                self.assertNotIn('PRIVATE', repr(actual))
+
+    def test_real_utc_calendar_dates_and_nanosecond_timestamp_kept(self):
+        row = request('/webhooks/whatsapp?token=PRIVATE')
+        for timestamp in ('2024-02-29T23:59:59Z',
+                          '2026-10-30T03:08:13.858Z',
+                          '2026-10-30T03:08:13.858901509Z'):
+            with self.subTest(timestamp=timestamp):
+                actual = safe_request_row({**row, 'timestamp': timestamp})
+                self.assertEqual(actual['timestamp_utc'], timestamp)
+                self.assertNotIn('PRIVATE', repr(actual))
+
     def test_list_drops_other_log_types(self):
         rows = [request('/operator/login/callback?code=SECRET'), request('/operator/login', type='app')]
         self.assertEqual(len(safe_request_rows(rows)), 1)
