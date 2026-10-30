@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from nexus_adaptacao.family_calendar_provider_pg import (
-    ApprovedConfiguration, FamilyCalendarProviderPG, ProviderUnavailable,
+    ApprovedConfiguration, FamilyCalendarProviderPG, ProviderUnavailable, OfferRefreshRequired,
 )
 from nexus_adaptacao.family_calendar_write_pg import _encode
 from nexus_adaptacao.google_readonly import GoogleBusySnapshot, CalendarReadOnlyError
@@ -187,7 +187,7 @@ class ProviderTests(unittest.TestCase):
 
     def test_expired_future_and_buffer_coverage_fail_closed(self):
         self.refresh(); self.now+=timedelta(seconds=121)
-        with self.assertRaises(CalendarReadOnlyError): self.options()
+        with self.assertRaises(OfferRefreshRequired): self.options()
         self.now-=timedelta(seconds=122)
         with self.assertRaises(ProviderUnavailable): self.options()
         self.now+=timedelta(seconds=2)
