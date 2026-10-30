@@ -74,6 +74,35 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                     dangerous = safe_request_row(request(endpoint + suffix + '?token=PRIVATE'))
                     self.assertEqual(dangerous['path'], '[redacted-path]')
 
+    def test_supervisor_status_route_visible_without_sensitive_query(self):
+        # The protected supervisor page's 403 is useful for the M0 START audit.
+        # Only the exact static route is public; never export its query or metadata.
+        row = request('/operator/pilot/supervisor?code=PRIVATE_SYNTHETIC#PRIVATE_SYNTHETIC',
+                      method='GET', statusCode='403')
+        actual = safe_request_row(row)
+        self.assertEqual(actual, {'method': 'GET', 'path': '/operator/pilot/supervisor',
+                                  'status': 403, 'timestamp_utc': row['timestamp']})
+        self.assertNotIn('PRIVATE_SYNTHETIC', repr(actual))
+        self.assertNotIn('192.0.2.1', repr(actual))
+        for path in ('/operator/pilot/supervisor/private-patient',
+                     '/operator/pilot/supervisorExtra?code=PRIVATE_SYNTHETIC',
+                     '/operator/pilot/PRIVATE_SYNTHETIC',
+                     '/operator/pilot/\\nsupervisor'):
+            with self.subTest(path=path):
+                self.assertEqual(safe_request_row(request(path))['path'], '[redacted-path]')
+
+    def test_cli_supervisor_status_route_does_not_echo_query(self):
+        payload = {'logs': [request('/operator/pilot/supervisor?code=PRIVATE_SYNTHETIC',
+                                    method='GET', statusCode='403')], 'hasMore': False}
+        stdout = io.StringIO()
+        with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
+            code = main()
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())['requests'][0]['path'],
+                         '/operator/pilot/supervisor')
+        self.assertNotIn('PRIVATE_SYNTHETIC', stdout.getvalue())
+        self.assertNotIn('private-id', stdout.getvalue())
+
     def test_google_callback_query_sanitized(self):
         actual = safe_request_row(request('/oauth/google/callback?code=PRIVATE_CODE&state=PRIVATE_STATE'))
         self.assertEqual(actual['path'], '/oauth/google/callback')
