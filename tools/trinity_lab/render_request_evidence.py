@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from datetime import datetime
 from urllib.parse import urlsplit
 
 # Exact allowlist only: arbitrary URL path segments can contain patient data.
@@ -65,7 +66,13 @@ def safe_request_row(row: object) -> dict[str, object] | None:
     result: dict[str, object] = {'method': method, 'path': path, 'status': int(status)}
     timestamp = row.get('timestamp')
     if isinstance(timestamp, str) and TIMESTAMP.fullmatch(timestamp):
-        result['timestamp_utc'] = timestamp
+        # A regex alone accepts impossible dates/times, breaking evidence chronology.
+        try:
+            datetime.fromisoformat(timestamp[:-1] + '+00:00')
+        except ValueError:
+            pass
+        else:
+            result['timestamp_utc'] = timestamp
     return result
 
 
