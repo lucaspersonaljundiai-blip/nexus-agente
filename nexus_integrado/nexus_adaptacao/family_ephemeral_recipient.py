@@ -12,6 +12,7 @@ import os
 import re
 import hashlib
 import hmac
+from .family_role_policy import role_allowed
 from .family_pilot_pg import _parse,_digest
 from .family_supervised_calendar_worker import SupervisedCalendarWorker
 from .integration_envelope import inspect_signed_webhook
@@ -49,7 +50,8 @@ class EphemeralRecipientHandoff:
                 AND c.contact_digest=j.contact_digest
                 WHERE j.clinic_id=%s AND j.operation_id=%s''',
                 (entry['clinic'],entry['operation']))
-            if cur.fetchone()!=(entry['contact'],entry['event'],state,'PAI',True):
+            if (not role_allowed(entry['role']) or
+                    cur.fetchone()!=(entry['contact'],entry['event'],state,entry['role'],True)):
                 raise PermissionError('Recipient handoff unavailable')
 
     def _clear(self, entry):
@@ -87,7 +89,7 @@ class EphemeralRecipientHandoff:
             raise PermissionError('Recipient handoff unavailable')
         clinic,contact,event_id,operation_id,raw_deadline,role=meta
         event=_parse(raw,phone_id=phone_id)
-        if (event['kind']!='message' or event.get('input_kind')!='button_reply' or role!='PAI'
+        if (event['kind']!='message' or event.get('input_kind')!='button_reply' or not role_allowed(role)
                 or clinic!=clinic_id or clinic!=self._worker._authority._binding[1]
                 or type(operation_id) is not str or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',operation_id)
                 or event_id!=turn.get('event_digest')
@@ -102,7 +104,7 @@ class EphemeralRecipientHandoff:
         deadline=min(offer_expiry,session_expiry,now+timedelta(seconds=60))
         if not now<deadline or self._can_execute() is not True:raise PermissionError('Recipient handoff unavailable')
         entry={'clinic':clinic,'contact':contact,'event':event_id,'operation':operation_id,
-               'sender':event['sender'],'deadline':deadline,'running':False,'timer':None}
+               'role':role,'sender':event['sender'],'deadline':deadline,'running':False,'timer':None}
         self._retain(entry)
 
     def _retain(self,entry):
@@ -151,13 +153,14 @@ class EphemeralRecipientHandoff:
                     JOIN nexus_family_pilot_events e ON e.clinic_id=c.clinic_id AND e.sender_digest=c.contact_digest
                     WHERE c.clinic_id=%s AND c.contact_digest=%s AND e.event_digest=%s''',(clinic,contact,event_id))
                 row=cur.fetchone()
-                if row not in (('PAI',True,'none'),('PAI',True,'queued')) or cur.fetchone() is not None:raise ValueError()
+                if (row is None or len(row)!=3 or not role_allowed(row[0]) or row[1] is not True
+                        or row[2] not in ('none','queued') or cur.fetchone() is not None):raise ValueError()
             _,raw_offer,_,_,_,_=self._worker._selected(clinic,contact,offer_id,selection_event_digest=event_id)
             expiry=datetime.fromisoformat(json.loads(raw_offer)['expires']);now=self._clock()
             deadline=min(expiry,self._worker._authority._context.expires_at,now+timedelta(seconds=60))
             if not now<deadline or self._can_execute() is not True:raise ValueError()
             self._retain({'kind':'selection','clinic':clinic,'contact':contact,'event':event_id,'operation':offer_id,
-                'sender':event['sender'],'deadline':deadline,'running':False,'timer':None})
+                'role':row[0],'sender':event['sender'],'deadline':deadline,'running':False,'timer':None})
         except Exception:
             raise PermissionError('Selection handoff unavailable; reconcile privately') from None
 
@@ -204,11 +207,12 @@ class EphemeralRecipientHandoff:
                 return (self._entry is entry and self._can_execute() is True
                         and self._clock()<entry['deadline'])
         try:
+            if not role_allowed(entry['role'],send_env):raise PermissionError('Recipient role unavailable')
             clinic,contact,offer,event=(entry['clinic'],entry['contact'],entry['operation'],entry['event'])
             evidence=self._worker.refresh_after_selection(clinic_id=clinic,contact_digest=contact,
                 offer_id=offer,selection_event_digest=event,still_active=active)
             self._worker.selection_prompt(clinic_id=clinic,contact_digest=contact,offer_id=offer,
-                selection_event_digest=event,evidence_id=evidence,still_active=active,release=True)
+                selection_event_digest=event,evidence_id=evidence,still_active=active,release=True,expected_role=entry['role'])
             with self._lock:
                 if self._entry is not entry or self._clock()>=entry['deadline'] or self._can_execute() is not True:
                     raise PermissionError('Selection handoff unavailable')
@@ -218,7 +222,7 @@ class EphemeralRecipientHandoff:
                 def current():return self._can_execute() is True and self._clock()<entry['deadline']
                 if not current():return False
                 return self._worker.selection_prompt(clinic_id=clinic,contact_digest=contact,offer_id=offer,
-                    selection_event_digest=event,evidence_id=evidence,still_active=current,release=False)
+                    selection_event_digest=event,evidence_id=evidence,still_active=current,release=False,expected_role=entry['role'])
             return send_prepared_reply_once(send_env,clinic_id=clinic,sender=sender,event_digest=event,
                                             pre_http_check=pre_http)
         except Exception:
@@ -264,7 +268,7 @@ class EphemeralRecipientHandoff:
             raw_binding,state,raw_offer,delivery,reply,payload,role,consent=row
             binding=_decode(raw_binding)
             now=self._clock();offer=_read_offer({'offer_snapshot':raw_offer},clinic_id,contact,now)
-            if (state!='staged' or (delivery,reply,payload,role,consent)!=('none','',None,'PAI',True)
+            if (state!='staged' or (delivery,reply,payload,consent)!=('none','',None,True) or not role_allowed(role)
                     or offer is None or binding.intent.clinic_id!=clinic_id
                     or binding.contact_digest!=contact or binding.source_event_digest!=event_id
                     or hashlib.sha256(raw_offer.encode()).hexdigest()!=binding.offer_sha256
@@ -294,7 +298,8 @@ class EphemeralRecipientHandoff:
                 raise PermissionError('Recipient handoff unavailable')
             entry['running']=True
         try:
-            if self._can_execute() is not True:raise PermissionError('Recipient handoff unavailable')
+            if (self._can_execute() is not True or not role_allowed(entry['role'],send_env)):
+                raise PermissionError('Recipient handoff unavailable')
             self._current(entry,'staged')
             progress=self._worker.run_once(clinic_id=clinic_id,operation_id=operation_id)
             if (progress.state!='applied' or progress.persisted is not True

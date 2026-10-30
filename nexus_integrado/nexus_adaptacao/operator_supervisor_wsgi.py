@@ -13,6 +13,7 @@ import base64
 import html
 import hashlib
 import json
+import logging
 import os
 from threading import RLock
 from .google_integration_runtime import (GoogleIntegrationRuntime, build_runtime,
@@ -209,7 +210,14 @@ class OperatorSupervisorApplication:
                 if fingerprint != self._fingerprint: self._discard()
                 if env.get(ENABLE_SETTING) != '1': raise PermissionError()
                 if self._control is None:
-                    self._control = self._compose(environ, env, fingerprint)
+                    try:
+                        self._control = self._compose(environ, env, fingerprint)
+                    except Exception:
+                        # Classify only composition, not guards or host dispatch.
+                        # No exception text/traceback, environment or request data.
+                        logging.getLogger('nexus.operator.supervisor').warning(
+                            'NEXUS_SUPERVISOR_UNAVAILABLE reason=composition_failed')
+                        raise
                     self._fingerprint = fingerprint
                 control = self._control
             if environ.get("PATH_INFO") == PAGE:

@@ -33,6 +33,13 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
         routes = json.loads(routes_raw)
     except (ValueError, TypeError):
         routes = None
+    from .family_role_policy import allowed_patient_roles
+    try:
+        roles = allowed_patient_roles(env)
+        role_policy_valid = True
+    except PermissionError:
+        roles = ()
+        role_policy_valid = False
     result = {
         "probe_enabled": env.get("NEXUS_META_PROBE_ENABLED") == "1",
         "verify_token_present": len(env.get("NEXUS_META_VERIFY_TOKEN", "")) >= 32,
@@ -73,7 +80,10 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
             env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1"
         ),
         "family_send_operator_approved": env.get("NEXUS_META_FAMILY_SEND_APPROVED") == "1",
-        "family_test_role_pinned": env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE") == "PAI",
+        "family_test_role_pinned": (env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE") == "PAI"
+                                    and roles == ('PAI',)),
+        "family_role_policy_valid": role_policy_valid,
+        "family_multi_role_opt_in": role_policy_valid and len(roles) > 1,
     }
     result["signature_stage_ready"] = (
         result["probe_enabled"]
@@ -106,7 +116,8 @@ def status(env: Mapping[str, str]) -> dict[str, bool]:
         result["family_pilot_inbound_gate_ready"]
         and result["family_pilot_send_enabled"]
         and result["family_send_operator_approved"]
-        and result["family_test_role_pinned"]
+        and result["family_role_policy_valid"]
+        and env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE") == "PAI"
         and result["outbound_access_token_present"]
         and result["outbound_graph_version_valid"]
     )

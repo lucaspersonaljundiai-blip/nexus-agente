@@ -6,6 +6,7 @@ builder/configuration fails closed. Timers are created only after an authorized
 start. SQLite/fake-provider tests do not establish production authorization.
 """
 import hmac
+import logging
 import os
 from contextlib import closing
 from datetime import datetime
@@ -164,6 +165,9 @@ class OperatorSupervisorControl:
         with self._lock:host=self._host
         if host is not None:return host(environ,start_response)
         if path=='/webhooks/whatsapp':
+            # Fixed category only: never log request, session or exception data.
+            logging.getLogger('nexus.operator.supervisor').warning(
+                'NEXUS_SUPERVISOR_UNAVAILABLE reason=supervisor_not_started')
             return _reply(start_response,'503 Service Unavailable',{'error':'supervisor_unavailable'})
         if path=='/healthz':
             from .meta_webhook_application import application

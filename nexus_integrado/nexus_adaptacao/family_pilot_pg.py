@@ -437,6 +437,13 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    # Booking help is not consent revocation and must not imply a Calendar
+    # change or an automatic human handoff. Only explicit text commands apply.
+    if (phase == 'booked' and input_kind == 'text'
+            and text in ('CANCELAR', 'REMARCAR', 'HUMANO')):
+        return ('Cancelamento e remarcacao nao estao disponiveis neste canal. '
+                'Nenhum agendamento foi alterado. Para ajuda, solicite atendimento ao responsavel pelo teste; '
+                'ele nao foi notificado automaticamente.')
     if _calendar is not None and phase == 'booked':
         # Never promote a historical fictional reservation or echo confirmation.
         return 'Solicitacao ja registrada. Aguarde o resultado; nenhuma nova confirmacao foi emitida.'

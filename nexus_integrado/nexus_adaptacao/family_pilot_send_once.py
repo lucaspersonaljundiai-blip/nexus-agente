@@ -41,10 +41,15 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             env.get("NEXUS_META_FAMILY_SEND_APPROVED") != "1"):
         raise PermissionError("No pilot sending authorization")
     allowed_role = env.get("NEXUS_FAMILY_SEND_ALLOWED_ROLE", "")
-    # Introduce the sender one consenting sandbox role at a time; this
-    # deployment is expressly restricted to the father's lab account.
+    # Preserve the legacy PAI pin. Additional patient roles require the
+    # separate explicit policy below; this never changes enrolled contacts.
     if allowed_role != "PAI":
         raise PermissionError("Pilot outbound target role not authorized")
+    from .family_role_policy import allowed_patient_roles
+    allowed_roles = allowed_patient_roles(env)
+    owner = env.get('NEXUS_META_ALLOWED_TEST_SENDER')
+    if isinstance(sender, str) and isinstance(owner, str) and hmac.compare_digest(sender, owner):
+        raise PermissionError('Owner is not a pilot recipient')
     if not isinstance(clinic_id,str) or not clinic_id:
         raise ValueError("Missing clinic")
     if type(sender) is not str or not _TO.fullmatch(sender):
@@ -81,9 +86,9 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest
                 WHERE e.clinic_id=%s AND e.event_digest=%s
                   AND e.sender_digest=%s AND c.consent_confirmed=TRUE
-                  AND c.role=%s
+                  AND c.role IN (""" + ",".join(["%s"] * len(allowed_roles)) + """)
                   FOR UPDATE OF e""",
-                (clinic_id,event_digest,sender_digest,allowed_role))
+                (clinic_id,event_digest,sender_digest,*allowed_roles))
             row=cur.fetchone()
             if not row or row[1] != "queued" or not row[0]:
                 raise PermissionError("No fresh reply claim")

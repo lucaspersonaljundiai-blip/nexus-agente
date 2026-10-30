@@ -4,6 +4,7 @@ No scheduler, identity, approval, credential persistence, sender or retry.
 Caller supplies the exact durable journal locator. Session/policy checks are
 local snapshots, not a lease on concurrent revocation or provider requests.
 """
+from .family_role_policy import role_allowed
 from contextlib import closing
 from datetime import datetime, timedelta
 import re
@@ -143,7 +144,7 @@ class SupervisedCalendarWorker:
         return self._authority._clock()
 
     def selection_prompt(self, *, clinic_id, contact_digest, offer_id, selection_event_digest,
-                         evidence_id, still_active, release):
+                         evidence_id, still_active, release, expected_role=None):
         """Revalidate current selected availability and release only its held prompt."""
         if not callable(still_active) or type(release) is not bool:raise PermissionError('Selection prompt unavailable')
         try:
@@ -167,7 +168,7 @@ class SupervisedCalendarWorker:
                     c,_,evidence,started,_,now=scope._load(cur)
                     offer=_read_offer({'offer_snapshot':raw},clinic_id,contact_digest,now)
                     if (still_active() is not True or stage!='confirm' or slot!=chosen or event!=selection_event_digest
-                            or role!='PAI' or consent is not True or offer is None or offer['id']!=offer_id
+                            or not role_allowed(role) or (expected_role is not None and role!=expected_role) or consent is not True or offer is None or offer['id']!=offer_id
                             or datetime.fromisoformat(offer['selected_at'])!=selected or not selected<started<=now
                             or evidence!=evidence_id or state not in (('none','queued') if release else ('attempted',))
                             or not reply or payload is None):raise ValueError()
