@@ -87,7 +87,7 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         for path in ('/operator/pilot/supervisor/private-patient',
                      '/operator/pilot/supervisorExtra?code=PRIVATE_SYNTHETIC',
                      '/operator/pilot/PRIVATE_SYNTHETIC',
-                     '/operator/pilot/\\nsupervisor'):
+                     '/operator/pilot/\nsupervisor'):
             with self.subTest(path=path):
                 self.assertEqual(safe_request_row(request(path))['path'], '[redacted-path]')
 
