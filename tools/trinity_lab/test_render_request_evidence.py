@@ -199,5 +199,29 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertEqual(json.loads(stdout.getvalue()), {'requests': []})
 
 
+    def test_cli_rejects_paginated_pages_and_invalid_has_more_flags(self):
+        # hasMore=true means the current page cannot prove absence in the window.
+        complete = request('/webhooks/whatsapp?code=PRIVATE_OAUTH_CODE',
+                           method='POST', statusCode='503')
+        cases = (
+            ({'logs': [], 'hasMore': True, 'nextStartTime': '2026-10-30T01:03:00Z'},
+             2, {'requests': [], 'error': 'incomplete_page'}),
+            ({'logs': [complete], 'hasMore': True, 'nextEndTime': '2026-10-30T01:04:00Z'},
+             2, {'requests': [], 'error': 'incomplete_page'}),
+            ({'logs': [complete], 'hasMore': False},
+             0, {'requests': [safe_request_row(complete)]}),
+            ({'logs': [], 'hasMore': 'true'},
+             2, {'requests': [], 'error': 'invalid_input'}),
+        )
+        for body, expected_rc, expected_output in cases:
+            with self.subTest(has_more=body['hasMore'], count=len(body['logs'])):
+                stdout = io.StringIO()
+                with patch('sys.stdin', io.StringIO(json.dumps(body))), contextlib.redirect_stdout(stdout):
+                    rc = main()
+                self.assertEqual(rc, expected_rc)
+                self.assertEqual(json.loads(stdout.getvalue()), expected_output)
+                self.assertNotIn('PRIVATE', stdout.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()
