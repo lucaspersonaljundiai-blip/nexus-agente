@@ -1,0 +1,41 @@
+# ORÁCULO R67 — Welfare, GRX São Paulo, deduplicação e prontidão comercial
+**Pesquisa documental:** 30/10/2026. **Escopo:** issues #168 e #169. **Sem envio comercial.**
+
+## 1. Estado herdado, não inflar a execução
+O cadastro principal segue com **30 candidatos (10 representantes/fornecedores odontológicos; 10 contabilidades para clínicas; 10 consultorias de gestão)**, conforme a matriz anterior. A classificação **acumulada**, NÃO obtida por 30 checagens novas nesta rodada, é **24/30 canais de WhatsApp documentais (5 R, 10 A, 9 C)** e **seis pendentes (R01, R03, R11, R16, R20, C18)**. WhatsApp documental não comprova perfil ativo, autorização de contato, acesso a proprietários ou interesse comercial. Os dez R não equivalem a dez representantes externos independentes comprovados. **Zero mensagens/ligações/e-mails enviados, zero D0, respostas, parcerias, gastos ou treinamento humano.**
+
+## 2. Pesquisa executada em fontes públicas (R67)
+| Referência | Fonte primária ou evidência | Achado efetivamente constatado | Decisão de cadastro e ressalva |
+|---|---|---|---|
+| **R23 Alécia — Welfare**, território Campinas | https://www.welfare.com.br/contato | Página oficial exibe WhatsApp nominal **(11) 99261-8617** e botão associado à vendedora (destino `wa.me/5511992618617`). | **Já existe na R12**: NÃO criar outro registro, não comprova que visita proprietários. |
+| **R24 Felipe — Welfare**, território São Paulo | https://www.welfare.com.br/contato | Página oficial exibe WhatsApp nominal **(11) 97168-1204** e CTA associado (`wa.me/5511971681204`). | **Já existe na R12**: NÃO criar outro registro. **R23 e R24 pertencem à mesma empresa; uma organização, não duas parcerias.** |
+| **SUP-R67-GRX-01 Grupo GRX São Paulo**, capital | https://www.grxsp.com.br/representantes.html ; https://www.grxsp.com.br/radiologia-odontologica.html | A empresa anuncia radiologia odontológica, **WhatsApp institucional (11) 99992-6030** e telefone (11) 2231-7446. | **Uma referência suplementar institucional**, fora dos 10 R. Página não identifica representante odontológico individual; não afirmar rede de donos nem elegibilidade como representante externo. |
+| **R25 Dental Stilo**, São Paulo | https://www.dentalstilo.com.br/pagina/quem-somos.html | Empresa de fornecimento/assistência com WhatsApp institucional **(11) 99145-9914** já descrito em R12. | **Histórico existente**: não recadastrar; empresa ≠ profissional representante. |
+| **C10 MedConsulting**, São Paulo | https://medconsulting.com.br/ | Site apresenta recepção por IA e automação de WhatsApp; possível concorrência funcional com NEXUS. | **Já cadastrada na rodada inicial** de #168: NÃO duplicar; classificar HOLD por concorrência. |
+| **R31 Fabrício Baliana/Intraoss**, Jundiaí/região | https://fabriciobaliana.com.br/ | Página própria declara relacionamento com **consultórios**, indício superior de venda direta a clínicas; canal CTA existe. | Registro histórico; **não alegar rechecagem nesta rodada do número WA textual histórico** nem contato pessoal com proprietário comprovado. |
+| **A11 Alvo Gestão Contábil**, Jundiaí | https://alvogestaocontabil.com.br/especialidades/contabilidade-para-dentistas-jundiai/ | Página anuncia especificamente contabilidade para dentistas em Jundiaí. | Existente; especialidade explicitada; WA histórico não revalidado nesta rodada. |
+| **A01 Consultiva Contabilidade/APCD** | https://www.apcd.org.br/beneficios/consultiva-contabilidade | Associação APCD descreve benefício/atendimento contábil ao segmento odontológico. | Existente; **parceria APCD–Consultiva NÃO representa parceria NEXUS** nem autoriza obter listas de associados. |
+| **C02 Gestão VPRO**, São Paulo | https://gestaovpro.com.br/ | Oferece gestão/mentoria a donos de clínicas; página consultada inclui divulgação datada de **2023**. | Existente; presença da oferta atual e WhatsApp histórico NÃO reconfirmados nesta rodada. |
+| **Triagem MSD Jundiaí Representação Comercial Ltda.** | https://www.econodata.com.br/consulta-empresa/13940203000100-msd-jundiai-representacao-comercial-ltda | Diretório secundário indica situação cadastral “baixada”; dado requer confirmação em registro oficial. | **Não cadastrar nem abordar**, setor odontológico nem atividade atual comprovados. Isto é exclusão cautelar, não certidão oficial. |
+
+**Controle de duplicidades no GitHub:** R23/R24 e R25 constam de [#168/R12](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168#issuecomment-6457703790); C10 consta da [rodada inicial da #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168#issuecomment-6444011258). Novos arquivos ou planilhas NÃO geram novos IDs canônicos para esses contatos. GRX entra somente como **suplementar**, identificada por organização + domínio + canal institucional.
+
+## 3. Materiais de preparo para Úrsula — SEM ENVIO
+**Representante:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Vi seu contato profissional em [URL verdadeira]. Estamos ouvindo quem conhece clínicas odontológicas sobre dificuldades de agenda e atendimento. Você conversa diretamente com gestores de clínicas? Posso fazer duas perguntas rápidas, sem compromisso?”
+
+**Contador:** “Olá! Sou Úrsula, do Projeto NEXUS. Estamos pesquisando faltas e horários vagos em clínicas odontológicas, pela experiência de quem presta serviço aos consultórios. Sua equipe atende diretamente proprietários ou gestores? Podemos conversar por dois minutos?”
+
+**Consultor de gestão:** “Olá! Sou Úrsula, do Projeto NEXUS. Estamos estudando uma secretária digital em desenvolvimento e ouvindo profissionais de gestão odontológica. Você poderia compartilhar duas dificuldades frequentes de agenda e atendimento? É uma pesquisa, sem compromisso de parceria.”
+
+**Ligação D3, somente após contato real autorizado e silêncio:** “Bom dia! Sou Úrsula, do NEXUS. Enviei uma mensagem sobre uma pesquisa com profissionais que atendem clínicas odontológicas. Você tem dois minutos para conversar ou prefere que eu encerre o contato?”
+
+**Qualificar sem coletar dados de pacientes ou pedir carteira de clientes:** “Vocês atendem gestores de clínicas ou mais revendas?”; “Qual problema de agenda você mais escuta?”; “Caso queira compartilhar o convite, pode repassá-lo voluntariamente ao gestor, sem nos passar dados dele?”. Em caso de recusa, encerrar imediatamente. Não oferecer comissão, renda garantida ou prometer integração de sistemas ainda não comprovada.
+
+## 4. Cadência e bloqueio
+**Apenas PLANO, nenhum D0 ocorreu:** comprovar linha comercial própria do NEXUS, autorização para cada abordagem, fonte exata, disponibilidade do destino, histórico de recusa e número correto. Mensagem **individual** via WhatsApp em **D0 real**, esperar **D1 e D2 úteis completos**, sem insistência, e permitir **no máximo 1 ligação humana D3** se silêncio e sem recusa. Exemplo **hipotético**: D0 sexta **30/10/2026**, D1 terça **03/11**, D2 quarta **04/11** e primeira ligação possível quinta **05/11**, pois **02/11 (Finados) é feriado nacional**. O expediente efetivo do destinatário prevalece. NÃO usar número Meta de teste para prospecção.
+
+**Bloqueios reais:** linha comercial própria e autorização aplicável ainda não demonstradas nas issues; seis WA sem validação documental; vários representantes sem comprovação de atendimento direto a proprietários; ausência de D0, respostas e interesse de parceiros. Não atribuir tarefas realizadas a Analista, Merovíngio, Smith ou outros agentes sem prova.
+
+**Próximos passos (não executados):** investigar seis canais pendentes por fonte primária; aprofundar representantes independentes que atendam diretamente clínicas (em especial Jundiaí/SP); verificar destinatário e responsáveis da GRX antes de qualquer eventual convite autorizado; validar se VPRO opera atualmente. Prioridade P0 do teste operacional da NIA continua acima deste trabalho comercial.
+
+**Artefatos preparados localmente, não enviados a terceiros nem anexados como binário ao GitHub:** `NEXUS_R67_Base30_Welfare_GRX_Governanca_2026-10-30.xlsx` (30 canônicos preservados + auditoria R67), `NEXUS_Ursula_R67_Cartao_Abordagem_Parcerias_2026-10-30.docx` (cartão 1 página).
