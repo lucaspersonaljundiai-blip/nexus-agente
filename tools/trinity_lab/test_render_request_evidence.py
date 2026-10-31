@@ -354,5 +354,23 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                                  {'requests': [], 'error': 'invalid_input'})
 
 
+    def test_cli_does_not_claim_zero_requests_from_errored_envelope(self):
+        # A response reporting an upstream error is incomplete evidence, even
+        # when it also contains an empty logs list and hasMore=False.
+        for key, value in (('error', 'SYNTHETIC_FAILURE'),
+                           ('errors', [{'message': 'SYNTHETIC_FAILURE'}]),
+                           ('error', None)):
+            with self.subTest(key=key, value_type=type(value).__name__):
+                envelope = {'logs': [], 'hasMore': False, key: value}
+                stdout = io.StringIO()
+                with patch('sys.stdin', io.StringIO(json.dumps(envelope))), \
+                        contextlib.redirect_stdout(stdout):
+                    code = main()
+                self.assertEqual(code, 2)
+                self.assertEqual(json.loads(stdout.getvalue()),
+                                 {'requests': [], 'error': 'invalid_input'})
+                self.assertNotIn('SYNTHETIC_FAILURE', stdout.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()
