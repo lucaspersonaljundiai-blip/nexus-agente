@@ -1,0 +1,100 @@
+ATUALIZAÇÃO: resolver cifrado e transporte HTTP concreto foram implementados localmente;
+ver DOCTOR_BRIEFING_META_REVIEW.txt. Permanecem default-off e sem configuração real.
+As notas abaixo preservam o contrato/validação da etapa anterior.
+
+NEXUS — contrato local de destinatário médico e entrega proativa, default-off
+Incremento sobre preparação briefing v0; mesmo item Library, pacote consolidado
+incremental sobre remarcação v4. Nenhuma autorização operacional foi emitida.
+
+Contrato específico, separado de pacientes
+DoctorBriefingDelivery só aceita preparação FamilyBriefingPG protegida e exige
+nexus_family_doctor_briefing_policy_v1 com chave clínica/profissional/digest médico/
+finalidade exata fictional_three_field_preconsult_briefing. authorized e
+consent_confirmed começam FALSE. Exige validade futura, revisão positiva e referência
+de aprovação. Consentimento/papel MEDICO atual e consentimento do paciente continuam
+exigidos no caminho compartilhado de validação. Nenhum flag PAI/role paciente ou
+política Calendar WRITE autoriza esse envio. Schema fornecido APENAS para revisão:
+nenhum DDL, INSERT de autorização, GRANT ou credencial foi aplicado.
+
+Destinatário e minimização
+Resolver efêmero é dependência explícita do host, não endpoint de entrada. Deve
+retornar DoctorRecipient com clínica/profissional/digest/finalidade exatos; número
+é conferido pelo HMAC family_contact existente e fica oculto no repr. Não há
+resolver operacional implementado, número cadastrado por este código ou inferência
+de médico real. O teste usa somente telefone/digest fictícios. Chave é injetada,
+nunca criada, lida de ambiente automaticamente, persistida ou registrada.
+Transporte é adaptador explícito (recipient, texto, timeout_seconds=5), sem HTTP
+concreto. Recebe somente as três linhas do contrato, nunca metadados de agenda,
+prontuário, notas extras ou payload interno. Retorna referência de aceitação
+verificada no formato wamid.*, ou ausência/erro => unknown. Futura implementação
+DEVE verificar status/identidade da resposta e impor timeout efetivo; passar o
+argumento timeout a um callable não prova que uma implementação externa o respeita.
+Logs não copiam exceções/destinatários/respostas/briefing. Repr é protegido.
+
+Ordem e concorrência projetadas, ainda NÃO validadas em PostgreSQL
+1. Conexão dedicada (NÃO lease de pool), read committed; try-lock de sessão com a
+MESMA chave/hash advisory usada pelos writers de agenda. Contenção recusa tentativa.
+2. Recalcula configuração/autoridade READ, projeção/agenda, consentimentos e texto
+atual; confere exatamente o evento preparado e política médica específica.
+3. Resolve e verifica destinatário; CAS queued->attempted; COMMIT antes do transporte.
+Se ACK desse commit falhar, não chama transporte e não reabre attempted.
+4. Mantendo lock DE SESSÃO entre os commits, abre nova transação e repete validação
+completa, política e resolução; requer snapshots iguais. Retém locks de booking,
+contatos e política durante a tentativa. Não chama transporte com menos de cinco
+segundos restantes para início da consulta ou fim da política.
+5. Uma chamada ao adaptador. Referência aceita usa ledger de recibos EXISTENTE e
+marca accepted; erro/ausência marca unknown. Accepted não é entrega no dispositivo.
+Commit perdido depois da tentativa não autoriza repeti-la. Qualquer erro pode deixar
+attempted como estado conservador. Finally faz rollback/unlock/close da conexão.
+
+Os locks de sessão devem serializar a tentativa com cancel/remarcação cooperantes:
+se alteração vence primeiro, revisão/pending/cancelamento bloqueia briefing; se
+briefing vence, alteração espera sua tentativa terminar. Isso não desfaz mensagem
+já aceita antes da alteração e não coordena edições externas no Google. Diferente
+do worker Calendar, este adaptador médico mantém transação/row locks durante I/O
+para evitar janela entre consentimento/agenda e tentativa. Exige transporte
+realmente limitado a cinco segundos e revisão de contenção antes de ativar.
+Fechar conexão precisa realmente liberá-la; devolver conexão ainda bloqueada ao
+pool viola o contrato. Não afirmamos prova de locks PG nesta etapa de doubles.
+
+Deduplicação e incerteza
+Fila continua nexus_family_pilot_events; não há nova outbox. Só queued pode virar
+attempted. attempted/unknown/accepted não são reabertos. Outra tentativa anterior
+para o MESMO booking, mesmo de revisão/destinatário diferente, bloqueia entrega
+nova automaticamente; drain pula esses itens. Assim remarcação depois de envio
+incerto não se transforma em reemissão automática. Política para reenvio após envio
+já aceito ou troca de médico NÃO foi presumida: fica bloqueada e exige decisão
+separada de negócio/revisão, sem reset automático do ledger.
+Invalidação no claim de cancel/remarcação já implementada permanece. Texto reservado
+continua rejeitado pelo emissor de pacientes; não alteramos family_role_policy nem
+send_prepared_reply_once para admitir MEDICO.
+
+Montagem local
+Host ganhou briefing_delivery_enabled=False e dependências explícitas
+briefing_recipient_resolver, briefing_transport e briefing_digest_key.
+Só pode montar entrega quando briefing_enabled=True e médico protegido definido.
+Mesmo consumidor de 30s chama preparação e, depois, drain_once (máximo uma tentativa
+por ciclo); pause/stop/default-off bloqueiam. Não iniciou host/runtime nesta etapa.
+No bootstrap/launcher não existe ativação implícita nem dependência operacional.
+Falta de tabela/policy/resolver/transporte/autoridade mantém operação bloqueada.
+
+Verificações
+10 testes específicos de entrega DBAPI/transport/resolver doubles, incluindo
+negação por política ausente/paciente-only/expirada/sem consentimento; destinatário,
+profissional e finalidade errados; commit antes da chamada; corpo três linhas;
+janela/agenda divergentes; revalidação após claim; perda de ACK antes/depois do
+transporte; unknown sem retry; lock ocupado; tentativa de revisão anterior; drain
+sem duplicidade. Bind de recibo foi substituído por double nesta suíte: não alegar
+prova PG ou integração real de recibos com MEDICO. Código reaproveita ledger existente.
+Teste adicional monta adaptador no builder real e verifica ordem prepare->deliver.
+Seleção final de 47 testes afetados PASS (briefing, entrega, host, payload).
+Nenhum download/instalação/DBreal/Google/Meta/Render/push/PR/deploy nesta etapa.
+
+Limite concreto de ativação
+Prontos localmente: schema de política independente, validação de destinatário,
+claim/dedup/guard/resultado, contrato de transporte e montagem proativa default-off.
+Pendentes: revisão/aplicação autorizada de DDL/policy real e consentimento específico;
+resolver protegido de médico real; transporte concreto com credencial própria e
+timeout verificável; validação PG de locks/commit/recibos e teste supervisionado.
+Nada disso foi autorizado/ativado por criar o código. Cancelamento e remarcação
+mantidos em seus pacotes originais. M0/piloto operacional não homologados.

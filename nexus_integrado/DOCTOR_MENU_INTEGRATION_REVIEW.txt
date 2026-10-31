@@ -1,0 +1,69 @@
+Menus do profissional — integração local, 31/10/2026
+Base incremental: preferências Library libfile_26eb83451f1c819190069f1a650eba11 v0,
+SHA256 5bfb970a67ce217754011a896042206a63a652ad865ced3ee1a5d5982730fd7e.
+
+Lacuna confirmada: AGENDA/RESUMO já estão ligados ao ChangeStore, mas o contrato
+professional_menu() não estava roteado pelo canal. Não duplicamos a agenda.
+FamilyDoctorMenuPG reutiliza esse menu e agenda.doctor_view; briefing usa
+FamilyBriefingPG.candidates_in_transaction, sem tick, cache/filas alternativas.
+Briefing disponível na mesma janela T-10min até T do contrato já entregue.
+
+MENU/NEXUS MEDICO/ACEITO apresentam briefing/histórico/equipe e instrução AGENDA.
+Briefing mostra até cinco consultas atuais; clique devolve exatamente motivo,
+primeira/retorno e exames, sem histórico ou auditoria. Mais de cinco bloqueia
+seleção sem truncamento silencioso. Agenda/resumo continuam leitor anterior.
+Histórico informa indisponibilidade: PatientHistoryStore é SQLite local com
+HistoryPrincipal de clínica/papel, sem vínculo autenticado de profissional e
+paciente ao runtime PostgreSQL; não montamos isso como autoridade operacional.
+Equipe informa canal habitual e que não houve notificação; Morpheus preservado.
+Nenhum diagnóstico, triagem, recomendação clínica ou edição de agendamento.
+
+Escopo explícito, somente protegido pelo host: DoctorMenuBinding(clinic,
+professional,contact_digest) requerido ao ligar doctor_menu_enabled=True.
+Default é false; nenhum binding real foi criado. Papel MEDICO sozinho não
+substitui associação. Cada leitura verifica associação, consentimento atual,
+config clínica/profissional, READ authority e host ativo. Lock comum vem antes
+do contato FOR SHARE; autorizações não são inferidas de IDs do botão.
+IDs HMAC incluem purpose distinto/clinica/profissional/contato/action e, para
+consulta, identidade atual da preparação (booking/revisão/início). ID digitado
+não é clique. Botão estático de navegação não é reserva e não expira por TTL;
+acesso e conteúdo são revalidados sempre. Clique de consulta vencida/movida ou
+sem consentimento do paciente não usa texto da fila. Resposta é fotografia da
+leitura, não garantia sobre mudanças futuras após COMMIT/envio posterior.
+
+Ligação: host builder -> composition._doctor_menu -> ingest de MEDICO com
+consentimento -> mesmo evento/outbox. Paciente não entra nesse roteamento.
+Sem conexão externa no menu; sem novos schemas ou sessões paralelas. Dados
+fictícios mínimos, sem detalhes internos em resposta comum. Proativo e menus
+são gates diferentes; ligar menu não liga briefing_delivery nem cancel/remarca.
+O hook de origem existente é composto para sustentar leitura v3 de novas reservas.
+
+Verificação
+7 testes finais passaram em doctor-menu-final.log. Cobrem routing ingest real
+com DBAPI double, payload/repetição/rollback, nenhuma reserva, contrato de menu,
+três campos, reuso agenda/resumo, histórico/team sem bridge, associação de outra
+clínica/profissional/contato, consentimento, pausa/default-off, token estrangeiro/
+digitado, paciente revogado e horário expirado.
+Seleção anterior doctor-menu-focal.log:57 testes, 50 dos módulos existentes
+passaram; dois testes novos falharam porque fixture não reconhecia novo SELECT
+do advisory lock. Fixture corrigida; sete novos reexecutados e passaram. Não
+somar rodadas nem alegar execução única de57 sem falha. Sem PostgreSQL/HTTP
+real, downloads, alteração de grant/permissão ou configuração operacional.
+Plano consolidado preparado em PREFERENCES_DOCTOR_MENU_PG_PLAN.txt, não executado.
+Git diff --check e aplicação reversa do patch conferidos. Pacotes anteriores
+cancelamentov1/remarcaçãov4/briefingv4/preferênciasv0 preservados byte a byte.
+
+Limites
+Ativação depende de associação médica explicitamente autorizada no host, revisão
+UX e validação PG focal; nenhum profissional/telefone real foi escolhido.
+Não é homologação do piloto. Histórico permanece não conectado por falta do
+contrato de autorização/vínculo de paciente nesse runtime; isso é limite real,
+não uma opção que revele tudo ao papel MEDICO. Menus não substituem atendimento.
+
+Próximo item previsto
+Separação de histórico/briefing na frente6 do PLANO_10_FRENTES e professional_menu
+já prevê Abrir histórico. Próxima lacuna concreta: contrato de leitura do histórico
+por identidade clínica/profissional/paciente, apoiado nas reservas existentes,
+com minimização de campos e sem expor eventos de auditoria. Primeiro revisar
+patient_history.py/briefing_view.py e definir ligação autenticada; não importar
+SQLite demonstrativo para o runtime nem ativar o acesso por papel apenas.

@@ -1,0 +1,16 @@
+DDL accepted: sql/trinity_test_booking_claim.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql
+DDL accepted: nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_base_extracted.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_occupancy_v2.sql
+DDL accepted: nexus_integrado/sql/family_confirmation_provenance_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_write_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_availability_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql
+DDL accepted: nexus_integrado/sql/family_cancel_integration_v3.sql
+DDL/catalog: PASS (actual PostgreSQL)
+1 Happy path: signed composition ingest, actual PG initial booking/claim/finalization/outbox and separate-connection visibility PASS
+3 Replay: duplicate signed ingest, no second DELETE, read-only recovery, real trigger and deferred sender FK PASS
+2 Failure after outbox staging: all finalization writes rolled back, prior claim retained, no DELETE retry PASS
+LIMITS: actual PG16 SQL/transactions; synthetic authority/config/Google transport; no full supervised WSGI lifecycle or real providers.

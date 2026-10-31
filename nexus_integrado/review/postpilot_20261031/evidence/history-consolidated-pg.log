@@ -1,0 +1,23 @@
+DDL accepted: sql/trinity_test_booking_claim.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql
+DDL accepted: nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_base_extracted.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_occupancy_v2.sql
+DDL accepted: nexus_integrado/sql/family_confirmation_provenance_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_write_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_availability_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql
+DDL accepted: nexus_integrado/sql/family_cancel_integration_v3.sql
+DDL/catalog: PASS (actual PostgreSQL)
+DDL accepted: family_reschedule_integration_v3
+DDL accepted: scoped_history_read_v1
+DDL accepted: patient_history_report_v1
+DDL accepted: history_titular_binding_v1
+1 signed ingest, explicit titular, SQL menu/history, replay, revocation, stale choice, missing-source SAVEPOINT PASS
+2 source event + report atomic rollback PASS
+3 real interleaving writers (one insert/one replay), menu read versus revocation pg_blocking_pids PASS
+4 preference question/day/filter SQL session and rollback, no new reservation PASS
+5 actual preference ingest dedup + real concurrent change/stale confirmation: no second booking or claim PASS
+6 actual doctor menu ingest/outbox dedup and failed event transaction PASS
+PASS real PostgreSQL16; identity/READ fixtures; no outbound transports

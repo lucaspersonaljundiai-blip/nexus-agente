@@ -68,6 +68,8 @@ class CurrentWritePolicy:
     paused: bool = True
     revoked: bool = True
     refresh_authorized: bool = False
+    cancel_authorized: bool = False
+    reschedule_authorized: bool = False
     def __repr__(self):return 'CurrentWritePolicy(<authoritative repository snapshot>)'
 
 
@@ -92,16 +94,17 @@ class PostgresWritePolicyRepository:
         self._cipher,self._index,self._clock=cipher,index_key,clock
     def __repr__(self):return 'PostgresWritePolicyRepository(<trusted dependencies>)'
 
-    def load_policy(self,context,*,professional_id,unit_id):
+    def load_policy(self,context,*,professional_id,unit_id,include_cancel=False,include_reschedule=False):
         if type(context) is not OperatorContext:
             raise WritePolicyRejected('Current WRITE policy unavailable') from None
         return self._load_binding(dict(operator_id=context.operator_id,clinic_id=context.clinic_id,
             calendar_id=context.calendar_id,google_account=context.expected_google_account,
-            professional_id=professional_id,unit_id=unit_id),context.expires_at)
+            professional_id=professional_id,unit_id=unit_id),context.expires_at,include_cancel=include_cancel,include_reschedule=include_reschedule)
 
-    def _load_binding(self,fields,deadline,*,expected_principal=None):
+    def _load_binding(self,fields,deadline,*,expected_principal=None,include_cancel=False,include_reschedule=False):
         """Internal exact custody lookup; never an authorization issuer."""
         try:
+            if include_cancel and include_reschedule:raise ValueError()
             before=_aware(self._clock());deadline=_aware(deadline)
             keys=('operator_id','clinic_id','calendar_id','google_account','professional_id','unit_id')
             if type(fields) is not dict or set(fields)!=set(keys) or before>=deadline:raise ValueError()
@@ -116,19 +119,23 @@ class PostgresWritePolicyRepository:
                     if _principal(cur)!=expected_principal:raise ValueError()
                     _check_source_read_custody(cur,expected_principal,'write_policy')
                 cur.execute('SELECT revision,valid_until,write_enrollment_authorized,'
-                    'clinic_write_consented,create_authorized,paused,revoked,refresh_authorized,key_id,nonce,ciphertext '
+                    'clinic_write_consented,create_authorized,paused,revoked,refresh_authorized,key_id,nonce,ciphertext '+
+                    (' ,cancel_authorized ' if include_cancel else ' ,reschedule_authorized ' if include_reschedule else '')+
                     'FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s',(locator,))
                 row=cur.fetchone()
                 if expected_principal is not None:
                     _check_source_read_custody(cur,expected_principal,'write_policy')
                     if _principal(cur)!=expected_principal:raise ValueError()
                 observed=self._db._database_now(cur)
-            if row is None or len(row)!=11:raise ValueError()
+            if row is None or len(row)!=(12 if include_cancel or include_reschedule else 11):raise ValueError()
+            cancel=row[11] if include_cancel else False
+            reschedule=row[11] if include_reschedule else False
+            if type(cancel) is not bool or type(reschedule) is not bool:raise ValueError()
             revision,expiry=row[:2];flags=row[2:8]
             if (type(revision) is not int or not 1<=revision<=9223372036854775807
                     or any(type(flag) is not bool for flag in flags)
                     or not before<=observed<_aware(expiry)):raise ValueError()
-            raw=self._cipher.open('google-write-policy-v1',locator,row[8:])
+            raw=self._cipher.open('google-write-policy-v1',locator,row[8:11])
             if type(raw) is not bytes or len(raw)>16384:raise ValueError()
             data=json.loads(raw,object_pairs_hook=_unique_object)
             if (type(data) is not dict or set(data)!=set(fields)|{'policy_ref','consent_ref','credential_ref'}
@@ -141,6 +148,6 @@ class PostgresWritePolicyRepository:
             if not observed<=final<min(expiry,deadline):raise ValueError()
             return CurrentWritePolicy(**data,revision=revision,valid_until=expiry,
                 write_enrollment_authorized=flags[0],clinic_write_consented=flags[1],
-                create_authorized=flags[2],paused=flags[3],revoked=flags[4],refresh_authorized=flags[5])
+                create_authorized=flags[2],paused=flags[3],revoked=flags[4],refresh_authorized=flags[5],cancel_authorized=cancel,reschedule_authorized=reschedule)
         except Exception:
             raise WritePolicyRejected('Current WRITE policy unavailable') from None

@@ -1,0 +1,69 @@
+Preferência persistida — incremento local, 31/10/2026
+Base: briefing Library libfile_a13cba5daa188191b115af1b7ec8ab93 v4,
+SHA256 37753b828322f2fa0492246105da70dd23b1338c3734c3c63f8d8c668b784d90.
+Plano: docs/PLANO_10_FRENTES_2026-10-20.md, frente6 e regras fixas do produto.
+
+Composição pronta no código, default-off:
+create_operator_supervised_host(... preference_enabled=False), propagado para
+FamilyCalendarPilotComposition e ingest_pilot_message. Não alterado bootstrap,
+configuração operacional, grants, credenciais, fila, tabelas ou piloto ativo.
+A flag true exige composição Calendar explícita. Não há fallback para horários
+fictícios estáticos quando a preferência está ligada.
+
+Depois dos três campos, consulta READ atual e pergunta: dia, horário ou sem
+preferência. Reutiliza PreferencePolls.begin/filters, sobre visão temporária dos
+bindings já validados; não usa agenda paralela nem seus métodos de reserva local.
+Dias/horários apresentados em America/Sao_Paulo, conforme contrato existente.
+Não interpreta frase livre como preferência: entradas inválidas pedem escolha
+pelo menu; ninguém recebe oferta silenciosamente por falta de preferência.
+Escolha de preferência somente filtra opções revalidadas. Oferta -> seleção ->
+confirmação independente -> journal existente continuam obrigatórios.
+
+Persistência: mesma sessão clínica/contato bloqueada FOR UPDATE, offer_snapshot
+com generation/id, TTL, clínica/contato e marcador preference_poll ou preference.
+Mesmos IDs opacos HMAC NXS1, payload validado, fila e deduplicação de evento.
+Nenhuma resposta/texto contém ID interno. Nenhum novo log clínico.
+Sem DDL: stage é TEXT sem CHECK enumerado no schema existente; o allowlist local
+passou a reconhecer preference_kind/preference_value. Deployment de binário
+antigo sobre sessão nova falha fechado; precisa considerar drenagem/rollback.
+
+PREFERENCIA em texto nos estágios de preferência, slots ou confirmação descarta
+seleção/oferta e abre geração nova. Clique antigo não reserva. PARAR, reinício,
+consentimento, janela e identidade continuam no fluxo existente. Oferta antiga
+sem preferência é substituída por pergunta ao ativar flag, nunca promovida.
+Oferta vencida pede preferência novamente. Não há transferência automática da
+preferência para outra reserva ou para remarcação; remarcação permanece no fluxo
+entregue separadamente. Se nenhuma opção satisfaz filtro, não apresenta oferta
+sem filtro; usuário pode consultar outra preferência explicitamente.
+
+Correção local indispensável: _read_offer limitava toda oferta a len(SLOTS)=3,
+enquanto escopo Calendar admite5. Agora somente snapshots Calendar/preferência
+aceitam até5; estático legado mantém limite3. Teste demonstra cinco dias e filtro
+para último dia; não houve expansão do limite do provedor.
+
+Verificação offline apenas
+- preferences-focal.log:69 testes selecionados dos fluxos ingest/calendar/oferta/
+  composição/host, antes do último ajuste do limite.
+- preferences-final.log:30 testes afetados após ajustes finais (9 de preferência
+  +21 do leitor de oferta). Não somar rodadas como novos casos independentes.
+- Cobre pergunta antes da oferta, sem-preferência e confirmação separada, dia e
+  horário, disponibilidade modificada sem fallback, cinco dias, invalidação de
+  confirmação antiga, repetição de evento, token digitado/estrangeiro/vencido,
+  gate desligado, consentimento revogado, READ sem vagas, rollback de evento e
+  propagação do gate na composição. SQL/READ/autoridade são doubles; sem PGreal,
+  HTTP externo, downloads ou prova nova de corrida PostgreSQL. Rede bloqueada
+  pelos fixtures. git diff --check e aplicação reversa do patch conferidos.
+
+Limites/ativação futura
+Revisão de UX e autorização da flag no host real; READ/WRITE atuais já exigem
+políticas e contexto existentes. Validação PostgreSQL focal das novas transições
+sobre schema existente ainda não executada nesta etapa. Teste operacional não
+foi antecipado nem homologado. Remarcação não ganhou filtro implicitamente.
+Preservados byte a byte cancelamentov1/remarcaçãov4/briefingv4.
+
+Próximo item previsto recomendado, ainda não implementado aqui
+Menus de consulta para o profissional: plano pede enquetes também para médico;
+preference_polls.professional_menu já define opções, mas _doctor_view/doctor_view
+respondem agenda textual. Integrar navegação somente leitura no fluxo médico
+existente, preservando os três campos do briefing separados do histórico e
+sem assumir ou substituir atendimento humano (frente Morpheus).

@@ -1,0 +1,35 @@
+NEXUS — integração local de primeiro cancelamento v3
+Base: 1340811c1e9799d4ddb2aa1c948e73f9398d28e8
+Branch local: local/cancel-integration-20261030
+Estado: revisão local, desligado por padrão; M0 não comprovado.
+
+Fluxo entregue
+CANCELAR em sessão booked gera desafio HMAC para remetente/clínica e snapshot da reserva. O botão recebido pelo webhook assinado persiste confirmação imutável vinculada ao evento, revisão, ETag e origem CREATE v3. O consumidor usa a fila, supervisor, pausa e destinatário efêmero existentes. Exige cancel_authorized separadamente de create_authorized. O claim é comitado antes do candidato Calendar; só delete_acknowledged finaliza operação/reserva/liberação e enfileira resposta na mesma transação. O sender existente só prossegue após commit confirmado.
+
+A composição opt-in também grava a reserva inicial morpheus v3 na finalização do CREATE, com origem real, no mesmo cursor. Reservas históricas sem esse vínculo são recusadas: nenhum backfill ou referência é inventado. HUMANO e comandos alheios ao cancelamento preservam o fluxo existente.
+
+Recuperação
+FamilyCancelIntegrationPG.recover(clinic=..., contact=..., operation=...) lê evidência persistida e projeção completa. Nunca chama o provedor nem reenvia mensagem. Pode reconhecer finalização cujo COMMIT perdeu ACK. Claim existente, resultado desconhecido, ausência ou divergência exigem reconciliação; nunca repetir DELETE nem aceitar 404 como prova. O host não reexecuta cancelamento em replay. Recuperação de entrega após perda do destinatário efêmero permanece manual; nenhuma segunda fila foi criada.
+
+Ativação futura — pendências, NÃO executadas
+1. Revisar este diff e validar SQL/transações/concorrência em PostgreSQL isolado. DDL e três cenários mínimos passaram em PostgreSQL 16.15 descartável; concorrência ampla e privilégios operacionais ainda não foram validados. Ver CANCEL_PG_RESULTS.txt.
+2. Autorizar separadamente implantação e janela de migração, preservando o ambiente reservado ao piloto. Revisar/aplicar os pré-requisitos indicados em sql/family_cancel_integration_v3.sql e depois esse arquivo. Ele adiciona política default false, tabela de confirmação e suporte v3 às constraints existentes. Não há grants, credenciais ou backfill no arquivo.
+3. Revisar privilégios mínimos necessários do papel existente (leitura/escrita nas tabelas afetadas e trigger). Qualquer mudança de permissão exige autorização separada; nenhum GRANT foi emitido.
+4. Autorizar cancelamento explicitamente por clínica/calendário na política persistida, mantendo validade, consentimento, papéis e autoridade operacional existentes. CREATE autorizado sozinho não permite DELETE. O scope atual do host mantém seus pré-requisitos de CREATE; esta integração não os remove.
+5. Com dependências anteriores aprovadas, compor create_operator_supervised_host(..., enabled=True, cancel_enabled=True). O bootstrap/launcher não foi habilitado nem recebeu variável de ambiente nova. Nova reserva deve nascer pelo CREATE integrado; dados antigos não são elegíveis automaticamente.
+6. Autorizar execução operacional e envio separadamente, com pausa/lifecycle já existentes, antes de teste real. Não houve START/STOP, chamadas Google/Meta, migração, push, PR, merge, deploy ou mensagem a participantes nesta entrega.
+
+Limites
+Só primeira cadeia 0→1 de cancelamento completo. Remarcação e histórias posteriores continuam indisponíveis. Após confirmação persistida, a tentativa não é reaberta automaticamente. Mudança de política/consentimento, expiração ou incerteza mantém bloqueio conservador. DDL e transações mínimas validados em PostgreSQL temporário; operação real ainda não homologada.
+
+Evidência local
+Antes da rodada PostgreSQL, 91 testes focais sintéticos passaram em uma execução final; não somar execuções anteriores. Incluem confirmação/remetente/clínica, ETag obsoleto, consentimento/política, duplicata/CAS, commit antes do provedor, DELETE desconhecido sem retry, commit incerto e recuperação, outbox e composição host/WSGI. Transportes e DBAPI sintéticos; testes legados selecionados usam seus próprios doubles.
+git diff --check passou.
+Dependência de teste psycopg instalada somente em /tmp/nexus-test-deps, não no projeto.
+
+Rodada PostgreSQL autorizada
+Ver CANCEL_PG_RESULTS.txt e tests/manual_cancel_pg16.py: DDL real, três cenários mínimos, transporte e autoridade sintéticos, limpeza concluída. Sem alteração de lógica de produto nesta rodada.
+
+Proveniência
+Patch textual do pai: 14 partes verificadas, 59960 bytes, SHA256 171a58f8da1a06c4defd3f7394abbbf4bcd6090ee247ffe86a3b918b3d0b11cd. git apply --check passou antes da aplicação. ZIP original da Library não foi baixado/verificado neste ambiente; falha técnica de materialização não foi contornada. Esta entrega é um novo pacote de integração, não o ZIP original.
+Fixture histórica test_google_create_origin_release.py recuperada de fonte GitHub autorizada no commit 5e2e750516037ec6b35eb7e68f34e89ac6b2e7b0, blob 3fc4b227bd8737a8d6a171a12c67c52dad4621dc.

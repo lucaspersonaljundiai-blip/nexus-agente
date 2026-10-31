@@ -1,0 +1,75 @@
+NEXUS — remarcação v3, PostgreSQL isolado, 30/10/2026
+
+Resultado: DDL e cenários mínimos PASS em PostgreSQL 16.15 real.
+Imagem oficial postgres:16; digest sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
+Cluster em tmpfs, Docker network=none, PortBindings={}, listen_addresses vazio.
+Socket privado /tmp/nexus-reschedule-pg16/socket (pai 0700), usuário do processo
+1000:1000. Somente nexus_reschedule_test e dados fictícios. Sem contas/credenciais
+persistentes, portas públicas, Render ou provedores reais.
+
+Roteiro executável: tests/manual_reschedule_pg16.py, reutilizando manual_cancel_pg16.py
+sem modificar o arquivo/base de cancelamento. A cadeia inteira de cancelamento v1
+foi aplicada a banco vazio; depois family_reschedule_integration_v3.sql foi aceita.
+Catálogo confirmou reschedule_authorized NOT NULL DEFAULT false, constraints e dois
+FKs diferidos da confirmação. Nenhuma migração operacional aplicada.
+
+1. Caminho feliz
+Origem CREATE fictícia semeada aplicada; stage_initial_booking produziu reserva v3
+com SQL real. REMARCAR e botão passaram por envelope HMAC e composição/ingest reais.
+A negação de política específica foi exercitada por double; não confundir com policy
+operacional. READ posterior à confirmação usa timestamp real consultado no PG,
+mas sua observação/configuração/autoridade são simuladas. Não é leitura Google real.
+Outra conexão confirmou claim comitado antes do GET/PATCH sintético. Durante notice,
+a outra conexão ainda via claimed, booking ativo rev0/pending, sem applied_event,
+origem held rev1 e source/outbox none. Após commit viu applied, destino rev1,
+applied_event único, origem superseded rev2 e queued juntos. Projeção manteve somente
+o destino; visão médica leu o novo horário no PG, sob autoridade READ simulada.
+
+2. Rollback e incerteza
+Exceção deliberada depois de stage_notice reverteu TODA a finalização: operação,
+booking, applied_event, origem e fila; claim prévio e source+target continuaram
+reservados. Retry não repetiu PATCH. Visão médica marcou destino NÃO CONFIRMADO.
+Variante timeout PATCH manteve os dois holds e nenhuma confirmação enfileirada.
+CalendarWriteCandidate fez seu GET conservador de reconciliação; o worker não
+transformou esse GET em sucesso nem repetiu PATCH. Retry não fez novas chamadas.
+
+3. Replay e recuperação
+Mesmo evento assinado retornou new=False. Worker repetido não chamou READ/PATCH
+nem criou novo evento/fila. Recovery leu cadeia aplicada. Remover a prova terminal
+em transação de teste fez projeção recusar; essa remoção foi revertida. Trigger real
+recusou mudar confirmação e FK diferido recusou remetente diferente.
+Variante ACK: wrapper do teste lançou erro APÓS commit PostgreSQL real da finalização.
+Worker retornou reconciliation_required; recuperação somente leitura comprovou
+applied e queued, e repetir worker não enviou outro PATCH.
+
+Falhas de preparação/harness, sem defeito de produto
+A imagem espera o socket interno /var/run/postgresql durante inicialização; tentativas
+com diretório interno alternativo terminaram antes de DDL. Contêineres foram removidos
+e o mesmo socket privado do host foi montado no caminho interno esperado. Uma chamada
+antes da prontidão recebeu connection refused e não executou SQL.
+Na primeira execução dos cenários, os passos DDL/happy/replay/rollback passaram; a
+asserção do harness esperava GET,PATCH no timeout e encontrou também o GET de
+reconciliação previsto no candidato. Corrigida apenas a expectativa, foram executadas
+somente as variantes ainda pendentes timeout/ACK, ambas PASS. Não somar execuções.
+Logs originais preservados: pg16-validation.log (inclui a falha do harness),
+pg16-remaining.log (variantes corrigidas), pg16-cleanup.log. Código de produto/DDL
+não precisou de correção. Não foi executada uma nova bateria ampla offline.
+
+Limites
+SQL/DDL/constraints/trigger/transações/commit/rollback/ingest/projeção/visão médica
+e observação por conexão independente são reais. Configuração, READ externo,
+política/autorização e transporte Google são doubles; conexão de serviço substituída
+pelo socket descartável. Não foram validados SCRAM/TLS, custódia operacional, WSGI +
+supervisor completos, Google/WhatsApp reais, concorrência de escritores externos,
+ciclo real de envio. A contenção por dois writers foi depois validada separadamente
+em RESCHEDULE_PG_CONCURRENCY_RESULTS.txt. A negação CREATE-only pela factory
+real continua apoiada nos testes offline anteriores; a policy do harness PG é simulada.
+Nenhuma homologação M0/piloto ou autorização de deploy decorre deste resultado.
+Bootstrap e flags de remarcação continuam desligados por padrão.
+
+Limpeza
+Contêiner parado/removido; tmpfs descartado. Imagem postgres:16 baixada nesta etapa
+removida (inventário anterior estava vazio). Diretório/socket privados removidos.
+Verificação final exige ausência dos três; resultado registrado em pg16-cleanup.log.
+Pacote cancelamento v1 preservado byte a byte. Nenhum push/PR/deploy, GRANT operacional,
+credencial persistente, mensagem ou chamada de provedor real.

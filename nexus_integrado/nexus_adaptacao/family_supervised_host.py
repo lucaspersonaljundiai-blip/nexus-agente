@@ -6,6 +6,7 @@ it. WSGI iteration completion is not evidence of delivery to the client.
 """
 import logging
 import os
+from time import monotonic
 from datetime import datetime
 from threading import Event, Lock, Thread, Timer
 from .family_calendar_pilot_composition import FamilyCalendarPilotComposition
@@ -27,6 +28,7 @@ class SupervisedHost:
             raise ValueError('Explicit operator-supervised host required')
         self._pid=os.getpid();self._lock=Lock();self._active=Event();self._ready=Event();self._thread=None;self._closed=False;self._starting=False
         self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True)
+        self._briefing=None;self._briefing_delivery=None;self._next_briefing=0.0
         self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
@@ -95,8 +97,22 @@ class SupervisedHost:
                 self._active.clear();raise PermissionError('Supervisor unavailable')
             self._ready.set()
 
+    def _prepare_briefings(self):
+        if (self._briefing is None or os.getpid()!=self._pid or self._closed
+                or not self._active.is_set() or not self._ready.is_set()):return
+        now=monotonic()
+        if now<self._next_briefing:return
+        self._next_briefing=now+30
+        try:
+            self._briefing.tick()
+            if self._briefing_delivery is not None:self._briefing_delivery.drain_once()
+        except Exception:
+            # No patient answers, identities, timestamps or exception text in logs.
+            logging.getLogger('nexus.meta.family').warning('NEXUS_BRIEFING result=unavailable')
+
     def _consume(self):
         while self._active.is_set():
+            self._prepare_briefings()
             try:task=self._queue.take_wait(0.5)
             except QueueUnavailable:
                 break
@@ -133,12 +149,64 @@ def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=F
 
 
 def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
-        policies, vault, transport_factory, clock, capacity, enabled=False):
+        policies, vault, transport_factory, clock, capacity, enabled=False, cancel_enabled=False, reschedule_enabled=False,
+        briefing_enabled=False, briefing_doctor_digest=None, briefing_delivery_enabled=False,
+        briefing_recipient_resolver=None, briefing_transport=None, briefing_digest_key=None, preference_enabled=False, doctor_menu_enabled=False, doctor_menu_binding=None, history_enabled=False, history_report_enabled=False):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
     _,worker=build_operator_write_pilot(provider=provider,authority=authority,
         snapshot_reader=snapshot_reader,policies=policies,vault=vault,
         transport_factory=transport_factory,clock=clock,enabled=True)
-    return create_supervised_host(google_runtime=google_runtime,worker=worker,
+    if type(history_report_enabled) is not bool or (history_report_enabled and not history_enabled):raise ValueError('Reports require explicit scoped history host')
+    if type(history_enabled) is not bool or (history_enabled and not doctor_menu_enabled):raise ValueError('History requires explicit doctor menu')
+    if type(doctor_menu_enabled) is not bool:raise ValueError("Explicit doctor menu gate required")
+    if type(preference_enabled) is not bool:raise ValueError("Explicit preference gate required")
+    worker._composition._preference_enabled=preference_enabled
+    if type(cancel_enabled) is not bool or type(reschedule_enabled) is not bool:raise ValueError('Explicit change gates required')
+    if type(briefing_enabled) is not bool or type(briefing_delivery_enabled) is not bool:
+        raise ValueError('Explicit briefing gate required')
+    if briefing_delivery_enabled and not briefing_enabled:raise ValueError('Briefing preparation required')
+    if cancel_enabled is True or reschedule_enabled is True or briefing_enabled is True or doctor_menu_enabled is True:
+        from .family_cancel_integration_pg import FamilyCancelIntegrationPG, stage_initial_booking
+        adapter=worker._composition._adapter
+        worker._composition._cancel=FamilyCancelIntegrationPG(provider=provider,
+            factory=adapter._candidate,enabled=True,reschedule_enabled=reschedule_enabled,cancel_enabled=cancel_enabled)
+        worker._composition._cancel._refresh=lambda clinic,active: worker.refresh_before_offer(
+            clinic_id=clinic,still_active=active)
+        adapter._stage_initial_booking=stage_initial_booking
+    elif cancel_enabled is not False:
+        raise ValueError('Explicit cancellation gate required')
+    host=create_supervised_host(google_runtime=google_runtime,worker=worker,
                                   clock=clock,capacity=capacity,enabled=True)
+    if doctor_menu_enabled:
+        from .family_doctor_menu_pg import FamilyDoctorMenuPG,DoctorMenuBinding
+        if (type(doctor_menu_binding) is not DoctorMenuBinding
+                or doctor_menu_binding.clinic!=authority._binding[1]):
+            raise ValueError('Explicit clinician assignment for host clinic required')
+        worker._composition._doctor_menu=FamilyDoctorMenuPG(binding=doctor_menu_binding,
+            agenda=worker._composition._cancel,enabled=True,
+            still_active=lambda:os.getpid()==host._pid and host._active.is_set()
+                and host._ready.is_set() and not host._closed)
+    if history_enabled:
+        from .scoped_history_pg import ScopedHistoryPG
+        menu=worker._composition._doctor_menu
+        menu._history=ScopedHistoryPG(binding=doctor_menu_binding,still_active=menu.active,enabled=True)
+    if history_report_enabled:
+        from .patient_history_ingest_pg import PatientHistoryIngestPG
+        worker._composition._history_reports=PatientHistoryIngestPG(provider=provider,
+            clinic=doctor_menu_binding.clinic,professional=doctor_menu_binding.professional,
+            still_active=menu.active,enabled=True)
+    if briefing_enabled:
+        from .family_briefing_pg import FamilyBriefingPG,invalidate_in_transaction
+        host._briefing=FamilyBriefingPG(provider=provider,clinic=authority._binding[1],
+            doctor_digest=briefing_doctor_digest,enabled=True,
+            still_active=lambda:os.getpid()==host._pid and host._active.is_set()
+                and host._ready.is_set() and not host._closed)
+        worker._composition._cancel._briefing_invalidate=invalidate_in_transaction
+        if briefing_delivery_enabled:
+            from .family_doctor_briefing_delivery import DoctorBriefingDelivery
+            host._briefing_delivery=DoctorBriefingDelivery(preparer=host._briefing,
+                resolve_recipient=briefing_recipient_resolver,transport=briefing_transport,
+                digest_key=briefing_digest_key,enabled=True)
+    return host

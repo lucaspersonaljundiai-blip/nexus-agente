@@ -13,7 +13,7 @@ source/target fields instead of inventing a shared digest or equating CREATE and
 booking digests. Terminal receipts bind the immutable FIRST applied event; they
 are not a claim about current booking occupancy after later changes.
 """
-from dataclasses import dataclass,asdict
+from dataclasses import dataclass,asdict,replace
 from datetime import datetime,timezone
 import hashlib
 import json
@@ -159,6 +159,29 @@ def _same_values(actual,expected):
 
 
 def release_create_origin_hold_in_transaction(cursor,*,origin,release):
+    return _release_origin(cursor,origin=origin,release=release,version=2)
+
+
+def release_first_cancelled_origin_v3_in_transaction(cursor,*,origin,release,enabled=False):
+    """Default-off first-cancellation hook; caller owns auth, transaction and ACK.
+
+    Does not cancel Google or establish permission. Call only after the same
+    transaction staged the applied operation, inactive booking and linked event.
+    Any error requires full rollback. No commit/retry/outbox is performed here.
+    """
+    if enabled is not True or release.outcome!='cancelled':
+        raise OriginReleaseRejected('CREATE origin release unavailable; roll back transaction')
+    return _release_origin(cursor,origin=origin,release=release,version=3)
+
+
+def release_first_rescheduled_origin_v3_in_transaction(cursor,*,origin,release,enabled=False):
+    """Default-off first reschedule release, same transaction and lineage checks."""
+    if enabled is not True or release.outcome!='rescheduled':
+        raise OriginReleaseRejected('CREATE origin release unavailable; roll back transaction')
+    return _release_origin(cursor,origin=origin,release=release,version=3)
+
+
+def _release_origin(cursor,*,origin,release,version):
     """Raise on mismatch; caller MUST roll back all finalization work on error.
 
     Caller MUST acquire the same resource advisory lock BEFORE any booking or
@@ -171,7 +194,23 @@ def release_create_origin_hold_in_transaction(cursor,*,origin,release):
     reconciliation, not an assumption that the source physically stayed held.
     """
     try:
-        _validate_origin(origin);_validate_release(origin,release)
+        evidence=None
+        if version==3:
+            if type(origin) is not CreateOriginClaimReferenceV1 or type(origin.occupancy_version) is not int or origin.occupancy_version!=3:raise ValueError()
+            # Reuse v2 structural validation only, never rewrite stored versions.
+            _validate_origin(replace(origin,occupancy_version=2))
+            from .pilot_occupancy_evidence_v3 import OccupancyV3,fingerprint
+            evidence=OccupancyV3(origin.clinic_id,origin.professional_id,origin.calendar_id,
+                origin.unit_id,origin.service_id,origin.booking_id,origin.buffer_policy_revision,
+                origin.starts_at,origin.ends_at,origin.buffer_before_seconds,origin.buffer_after_seconds)
+            if (origin.buffer_policy_digest!=evidence.buffer_digest()
+                    or origin.occupancy_digest!=evidence.occupancy_digest()):raise ValueError()
+        else:
+            _validate_origin(origin)
+        _validate_release(origin,release)
+        if version==3:
+            _same_values((release.source_booking_revision,release.result_booking_revision,
+                release.source_occupancy_digest),(0,1,evidence.occupancy_digest()))
         if cursor.connection.autocommit is not False:raise ValueError()
         cursor.execute('SHOW transaction_isolation')
         if cursor.fetchone()!=('read committed',):raise ValueError()
@@ -208,11 +247,19 @@ def release_create_origin_hold_in_transaction(cursor,*,origin,release):
             ' FROM morpheus_changes_v1.operations WHERE clinic=%s AND operation_id=%s FOR UPDATE',
             (origin.clinic_id,release.operation_id),_OP_COLUMNS)
         expected=(origin.booking_id,origin.calendar_id,origin.professional_id,origin.unit_id,
-            'cancel' if release.outcome=='cancelled' else 'reschedule','applied',2,
+            'cancel' if release.outcome=='cancelled' else 'reschedule','applied',version,
             release.source_booking_revision,release.source_occupancy_digest,release.occupancy_fingerprint)
         _same_values(tuple(op[k] for k in _OP_COLUMNS[:10]),expected)
         if not _label(op['confirmation_reference']):raise ValueError()
         _digest(op['confirmation_digest'])
+        if version==3:
+            target=None
+            if release.outcome=='rescheduled':
+                target=OccupancyV3(origin.clinic_id,origin.professional_id,origin.calendar_id,origin.unit_id,
+                    op['target_service_id'],origin.booking_id,op['target_buffer_policy_revision'],
+                    op['starts'],op['ends'],op['target_buffer_before_seconds'],op['target_buffer_after_seconds'])
+                if target.buffer_digest()!=op['target_buffer_policy_digest'] or target.occupancy_digest()!=release.result_occupancy_digest:raise ValueError()
+            if fingerprint('reschedule' if target else 'cancel',evidence,target,op['confirmation_digest'])!=release.occupancy_fingerprint:raise ValueError()
         _same_values(tuple(op[k] for k in _SOURCE),_source_values(origin))
         if op['target_occupancy_digest']!=release.result_occupancy_digest:raise ValueError()
         if release.outcome=='cancelled':
@@ -242,8 +289,8 @@ def release_create_origin_hold_in_transaction(cursor,*,origin,release):
             (origin.clinic_id,origin.booking_id),_BOOK_COLUMNS)
         for key,value in dict(calendar=origin.calendar_id,professional=origin.professional_id,unit=origin.unit_id,
                 event=origin.event_id,active=release.outcome=='rescheduled',pending=None,
-                revision=release.result_booking_revision,occupancy_version=2,
-                origin_claim_reference=canonical_origin_reference(origin)).items():
+                revision=release.result_booking_revision,occupancy_version=version,
+                origin_claim_reference=_canonical(origin)).items():
             _same_values((booking[key],),(value,))
         fields=('starts','ends','service_id','buffer_before_seconds','buffer_after_seconds',
             'buffer_policy_revision','buffer_policy_digest')

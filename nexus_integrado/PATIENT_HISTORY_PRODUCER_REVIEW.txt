@@ -1,0 +1,70 @@
+ATUALIZACAO v3: resolver persistido e ingest assinado ligados; ver HISTORY_INGEST_PG_REVIEW.txt.
+Abaixo registro histórico v2; lacunas de resolver/montagem foram fechadas em código.
+
+Produtor de relatos — etapa local/default-off, 31/10/2026
+Atualização da mesma Library histórico. Não é produtor operacional habilitado.
+
+Inspeção: integration_envelope verifica assinatura Meta/rota e family_contacts
+vincula contato a papéis familiares/MEDICO; nenhum desses prova titularidade do
+paciente. HistoryPrincipal SQLite e autoridade READ não concedem escrita clínica.
+Não existe resolver persistido de titular utilizável neste runtime. Não criamos
+cadastro nem elevamos familiar/profissional a titular por inferência.
+
+Código concluído
+PatientHistoryReportPG.stage_in_transaction recebe binding protegido e envelope
+assinado original. Reutiliza inspect_signed_webhook e digests de contato/evento
+existentes, aceita só uma mensagem de texto e origem paciente explicitamente
+atestada pelo contrato de identidade. Formato restrito: RELATO <campo>: <texto>;
+campos os mesmos quatro já permitidos, conteúdo exato de1..500 caracteres. Sem
+conversão de briefing, descrição inferida, diagnóstico, prontuário ou importação.
+Signature/rota/remetente/evento são validados antes da gravação. Vínculo protegido
+inclui clínica/profissional/paciente/contato/consulta. Nenhum ID de escopo vem do
+texto do relato. common lock e identidade/consentimento retidos na transação,
+rechecagem após INSERT; caller deve reverter tudo se houver erro.
+
+UnavailablePatientIdentity é o resolver padrão e sempre nega. Um futuro resolver
+confiável precisa comprovar titular autenticado, consentimento, finalidade
+patient_history_report e campos; PatientReportAuthority é DTO, não prova por si.
+Flags falso por padrão; MEDICO, PAI, grant de leitura, binding estrangeiro e
+consentimento falso não são aceitos. Mesmo com enabled=True, resolver ausente
+impede gravação. Não foi montado no webhook/host nem criado endpoint alternativo.
+
+O stage exige evento já persistido na mesma transação/armazenamento, contato
+consentido, paciente verified e consulta vinculada ao CREATE aplicado. Data do
+registro é recebimento do evento assinado, NÃO data inferida da consulta ou fato
+clínico. Proveniência é HMAC ligado aos bytes originais, texto/campo/escopo/evento,
+remetente e referências/revisão de identidade+consentimento. Não guarda raw body,
+telefone ou segredo; digest não substitui custódia original da evidência.
+entry_ref determinístico por clínica/evento, INSERT ON CONFLICT DO NOTHING e
+comparação exata da linha: repetição igual não duplica; mesmo ID com conteúdo ou
+prova divergentes falha e não sobrescreve. Retorno StagedReport é provisório,
+nunca confirmação de COMMIT ou envio. Nenhum COMMIT/network/log pelo produtor.
+SQL patient_history_report_v1.sql apenas revisável acrescenta UNIQUE por evento
+fonte. Não aplicado. A imutabilidade da fonte anterior permanece.
+
+Evidência
+5 testes focais sintéticos passaram após ajuste final da proveniência. Assinatura
+HMAC é verificada pelo código real; identidade e DBAPI são doubles. Cobre replay,
+conteúdo alterado sob mesmo ID, outra origem, assinatura inválida, campos/briefing
+rejeitados, papéis/read grant/titularidade ausente, consentimento revogado depois
+do INSERT com rollback do caller, evento ausente e ausência de writes de auditoria.
+Sem SQL real/concorrência PG, instalações, dados reais, envio, grants ou deploy.
+Pacotes anteriores preservados; versão anterior do histórico preservada na Library
+e cópia ZIP local. Diff check e aplicação reversa do patch conferidos.
+
+Falta de CÓDIGO, não apenas ativação
+1. Resolver persistido de autenticação do titular com associação e consentimento
+   de escrita verificáveis. Não há contrato existente que permita construí-lo a
+   partir dos papéis familiares; nenhuma prova operacional foi inventada.
+2. Custódia dos bytes/evidência originais e integração de ingest que grave evento
+   e chame stage na mesma transação, somente após resolver válido. Parser geral
+   do piloto tem limite menor/normalização; este parser de relato é isolado e não
+   foi usado como caminho alternativo para contornar aquele fluxo.
+3. Tratamento/revisão de correções posteriores e reconciliação de COMMIT incerto;
+   não reenviar automaticamente. Alteração de relato não é UPDATE silencioso.
+
+Falta de VALIDAÇÃO/ATIVAÇÃO
+DDL e cenários PG consolidados aguardam autorização específica; depois revisão de
+identidade/proveniência/UX e flags reais. Não basta conceder permissão SQL nem ligar
+enabled. Não houve negação de ferramenta nem execução operacional incerta; o
+bloqueio remanescente é ausência de autenticação comprovada de titular no projeto.

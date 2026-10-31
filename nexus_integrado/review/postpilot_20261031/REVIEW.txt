@@ -1,0 +1,118 @@
+NEXUS — revisão consolidada LOCAL pós-piloto, 31/10/2026
+Base exata: 1340811c1e9799d4ddb2aa1c948e73f9398d28e8
+Branch local de trabalho: local/cancel-integration-20261030
+
+Escopo
+Cancelamento e primeira remarcação v3; briefing médico de três campos e custódia;
+preferências; menus profissionais; fonte/autoridade/ingest de relatos; avisos
+locais de franquia. Uma revisão de código, não homologação nem liberação do piloto.
+Nenhum push/PR/merge/deploy. Nenhuma credencial, vínculo ou permissão real criada.
+
+Arquivos e preservação
+manifest.json lista arquivos de produto/teste/SQL/documentação e SHA256, além dos
+pacotes originais e finais preservados fora do Git. Nenhum ZIP, dependência de
+teste, database, credencial, diretório temporário de PG ou binário entra no commit.
+Todos os arquivos pendentes no status anterior correspondem às frentes acima;
+não foram identificadas alterações alheias. O teste de origem CREATE adicional
+é fixture necessária dos testes de cancelamento, não funcionalidade paralela.
+Logs selecionados em evidence são de fixtures sintéticas e não contêm dados reais.
+Documentos anteriores *_REVIEW/PLAN/RESULTS preservam a cronologia: declarações de
+'PG pendente' ou 'histórico não ligado' neles não substituem o estado final abaixo.
+
+Composição final conferida estaticamente (sem nova rodada de testes)
+- Finalização CREATE chama stage_initial_booking no mesmo cursor, produzindo
+  referência de origem/reserva v3 antes de concluir journal. Não há backfill.
+- CANCELAR/REMARCAR produzem desafio e confirmação vinculados a evento/contato;
+  fila/supervisor/handoff existentes levam a engine e worker. Políticas de DELETE
+  e PATCH distintas de CREATE; claim comitado antes de candidato; unknown sem retry.
+- Remarcação usa refresh READ após seleção e guard imediatamente antes do PATCH;
+  atualiza visão humana somente em finalização comprovada. Primeiro change apenas,
+  sem cascatas nem reabertura automática de histórias terminais posteriores.
+- Host monta invalidação de briefing no claim de cancelamento/remarcação; scheduler
+  e entrega usam lifecycle do mesmo host. Revisão/pending/consentimento revalidados;
+  custódia/template/destinatário médico próprios, sem herdar autorização de paciente.
+- Preferências reutilizam sessão/opções/outbox existentes; seleção exige confirmação
+  distinta. Menus reutilizam agenda e briefing; histórico é fonte separada.
+- Histórico monta ScopedHistoryPG no menu e PatientHistoryIngestPG na composição.
+  WSGI encaminha assinatura original; resolver persistido exige titular atestado,
+  escopo/finalidade/campo/consentimento. Evento+relato atômicos, ACK após commit sem
+  encaminhar relato para sender/handoff. Missing/ambíguo/revogado fecha acesso.
+- Avisos de franquia integram monthly_summary e preview_month_close, herdados por
+  preview_reconciled_month_close. São cálculo/apresentação; não são mensagens ou
+  cobranças. Ledger SQLite permanece demonstrativo, nunca promovido ao runtime.
+Não foi encontrada outra lacuna local de ligação entre estes componentes no
+escopo suportado. Permanecem limites de operação/configuração abaixo, sem atalhos.
+
+Gates (nenhum bootstrap/launcher foi habilitado)
+create_operator_supervised_host exige enabled=True explícito; cancel_enabled,
+reschedule_enabled, briefing_enabled, briefing_delivery_enabled, preference_enabled,
+doctor_menu_enabled, history_enabled, history_report_enabled começam False.
+Histórico exige menu; produtor exige histórico; entrega médica exige preparação.
+Binding médico protegido, resolver/custódia/transporte e digest key vêm do host.
+Flags não concedem autoridade: políticas persistidas, consentimentos, identidade,
+revisão, ETag, validade, pausa e credenciais existentes continuam obrigatórios.
+Políticas cancel_authorized/reschedule_authorized e médicas/titular defaults false.
+Cancel engine exige enabled=True; seu cancel_enabled interno tem default True,
+mas host sempre passa flag explícita False por padrão e política independente.
+Avisos financeiros são função local pura, sem conexão ou ativação operacional.
+
+Ordem de schema — revisão apenas, NÃO rodar contra piloto/Render
+Base exige schema de contatos, sessions/bookings/events/statuses, window/audit,
+receipt refs/receipts e google_write_policy_pg.SCHEMA_SQL existentes.
+1 sql/trinity_test_booking_claim.sql
+2 nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
+3 trinity_test_booking_claim_origin_release_v1.sql
+4 pilot_shared_create_occupancy_v3.sql
+5 morpheus_changes_base_extracted.sql
+6 morpheus_changes_occupancy_v2.sql
+7 family_confirmation_provenance_v1.sql (inclui UNIQUE tripla de evento/remetente)
+8 family_calendar_write_v1.sql
+9 family_calendar_availability_v1.sql
+10 family_calendar_audit_outcomes_v1.sql
+11 family_cancel_integration_v3.sql
+12 family_reschedule_integration_v3.sql
+13 family_doctor_briefing_policy_v1.sql
+14 family_doctor_briefing_custody_v1.sql
+15 scoped_history_read_v1.sql
+16 patient_history_report_v1.sql
+17 history_titular_binding_v1.sql
+Itens2–17 em nexus_integrado/sql. Pré-requisitos já presentes não devem ser
+reaplicados cegamente: migrações novas não são bootstrap idempotente. Conferir
+catálogo/versões e pausar escritores em eventual janela separadamente aprovada.
+Roteiros manual_*_pg16.py aplicam cadeia em DB descartável vazio; não são deploy.
+
+Evidência, sem somar rodadas sobrepostas
+Cancelamento: DDL PostgreSQL16.15 e três cenários reais de commit/rollback/replay.
+Remarcação: SQL e transações reais + duas disputas com conexões simultâneas e
+pg_blocking_pids; um PATCH sintético, perdedor preservado, unknown conserva holds.
+Briefing: seis grupos PG, cinco cenários de processos reais; HTTP e identidade
+sintéticos; deadlines/terminação/ACK incerto sem retry, nenhum processo órfão.
+Histórico/preferências/menus: seis grupos PG16.15 reais e 14 offline finais afetados;
+writer/replay, menu/revogação e preferência/confirmação antiga com espera observada.
+Franquia: sete verificações offline; contrato/ledger SQLite somente de teste.
+Conexões/SQL/DDL/CAS/locks/rollback são reais onde indicado; Google/Meta/READ externo,
+identidades/provas e políticas operacionais são fixtures. Não equivale a WSGI inteiro
+com fornecedores reais, segurança de produção ou ensaio humano. Sem novas execuções
+nesta consolidação. Logs e descrições detalhadas originais preservados.
+
+Bloqueios/limites reais
+- Library: proxy do executor recusa túnel com403 durante discovery tools/list do
+  helper atual; ocorre antes de qualquer upload/write. Leitura via ferramenta
+  funciona. Sem alteração de proxy/endpoint/credenciais e sem novo retry nesta etapa.
+- Histórico/preferências/menu/franquia finais ainda NÃO persistidos fora executor;
+  versões remotas conservadas2/0/0; franquia sem item criado. Três pacotes anteriores
+  cancelamento1/remarcação4/briefing4 permanecem íntegros e já tinham sido persistidos.
+- Nenhum vínculo real de titular, concessão médica, template Meta aprovado,
+  autorização Calendar ou contrato financeiro foi providenciado. Ambiguidade de
+  múltiplas atribuições de titular é recusada; não há UI de cadastro/titularidade.
+- Bootstrap intencionalmente desligado; operação depende da composição protegida,
+  revisão independente, configuração e autorização reais. M0/piloto não comprovados.
+
+Condições mínimas para eventual publicação em branch review
+Autorização explícita separada para push/PR; confirmar remoto/base atual sem alterar
+piloto nem main; revisão humana do diff, migrações e limites acima; resolver qualquer
+conflito preservando trabalho alheio e revalidar apenas o afetado. Nenhum segredo ou
+arquivo de teste temporário no índice. Publicar código para revisão não autoriza
+merge, deploy, aplicação de DDL, grants, envio ou teste com dados reais. A solução
+suportada de persistência Library depende do runtime autorizado corrigir acesso ao
+helper; não será substituída por rota que contorne o403.

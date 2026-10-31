@@ -28,6 +28,7 @@ def preview_month_close(*, clinic_id: str, month: str, billing: BillingLedger,
     if cost_review['review_required']: reasons.append('economics_need_review')
     return {'clinic_id': clinic_id, 'month': month,
             'patients_unique': summary['patients_served'],
+            'franchise_notice': summary['franchise_notice'],
             'estimated_total_brl': summary['total_brl'],
             'receipts_conflicts': conflicts,
             'ready_for_human_review': not reasons,

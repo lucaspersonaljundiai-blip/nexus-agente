@@ -1,0 +1,67 @@
+Briefing v4 — PostgreSQL real, 31/10/2026
+
+PostgreSQL 16.15 oficial postgres:16, digest
+sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c.
+Container temporário network=none, PortBindings={}, PGDATA tmpfs; somente sockets
+Unix locais. Banco nexus_briefing_test vazio, dados e aprovações fictícios.
+
+Execução explícita: tests/manual_briefing_pg16.py, com drivers já instalados em
+/tmp/nexus-test-deps. Log briefing-pg16.log: cadeia completa de DDL desde CREATE,
+cancelamento v1, remarcação v4 e ambas migrações de briefing aceita no PG real.
+Seis grupos focais passaram, sem somar reexecuções como novos casos:
+- Defaults false, CHECK de template/envelope; janelas antes de T-10 e após T;
+  tick devido e repetido; custódia cifrada lida por spawn real com conexão PG nova;
+  entrega aceita grava recibo pela implementação existente e replay é recusado.
+- Revogação de policy/consentimento bloqueia entrega e invalida preparação;
+  callback de alteração no mesmo cursor: rollback restaura queued e booking;
+  commit da invalidação bloqueia entrega.
+- Uma tentativa incerta vira unknown; drain não reenvia nem entrega nova revisão
+  desse booking. Falha simulada na gravação de recibo reverte transação final,
+  mantém attempted previamente comitado e impede retry.
+- COMMIT real seguido de exceção simulando ACK perdido, tanto no claim quanto
+  na finalização. Primeiro não chama transporte; segundo não repete chamada.
+- Duas entregas concorrentes: apenas uma chama transporte. Durante barreira
+  sintética, duas conexões adicionais disputam lock comum da agenda e UPDATE
+  de policy; pg_blocking_pids comprova bloqueio real de ambas. Após liberação,
+  todos terminam sem erro e permanece uma tentativa. Sem execução sequencial
+  disfarçada de corrida. Conexão independente vê attempted antes do transporte.
+- Custódia spawn executa pg_sleep(10), interrompida por deadline .8s. Nenhum envio,
+  filho ativo ou advisory lock remanescente.
+
+Log separado briefing-pg16-change.log: somente extensão necessária do roteiro:
+- Ingest autenticado sintético, claim e finalização reais de cancelamento
+  invalidam briefing já queued; tick e delivery não o reabrem.
+- Fluxo real de remarcação com sucesso e resultado externo incerto invalida
+  briefing antigo. Sucesso persiste revisão1/horário novo (ainda fora da janela);
+  unknown conserva os holds create e change-destination, sem nova preparação.
+
+Não houve defeito de produto/DDL demonstrado; nenhuma mudança funcional nesta
+versão. Novo harness e evidência apenas. Duas primeiras inicializações do container
+falharam porque o entrypoint usa /var/run/postgresql enquanto o comando havia
+substituído o diretório de sockets. Corrigido incluindo o socket interno padrão
+além do socket privado montado. Containers falhos removidos; nenhuma negação.
+
+Limpeza comprovada: zero sessões de teste e advisory locks antes de parar;
+container parado/removido com volumes próprios; imagem baixada nesta rodada
+removida; diretório/socket privado removido. docker ps e image ls vazios para
+os alvos. Nenhum daemon PostgreSQL persistente, porta pública, Render ou grant.
+Arquivos temporários de evidência sanitizada foram preservados no pacote.
+
+Limites: HTTP/Google/Meta, configuração, identidade, consentimento e autorização
+são fixtures, não homologação operacional. Custódia/SQL/criptografia/processos
+são reais. ACK perdido e falha de recibo são injetados no cliente, não falha
+física de rede/disco. Concorrência cobre lock de agenda e policy; não é carga,
+exaustão de recursos, morte abrupta do host ou prova de todo interleaving.
+A nova revisão no ensaio remarcado está fora da janela; não se esperou horas para
+testá-la no horário real. O roteiro original é referência, não lista universal
+executada. Permanecem necessários revisão/ativação explícita, factory de custódia
+real, key provider, token loader spawn-safe, médico/consentimento/policy reais e
+template aprovado. Feature e bootstrap continuam default-off.
+
+Próximo incremento de código recomendado (não implementado nesta etapa): integrar
+preferência de dia OU horário ao fluxo persistido de seleção existente. Previsto
+em docs/PLANO_10_FRENTES_2026-10-20.md, regras fixas e frente6. O contrato
+nexus_adaptacao/preference_polls.py já implementa menus/refresh local, mas
+family_pilot_pg.py segue exames -> slots, sem referência ao contrato. Reaproveitar
+esse comportamento com estado/escopo autenticado e disponibilidade atuais; não
+criar segunda agenda nem habilitar mensagens reais.

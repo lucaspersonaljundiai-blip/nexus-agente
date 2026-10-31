@@ -1,0 +1,22 @@
+DDL accepted: sql/trinity_test_booking_claim.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql
+DDL accepted: nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_base_extracted.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_occupancy_v2.sql
+DDL accepted: nexus_integrado/sql/family_confirmation_provenance_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_write_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_availability_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql
+DDL accepted: nexus_integrado/sql/family_cancel_integration_v3.sql
+DDL/catalog: PASS (actual PostgreSQL)
+DDL accepted: family_reschedule_integration_v3
+DDL accepted: family_doctor_briefing_policy_v1
+DDL accepted: family_doctor_briefing_custody_v1
+1 DDL/defaults/checks, real spawn encrypted custody, window/dedup, accepted receipt PASS
+2 policy/consent refusal and shared change invalidator transaction rollback/commit PASS
+3 unknown/revision replay and receipt failure atomic rollback PASS
+4 real COMMIT with simulated lost ACK before/after transport: no retry PASS
+5 real concurrent delivery/change-lock/policy update: pg_blocking_pids, one attempt PASS
+6 real PG custody process timeout; no active child/advisory locks PASS
+PASS: real PostgreSQL16 and spawn custody; HTTP/authority/config/identity approvals synthetic. No operational validation.

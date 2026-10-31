@@ -1,0 +1,55 @@
+ATUALIZAÇÃO 31/10/2026: execução focal realizada; resultados e limites exatos em
+BRIEFING_PG_RESULTS.txt. Texto abaixo preserva o roteiro proposto, não certifica
+a execução de todos os subcasos.
+
+NEXUS — plano PostgreSQL mínimo do briefing, NÃO EXECUTADO
+Pré-requisito: autorização específica para banco temporário isolado. Nenhum comando
+foi executado neste roteiro; sem Render/DB existente/credenciais reais/grants.
+
+Preparação futura
+Usar a cadeia SQL já revisada de cancelamento/remarcação v4 em banco vazio, seguida
+por family_doctor_briefing_policy_v1.sql e family_doctor_briefing_custody_v1.sql.
+Seed só fictício, com médico/paciente e política purpose específica. Chave de
+cifra/HMAC somente no harness; factory de custódia constrói conexão e clientes
+novos dentro de spawn, nunca herda conexão de transação do pai. Template apenas
+fixture explícita, nenhum POST Meta. Guardar só status/contagem/PIDs em evidência.
+
+1. DDL + preparação/current-state
+Conferir defaults authorized/consent/template_approved FALSE; checks de finalidade,
+envelope completo/AAD/nonce, template BODY exatamente três parâmetros, FK do contato.
+Usar CLOCK_TIMESTAMP real e reserva v3 produzida pelo hook existente. Tick antes
+T-10min não enfileira; em T-10min até T prepara uma vez; em T invalida texto queued.
+Médico errado/sem consentimento e paciente revogado recusam; missing policy impede
+entrega. Repetir tick não reabre none/attempted/unknown. Cancel/remarcação no mesmo
+cursor do claim deve invalidar briefing antigo e rollback deve restaurar ambos.
+Após remarcação, só nova revisão/horário, salvo tentativa anterior para o booking:
+nesse caso drain precisa pular o novo item sem auto-reenvio.
+
+2. Entrega conhecida + locks/recibo em duas conexões
+Cifrar fixture com EnvelopeCipher/AAD real; resolver de processo real lê PG e confere
+HMAC. Policy/template aprovados apenas em dados fictícios. Transporte é sintético e
+observável. Conferir outra conexão vê attempted comitado ANTES da chamada. Reter
+processo/attempt em barreira e observar pg_blocking_pids para segundo writer que
+cancela/remarca a mesma reserva: lock de sessão precisa sobreviver ao commit inicial.
+Verificar também UPDATE da policy/contatos bloqueado pelas row locks da transação
+pré-envio. Ao liberar barreira, apenas um envio; accepted + ledger existentes comitam
+juntos. Concorrente depois invalida/reagenda conservadoramente, sem mensagem falsa.
+Mesma consulta/evento duplicado não entrega novamente. Inverter ordem: claim da
+alteração vence primeiro e entrega deve recusar pending/horário antigo/cancelado.
+Conferir finalmente nenhum advisory lock de sessão permanece após close/erro.
+
+3. Incerteza e rollback focal
+Transport sintético faz uma tentativa e perde ACK; evento vira unknown, não reenfileira.
+Simular ACK perdido no commit do claim: nenhum transporte, attempted conservador.
+Simular ACK perdido no commit accepted/ledger: jamais repetir transporte. Exceção
+na persistência do ledger exige rollback conjunto; claim anterior permanece attempted.
+Revogar/expirar policy após resolução inicial e antes do claim/guard final: sem envio.
+Factory de custódia lenta/travada/erro: processo encerrado, sem HTTP e sem reserva
+solta por suposição; nenhum child/lock fica órfão. Os limites de subprocesso já têm
+prova local real separada, mas sua integração com conexões PG ainda precisa desta prova.
+
+Limpeza obrigatória da execução futura
+Encerrar processos, fechar conexões, remover cluster/imagem/dirs criados exclusivamente
+para o teste e verificar ausência de PID, socket e locks próprios. Não apagar logs
+sanitizados. Resultados devem separar PG/processo real de transporte/política fictícios.
+Nenhuma conclusão de homologação operacional ou autorização de publicação.

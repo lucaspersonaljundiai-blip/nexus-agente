@@ -1,0 +1,65 @@
+NEXUS — subprocessos e deadline de custódia, 30/10/2026
+Resultado: cinco cenários essenciais com processos/relógio REAIS PASS.
+Código: tests/test_briefing_real_process.py. Nenhum socket/HTTP/DB real.
+
+Defeitos locais corrigidos
+V2 executava resolução de template e token em callbacks síncronos no pai: podiam
+travar antes de começar a supervisão HTTP. Agora ProcessDoctorCustody usa factory
+spawn-safe para criar clients DB/key provider no filho; resolve/template recebem
+prazo próprio (padrão2s). Loader de token também roda em processo supervisionado.
+Transport concreto exige a mesma instância ProcessDoctorCustody usada pelo resolver
+da entrega. Raw DoctorBriefingCustodyPG é implementação interna da factory, não
+resolver síncrono aceito pelo contrato concreto de entrega.
+Conexões/handles não são herdados por fork: contexto real deve usar spawn. Factory
+e token loader precisam ser serializáveis/importáveis; closure incompatível falha
+fechado e sanitizado. Não existe fallback para execução síncrona/fork.
+
+briefing_process.bounded_call centraliza prazo monotônico, pipe, erro sem detalhes,
+terminate/kill/join/close; nenhuma repetição. Filhos suprimem stdout/stderr, incluindo
+logs acidentais de dependências. Retornos da custódia são pequenos; token validado
+no filho tem limite8192 antes de IPC. Exceção, prazo vencido ou encerramento não
+comprovado não é sucesso. HTTP confere prazo novamente dentro do filho antes de
+construir tentativa, evitando início tardio quando startup já consumiu orçamento.
+
+Outro ajuste: após segunda resolução do destinatário, o adapter lê relógio do banco
+novamente e exige horizonte para a tentativa antes de início da consulta/expiração
+da policy. Assim resolução lenta não autoriza enviar depois do horário. Sem envio,
+claim attempted permanece conservador e não é reaberto automaticamente.
+
+Cenários realmente executados (spawn/pipes/PIDs/SIGTERM/SIGKILL/relógio de SO)
+1. Sucesso: uma tentativa HTTP SINTÉTICA, referência devolvida pelo filho; um POST
+simbólico, todos os processos encerrados e coletados.
+2. Custódia lenta e token lento: filhos dormiam10s, mas foram terminados pelo prazo
+(.8s custódia e1.5s transporte no teste), antes de qualquer POST simbólico. Tempo
+de retorno observado abaixo de2s. Segredo fictício impresso pelo filho foi suprimido.
+3. HTTP sintético travado ignora SIGTERM: registra uma tentativa, pai usa SIGKILL;
+resultado incerto, sem retry, retorno abaixo de2s no orçamento1.5s do teste.
+4. Tentativa tardia: filho registra START e dorme antes de POST. Pai o encerra;
+nenhum LATE_POST e PID comprovadamente morto ao retorno, portanto não envia depois.
+5. Perda de ACK: filho registra POST simbólico e sai sem responder. Pipeline real
+de entrega com DBAPI simulado marca unknown; segunda chamada não cria outro POST.
+
+Ao fim de CADA cenário, teste confere todos os PIDs com kill(pid,0) recusado, exit
+codes coletados e ausência dos filhos em multiprocessing.active_children. Diretórios
+TemporaryDirectory removidos pelo harness. Nenhum child de tentativa ficou órfão.
+Não é prova contra morte abrupta do próprio host ou estados excepcionais do kernel;
+falha de termination é explicitamente bloqueante, nunca sucesso silencioso.
+
+Evidência e limites
+Logs: real-process-5-tests.log (nomes/cenários), bounds-35-tests.log (seleção anterior)
+e bounds-final-16-tests.log (após ajuste final do horizonte:11 entrega +5 processos).
+Não somar rodadas como cenários diferentes. Transporte, policy/PG e provider externo
+continuam SIMULADOS; operações de processo/timeouts/terminação são REAIS.
+Não foi feita chamada Meta/Google, conexão PG, download, instalação ou alteração
+operacional. Artefatos cancelamento v1/remarcação v4 preservados byte a byte.
+Plano PG para queries/DDL/locks/recibos novos preparado, NÃO executado:
+BRIEFING_PG_VALIDATION_PLAN.txt.
+
+Pendências de ativação
+Factory protegida real, key provider/HMAC, token loader spawn-safe, médico/consentimento/
+policy reais, template de três campos aprovado e versão Graph autorizada continuam
+não configurados. Nenhum grant, autorização ou credencial foi criado. Processo
+novo introduz overhead de spawn; limite total do job inclui duas resoluções, SQL e
+transporte, não é SLA único de5s. Deadline de cada processo é limitado, mas startup/
+escalonamento/limpeza do SO precisam de observação no host de produção. Nenhuma
+homologação M0/piloto ou permissão de deploy foi inferida.

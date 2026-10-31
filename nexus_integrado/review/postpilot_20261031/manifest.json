@@ -1,0 +1,434 @@
+{
+  "base_commit": "1340811c1e9799d4ddb2aa1c948e73f9398d28e8",
+  "branch": "local/cancel-integration-20261030",
+  "scope": "post-pilot local review; no operational activation",
+  "files_excluding_manifest_itself": {
+    "nexus_integrado/BRIEFING_PG_RESULTS.txt": {
+      "bytes": 4626,
+      "sha256": "f3b601964c2bd9830f08a72a601af8de3bf296e5665c5364012f5a24795a5e87"
+    },
+    "nexus_integrado/BRIEFING_PG_VALIDATION_PLAN.txt": {
+      "bytes": 3842,
+      "sha256": "6e58b1e06ad05eda2e4e68ba43dc75be61216ba4dfde0a19455d481a75cca78a"
+    },
+    "nexus_integrado/BRIEFING_PREPARATION_REVIEW.txt": {
+      "bytes": 6718,
+      "sha256": "c32d83abb38dc7fc0a40c26105a131f52f50fe94f34792ed7a5910c6562d70c3"
+    },
+    "nexus_integrado/BRIEFING_PROCESS_RESULTS.txt": {
+      "bytes": 4529,
+      "sha256": "d662c0e5945c8dd29780b73afa75ccc9cb5699c44f5476d816c7adc4e5caacf7"
+    },
+    "nexus_integrado/CANCEL_INTEGRATION_REVIEW.txt": {
+      "bytes": 5172,
+      "sha256": "1b3e952801e8dd82f8fa8e15bb02f95be5191ee5c3cd27909764da0ba27fc24c"
+    },
+    "nexus_integrado/CANCEL_PG_RESULTS.txt": {
+      "bytes": 3865,
+      "sha256": "1fe6f5c86c5f95b136b61f487a487f3ffb71cf4686da6b78d609a204779c3130"
+    },
+    "nexus_integrado/CANCEL_PG_VALIDATION_PLAN.txt": {
+      "bytes": 6584,
+      "sha256": "9a0a94ee12d5f10006f389e2006d89031ba98bc9d32f5dc44ea46c59614e96d3"
+    },
+    "nexus_integrado/DOCTOR_BRIEFING_DELIVERY_REVIEW.txt": {
+      "bytes": 7141,
+      "sha256": "828d81f46bf1071f586924458724735b0b843dd22558bb84a9f62145f4e4d98b"
+    },
+    "nexus_integrado/DOCTOR_BRIEFING_META_REVIEW.txt": {
+      "bytes": 6940,
+      "sha256": "9d90a4a84514cbed013a291343170d2d7c87f87c60eccb8de87006c971be28f6"
+    },
+    "nexus_integrado/DOCTOR_MENU_INTEGRATION_REVIEW.txt": {
+      "bytes": 4728,
+      "sha256": "a5775df5412c8c86a02f363a9842c372216c2b7dd1df0541eb4f3245d3ba29ae"
+    },
+    "nexus_integrado/FRANCHISE_NOTICE_REVIEW.txt": {
+      "bytes": 1875,
+      "sha256": "5f9526afb5d4c4d5d20cc81f62d04fa51ad3a5f4a0716ee516e66dbbfc1f5e11"
+    },
+    "nexus_integrado/HISTORY_INGEST_PG_REVIEW.txt": {
+      "bytes": 4143,
+      "sha256": "97e08e88e9650757bc67d7d4fa23d61ce7f9d6467117f5bd698f714af5b69531"
+    },
+    "nexus_integrado/PATIENT_HISTORY_PRODUCER_REVIEW.txt": {
+      "bytes": 4844,
+      "sha256": "a1857abdd967f5b56e8a9d4d9b0bd11c77c6dfbea83e56ec044853ed222f38ea"
+    },
+    "nexus_integrado/PREFERENCES_DOCTOR_MENU_PG_PLAN.txt": {
+      "bytes": 5498,
+      "sha256": "9b5e6348c1af3d68df023690a7e8c7befa9aaac137b80369ad92adbd5c291323"
+    },
+    "nexus_integrado/PREFERENCES_INTEGRATION_REVIEW.txt": {
+      "bytes": 4633,
+      "sha256": "1b70e6e404acf9a456279926e4c9aefb6f49a99463ab5a0187e0b7e0e8c1b695"
+    },
+    "nexus_integrado/RESCHEDULE_INTEGRATION_REVIEW.txt": {
+      "bytes": 7794,
+      "sha256": "fb13d9936ab2c2b904863aeeeefd127e32eb0430dfdd54d6d1a9bf5e0e7022dd"
+    },
+    "nexus_integrado/RESCHEDULE_PG_CONCURRENCY_RESULTS.txt": {
+      "bytes": 4164,
+      "sha256": "c85d43b35fffdca82de1c7d69c41cc92be3fa7a9b91e44374e573c3b9d00a7e7"
+    },
+    "nexus_integrado/RESCHEDULE_PG_RESULTS.txt": {
+      "bytes": 5176,
+      "sha256": "78f3e13bdc708b9652e24a3c740ca5a979e65b89706189272a08cac730dc893e"
+    },
+    "nexus_integrado/RESCHEDULE_PG_VALIDATION_PLAN.txt": {
+      "bytes": 8231,
+      "sha256": "90af5e1bfe494a46c8c1b0a97c7ab735f0d35756d2ded643ee1056fdd224e3a1"
+    },
+    "nexus_integrado/SCOPED_HISTORY_PG_REVIEW.txt": {
+      "bytes": 5530,
+      "sha256": "699e58610170f8cd5e69c931e28202baa768a07608978b4b572a58aa07f2533d"
+    },
+    "nexus_integrado/SCOPED_HISTORY_READ_REVIEW.txt": {
+      "bytes": 5668,
+      "sha256": "327db0f1f6946617d577d82f55a7c7b988083d5cd3b3bfc8a992b90598e0f4be"
+    },
+    "nexus_integrado/nexus_adaptacao/billing.py": {
+      "bytes": 15350,
+      "sha256": "c461f746d6bfac52ef06cbd1331419108a288c80efda910977d642fbc5a62e49"
+    },
+    "nexus_integrado/nexus_adaptacao/billing_close.py": {
+      "bytes": 4901,
+      "sha256": "a8879b2e844bdd7138a9b61158f3b55bc2b1fb6ac4beb9d13c7e201c25bdb406"
+    },
+    "nexus_integrado/nexus_adaptacao/briefing_contract.py": {
+      "bytes": 2486,
+      "sha256": "8b522e7facf9aa87c3e4ee4c2e43d209bfd5a28905c18423a1faf9ad5c074542"
+    },
+    "nexus_integrado/nexus_adaptacao/briefing_process.py": {
+      "bytes": 2048,
+      "sha256": "01d9eb455887d69fbb8d1c742acb83d58e709b31ac81171720b5008097b09885"
+    },
+    "nexus_integrado/nexus_adaptacao/family_briefing_pg.py": {
+      "bytes": 7407,
+      "sha256": "f46c9260d1aabeb5f1a2a0207a3a4fd12cebde6651fbf4cb126cf3ef05e50245"
+    },
+    "nexus_integrado/nexus_adaptacao/family_calendar_pilot_composition.py": {
+      "bytes": 3502,
+      "sha256": "c4242c940e1f9715c231076f3d1ec7e08d551e36b17ff0ed9d0d096ff3c9b99d"
+    },
+    "nexus_integrado/nexus_adaptacao/family_calendar_write_pg.py": {
+      "bytes": 15816,
+      "sha256": "d4600fe0918728b8741b6d697ec8fefb7286d51e9dfa9b9ecc2d296eabf910ac"
+    },
+    "nexus_integrado/nexus_adaptacao/family_cancel_integration_pg.py": {
+      "bytes": 25509,
+      "sha256": "91d03462f3dd2f9fa4080a0b81cb3ece4e17462776544aa0cfe05bb048bcc489"
+    },
+    "nexus_integrado/nexus_adaptacao/family_cancel_notice_pg.py": {
+      "bytes": 5209,
+      "sha256": "87c9205e5f0cba17982334c1e9dde57c375b5ae267c465494fa16dce09a58740"
+    },
+    "nexus_integrado/nexus_adaptacao/family_doctor_briefing_delivery.py": {
+      "bytes": 10935,
+      "sha256": "e14e08f41ec0f92047ece1b507ba71fdb2239b3955bfc128750821d341eeebb5"
+    },
+    "nexus_integrado/nexus_adaptacao/family_doctor_briefing_meta.py": {
+      "bytes": 10823,
+      "sha256": "63cc701268dd4e36bdafa3c92decc252269da1aa900cc5a80d6c5018056850ce"
+    },
+    "nexus_integrado/nexus_adaptacao/family_doctor_menu_pg.py": {
+      "bytes": 6272,
+      "sha256": "32c53ce31cf573cf70722eca7ddc7b76afc88363fccb364a0e2a94b624b68506"
+    },
+    "nexus_integrado/nexus_adaptacao/family_ephemeral_recipient.py": {
+      "bytes": 20956,
+      "sha256": "5954655557755d48d0244a9cf7ccc82cf6864607c232edfa2ecf52ec3e43b495"
+    },
+    "nexus_integrado/nexus_adaptacao/family_operator_write_factory.py": {
+      "bytes": 8282,
+      "sha256": "39d030eb032d3691ceb6da59fccb8f49043cde45aabcc455a930e8dde8926389"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_buttons.py": {
+      "bytes": 9909,
+      "sha256": "3d4149ad0b9d3c3a85c08661c34ef97ed71eb588357229be22b7f47f3178eae2"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_pg.py": {
+      "bytes": 51633,
+      "sha256": "84e7aa752b4d2afcd1b6398f639e846123ef0376ab274337b92549fd79a3e676"
+    },
+    "nexus_integrado/nexus_adaptacao/family_preferences_pg.py": {
+      "bytes": 4802,
+      "sha256": "1a2f129de596ddf56599e4152f05dbe4b822446e9aa44974c667617be261f6a6"
+    },
+    "nexus_integrado/nexus_adaptacao/family_reschedule_target_pg.py": {
+      "bytes": 3321,
+      "sha256": "848da0c506095046b3f8f5f6b2e85cc955060bcd9a8f737021287b96e59c0fab"
+    },
+    "nexus_integrado/nexus_adaptacao/family_supervised_host.py": {
+      "bytes": 12917,
+      "sha256": "063bc072cf3d7167b58d1c9c4f6af4c527e8447b23b90ebd4338f4590c7a26ed"
+    },
+    "nexus_integrado/nexus_adaptacao/google_create_origin_release.py": {
+      "bytes": 18315,
+      "sha256": "39a1c87c1ee9980973fa355c95519de892a8228b44d9580f4b8776704176daab"
+    },
+    "nexus_integrado/nexus_adaptacao/google_write_policy_pg.py": {
+      "bytes": 8731,
+      "sha256": "ecfadcdeb8f45cfe54afc4b53d8911beef4768cff88189164cbdfdc48fc9a1ac"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_webhook_application.py": {
+      "bytes": 32129,
+      "sha256": "4425c2cd4e04144dbbbe259e394b77bbe68678fefa01a6c873a37dba19152e73"
+    },
+    "nexus_integrado/nexus_adaptacao/patient_history_ingest_pg.py": {
+      "bytes": 7857,
+      "sha256": "a40bdbe0781af815e28ec1eeea4c4afab9d56081c57bd04ef4d22888a61b87c1"
+    },
+    "nexus_integrado/nexus_adaptacao/patient_history_report_pg.py": {
+      "bytes": 7997,
+      "sha256": "d29053dfaab5c587eb4137f72d91e1a860b4eedaa15144a828dd4a1731def6b6"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_finalize_v3.py": {
+      "bytes": 15871,
+      "sha256": "9667528e08041b6385aadf7fb7fa6cf4190e3d7d6aa64cc9272f9d8612c8def5"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_worker_v3.py": {
+      "bytes": 6495,
+      "sha256": "d6ac099bf82e1561e7796b45fd9c26230a3039cab406719069b45767f14ee88e"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_occupancy_projection_v3.py": {
+      "bytes": 10980,
+      "sha256": "178180cb84119ac0e9f9bf6bc873a50d036f89d666285462cc2f9aa6a7e86874"
+    },
+    "nexus_integrado/nexus_adaptacao/scoped_history_pg.py": {
+      "bytes": 8804,
+      "sha256": "0a5eefde3f93c4dcf35408d7319940ec45d6e21113cc3fd5ae6fa6a792eea66b"
+    },
+    "nexus_integrado/nexus_adaptacao/scoped_history_read.py": {
+      "bytes": 7279,
+      "sha256": "b5188f6a13947e69dca583b10aad9b23df99bb8ba4a45173537bff83ce868d84"
+    },
+    "nexus_integrado/review/postpilot_20261031/REVIEW.txt": {
+      "bytes": 8120,
+      "sha256": "7d2e4760dc101f994ef6c754ef40816dcf9c8be8a20ddef50f9ed820d2249684"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/briefing-pg.log": {
+      "bytes": 1545,
+      "sha256": "8de697a885d9d6cb37a9c935fa8f34dcc37f486fe6ccedfe48e7996e972c7525"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/briefing-process.log": {
+      "bytes": 796,
+      "sha256": "93de6eedaa91e3496c5b5adad04c615f45167ace90febe6f8657628065baa77e"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/cancel-pg.log": {
+      "bytes": 1296,
+      "sha256": "c89ea8f88f2a3623da9f34b577d60b9bfaf5a8286766490cbbf1022b74146017"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/franchise-offline.log": {
+      "bytes": 97,
+      "sha256": "b10f558173f75f1f439ee57d15b1ffa2904b9bf0a398dfdfe83b9f4b4d61fd3c"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/history-cleanup.log": {
+      "bytes": 1678,
+      "sha256": "4f49fc2a0a17193dcab227f86542cf8fd384f917829c6ce8c87a91f279e60e33"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/history-consolidated-pg.log": {
+      "bytes": 1570,
+      "sha256": "dfff0a5f1922b4c6c591565b649e0d050c1e8109d0e98472602106dff197a654"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/history-offline.log": {
+      "bytes": 98,
+      "sha256": "9aec335a5698c99df37ba9eb232f9631ac507d14e73973b261a9d28eacabe96d"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/reschedule-concurrency.log": {
+      "bytes": 1667,
+      "sha256": "60d22b2cfb9f0e7187519a8d2f59e3241c30959cd4ae6aadc27cb7cf711fd75c"
+    },
+    "nexus_integrado/review/postpilot_20261031/evidence/reschedule-pg.log": {
+      "bytes": 1594,
+      "sha256": "ae6ba5625296f6e913a3583f17d958257f4bb9ba1b712babeb470d597d740f0b"
+    },
+    "nexus_integrado/sql/family_cancel_integration_v3.sql": {
+      "bytes": 7528,
+      "sha256": "51253cb1af5d69f9ad920f57809f8c462b36c2317d325979747590adb0004e39"
+    },
+    "nexus_integrado/sql/family_doctor_briefing_custody_v1.sql": {
+      "bytes": 1378,
+      "sha256": "d1edf0cda88037b71a2d6e01f6807ec46d50bef638a009e13d7ae0efc712401a"
+    },
+    "nexus_integrado/sql/family_doctor_briefing_policy_v1.sql": {
+      "bytes": 1067,
+      "sha256": "4ac17563da2bd9ba55003dbca5279fbef0a010a4ef873beeaae9760414c0c795"
+    },
+    "nexus_integrado/sql/family_reschedule_integration_v3.sql": {
+      "bytes": 1857,
+      "sha256": "ecd9fd5fca3195a5e7865c1977492274ae225f4d77d7b5425529b171e7247648"
+    },
+    "nexus_integrado/sql/history_titular_binding_v1.sql": {
+      "bytes": 1918,
+      "sha256": "f041be05ad0755386961bfe13e73ee210cab389aeed1d1c3b12a7563632a5d8e"
+    },
+    "nexus_integrado/sql/patient_history_report_v1.sql": {
+      "bytes": 296,
+      "sha256": "756981b4a8307d86cc9149f615b372ebd355c5e41260b4f10dcb350946972da1"
+    },
+    "nexus_integrado/sql/scoped_history_read_v1.sql": {
+      "bytes": 3757,
+      "sha256": "f6ebe9cb86ee3aad0dbc00ea9a6e97546bf5fb4485ed4fd40bf26d54bbbe0820"
+    },
+    "nexus_integrado/tests/manual_briefing_pg16.py": {
+      "bytes": 12562,
+      "sha256": "f00cf9cb3c09b469fa7de73969e09c6ae002d92b8f0143776e0ed5ed286fae0b"
+    },
+    "nexus_integrado/tests/manual_cancel_pg16.py": {
+      "bytes": 14741,
+      "sha256": "e7385a75e9a1c4cf76321caddb8b58d76e3ea1cc2d18d8d1165131ad0d7879a8"
+    },
+    "nexus_integrado/tests/manual_history_pg16.py": {
+      "bytes": 17200,
+      "sha256": "d2db9bf56e08b97606b9095bebba4375c1e6e5853d7d3789da927dbad9004510"
+    },
+    "nexus_integrado/tests/manual_reschedule_concurrency_pg16.py": {
+      "bytes": 10788,
+      "sha256": "eb51dc2b4a09940d9911c8b37b10027d7caf4d19c85706a5ba228c7627cedc63"
+    },
+    "nexus_integrado/tests/manual_reschedule_pg16.py": {
+      "bytes": 11018,
+      "sha256": "73f3517608199c30bd2ef0f7bbc8b6f225057104f24750f7b712e77017e7421e"
+    },
+    "nexus_integrado/tests/test_briefing_real_process.py": {
+      "bytes": 6600,
+      "sha256": "242f5df0b0666228efa8833c1b02134a39f1ad8a27d35d6718489acb885a824c"
+    },
+    "nexus_integrado/tests/test_family_briefing_pg.py": {
+      "bytes": 11408,
+      "sha256": "a65790bc45b07c333e0fed4f521fdf020da527055df9acb5bf3f736f3ce6b8b2"
+    },
+    "nexus_integrado/tests/test_family_cancel_integration_pg.py": {
+      "bytes": 17112,
+      "sha256": "69d2cf2aefb264c33662a4cf72bcc6abc8ae37bb28a3a94b710aaa05e1ee461a"
+    },
+    "nexus_integrado/tests/test_family_cancel_notice_pg.py": {
+      "bytes": 3148,
+      "sha256": "1ca1361fb35ad58911f1593849193ac5e91e96922d6c2b8c28407a317db06483"
+    },
+    "nexus_integrado/tests/test_family_doctor_briefing_delivery.py": {
+      "bytes": 9571,
+      "sha256": "df1272f7d18dfe8b91fb07a47c21abfcd5153284eb50dec5407f715615758edb"
+    },
+    "nexus_integrado/tests/test_family_doctor_briefing_meta.py": {
+      "bytes": 9118,
+      "sha256": "53e447a23ee33b219e8ddf3dedf561a6fd069b61b5e2959ff25436a19fdcf8ba"
+    },
+    "nexus_integrado/tests/test_family_doctor_menu_pg.py": {
+      "bytes": 6765,
+      "sha256": "8d8f1045689743b9a55f2bf08a63b6eab52b207e083650e504d99d8c290289e5"
+    },
+    "nexus_integrado/tests/test_family_preferences_pg.py": {
+      "bytes": 6712,
+      "sha256": "3b5caaec0740e777f9fdf91d63022d59ee0927864313c4a10fa9ff77dab350f5"
+    },
+    "nexus_integrado/tests/test_family_reschedule_integration_v3.py": {
+      "bytes": 19606,
+      "sha256": "e57dfcdeae849ea3b097f161b71b26c172e5f31c31e3a18e8d82e1fa98b9d010"
+    },
+    "nexus_integrado/tests/test_first_cancel_claim_v3.py": {
+      "bytes": 4438,
+      "sha256": "b28831ba0398ef30ffaf9c7b12dbb9589db56689dc405c77ef60e97cbcad8997"
+    },
+    "nexus_integrado/tests/test_first_cancel_finalize_v3.py": {
+      "bytes": 4463,
+      "sha256": "492a1442169c5874479e118835e71ab864f53c314ee5101536868843c245da7d"
+    },
+    "nexus_integrado/tests/test_first_cancel_origin_v3.py": {
+      "bytes": 3983,
+      "sha256": "c117ed4e97d8ff6839a1f287c40a3661101b50f513a088a718c86900f0ac741a"
+    },
+    "nexus_integrado/tests/test_franchise_notice.py": {
+      "bytes": 3270,
+      "sha256": "5c7a03f4cd7b11d06a4ca8af0d36f72f73f7492853a3bd14778e881f16f75a81"
+    },
+    "nexus_integrado/tests/test_google_create_origin_release.py": {
+      "bytes": 12041,
+      "sha256": "0a3f4f0f258b5fec454c9f91afd0a949df1b29973501048d1a54dbad7a766dae"
+    },
+    "nexus_integrado/tests/test_patient_history_ingest_pg.py": {
+      "bytes": 5445,
+      "sha256": "c73aa231ed795bf185312ff770eb152519dba4c7081145aeabbcafe8dfbb3baa"
+    },
+    "nexus_integrado/tests/test_patient_history_report_pg.py": {
+      "bytes": 5377,
+      "sha256": "88b649f1f4189e8c9f81caecf35983752631812060bc9307bc23439a96444727"
+    },
+    "nexus_integrado/tests/test_pilot_cancel_worker_v3.py": {
+      "bytes": 4789,
+      "sha256": "b57590fdf2c88c900bddd96da910a4e17da54faf877ab102bfedcae1cbd61308"
+    },
+    "nexus_integrado/tests/test_pilot_first_cancel_projection.py": {
+      "bytes": 2470,
+      "sha256": "ec1923102db61ad7b464a9d84ceafca4b426efb4110d07e1a4274a22dd9a28fb"
+    },
+    "nexus_integrado/tests/test_scoped_history_pg.py": {
+      "bytes": 5277,
+      "sha256": "d7872d9c7ee9011c595fbaf7f2b0a445009bad93fa5bcf010a16ab39c346029b"
+    },
+    "nexus_integrado/tests/test_scoped_history_read.py": {
+      "bytes": 5573,
+      "sha256": "d4325d110714732f93831b24ef1a2971e55dff9e0c98671b3b2dd4c2f43971d2"
+    }
+  },
+  "preserved_artifacts_not_committed": {
+    "cancel": {
+      "path_local_only": "/workspace/cancel-delivery/NEXUS_CANCEL_INTEGRATION_LOCAL_V1.zip",
+      "sha256": "c70a9e7ba3a507ff61175fd417ff8c14a73f661187859028468023f5f4ff7ee1",
+      "bytes": 136797
+    },
+    "reschedule": {
+      "path_local_only": "/workspace/reschedule-delivery/NEXUS_RESCHEDULE_INTEGRATION_LOCAL_V1.zip",
+      "sha256": "5bbc19973a44f19298651f7e58f0111e936aa377aac31ac916c718c6f608f202",
+      "bytes": 114611
+    },
+    "briefing": {
+      "path_local_only": "/workspace/briefing-delivery/NEXUS_BRIEFING_PREPARATION_LOCAL_V1.zip",
+      "sha256": "37753b828322f2fa0492246105da70dd23b1338c3734c3c63f8d8c668b784d90",
+      "bytes": 103984
+    },
+    "history_final": {
+      "path_local_only": "/workspace/history-contract-delivery/NEXUS_SCOPED_HISTORY_READ_CONTRACT_V1.zip",
+      "sha256": "ff86e729d83ae8ff3f321d8317e35bc0ffd06ab499f78e3d94e6bc63e3d153b9",
+      "bytes": 93749
+    },
+    "history_v2": {
+      "path_local_only": "/workspace/history-contract-delivery/NEXUS_SCOPED_HISTORY_READ_CONTRACT_LIBRARY_V2.zip",
+      "sha256": "191fd4007611a1b7181092daab5a377dbfc83420d0d3e2d695ef8d544eec5d16",
+      "bytes": 55377
+    },
+    "preferences_final": {
+      "path_local_only": "/workspace/preferences-delivery/NEXUS_PREFERENCES_INTEGRATION_LOCAL_V1.zip",
+      "sha256": "259b9d59d21b43af033e73bb5550cde3ce2b81a54d8f746eea8eb3f4d59d0dbd",
+      "bytes": 47471
+    },
+    "preferences_v0": {
+      "path_local_only": "/workspace/preferences-delivery/NEXUS_PREFERENCES_INTEGRATION_LOCAL_V1_LIBRARY_V0.zip",
+      "sha256": "5bfb970a67ce217754011a896042206a63a652ad865ced3ee1a5d5982730fd7e",
+      "bytes": 35203
+    },
+    "menu_final": {
+      "path_local_only": "/workspace/doctor-menu-delivery/NEXUS_DOCTOR_MENU_LOCAL_V1.zip",
+      "sha256": "8171da2f99a55f873f08be132407ff3c801e566331307667c54f3cf6001ed2c6",
+      "bytes": 51487
+    },
+    "menu_v0": {
+      "path_local_only": "/workspace/doctor-menu-delivery/NEXUS_DOCTOR_MENU_LOCAL_V1_LIBRARY_V0.zip",
+      "sha256": "d07bd608c4f8d0e901952f288ab815fbd0491b10cf8592172875d9fd0b153731",
+      "bytes": 39219
+    },
+    "franchise_final": {
+      "path_local_only": "/workspace/franchise-delivery/NEXUS_FRANCHISE_NOTICES_LOCAL_V1.zip",
+      "sha256": "2931869d2e955dae0d981673a06e29c91600ec0e89efd07e34af15aba16524fb",
+      "bytes": 13170
+    }
+  },
+  "library_blocker": "Executor proxy tunnel403 during tools/list; no upload/write; no retries in consolidation",
+  "checks_this_step": [
+    "status/base and allowed file type/size/text/private-key marker inspection",
+    "artifact SHA256 preservation",
+    "cross-module static wiring review"
+  ],
+  "tests_reexecuted": false
+}

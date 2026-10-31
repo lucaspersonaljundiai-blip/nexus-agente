@@ -1,0 +1,63 @@
+NEXUS — concorrência real PostgreSQL16, 30/10/2026
+
+Dois cenários focais PASS; nenhum defeito de produto encontrado.
+Roteiro: tests/manual_reschedule_concurrency_pg16.py.
+Logs: pg16-concurrency.log e pg16-concurrency-cleanup.log.
+Mesmo isolamento autorizado: imagem oficial postgres:16 (16.15), network none,
+sem portas, dados em tmpfs, socket privado, dados/HTTP/configuração fictícios.
+
+Contrato analisado
+PilotCancelWorkerV3._authorize adquire SHARED_OCCUPANCY_LOCK_SQL por clínica e
+profissional. Claim valida origem aplicada/held, booking ativo rev0 sem pending,
+ETag/snapshot exatos; grava operação e pending por CAS no mesmo cursor. Remarcação
+recalcula projeção v3 e conflitos de destino dentro desse lock. Commit do claim
+precede candidato. Outro escritor cooperante deve observar pending/operação ou
+hold do destino após esperar o lock. Isso não constitui lock sobre Google externo.
+
+Interleaving observado, não simulação sequencial
+Dois threads usam conexões PG independentes; terceiro observador consulta
+pg_blocking_pids. Wrapper do teste pausa A DEPOIS do stage real e ANTES do commit,
+sem substituir o SQL ou adicionar lock artificial. B inicia sua chamada enquanto
+A mantém o lock transacional. Observador comprova B bloqueado por PID de A e que
+operação/pending ainda não são visíveis fora da transação. Só então libera A.
+Após commit de claim, A espera B concluir antes de chamar candidato/HTTP, permitindo
+verificar rejeição do concorrente antes da aplicação. Não se usa espera temporal
+para presumir sucesso do lock: a condição é confirmada pelo PostgreSQL.
+
+1. Duas execuções da MESMA solicitação/reserva
+Pedido e botão são produzidos pelo ingest assinado real do harness anterior.
+Duas chamadas engine.run_once(clinic,contact,operation) usam a mesma operação.
+Observador: B PID72 bloqueado por A PID71. B retorna reconciliation_required,
+persisted=False/confirmation_queued=False; A retorna applied/True/True.
+A fez GET e PATCH únicos; B não fez HTTP. PG terminou com uma operação aplicada,
+um applied_event, uma confirmação de remarcação na fila e um hold do destino.
+Trata-se da disputa por duplicação do trabalho confirmado, não de duas identidades
+independentes de confirmação: a tabela existente aceita uma confirmação imutável
+por remetente, e revisão zero limita a primeira alteração.
+
+2. Duas reservas diferentes disputam o MESMO destino
+Segunda reserva CREATE fictícia e booking v3 produzidos com etapas/SQL reais,
+mesmo profissional/calendário/unidade/serviço, origem distinta sem sobreposição.
+B recebe comando confiável de teste diretamente no PilotCancelWorkerV3 (não passa
+por segundo diálogo autenticado). Autoridade injetada de B aceita esse comando;
+a exclusão não depende de negar artificialmente sua autorização. O stage de claim
+REAL precisa recusar o destino ocupado pela operação A já comitada.
+Observador: B PID89 bloqueado por A PID88. B retorna reconciliation_required sem
+entrar na factory HTTP nem na outbox; A aplica. Uma única operação/evento/fila.
+Booking B continua active=True,pending=NULL,revision=0; origem CREATE B continua
+held e fonte de mensagem vazia/none. Projeção preserva origem B mais destino de A.
+Assim o perdedor não perde sua reserva nem recebe confirmação falsa.
+
+Limites
+Conexões, blocking, advisory lock, isolamento read committed, CAS, claims,
+projeção, commits e finalização são reais. Transportes, READ/configuração e
+política/autoridade de teste continuam simulados. Os locks não foram substituídos
+por doubles. Não se provou exclusão entre escritores externos que ignoram o lock,
+ciclo WSGI/supervisor completo, carga extensa ou duas confirmações de UI diferentes
+sobre uma reserva. Não houve Google/WhatsApp real, deploy, migração operacional,
+credencial persistente, concessão de acesso nem homologação M0/piloto.
+
+Limpeza
+Contêiner temporário parado/removido, tmpfs descartado, imagem baixada removida e
+socket/diretório privados removidos. Ausência dos três conferida no log de cleanup.
+Pacote cancelamento v1 preservado byte a byte. Bootstrap continua default-off.

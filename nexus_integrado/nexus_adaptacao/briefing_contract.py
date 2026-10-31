@@ -33,3 +33,15 @@ def professional_briefing(record: dict) -> dict:
     return {"motivo_consulta": motive.strip(), "tipo_consulta": kind,
             "possui_exames": has_exams,
             "quais_exames": [x.strip() for x in exams] if has_exams else []}
+
+
+def professional_briefing_text(record: dict) -> str:
+    """Exactly three lines, using the existing whitelist; never echo extra fields."""
+    value=professional_briefing(record)
+    if value['tipo_consulta'] not in ('primeira_consulta','retorno'):
+        raise ValueError('Tipo de consulta obrigatório')
+    clean=lambda text:' '.join(text.split())
+    kind='Primeira consulta' if value['tipo_consulta']=='primeira_consulta' else 'Retorno'
+    exams=('; '.join(clean(x) for x in value['quais_exames']) if value['possui_exames']
+           else 'Não' if value['possui_exames'] is False else 'Não informado')
+    return f"Motivo: {clean(value['motivo_consulta'])}\nConsulta: {kind}\nExames: {exams}"

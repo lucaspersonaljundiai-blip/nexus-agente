@@ -1,0 +1,28 @@
+Avisos locais de franquia — 31/10/2026
+Item7 da OndaB, PLANO_10_FRENTES_2026-10-20.md.
+
+billing.franchise_notice classifica contagem exata: below_80, reached_80,
+reached_100, exceeded, unconfigured. Limites de80/100% são do plano do projeto;
+quantidade incluída vem exclusivamente do contrato mensal, sem plano/preço padrão.
+Compara inteiros: contagem*5 >= franquia*4; arredondamento visual não muda classe.
+Franquia None => estado indisponível; zero/negativa/bool/não inteira => erro.
+monthly_summary preserva LookupError quando falta contrato: não inventa termos.
+Acrescenta franchise_notice ao resumo existente por clínica/mês e à prévia
+preview_month_close (também herdada pela prévia reconciliada). Campos anteriores,
+valores e regras de revisão humana são preservados. Não muda contratos.
+
+Aviso é fotografia local de consumo, não cobrança e não notificação enviada.
+Sem dispatcher, fila nova, alteração de franquia ou escolha de preço. Pode ser
+recalculado/repetido sem efeitos colaterais. Mês gratuito/de observação informa
+consumo, mas continua com total simulado zero. Contagem vem do ledger existente,
+pessoas únicas e prova de entrega conforme contrato de simulação; nunca número
+de mensagens, papel médico ou agendamento. Sem campos clínicos no aviso.
+
+7 testes focais PASS: limites exatos/pequenos/arredondamento, configuração ausente
+ou inválida, fluxo resumo -> prévia com ledger SQLite exclusivamente de teste,
+segregação clínica/mês, mensagem repetida e sent sem entrega, observação gratuita,
+termos mensais bloqueados. Nenhum PostgreSQL, rede ou envio usado nos testes.
+
+Não promove SQLite ao runtime. Fonte contábil/eligibilidade reais, contratos,
+preços e envio eventual exigem composição/revisão operacional separada.
+Nenhum cadastro, autorização, migração real, cobrança ou aviso real ativado.

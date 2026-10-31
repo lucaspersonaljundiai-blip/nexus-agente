@@ -1,0 +1,106 @@
+NEXUS — primeira remarcação local v3 (revisão, default-off)
+Base incremental: pacote de cancelamento Library libfile_14d4f926d110819184eb305e3b5ffdeb, versão 1.
+SHA256 base: c70a9e7ba3a507ff61175fd417ff8c14a73f661187859028468023f5f4ff7ee1.
+Branch: local/cancel-integration-20261030. Nenhum push/PR/deploy.
+
+Incremento entregue
+REMARCAR em sessão booked propõe explicitamente o primeiro destino elegível,
+ordenado por início/slot, dentre os slots da configuração já aprovada. O texto
+mostra origem e destino; só o botão HMAC recebido pelo fluxo autenticado confirma.
+Não percorre destinos alternativos após confirmação/falha. Não escolhe novo
+horário silenciosamente quando o destino deixa de estar disponível.
+
+Reutiliza FamilyCancelIntegrationPG e tabela de confirmação existentes: nomes
+históricos de cancelamento foram mantidos por compatibilidade. Target no snapshot
+canônico, protegido pelo HMAC/digest de confirmação, distingue remarcação.
+Não há segunda fila, supervisor, conexão ou autoridade de ocupação.
+
+Revalida remetente/clínica, consentimento/papel, configuração, política específica,
+revisão zero, ETag e snapshot da reserva. A nova policy reschedule_authorized é
+independente de create_authorized/cancel_authorized e começa FALSE. Factory
+revalida a política/vault/session em cada request do candidato existente.
+
+family_reschedule_target_pg.choose_target reutiliza _Scope._load, configuração
+assinada/retida, snapshot Google dentro da validade existente, motor evaluate_slot,
+owner.check e projeção v3 sob lock comum. Escolha, confirmação, claim, prewrite e
+finalização revalidam disponibilidade. Só a reserva de destino EXATA da MESMA
+operação pendente pode ser desconsiderada ao verificar seu próprio PATCH; a
+origem nunca é filtrada. Outro hold, outro dono ou evidência divergente bloqueia.
+
+Claim comitado precede GET/PATCH. CalendarWriteCandidate já existente faz PATCH
+com If-Match; só response_matched com ETag válido permite finalizar. GET de
+reconciliação ou already_present não bastam para esta primeira entrega: permanecem
+conservadoramente pendentes. Resultado incerto conserva origem e destino sem
+retry automático. Finalização usa o mesmo cursor para operação, booking ativo
+rev1 com novo intervalo/ETag/digest, applied_event, recibo de origem superseded rev2
+e atualização da outbox existente. A confirmação só fica disponível após commit.
+
+Projeção reconhece cadeia inteira 0→1 e mantém o destino como ocupação ativa.
+Recovery somente leitura exige destino igual ao snapshot confirmado. Receipt ou
+evento ausente/divergente bloqueia a projeção. Não habilita mudanças posteriores:
+remarcar novamente ou cancelar a reserva já remarcada é recusado nesta versão.
+
+Escopo deliberadamente estreito
+Mesmo calendário, profissional, unidade, serviço, política de buffers e revisão
+de configuração. Destino não pode sobrepor a origem, inclusive buffers. Uma única
+proposta por solicitação; não há lista de preferências ou cascata. Falta de evidência
+READ válida bloqueia. O host agora liga a renovação supervisionada antes do claim:
+o READ deve iniciar estritamente depois do evento autenticado de confirmação.
+O identificador da evidência retornada deve coincidir com a observação persistida;
+falha, observação anterior ou seleção alterada impedem claim/PATCH. Cada guard
+continua verificando validade e disponibilidade. READ ocorre fora da transação SQL;
+operação já existente não dispara nova leitura nem novo PATCH.
+As tabelas de família e journal CREATE preservam proveniência original. AGENDA/RESUMO
+do MEDICO no fluxo montado agora leem o ChangeStore e exigem consentimento, autoridade
+READ corrente e projeção íntegra. Exibem novo horário após aplicação comprovada;
+em incerteza, mostram origem mantida e destino reservado NÃO CONFIRMADO. Sem montagem,
+o comportamento anterior permanece. Nenhuma chamada externa foi executada nos testes.
+
+Verificação executada — somente offline
+16 testes no módulo focal de remarcação, com DBAPI/HTTP simulados: sucesso com PATCH e destino mantido,
+remetente/ETag/ocupação divergentes, bloqueio entre claim e PATCH, unknown sem retry,
+rollback da finalização/outbox, ACK perdido + recuperação, ausência de prova terminal,
+default-off, sem sobreposição/cascata, política própria e montagem no host existente.
+Rodada inicial selecionada: 75 testes passaram (inclui os 10 iniciais e regressões afetadas).
+Após revisão adicional do receipt/destino em recovery: 24 testes afetados passaram.
+Na revisão final foram acrescentados 2 casos para mudança durante GET e guard após
+custody antes do PATCH. Rodaram somente 16 testes de remarcação/factory: passaram.
+Fechamento das duas lacunas: 61 testes selecionados passaram (módulo de remarcação,
+cancelamento integrado, composição, host e factory). Inclui dispatch efetivo do
+MEDICO no ingest, estados da visão humana, callback READ do host e rejeição de READ
+anterior/falho. Dependência psycopg já presente em /tmp/nexus-test-deps foi reutilizada;
+nenhum pacote instalado. Uma primeira execução sem esse PYTHONPATH falhou por import;
+a execução final usa a dependência existente e passou.
+Não somar rodadas como cenários independentes. Logs separados no pacote.
+Ver RESCHEDULE_PG_VALIDATION_PLAN.txt para mapa de arquivos, revisão e roteiro PG.
+Os testes novos invocam o turno/worker compostos com DBAPI e configuração simulados;
+não validam um ciclo WSGI/Meta operacional de remarcação.
+As rodadas offline acima não executaram PostgreSQL nem provedores. Posteriormente,
+com autorização específica, o novo DDL e cenários mínimos foram validados em PG16
+temporário. Ver RESCHEDULE_PG_RESULTS.txt e logs; doubles continuam limitados ao
+READ/configuração/política/HTTP, não ao SQL. Sem migração operacional ou piloto.
+
+Ativação futura (NÃO realizada)
+1. Revisar incremental.patch sobre a versão 1 do pacote cancelamento; fontes alteradas
+estão em sources/. cancellation base não foi substituída na Library.
+2. DDL e sucesso/rollback/replay validados em PostgreSQL isolado nesta entrega.
+Contenção real por dois writers cooperantes validada: mesma reserva e mesmo destino.
+Ver RESCHEDULE_PG_CONCURRENCY_RESULTS.txt. Concorrência externa ainda não validada. Requer a cadeia completa do
+cancelamento; acrescenta flag FALSE e permite origem v3 superseded rev2. Sem GRANT,
+credencial, default permissivo, backfill ou mudança de dados reais.
+3. Obter autorizações separadas para migração, políticas específicas, implantação e
+operação. Pré-requisitos de CREATE/READ do host existente continuam exigidos; não
+são reutilizados como autorização de PATCH.
+4. Montagem futura explícita create_operator_supervised_host(...,enabled=True,
+reschedule_enabled=True, cancel_enabled=<autorização independente>). Omitir flags
+mantém ambos desligados. Launcher/bootstrap continuam inalterados.
+5. Qualquer uso operacional exige teste separado com providers e supervisor reais,
+permissões adequadas e validação operacional da visão humana. M0/piloto não foram homologados.
+
+Próximo bloqueio específico
+Código local, revisão e validação PostgreSQL mínima concluídos. Próxima dependência
+é autorização/contexto operacional para migração, políticas, credenciais e implantação;
+nada disso foi executado. Validação completa de supervisor/provedores e escritores externos
+continua distinta desta prova local. Dois writers PostgreSQL cooperantes foram
+exercitados com blocking real, sem PATCH duplicado ou perda da reserva concorrente. Não houve negativa de ferramenta. A incerteza de
+ACK exercitada foi injetada pelo harness, sobre commit real conhecido pelo teste.

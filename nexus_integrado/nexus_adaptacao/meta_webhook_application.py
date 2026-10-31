@@ -297,12 +297,14 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                 if type(calendar_pilot) is not FamilyCalendarPilotComposition:
                     raise PermissionError('Explicit calendar pilot composition required')
                 ingest = calendar_pilot.ingest
+            signed_report_args = {} if calendar_pilot is None else dict(
+                signature=environ.get("HTTP_X_HUB_SIGNATURE_256", ""),app_secret=secret.encode("utf-8"))
             turn = ingest(
                 raw, clinic_id=inspected["clinic_id"],
                 offer_ttl_seconds=300,
                 digest_key=os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8"),
                 test_phone_number_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
-                dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+                dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""),**signed_report_args)
         except NotPilotMessage:
             if reservation is not None:pilot_queue.cancel(reservation)
             # Non-enrolled sender or legacy owner-status: fail closed via
@@ -333,6 +335,11 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
             return _answer(start_response,"503 Service Unavailable",b"inbox_unavailable",
                            extra=(("Retry-After","300"),))
         else:
+            if turn.get("_private_history_report") is True:
+                # Report receipt is committed, has no outbound work, and uses
+                # its own bounded parser (up to 500 content characters).
+                if reservation is not None:pilot_queue.cancel(reservation)
+                return _answer(start_response,"200 OK",b"ok")
             if reservation is not None:
                 cleanup=None
                 try:
@@ -360,7 +367,7 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                         if (type(selection) is not tuple or len(selection)!=4 or selection[0]!=inspected['clinic_id']
                                 or selection[3]!=turn.get('event_digest')):raise ValueError()
                         recipient_handoff.capture_selection(selection=selection,**args)
-                    elif turn.get('_private_staged') is not None:
+                    elif turn.get('_private_staged') is not None or turn.get('_private_cancel') is not None:
                         recipient_handoff.capture(turn=turn,**args)
                     elif recovered_confirmation:
                         pass

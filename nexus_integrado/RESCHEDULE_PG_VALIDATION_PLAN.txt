@@ -1,0 +1,109 @@
+ADENDO: contenção real de dois writers também validada; ver RESCHEDULE_PG_CONCURRENCY_RESULTS.txt.
+ATUALIZAÇÃO: roteiro mínimo executado em PG16 isolado após autorização específica.
+Resultados, variantes não executadas e limites em RESCHEDULE_PG_RESULTS.txt.
+O texto abaixo preserva o plano e a revisão estática anteriores à execução.
+
+NEXUS — revisão estática final e roteiro PostgreSQL pendente
+Esta rodada não executou DB/DDL, Docker, download ou instalação.
+
+Migração da base cancelamento v1
+Comparação textual assertiva contra /workspace/reschedule-baseline: o corpo da
+constraint create_origin_release_v1_shape difere apenas em duas ampliações de
+cancelled para ('cancelled','superseded') na revisão 2 de origem v3. Os casos
+anteriores held v3 rev1 e cancelled v3 rev2 continuam aceitos pela expressão;
+v2 e colunas de proveniência ficam inalterados. A coluna reschedule_authorized é
+nova, BOOLEAN NOT NULL DEFAULT FALSE. Nome da constraint existe na cadeia da base.
+Uma reaplicação deve falhar (coluna já existe): não há IF EXISTS/fallback permissivo.
+Ambos ALTERs estão no mesmo BEGIN/COMMIT. A aceitação pelo PostgreSQL continua pendente.
+
+Ordem imediatamente anterior ao PATCH
+CalendarWriteCandidate faz GET e valida ownership/ETag, chama o guard da reserva,
+checa validade de credencial e monta o request. A factory consulta novamente
+session/config/policy/vault e, após essas consultas, agora repete o guard de
+reserva/confirmação/ocupação/disponibilidade no lock comum. Só então invoca o
+transporte PATCH. Lifecycle é conferido novamente após esse último guard.
+A transação do guard termina antes do HTTP; não se mantém lock sobre chamada remota.
+Claim/destino persistidos impedem outro writer cooperante de ocupar o intervalo.
+Isso NÃO é lock distribuído com Google: outros escritores externos podem alterar
+disponibilidade após o snapshot. If-Match protege a versão do evento movido, não
+uma reserva atômica de todos os eventos do calendário. Essa limitação deve fazer
+parte da revisão operacional; a entrega não afirma exclusão externa perfeita.
+
+Preservação em incerteza
+Claim registra source+target sem alterar origem held nem booking ativo rev0.
+Timeout, prewrite negado, resposta não correspondente e commit incerto não autorizam
+novo PATCH. Projeção mantém source e change-destination. Só uma cadeia completa
+applied/evento/booking/ref/receipt muda origem para superseded e mantém novo hold.
+Perda de ACK após commit pode esconder aplicação completa: recovery somente leitura
+verifica também se destino persistido é exatamente o destino confirmado.
+
+Arquivos alterados e evidência focal (não cobertura por linha)
+family_reschedule_target_pg.py: testes novos de sucesso, conflito depois do GET,
+ETag/remetente, sobreposição própria e conflito depois do claim.
+family_cancel_integration_pg.py: fluxo composto, botão, policy, rollback, recuperação,
+sem cascata e regressões de cancelamento.
+pilot_cancel_finalize_v3.py + google_create_origin_release.py: etapas reais compostas
+sobre DBAPI simulado, receipt de remarcação e regressões first_cancel_*.
+pilot_occupancy_projection_v3.py: destino terminal, ausência de evento, unknown com
+ambos holds e test_pilot_occupancy_projection_v3/test_pilot_first_cancel_projection.
+pilot_cancel_worker_v3.py: ordenação/sem retry e casos test_pilot_cancel_worker_v3.
+family_cancel_notice_pg.py: fila no fluxo composto, rollback, receipt e regressões
+notice/cancelamento. SQL não substituído no teste, execução DBAPI ainda simulada.
+google_write_policy_pg.py + family_operator_write_factory.py: política específica,
+missing migration/default false/revogação, não reutilizar CREATE; nova prova da
+factory real que guard é a última verificação após custody antes do PATCH, incluindo
+negação do segundo guard que impede o transporte.
+family_supervised_host.py: montagem opt-in no consumidor existente e regressões host.
+family_pilot_pg.py: ingresso AGENDA do MEDICO encaminhado à visão corrente;
+family_cancel_integration_pg.py: testes de visão aplicada e unknown, papel/consentimento,
+prova terminal ausente, READ posterior à confirmação e falha sem claim/PATCH.
+family_supervised_host.py: callback liga exatamente refresh_before_offer existente.
+family_reschedule_integration_v3.sql: somente comparação estática acima.
+Arquivos de documentação e testes: diff --check; não exigem teste de runtime próprio.
+A seleção anterior de 75 testes cobre os caminhos afetados. Após correção final,
+rodaram apenas os 16 testes necessários (remarcação + factory), todos passaram.
+Após fechar READ/visão, 61 testes selecionados passaram (gaps-61-tests.log).
+Não somar seleções/rodadas. Não foram executados testes amplos do repositório.
+
+Roteiro mínimo PostgreSQL — NÃO EXECUTADO
+Preparação futura: cluster exclusivamente descartável/local autorizado, sem DB ou
+credencial existente; aplicar a cadeia cancelamento v1 e só depois SQL remarcação.
+Sem grants operacionais. Confirmar no catálogo nova coluna default FALSE e constraint.
+Usar SQL/etapas reais com transportes fictícios e segundo observador independente.
+1. Happy path: semear origem CREATE aplicada fictícia e produzir booking v3 pelo hook.
+Enviar REMARCAR e botão pela composição assinada; confirmar que só CREATE autorizado
+recusa PATCH, depois habilitar apenas política de remarcação FICTÍCIA. Observar claim
+comitado antes do HTTP de escrita. Simular READ supervisionado após confirmação;
+verificar read_started_at > recorded_at do botão, evidência exata e ausência de
+transação aberta durante READ. READ falho/anterior não cria claim. Simular PATCH response_matched/ETag novo. Antes do commit,
+segunda conexão ainda vê origem held/booking rev0/sem evento/outbox none; depois vê
+op applied + booking destino rev1 + applied_event + origem superseded rev2 + queued.
+Conferir projeção libera origem somente com cadeia íntegra e mantém destino.
+AGENDA/RESUMO do MEDICO consentido com READ autorizado deve exibir o novo horário;
+contato sem papel/consentimento/READ válido deve ser recusado.
+2. Falha: nova reserva, claim comitado, resposta PATCH fictícia conhecida. Provocar
+exceção após stage_notice e antes do commit. Verificar rollback conjunto de TODA
+finalização e fila, preservando claim/source/target. AGENDA mostra origem e destino
+pendente NÃO CONFIRMADO, jamais sucesso; prova inválida deve bloquear a visão. Repetir worker não pode enviar
+novo PATCH. Variante curta: bloqueador inserido por writer cooperante antes do guard
+final deve bloquear PATCH (avaliar lock/ordem com duas conexões, sem teste de carga).
+3. Replay/ACK: repetir botão/evento e operação já aplicada, sem novo PATCH/outbox.
+Simular perda do ACK após commit e verificar recovery por leitura. Alterar/remover
+prova dentro de transação de teste exige falha fechada. Conferir gatilho imutável e
+FK remetente. Encerrar cluster e remover somente recursos criados pelo teste.
+
+Ainda não conectado / não validado
+- Bootstrap/launcher/Render não habilitam reschedule_enabled; montagem é API interna
+explícita do host. Nenhuma policy, migration, permissão ou credencial foi aplicada.
+- Renovação READ após confirmação está ligada no host existente, verificada somente
+com doubles. A chamada não ocorre dentro do guard SQL. Integração Google real,
+retenção PostgreSQL e lifecycle completos ainda não foram exercitados nesta etapa.
+- Fluxo de teste novo usa turno/worker compostos e factory; não comprova ciclo real
+WSGI + scheduler + PostgreSQL + providers. Destinatário/sender existentes permanecem
+sob controle original; nenhum envio real foi tentado.
+- AGENDA/RESUMO supervisionados agora leem ChangeStore sob autoridade READ; provas
+são locais com doubles. Outros consumidores externos que leiam slot inicial não
+foram alterados e não devem usá-lo como horário atual após remarcação.
+- Segunda alteração/cancelamento de booking já remarcado não está habilitada.
+- SQL, concorrência PG e privilégio mínimo deste incremento aguardam validação
+separada. A evidência PostgreSQL do cancelamento não vale para este novo DDL.

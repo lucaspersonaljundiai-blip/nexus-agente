@@ -1,0 +1,78 @@
+Histórico transacional — incremento local, 31/10/2026
+Atualiza a mesma identidade Library histórico, a partir de v0. Código de produto
+ligado localmente; PostgreSQL NÃO executado nesta etapa. Nenhum dado real.
+
+Fonte e autorização
+scoped_history_pg.ScopedHistoryPG usa cursor do ingest: common scheduling lock,
+SELECT de vínculo/consentimento FOR SHARE, relações paciente/reserva/aplicação
+CREATE e leitor ScopedHistoryReader já entregue. Mesma clínica/profissional,
+contato médico autenticado e patient_ref explícito; propósito e campos exatos.
+Papel MEDICO sozinho não permite leitura. Revogação dos contatos paciente/médico,
+vínculo não verificado, grant expirado ou ausência da associação fecham acesso.
+Clock da autorização e do reader vem do PostgreSQL. Referências de consultas
+limitadas e checadas na relação com morpheus.bookings e calendar_writes applied.
+A segunda autorização do contrato é mantida após leitura. Locks ficam no caller
+até COMMIT; há SAVEPOINT para falha de schema/fonte devolver mensagem honesta sem
+abortar indevidamente a gravação da resposta existente. Falha do rollback/commit
+continua propagando, nunca vira sucesso presumido.
+
+Migração revisável scoped_history_read_v1.sql, nunca aplicada
+Quatro tabelas: associação paciente/contato, acesso específico médico/paciente,
+consultas vinculadas às reservas existentes, relatos com origem/proveniência.
+verified/authorized/consent_confirmed/provenance_verified são FALSE por padrão.
+FK de relatos aponta evento+remetente reais da tabela existente; proveniência
+exige digest de atestado da fonte e data, não apenas texto. Payload clínico tem
+campo allowlisted, limite500 e autoria paciente/profissional. Eventos/trilha,
+nota_prontuario e campos financeiros não são conteúdo desta fonte. Registros
+imutáveis (UPDATE/DELETE recusados); correção exige novo registro/procedimento
+revisado, não sobrescrita silenciosa. Não há INSERT/backfill/grant na migração.
+FK tripla conferida estaticamente contra family_event_sender_identity e FK de
+booking contra PRIMARY KEY(clinic,booking). Aceitação SQL real ainda pendente.
+
+Contrato de entrada/proveniência, NÃO produtor operacional
+Um produtor protegido futuro deve verificar assinatura e autoria original,
+associação explícita do paciente (contato pode ser responsável), relação com
+consulta/profissional, consentimento/finalidade/campo e digest do relato original
+antes de marcar provenance_verified. O FK do evento sozinho NÃO prova o conteúdo
+ou autoria clínica. source='paciente' declara origem atestada do relato, não
+inferência pelo papel de quem enviou. source='profissional' só aparece para o
+médico autorizado correspondente. Não copiamos briefing/sessões para completar
+histórico. Não foi criado importador nem rotina de escrita clínica; fixtures são
+apenas doubles, não produtor autorizado. Dados não verificados são omitidos com
+mensagem explícita de ausência de relatos com proveniência comprovada.
+
+Ligação ao menu
+history_enabled=False no host; true exige doctor_menu_enabled e binding explícito.
+Adapter é montado pelo host protegido, não por parâmetros de mensagem. Opção
+histórico oferece até5 consultas vinculadas para selecionar paciente/escopo;
+mais que5 fecha leitura sem truncamento. Identidades não ficam no texto/labels.
+Token cobre paciente, revisão, consentimento, assignment, consulta, horário e
+campos; toda seleção refaz consultas e autorização. Repetição reautoriza; mudança
+de revisão invalida clique. Namespace HMAC reservado de histórico (224 bits MAC)
+permite rotear sem depender da janela ou do conteúdo do briefing atual. Histórico
+não passa por candidates de briefing. IDs digitados não são cliques. Fonte ausente
+ou falha de SQL devolve indisponível, não inventa histórico.
+Leitura retorna no máximo5 relatos, até3500 caracteres; excesso fecha acesso sem
+resumo ou truncamento clínico. Cada relato traz data, origem e campo; não inclui
+ID interno, auditoria, contato ou referência do atestado. Texto é fotografia da
+leitura, não garantia de consentimento futuro após COMMIT/entrega.
+
+Verificações offline
+history-pg-offline.log:40 testes selecionados passaram (adapter/contrato/menu/host).
+Após separar namespace/roteamento de histórico, history-pg-final-offline.log:
+11 afetados passaram. Não somar rodadas. Cobrem identidade/finalidade/consentimento,
+revisão/token antigo, fonte ausente com SAVEPOINT, retorno estrangeiro recusado,
+repetição, origem, ausência de writes, roteamento real de menu e independência do
+briefing. SQL/clock PostgreSQL são doubles; não é prova de DDL, FK ou concorrência.
+Diff check e aplicação reversa conferidos. Nenhum PostgreSQL, instalação, provedor,
+credencial, concessão, push ou deploy executado. Entregas anteriores preservadas;
+v0 histórico preservada no histórico Library e cópia local do ZIP.
+
+Plano restante
+Validar migração e locks/rollback/revogação em PG temporário somente após autorização
+específica (roteiro consolidado PREFERENCES_DOCTOR_MENU_PG_PLAN.txt). Revisar o
+produtor protegido/proveniência e o vínculo paciente/responsável antes de dados
+reais ou habilitação. Esse produtor é a próxima lacuna concreta da frente6/histórico,
+não se pode tratar leitura pronta como ingestão clínica autenticada pronta.
+Depois: UX de seleção/limites, ativação explícita de flags e avaliação operacional.
+Nada disso altera ou homologa o piloto reservado.

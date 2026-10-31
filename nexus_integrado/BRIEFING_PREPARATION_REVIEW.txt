@@ -1,0 +1,94 @@
+ATUALIZAÇÃO: contrato local de entrega médica separado implementado, ainda default-off.
+Ver DOCTOR_BRIEFING_DELIVERY_REVIEW.txt para código, política e limites de ativação.
+O texto abaixo documenta a etapa inicial de preparação e seu emissor de pacientes.
+
+NEXUS — preparação integrada do briefing fictício, default-off
+Base: remarcação Library libfile_f7668eadeae88191851218b7bd2d7585 v4,
+SHA256 5bbc19973a44f19298651f7e58f0111e936aa377aac31ac916c718c6f608f202.
+Cancelamento v1 e remarcação v4 preservados; pacote próprio, incremental sobre v4.
+
+O que está integrado
+professional_briefing_text usa professional_briefing já existente para limitar
+campos e gerar exatamente três linhas: motivo, primeira consulta/retorno e exames.
+Remove extras e normaliza whitespace/newlines. Não inclui nome, prontuário,
+histórico, telefone, identificadores ou informações administrativas nas três linhas.
+Não materializamos o antigo patch de formatação da Library: esta implementação foi
+escrita a partir do contrato real presente no checkout, não atribuída àquele ZIP.
+
+FamilyBriefingPG.tick lê configuração/autoridade READ correntes e a projeção completa
+v3 sob o lock comum da agenda. O remetente/destinatário configurado deve estar
+registrado como MEDICO na clínica e consentir; paciente também precisa consentir.
+Consulta, profissional, calendário e unidade são obtidos da configuração protegida.
+Booking precisa estar ativo, sem pending, com revisão 0 ou 1 reconhecida. Motivo,
+tipo e exames devem pertencer ao vocabulário FICTÍCIO já coletado no piloto; este
+incremento não aceita texto clínico real arbitrário nem gera diagnóstico.
+
+No host explicitamente montado, o consumidor existente chama tick a cada 30 segundos,
+sem segundo thread, supervisor ou scheduler. Usa CLOCK_TIMESTAMP do banco para
+preparar na janela [início atual menos 10 minutos, início atual). Reinício dentro da
+janela pode preparar; depois do início não prepara. É aproximação de 10 minutos,
+não SLA: processamento longo de outro job, host parado ou autoridade expirada podem
+impedir pontualidade. Não chama Google, modelos ou mensageiro.
+
+Fila existente nexus_family_pilot_events
+Cria registro com event_digest determinístico por clínica/médico/booking/revisão/
+início, reply_text de três linhas, delivery_state queued e reply_payload marcado
+nexus_briefing_prepared_v1. Metadados contêm booking/revisão/intervalo/escopo, não
+campos clínicos extras. sender_digest é reutilizado como destinatário pretendido;
+este registro é PREPARAÇÃO INTERNA, não evento recebido/assinado pelo médico.
+ON CONFLICT DO NOTHING não reabre attempted, unknown ou tombstones none.
+Nenhuma tabela, fila ou migração nova. Requer schema completo de remarcação v4.
+
+O payload reservado NÃO é payload Meta. build_prepared_reply_payload o recusa
+explicitamente antes de qualquer claim/HTTP, mesmo se a política de papéis mudar.
+Além disso, o emissor atual só aceita pacientes e exclui MEDICO. Portanto queued
+neste tipo significa preparado, NÃO autorizado/pronto para entrega pelo emissor.
+Nenhum telefone/destinatário operacional é inferido ou armazenado neste incremento.
+
+Cancelamento/remarcação/incerteza
+O worker existente recebeu callback opcional stage_claim_notice. Quando briefing
+está montado, ele apaga o texto e muda prepared queued para none no MESMO cursor/
+transação do claim da alteração. Falha de invalidação reverte claim e pending,
+e o provedor não é chamado. Após claim comitado, scheduler observa pending e não
+prepara briefing de nenhum dos dois horários. Unknown continua bloqueado. Após
+remarcação aplicada e cadeia íntegra, só a nova revisão/horário pode preparar na
+sua janela. Cancelamento aplicado não prepara. Nenhum attempted/unknown é reaberto.
+O tick também invalida preparados que venceram, perderam consentimento ou mudaram
+de horário. Se host/autoridade/projeção indisponível, a limpeza pode não ocorrer:
+registros antigos continuam INENTREGÁVEIS por seu payload reservado. Futuro emissor
+precisa revalidar dados/consentimento/agenda imediatamente antes de enviar.
+
+Montagem futura local, NÃO ativada aqui
+create_operator_supervised_host(..., enabled=True, briefing_enabled=True,
+briefing_doctor_digest=<digest do médico protegido e autorizado>,
+cancel_enabled=<autorização independente>, reschedule_enabled=<autorização independente>).
+Omitir briefing_enabled mantém tudo desligado. Montagem de briefing inclui produtor
+inicial de booking v3, para não usar slot CREATE antigo como agenda atual. Não
+reconstrói reservas antigas ausentes por suposição. Não habilita cancel/remarcação
+se suas flags estiverem false. Bootstrap/launcher/Render permanecem inalterados.
+
+Verificações desta etapa — somente offline
+9 testes focais: fronteiras 10min/início e idempotência; três campos; opt-in;
+remarcação invalidando origem e preparando revisão nova; cancelamento; unknown
+com holds preservados; rollback da invalidação antes do provedor; consentimento,
+papel, autoridade, pausa; tombstones/attempted/unknown sem reabertura; rejeição do
+payload pelo emissor; montagem/throttle do host e logs sem conteúdo sensível.
+Seleção de 81 testes afetados passou. Após adicionar asserção de logs, rodaram
+novamente só os 9 focais, PASS. Não somar rodadas. Logs preservados no pacote.
+As primeiras falhas focais vinham do double que interceptava também o UPDATE da
+notice de cancel/remarcação; ele foi restringido à SQL de invalidação. Não foram
+falhas reais de PostgreSQL. Nenhum DB, instalação, download ou provider nesta etapa.
+Novas queries de briefing ainda NÃO foram aceitas por PG real. A prova PG anterior
+de cancel/remarcação não prova este incremento, mesmo sem DDL novo.
+
+Dependência concreta para envio futuro
+family_pilot_send_once + family_role_policy são deliberadamente patient-only;
+EphemeralRecipientHandoff mantém destinatário de eventos recebidos por prazo curto.
+Não existe aqui contrato OPERACIONAL aprovado para resolver/custodiar médico real
+e acionar entrega real. O novo contrato de código local está documentado separadamente. Implementar/autorizar esse
+contrato, revalidar horário/revisão/consentimento no pre-send e tratar resultado
+incerto/recibos são necessários antes de qualquer envio. Não ampliar PAI para
+MEDICO ou converter payload reservado em mensagem genérica para contornar isso.
+A preparação local e a invalidação independentes desse contrato foram concluídas.
+Validação PostgreSQL focal do incremento e teste de lifecycle ficam pendentes.
+Sem mensagens reais, novas permissões, push/PR/deploy, Render ou homologação M0.

@@ -1,0 +1,80 @@
+NOTA: descrição histórica da v0. Estado atual da fonte/menu em SCOPED_HISTORY_PG_REVIEW.txt; bloqueios de backend desta nota foram tratados apenas em código/SQL revisável.
+
+Contrato de leitura do histórico — 31/10/2026, código local/default-off
+Base: menu profissional Library libfile_fdf4d1000b988191897766403274442e v0,
+SHA256 d07bd608c4f8d0e901952f288ab815fbd0491b10cf8592172875d9fd0b153731.
+
+Inspeção e decisão
+patient_history.py possui PatientHistoryStore SQLite demonstrativo e
+HistoryPrincipal com clínica/papel, sem identidade do profissional/associação
+atual ao paciente. briefing_view.py lê esse store e inclui histórico/contexto;
+não é fonte suportada do runtime PostgreSQL. O journal de reservas existente
+não é histórico clínico e contact_digest pode representar responsável, não
+identidade comprovada do paciente. Não inferimos paciente a partir desse hash.
+Não existe no checkout adapter persistido de histórico com esse contrato.
+
+Entregue: nexus_adaptacao/scoped_history_read.py
+- HistoryScope exige clínica, profissional, contato autenticado do médico,
+  patient_ref explícito e finalidade professional_history_read.
+- HistoryRequest pede apenas campos e limite1..50; não concede autorização.
+- Callback protegido authorize(cursor,request) deve resolver identidade, vínculo,
+  finalidade/consentimento e campos permitidos de fonte persistida sob locks.
+  HistoryAuthorization retorna vínculo/consentimento referenciados, revisão,
+  intervalo de validade, appointments autorizados e flags false por padrão.
+  DTOs não autenticam principal; ecoar request ou checar MEDICO não é adapter.
+- Fonte HistorySource tem available/read_in_transaction no mesmo cursor.
+  UnavailableHistorySource é o adapter padrão: indisponível, nunca histórico vazio.
+  Nenhum backend real ou fixture é montado automaticamente no runtime.
+- Reutiliza só CONTEXT_KINDS de patient_history, excluindo nota_prontuario. Não
+  instancia store SQLite, não importa seu papel como permissão nem migra dados.
+  Campos possíveis: motivo_informado, exames_previstos, exames_trazidos,
+  observacao_retorno; requer subconjunto autorizado e consentido. Não transforma
+  exames previstos em realizados, nem conteúdo em diagnóstico/triagem.
+- Cada registro confere clínica/profissional/paciente/appointment e field/source;
+  origem apenas paciente/profissional, com timestamp histórico explícito.
+  Registro estrangeiro, duplicado, extra, futuro ou excedente rejeita tudo.
+  Entrada não é completada, resumida ou inventada; resultado vazio só é permitido
+  após autorização e resposta vazia de fonte disponível.
+- Saída minimizada HistoryView/HistoryItem: field/content/source/occurred_at,
+  as_of e aviso de relato histórico separado do briefing atual. Sem ID interno,
+  vínculo, consentimento, ator, pagamentos, eventos ou trilha de auditoria.
+  Todas as classes sensíveis têm repr opaco; erros fixos sem detalhes; sem logs.
+- Valida autorização novamente após leitura (revogação/revisão/expiração).
+  Sem cache, retry ou escrita; repetição reautoriza. Caller possui COMMIT/rollback.
+  Callback/source devem manter locks até COMMIT: duas validações em Python não
+  são substituto para isolamento correto do futuro backend. A regra é contratual,
+  ainda sem prova PG/concorrência.
+
+Menu e demais componentes
+Nenhuma mudança no menu: histórico continua indisponível, pois falta fonte e
+vínculo protegido suportados. Não aceitamos callback de navegador/caller arbitrário
+como principal nem ativamos fixture como fonte. Briefing atual/agenda permanecem
+separados e intactos. Auditoria segue restrita aos componentes existentes, sem
+nova rota de acesso comum. Nenhum envio/grant/credencial/permissão operacional.
+
+Evidências
+7 testes focais em history-contract-tests.log passaram: leitura minimizada e
+origem, repetição reautorizada, default-off/ausência/vínculo/papel isolado,
+isolamento das quatro identidades/finalidade, campos/prontuário/auditoria,
+fonte divergente/duplicada/overflow, revogação/expiração/revisão após leitura,
+vazio autorizado versus indisponível e erro sem dados nos logs.
+Somente DTOs e cursores/fontes/autoridade sintéticos; sqlite3.connect bloqueado.
+Nenhum banco real, provedor, download, publicação ou migração nesta etapa.
+Diff reverso e git diff --check conferidos; pacotes anteriores preservados.
+
+Plano restante e próximos itens previstos
+1. Frente6 do PLANO_10_FRENTES prevê histórico separado e leitura profissional:
+   escolher fonte persistida real suportada e definir vínculo paciente/reserva/
+   profissional/contato, autoria/proveniência e política de consentimento por
+   campo. Falta fonte e contrato de custódia persistida; não é falta de um número
+   de médico nem licença para criar prontuário fictício como produção.
+2. Implementar adapter da fonte escolhida e authorize transacional com consultas
+   escopadas e limite+1, snapshots/locks/revisão/validade, sem importação cega do
+   SQLite nem extração de auditoria para menu. Não aplicar DDL/grants reais.
+3. Só com fonte e vínculo seguros, ligar seletor de paciente/consulta autenticado
+   no menu default-off. Não colocar patient_ref ou token reutilizável em texto
+   visível, não inferir associação pelo papel MEDICO.
+4. Validar offline integração/isolamento e, mediante autorização específica,
+   PG real mínimo com leitura versus revogação e limite de dados. Plano existente
+   de preferências/menus continua pendente; não foi executado aqui. Teste humano
+   e ativação operacional são decisões posteriores, não homologação implícita.

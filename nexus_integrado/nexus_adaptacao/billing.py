@@ -107,6 +107,37 @@ def quote(plan: ClinicPlan, count: int, *, base_discount: Decimal = Decimal("0")
     }
 
 
+def franchise_notice(count: int, included_patients: int | None) -> dict:
+    """Local consumption snapshot, not a charge or a dispatched notification.
+
+    Thresholds use exact integer ratios, never a rounded display percentage.
+    Missing configuration is explicit; no simulation plan is chosen implicitly.
+    """
+    if type(count) is not int or count < 0:
+        raise ValueError("Quantidade de pacientes inválida")
+    if included_patients is not None and (type(included_patients) is not int or included_patients < 1):
+        raise ValueError("Franquia inválida")
+    if included_patients is None:
+        state = "unconfigured"
+        text = "Franquia não configurada; consumo relativo indisponível."
+    elif count > included_patients:
+        state = "exceeded"
+        text = f"Franquia ultrapassada: {count - included_patients} pessoa(s) acima do limite mensal configurado."
+    elif count == included_patients:
+        state = "reached_100"
+        text = "100% da franquia mensal utilizada."
+    elif count * 5 >= included_patients * 4:
+        state = "reached_80"
+        text = "Consumo atingiu pelo menos 80% da franquia mensal e permanece abaixo de 100%."
+    else:
+        state = "below_80"
+        text = "Consumo abaixo de 80% da franquia mensal."
+    return {"state": state, "text": text + " Informação local de consumo; não é cobrança nem aviso enviado.",
+            "patients_unique": count, "included_patients": included_patients,
+            "excess_patients": None if included_patients is None else max(0, count - included_patients),
+            "simulation_only": True, "notification_sent": False, "charged": False}
+
+
 def suggest_plan(expected_patients: int, *,
                  plans: dict[str, ClinicPlan] | None = None,
                  base_discount: Decimal = Decimal("0")) -> dict:
@@ -278,4 +309,5 @@ class BillingLedger:
         report["franchise_percent_used"] = str(
             (Decimal(report["patients_served"]) * 100 / included).quantize(_TWO))
         report["approaching_limit"] = report["patients_served"] >= included * Decimal("0.8")
+        report["franchise_notice"] = franchise_notice(report["patients_served"], included)
         return report

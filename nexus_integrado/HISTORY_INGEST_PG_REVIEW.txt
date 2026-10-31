@@ -1,0 +1,58 @@
+Entrega local v3 — 31/10/2026
+
+Cadeia: host explícito history_report_enabled=False por padrão -> composição ->
+webhook assinado -> PatientHistoryIngestPG -> PersistedPatientIdentityPG ->
+PatientHistoryReportPG -> evento e relato no mesmo cursor/COMMIT -> ACK sem envio.
+A assinatura identifica contato, não titular. Exige registro titular por clínica,
+profissional, paciente e consulta, finalidade patient_history_report, campos,
+consentimento, validade, revisão, prova/evidência/verificador externos explícitos.
+JOIN compara contato ao vínculo do paciente; ausência, revogação, divergência ou
+mais de uma atribuição ativa bloqueia. Papel familiar, telefone igual e texto do
+paciente não criam nem comprovam vínculo. Read grant não autoriza escrita.
+A criação/atestação real de vínculos permanece fora deste incremento.
+
+Migrações revisáveis: scoped_history_read_v1, patient_history_report_v1,
+history_titular_binding_v1, após cadeia existente de cancelamento/remarcação.
+Nenhum GRANT/seed real. Os defaults de autorização são false.
+Relatos RELATO campo: conteúdo, até 500 caracteres, somente quatro campos já
+permitidos; origem paciente, timestamp de recebimento, referência HMAC da prova.
+Não promove briefing ao histórico, não importa SQLite/prontuário/auditoria.
+Evento repetido idêntico é idempotente; conteúdo/prova divergente não sobrescreve.
+COMMIT incerto não devolve ACK de sucesso; redelivery verifica linha existente.
+Nenhum produtor de mensagem/telefone/raw é persistido nos relatos ou logs.
+Host exige história/menu explícitos; o vínculo médico do host limita escopo,
+mas NÃO prova titularidade. Sem política/vínculo persistido, acesso bloqueado.
+
+Correção encontrada em PG: listagem histórica recusava horários com microssegundos
+como rótulo. Agora mostra data/hora de São Paulo; token conserva instant completo,
+consulta, revisão e escopo. Texto histórico continua a indicar origem e timestamp.
+Correção de composição: após relato longo commitado, ACK não reexecuta o parser
+curto da agenda/handoff. Continua sem envio, mesmo quando envio legado habilitado.
+
+Verificações offline: 40 cenários de ingest/produtor/composição/host passaram;
+14 finais afetados passaram (inclui WSGI de relato longo com assinatura encaminhada,
+sem handoff/envio). Rodadas se sobrepõem, não são somadas. DBAPI e READ simulados.
+Primeira rodada sem PYTHONPATH das dependências falhou na importação psycopg;
+corrigida usando dependência já instalada, sem instalação.
+
+PG16.15 real: DDL e seis grupos em manual_history_pg16.py passaram sobre DB vazio.
+1 ingresso assinado, titular persistido, menu/leitura, replay/revogação/token antigo,
+  fonte ausente com SAVEPOINT e transação externa utilizável;
+2 rollback conjunto do evento e relato por falha após staging;
+3 dois escritores concorrentes: pg_blocking_pids observado, uma inserção e replay;
+  leitura de menu versus revogação bloqueada até commit, acesso seguinte recusado;
+4 pergunta/dia/filtro de preferência em sessão real, rollback, nenhuma reserva nova;
+5 ingest preferência/dedup e mudança concorrente versus confirmação antiga: lock
+  observado, confirmação obsoleta não gera nova reserva/claim;
+6 ingest médico/menu/fila existente, dedup e falha do evento com rollback.
+Todas as queries novas exercitadas; identidades e política READ são fixtures.
+record_selection do harness é sintético: não valida refresh Google real.
+Sem Meta/Google/envio real. Segurança operacional e piloto M0 não homologados.
+Logs preliminares preservam falhas recuperadas (rótulo e ajustes do harness);
+history-consolidated-final-pg16.log é a execução final limpa.
+
+Ativação pendente: revisão/deploy/migrações operacionais autorizadas, política de
+verificação externa e seus vínculos reais, consentimentos/finalidades e escopos,
+READ protegido existente e habilitação explícita do host. Nenhum criado aqui.
+Ambiguidade de múltiplas atribuições é limitação deliberada: nega em vez de adivinhar;
+esta entrega não inclui interface de seleção de titular ou cadastro operacional.

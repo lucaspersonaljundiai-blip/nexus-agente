@@ -1,0 +1,10 @@
+test_hung_ignoring_terminate_is_killed_no_retry (test_briefing_real_process.Tests.test_hung_ignoring_terminate_is_killed_no_retry) ... ok
+test_late_send_never_runs_after_return (test_briefing_real_process.Tests.test_late_send_never_runs_after_return) ... ok
+test_lost_ack_with_real_process_keeps_delivery_unknown_without_retry (test_briefing_real_process.Tests.test_lost_ack_with_real_process_keeps_delivery_unknown_without_retry) ... ok
+test_slow_custody_and_token_stop_before_http (test_briefing_real_process.Tests.test_slow_custody_and_token_stop_before_http) ... ok
+test_success_real_spawn_one_synthetic_post (test_briefing_real_process.Tests.test_success_real_spawn_one_synthetic_post) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.980s
+
+OK

@@ -1,0 +1,25 @@
+DDL accepted: sql/trinity_test_booking_claim.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql
+DDL accepted: nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_base_extracted.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_occupancy_v2.sql
+DDL accepted: nexus_integrado/sql/family_confirmation_provenance_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_write_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_availability_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql
+DDL accepted: nexus_integrado/sql/family_cancel_integration_v3.sql
+DDL/catalog: PASS (actual PostgreSQL)
+SAME RESERVATION: PASS
+  A staged claim+pending, uncommitted; common advisory lock held
+  Observer: B pid=72 blocked by A pid=71; uncommitted rows invisible
+  writer-b returned reconciliation_required
+  writer-a returned applied
+  Only A GET/PATCH; one applied event and confirmation; loser has no success/HTTP and retains source.
+DESTINATION: PASS
+  A staged claim+pending, uncommitted; common advisory lock held
+  Observer: B pid=89 blocked by A pid=88; uncommitted rows invisible
+  writer-b returned reconciliation_required
+  writer-a returned applied
+  Only A GET/PATCH; one applied event and confirmation; loser has no success/HTTP and retains source.
+LIMITS: real concurrent PG sessions/advisory locks/SQL, synthetic HTTP/READ/config/authority; destination rival uses trusted command directly to isolate claim exclusion. No external writer coordination proof.

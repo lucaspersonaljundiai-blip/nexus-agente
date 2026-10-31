@@ -1,0 +1,89 @@
+NEXUS — conferência estática e roteiro PostgreSQL pendente
+Roteiro preparado em 30/10/2026 antes da aprovação. Rodada autorizada executada depois; resultados e diferenças em CANCEL_PG_RESULTS.txt.
+Não substitui validação de parser, catálogo, transação ou concorrência PostgreSQL.
+
+Cadeia para banco vazio descartável (caminhos relativos ao repositório)
+A. Bases da família: constantes _SCHEMA de nexus_integrado/nexus_adaptacao/family_contacts_pg.py;
+   _SESSION_SQL, _BOOKING_SQL e _EVENTS_SQL de family_pilot_pg.py.
+   As definições atuais já incluem offer_snapshot e reply_payload: não reaplicar
+   upgrades destinados a instalações antigas sobre essas bases atuais.
+B. nexus_integrado/sql/family_confirmation_provenance_v1.sql;
+   depois family_calendar_write_v1.sql.
+   O primeiro cria family_event_sender_identity UNIQUE(clinic_id,event_digest,sender_digest).
+   Os dois FKs da nova tabela cancel_confirmations usam exatamente essa ordem,
+   tipos TEXT e tabela. São DEFERRABLE INITIALLY DEFERRED, permitindo inserir
+   o evento assinado após a confirmação, no mesmo commit de ingest.
+C. sql/trinity_test_booking_claim.sql;
+   nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql;
+   nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql;
+   nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql.
+   A constraint state_check original é inline: o nome gerado deve ser conferido
+   em pg_constraint antes do ALTER. Na revisão inicial não havia catálogo; a rodada posterior conferiu os nomes no banco descartável.
+D. nexus_integrado/sql/morpheus_changes_base_extracted.sql;
+   nexus_integrado/sql/morpheus_changes_occupancy_v2.sql.
+E. SCHEMA_SQL de nexus_integrado/nexus_adaptacao/google_write_policy_pg.py.
+   É pré-requisito direto do ALTER policies ADD cancel_authorized; o cabeçalho
+   original não o listava explicitamente. Corrigido apenas o comentário.
+F. nexus_integrado/sql/family_cancel_integration_v3.sql.
+
+Para testar também ingest efetivo, incluir as bases de window/audit/meta status/
+reply refs/receipts exigidas por family_pilot_schema.require_runtime_schema,
+family_calendar_availability_v1.sql, family_calendar_audit_outcomes_v1.sql (necessária para calendar_prompt) e dependências do provider/host atual.
+Usar as definições existentes e configuração fictícia; não importar bootstrap
+operacional nem conectar ao DSN configurado. Extrair constantes DDL por AST
+literal evita executar inicializadores. Não executar arquivos que concedam GRANT.
+
+Constraints removidas — origem conferida no checkout
+bookings_occupancy_v2_shape: criada em morpheus_changes_occupancy_v2.sql.
+operations_occupancy_v2_shape: criada no mesmo arquivo.
+create_origin_release_v1_shape: criada em trinity_test_booking_claim_origin_release_v1.sql,
+substituída mantendo o nome em pilot_shared_create_occupancy_v3.sql.
+A nova migração preserva nomes, permite 2/3 no ChangeStore e apenas held rev1 ou
+cancelled rev2 para origem v3. Não altera a constraint applied_events_occupancy_v2_shape:
+ela não exige número de versão; revisão 1, origem 0 e resultado/ETag NULL são compatíveis.
+
+Colunas e chaves conferidas estaticamente
+bookings base: clinic,booking,calendar,professional,unit,event,starts,ends,etag,
+active,pending,revision; extensão: occupancy_version,service_id,buffers,policy
+revision/digest,occupancy_digest,origin_claim_reference. Cobrem _BOOK_COLUMNS e INSERT inicial.
+operations base: identidade/booking/calendar/professional/unit/operation/fingerprint/
+starts/ends/state; extensão: versão, revisão/digest/source snapshot, target snapshot,
+confirmation_reference/digest e occupancy_fingerprint. Cobrem claim e _OP_COLUMNS.
+applied_events base: clinic,operation_id,booking,revision,event,resulting_etag;
+extensão: source_booking_revision,source_occupancy_digest,result_occupancy_digest,
+occupancy_fingerprint. Cobrem INSERT da finalização e _EVENT_COLUMNS.
+Origem CREATE: base + confirmed_v2 + origin_release fornecem _ORIGIN_COLUMNS.
+Família: provenance fornece confirmation_event_digest/confirmation_offer_snapshot;
+calendar_write fornece binding_json/state/event_id/etag; contacts fornece consent/role;
+events fornece reply_text/reply_payload/delivery_state. Não foi encontrada coluna ausente.
+PK operations(clinic,operation_id), UNIQUE applied_events(clinic,booking,revision)
+e CAS de booking protegem duplicatas em conjunto com lock comum. Não provado em concorrência real.
+
+Três cenários reais a executar somente após aprovação
+1. Caminho feliz: aplicar as definições acima em banco vazio; consultar catálogo
+para nomes/FKs. Usar CREATE fictício v3 real e finalização que produz booking inicial.
+Ingest de CANCELAR e botão por composição assinada, sem sender real; verificar
+snapshot/remetente/clínica/ETag e evento retido. Política só CREATE deve recusar cancel;
+autorização cancel fictícia explícita permite claim. Transporte Google sintético
+retorna GET conhecido e DELETE 204. Observar em outra conexão que claim está
+comitado antes do DELETE e que operação aplicada, booking inativo rev1, applied_event,
+origem cancelled rev2 e outbox queued só ficam visíveis juntos após commit final.
+2. Falha transacional: nova reserva fictícia, claim comitado; provocar exceção depois
+de stage_notice no cursor final, antes do commit. Nova conexão deve mostrar operação
+claimed, booking ativo/pending, nenhum applied_event, origem held e outbox none.
+DELETE sintético já reconhecido não autoriza retry; recovery permanece inconclusiva.
+3. Duplicidade/replay: reapresentar botão/evento e operação do cenário 1; nenhum
+novo DELETE, evento aplicado ou mensagem. Conferir imutabilidade da confirmação e
+FK de remetente com tentativa divergente dentro de transação que será revertida.
+Recovery somente leitura deve reconhecer cadeia aplicada, sem invocar transporte.
+
+Isolamento futuro
+Somente imagem oficial aprovada, sem publicação de porta, sem DSN/volume existente,
+sem credenciais reais, sem grants de sistema/rede ou serviço persistente. Identificar
+objetos criados pelo teste e encerrá-los/removê-los em finally. Falha não habilita
+retry automático de DELETE. Registrar evidência mínima; não rodar bateria ampla.
+
+Alterações desta rodada
+Apenas cabeçalho de sql/family_cancel_integration_v3.sql e este roteiro.
+Nenhum DDL executado, nenhum runtime alterado, nenhum novo teste sintético.
+Estas atualizações documentais foram incluídas na versão seguinte do mesmo item Library, junto com resultados e roteiro executável.

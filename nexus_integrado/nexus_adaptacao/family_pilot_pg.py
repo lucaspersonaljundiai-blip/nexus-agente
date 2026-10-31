@@ -43,7 +43,7 @@ EXAM_KIND = {"1": "radiografia_ficticia", "2": "tomografia_ficticia",
 MESSAGE_ID = re.compile(r"[A-Za-z0-9._:+/=-]{5,240}\Z")
 PHONE = re.compile(r"[0-9]{10,15}\Z")
 _STAGES = frozenset(("idle", "motive", "visit", "exams", "exam_kind",
-                     "slots", "confirm", "booked", "stopped"))
+                     "slots", "confirm", "booked", "stopped", "preference_kind", "preference_value"))
 _SESSION_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_sessions (
   clinic_id TEXT NOT NULL, contact_digest TEXT NOT NULL,
   stage TEXT NOT NULL, motive TEXT, visit_kind TEXT, exams TEXT,
@@ -302,7 +302,10 @@ def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
                 or expires - created != timedelta(seconds=offer["ttl_seconds"])):
             return None
         options = offer["options"]
-        if (type(options) is not list or not 1 <= len(options) <= len(SLOTS)
+        # Current mapped Calendar scope is bounded to five; preference menus
+        # can contain five distinct days/times too. Legacy static slots unchanged.
+        limit = 5 if ('calendar_bindings' in offer or 'preference_poll' in offer) else len(SLOTS)
+        if (type(options) is not list or not 1 <= len(options) <= limit
                 or any(type(x) is not list or len(x) != 2
                        or any(type(v) is not str for v in x) for x in options)
                 or len({x[0] for x in options}) != len(options)):
@@ -332,13 +335,17 @@ def _validate_offer_configuration(offer_ttl_seconds, digest_key):
 
 def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
           offer_ttl_seconds, digest_key: bytes, reply_plan: dict, notice: str = "",
-          _calendar=None) -> str:
+          _calendar=None, _preference=None) -> str:
     """Persist the offered order; IDs go ONLY in the outbound payload.
 
     UX still requires main team/Trinity approval. This is not proof of delivery.
     """
     _validate_offer_configuration(offer_ttl_seconds, digest_key)
     mapped = _calendar_options(cur, clinic_id, contact_digest, _calendar) if _calendar is not None else ()
+    if _preference is not None:
+        from .family_preferences_pg import filter_mapped
+        if _calendar is None:raise PermissionError('Preference requires Calendar')
+        mapped=filter_mapped(mapped,_preference)
     available = tuple((x[0], x[1]) for x in mapped) if _calendar is not None else _slots_available(cur, clinic_id)
     now = _offer_now(cur)
     session.update(stage="slots", selected_slot=None, offer_snapshot=None)
@@ -348,6 +355,7 @@ def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
                  "created": now.isoformat(), "ttl_seconds": offer_ttl_seconds,
                  "expires": (now + timedelta(seconds=offer_ttl_seconds)).isoformat(),
                  "options": [list(x) for x in available]}
+        if _preference is not None:offer['preference']=_preference
         if _calendar is not None:
             offer['calendar_bindings'] = {x[0]: x[2] for x in mapped}
         session["offer_snapshot"] = json.dumps(offer, separators=(",", ":"))
@@ -414,7 +422,9 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                   digest_key: bytes | None = None, input_kind: str = "text",
                   reply_plan: dict | None = None, capture_confirmation: bool = False,
                   _confirmation_event_digest: str | None = None,
-                  _calendar=None, _calendar_pending=None, _calendar_selected=None) -> str:
+                  _calendar=None, _calendar_pending=None, _calendar_selected=None,
+                  _cancel=None, _cancel_pending=None, preference_enabled=False) -> str:
+    if type(preference_enabled) is not bool:raise ValueError('Explicit preference gate required')
     # The supported caller supplies this locator from the trusted ingest path.
     # Shape/context checks do NOT authenticate arbitrary Python callers; host
     # HMAC verification remains required. Missing event IDs are never invented.
@@ -437,6 +447,11 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    if phase == 'booked' and _cancel is not None:
+        reply = _cancel.turn(cur,scope=_calendar,clinic=clinic,contact=digest,text=text,
+            input_kind=input_kind,event_digest=_confirmation_event_digest,digest_key=digest_key,
+            reply_plan=reply_plan,pending=_cancel_pending)
+        if reply is not None:return reply
     # Booking help is not consent revocation and must not imply a Calendar
     # change or an automatic human handoff. Only explicit text commands apply.
     if (phase == 'booked' and input_kind == 'text'
@@ -448,9 +463,15 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
         # Never promote a historical fictional reservation or echo confirmation.
         return 'Solicitacao ja registrada. Aguarde o resultado; nenhuma nova confirmacao foi emitida.'
     def fresh_menu(notice=""):
+        preference=None
+        if preference_enabled:
+            from .family_preferences_pg import selected,prompt
+            preference=selected(_read_offer(session,clinic,digest,_offer_now(cur)))
+            if preference is None:
+                return prompt(cur,clinic,digest,session,calendar=_calendar,ttl=offer_ttl_seconds,key=digest_key,plan=reply_plan)
         return _menu(cur, clinic, digest, session,
                      offer_ttl_seconds=offer_ttl_seconds, digest_key=digest_key,
-                     reply_plan=reply_plan, notice=notice, _calendar=_calendar)
+                     reply_plan=reply_plan, notice=notice, _calendar=_calendar,_preference=preference)
     # Resolve only buttons from the current step. A tap on an older
     # questionnaire button must not silently answer another question.
     from .family_pilot_buttons import resolve_button_choice
@@ -478,6 +499,14 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                 "Nao envie dados clinicos ou pessoais.")
     if phase == "idle" or phase == "stopped":
         return "Para comecar a SIMULACAO, envie NEXUS PILOTO."
+    from .family_preferences_pg import STAGES,turn
+    if phase in STAGES or (preference_enabled and phase in ('slots','confirm') and text=='PREFERENCIA'):
+        if preference_enabled is not True:return 'Preferencias indisponiveis. Nenhuma reserva foi feita.'
+        return turn(cur,clinic,digest,session,text,input_kind,calendar=_calendar,ttl=offer_ttl_seconds,key=digest_key,plan=reply_plan)
+    if preference_enabled and phase in ('slots','confirm'):
+        from .family_preferences_pg import selected
+        if selected(_read_offer(session,clinic,digest,_offer_now(cur))) is None:
+            return fresh_menu()
     if phase == "motive":
         if text not in MOTIVE:
             return "Motivo ficticio: 1. Avaliacao; 2. Limpeza; 3. Revisao."
@@ -658,7 +687,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
                          offer_ttl_seconds=None, capture_confirmation: bool = False,
                          calendar_enabled: bool = False, calendar_provider=None,
-                         calendar_adapter=None) -> dict:
+                         calendar_adapter=None, cancel_adapter=None, preference_enabled=False, doctor_menu=None) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
@@ -676,6 +705,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
     The returning sender is ephemeral, used by a separate opt-in sender
     module only after a DB claim and explicit feature gates.
     """
+    if type(preference_enabled) is not bool or (preference_enabled and calendar_enabled is not True):
+        raise ValueError('Preferences require explicit Calendar composition')
     if type(capture_confirmation) is not bool:
         raise ValueError("Invalid confirmation capture mode")
     if type(calendar_enabled) is not bool:
@@ -691,6 +722,16 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             not isinstance(digest_key,bytes) or len(digest_key) < 32 or
             not isinstance(dsn,str) or not dsn.startswith(("postgresql://","postgres://"))):
         raise ValueError("Missing pilot configuration")
+    if cancel_adapter is not None:
+        from .family_cancel_integration_pg import FamilyCancelIntegrationPG
+        if (not calendar_enabled or type(cancel_adapter) is not FamilyCancelIntegrationPG
+                or cancel_adapter.provider is not calendar_provider):
+            raise ValueError('Protected cancellation integration required')
+    if doctor_menu is not None:
+        from .family_doctor_menu_pg import FamilyDoctorMenuPG
+        if (calendar_enabled is not True or type(doctor_menu) is not FamilyDoctorMenuPG
+                or doctor_menu.provider is not calendar_provider or doctor_menu.agenda is not cancel_adapter):
+            raise ValueError('Protected doctor navigation composition required')
     event = _parse(raw, phone_id=test_phone_number_id)
     sender_digest = _digest(digest_key, "family_contact", clinic_id, event["sender"])
     event_digest = _digest(digest_key, "family_pilot_event", clinic_id,
@@ -738,6 +779,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             reply_plan = {}
             calendar_pending = {}
             calendar_selected = {}
+            cancel_pending = {}
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -763,6 +805,16 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 if not consent:
                     reply = ''
                     outcome = 'waiting_consent'
+                elif role == 'MEDICO' and doctor_menu is not None:
+                    reply=doctor_menu.turn(cur,clinic=clinic_id,contact=sender_digest,
+                        text=event['body'],input_kind=event.get('input_kind','text'),
+                        digest_key=digest_key,reply_plan=reply_plan)
+                    outcome='doctor_view'
+                elif role == 'MEDICO' and cancel_adapter is not None:
+                    reply = (cancel_adapter.doctor_view(cur,clinic_id,sender_digest)
+                             if event['body'] in ('AGENDA','RESUMO','NEXUS MEDICO','ACEITO')
+                             else 'Medico de teste: envie AGENDA ou RESUMO (somente leitura).')
+                    outcome = 'doctor_view'
                 elif calendar is None or role == 'MEDICO':
                     reply = 'Agenda aprovada indisponivel neste canal. Nenhum agendamento confirmado.'
                     outcome = 'calendar_unavailable'
@@ -773,7 +825,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         offer_ttl_seconds=offer_ttl_seconds,digest_key=digest_key,
                         reply_plan=reply_plan,capture_confirmation=True,
                         _confirmation_event_digest=event_digest,
-                        _calendar=calendar,_calendar_pending=calendar_pending,_calendar_selected=calendar_selected)
+                        _calendar=calendar,_calendar_pending=calendar_pending,_calendar_selected=calendar_selected,
+                        _cancel=cancel_adapter,_cancel_pending=cancel_pending,preference_enabled=preference_enabled)
                     outcome = 'calendar_pending' if calendar_pending else 'calendar_prompt'
             elif not consent:
                 if event["body"] == "ACEITO":
@@ -857,6 +910,9 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         binding=calendar_pending['binding']
         result['_private_staged']=(binding.intent.clinic_id,binding.contact_digest,
             binding.source_event_digest,binding.intent.operation_id,calendar_pending['offer_expires'],role)
+    if cancel_pending:
+        result['_private_cancel'] = tuple(cancel_pending[k] for k in
+            ('clinic','contact','event','operation','expires','role'))
     if calendar_selected:
         result['_private_selection']=(calendar_selected['clinic'],calendar_selected['contact'],
                                       calendar_selected['offer'],calendar_selected['event'])

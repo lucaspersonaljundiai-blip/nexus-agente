@@ -1,0 +1,98 @@
+ATUALIZAÇÃO: supervisão de custódia/token e processos reais concluída localmente.
+Ver BRIEFING_PROCESS_RESULTS.txt e BRIEFING_PG_VALIDATION_PLAN.txt.
+Notas abaixo preservam o estado/testes da etapa anterior (v2).
+
+NEXUS — resolver protegido e transporte Meta concreto, código local/default-off
+Nenhum envio, destinatário real, credencial operacional ou template aprovado foi
+configurado. Não houve rede externa, DBreal, download, instalação ou ativação.
+
+Resolver concreto: DoctorBriefingCustodyPG
+Lê somente a linha da política médica por clínica/profissional/digest/finalidade.
+Exige autorização específica, consentimento específico, validade, papel MEDICO e
+consentimento atual do contato. Exige também template proativo explicitamente
+aprovado e com escopo/formato esperado. Não consulta autorizações de paciente.
+Telefone permanece em envelope AES-256-GCM usando EnvelopeCipher já existente,
+com AAD vinculado à finalidade e ao locator derivado de clínica/profissional/digest.
+Ao abrir, verifica chave exata do documento, todos os vínculos e HMAC family_contact
+do telefone. Falta, corrupção, troca de escopo ou destinatário => recusa sanitizada.
+Não há método de provisionamento/escrita de destinatário, chave ou aprovação.
+Conexão, key provider e chave HMAC devem vir de custódia protegida já aprovada;
+nenhum deles é criado ou descoberto automaticamente pelo módulo.
+
+Template proativo: ausência mantém bloqueio
+family_doctor_briefing_custody_v1.sql é proposta de ALTER, NÃO executada. Acrescenta
+campos opcionais de envelope e de template; template_approved DEFAULT FALSE.
+Exige nome/idioma explícitos, meta_phone_id do número de teste já usado no projeto,
+body exato de três linhas parametrizadas:
+Motivo: {{1}}
+Consulta: {{2}}
+Exames: {{3}}
+Definição deve conter somente componente BODY com esse texto, sem header/footer,
+botões ou mídia. Não há fallback de template ausente para texto livre. O schema não
+insere nome, idioma, aprovação, telefone de médico ou token. O nome usado nos testes
+é apenas fixture; NÃO é declaração de aprovação pela Meta.
+A aprovação armazenada deve ser proveniente de revisão/autorização real da definição
+na conta Meta correta. Este código não consulta a Meta para criar/aprovar template.
+Sem essa configuração protegida, resolver/transporte não podem enviar.
+
+Transporte concreto: DoctorMetaTemplateTransport
+Faz POST único ao host fixo https://graph.facebook.com/<versão explícita>/<test-phone>/messages.
+Reutiliza _NoRedirect, número de teste e validações de referência já existentes.
+Proxies herdados do ambiente são desabilitados. TLS usa validação padrão de urllib;
+nenhuma opção desativa certificado. Não reutiliza send_prepared_reply_once nem seus
+flags de pacientes. Bearer vem exclusivamente de load_token(test_phone,PURPOSE)
+protegido; falhas desse loader são sanitizadas, sem token/telefone nas exceções.
+Payload contém destinatário efêmero, nome/idioma aprovados e somente três parâmetros
+textuais extraídos do briefing já revalidado. Nenhum metadado de consulta ou nota
+extra é enviado. Resposta aceita exige HTTP200, JSON limitado a 4096 bytes, sem
+chaves duplicadas e exatamente uma referência wamid.*. Redirect/erro/malformed/
+timeout => unknown, sem retry interno; aceitação não equivale a entrega.
+
+Timeout verificável por desenho e doubles, sem prova de rede real
+urllib socket timeout sozinho não limita DNS nem leitura lenta. Por isso, a chamada
+HTTP roda em processo descartável criado por spawn; argumentos sensíveis passam em
+IPC/memória, não linha de comando, arquivo ou log. Processo retorna só referência
+validada ou None; exceções/respostas não são propagadas. Pai espera apenas o orçamento
+monotônico restante, rejeita ACK posterior ao deadline e encerra processo travado
+(terminate, depois kill), fechando pipes. Reserva 250ms para limpeza limitada.
+Não há segundo POST após expiração. Encerrar processo não desfaz bytes já enviados:
+resultado é incerto e DoctorBriefingDelivery mantém unknown/attempted sem reemissão.
+
+Limite preciso: a supervisão limita a tentativa HTTP/processo, não força interrupção
+de callbacks de custódia/token no processo pai. O orçamento é conferido novamente
+após esses callbacks e impede HTTP se já venceu, mas conexão SQL/key provider/token
+loader devem possuir seus próprios timeouts verificados antes de ativar. A duração
+real de startup/cleanup/agendamento pelo SO também precisa ser medida em ambiente
+supervisionado. Não alegar SLA total de cinco segundos nem locks PG testados com
+este transporte baseado só em mocks. O adapter mantém locks até a tentativa terminar;
+a aprovação operacional precisa revisar contenção e os limites dessas dependências.
+
+Integração existente
+Usar custody.resolve como briefing_recipient_resolver e instância explicitamente
+enabled de DoctorMetaTemplateTransport como briefing_transport no builder já
+implementado. Custody e transporte também têm enabled=False por padrão. O host,
+preparação e entrega precisam de suas flags separadas; bootstrap não mudou.
+DoctorBriefingDelivery ainda revalida clínica/profissional/finalidade/consentimento,
+texto/agenda e destinatário antes/depois do claim. Não aceita que configurar somente
+transporte substitua política médica. Ledger/at-most-once continua existente.
+
+Verificação focal
+29 testes selecionados PASS: 9 novos de custody/Meta, 10 de entrega, 10 de preparação/
+montagem. Novos testes usam envelope cifrado com chave FICTÍCIA somente em memória,
+DBAPI simulado, HTTP simulado, relógio e processos simulados. Nenhum subprocesso ou
+HTTP real foi executado. Conferem escopo/AAD e política/template negados; definição
+extra rejeitada; exatamente três parâmetros; deadline de processo travado; ACK tardio
+como unknown; redirect/JSON inválido sem retry; segredo em erro de loader sanitizado;
+pipeline de entrega com transporte concreto simulado mantém unknown e não reemite.
+Log: doctor-meta-29-tests.log. Sem nova bateria ampla ou PostgreSQL nesta etapa.
+
+Configurações reais faltantes — não preenchidas
+- DDL revisado/aplicado com autorização, permissões mínimas e política médica válida.
+- Consentimento específico real do médico e vínculo clínica/profissional/finalidade.
+- Envelope do destinatário correto e key provider/chave HMAC protegidos, com lifecycle.
+- Nome/idioma/definição BODY de template realmente aprovado na conta Meta de teste.
+- Versão Graph suportada explicitamente selecionada e loader de token com escopo,
+  validade e timeout verificados; sem segredo real neste pacote.
+- Validação PG de policy/locks/recibos e teste de subprocesso/deadline/lifecycle sob
+  configuração controlada autorizada. Teste operacional/piloto não homologado.
+Cancelamento e remarcação permanecem em seus pacotes originais. Nenhum push/deploy.

@@ -1,0 +1,21 @@
+DDL accepted: sql/trinity_test_booking_claim.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
+DDL accepted: nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql
+DDL accepted: nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_base_extracted.sql
+DDL accepted: nexus_integrado/sql/morpheus_changes_occupancy_v2.sql
+DDL accepted: nexus_integrado/sql/family_confirmation_provenance_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_write_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_availability_v1.sql
+DDL accepted: nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql
+DDL accepted: nexus_integrado/sql/family_cancel_integration_v3.sql
+DDL/catalog: PASS (actual PostgreSQL)
+DDL remarcacao sobre cancelamento v1/catalog: PASS
+1 Happy: signed ingest+button, READ-after-confirm (double), PG claim before HTTP, atomic finalization visibility, destination hold and doctor current time PASS
+3 Replay/recovery: no duplicate READ/PATCH/outbox; missing lineage closed; immutable trigger and sender FK PASS
+2 Rollback after outbox: operation/booking/event/origin/outbox rolled back together; source+destination held; no retry PASS
+Traceback (most recent call last):
+  File "/workspace/nexus-agente/nexus_integrado/tests/manual_reschedule_pg16.py", line 140, in <module>
+    assert uncertain.run().state=='reconciliation_required' and uncertain.http==['GET','PATCH']
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

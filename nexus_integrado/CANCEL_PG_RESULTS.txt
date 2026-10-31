@@ -1,0 +1,57 @@
+NEXUS — PostgreSQL local: resultados de 30/10/2026
+
+Imagem oficial postgres:16, PostgreSQL 16.15 (Debian).
+Digest: postgres@sha256:1beaa3084eee2676f20a9cd9928f0bf2c5bf674f8e49f81017912183d377c61c
+Cluster efêmero em tmpfs, rede Docker none, PortBindings {}, listen_addresses vazio.
+Socket Unix em /tmp/nexus-cancel-pg16/socket sob pai privado modo 0700.
+Somente banco nexus_cancel_test e dados fictícios. Sem Render/provedor externo.
+
+Resultado final: DDL real e três cenários mínimos PASS.
+Roteiro executável: tests/manual_cancel_pg16.py. Log: pg16-validation.log no pacote.
+
+DDL: bases literais existentes + 11 arquivos SQL aplicados no banco vazio.
+Constraints e dois FKs diferidos da confirmação conferidos em pg_constraint.
+Inclui family_calendar_audit_outcomes_v1.sql, necessária ao ingest Calendar.
+Nenhuma incompatibilidade de produto/DDL encontrada; apenas documentação de
+pré-requisitos complementada. Falhas iniciais foram do harness (segredo fictício
+curto/envelope incompleto e adapter não inicializado), corrigidas antes da execução
+final completa em banco recriado vazio. Não contar tentativas como cenários adicionais.
+
+1. Caminho feliz: origem CREATE aplicada e evidência de família semeadas como fixtures
+fictícias; stage_initial_booking produziu reserva v3 real no PG. CANCELAR e botão
+passaram pelo verificador HMAC e FamilyCalendarPilotComposition.ingest, que usou
+o ingest e SQL reais, persistindo desafio/eventos/confirmacao. Worker usou etapas,
+projeção, candidato e notice reais; somente transporte Google foi sintético.
+Outra conexão observou claim comitado antes de GET/DELETE. Após stage_notice, antes
+do commit, a outra conexão ainda via operação claimed, reserva ativa pending,
+nenhum applied_event, origem held e outbox none. Após commit viu todos os resultados
+juntos: applied, reserva inativa rev1, evento único, origem cancelled rev2, fila queued.
+
+2. Falha: exceção intencional depois de stage_notice e antes do commit final.
+PG reverteu operação aplicada/reserva inativa/evento/liberação/outbox em conjunto.
+Claim previamente comitado permaneceu; retry do worker e recuperação não repetiram
+DELETE e retornaram reconciliation_required. Um DELETE sintético apenas.
+
+3. Replay: mesmo evento assinado retornou new=False; repetir worker não chamou
+transporte. Recovery leu cadeia aplicada sem mutações. Trigger real recusou alteração
+da confirmação imutável e FK diferido recusou evento de outro remetente no commit.
+
+Limites exatos
+PostgreSQL/DDL/constraints/trigger/commit/rollback/leituras em conexão separada são
+reais. Provider scope/configuração e autoridade/política do harness são doubles;
+construção do engine usa object.__new__ apenas no teste. A conexão de serviço foi
+substituída explicitamente por conexão ao socket do banco descartável. Não se validou
+SCRAM/TLS, credenciais reais, Google/Meta nem ciclo WSGI/supervisor completo nesta
+rodada. Validação CREATE-only vs cancel continua apoiada no teste focal anterior da
+factory real com repositório simulado; não alegar prova de autorização operacional.
+Não há prova de concorrência extensa, recuperação de envio real ou homologação M0.
+O CREATE do provedor foi semeado como aplicado; somente o produtor de booking v3
+foi executado aqui. Os 91 testes sintéticos anteriores são evidência distinta.
+
+Limpeza concluída
+Container nexus-cancel-pg16-20261030 parado e removido; tmpfs descartado.
+Imagem postgres:16 e camadas baixadas removidas (nenhuma imagem existia antes).
+Socket e diretório /tmp/nexus-cancel-pg16 removidos. Verificação final: container e
+imagem ausentes, diretório inexistente. Logs de evidência preservados no pacote.
+Nenhum serviço persistente, volume de dados, porta pública, conta/credencial
+persistente, GRANT operacional, push, deploy ou mensagem foi criado.

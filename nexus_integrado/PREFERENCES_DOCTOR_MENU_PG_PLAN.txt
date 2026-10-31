@@ -1,0 +1,77 @@
+EXECUCAO CONSOLIDADA AUTORIZADA em 31/10/2026: seis grupos PASS em PostgreSQL16.15.
+Ver manual_history_pg16.py e HISTORY_INGEST_PG_REVIEW.txt para cobertura efetiva/limites.
+A lista abaixo preserva planejamento anterior; não equivale a todos os cenários executados.
+
+Plano PostgreSQL consolidado — NÃO EXECUTADO nesta etapa, 31/10/2026
+Autorização específica de banco temporário ainda necessária; não reutilizar
+silenciosamente a autorização passada de validação do briefing.
+
+Base: cancelamentov1 + remarcaçãov4 + briefingv4 + preferênciasv0 + menusv0.
+Nenhuma migração nova nestes dois incrementos. Reusar schema/session/outbox e
+harness PostgreSQL já existente quando autorizado; não criar segunda agenda.
+Preferências usam SELECT/UPDATE da sessão existente, clock e READ Calendar;
+menu acrescenta leitura de consentimento FOR SHARE sob common advisory lock e
+reusa projection/candidates/doctor_view. Transporte e identidade só fixtures.
+
+1. Um fluxo paciente sintético autenticado, com consentimento e janela válidos:
+exames -> pergunta preferência -> dia/horário/any -> oferta filtrada -> seleção
+-> confirmação independente. Conferir session/offer_snapshot, TTL, HMAC e fila
+na mesma transação, sem reserva antes da confirmação. Cinco dias disponíveis,
+preferência sem vagas, READ ausente e token de outra clínica/contato recusados.
+Evento repetido não transita duas vezes; PREFERENCIA invalida oferta/confirmacao
+anterior; falha do INSERT do evento reverte sessão. Duas conexões disputando
+mudança de preferência e confirmação: somente estado atual pode criar claim;
+observar pg_blocking_pids e resultado real, não sequência simulada.
+
+2. Profissional fictício explicitamente vinculado a clínica/profissional/contato:
+MENU persiste payload na fila comum, AGENDA/RESUMO iguais à visão ChangeStore,
+briefing lista somente candidatos atuais devidos e escolha devolve três campos.
+Paciente, outra clínica/profissional, consentimento revogado e READ expirado
+não acessam; histórico/team não consultam SQLite/auditoria nem despacham ação.
+Revogar consentimento concorrentemente: FOR SHARE aguarda/serializa a alteração;
+common scheduling lock protege contra alteração da reserva durante consulta.
+Verificar rollback da resposta e deduplicação sem qualquer mutação de booking.
+
+3. Clique de briefing após cancelamento/remarcação/unknown/expiração e revogação
+do paciente não pode recuperar texto anterior. Menus sem concessão real não são
+credenciais nem autorização durável: revalidar em toda leitura. Nenhum envio real.
+Limite cinco candidatos para menu; não truncar silenciosamente mais resultados.
+Mensagem já produzida é fotografia da leitura, não promessa de estado futuro.
+
+Limpeza futura: encerrar conexões/processos, conferir zero advisory locks, remover
+somente container/imagem/socket/volume temporários próprios. Registrar versão PG,
+DDL aplicada, interleaving, resultados e limites de mocks. Nunca Render/DB real.
+
+EXTENSAO HISTORICO (planejada, nao executada)
+Aplicar scoped_history_read_v1.sql depois das FKs existentes de eventos/booking.
+Conferir defaults false, FKs por clínica/consulta/remetente, campos, conteúdo,
+proveniência imutável e nenhum backfill/grant. Seed exclusivamente fictício,
+associação explicitamente atestada, aprovação específica por profissional,
+paciente/finalidade/campo; ausência de vínculo não pode virar dado vazio autorizado.
+Menu -> escolha -> leitura com conexão real; repetir e mudar revisão/consentimento
+para invalidar tokens. Outra clínica/profissional/paciente/appointment recusados;
+prontuário/auditoria nunca expostos. Entrada sem proveniência comprovada não aparece.
+Duas conexões: leitura versus revogação, relação paciente/reserva e mutação de
+vínculo; observar pg_blocking_pids e ordem efetiva, sem testar apenas sequências.
+Erro de fonte/schema dentro de SAVEPOINT deve manter transação externa utilizável
+para resposta indisponível; erro no outbox/COMMIT não confirma entrega. Histórico
+funciona fora da janela do briefing e não usa seu conteúdo. Limites5/3500 não
+podem truncar relatos silenciosamente. Limpar recursos temporários próprios.
+
+EXTENSAO PRODUTOR DE RELATOS (planejada, não executada)
+Aplicar patient_history_report_v1.sql após fonte histórico. Seed fictício de prova
+de titularidade; nenhum papel familiar implica titular. Assinatura real sintética,
+evento e stage no mesmo cursor: COMMIT feliz, rollback de inserção/prova/outbox,
+duas conexões mesmo evento (uma linha, outro replay), assinatura/conteúdo divergente
+mesmo ID rejeitados, revisão/consentimento alterados antes/depois da gravação.
+Provar FK fonte/evento/contato e unique por evento, timestamp de recebimento,
+ausência de raw/telefone no relato. Resolver default indisponível não grava mesmo
+quando fonte/tabelas existem. COMMIT com ACK perdido exige leitura conservadora,
+não nova origem ou sobrescrita. Sem autenticação real não habilitar ingest.
+
+EXTENSAO TITULAR/INGEST — EXECUTADA LOCALMENTE
+DDL history_titular_binding_v1 aceito após fonte/produtor; default titular=false,
+fixture explicitamente atestada. Revogação do titular/paciente/contato bloqueia;
+evento+relato rollback, replay e duas conexões com espera real foram exercitados.
+Menu versus revogação e preferência versus confirmação obsoleta serializados.
+Sem vínculos reais, sem grants, sem envio. Plano detalhado e limites no REVIEW.

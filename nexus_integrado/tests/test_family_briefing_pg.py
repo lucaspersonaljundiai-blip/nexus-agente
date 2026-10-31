@@ -1,0 +1,167 @@
+"""Focal DBAPI/HTTP doubles, no real database, network or send permission."""
+import json,unittest
+from contextlib import contextmanager
+from copy import deepcopy
+from datetime import timedelta
+from types import SimpleNamespace as NS
+from unittest.mock import patch,Mock
+import test_family_reschedule_integration_v3 as change
+from nexus_adaptacao import family_briefing_pg as m
+from nexus_adaptacao.briefing_contract import professional_briefing_text
+from nexus_adaptacao.family_pilot_buttons import build_prepared_reply_payload
+
+class Cursor(change.Cursor):
+    def __init__(self,owner,test):super().__init__(owner);self.test=test
+    def execute(self,sql,args=()):
+        t=self.test;f=self.owner
+        if sql.startswith('SELECT b.booking,b.revision'):
+            assert args==('clinic','professional','calendar','unit')
+            b=f.book
+            self.rows=[('booking',b['revision'],b['starts'],b['ends'],b['active'],b['pending'],
+                'avaliacao_ficticia','primeira_consulta','nao',None,t.patient_consent,'PAI')]
+        elif sql.startswith("UPDATE nexus_family_pilot_events SET reply_text=''" ):
+            clinic,kind,*rest=args;assert clinic=='clinic' and kind==m.KIND
+            for identity,row in t.queue.items():
+                match=(row['payload']['booking']==rest[0] if 'booking' in sql else identity not in rest[-1])
+                if match and row['state']=='queued':row.update(text='',state='none')
+            if t.fail_invalidation:raise RuntimeError('Synthetic storage failure')
+        elif sql.startswith('INSERT INTO nexus_family_pilot_events'):
+            clinic,identity,doctor,text,payload=args
+            assert clinic=='clinic' and doctor=='d'*64
+            self.rowcount=int(identity not in t.queue)
+            if self.rowcount:t.queue[identity]=dict(text=text,payload=json.loads(payload),state='queued')
+        else:super().execute(sql,args)
+
+class Tests(unittest.TestCase):
+    def setUp(self):
+        self.r=change.RescheduleTests();self.r.setUp();self.addCleanup(self.r.doCleanups)
+        self.f=self.r.f;self.queue={};self.patient_consent=True;self.fail_invalidation=False;self.running=True
+        self.f.viewer=('MEDICO',True)
+        self.f.engine.provider._config=lambda cur,clinic:(self.r.config,'raw','sha')
+        class Authority:
+            _binding=()
+            def __call__(inner,*args):return True
+        self.f.engine.provider._current_read_authority=Authority()
+        self.f.connect=self.connect
+        self.adapter=m.FamilyBriefingPG(provider=self.f.engine.provider,clinic='clinic',doctor_digest='d'*64,
+            still_active=lambda:self.running,enabled=True)
+        self.f.engine._briefing_invalidate=m.invalidate_in_transaction
+    @contextmanager
+    def connect(self):
+        before=deepcopy(self.queue)
+        try:
+            with self.r.connect():yield NS(cursor=lambda:Cursor(self.f,self))
+        except Exception:self.queue=before;raise
+    def test_due_window_once_only_three_fields_and_default_off(self):
+        self.f.now=self.f.ref.starts_at-timedelta(minutes=10,microseconds=1)
+        self.assertEqual(self.adapter.tick(),0)
+        self.adapter.enabled=False;self.f.now+=timedelta(microseconds=1)
+        self.assertEqual(self.adapter.tick(),0)
+        self.adapter.enabled=True
+        self.assertEqual(self.adapter.tick(),1);self.assertEqual(self.adapter.tick(),0)
+        row=next(iter(self.queue.values()))
+        self.assertEqual(row['text'],'Motivo: avaliacao_ficticia\nConsulta: Primeira consulta\nExames: Não')
+        self.assertEqual(row['payload']['revision'],0)
+        for interactive in (False,True):
+            with self.assertRaises(PermissionError):build_prepared_reply_payload('5511999999999',row['text'],row['payload'],interactive=interactive)
+        self.f.now=self.f.ref.starts_at
+        self.assertEqual(self.adapter.tick(),0);self.assertEqual(row['state'],'none');self.assertEqual(row['text'],'')
+    def test_move_invalidates_old_in_claim_and_prepares_only_new_due_time(self):
+        self.adapter.tick();old=next(iter(self.queue))
+        self.r.confirm();self.assertEqual(self.f.run_cancel().state,'applied')
+        self.assertEqual(self.queue[old]['state'],'none');self.assertEqual(self.queue[old]['text'],'')
+        self.assertEqual(self.adapter.tick(),0)
+        self.f.now=self.f.book['starts']-timedelta(minutes=10)
+        self.assertEqual(self.adapter.tick(),1)
+        ready=[r for r in self.queue.values() if r['state']=='queued']
+        self.assertEqual(len(ready),1);self.assertEqual(ready[0]['payload']['revision'],1)
+        self.assertEqual(ready[0]['payload']['starts'],self.f.book['starts'].isoformat())
+    def test_unknown_retains_holds_but_never_prepares_briefing(self):
+        self.adapter.tick();self.r.confirm();self.f.timeout=True
+        self.assertEqual(self.f.run_cancel().state,'reconciliation_required')
+        self.assertEqual(self.adapter.tick(),0)
+        self.assertTrue(all(x['state']=='none' and x['text']=='' for x in self.queue.values()))
+        self.assertEqual(len(self.r.holds()),2)
+    def test_invalidation_failure_rolls_back_claim_and_never_calls_google(self):
+        self.adapter.tick();before=deepcopy(self.queue);self.r.confirm();self.fail_invalidation=True
+        self.assertEqual(self.f.run_cancel().state,'reconciliation_required')
+        self.assertEqual(self.queue,before);self.assertFalse(self.f.op);self.assertIsNone(self.f.book['pending'])
+        self.assertEqual(self.f.http,[])
+    def test_consent_role_authority_and_pause_fail_closed(self):
+        self.adapter.tick();self.f.viewer=('MEDICO',False)
+        self.adapter.tick();self.assertTrue(all(x['state']=='none' for x in self.queue.values()))
+        self.queue.clear();self.f.viewer=('PAI',True);self.assertEqual(self.adapter.tick(),0)
+        self.f.viewer=('MEDICO',True);self.patient_consent=False;self.assertEqual(self.adapter.tick(),0)
+        self.f.engine.provider._current_read_authority=None
+        with self.assertRaises(PermissionError):self.adapter.tick()
+        self.running=False;self.assertEqual(self.adapter.tick(),0)
+    def test_attempted_unknown_and_tombstone_never_reopened(self):
+        self.adapter.tick();row=next(iter(self.queue.values()))
+        for state in ('attempted','unknown','none'):
+            row['state']=state
+            self.assertEqual(self.adapter.tick(),0);self.assertEqual(row['state'],state)
+    def test_cancelled_lineage_never_prepares(self):
+        # Real cancellation stages/projection; only HTTP factory is the prior double.
+        self.adapter.tick();self.f.engine.cancel_enabled=True
+        self.f.engine.factory=self.r.default_policy
+        plan=self.f.turn('CANCELAR')[1]
+        button=plan['interactive']['action']['buttons'][0]['reply']['id']
+        self.f.turn(button,'button_reply','c'*64)
+        self.assertEqual(self.f.run_cancel().state,'applied')
+        self.assertEqual(self.adapter.tick(),0)
+        self.assertFalse(self.f.book['active']);self.assertTrue(all(x['state']=='none' for x in self.queue.values()))
+
+class WiringTests(unittest.TestCase):
+    def test_host_optin_reuses_existing_consumer_and_throttles(self):
+        import test_family_operator_write_factory as wf
+        from nexus_adaptacao.google_integration_runtime import GoogleIntegrationRuntime
+        from nexus_adaptacao.family_supervised_host import create_operator_supervised_host
+        f=wf.Tests();f.setUp();self.addCleanup(f.doCleanups);p=f.f
+        args=dict(google_runtime=GoogleIntegrationRuntime({},read_reader_factory=lambda _:None),provider=p.provider,
+            authority=p.authority,snapshot_reader=p.snapshot,policies=f.policies,vault=f.vault,
+            transport_factory=f.factory._transport,clock=lambda:p.f.now,capacity=1,enabled=True)
+        host=create_operator_supervised_host(**args);self.addCleanup(host.stop)
+        self.assertIsNone(host._briefing);self.assertIsNone(host._briefing_delivery)
+        host=create_operator_supervised_host(**args,briefing_enabled=True,briefing_doctor_digest='d'*64);self.addCleanup(host.stop)
+        self.assertIs(host._worker._composition._cancel._briefing_invalidate,m.invalidate_in_transaction)
+        self.assertFalse(host._worker._composition._cancel.cancel_enabled)
+        self.assertFalse(host._worker._composition._cancel.reschedule_enabled)
+        with patch.object(host._briefing,'tick',return_value=1) as tick:
+            host._prepare_briefings();tick.assert_not_called()
+            host._active.set();host._ready.set()
+            host._prepare_briefings();host._prepare_briefings();tick.assert_called_once()
+            host._active.clear();host._prepare_briefings();tick.assert_called_once()
+        host._active.set();host._next_briefing=0
+        with patch.object(host._briefing,'tick',side_effect=ValueError('PRIVATE ANSWER')):
+            with self.assertLogs('nexus.meta.family',level='WARNING') as captured:host._prepare_briefings()
+        self.assertNotIn('PRIVATE ANSWER',' '.join(captured.output))
+        self.assertIn('NEXUS_BRIEFING result=unavailable',' '.join(captured.output))
+    def test_formatter_whitelist_and_newlines(self):
+        text=professional_briefing_text(dict(motivo_consulta='Teste\n somente',tipo_consulta='retorno',
+            possui_exames=True,quais_exames=['Exame\r\n fictício'],private_notes='SECRET'))
+        self.assertEqual(len(text.splitlines()),3);self.assertNotIn('SECRET',text)
+        self.assertIn('Exame fictício',text)
+        with self.assertRaises(ValueError):professional_briefing_text(dict(motivo_consulta='x',tipo_consulta='nao_informado',possui_exames=False,quais_exames=[]))
+
+class DeliveryWiringTests(unittest.TestCase):
+    def test_explicit_delivery_dependencies_and_same_consumer(self):
+        import test_family_operator_write_factory as wf
+        from nexus_adaptacao.google_integration_runtime import GoogleIntegrationRuntime
+        from nexus_adaptacao.family_supervised_host import create_operator_supervised_host
+        from nexus_adaptacao.family_doctor_briefing_delivery import DoctorBriefingDelivery
+        f=wf.Tests();f.setUp();self.addCleanup(f.doCleanups);p=f.f
+        args=dict(google_runtime=GoogleIntegrationRuntime({},read_reader_factory=lambda _:None),provider=p.provider,
+            authority=p.authority,snapshot_reader=p.snapshot,policies=f.policies,vault=f.vault,
+            transport_factory=f.factory._transport,clock=lambda:p.f.now,capacity=1,enabled=True)
+        with self.assertRaises(ValueError):create_operator_supervised_host(**args,briefing_delivery_enabled=True)
+        host=create_operator_supervised_host(**args,briefing_enabled=True,briefing_doctor_digest='d'*64,
+            briefing_delivery_enabled=True,briefing_recipient_resolver=lambda *a:None,
+            briefing_transport=lambda *a,**k:None,briefing_digest_key=b'synthetic-briefing-key-123456789012345')
+        self.addCleanup(host.stop)
+        self.assertIs(type(host._briefing_delivery),DoctorBriefingDelivery)
+        self.assertIs(host._briefing_delivery.preparer,host._briefing)
+        order=[];host._active.set();host._ready.set()
+        with patch.object(host._briefing,'tick',side_effect=lambda:order.append('prepare')):
+            with patch.object(host._briefing_delivery,'drain_once',side_effect=lambda:order.append('deliver')):
+                host._prepare_briefings()
+        self.assertEqual(order,['prepare','deliver'])
