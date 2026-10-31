@@ -1,0 +1,41 @@
+name: NEXUS — two-hour candidate PostgreSQL manual
+
+# Manual only. No push/PR/schedule trigger, deployment, provider or secret input.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nexus-candidate-postgres-manual
+  cancel-in-progress: false
+jobs:
+  candidate-real-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16.15
+        env:
+          POSTGRES_USER: agent
+          POSTGRES_PASSWORD: fixture-local-only
+          POSTGRES_DB: nexus_test
+        ports:
+          - 127.0.0.1:55449:5432
+        options: >-
+          --health-cmd "pg_isready -U agent -d nexus_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout immutable approved code and 27-case harness
+        uses: actions/checkout@v4
+        with:
+          ref: e4f99d14a4b15de677bcd482722fb4eaad7ba689
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned test database driver only
+        run: python -m pip install --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
+      - name: Validate only disposable PostgreSQL fixture
+        run: bash tools/twohour_pg_validation/run.sh
