@@ -30,7 +30,7 @@ jobs:
       - name: Checkout immutable approved fullflow code and 15-case delta harness
         uses: actions/checkout@v4
         with:
-          ref: 19a9bd95727ae2235fd1e218a23ca233220bc46c
+          ref: 023e80ea72c4cf01b9a40002f52fc0bf68d6c6c4
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
