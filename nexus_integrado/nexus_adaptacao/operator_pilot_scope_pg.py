@@ -167,6 +167,69 @@ def build_scoped_current_family_provider(*, scope_repository, snapshot_reader,
         current_read_authority=authority,occupancy_authority=occupancy_authority,
         snapshot_reader=snapshot_reader,binding=authority._binding,enabled=True)
 
+@dataclass(frozen=True,repr=False)
+class ProtectedPostPilotConfig:
+    """Trusted constructor input, never decoded from HTTP or proof of authority.
+
+    Runtime policies/consent still authorize each operation. Scope is pinned to
+    the authenticated operator READ binding before any host is constructed.
+    """
+    clinic: str
+    professional: str
+    cancel_enabled: bool=False
+    reschedule_enabled: bool=False
+    briefing_enabled: bool=False
+    briefing_delivery_enabled: bool=False
+    preference_enabled: bool=False
+    doctor_menu_enabled: bool=False
+    history_enabled: bool=False
+    history_report_enabled: bool=False
+    briefing_doctor_digest: str=None
+    doctor_menu_binding: object=None
+    briefing_recipient_resolver: object=None
+    briefing_transport: object=None
+    briefing_digest_key: bytes=None
+
+    def __repr__(self):return 'ProtectedPostPilotConfig(<protected>)'
+
+    def host_options(self,clinic,professional):
+        from .family_doctor_menu_pg import DoctorMenuBinding
+        if (any(type(x) is not str or not x for x in (self.clinic,self.professional))
+                or (self.clinic,self.professional)!=(clinic,professional)):
+            raise ValueError('Post-pilot scope mismatch')
+        flags=('cancel_enabled','reschedule_enabled','briefing_enabled','briefing_delivery_enabled',
+               'preference_enabled','doctor_menu_enabled','history_enabled','history_report_enabled')
+        if any(type(getattr(self,k)) is not bool for k in flags):raise ValueError('Explicit gates required')
+        if (self.history_enabled and not self.doctor_menu_enabled
+                or self.history_report_enabled and not self.history_enabled
+                or self.briefing_delivery_enabled and not self.briefing_enabled):
+            raise ValueError('Missing post-pilot prerequisite')
+        b=self.doctor_menu_binding
+        if self.doctor_menu_enabled:
+            if (type(b) is not DoctorMenuBinding or (b.clinic,b.professional)!=(clinic,professional)
+                    or type(b.contact_digest) is not str or not re.fullmatch('[0-9a-f]{64}',b.contact_digest)):
+                raise ValueError('Scoped doctor binding required')
+        elif b is not None:raise ValueError('Unused doctor binding')
+        if self.briefing_enabled:
+            if (type(self.briefing_doctor_digest) is not str
+                    or not re.fullmatch('[0-9a-f]{64}',self.briefing_doctor_digest)):
+                raise ValueError('Explicit briefing recipient required')
+        elif self.briefing_doctor_digest is not None:raise ValueError('Unused briefing recipient')
+        delivery=(self.briefing_recipient_resolver,self.briefing_transport,self.briefing_digest_key)
+        if self.briefing_delivery_enabled:
+            if (not callable(delivery[0]) or not callable(delivery[1])
+                    or type(delivery[2]) is not bytes or len(delivery[2])<32):
+                raise ValueError('Explicit delivery dependencies required')
+            from .family_doctor_briefing_meta import DoctorMetaTemplateTransport,ProcessDoctorCustody
+            if type(delivery[1]) is DoctorMetaTemplateTransport:
+                owner=getattr(delivery[0],'__self__',None)
+                if type(owner) is not ProcessDoctorCustody or delivery[1].custody is not owner:
+                    raise ValueError('Bounded shared custody required')
+        elif any(x is not None for x in delivery):raise ValueError('Unused delivery dependencies')
+        return {k:getattr(self,k) for k in (*flags,'briefing_doctor_digest','doctor_menu_binding',
+                'briefing_recipient_resolver','briefing_transport','briefing_digest_key')}
+
+
 class ScopedOperatorHostBuilder:
     """Explicit control-route builder; all dependencies must already exist.
 
@@ -176,7 +239,7 @@ class ScopedOperatorHostBuilder:
     """
     def __init__(self, *, runtime, reader, connect, cipher, index_key, clock,
                  service_id, occupancy_authority=None, policies, vault,
-                 transport_factory, capacity, enabled=False):
+                 transport_factory, capacity, enabled=False, postpilot=None):
         from .google_integration_runtime import GoogleIntegrationRuntime
         from .google_operator_calendar_reader import GoogleOperatorCalendarReader
         from .google_oauth_pg_storage import EnvelopeCipher
@@ -192,6 +255,10 @@ class ScopedOperatorHostBuilder:
                 or type(service_id) is not str or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',service_id)
                 or type(capacity) is not int or not 1<=capacity<=1000):
             raise ValueError('Explicit protected supervisor dependencies required')
+        if postpilot is not None:
+            if type(postpilot) is not ProtectedPostPilotConfig:raise ValueError('Protected configuration required')
+            postpilot.host_options(postpilot.clinic,postpilot.professional)
+        self._postpilot=postpilot
         self._runtime,self._reader,self._connect,self._cipher,self._index,self._clock=runtime,reader,connect,cipher,index_key,clock
         self._service,self._occupancy,self._policies,self._vault,self._transport,self._capacity=(
             service_id,occupancy_authority,policies,vault,transport_factory,capacity)
@@ -205,6 +272,7 @@ class ScopedOperatorHostBuilder:
         read=self._reader.check_read_authorization(environ)
         binding=(context.operator_id,context.clinic_id,context.calendar_id,context.expected_google_account,
                  read.scope.professional_id,read.scope.unit_id)
+        options={} if self._postpilot is None else self._postpilot.host_options(context.clinic_id,read.scope.professional_id)
         authority=CurrentOperatorReadAuthority(reader=self._reader,environ=environ,binding=binding,
             connect=self._connect,cipher=self._cipher,index_key=self._index,clock=self._clock,enabled=True)
         snapshot=OperatorSnapshotReader(reader=self._reader,environ=environ,binding=binding,enabled=True)
@@ -213,4 +281,4 @@ class ScopedOperatorHostBuilder:
             occupancy_authority=self._occupancy,enabled=True)
         return create_operator_supervised_host(google_runtime=self._runtime,provider=provider,authority=authority,
             snapshot_reader=snapshot,policies=self._policies,vault=self._vault,
-            transport_factory=self._transport,clock=self._clock,capacity=self._capacity,enabled=True)
+            transport_factory=self._transport,clock=self._clock,capacity=self._capacity,enabled=True,**options)

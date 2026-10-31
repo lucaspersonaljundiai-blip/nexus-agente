@@ -1,0 +1,28 @@
+Protected post-pilot builder — local increment on d69a6c40
+
+ScopedOperatorHostBuilder accepts optional ProtectedPostPilotConfig only from
+the trusted constructor, alongside existing protected dependencies. No HTTP,
+environment-variable or patient-input parser was added. Omission preserves the
+existing CREATE composition, with every new feature off. Typed frozen options
+are configuration, never evidence of authorization or consent.
+
+Configuration is validated before composition and rechecked against the live
+authenticated operator clinic/professional READ binding on each builder call.
+Doctor assignment must match that scope. History requires menu; reports require
+history; delivery requires preparation, explicit recipient, resolver, transport
+and key. Concrete Meta transport retains the shared bounded-custody requirement.
+Unused dependencies and non-boolean gates are rejected. Repr hides bindings and
+keys. Runtime scope records, independent operation policies, consent, lifecycle,
+recipient/template authorization and transaction checks remain unchanged.
+
+All eight gates and five dependency arguments reach the existing host factory.
+No launcher instantiates this configuration automatically. No real configuration,
+identity, template, grant, credential, DDL or network call is supplied by this change.
+Existing v3-only initial-booking and one-change/per-contact limitations remain.
+
+Focused validation: test_operator_pilot_scope_pg.py (9 tests). Real builder and
+host objects, simulated READ and DBAPI dependencies; no PostgreSQL or provider
+integration claim. Covers default-off composition, independent operation gates,
+all enabled components mounted without starting a thread, invalid/missing
+dependencies, wrong clinic/professional and existing scope/policy rejection cases.
+Library remains blocked by 403; no retry. Publication requires separate approval.

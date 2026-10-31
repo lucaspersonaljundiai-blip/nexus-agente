@@ -137,10 +137,61 @@ class Tests(unittest.TestCase):
         with patch.object(a.reader,'check_read_authorization',return_value=policy):
             host=builder(a.env,a.context)
         provider=host._worker._provider
+        self.assertIsNone(host._worker._composition._cancel)
+        self.assertIsNone(host._worker._composition._doctor_menu)
+        self.assertIsNone(host._worker._composition._history_reports)
+        self.assertFalse(host._worker._composition._preference_enabled)
+        self.assertIsNone(host._briefing)
         self.assertEqual(provider._config(Cursor(self),'clinic')[0].service.service_id,'service')
         self.scope[3]=True
         with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'clinic')
         self.assertIsNone(host._thread)
         host.stop()
+        from nexus_adaptacao.operator_pilot_scope_pg import ProtectedPostPilotConfig
+        from nexus_adaptacao.family_doctor_menu_pg import DoctorMenuBinding
+        from dataclasses import replace
+        self.scope[3]=False
+        config=ProtectedPostPilotConfig('clinic','professional',cancel_enabled=True,
+            reschedule_enabled=True,preference_enabled=True,doctor_menu_enabled=True,
+            history_enabled=True,history_report_enabled=True,briefing_enabled=True,
+            briefing_delivery_enabled=True,briefing_doctor_digest='d'*64,
+            doctor_menu_binding=DoctorMenuBinding('clinic','professional','d'*64),
+            briefing_recipient_resolver=lambda *a:None,briefing_transport=lambda *a:None,
+            briefing_digest_key=b'x'*32)
+        with patch.object(a.reader,'check_read_authorization',return_value=policy):
+            configured=ScopedOperatorHostBuilder(**args,enabled=True,postpilot=config)(a.env,a.context)
+            self.addCleanup(configured.stop)
+            composition=configured._worker._composition
+            self.assertTrue(composition._preference_enabled)
+            self.assertTrue(composition._cancel.cancel_enabled)
+            self.assertTrue(composition._cancel.reschedule_enabled)
+            self.assertIsNotNone(composition._doctor_menu._history)
+            self.assertIsNotNone(composition._history_reports)
+            self.assertIsNotNone(configured._briefing_delivery)
+            self.assertIsNone(configured._thread)
+            for wrong in (replace(config,clinic='foreign'),replace(config,professional='foreign')):
+                # Keep dependent binding consistent so rejection is specifically
+                # against the authenticated READ scope at call time.
+                wrong=replace(wrong,doctor_menu_binding=DoctorMenuBinding(wrong.clinic,wrong.professional,'d'*64))
+                builder=ScopedOperatorHostBuilder(**args,enabled=True,postpilot=wrong)
+                with self.assertRaises(ValueError):builder(a.env,a.context)
+        for invalid in (True,{},replace(config,cancel_enabled=1),
+                        replace(config,briefing_recipient_resolver=None),
+                        replace(config,doctor_menu_binding=None),replace(config,history_enabled=False)):
+            with self.assertRaises(ValueError):ScopedOperatorHostBuilder(**args,enabled=True,postpilot=invalid)
+
+    def test_postpilot_gates_are_independent_and_not_request_configuration(self):
+        from dataclasses import replace
+        from nexus_adaptacao.operator_pilot_scope_pg import ProtectedPostPilotConfig
+        config=ProtectedPostPilotConfig('clinic','professional')
+        self.assertFalse(any(v for k,v in config.host_options('clinic','professional').items() if k.endswith('_enabled')))
+        for gate in ('cancel_enabled','reschedule_enabled','preference_enabled'):
+            options=replace(config,**{gate:True}).host_options('clinic','professional')
+            self.assertEqual([k for k,v in options.items() if k.endswith('_enabled') and v],[gate])
+        for change in ({'history_enabled':True},{'history_report_enabled':True},
+                       {'briefing_delivery_enabled':True},{'briefing_enabled':True},
+                       {'doctor_menu_enabled':True},{'briefing_digest_key':b'x'*32}):
+            with self.assertRaises(ValueError):replace(config,**change).host_options('clinic','professional')
+        self.assertNotIn('clinic',repr(config))
 
 if __name__=='__main__':unittest.main()
