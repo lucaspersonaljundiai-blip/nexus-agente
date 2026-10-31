@@ -227,3 +227,15 @@ A pesquisa de [JL Sales](https://jlsales.com.br/) identificou uma **oferta decla
 **Gmail realmente consultado:** `nexusia69@gmail.com`, 3 itens na busca `in:inbox after:2026/10/30` sem paginação: RD Saúde **automática**; falhas Eccho e Madero **históricas de patrocinadores**, já em #180. Não houve nova resposta humana relevante ou bounce novo constatado nesse recorte. Não repetir comentário de zero em #180; não misturar clínicas com patrocinadores.
 
 **EXECUTADO:** pesquisa, deduplicação textual, Gmail e documento interno. **NÃO EXECUTADO:** mensagens externas, ligações, custos, propostas, treinamento humano ou atividade comprovada de agente separado. **BLOQUEIOS:** linha própria e autorização, adequação do canal de pesquisa e acesso efetivo a gestores.
+
+
+## Complemento R96 — 31/10/2026 | Invok: parceria explícita, mas WhatsApp ausente; C01: possível sobreposição
+**Pesquisa interna; ZERO contato enviado.** [Fontes e avaliação R96](./ORACULO_R96_INVOK_PARCEIRO_COMPL_C01_TRIAGEM_2026-10-31.md).
+
+**Invok/São Paulo-SP (RESERVA SEM ID):** [site oficial](https://invok.com.br/) convida fornecedores de **serviços complementares** a discutir parceria pelo **e-mail profissional edu@invok.com.br**; [gestão em saúde](https://invok.com.br/ParaProfissionais/gestao_profissionais_da_saude) inclui dentistas e clínicas. **Não há WhatsApp oficial comprovado nesta rodada** e não há interesse NEXUS demonstrado. Não iniciar D0 e não desviar para e-mail sem autorização específica. Não promove a empresa aos 10C ou aos 9 prioritários.
+
+**Rascunho de WhatsApp SOMENTE se canal futuro confirmado + autorização:** “Olá! Sou Úrsula, da equipe do NEXUS, criado pelo Lucas. Vi que vocês atuam com gestão para dentistas e avaliam serviços complementares. Estamos pesquisando dificuldades de agenda de clínicas, sem dados de clientes. Este canal é adequado para duas perguntas rápidas e sem compromisso?” Se aceitarem: “Trabalham diretamente com proprietários/gestores?” e “Que dificuldade geral de recepção/agenda observam, sem identificar ninguém?”.
+
+**C01 Leonardo Kanzawa / Odonto Consultoria:** [site](https://odontoconsultoria.com.br/) confirma e-mail **leonardo@odontoconsultoria.com.br** e telefone **11 99504-5140**, **NÃO comprovado como WhatsApp**, além de oferta de **implantação de sistemas** para clínicas: risco de sobreposição comercial. **Não duplicar C01, não compartilhar detalhes privados do NEXUS**. Após D0 REAL e registrado + dois dias úteis completos (02/11 Finados não conta), D3 pode comportar uma ligação humana somente se autorizado e sem recusa; sem D0, **nada a ligar**.
+
+**Gmail realmente conferido:** perfil **nexusia69@gmail.com**, 3 recebimentos na janela após 30/10 (RD Saúde AUTO, Eccho/Madero devoluções **anteriores**). Janela ampliada após 29/10: 26 recebidos, majoritariamente falhas da campanha de clínicas, sem resposta humana comercial nova. Patrocinadores separados das clínicas; não duplicar zero na #180. **Não houve mensagens, ligações, gastos ou treinamento humano nesta execução.**
