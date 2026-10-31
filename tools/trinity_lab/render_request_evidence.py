@@ -45,10 +45,9 @@ def safe_request_row(row: object) -> dict[str, object] | None:
         if isinstance(name, str) and name in {'type', 'method', 'statusCode', 'path'}:
             # Contradictory/duplicated labels would make this audit ambiguous.
             # Do not silently accept the last claimed status or path.
-            if name in labels:
+            if name in labels or not isinstance(value, str):
                 return None
-            if isinstance(value, str):
-                labels[name] = value
+            labels[name] = value
     if labels.get('type') != 'request':
         return None
     method, status = labels.get('method'), labels.get('statusCode')
