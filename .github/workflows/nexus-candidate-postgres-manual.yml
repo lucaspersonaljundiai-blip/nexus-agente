@@ -27,10 +27,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable approved worker code and 8-case delta harness
+      - name: Checkout immutable approved receipt code and 5-case delta harness
         uses: actions/checkout@v4
         with:
-          ref: 179636f09fbd1198b11606751036328c49668d9b
+          ref: 6667ea9821ac00307335ca970cbcd79a7daae8c8
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -41,4 +41,4 @@ jobs:
       - name: Validate only disposable PostgreSQL fixture
         run: |
           python -I private_maintenance/check_worker_imports.py --source .
-          bash tools/twohour_pg_validation/run_worker_claim.sh
+          bash tools/twohour_pg_validation/run_receipt_lock.sh
