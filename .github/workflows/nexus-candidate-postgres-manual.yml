@@ -27,10 +27,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable approved code and 27-case harness
+      - name: Checkout immutable approved fullflow code and 15-case delta harness
         uses: actions/checkout@v4
         with:
-          ref: e4f99d14a4b15de677bcd482722fb4eaad7ba689
+          ref: d747fa38894e6c51d5021215820181543c9c1ca3
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -39,4 +39,4 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
       - name: Validate only disposable PostgreSQL fixture
-        run: bash tools/twohour_pg_validation/run.sh
+        run: bash tools/twohour_pg_validation/run_fullflow.sh
