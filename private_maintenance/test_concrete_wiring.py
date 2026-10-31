@@ -190,9 +190,9 @@ class CursorLockContractTests(WiringTests):
         from unittest.mock import patch
         from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence
         with self.assertRaises(PermissionError):self.w.run()
-        with patch('fenced_maintenance.run_finite',return_value={'status':'fixture-composition-only'}) as runner:
+        with patch.object(self.w,'_claim_execution',return_value='a'*64) as claim, patch('fenced_maintenance.run_finite',return_value={'status':'fixture-composition-only'}) as runner:
             result=self.w.run(enabled=True)
-        self.assertEqual('fixture-composition-only',result['status'])
+        self.assertEqual('fixture-composition-only',result['status']);claim.assert_called_once_with()
         args=runner.call_args.kwargs
         self.assertIs(type(args['gate']),PostgresPilotRefreshFence)
         self.assertEqual('maintenance',args['gate']._mode)

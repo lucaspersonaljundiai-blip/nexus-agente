@@ -1,0 +1,33 @@
+{
+  "planned_pg_cases": 8,
+  "executed_new_pg_cases_by_author": 0,
+  "executed_ci_runs_by_author": 0,
+  "tests": [
+    "test_01_ddl_rollback_default_and_claim_shape",
+    "test_02_ack_precedes_effects_and_restart_never_reenters",
+    "test_03_two_real_sessions_one_claim_winner",
+    "test_04_lost_commit_ack_retains_claim_zero_effects_restart_denied",
+    "test_05_precommit_failure_rolls_back_no_effect_same_object_denied",
+    "test_06_consumed_claim_immutable_delete_and_truncate_denied",
+    "test_07_runtime_acl_denied_and_column_select_custody_closed",
+    "test_08_revoked_or_code_mismatch_cannot_consume"
+  ],
+  "local_checks": {
+    "py_compile": "PASS",
+    "bash_n": "PASS",
+    "isolated_worker_clean_venv_import_constructor_discovery": "PASS",
+    "offline_guard_no_env_zero_connections": "PASS",
+    "offline_guard_four_identity_mismatches_no_DDL": "PASS"
+  },
+  "files": {
+    "WORKER_CLAIM_PG.md": "cec302955e225f29b8189c8827db061c4a457c8d347f3ccd02c73d3c43b45b4e",
+    "run_worker_claim.sh": "af99079b258213407254e74ca8ee5a1e123da348473215b7c0c4c02aa9e633ae",
+    "test_worker_claim_pg.py": "d2f2dcb2a94e67f0860142dd483690cb6cee43f5225eff32cc89d7bfc00d330c"
+  },
+  "reviewed_source_hashes": {
+    "private_maintenance/concrete_wiring.py": "911b6e73bc9c14033cacffce9eb23cf1a9f3d5f7449f4d2488ee3fbd98dc79a3",
+    "private_maintenance/private_execution_once_REVIEW_ONLY.sql": "19fd5ada7697a9bbff3e06cc6bfcfc7e717fd99bb83de11d14edcccfc7a20a3c",
+    "private_maintenance/private_approvals_REVIEW_ONLY.sql": "c2190b012dbbb4e9f52208d22c3b202912a15603377e85cfd3978a4054fd6cb7",
+    "private_maintenance/requirements-worker.txt": "a7b073fa06381e5712cc8883216d2cf3d36a4abfb80ff1b86c6a68d3a7d9c9ad"
+  }
+}

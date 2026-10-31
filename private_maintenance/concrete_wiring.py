@@ -92,7 +92,7 @@ class PrivateRuntimeWiring:
         if cur.fetchone()!=(True,True):raise PermissionError('Private approval custody mismatch')
         cur.execute('SELECT c.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user),'
             'has_table_privilege(%s,c.oid,\'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER\'),'
-            'has_any_column_privilege(%s,c.oid,\'INSERT,UPDATE,REFERENCES\') '
+            'has_any_column_privilege(%s,c.oid,\'SELECT,INSERT,UPDATE,REFERENCES\') '
             'FROM pg_catalog.pg_class c WHERE c.oid=%s::regclass',
             (common.migrate.ROLE,common.migrate.ROLE,self.APPROVAL_TABLE))
         if cur.fetchone()!=(True,False,False):raise PermissionError('Approval custody expanded')
@@ -176,6 +176,50 @@ class PrivateRuntimeWiring:
         conn=self.connect()
         try:return PrivateMaintenancePorts(adapter=adapter,connection=conn,fence=fence,env=self.env,early_refresh=a)
         except Exception:conn.close();raise
+    def _claim_execution(self):
+        """Consume the exact approval once; no provider before known commit ACK.
+
+        Operational claim fields are deliberately outside the immutable approval
+        snapshot. They never loosen approval comparisons or change its authority.
+        A duplicate/restart/lost ACK cannot resume or clear this write-once record.
+        """
+        import secrets
+        if getattr(self,'_execution_attempted',False):
+            raise PermissionError('Execution already attempted; reconcile privately')
+        self._execution_attempted=True
+        owner=secrets.token_hex(32)
+        if owner==self.custodian_nonce:raise PermissionError('Distinct execution identity required')
+        with self._connection() as conn,conn.cursor() as cur:
+            self._custody(cur)
+            # Exclusive approval-row lock first avoids two FOR SHARE holders
+            # deadlocking while upgrading to the single-use CAS below.
+            cur.execute('SELECT execution_claim_nonce,execution_claimed_at FROM '+self.APPROVAL_TABLE+
+                ' WHERE group_id=%s AND run_id=%s AND custodian_nonce=%s FOR UPDATE',
+                (self.read_hash,self.run_id,self.custodian_nonce))
+            if cur.fetchone()!=(None,None):
+                raise PermissionError('Private execution already consumed or absent')
+            a=self._approval(cur,owner)
+            self._capture(cur,a)
+            cur.execute('UPDATE '+self.APPROVAL_TABLE+
+                ' SET execution_claim_nonce=%s,execution_claimed_at=clock_timestamp()'
+                ' WHERE group_id=%s AND run_id=%s AND custodian_nonce=%s'
+                ' AND execution_claim_nonce IS NULL AND execution_claimed_at IS NULL'
+                ' AND reference=%s AND code_hash=%s AND deployment_ref=%s'
+                ' AND revoked=FALSE AND read_authorized=TRUE AND write_authorized=TRUE'
+                ' AND clock_timestamp()>=valid_from AND clock_timestamp()<approved_until'
+                ' RETURNING execution_claim_nonce,execution_claimed_at',
+                (owner,self.read_hash,self.run_id,self.custodian_nonce,a.reference,
+                 self.code_hash,self.deployment_ref))
+            row=cur.fetchone()
+            if row is None or len(row)!=2 or row[0]!=owner or cur.fetchone() is not None:
+                raise PermissionError('Private execution already consumed or approval changed')
+            a.check(row[1])
+            if self._approval(cur,owner)!=a:
+                raise PermissionError('Approval changed before execution claim commit')
+            self._capture(cur,a)
+            conn.commit()  # Any exception/lost ACK stops; NEVER read back to resume.
+        return owner
+
     def run(self,*,enabled=False):
         """Fully composed finite private entry point; never auto-run or discover env.
 
@@ -191,6 +235,7 @@ class PrivateRuntimeWiring:
         if enabled is not True or threading.current_thread() is not threading.main_thread():
             raise PermissionError('Explicit private main-thread run required')
         try:
+            self._claim_execution()
             owner=secrets.token_hex(32) # before first approval transaction
             approved=self.approval_factory(owner)
             gate=PostgresPilotRefreshFence(connect=self.connect,group_id=self.read_hash,

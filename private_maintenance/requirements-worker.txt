@@ -1,0 +1,10 @@
+# Proposal only. Official PyPI pins, source versions recorded in TEST_DEPENDENCIES.
+# psycopg retains the version validated by the isolated PostgreSQL workflow.
+psycopg[binary]==3.2.10
+typing_extensions==4.16.0
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.12
+google-auth==2.62.0
+pyasn1==0.6.5
+pyasn1_modules==0.4.2
