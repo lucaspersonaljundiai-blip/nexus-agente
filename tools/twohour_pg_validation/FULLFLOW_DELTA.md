@@ -1,6 +1,7 @@
 # Future isolated PostgreSQL fullflow delta — PREPARED, NOT EXECUTED
 
-**15 new cases planned. 0 new database tests/CI runs executed by this preparation.**
+**15 delta cases. Latest run41249773794: 1 PASS, 14 errors at fixture ingestion.**
+The URI fixture correction below has not been rerun in PostgreSQL/CI.
 No server launch, CI dispatch, publication, deployment, provider call, or new cost.
 The prior 27-case suite remains unchanged and is not repeated by this entrypoint.
 
@@ -96,3 +97,15 @@ Official CPython3.11 Linux wheels for the complete pinned set were also resolved
 and downloaded successfully. No local Python3.11 interpreter was available; no
 new PostgreSQL execution or CI rerun occurred during this correction. The selected
 fixture import graph does not require Google SDK/requests; no OAuth is performed.
+
+## Fixture URI correction after second CI attempt
+Run41249773794 installed all dependencies successfully and passed the DDL case.
+Fourteen cases stopped at the unchanged input guard: the fixture supplied libpq
+key/value DSN where signed-ingest requires postgresql:// or postgres:// URI.
+Only the fixture now supplies a fixed URI at that boundary; SQL connectors retain
+the original DSN. conninfo_to_dict proves exact equivalence (loopback55449, fake
+agent/nexus_test, same timeout/sslmode/options). In a clean isolated Python venv,
+actual signed CANCELAR and REMARCAR ingestion pass the original input guards and
+reach an injected connection sentinel before any DB I/O. All15 cases still import.
+No product guard/schema/seed/authority was changed or bypassed. Downstream cases
+remain unvalidated until a separately authorized CI run; no automatic rerun.

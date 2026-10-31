@@ -21,6 +21,9 @@ from nexus_adaptacao.family_cancel_notice_pg import FamilyCancelNoticePG
 
 ROOT=Path(__file__).resolve().parents[3]
 from test_real_pg import DSN, BASE
+# Unchanged signed-ingest guard requires URI syntax; same fixed disposable target.
+# SQL connectors retain DSN; only the validated ingest boundary receives the URI.
+INGEST_DSN_URI='postgresql://agent:fixture-local-only@127.0.0.1:55449/nexus_test?hostaddr=127.0.0.1&connect_timeout=5&sslmode=disable&options='
 KEY=b'fictional-local-digest-key-1234567890'; SECRET=b'fictional-local-meta-secret-1234567890'
 PHONE=pilot.TEST_NUMBER; SENDER='5511999999999'
 CONTACT=pilot._digest(KEY,'family_contact','clinic',SENDER)
@@ -155,7 +158,7 @@ class Case:
         inspect_signed_webhook(raw,signature,app_secret=SECRET,clinic_phone_ids={'clinic':PHONE})
         # Only replaces protected service connection with explicit disposable socket.
         with patch('nexus_adaptacao.google_service_scram_pg.connect_service',side_effect=lambda *a,**kw:connect()):
-            return self.composition.ingest(raw,clinic_id='clinic',digest_key=KEY,test_phone_number_id=PHONE,dsn=DSN,offer_ttl_seconds=60)
+            return self.composition.ingest(raw,clinic_id='clinic',digest_key=KEY,test_phone_number_id=PHONE,dsn=INGEST_DSN_URI,offer_ttl_seconds=60)
 
     def confirm(self):
         prompt=self.ingest('CANCELAR','wamid.request')

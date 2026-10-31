@@ -1,7 +1,7 @@
 {
   "planned_delta_tests": 15,
-  "executed_new_db_tests": 0,
-  "executed_new_ci_runs": 1,
+  "executed_new_db_tests": 15,
+  "executed_new_ci_runs": 2,
   "test_names": [
     "test_01_ddl_defaults_review_rollback_and_deferred_fk",
     "test_02_cancel_happy_atomic_outbox",
@@ -30,20 +30,23 @@
     "import_only_discovery": "PASS: 15 cases; no database connection",
     "offline_guard": "PASS: absent acknowledgement -> zero connections; four identity/version mismatches -> SELECT only, no DROP/DDL",
     "clean_venv": "PASS Python3.12.14 -I; no ambient .test-deps; all15 cases imported, DB connect prohibited; pip check PASS",
-    "python311_wheels": "PASS official PyPI complete pinned Linux wheels resolved/downloaded; not interpreter execution"
+    "python311_wheels": "PASS official PyPI complete pinned Linux wheels resolved/downloaded; not interpreter execution",
+    "fixture_URI": "PASS clean venv -I: libpq/URI exact conninfo equality, both signed inputs pass real guard to connection sentinel, no DB",
+    "pg_after_URI_fix": "NOT EXECUTED; requires new approval"
   },
   "files": {
     "test_fullflow_pg.py": "fb27e8c5f141154c8aa1653d722557cff61a4caa322c315e892d916b9bba3e92",
     "run_fullflow.sh": "e58ba85a40f4a9ef7c14bb65be6f65dd75f142e051cf10c33cecd27f06f05f33",
-    "FULLFLOW_DELTA.md": "92c3ea4c2a8b579ff85fb2ba5dcaf9b34a7638aa4755b08bc4d537ec0bc27e60",
-    "fullflow_fixture/manual_cancel_pg16.py": "0bd67d70ad76b8fec53f3fda4a618e4308ca767568b0633c080f169f53e099c1",
+    "FULLFLOW_DELTA.md": "a169e4a8cd0ae7c81e383bdfec922cdd6a8bb2824a92f069efac16f1307ea138",
+    "fullflow_fixture/manual_cancel_pg16.py": "435b9a4a138b91b7790a7813dcad551b22f8057e2351f45ab8958baa07422977",
     "fullflow_fixture/manual_reschedule_concurrency_pg16.py": "b368a6366fb09ecb27ab6fd7915e61712d217a52ddebfadf0fb0b499cfbeabe0",
     "fullflow_fixture/manual_reschedule_pg16.py": "4020415823ba8995a2fdb84da4498ad473e1c91288383eda170a1a597e10316d"
   },
   "runtime_implementation_digest": "98eb6f62206f99cfcc11428ea03bf9fd051d424acb470ff14eaacc04d696291f",
   "last_ci_result": {
-    "run_id": 41249043565,
-    "status": "failed_before_cases_missing_cryptography",
-    "executed_cases": 0
+    "run_id": 41249773794,
+    "status": "1_pass_14_fixture_input_errors",
+    "passed": 1,
+    "errors": 14
   }
 }
