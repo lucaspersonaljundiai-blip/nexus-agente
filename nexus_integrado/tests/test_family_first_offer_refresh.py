@@ -111,6 +111,9 @@ class Tests(unittest.TestCase):
         worker._provider=f.provider;worker._authority=SimpleNamespace(_binding=('operator','clinic'))
         app=composition.FamilyCalendarPilotComposition.__new__(composition.FamilyCalendarPilotComposition)
         app._enabled=True;app._provider=f.provider;app._adapter=object()
+        # This fixture bypasses __init__; keep optional host integrations off.
+        app._cancel=None;app._doctor_menu=None;app._history_reports=None
+        app._preference_enabled=False
         active=[True];calls=[]
         def refresh(clinic):
             self.assertEqual(f.active,0);self.assertFalse(f.locked)
