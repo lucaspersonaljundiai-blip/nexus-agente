@@ -27,16 +27,18 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable approved fullflow code and 15-case delta harness
+      - name: Checkout immutable approved worker code and 8-case delta harness
         uses: actions/checkout@v4
         with:
-          ref: 023e80ea72c4cf01b9a40002f52fc0bf68d6c6c4
+          ref: 179636f09fbd1198b11606751036328c49668d9b
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install pinned test database driver only
+      - name: Install pinned private-worker test dependencies
         run: |
-          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
+          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
       - name: Validate only disposable PostgreSQL fixture
-        run: bash tools/twohour_pg_validation/run_fullflow.sh
+        run: |
+          python -I private_maintenance/check_worker_imports.py --source .
+          bash tools/twohour_pg_validation/run_worker_claim.sh
