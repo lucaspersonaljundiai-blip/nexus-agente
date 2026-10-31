@@ -101,6 +101,10 @@ def main() -> int:
     try:
         source = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys)
         if isinstance(source, dict):
+            # An upstream error cannot prove zero requests, even when a response
+            # also contains a syntactically empty logs array.
+            if 'error' in source or 'errors' in source:
+                raise ValueError('invalid_render_error_envelope')
             rows = source.get('logs')
             # Render can return only the first page of a larger log window.
             # A partial page must not be reported as a complete/empty result.
