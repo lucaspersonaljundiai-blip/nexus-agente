@@ -36,6 +36,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install pinned test database driver only
-        run: python -m pip install --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
+        run: |
+          python -m pip install --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
       - name: Validate only disposable PostgreSQL fixture
         run: bash tools/twohour_pg_validation/run.sh
