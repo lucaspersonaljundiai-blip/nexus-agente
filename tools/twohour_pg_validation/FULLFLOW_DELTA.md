@@ -59,7 +59,7 @@ After approval, the publisher may point its sole test step to:
 bash tools/twohour_pg_validation/run_fullflow.sh
 ```
 
-Keep same `requirements.txt` (psycopg[binary]3.2.10), loopback55449, fake agent/
+Use pinned `requirements.txt` (psycopg plus the cryptography import chain), loopback55449, fake agent/
 nexus_test identity, version160015, timeout10minutes, contents:read, no secrets,
 no deploy, no artifact upload, no external DB. Pin the final reviewed code+harness
 commit; do not use a branch checkout. No workflow modification/dispatch is part
@@ -83,3 +83,16 @@ UNKNOWN-fence transition is explicitly driven in the fixture; it does not prove
 automatic private maintenance orchestration or journal drain integration.
 No production ACL/RLS, OAuth/SCRAM/TLS, full supervisor/WSGI lifecycle, actual
 provider effects, live send, or operational readiness claim follows this suite.
+
+## Dependency correction after first CI attempt
+Run41249043565 failed before collecting/executing cases: AESGCM imports required
+cryptography, absent from the original psycopg-only requirements. Local .test-deps
+had masked this missing dependency. Requirements now pin cryptography50.0.2,
+cffi2.1.1, pycparser3.12 and typing_extensions4.16.0 from the original recorded
+TEST_DEPENDENCIES, retaining psycopg[binary]3.2.10. Packages were obtained from
+https://pypi.org/simple. A NEW isolated venv (Python3.12.14, -I, no PYTHONPATH or
+.test-deps) imports all15 cases with psycopg.connect prohibited; pip check passes.
+Official CPython3.11 Linux wheels for the complete pinned set were also resolved
+and downloaded successfully. No local Python3.11 interpreter was available; no
+new PostgreSQL execution or CI rerun occurred during this correction. The selected
+fixture import graph does not require Google SDK/requests; no OAuth is performed.

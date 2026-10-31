@@ -1,1 +1,6 @@
+# Official PyPI; runtime imports exercised by the selected fullflow PG fixtures.
 psycopg[binary]==3.2.10
+typing_extensions==4.16.0
+cryptography==50.0.2
+cffi==2.1.1
+pycparser==3.12

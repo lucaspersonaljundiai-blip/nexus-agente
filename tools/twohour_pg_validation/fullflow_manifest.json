@@ -1,7 +1,7 @@
 {
   "planned_delta_tests": 15,
   "executed_new_db_tests": 0,
-  "executed_new_ci_runs": 0,
+  "executed_new_ci_runs": 1,
   "test_names": [
     "test_01_ddl_defaults_review_rollback_and_deferred_fk",
     "test_02_cancel_happy_atomic_outbox",
@@ -21,21 +21,29 @@
   ],
   "source_pr184": "3e79d16f278f2849bd544d93af3e4f69b66d36b0",
   "dependencies": {
-    "test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8"
+    "test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
+    "requirements.txt": "a2b5b7c3e1bc97b32b81c60395e48d0d4ac4600f8cee33d4d38bfbb14e77dac4"
   },
   "validation": {
     "py_compile": "PASS",
     "bash_n": "PASS",
     "import_only_discovery": "PASS: 15 cases; no database connection",
-    "offline_guard": "PASS: absent acknowledgement -> zero connections; four identity/version mismatches -> SELECT only, no DROP/DDL"
+    "offline_guard": "PASS: absent acknowledgement -> zero connections; four identity/version mismatches -> SELECT only, no DROP/DDL",
+    "clean_venv": "PASS Python3.12.14 -I; no ambient .test-deps; all15 cases imported, DB connect prohibited; pip check PASS",
+    "python311_wheels": "PASS official PyPI complete pinned Linux wheels resolved/downloaded; not interpreter execution"
   },
   "files": {
     "test_fullflow_pg.py": "fb27e8c5f141154c8aa1653d722557cff61a4caa322c315e892d916b9bba3e92",
     "run_fullflow.sh": "e58ba85a40f4a9ef7c14bb65be6f65dd75f142e051cf10c33cecd27f06f05f33",
-    "FULLFLOW_DELTA.md": "87f3c6f4ba4260d32b6ed83cf73a8b5124ba2d2b9f6be2bf38b142bb1d5bbdf7",
+    "FULLFLOW_DELTA.md": "92c3ea4c2a8b579ff85fb2ba5dcaf9b34a7638aa4755b08bc4d537ec0bc27e60",
     "fullflow_fixture/manual_cancel_pg16.py": "0bd67d70ad76b8fec53f3fda4a618e4308ca767568b0633c080f169f53e099c1",
     "fullflow_fixture/manual_reschedule_concurrency_pg16.py": "b368a6366fb09ecb27ab6fd7915e61712d217a52ddebfadf0fb0b499cfbeabe0",
     "fullflow_fixture/manual_reschedule_pg16.py": "4020415823ba8995a2fdb84da4498ad473e1c91288383eda170a1a597e10316d"
   },
-  "runtime_implementation_digest": "98eb6f62206f99cfcc11428ea03bf9fd051d424acb470ff14eaacc04d696291f"
+  "runtime_implementation_digest": "98eb6f62206f99cfcc11428ea03bf9fd051d424acb470ff14eaacc04d696291f",
+  "last_ci_result": {
+    "run_id": 41249043565,
+    "status": "failed_before_cases_missing_cryptography",
+    "executed_cases": 0
+  }
 }
