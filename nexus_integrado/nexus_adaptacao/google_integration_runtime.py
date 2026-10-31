@@ -40,6 +40,15 @@ from .google_operator_identification_http import GoogleOperatorIdentificationHTT
 from .google_operator_candidate_pg import PostgresIdentificationCandidateIntake
 from .google_operator_login import _digest as _login_digest
 
+PILOT_PROFILE_SETTING = 'NEXUS_OPERATOR_PILOT_PROFILE'
+
+def pilot_session_seconds(env):
+    profile = env.get(PILOT_PROFILE_SETTING)
+    if profile is None or profile == '': return None
+    if profile != 'two-hour-v1': raise ValueError('Invalid finite pilot profile')
+    return 8100  # 2h window plus at most 15min authenticated preparation; no renewal.
+
+
 IDENTIFICATION_ROUTES = frozenset(('/operator/identify', '/operator/identify/start',
                                    '/operator/identify/callback'))
 
@@ -199,7 +208,8 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
     login_verifier = GoogleLoginIdentityVerifier(client_id=client_id,
         certificates=certificates, certificates_valid_until=certificates_valid_until)
     login_core = GoogleOperatorLogin(client=login_client, verifier=login_verifier,
-        repository=operator_store, flow_factory=flow_factory, clock=clock, enabled=True)
+        repository=operator_store, flow_factory=flow_factory, clock=clock, enabled=True,
+        app_session_seconds=pilot_session_seconds(env))
     login = GoogleOperatorLoginHTTP(core=login_core, browser_store=operator_store,
         clock=clock, enabled=True)
     return oauth, login
@@ -321,7 +331,7 @@ class GoogleIntegrationRuntime:
             raise ValueError('Invalid OAuth origin')
         def configuration_hash():
             keys = tuple(self._dsn_setting if k == 'NEXUS_META_POSTGRES_DSN' else k
-                         for k in _REQUIRED) + ('NEXUS_GOOGLE_OAUTH_ENABLED',)
+                         for k in _REQUIRED) + ('NEXUS_GOOGLE_OAUTH_ENABLED', PILOT_PROFILE_SETTING)
             return hashlib.sha256(json.dumps([self.env.get(k) for k in keys],
                 ensure_ascii=True, separators=(',', ':')).encode()).digest()
         with self._lock:
@@ -406,3 +416,4 @@ application = GoogleIntegrationRuntime(os.environ)
 def audit_configuration(env):
     logging.getLogger('nexus.google.runtime').warning('NEXUS_GOOGLE_RUNTIME %s',
         json.dumps(configuration_status(env), sort_keys=True))
+

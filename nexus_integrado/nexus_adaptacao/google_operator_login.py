@@ -208,7 +208,8 @@ class GoogleOperatorLogin:
     URL. It is deliberately separate from Calendar OAuth and its OperatorContext.
     """
     def __init__(self, *, client, verifier, repository, flow_factory,
-                 clock=lambda:datetime.now(timezone.utc), enabled=False):
+                 clock=lambda:datetime.now(timezone.utc), enabled=False,
+                 app_session_seconds=None):
         if (type(client) is not GoogleWebClientSecret
                 or type(verifier) is not GoogleLoginIdentityVerifier
                 or verifier.client_id!=client.client_id
@@ -216,10 +217,15 @@ class GoogleOperatorLogin:
                            ('put_intent','take_intent','commit_login'))
                 or not callable(flow_factory) or not callable(clock)
                 or type(enabled) is not bool
+                or (app_session_seconds is not None and
+                    (type(app_session_seconds) is not int or app_session_seconds not in (7200,8100)))
                 or urlsplit(client.redirect_uri).path.startswith('/oauth/google/')):
             raise ValueError('Invalid isolated login configuration')
         self.client,self.verifier,self.repository=client,verifier,repository
         self.flow_factory,self.clock,self.enabled=flow_factory,clock,enabled
+        # Reviewed host opt-in only; never accept this value from a request.
+        # This grants NO Calendar authority and does not renew an existing session.
+        self.app_session_seconds=app_session_seconds
 
     def begin(self, *, bootstrap=None, previous_session_cookie=None):
         try:
@@ -305,8 +311,12 @@ class GoogleOperatorLogin:
             if intent.bootstrap and (subject!=intent.bootstrap.expected_subject
                                       or after>=intent.bootstrap.expires_at):raise ValueError()
             token,session_id,csrf=(secrets.token_urlsafe(32) for _ in range(3))
-            expiry=min(after+timedelta(minutes=15),token_expiry)
-            deadline=min(intent.expires_at,expiry)
+            expiry=(min(after+timedelta(minutes=15),token_expiry)
+                    if self.app_session_seconds is None
+                    else after+timedelta(seconds=self.app_session_seconds))
+            # The ID token must remain valid throughout authentication/commit,
+            # even when the subsequently established app session lasts longer.
+            deadline=min(intent.expires_at,expiry,token_expiry)
             if intent.bootstrap:deadline=min(deadline,intent.bootstrap.expires_at)
             commit_requested_at=self.clock()
             if (not _aware(commit_requested_at) or not after<=commit_requested_at<deadline
@@ -333,3 +343,4 @@ class GoogleOperatorLogin:
                 PREAUTH_COOKIE+'=; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=0',csrf,record)
         except Exception:
             raise LoginRejected('Operator login rejected; restart or reconcile') from None
+

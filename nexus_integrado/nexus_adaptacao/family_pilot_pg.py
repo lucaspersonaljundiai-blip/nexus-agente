@@ -275,9 +275,19 @@ def _post_insert_deadline(cur, clinic: str, offer: dict, *, enforce_window: bool
             return "waiting"
         if now >= window[1]:
             return "closed"
+        if datetime.fromisoformat(offer["created"]) < window[0]:
+            return "offer_expired"
     if not datetime.fromisoformat(offer["created"]) <= now < datetime.fromisoformat(offer["expires"]):
         return "offer_expired"
     return "open"
+
+
+def _offer_matches_current_window(cur, clinic: str, offer: dict) -> bool:
+    """An old round's offer cannot authorize selection in a new round."""
+    cur.execute("SELECT opens_at,closes_at FROM nexus_family_pilot_window "
+                "WHERE clinic_id=%s FOR SHARE", (clinic,))
+    row = cur.fetchone()
+    return row is not None and row[0] <= datetime.fromisoformat(offer["created"]) < row[1]
 
 
 def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
@@ -506,6 +516,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
     elif phase == "slots":
         _validate_offer_configuration(offer_ttl_seconds, digest_key)
         offer = _read_offer(session, clinic, digest, _offer_now(cur))
+        if offer is not None and enforce_window and not _offer_matches_current_window(cur, clinic, offer):
+            offer = None
         if offer is None:
             return fresh_menu('Esta oferta venceu. Escolha novamente. ')
         if input_kind not in ("list_reply", "button_reply") or not _INTERACTIVE_ID.fullmatch(text):
@@ -537,6 +549,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
     elif phase == "confirm":
         _validate_offer_configuration(offer_ttl_seconds, digest_key)
         offer = _read_offer(session, clinic, digest, _offer_now(cur))
+        if offer is not None and enforce_window and not _offer_matches_current_window(cur, clinic, offer):
+            offer = None
         if offer is None:
             return fresh_menu('Esta oferta venceu. Escolha novamente. ')
         slot = session["selected_slot"]
@@ -590,13 +604,14 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                         WHERE c.clinic_id=%s AND c.contact_digest=%s
                           AND c.consent_confirmed=TRUE
                           AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
+                          AND %s::timestamptz >= w.opens_at
                           AND CLOCK_TIMESTAMP() >= w.opens_at
                           AND CLOCK_TIMESTAMP() < w.closes_at
                           AND CLOCK_TIMESTAMP() < %s::timestamptz
                         ON CONFLICT DO NOTHING""",
                         (clinic,slot,digest,session["motive"],session["visit_kind"],
                          session["exams"],session["exam_kind"]) + provenance +
-                        (clinic,digest,offer["expires"]))
+                        (clinic,digest,offer["created"],offer["expires"]))
                 else:
                     # Historical synthetic test only (never exposed to Meta).
                     cur.execute("""INSERT INTO nexus_family_pilot_bookings
@@ -861,3 +876,4 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         result['_private_selection']=(calendar_selected['clinic'],calendar_selected['contact'],
                                       calendar_selected['offer'],calendar_selected['event'])
     return result
+

@@ -1,0 +1,1337 @@
+{
+  "commit": "254b9dc0b6392da935e317bbfe8b58e2bf3c8105",
+  "tree": "eb7fc57115133bf129bc0cc58a86f82b9316577e",
+  "parents": [
+    "56febfc15ca610776cececbe817276152aa38384"
+  ],
+  "files": [
+    {
+      "path": "nexus_integrado/nexus_adaptacao/__init__.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+      "size": 516,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/3c869d387c84b861ea65e6f2ca1afeeb1b397f91"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/access.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "00ce2b8b70ed80960507c822d12a059e877f55f9",
+      "size": 13214,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/00ce2b8b70ed80960507c822d12a059e877f55f9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/admin_agent.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "18fdd68055576b25d747bc262309cea6d6349c3f",
+      "size": 7665,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/18fdd68055576b25d747bc262309cea6d6349c3f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/admin_agent_cli.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1df13a641a83c4f4a6e37ddc7af2307a93098f50",
+      "size": 1804,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/1df13a641a83c4f4a6e37ddc7af2307a93098f50"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/advance_bridge.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "237dee4c16052210ca809019e3e8899a19236a68",
+      "size": 17384,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/237dee4c16052210ca809019e3e8899a19236a68"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/aggregate_metrics.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "00b7b60b5f7b82e2270f1b103382ec2dc86609ee",
+      "size": 2405,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/00b7b60b5f7b82e2270f1b103382ec2dc86609ee"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/availability_contract.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da88eee74a48404786921f314eb9b04f3e6a9c67",
+      "size": 12122,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/da88eee74a48404786921f314eb9b04f3e6a9c67"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/billing.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dac61e98b8e7eb563b8da407dbf13d2e2a266de5",
+      "size": 13599,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/dac61e98b8e7eb563b8da407dbf13d2e2a266de5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/billing_close.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0dfdaf57ea2047ede2fcaf0311a460a03d51652b",
+      "size": 4840,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/0dfdaf57ea2047ede2fcaf0311a460a03d51652b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/booking_bridge.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "06204d8606231b556a4b7cac8434c910bf8a50b9",
+      "size": 17499,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/06204d8606231b556a4b7cac8434c910bf8a50b9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/briefing_contract.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9c0ed3d27ae30a32a66bdd09f46ae3cbe81ec836",
+      "size": 1781,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/9c0ed3d27ae30a32a66bdd09f46ae3cbe81ec836"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/briefing_view.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bb36fd78957dbabdccda38edc76a3c490a13854b",
+      "size": 6510,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/bb36fd78957dbabdccda38edc76a3c490a13854b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_bound_selection.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1535ebf4b3328b78bb70921748d468a31e2ec360",
+      "size": 6496,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/1535ebf4b3328b78bb70921748d468a31e2ec360"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_ics.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d60262ae68b94518b0b0d5104db03b4717d0fa22",
+      "size": 7415,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d60262ae68b94518b0b0d5104db03b4717d0fa22"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_saga.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34ebf007140ea4362e2e009cc332fcfd57662e2d",
+      "size": 18677,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/34ebf007140ea4362e2e009cc332fcfd57662e2d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_source_gate.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c629fd0b5ee103b650168542bddc6e7dced27f4a",
+      "size": 2996,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/c629fd0b5ee103b650168542bddc6e7dced27f4a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/calendar_write_candidate.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e8d44de309b67fc70134f9ffbcd5d61957e7e369",
+      "size": 13024,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e8d44de309b67fc70134f9ffbcd5d61957e7e369"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cancel_bridge.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bb0bbc90a91e661c54628d4cb0d2de21e7ebbd5e",
+      "size": 12622,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/bb0bbc90a91e661c54628d4cb0d2de21e7ebbd5e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/capacity_value.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "08897ba99f7e65e2cc38aed90110f51300c0cce5",
+      "size": 1543,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/08897ba99f7e65e2cc38aed90110f51300c0cce5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cascade.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c4d997f98f917f3b11ff226994fb87177abfd015",
+      "size": 19116,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/c4d997f98f917f3b11ff226994fb87177abfd015"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cascade_outbox.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "74d9ff38f1cc3e6d49afc47853c3cf056e418248",
+      "size": 13886,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/74d9ff38f1cc3e6d49afc47853c3cf056e418248"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/channel_presentation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ce9243d45356bef3429222b63d41bf381615774f",
+      "size": 4281,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/ce9243d45356bef3429222b63d41bf381615774f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/clinic_access.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d88b802111a66648dbcfacb10997ee6624bb0e42",
+      "size": 1954,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d88b802111a66648dbcfacb10997ee6624bb0e42"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/clinic_economics.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5365fed527e1c330d3912ad2edf743d09e3a4696",
+      "size": 2679,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/5365fed527e1c330d3912ad2edf743d09e3a4696"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/conversations.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "618cb8ead89c79db12e9a21fb5e09d15d6343302",
+      "size": 13776,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/618cb8ead89c79db12e9a21fb5e09d15d6343302"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cost_guardrails.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4385985bd7ce6f63a48e5aa25b38633535654c7a",
+      "size": 1745,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4385985bd7ce6f63a48e5aa25b38633535654c7a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cost_receipt_sandbox.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "536a1ae8f7e7e62870bd424acfa9e35e28da23e4",
+      "size": 8864,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/536a1ae8f7e7e62870bd424acfa9e35e28da23e4"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/cost_stress.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "32ba2a6b413fc50de3ec2192701063d22e8b983c",
+      "size": 3052,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/32ba2a6b413fc50de3ec2192701063d22e8b983c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/dashboard.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6601f76ea6f9bc225b4bb4e4efd00182f21a0652",
+      "size": 11419,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/6601f76ea6f9bc225b4bb4e4efd00182f21a0652"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/demo_menu_reply_ledger.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cb113860a60229f9a6fc297ffe68338eae0f1852",
+      "size": 12473,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/cb113860a60229f9a6fc297ffe68338eae0f1852"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/durable_agenda.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b8407d421094c70301cd153219123ba47e235e4e",
+      "size": 7576,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b8407d421094c70301cd153219123ba47e235e4e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_calendar_pilot_composition.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5114c626b8532b51f67c5362b174da68dad30803",
+      "size": 2777,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/5114c626b8532b51f67c5362b174da68dad30803"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_calendar_provider_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "86c57c98a0593cced661dc7f3d4c5330a3561f12",
+      "size": 19652,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/86c57c98a0593cced661dc7f3d4c5330a3561f12"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_calendar_read_composition.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b20b34e9b7785c29a27e0a674e224fc90f2f6dc",
+      "size": 7073,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/7b20b34e9b7785c29a27e0a674e224fc90f2f6dc"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_calendar_write_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e3b6681c7aa3bbcb224db980042d396501fa17af",
+      "size": 15636,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e3b6681c7aa3bbcb224db980042d396501fa17af"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_contacts_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7d1fc29373310ec8356a96e876e8dc9c9ac7f0eb",
+      "size": 9906,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/7d1fc29373310ec8356a96e876e8dc9c9ac7f0eb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_current_read_authority_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3664aa8850043ebc12356e52125f2ea945674328",
+      "size": 9058,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/3664aa8850043ebc12356e52125f2ea945674328"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_ephemeral_recipient.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "72620b9fb6f4db74180bae0e9e380a995b0a2073",
+      "size": 19835,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/72620b9fb6f4db74180bae0e9e380a995b0a2073"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_operator_write_factory.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "52a5fea904561d05ac4b6b98451b83c9e7a7e962",
+      "size": 6976,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/52a5fea904561d05ac4b6b98451b83c9e7a7e962"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_buttons.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3610bd3fd3a2e3466a36234da01e631cad35a17c",
+      "size": 9723,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/3610bd3fd3a2e3466a36234da01e631cad35a17c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_lab.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f574255750f3a7f380ed7163a56287649d4a6f7f",
+      "size": 3068,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f574255750f3a7f380ed7163a56287649d4a6f7f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_migration.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1b31f72a611214b0735a6bd6611ffd22ebb2a0c6",
+      "size": 1100,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/1b31f72a611214b0735a6bd6611ffd22ebb2a0c6"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2d425f62da3ea2246a22db9b3242637c6cd75fd",
+      "size": 46975,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e2d425f62da3ea2246a22db9b3242637c6cd75fd"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_pg_smoke.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b4287090ad5cba2f9fab183f77443409b54c338e",
+      "size": 4575,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b4287090ad5cba2f9fab183f77443409b54c338e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_receipts.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e435f0bfbf1f208d6a35710b35915eac10627a00",
+      "size": 8151,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e435f0bfbf1f208d6a35710b35915eac10627a00"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_report.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "544f2afd46c8c2ebd0d62dd3da8dbbac4b271d85",
+      "size": 7174,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/544f2afd46c8c2ebd0d62dd3da8dbbac4b271d85"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_schema.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f10df43a5c7c661c4f80c08611d81f8691767f29",
+      "size": 2706,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f10df43a5c7c661c4f80c08611d81f8691767f29"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_send_once.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3f885136124f4f4464a2b1b80e63406318278bb",
+      "size": 8477,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f3f885136124f4f4464a2b1b80e63406318278bb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_signed_pg_smoke.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fc4655a1562f7ca9df0460350750023d264487d0",
+      "size": 10341,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/fc4655a1562f7ca9df0460350750023d264487d0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_smoke.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b12857b17909d378164500675a85eb6d9b73e388",
+      "size": 2107,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b12857b17909d378164500675a85eb6d9b73e388"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_window.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b5fbd38c32485bf481c18635b2a99e424e6a2dd7",
+      "size": 4810,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b5fbd38c32485bf481c18635b2a99e424e6a2dd7"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_window_smoke.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f6ed8d302bbd364d72549474f42bba9fe2238c5",
+      "size": 4134,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/7f6ed8d302bbd364d72549474f42bba9fe2238c5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_reserved_queue.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7b0ca0fdf1267116552a2bf85eede6677fd98f74",
+      "size": 3027,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/7b0ca0fdf1267116552a2bf85eede6677fd98f74"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_supervised_calendar_worker.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e4b3359df9e070a6758a86a15a6f61a13b7c6ac4",
+      "size": 13755,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e4b3359df9e070a6758a86a15a6f61a13b7c6ac4"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_supervised_host.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ac997463cc97d55c64b3578d0e7232be7f6b0e0e",
+      "size": 7991,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/ac997463cc97d55c64b3578d0e7232be7f6b0e0e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/financial_scenarios.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0915032caebc16848d42c04037f329a9bcb93a94",
+      "size": 4390,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/0915032caebc16848d42c04037f329a9bcb93a94"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/five_fronts_demo.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "80fe9640a12125b9af39c562a967c374acf28a0c",
+      "size": 5241,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/80fe9640a12125b9af39c562a967c374acf28a0c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/five_fronts_operational_gate.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dc6a5019f80953257d809eed5afdf8f805d422c2",
+      "size": 13081,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/dc6a5019f80953257d809eed5afdf8f805d422c2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/five_fronts_preflight.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c99c16a0a24fcbfff5cf371a914fe995bbb5f182",
+      "size": 5743,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/c99c16a0a24fcbfff5cf371a914fe995bbb5f182"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/founder_offer.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "af72dcc7147cffe2bd232b87b7a25ee0a496ea1f",
+      "size": 1808,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/af72dcc7147cffe2bd232b87b7a25ee0a496ea1f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_approved_scheduling_content.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fcae65bc84bc6a79832554a0c4394e3ecc190ad5",
+      "size": 7513,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/fcae65bc84bc6a79832554a0c4394e3ecc190ad5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_approved_service_config_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eab8d7d0e9a999538a699fa1892cf2a191391fda",
+      "size": 20061,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/eab8d7d0e9a999538a699fa1892cf2a191391fda"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_calendar_http_transport.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "71b9c119fe3cece75b427210a16a2cf80bd0aff5",
+      "size": 6858,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/71b9c119fe3cece75b427210a16a2cf80bd0aff5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_calendar_read_policy_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "400319b4e7e2e3ca20c7cb1577305af6e3d16f60",
+      "size": 8437,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/400319b4e7e2e3ca20c7cb1577305af6e3d16f60"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_clinic_reader.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "655786c9e9e2280849e16989ce3e4591ab60c250",
+      "size": 7101,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/655786c9e9e2280849e16989ce3e4591ab60c250"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_confirmed_create_owner_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f26c26366cebc7731cc082c0048346235f729140",
+      "size": 18655,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f26c26366cebc7731cc082c0048346235f729140"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_booking.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a1e67e4ced0a8130a4bf6556cc85c49a8f9bf72c",
+      "size": 14022,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/a1e67e4ced0a8130a4bf6556cc85c49a8f9bf72c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_create_origin_release.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4160245d2bdd82b17bc2d8c919f924d18b00556f",
+      "size": 15261,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4160245d2bdd82b17bc2d8c919f924d18b00556f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_gate.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "03917c75018da87a036aa5d5e19f1171df248d35",
+      "size": 9418,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/03917c75018da87a036aa5d5e19f1171df248d35"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_host_read_reader.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4111c2217481f8346126e0e74a20263e4b54a395",
+      "size": 1568,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4111c2217481f8346126e0e74a20263e4b54a395"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_integration_runtime.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1af1215556b2afa3656ea9f1341e6b0ee917f291",
+      "size": 22583,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/1af1215556b2afa3656ea9f1341e6b0ee917f291"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "87d516aa27fb2f8f0b64841d53fcd554307519b2",
+      "size": 19327,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/87d516aa27fb2f8f0b64841d53fcd554307519b2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aee6e8b4eaf099ee8281bac09567159d517aeea2",
+      "size": 6689,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/aee6e8b4eaf099ee8281bac09567159d517aeea2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_composition.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8642a3dbe16f0585099f2ecc561707e351351e2b",
+      "size": 5105,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/8642a3dbe16f0585099f2ecc561707e351351e2b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_identity.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6d15bed9f8a3358fdb9962a9bc28be1a12b9a279",
+      "size": 6872,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/6d15bed9f8a3358fdb9962a9bc28be1a12b9a279"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_mock_activation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d3d66779ab00941af871d7549c5dea248f875de9",
+      "size": 7393,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d3d66779ab00941af871d7549c5dea248f875de9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "670fd8164bdaa97de6e421be84fa46fb3e747eb0",
+      "size": 9487,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/670fd8164bdaa97de6e421be84fa46fb3e747eb0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_operator_session.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aacf35a5802e85189a81ddea2fdc8248623083b6",
+      "size": 5478,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/aacf35a5802e85189a81ddea2fdc8248623083b6"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4db28a530daa3f5e40cd458898eb6d45e24b37fb",
+      "size": 19142,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4db28a530daa3f5e40cd458898eb6d45e24b37fb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6c8777d749814cc972168c9665498b01b477ba2e",
+      "size": 14439,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/6c8777d749814cc972168c9665498b01b477ba2e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_write_exchange.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5380a613d4e9809e6aaad818f06e327adfd46304",
+      "size": 10144,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/5380a613d4e9809e6aaad818f06e327adfd46304"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_write_intents_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "02374a48da1740ae2e92884a8e0c2a3d91024d0d",
+      "size": 8998,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/02374a48da1740ae2e92884a8e0c2a3d91024d0d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_oauth_write_vault_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3cce90be6a5a20ac3eb7e14674d31d367e4bac8",
+      "size": 13877,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f3cce90be6a5a20ac3eb7e14674d31d367e4bac8"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_occupancy_identity.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "675b170dc341081c516761deae3c9340837a2197",
+      "size": 1733,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/675b170dc341081c516761deae3c9340837a2197"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_availability.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5a0176417e02d6122d572a7c36746d64c7d52d34",
+      "size": 10985,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/5a0176417e02d6122d572a7c36746d64c7d52d34"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_calendar_reader.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b02adc554a0fc160ffe0d16461e46c2f64bc9479",
+      "size": 9883,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b02adc554a0fc160ffe0d16461e46c2f64bc9479"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_candidate_approval_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6993cdb2145089235034e39980a975d03ce1ad0b",
+      "size": 12614,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/6993cdb2145089235034e39980a975d03ce1ad0b"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_candidate_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3a67b2fff86e044cdd1f668ca753bb814d5b902",
+      "size": 5510,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f3a67b2fff86e044cdd1f668ca753bb814d5b902"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_ceremony.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cc8f60e7c9630c2e534f76a6255cedf5eec92a90",
+      "size": 11834,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/cc8f60e7c9630c2e534f76a6255cedf5eec92a90"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_ceremony_admin.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "03f73d707481bc4741f568b0005b95ce140ccca9",
+      "size": 9811,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/03f73d707481bc4741f568b0005b95ce140ccca9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b3770ebea7bd181ac7f1a83faf416034ee2f69e8",
+      "size": 9952,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b3770ebea7bd181ac7f1a83faf416034ee2f69e8"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification_http.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9489ee8ad41d41956767b566b2c09893f27d6069",
+      "size": 9442,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/9489ee8ad41d41956767b566b2c09893f27d6069"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_identification_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d0b35ff0775ba49cf2334cf864dedb5dd6656c8c",
+      "size": 7819,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d0b35ff0775ba49cf2334cf864dedb5dd6656c8c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26f29c5b2971aeb5ad1083c5451dd2aeee2f9377",
+      "size": 19260,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/26f29c5b2971aeb5ad1083c5451dd2aeee2f9377"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login_http.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "68ed2eb2afcb371509f2ba8fcebc4ce89662165d",
+      "size": 10730,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/68ed2eb2afcb371509f2ba8fcebc4ce89662165d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "45f29856f34d91a5f29e46e414b5d621ffe1e05d",
+      "size": 20482,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/45f29856f34d91a5f29e46e414b5d621ffe1e05d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_operator_login_ui.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "597ff57332c6d2d8a444f2e52f6e2d3c7bec615e",
+      "size": 5828,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/597ff57332c6d2d8a444f2e52f6e2d3c7bec615e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_read_consent_ui.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f9eaaefabf827095faf564b872c1f8190533e705",
+      "size": 9513,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f9eaaefabf827095faf564b872c1f8190533e705"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_readonly.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4fa46db40624e10a196353037d8d82e7c0fabc88",
+      "size": 14126,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4fa46db40624e10a196353037d8d82e7c0fabc88"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_approved_config_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "634146ef13d44d3aea1d8687475edd00c4cd2af3",
+      "size": 10453,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/634146ef13d44d3aea1d8687475edd00c4cd2af3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_config_admin_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1c61510a58ccc57fa0086b429aca3ec14731d2b3",
+      "size": 7173,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/1c61510a58ccc57fa0086b429aca3ec14731d2b3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_config_approval_ui.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b02e78e38eebba334bf1ec4abba66dc5be055812",
+      "size": 11128,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b02e78e38eebba334bf1ec4abba66dc5be055812"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_delegation_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d43c0b0a8dee6222407096cfc36cc409f7a1622e",
+      "size": 8983,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d43c0b0a8dee6222407096cfc36cc409f7a1622e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_read_credential.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9dbacba4f9a9e56497b68f19e7c9f37e907f3099",
+      "size": 8764,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/9dbacba4f9a9e56497b68f19e7c9f37e907f3099"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_scram_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5765a358a7b65b8bab862bce10328847674a8bbc",
+      "size": 2053,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/5765a358a7b65b8bab862bce10328847674a8bbc"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_service_write_credential.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2e578557106248d17e9bf014dd83567da13f519a",
+      "size": 6150,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/2e578557106248d17e9bf014dd83567da13f519a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_shared_occupancy_projection.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4ddabf867d054f704226fd330c4b74f3ba712e55",
+      "size": 16983,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4ddabf867d054f704226fd330c4b74f3ba712e55"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_enrollment.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2b790c387e63e7c985389c6bb1715e47c5876b75",
+      "size": 12240,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/2b790c387e63e7c985389c6bb1715e47c5876b75"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_enrollment_http.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9264442acf7e3a0b31efd55557d3d592b25b577c",
+      "size": 9591,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/9264442acf7e3a0b31efd55557d3d592b25b577c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_enrollment_runtime.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4fef0ae1af6c17dca1f30b237a7ae15bfba131e7",
+      "size": 11869,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4fef0ae1af6c17dca1f30b237a7ae15bfba131e7"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_policy_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34159f5d3ec60a83ebbd87dd137a7359e4e5b333",
+      "size": 7975,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/34159f5d3ec60a83ebbd87dd137a7359e4e5b333"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/incident_review.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b56c76d7ee5836510d4e340d3f05eee43c3e7517",
+      "size": 9964,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b56c76d7ee5836510d4e340d3f05eee43c3e7517"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrated_google.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7aa35a8c6b2de51b8e6c15ba1da67c1b5dc20e93",
+      "size": 3805,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/7aa35a8c6b2de51b8e6c15ba1da67c1b5dc20e93"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrated_offline_dashboard.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "73d3daaef79aa621e4f965cfee327098439ae9ca",
+      "size": 4547,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/73d3daaef79aa621e4f965cfee327098439ae9ca"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integration_envelope.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd8c642ea95e193be245499b7383330ad4504242",
+      "size": 4387,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/fd8c642ea95e193be245499b7383330ad4504242"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/integrity.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "56d66bca49354e221b765e5ff38a2ca944b20365",
+      "size": 12984,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/56d66bca49354e221b765e5ff38a2ca944b20365"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/interactive_menu_context.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7a568d12a92a057cfc9783ad72fd8b2cc694a7ba",
+      "size": 8780,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/7a568d12a92a057cfc9783ad72fd8b2cc694a7ba"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/lead_pipeline.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a284e02803d90daa49e71691580bdf25e3f64a3d",
+      "size": 2596,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/a284e02803d90daa49e71691580bdf25e3f64a3d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/lead_qualification.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5ac61146b160245068cb7ac17d0308b0c1fa8575",
+      "size": 2491,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/5ac61146b160245068cb7ac17d0308b0c1fa8575"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/lead_tenant_binding.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "819edcfab4030b52faee8ad220d8120d3f2845a3",
+      "size": 4999,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/819edcfab4030b52faee8ad220d8120d3f2845a3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/medical_record_smoke.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b751646a48b472a3168c8e7e3a754770e7eba43e",
+      "size": 3323,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b751646a48b472a3168c8e7e3a754770e7eba43e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/message_cost_ledger.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d1b9f0304dbcac8bde212bab320b8fbb5f5d44d9",
+      "size": 13874,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d1b9f0304dbcac8bde212bab320b8fbb5f5d44d9"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_authenticated_ingress_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "34b87b6768ab3860d54d99fecaf2893b5fa8cd1e",
+      "size": 10112,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/34b87b6768ab3860d54d99fecaf2893b5fa8cd1e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_briefing_preview_bridge.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a12b5b5d463098cf82377cc05ec314a48f21d17a",
+      "size": 3289,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/a12b5b5d463098cf82377cc05ec314a48f21d17a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_config_startup_audit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f1f7d856f7991f95429663d6015d0c4856df8271",
+      "size": 10021,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f1f7d856f7991f95429663d6015d0c4856df8271"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_invite_template_probe.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "79c08c40ecef0e02c353414849818abf12fbef0c",
+      "size": 2512,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/79c08c40ecef0e02c353414849818abf12fbef0c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_test_operator_cli.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "284ec76dbe3d212f08542ef090ca15402d550c74",
+      "size": 5787,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/284ec76dbe3d212f08542ef090ca15402d550c74"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_test_pg_inbox.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f252cf8a337fffb58ba46fa7ba4a8b0ef76e1103",
+      "size": 9440,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f252cf8a337fffb58ba46fa7ba4a8b0ef76e1103"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_test_reply_once.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8052147a4823b6c346636153b487e5a204aabe4a",
+      "size": 18821,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/8052147a4823b6c346636153b487e5a204aabe4a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_application.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e0b032bf40b44638db7ff6365a953f41f16d745c",
+      "size": 31539,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e0b032bf40b44638db7ff6365a953f41f16d745c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_handshake.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9337f7da6521c74c1d494a62cb533ef9773c8f95",
+      "size": 5125,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/9337f7da6521c74c1d494a62cb533ef9773c8f95"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/meta_webhook_wsgi.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d0057651e2faa3e9144134e878faf00c62172a25",
+      "size": 7877,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/d0057651e2faa3e9144134e878faf00c62172a25"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/mock_calendar_writer.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3e64ffc80c37c4b19796f4f4841d87be3c6aab79",
+      "size": 12430,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/3e64ffc80c37c4b19796f4f4841d87be3c6aab79"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operational_safety.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e89838cac08ed32e90e6880fed7d511f59672ccf",
+      "size": 13360,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e89838cac08ed32e90e6880fed7d511f59672ccf"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_demo_access.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "38a5e5d7799c9408e114c7aca7dfb20279cee2ea",
+      "size": 12122,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/38a5e5d7799c9408e114c7aca7dfb20279cee2ea"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_pilot_scope_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "db11c3969b11319e068ceb9438a83438e98eaccd",
+      "size": 14661,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/db11c3969b11319e068ceb9438a83438e98eaccd"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_supervisor_control.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f4bd3d38d848ad335cf5c85545a97313655a00f2",
+      "size": 9230,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/f4bd3d38d848ad335cf5c85545a97313655a00f2"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b96b20b3525f8ce503e27c32d7ef4676ac5879c3",
+      "size": 11859,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/b96b20b3525f8ce503e27c32d7ef4676ac5879c3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_whatsapp_send.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2ddfc28c0dd56e13876a71e27ec661ff78e03ab",
+      "size": 17949,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e2ddfc28c0dd56e13876a71e27ec661ff78e03ab"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/patient_history.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2c1fe215a603bee891f80ca6e3bee27c5f9bedec",
+      "size": 18756,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/2c1fe215a603bee891f80ca6e3bee27c5f9bedec"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/persistence.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4d1134d1a95cd4291f11c5f55a5546818e56c477",
+      "size": 12639,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/4d1134d1a95cd4291f11c5f55a5546818e56c477"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_decision.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6804b61b242b71f037bd6b3a01c66e54b4cf52dc",
+      "size": 2080,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/6804b61b242b71f037bd6b3a01c66e54b4cf52dc"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_occupancy_evidence_v3.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "02890f37758e45015ba7220704c82746f48a8007",
+      "size": 4221,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/02890f37758e45015ba7220704c82746f48a8007"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_occupancy_projection_v3.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2d73951ec229867956f2999afbf8551a818431ce",
+      "size": 7821,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/2d73951ec229867956f2999afbf8551a818431ce"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_readiness.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9e578a8651d4535bc25301d0878da4e80899dee3",
+      "size": 3078,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/9e578a8651d4535bc25301d0878da4e80899dee3"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_shared_create_authority_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a487d4b80667ec2f22d5355c808e4b8a4fcd2e03",
+      "size": 13787,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/a487d4b80667ec2f22d5355c808e4b8a4fcd2e03"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/preference_polls.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "118976d1144f3afc810dd6ff35260293f05174dd",
+      "size": 4116,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/118976d1144f3afc810dd6ff35260293f05174dd"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/privacy_dashboard.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "20059f5575f6fd73ea2cbf9ebdc9968131dbe987",
+      "size": 1358,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/20059f5575f6fd73ea2cbf9ebdc9968131dbe987"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/provider_receipts.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0b0e2755a8dc404fe830bda772a00d3a51be709c",
+      "size": 7361,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/0b0e2755a8dc404fe830bda772a00d3a51be709c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/published_integration_pg_smoke.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "30797e10a8a5e1ae78ea137acdafa37dc848e89e",
+      "size": 6331,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/30797e10a8a5e1ae78ea137acdafa37dc848e89e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/reconciliation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "06abb308ce61a1fea6715f8d08ea6e516b18c526",
+      "size": 8377,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/06abb308ce61a1fea6715f8d08ea6e516b18c526"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/rules.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+      "size": 9978,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/517c1a2921036c4b7bed60f30927a4eb2216e97e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/scheduling_service.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "106c555877cb1779678eab09db731294e0d2b006",
+      "size": 17613,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/106c555877cb1779678eab09db731294e0d2b006"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/six_fronts_demo_gate.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "94f17e1c031a29032fbac1d037052106033f9016",
+      "size": 5477,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/94f17e1c031a29032fbac1d037052106033f9016"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/six_fronts_integrated_flow.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e7a8d7661213bc02e35f9160237513ef5db47d01",
+      "size": 8513,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/e7a8d7661213bc02e35f9160237513ef5db47d01"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/sponsor_prospect_agent.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8ae21d353c7272f28c6b9c12ed1d6ec9f40aa213",
+      "size": 4830,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/8ae21d353c7272f28c6b9c12ed1d6ec9f40aa213"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/ten_fronts_release.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cb62cf3e81d4aec6c39bf9f1d5d3b5e388042814",
+      "size": 2130,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/cb62cf3e81d4aec6c39bf9f1d5d3b5e388042814"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/tier_stress_recommendation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1b5191896e9bb146c9d204d816ec93372650c06a",
+      "size": 3252,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/1b5191896e9bb146c9d204d816ec93372650c06a"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/two_tester_booking_demo.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6b5f5ad1a6e289ea8628160213fbcaea4e6947f7",
+      "size": 2474,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/6b5f5ad1a6e289ea8628160213fbcaea4e6947f7"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/two_tester_booking_lab.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "20268d3168382e0ed752c02f851a5ea308b01ae0",
+      "size": 10975,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/20268d3168382e0ed752c02f851a5ea308b01ae0"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_briefing_lab.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "730f8f1e42a4cf36756561efe31bc3d722bd1a22",
+      "size": 6328,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/730f8f1e42a4cf36756561efe31bc3d722bd1a22"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_confirmation.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "466d55d56a5d2b3576a5e2e2b24fb2068ad4afc5",
+      "size": 15761,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/466d55d56a5d2b3576a5e2e2b24fb2068ad4afc5"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_replies.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2330688b21407040b2dca10967e5c36b39177d15",
+      "size": 14111,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/2330688b21407040b2dca10967e5c36b39177d15"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/whatsapp_sandbox.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "40992e62e7e258914beaae5493aec2d0c1fb601c",
+      "size": 14377,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/40992e62e7e258914beaae5493aec2d0c1fb601c"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/workflow.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3cbe5c38d8a64a4e082f580795f09cbab383d9ae",
+      "size": 20629,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/3cbe5c38d8a64a4e082f580795f09cbab383d9ae"
+    },
+    {
+      "path": "nexus_integrado/tests/test_family_calendar_provider_pg.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "97d3f1f816519f1a084337a6be70d913b915066f",
+      "size": 12277,
+      "url": "https://api.github.com/repos/lucaspersonaljundiai-blip/nexus-agente/git/blobs/97d3f1f816519f1a084337a6be70d913b915066f"
+    }
+  ]
+}

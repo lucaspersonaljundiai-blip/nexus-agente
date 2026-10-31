@@ -10,9 +10,10 @@ from collections import deque
 class QueueUnavailable(PermissionError):pass
 
 class ReservedQueue:
-    def __init__(self, *, capacity, enabled=False):
+    def __init__(self, *, capacity, enabled=False, admission=None):
         if enabled is not True or type(capacity) is not int or not 1<=capacity<=128:
             raise ValueError('Explicit bounded queue required')
+        self._admission=admission
         self._capacity=capacity;self._lock=Lock();self._reserved=set();self._ready=deque();self._published={};self._closed=False
         self._changed=Condition(self._lock)
     def reserve(self):
@@ -25,6 +26,16 @@ class ReservedQueue:
             self._reserved.discard(ticket)
     def publish(self,ticket,task,cleanup):
         if not callable(task) or not callable(cleanup):raise QueueUnavailable('Queue unavailable')
+        if self._admission is not None:
+            generation=self._admission.current_generation()
+            original=task
+            def task():
+                try:
+                    with self._admission.operation(kind='worker',expected_generation=generation):
+                        return original()
+                except BaseException:
+                    cleanup()
+                    raise
         with self._lock:
             if self._closed or ticket not in self._reserved:raise QueueUnavailable('Queue unavailable')
             self._reserved.remove(ticket);self._published[ticket]=(task,cleanup)
@@ -55,3 +66,4 @@ class ReservedQueue:
             self._reserved.clear();self._published.clear();self._ready.clear()
             self._changed.notify_all()
         for _,cleanup in items:cleanup()
+

@@ -1,0 +1,97 @@
+V4: explicitly SUPERVISED private phases, not an automatic DrainGuard.
+
+No real DB, Google, Render, process or localhost operations were executed here.
+61 offline tests passed, zero failures/errors/skips. Seven SDK/POSIX tests remain
+not run on Windows; Linux full is expected to run 68 tests and needs review.
+
+New entrypoint: supervised_cli.py. Default: one SELECT-only inspection and exit.
+Optional --supervised-session: persistent process with snapshots in memory only.
+It prints AWAITING_SUPERVISED_PHASE before accepting each exact phase command:
+  disable-create
+  renew-read
+  renew-write
+  readback
+  restore-create
+  exit
+Never pipe all commands in advance. Parent checks the authenticated control
+plane and exclusion of concurrent administrators between EVERY phase. Stdin
+commands express administrative actions; they are NOT evidence/authentication.
+No file or bool represents control-plane approval. No automatic coordinator is
+instantiated; PrivateMaintenancePorts rejects this supervised adapter by type.
+
+Required command arguments (supply actual current values, not copied history):
+  --source-root <deployed nexus_integrado directory>
+  --master <PID> --worker <PID>
+  --master-cmd-sha <SHA256 of exact /proc/PID/cmdline bytes>
+  --worker-cmd-sha <SHA256 of exact /proc/PID/cmdline bytes>
+  --instance <exact RENDER_INSTANCE_ID>
+  --service <exact RENDER_SERVICE_ID> --port <actual local HTTP port>
+  [--supervised-session]
+The command hashes/identity strings are constraints, not credentials. Parent
+must obtain them through its existing authorized Shell observations. No values
+are guessed from short Render instance suffixes. Environment variables absent,
+different process titles or invisible /proc entries cause refusal, not fallback.
+Do not remove checks to fit a deployment without independent inspection.
+
+LocalChecks currently verifies:
+- master/worker cmdline hashes and expected gunicorn/mount strings;
+- worker PPID, process state and pinned starttimes; only the expected two
+  gunicorn processes are present in the visible process namespace;
+- gate=0 and exact Render commit/instance/service environment in BOTH processes;
+- source root under each process cwd and 165 pinned application module hashes;
+- real loopback GETs: healthz 200 with production_ready false; supervisor and
+  webhook 503 with supervisor_unavailable; no cookies/redirect/proxy;
+- same process identities before/after observations and throughout this session.
+The session expires after 15 minutes; this is not a policy validity extension.
+It does NOT claim that inspecting Shell globals observes Gunicorn's _control.
+It does NOT prove other containers absent, authenticate Render control plane,
+inspect memory/code pages, or prove exclusion of other administrators.
+
+Parent must currently verify via official MCP before launch and between phases:
+MaintenanceMode remains active; expected deploy is LIVE at the exact SHA;
+old instances are deactivated and old worker/master actually ended; one current
+instance; deployed startup command/config is expected mount, one worker/two
+threads/no preload; autoDeploy remains off; no concurrent deploy/admin refresh/
+enrollment or other producer can run. Current process identities must correspond
+to that instance. Historical checkpoints are context, not current proof.
+Parent keeps the real maintenance fence in place through interruption and any
+uncertainty. Restoring gate or leaving MaintenanceMode is OUTSIDE this CLI.
+
+Each phase gets a fresh dedicated-connection transactional check, local
+observations, and SELECTs requiring zero rows for the target clinic in:
+trinity_test_booking_claim, nexus_family_calendar_writes,
+nexus_family_pilot_events, nexus_meta_test_reply_attempts,
+morpheus_changes_v1.operations, and zero non-null bookings.pending.
+Both OAuth lock tables must be globally empty outside renewal transactions.
+Any row, missing table, permission error or query error stops; no flag bypasses
+this deliberately narrow first-pilot precondition. Other clinic journals are
+not inspected. Excluding other credential administrators remains external.
+During the provider call its OWN durable marker exists intentionally; only local
+checks run there. Supplied renewal code retains its locking and authority checks.
+
+V3 full-row CAS, custody, current principal, exact policy/scope/config bindings,
+original consent_ref, reference, validity and refresh authorization are retained.
+Only create_authorized changes, with existing revision trigger; no payload reseal.
+Read/write renewal executes at most once per profile in this process and uses
+the reviewed SDK/transport. Already fresh profiles are read back without POST.
+WRITE inside the two-minute margin but not yet expired is refused (unchanged).
+After both profiles, explicit readback validates freshness and stable identities.
+Only then a separate restore-create CAS is permitted; service stays blocked.
+Renewed READ envelope reference may change; stable identity and operator-scope
+route remain mandatory. This tool must not be used for service delegation.
+
+Any error taints the session. Lost commit ACK, provider outcome uncertainty,
+changed processes, expired policy or stream interruption require separate
+private reconciliation. No automatic retry, lock cleanup, policy resume or
+state-file recovery exists. A new session starting with CREATE already false
+can inspect but cannot continue/reconstruct the lost maintenance attempt.
+
+deployment_sources.json was generated offline from the previously verified
+165-file commit snapshot. It is an integrity manifest in the reviewed package,
+not an authentication receipt. Parent verifies ZIP SHA before running anything.
+The temporary admin DSN/client settings must already be available through the
+existing approved mechanism; this CLI does not find or provision credentials.
+
+Tests use actual capture/CAS logic with synthetic DB/crypto-adjacent fixtures,
+synthetic procfs and mocked HTTP. Production PostgreSQL lock behavior, actual
+procfs visibility and Render lifecycle are NOT claimed tested by this suite.

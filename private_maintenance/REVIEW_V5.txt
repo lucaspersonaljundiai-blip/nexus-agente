@@ -1,0 +1,32 @@
+V5 minimal correction to local process classification; V4 phase contracts stay.
+
+The Render PID1 Bash launcher legitimately contains the gunicorn command in its
+cmdline. It is NOT ignored by name or substring. An optional, all-or-nothing
+exception requires these additional observed constraints:
+  --launcher-cmd-sha <SHA256 of exact /proc/1/cmdline bytes>
+  --launcher-starttime <field 22 of /proc/1/stat>
+  --launcher-exe <exact readlink /proc/1/exe; basename must be bash>
+
+Before each inventory and again after observations: require PID1 alive, PPID0,
+exact starttime, comm bash, exact cmdline SHA, argv0 bash or pinned executable,
+exact executable symlink target, and master PPID1. This deliberately supports
+only the observed DIRECT Render launcher; no arbitrary ancestor whitelist.
+The launcher identity joins the master/worker identities pinned for the session.
+Without all three arguments, the original strict refusal remains in effect.
+
+The process scanner still rejects any extra process with gunicorn comm, any
+gunicorn substring in cmdline, or supervisor mount substring in cmdline. Only
+the fully verified PID1 launcher receives an exception. A diagnostic python -c
+containing gunicorn remains suspicious and blocks; do not run it concurrently.
+
+Parent observation at 20:10:43 (context, revalidated by supplied constraints):
+PID1 PPID0 starttime786976598 cmd SHA
+a7b1c07b33d92c4589641a7eda7806de88e21f56fb044136d11161eba93dbce8
+Master40 PPID1; worker41 PPID40. No values are hardcoded as authorization.
+At packaging time the actual /proc/1/exe target remains to be supplied by parent;
+do not infer /usr/bin/bash from the test fixture.
+
+63 offline tests passed, zero failures/errors/skips. Linux full expected70 tests,
+not executed here. Tests cover valid Render wrapper, changed cmdline, changed
+starttime (PID reuse), wrong comm/executable/ancestry, extra worker, suspicious
+python process, and incomplete exception parameters. No external operation.

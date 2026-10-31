@@ -1,0 +1,29 @@
+Recorded from parent report, 2026-10-29; not independently observed here.
+
+Parent-reported validation and operation:
+- V5 Linux full: 70 PASS, zero skips.
+- Real launcher executable: /usr/bin/bash.
+- SELECT-only inspection passed.
+- Supervised session completed disable-create with COMMIT/readback.
+- READ renewed exactly once; WRITE renewed exactly once.
+- RECONCILED_FRESH_READ_WRITE confirmed.
+- CREATE restored with COMMIT/readback at 20:18 UTC.
+- Parent revalidated official Render control-plane evidence between phases.
+- No event, WhatsApp message or supervisor START occurred.
+
+Pending at time of parent report (NOT recorded as completed):
+- Parent restoring gate=1 on the same SHA through deployment
+  dep-dbhql8ijnfac73am7nlg.
+- MaintenanceMode removal only after verification; no confirmation of removal
+  or deploy completion was supplied in this message.
+
+Work independently executed by this Windows task:
+- Offline V5 code and synthetic tests: 63 passed, zero failures/errors/skips.
+- Seven SDK/POSIX tests were not run here; Linux result above belongs to parent.
+- No real database, provider, service, event, message or START action executed.
+- Uploaded V5 ZIP to Library version3, SHA256
+  e6a159d70612ac5a97acafba810754de631200fd21cbcbd766ff4e281ff8072c.
+
+This note is local only; it does not modify/repackage the uploaded ZIP.
+The package remains a manually supervised maintenance tool, NOT automatic
+production token renewal. No further operations authorized by this record.

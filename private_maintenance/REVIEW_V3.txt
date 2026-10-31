@@ -1,0 +1,27 @@
+V3 supersedes test counts and connection assumptions in REVIEW_V2.
+
+Independent review fix: reject nontransactional connections before any SQL.
+transaction_guard.require_transactional requires autocommit is False, closed is
+False, and an IntEnum driver transaction status with exact IDLE/0 or INTRANS/2.
+Public capture/CAS and ports transaction boundaries require IDLE. Internal CAS
+capture allows INTRANS so FOR SHARE/UPDATE locks remain held across postchecks.
+Invalid connection rejection occurs outside rollback handlers: no foreign work
+is committed or rolled back and autocommit is never silently changed.
+Ports recheck state after construction, including renewal and provider guards.
+
+Dedicated/exclusive ownership is an explicit trusted caller requirement. Driver
+properties cannot prove that another thread/process will never reuse a handle.
+No production connection factory, operational DrainGuard or exclusivity proof
+is fabricated. This package remains NOT operationally ready.
+
+51 local offline tests passed, zero failures/errors/skips. Five new tests cover
+autocommit True and unexpected values, missing/raising properties, invalid
+transaction status, preexisting transactions, changed driver state, real capture
+SQL through ports, CAS/readback, and READ/WRITE routing with CREATE gate intact.
+Capture is NOT replaced by Mock in these ports tests; custody/crypto-adjacent
+dependencies are synthetic. They do not validate actual PostgreSQL locking.
+The seven SDK/POSIX tests remain not run on this Windows executor. Parent had
+validated all 53 tests of V2 on Linux. V3 Linux full should run 58 tests and must
+be independently rerun; the earlier V2 result is not a V3 result.
+
+No database/provider/service execution or deployment occurred.

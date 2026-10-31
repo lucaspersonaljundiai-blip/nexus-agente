@@ -9,7 +9,7 @@ import hmac
 import logging
 import os
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta
 from threading import Lock, Timer
 from urllib.parse import urlsplit
 from .family_current_read_authority_pg import _cookie_digest
@@ -24,16 +24,20 @@ STOP='/operator/pilot/supervisor/stop'
 
 
 class OperatorSupervisorControl:
-    def __init__(self, *, runtime, resolver, origin, clock, host_builder=None, enabled=False):
+    def __init__(self, *, runtime, resolver, origin, clock, host_builder=None, enabled=False, two_hour_profile=False, admission=None):
         parsed=urlsplit(origin) if type(origin) is str else None
         if (enabled is not True or type(runtime) is not GoogleIntegrationRuntime
                 or type(resolver) is not GoogleOAuthOperatorSessionResolver
                 or parsed is None or parsed.scheme!='https' or parsed.netloc!=resolver._host
                 or parsed.path or parsed.query or parsed.fragment or parsed.username is not None
                 or runtime.env.get('NEXUS_GOOGLE_ORIGIN')!=origin or not callable(clock)
+                or type(two_hour_profile) is not bool
+                or (two_hour_profile and not callable(getattr(host_builder,'two_hour_deadline',None)))
                 or (host_builder is not None and not callable(host_builder))):
             raise ValueError('Explicit protected supervisor control required')
         self._runtime,self._resolver,self._origin,self._clock=runtime,resolver,origin,clock
+        self._admission=admission
+        self._two_hour_profile=two_hour_profile
         self._builder=host_builder;self._pid=os.getpid();self._lock=Lock()
         self._host=None;self._starting=False;self._closed=False;self._worker_ready=False;self._expiry=None;self._watch=None
 
@@ -81,8 +85,30 @@ class OperatorSupervisorControl:
         try:
             snapshot=host._worker._composition._adapter._candidate._snapshot
             if self._resolver(snapshot._environ)!=context:raise ValueError()
-            with host._worker._provider.connect() as conn,closing(conn.cursor()) as cur:
-                host._worker._provider._config(cur,context.clinic_id)
+            gate=self._admission
+            def config_check():
+                with host._worker._provider.connect() as conn,closing(conn.cursor()) as cur:
+                    host._worker._provider._config(cur,context.clinic_id)
+            if gate is None or gate.has_current_operation():
+                # START already holds the request lease; never nest admissions.
+                config_check()
+            else:
+                lease=gate.operation(kind='request')
+                try:lease.__enter__()
+                except Exception:
+                    # No config/provider call occurred. A concurrent pause may
+                    # safely defer this read-only watcher, not operation checks.
+                    fence=gate.snapshot()
+                    if fence['state'] not in ('DRAINING','DRAINED','REFRESHING'):
+                        raise ValueError()
+                    if fence['state']!='DRAINING' and fence['inflight']!=0:
+                        raise ValueError()
+                else:
+                    try:config_check()
+                    except BaseException as exc:
+                        lease.__exit__(type(exc),exc,exc.__traceback__)
+                        raise
+                    else:lease.__exit__(None,None,None)
         except Exception:
             self._retire(host);return
         with self._lock:
@@ -122,10 +148,13 @@ class OperatorSupervisorControl:
                 raise ValueError()
             host.start()
             if self._resolver(environ)!=context:raise ValueError()
+            deadline=(self._builder.two_hour_deadline(environ,context,host)
+                      if self._two_hour_profile else context.expires_at)
             now=self._clock()
             if (type(now) is not datetime or now.tzinfo is None or context.expires_at.tzinfo is None
-                    or now>=context.expires_at):raise ValueError()
-            expiry=Timer((context.expires_at-now).total_seconds(),self._retire,args=(host,));expiry.daemon=True
+                    or now>=deadline or deadline>context.expires_at
+                    or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
+            expiry=Timer((deadline-now).total_seconds(),self._retire,args=(host,));expiry.daemon=True
             with self._lock:
                 if self._closed or self._host is not None:raise ValueError()
                 self._host=host;self._expiry=expiry
@@ -173,3 +202,4 @@ class OperatorSupervisorControl:
             from .meta_webhook_application import application
             return application(environ,start_response)
         return self._runtime(environ,start_response)
+

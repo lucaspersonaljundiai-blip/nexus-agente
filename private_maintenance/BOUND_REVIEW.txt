@@ -1,0 +1,14 @@
+Current binding supersedes the prior UNBOUND notes.
+Final commit: 254b9dc0b6392da935e317bbfe8b58e2bf3c8105
+Verified remotely through official GitHub connector: tree
+eb7fc57115133bf129bc0cc58a86f82b9316577e; parent56febfc; no AGENTS.md.
+All165 local module bytes match remote Git blob IDs and candidate SHA256 hashes.
+Both static commit pins now match. Runtime guard behavior is unchanged except
+the already prepared static SHA format check. Policy/scope/config/consent/expiry,
+transaction, process, journal, lock and one-shot renewal guards are unchanged.
+Manifest regeneration helpers deliberately refuse to relabel future code.
+No maintenance, DB, Google, credential or service action was executed.
+Validation: blob/hash equality and syntax only; no broad test suite rerun.
+Parent must collect CURRENT deployment/process constraints and separately
+authorize any operational maintenance. This package is not authority to renew.
+The 03:00UTC policy expiry remains unchanged; runtime rejects expired authority.

@@ -1,0 +1,33 @@
+{
+  "syntax_checked": [
+    "check_read_expiry.py",
+    "check_write_expiry.py",
+    "common.py",
+    "migrate.py",
+    "provision_read_policy.py",
+    "renew_read_once.py",
+    "renew_write_once.py",
+    "test_write_renewal.py"
+  ],
+  "google_auth_available": false,
+  "psycopg_available": false,
+  "posix_timer_available": false,
+  "missing_supplied_dependencies": [],
+  "read_renewal_implementation_supplied": true,
+  "local_test_results": {
+    "run": 46,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 46,
+    "blocked_not_run": {
+      "test_deadline_armed_and_restored": "POSIX timer API unavailable on Windows",
+      "test_transport_one_post_no_proxy_redirect_retry": "POSIX timer API unavailable on Windows",
+      "test_strict_transport_json_and_limits": "POSIX timer API unavailable on Windows",
+      "test_official_sdk_rotation_or_omission": "official google-auth unavailable locally",
+      "test_scope_expansion_and_bad_expiry_denied": "official google-auth unavailable locally",
+      "test_sdk_linux": "official google-auth unavailable locally"
+    },
+    "mode": "local-offline"
+  }
+}

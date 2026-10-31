@@ -1,0 +1,240 @@
+{
+  "source_runtime_sha": "2d9c983b7db11b8b3b546bef1964d0343cb2b510",
+  "local_continuity_baseline_commit": "836321fa51965a636f606a8d853d87ce9054dfec",
+  "no_remote_target_sha": "No commit, push, deploy or operational mutation performed",
+  "base_diff_counts": {
+    "production_python": 8,
+    "sql_review_only": 1,
+    "tests": 4
+  },
+  "base_diff_total_files": 13,
+  "continuity_diff_counts": {
+    "docs_or_metadata": 1,
+    "production_python": 16,
+    "sql_review_only": 2,
+    "tests": 6
+  },
+  "continuity_diff_total_files": 25,
+  "private_baseline_total_files": 41,
+  "private_baseline_counts": {
+    "docs_or_metadata": 14,
+    "production_python": 20,
+    "tests": 7
+  },
+  "private_implementation_digest": "53eaaffa97caca22d26336e8ea45f50ff614d9e53bd3935b6f9cf72fedf604ec",
+  "checks": {
+    "runtime_focused": {
+      "passed": 264,
+      "failed": 0
+    },
+    "private_original": {
+      "passed": 70,
+      "failed": 0
+    },
+    "private_fenced_and_concrete": {
+      "passed": 46,
+      "failed": 0
+    },
+    "reviewer_focused": {
+      "passed": 75,
+      "overlaps_other_suites": true
+    },
+    "postgres": {
+      "prepared": 27,
+      "executed": 0,
+      "blocked": true
+    },
+    "oauth_real_exchanges": 0,
+    "isolated_clean_sequential_patch_apply": "PASS",
+    "applied_changed_file_hashes_equal_worktree": true
+  },
+  "changed_files": [
+    {
+      "path": "CONTINUITY_REVIEW.md",
+      "category": "docs_or_metadata",
+      "sha256": "1e81a271a5a540964d24887e47096352b0836413a12d95a848205e3dd9fcf35f"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_reserved_queue.py",
+      "category": "production_python",
+      "sha256": "3e8bf42b1ea1be712d6d6aa47a11af1f77fe7643a5f412601972638532b95458"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_supervised_host.py",
+      "category": "production_python",
+      "sha256": "0c6e2d188aeb916f22fe255e1ec106dd873def7707162812d0d070ec42f135ec"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_pilot_scope_pg.py",
+      "category": "production_python",
+      "sha256": "fd14cadd77f4cdb125067d54f0fcd8a324729aa6185421f613c0f70e9a0b4a99"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_supervisor_control.py",
+      "category": "production_python",
+      "sha256": "a1d3695ae2f2cd838fb3ee07949dde37fa96b5cc2f70d4abb8f4079d4e7abd9d"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py",
+      "category": "production_python",
+      "sha256": "6674569bf03ab98df4ca56f2325ea2ce630cc75412e80b7511131328f886e27e"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/pilot_refresh_fence_pg.py",
+      "category": "production_python",
+      "sha256": "cacb9e3ed6f188a1547bb1bbf5fd7f97580e8b875739786ada11c29b04ffc226"
+    },
+    {
+      "path": "nexus_integrado/sql/pilot_refresh_fence_REVIEW_ONLY.sql",
+      "category": "sql_review_only",
+      "sha256": "07585e2c41eeb4d90943e0c5574526808ecf157862243b6202873a74125d8f15"
+    },
+    {
+      "path": "nexus_integrado/tests/test_pilot_refresh_fence.py",
+      "category": "tests",
+      "sha256": "0f749deaf4f0fd9bea70a1a636a63d603c48844cae55a8f98e641138bea31915"
+    },
+    {
+      "path": "nexus_integrado/tests/test_refresh_coverage.py",
+      "category": "tests",
+      "sha256": "7eddabcd5ab0d3a4508064dbd77273c6403b5ee8a8f618be309df714953c631a"
+    },
+    {
+      "path": "nexus_integrado/tests/test_refresh_watch.py",
+      "category": "tests",
+      "sha256": "02e26b6f70474194fc1652caa2b03ba25e8f4e5b28bf0f00fc2e2518e85577a1"
+    },
+    {
+      "path": "nexus_integrado/tests/test_refresh_wsgi.py",
+      "category": "tests",
+      "sha256": "7f289ba670dc52dbdcdb01b9511e19ea96e2ca22d1822b56e807f081f9c74d34"
+    },
+    {
+      "path": "private_maintenance/concrete_wiring.py",
+      "category": "production_python",
+      "sha256": "054d9f2c8197aef299285ca5ed2d3aace0de23c72226ef37eb0ee47eabc6c4b1"
+    },
+    {
+      "path": "private_maintenance/fenced_maintenance.py",
+      "category": "production_python",
+      "sha256": "1c8930bb734d5837f4aa86466fbcee62ed68426de9ee0cac3941216133ddf76b"
+    },
+    {
+      "path": "private_maintenance/finite_refresh.py",
+      "category": "production_python",
+      "sha256": "18896f567d9030f5ccd5faf96b68f5cbb3893a3692f663943ffe6baa827f8a5b"
+    },
+    {
+      "path": "private_maintenance/maintenance.py",
+      "category": "production_python",
+      "sha256": "73671466d1cdd3a4201f1660c1ab980d98181e5f7405687bf5269db775129581"
+    },
+    {
+      "path": "private_maintenance/policy_adapter.py",
+      "category": "production_python",
+      "sha256": "9c224c2f0a4f364688b1abe6ea8873d1d55d9ae47ba72c09b81db74b4ff04eb9"
+    },
+    {
+      "path": "private_maintenance/policy_profile.py",
+      "category": "production_python",
+      "sha256": "9c5309603f6478662d2566c44109468d98911bd5d403cbaf7e60ec1c1518ee0a"
+    },
+    {
+      "path": "private_maintenance/private_approvals_REVIEW_ONLY.sql",
+      "category": "sql_review_only",
+      "sha256": "c2190b012dbbb4e9f52208d22c3b202912a15603377e85cfd3978a4054fd6cb7"
+    },
+    {
+      "path": "private_maintenance/private_ports.py",
+      "category": "production_python",
+      "sha256": "b46d9fcf1ba455cc01c5bc0cd8c4ab2a0c62a0fc0cb808baa4792eaf6ec3bb75"
+    },
+    {
+      "path": "private_maintenance/supplied/common.py",
+      "category": "production_python",
+      "sha256": "79fe305eb7ed9f301d320d3d59500a9fa4c94ff3b061cc04ac871b5b6ee6dd13"
+    },
+    {
+      "path": "private_maintenance/supplied/renew_read_once.py",
+      "category": "production_python",
+      "sha256": "0e9002c950868468f4aa1ff3d21e1d2fe73ef93a6b5240b89ae95fa784068aa2"
+    },
+    {
+      "path": "private_maintenance/supplied/renew_write_once.py",
+      "category": "production_python",
+      "sha256": "e2c1e1a89f7a4b04e9ce4cd5adcd5206d9560ef78f733edbed2b4e1a37014e61"
+    },
+    {
+      "path": "private_maintenance/test_concrete_wiring.py",
+      "category": "tests",
+      "sha256": "c53b3e9cf9d4a684dd0c85a0835587752c6db94f399656b6adb245fa260c3549"
+    },
+    {
+      "path": "private_maintenance/test_fenced_refresh.py",
+      "category": "tests",
+      "sha256": "1819549e4d6fddaf641d2b68f41c5a1358de928d5c3f19cee4213856cf4f6e3b"
+    }
+  ],
+  "artifacts": [
+    {
+      "path": "01-twohour-review.patch",
+      "sha256": "6cd62d51c62c502b631eeaee27c4b2fbe159748a268212fb7b29f5f0fdba11e2",
+      "bytes": 69452
+    },
+    {
+      "path": "02-continuity-review.patch",
+      "sha256": "06b6ba85bdadda3534b2392a4cd9fb62961ba086cfda2d93bb4cfbbd63741da9",
+      "bytes": 174248
+    },
+    {
+      "path": "APPLY_REVIEW_ONLY.txt",
+      "sha256": "a7f7df4c57a9d286b97aa9020950001dc8073b77815759742416072146f6936c",
+      "bytes": 2565
+    },
+    {
+      "path": "CONTINUITY_REGRESSION.txt",
+      "sha256": "646aa84c668c502e5c4d129d546ffebaedb3b5a812db14e36a4f4338f06fc890",
+      "bytes": 40216
+    },
+    {
+      "path": "CONTINUITY_REVIEW.md",
+      "sha256": "1e81a271a5a540964d24887e47096352b0836413a12d95a848205e3dd9fcf35f",
+      "bytes": 5701
+    },
+    {
+      "path": "POSTGRES_BLOCKED_RESULT.md",
+      "sha256": "864cdebb8d7d9162a93bc27a7dd9759cb2c433c793ed9e8d3bfcd76f56857e7f",
+      "bytes": 3466
+    },
+    {
+      "path": "PRIVATE_BASELINE_RESULTS.txt",
+      "sha256": "595df6fed57b268e6a8131294212ccdb8fcb196406fd6168990dd5fe78a71b06",
+      "bytes": 9221
+    },
+    {
+      "path": "PRIVATE_FOCUSED_RESULTS.txt",
+      "sha256": "1a5d22627a71dab563cff9d42ec6c83b980bb489c61e150b996071aa70a39df5",
+      "bytes": 7909
+    },
+    {
+      "path": "PRIVATE_SCAN_REDACTED.json",
+      "sha256": "45da50f7719356dc089a2f881a984d4d997bb4a0e0bec995db5756d5cd57e9a2",
+      "bytes": 1470
+    },
+    {
+      "path": "TWOHOUR_REVIEW.md",
+      "sha256": "dd854a025b16c6d26b87aa35e1050250500755294bd9229b0cb1ea23026b62a7",
+      "bytes": 5401
+    },
+    {
+      "path": "build-manifest-local.py",
+      "sha256": "0cd2f5e2bbc5a8170cf6e1fa0490e112b14d52a2d69dd08fe5484f008624976a",
+      "bytes": 2612
+    },
+    {
+      "path": "private-maintenance-baseline.tar.gz",
+      "sha256": "3b8e68334fdec126ac58ee060367b7b90ef3a0e36bb3b9a320ee5b48e4f983db",
+      "bytes": 73795
+    }
+  ]
+}

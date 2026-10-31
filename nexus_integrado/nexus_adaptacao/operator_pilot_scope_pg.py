@@ -81,7 +81,7 @@ class OperatorApprovedConfigurationRepository:
             raise ValueError('Explicit protected scope repository required')
         self._scope=scope_repository
     def __repr__(self):return 'OperatorApprovedConfigurationRepository(<protected>)'
-    def load_configuration(self,cur,clinic):
+    def load_configuration(self,cur,clinic,*,required_until=None):
         try:
             from .google_approved_service_config_pg import _decode_approved_row
             from .google_oauth_pg_storage import _digest
@@ -103,6 +103,10 @@ class OperatorApprovedConfigurationRepository:
             approved=_decode_approved_row(authority._store,row,binding,now,
                 revision=scope.config_revision,digest=scope.config_digest)
             c=approved.content;s=c.scheduling_rules
+            if required_until is not None and (type(required_until) is not datetime
+                    or required_until.tzinfo is None
+                    or min(scope.valid_until,c.valid_until,authority._context.expires_at)<required_until):
+                raise ValueError()
             if (approved.source_ref!=scope.source_ref or s is None or c.buffer_before_seconds%60
                     or c.buffer_after_seconds%60 or not c.effective_from<=now<c.valid_until):raise ValueError()
             service=ServiceProfile(c.service_id,s.specialty,c.duration_minutes,s.required_resources,
@@ -129,6 +133,7 @@ class OperatorApprovedConfigurationRepository:
                     or any(type(x) is not bool for x in wr[2:8]) or wr[3:7]!=(True,True,False,False)
                     or now>=min(wr[1],scope.valid_until,authority._context.expires_at,c.valid_until)):
                 raise ValueError()
+            if required_until is not None and wr[1]<required_until:raise ValueError()
             plain=authority._cipher.open('google-write-policy-v1',wh,wr[8:])
             data=json.loads(plain,object_pairs_hook=_unique_object)
             if (type(data) is not dict or set(data)!=set(fields)|{'policy_ref','consent_ref','credential_ref'}
@@ -176,7 +181,7 @@ class ScopedOperatorHostBuilder:
     """
     def __init__(self, *, runtime, reader, connect, cipher, index_key, clock,
                  service_id, occupancy_authority=None, policies, vault,
-                 transport_factory, capacity, enabled=False):
+                 transport_factory, capacity, enabled=False, admission=None):
         from .google_integration_runtime import GoogleIntegrationRuntime
         from .google_operator_calendar_reader import GoogleOperatorCalendarReader
         from .google_oauth_pg_storage import EnvelopeCipher
@@ -192,6 +197,7 @@ class ScopedOperatorHostBuilder:
                 or type(service_id) is not str or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',service_id)
                 or type(capacity) is not int or not 1<=capacity<=1000):
             raise ValueError('Explicit protected supervisor dependencies required')
+        self._admission=admission
         self._runtime,self._reader,self._connect,self._cipher,self._index,self._clock=runtime,reader,connect,cipher,index_key,clock
         self._service,self._occupancy,self._policies,self._vault,self._transport,self._capacity=(
             service_id,occupancy_authority,policies,vault,transport_factory,capacity)
@@ -213,4 +219,83 @@ class ScopedOperatorHostBuilder:
             occupancy_authority=self._occupancy,enabled=True)
         return create_operator_supervised_host(google_runtime=self._runtime,provider=provider,authority=authority,
             snapshot_reader=snapshot,policies=self._policies,vault=self._vault,
-            transport_factory=self._transport,clock=self._clock,capacity=self._capacity,enabled=True)
+            transport_factory=self._transport,clock=self._clock,capacity=self._capacity,enabled=True,admission=self._admission)
+
+
+    def two_hour_deadline(self, environ, context, host):
+        """Read-only preflight after local host readiness, before public mounting.
+
+        No refresh, session mutation or window activation. Without the explicit
+        concrete fenced custodian, tokens must cover the entire approved window.
+        A provider may still revoke later; all existing per-operation checks stay.
+        """
+        from contextlib import closing
+        from datetime import timedelta
+        from .family_pilot_window import locked_current_window
+        from .family_current_read_authority_pg import _cookie_digest
+        from .google_oauth_operator_session import AuthenticatedOperatorSession
+        from .google_oauth_backend_http import VerifiedAccountBinding
+        from .google_oauth_pg_storage import StoredGoogleReadCredential
+        from .google_operator_calendar_reader import _check_read_policy
+        if self._reader._resolve(environ)!=context:raise PermissionError('Pilot coverage unavailable')
+        record=self._reader._resolve._load(_cookie_digest(environ))
+        candidate=host._worker._composition._adapter._candidate
+        configs=candidate._provider.load_configuration.__self__
+        with self._connect() as conn, closing(conn.cursor()) as cur:
+            window=locked_current_window(cur,context.clinic_id)
+            now=window['database_now'];deadline=window['closes_at']
+            if (window['duration_seconds']!=7200 or not window['run_id']
+                    or deadline-window['opens_at']!=timedelta(seconds=7200)
+                    or not now<window['opens_at']
+                    or type(record) is not AuthenticatedOperatorSession
+                    or record.context!=context or record.revoked is not False
+                    or record.google_link_authorized is not True
+                    or not record.authenticated_at<=now<=record.authenticated_at+timedelta(minutes=15)
+                    or context.expires_at<=deadline+timedelta(seconds=30)):
+                raise PermissionError('Pilot coverage unavailable')
+            configs.load_configuration(cur,context.clinic_id,required_until=deadline)
+        read=self._reader.check_read_authorization(environ)
+        credential=self._reader._credential(VerifiedAccountBinding(context.clinic_id,
+            context.calendar_id,context.expected_google_account))
+        policy,write_credential=candidate.check_ready()
+        observed=self._clock()
+        _check_read_policy(context,read,observed)
+        read_policy_deadline=deadline
+        policy_deadline=deadline+timedelta(seconds=30)
+        token_deadline=deadline+timedelta(seconds=120)
+        gate=getattr(self,'_admission',None)
+        if gate is not None:
+            from .pilot_refresh_fence_pg import PostgresPilotRefreshFence
+            from .google_oauth_pg_storage import _binding
+            if type(gate) is not PostgresPilotRefreshFence or not gate.has_current_operation():
+                raise PermissionError('Private refresh custody unavailable')
+            proof=gate.snapshot()
+            if (proof['run_id']!=window['run_id'] or gate.clinic_id!=context.clinic_id
+                    or gate.group_id!=_binding(VerifiedAccountBinding(context.clinic_id,context.calendar_id,context.expected_google_account),self._index)
+                    or proof['generation']!=gate.current_generation() or proof['state']!='RUNNING'
+                    or proof['authority_until']<deadline
+                    or proof['read_refresh_authorized'] is not True or proof['write_refresh_authorized'] is not True
+                    or not proof['custodian_nonce']
+                    or proof['refresh_ready_until'] is None
+                    or not observed<=proof['database_now']<proof['refresh_ready_until']<=proof['database_now']+timedelta(seconds=30)):
+                raise PermissionError('Private refresh custody unavailable')
+            token_deadline=proof['database_now']+timedelta(seconds=180)
+            policy_deadline=deadline+timedelta(seconds=60)
+            read_policy_deadline=policy_deadline
+        if ((read.scope.professional_id,read.scope.unit_id)!=candidate._authority._binding[4:]
+                or type(credential) is not StoredGoogleReadCredential
+                or (credential.clinic_id,credential.calendar_id,credential.google_account)!=
+                   (context.clinic_id,context.calendar_id,context.expected_google_account)
+                or credential.granted_scopes not in (
+                    ('https://www.googleapis.com/auth/calendar.events.readonly',),
+                    ('https://www.googleapis.com/auth/calendar.events.readonly','openid'))
+                or read.valid_until<read_policy_deadline or (gate is not None and read.valid_until==read_policy_deadline)
+                or policy.valid_until<=policy_deadline
+                or credential.expires_at<=token_deadline
+                or write_credential.expires_at<=token_deadline
+                or not now<=observed<window['opens_at']
+                or observed>record.authenticated_at+timedelta(minutes=15)
+                or self._reader.check_read_authorization(environ)!=read
+                or self._reader._resolve(environ)!=context):
+            raise PermissionError('Pilot coverage unavailable')
+        return deadline

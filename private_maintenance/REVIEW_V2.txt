@@ -1,0 +1,109 @@
+CURRENT DELIVERY — PRIVATE ONE-PILOT MAINTENANCE, OFFLINE ONLY
+This supersedes operational conclusions/blockers in REVIEW.txt and AUDIT_RESULT.txt.
+
+Result
+46 offline tests passed; zero failures/errors/skips. This includes 13 supplied
+WRITE tests, actual supplied READ transaction logic with synthetic AEAD/SQL,
+CAS/control-flow tests and the audited creation pipeline after READ envelope
+rotation using an in-memory provider. No DB or Google connection occurred.
+Five supplied tests and two new official-SDK tests remain NOT RUN locally because
+google-auth/POSIX timers are unavailable on Windows. This is a validation
+environment limitation, not a demonstrated project failure. Parent can run:
+
+  python run_offline.py --linux-full --repo /path/to/checkout/nexus_integrado
+
+Use checkout 1909723bff2d643e15424527e27949f0d2cc0b8a or verify equivalent fixture
+and module paths. Linux command runs every supplied WRITE test and new READ SDK
+tests without skips or mocked SDK imports. Missing dependencies are test errors.
+
+Implementation
+- maintenance.py: same fail-closed one-attempt coordinator, no auto-resume.
+  READ already accepts <=2-minute cutoff; WRITE remains strictly expired-only.
+- policy_adapter.py: concrete private PostgreSQL query/CAS adapter (not executed
+  against PostgreSQL here). Reads current principal, protected WRITE and READ
+  policies, both credential envelopes, exact existing operator scope and approved
+  configuration PIN. Verifies scoped identity, ACL/ownership metadata, policy
+  trigger, expiry and config; refuses any drift. Uses full-row CAS, changes only
+  create_authorized. Existing trigger advances revision; no new consent, cipher
+  payload, scope row, permissions, expiry, policy ref or credential ref is written.
+- private_ports.py: wires coordinator to CAS and supplied READ/WRITE run functions.
+  Verifies client ID, closes inspection transactions before provider I/O, keeps
+  original evidence per policy revision, requires fresh readback after CAS.
+- read_adapter.py: official SDK exchange, no retry. Reuses stricter existing
+  WRITE transport: no proxies/redirects, 12-second POSIX total deadline, bounded
+  body and duplicate-key rejection. Rejects explicit null scope/refresh token.
+  Existing READ CLI's weaker transport remains only as supplied reference;
+  DO NOT run that CLI as the new integrated path.
+- read_decoder.py: isolated strict decoder matching the supplied READ schema.
+  supplied/renew_read_once.py has ONE changed import, from read_decoder instead
+  of check_read_expiry. This avoids importing the unrelated diagnostic CLI and
+  its diagnose_read_storage dependency. No authority/refresh/expiry guard changed.
+- supplied/: original common, renew_write_once, test_write_renewal,
+  check_write_expiry, migrate, provision_read_policy, check_read_expiry;
+  renew_read_once has the import-only change above. M0 provisioning code was
+  reviewed as input but deliberately is NOT called/imported: it inserts scope
+  and replaces consent, whereas this task must preserve the existing scope and
+  original consent_ref. Existing PIN/service constants are used only to verify
+  protected current records, never as an approval substitute.
+
+READ envelope reference and CREATE
+Renewal re-encrypts READ; calendar-read-envelope-reference-v1 HMAC changes.
+It must NOT be aliased to the old value. In the audited OPERATOR path,
+operator_supervisor_wsgi builds ScopedOperatorHostBuilder; scope binds service,
+configuration, account/operator/clinic/calendar/professional/unit, not the READ
+envelope. CurrentOperatorReadAuthority decrypts the latest envelope each check.
+Tests prove the real authority and synthetic real factory/journal still accept
+a correctly rotated READ envelope with fresh availability evidence and reject
+foreign identity/scope. Thus this operator path needs no scope/delegation rewrite.
+SERVICE delegation readers separately pin read_envelope_ref: those remain blocked
+after rotation. The new adapter is EXCLUSIVELY for the audited operator-scope
+consumer. Real deployment identity/routing must be verified by the drain adapter;
+do not assume the live consumer solely from a historical message.
+Legacy READ envelope has no OAuth client ID: do not claim stored provenance that
+is absent. WRITE stored client ID is checked and SDK configuration must match.
+
+CAS and consent
+Initial capture obtains original consent_ref by decrypting the CURRENT protected
+policy, not from OLD_CONSENT, a new argument or synthetic acceptance. The entire
+encrypted payload is in the CAS predicate and remains byte-for-byte unchanged.
+Existing scope/config rows, revision and custody must match original evidence
+through restoration. Concurrent admin change/revocation => stop, do not overwrite.
+Current SELECT/CAS tests are synthetic; PG trigger, isolation and permissions
+need the parent's Linux/PG fixture validation before any authorized live use.
+
+Required real drain proof (no boolean adapter supplied)
+DrainGuard is abstract. There is NO operational implementation in this package.
+It must independently verify actual deployment/build and operator consumer, all
+worker/process identities, admission stopped, START/restart and other enrollment/
+refresh/admin mutation excluded for the window, shutdown_complete=true for each
+worker, no in-flight provider request, and no unresolved pending/unknown CREATE
+journal effects. Maintain exclusive ownership through crashes and recheck around
+each step. Neither 'never started' history, supervisor_active=false, HTTP 200,
+nor caller True is accepted as proof. Guard returns None on verified checks or
+raises; a boolean result is rejected. No durable maintenance ownership record or
+permission is invented by this package. The parent must bind the real supported
+control/evidence source; if it cannot prove these conditions, do not execute.
+
+Integration shape, NOT an instruction/authorization to run live
+Obtain real existing deps/store/vault/payload/user/client_id, an already authorized
+private connection, and a fence from an audited concrete DrainGuard. Instantiate
+PolicyAdapter(..., guard=real_guard), PrivateMaintenancePorts(adapter=adapter,
+connection=conn, fence=fence, env=existing_env), then maintain(ports) once.
+No production connection factory or CLI is provided. No sessions or consents
+are created. Close the connection after completion; preserve the independent
+maintenance fence on every outcome. Do not auto-resume even on success.
+
+Unknown outcome rules
+No retry, unconditional finally-restore or lock deletion. A token final COMMIT
+may have committed despite lost acknowledgement, so marker presence is unknown
+until a fresh read. A failed restore acknowledgement can leave CREATE=true;
+supervisor must still remain paused and fenced. Reconcile privately before any
+further mutation. Partial READ success never permits automatic WRITE retry.
+After clean restoration, separately authorized resume requires current session,
+fresh availability evidence and still-valid policies. This maintenance does not
+extend the 30 October 03:00Z policy boundary or guarantee token lifetime to it.
+
+Artifacts
+SHA256SUMS.json lists every shipped code/report/test artifact except itself.
+Package ZIP hash is returned separately. No credentials, cookies, DB results or
+real acceptance evidence are included. Local snapshot sources remain untouched.

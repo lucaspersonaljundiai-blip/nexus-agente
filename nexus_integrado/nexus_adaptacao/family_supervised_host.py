@@ -18,7 +18,7 @@ from .meta_webhook_application import bind_integrated_pilot, _answer
 
 
 class SupervisedHost:
-    def __init__(self, *, google_runtime, worker, clock, capacity, enabled=False):
+    def __init__(self, *, google_runtime, worker, clock, capacity, enabled=False, admission=None):
         if (enabled is not True or type(google_runtime) is not GoogleIntegrationRuntime
                 or type(worker) is not SupervisedCalendarWorker or not callable(clock)
                 or type(worker._composition) is not FamilyCalendarPilotComposition
@@ -26,7 +26,7 @@ class SupervisedHost:
                 or getattr(worker._composition._adapter._candidate,'_supervised_owner',None) is not None):
             raise ValueError('Explicit operator-supervised host required')
         self._pid=os.getpid();self._lock=Lock();self._active=Event();self._ready=Event();self._thread=None;self._closed=False;self._starting=False
-        self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True)
+        self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True,admission=admission)
         self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
@@ -128,12 +128,12 @@ class SupervisedHost:
         return self._app(environ,start_response)
 
 
-def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=False):
-    return SupervisedHost(google_runtime=google_runtime,worker=worker,clock=clock,capacity=capacity,enabled=enabled)
+def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=False, admission=None):
+    return SupervisedHost(google_runtime=google_runtime,worker=worker,clock=clock,capacity=capacity,enabled=enabled,admission=admission)
 
 
 def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
-        policies, vault, transport_factory, clock, capacity, enabled=False):
+        policies, vault, transport_factory, clock, capacity, enabled=False, admission=None):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
@@ -141,4 +141,5 @@ def create_operator_supervised_host(*, google_runtime, provider, authority, snap
         snapshot_reader=snapshot_reader,policies=policies,vault=vault,
         transport_factory=transport_factory,clock=clock,enabled=True)
     return create_supervised_host(google_runtime=google_runtime,worker=worker,
-                                  clock=clock,capacity=capacity,enabled=True)
+                                  clock=clock,capacity=capacity,enabled=True,admission=admission)
+

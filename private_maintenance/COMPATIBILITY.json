@@ -1,0 +1,33 @@
+{
+  "state": "BOUND_TO_VERIFIED_REMOTE_COMMIT",
+  "base_commit": "1909723bff2d643e15424527e27949f0d2cc0b8a",
+  "final_commit": "254b9dc0b6392da935e317bbfe8b58e2bf3c8105",
+  "modules": 165,
+  "changes": {
+    "nexus_adaptacao/family_calendar_pilot_composition.py": {
+      "before": "c322403bbc9b3f52b19d70b50cdc6a0799f8a6c291b4085bdb548f2753ec874c",
+      "after": "9a134413d264b3d4c726faef10a6aa06f88bc5e665895ff6b69fbe5b01897876",
+      "candidate_git_blob": "5114c626b8532b51f67c5362b174da68dad30803"
+    },
+    "nexus_adaptacao/family_calendar_provider_pg.py": {
+      "before": "906293205b9f1732cfa69c2a32b1dbd0a02dc9edffeba0a6adcfc14e6a45728d",
+      "after": "b6140a9dd33583923500b499d0b2ad9a0139b603262872a17867aeffd3fb6375",
+      "candidate_git_blob": "86c57c98a0593cced661dc7f3d4c5330a3561f12"
+    },
+    "nexus_adaptacao/family_supervised_calendar_worker.py": {
+      "before": "492cb9edccdc4a33a3fe820297d370a4d96dd4a8e116e09425cfc8d5d9b3a48f",
+      "after": "8f30d87811e3ec73ac65e636233fa9011fc2209e0f79a29de7bab7d81b9eea62",
+      "candidate_git_blob": "e4b3359df9e070a6758a86a15a6f61a13b7c6ac4"
+    },
+    "nexus_adaptacao/family_supervised_host.py": {
+      "before": "0a3114e98c1e6546557ac71eaceb662fdf620dcf91f2aa1deab0368ee637c105",
+      "after": "ce308dbf54aa0b84c17d0db152846721fe075598b2b092fc8b3f59dcf3293468",
+      "candidate_git_blob": "ac997463cc97d55c64b3578d0e7232be7f6b0e0e"
+    },
+    "nexus_adaptacao/meta_webhook_application.py": {
+      "before": "1506979db9f64fdcca818700ea3937f87aef3c0131d261821eacab0802e89039",
+      "after": "2cb865c3c78f758dfdda30b725ce02db209eb4b929b74af7e3955340cceb3fa6",
+      "candidate_git_blob": "e0b032bf40b44638db7ff6365a953f41f16d745c"
+    }
+  }
+}

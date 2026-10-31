@@ -1,0 +1,50 @@
+{
+  "scope": "41 baseline files; pattern triage, not proof of absence",
+  "files": [
+    {
+      "path": "private_maintenance/supplied/provision_read_policy.py",
+      "matches": {
+        "email_or_calendar_identifier": 1
+      }
+    },
+    {
+      "path": "private_maintenance/supplied/test_write_renewal.py",
+      "matches": {
+        "credential_assignment_candidate": 7
+      }
+    },
+    {
+      "path": "private_maintenance/test_adapters.py",
+      "matches": {
+        "credential_assignment_candidate": 3
+      }
+    },
+    {
+      "path": "private_maintenance/test_read_renewal.py",
+      "matches": {
+        "credential_assignment_candidate": 4
+      }
+    },
+    {
+      "path": "private_maintenance/test_sdk_linux.py",
+      "matches": {
+        "credential_assignment_candidate": 3
+      }
+    },
+    {
+      "path": "private_maintenance/test_transaction_guard.py",
+      "matches": {
+        "credential_assignment_candidate": 2
+      }
+    }
+  ],
+  "delta_scan": {
+    "files": 25,
+    "high_risk_pattern_matches": {
+      "provider_token_literal": 0,
+      "private_key_material": 0,
+      "url_embedded_credentials": 0
+    },
+    "notes": "Synthetic fixture credentials/phone-shaped test identifiers are present. One private internal calendar identifier and historical operational pins/refs in baseline are not public. No actual patient data or real credential material was identified; regex triage is not proof of absence. No values emitted."
+  }
+}

@@ -17,7 +17,7 @@ import logging
 import os
 from threading import RLock
 from .google_integration_runtime import (GoogleIntegrationRuntime, build_runtime,
-    bounded_flow, fetch_google_certificates)
+    bounded_flow, fetch_google_certificates, pilot_session_seconds)
 from .google_operator_ceremony import _reply
 from .operator_supervisor_control import OperatorSupervisorControl
 
@@ -25,6 +25,8 @@ DSN_SETTING = 'NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'
 ENABLE_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_ENABLED'
 SERVICE_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID'
 CAPACITY_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_CAPACITY'
+REFRESH_SETTING = 'NEXUS_OPERATOR_PILOT_REFRESH_ENABLED'
+RUN_SETTING = 'NEXUS_OPERATOR_PILOT_RUN_ID'
 
 PAGE = '/operator/pilot/supervisor'
 _SCRIPT = """document.querySelectorAll('button').forEach(function(button) {
@@ -86,6 +88,7 @@ class OperatorSupervisorApplication:
         self._worker = None
         self._closed = False
         self._control = None
+        self._admission = None
         self._fingerprint = None
 
     def __repr__(self): return 'OperatorSupervisorApplication(<protected>)'
@@ -108,6 +111,7 @@ class OperatorSupervisorApplication:
     def _discard(self):
         control, self._control = self._control, None
         self._fingerprint = None
+        self._admission = None
         if control is not None: control.close()
 
     def close(self):
@@ -183,13 +187,29 @@ class OperatorSupervisorApplication:
             index_key=custody._index_key, clock=oauth.clock)
         vault = PostgresWriteCredentialVault(custody._connect, custody._cipher,
             index_key=custody._index_key, clock=oauth.clock)
+        admission=None
+        refresh=env.get(REFRESH_SETTING)
+        if refresh not in (None,'','0','1'):raise ValueError('Invalid refresh profile')
+        if refresh=='1':
+            if pilot_session_seconds(runtime_env)!=8100:raise ValueError('Finite pilot profile required')
+            rows=json.loads(runtime_env['NEXUS_GOOGLE_BINDINGS_JSON'])
+            if len(rows)!=1:raise ValueError('Single audited shared credential group required')
+            operator,clinic,calendar,subject=rows[0]
+            from .google_oauth_backend_http import VerifiedAccountBinding
+            from .google_oauth_pg_storage import _binding
+            from .pilot_refresh_fence_pg import PostgresPilotRefreshFence
+            admission=PostgresPilotRefreshFence(connect=connect,
+                group_id=_binding(VerifiedAccountBinding(clinic,calendar,subject),custody._index_key),
+                clinic_id=clinic,run_id=env[RUN_SETTING],principal='nexus_pilot_runtime_v1',enabled=True)
+        self._admission=admission
         host_builder = ScopedOperatorHostBuilder(runtime=runtime, reader=reader,
             connect=custody._connect, cipher=custody._cipher, index_key=custody._index_key,
             clock=oauth.clock, service_id=service, policies=policies, vault=vault,
-            transport_factory=transport_factory, capacity=capacity, enabled=True)
+            transport_factory=transport_factory, capacity=capacity, enabled=True, admission=admission)
         control = OperatorSupervisorControl(runtime=runtime, resolver=oauth.resolve_operator,
             origin=runtime_env['NEXUS_GOOGLE_ORIGIN'], clock=oauth.clock,
-            host_builder=host_builder, enabled=True)
+            host_builder=host_builder, enabled=True,
+            two_hour_profile=pilot_session_seconds(runtime_env) is not None, admission=admission)
         guard()
         control.initialize_worker(self._worker)
         return control
@@ -220,12 +240,35 @@ class OperatorSupervisorApplication:
                         raise
                     self._fingerprint = fingerprint
                 control = self._control
-            if environ.get("PATH_INFO") == PAGE:
-                return _page(control, environ, start_response)
-            return control(environ, start_response)
+                admission = self._admission
+            def dispatch(respond):
+                if environ.get("PATH_INFO") == PAGE:
+                    return _page(control,environ,respond)
+                return control(environ,respond)
+            if admission is None:return dispatch(start_response)
+            def body():
+                started=False;response=None
+                def respond(status,headers,*args):
+                    nonlocal started
+                    started=True
+                    return start_response(status,headers,*args)
+                try:
+                    # Holds admission across response iteration and any synchronous
+                    # READ/WRITE/Meta, including READ UI and enrollment routes.
+                    with admission.operation(kind='request'):
+                        try:
+                            response=dispatch(respond)
+                            yield from response
+                        finally:
+                            if response is not None and callable(getattr(response,'close',None)):response.close()
+                except Exception:
+                    if started:raise
+                    yield from _reply(start_response,'503 Service Unavailable',{'error':'pilot_fenced'})
+            return body()
         except Exception:
             return _reply(start_response, '503 Service Unavailable',
                           {'error': 'supervisor_unavailable'})
 
 
 application = OperatorSupervisorApplication(os.environ)
+

@@ -55,7 +55,7 @@ def prepare_family_report(cur, clinic_id: str) -> dict:
             "status": state,
             "opens_at_utc": row[0].isoformat() if row else None,
             "closes_at_utc": row[1].isoformat() if row else None,
-            "duration_seconds": 300 if row else None,
+            "duration_seconds": int((row[1]-row[0]).total_seconds()) if row else None,
         },
         "appointments": {
             "participants": {
@@ -141,4 +141,5 @@ def render_family_report(report: dict) -> str:
         "falhas internas que nao foram registradas no banco. "
         "Nenhum agendamento real realizado."
     )
+
 

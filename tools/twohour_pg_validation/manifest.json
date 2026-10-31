@@ -1,0 +1,45 @@
+{
+  "test_count": 27,
+  "test_names": [
+    "test_migration_preserves_legacy",
+    "test_review_ddl_default_rollback",
+    "test_archival_and_duration",
+    "test_immutable_update",
+    "test_immutable_delete",
+    "test_immutable_truncate",
+    "test_repeat_does_not_extend",
+    "test_concurrent_cas_one_winner",
+    "test_share_lock_blocks_replacement",
+    "test_rollback_removes_archive_and_projection",
+    "test_gate_success_releases_lease",
+    "test_exception_retains_lease_and_blocks_drain",
+    "test_drain_refresh_resume_requires_new_readiness",
+    "test_unknown_never_auto_releases",
+    "test_stale_generation_rejected",
+    "test_expired_readiness_rejected",
+    "test_gate_lock_timeout",
+    "test_insert_commit_uncertain_retains_lease_no_body",
+    "test_failed_private_verification_rolls_back",
+    "test_wrong_principal_fails_closed",
+    "test_runtime_column_acl_and_private_approval_separation",
+    "test_live_lease_drain_waits_then_succeeds",
+    "test_pause_commit_uncertain_stays_fenced",
+    "test_invalid_duration_rejected_by_database",
+    "test_active_run_cross_clinic_fk_rejected",
+    "test_lock_anchor_false_rejected_by_database",
+    "test_read_committed_required"
+  ],
+  "db_tests_executed_by_author": 0,
+  "postgres_service": "postgres:16.15",
+  "target": "127.0.0.1:55449/nexus_test",
+  "syntax_checks": {
+    "python_compile": "PASS",
+    "bash_n": "PASS"
+  },
+  "files": {
+    "requirements.txt": "dcda3b74b9cdc6c74b1f426e87596e0948ebb3a5d988cd375ecd4bf2ec1a0a11",
+    "test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
+    "run.sh": "8f890fcc043ba7e618f5e90d4e88cfaf3f8bcffd8358fcd99b4988b004492f13",
+    "README.md": "498d54ba18c659216280d49f8a62812277b3243c4d8e976a7e01655dbfaa7a22"
+  }
+}

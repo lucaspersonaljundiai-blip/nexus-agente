@@ -1,0 +1,96 @@
+MAINTENANCE REVIEW — OFFLINE ONLY
+
+Deliverables
+- supplied/: all four files from the parent, with XML entities decoded back to
+  Python operators. Operational code was not imported or executed.
+- maintenance.py: minimal injected-adapter orchestration core plus pure full-row
+  CAS SQL builder. No production adapters, CLI, network, database access or resume.
+- test_maintenance.py: 16 synthetic contract tests passed; zero skips/errors.
+- verification.json: actual local prerequisites. Original operational tests BLOCKED.
+
+Decision
+Keep common.authority's CREATE=false requirement unchanged. It is essential to
+the current tool's reviewed contract, although not a universal OAuth constraint.
+Removing it would require a different concurrency/authority review. A supervisor
+pause alone does not prove all in-flight requests stopped or other workers cannot
+restart. The smallest strategy is a short, explicitly supervised maintenance
+window plus exact CAS of CREATE only; retain all other policy flags and payload.
+Do not set policy.paused=true: the existing refresh tool intentionally rejects it.
+
+Legitimate operational sequence (NOT executed here)
+1. Read actual expiry, lock and policy state through approved private checkers.
+   Never infer access-token lifetime from 17:17 or the policy's 03:00Z deadline.
+   Existing renew_write_once requires now>=expiry; in the two-minute safety
+   window the consumer rejects but renewal still refuses. Wait while paused or
+   separately review early renewal; do not change this guard opportunistically.
+2. Pause supervisor admission through its actual authorized mechanism, exclude
+   concurrent START/enrollment/maintenance, and drain all provider requests.
+   In the audited commit, STOP can return HTTP 200 and supervisor_active=false
+   with shutdown_complete=false (operator_supervisor_control.py:145 onward).
+   SupervisedHost.stop joins only for a bounded interval and cannot interrupt
+   HTTP (family_supervised_host.py:106). Require shutdown_complete=true AND
+   current worker/process coverage; that response alone is not a durable fence
+   against restart. Reconcile pending/unknown booking journal effects before
+   maintenance. No fabricated receipt or caller boolean substitutes for this.
+3. Under exclusive administrative maintenance custody, snapshot full policy row,
+   exact decrypted identity/scopes/consent/credential/enrollment/client binding,
+   ACL metadata and both credential states. Compare full row when changing
+   CREATE true->false; advance revision via existing sequence, preserve every
+   other value. Require one returned row plus acknowledged commit/readback.
+4. Renew only expired profiles, once each with existing authorized private code.
+   READ implementation is missing from the supplied set; do not infer it from
+   WRITE. Inspect fresh storage after each result before attempting the next.
+   WRITE script preserves credential_ref/enrollment_hash and immutable decoded
+   fields; encrypted token content and possibly refresh_token can legitimately
+   rotate. Verify exact scopes/client/identity/ref, expiry, absence of locks and
+   unchanged custody. Do not log tokens or serialize secret-bearing snapshots.
+5. If both profiles are current, unlocked and reconciled, CAS the exact disabled
+   policy row CREATE false->true with a new revision. Never restore an old
+   revision, whole previous row, grants, expiry or paused/revoked state over drift.
+   Any concurrent policy change is a stop, not permission to overwrite it.
+6. Keep supervisor paused after restoration. Fresh private readback plus an
+   independently authorized resume/new supervisor instance and fresh availability
+   evidence are separate actions. Existing session and policy expiry still apply;
+   this procedure does not extend either or guarantee service until midnight.
+
+Uncertain outcomes
+- Lost CAS acknowledgement: do not call Google or repeat CAS; reconcile policy
+  revision/payload with fresh private reads under the same held maintenance fence.
+- Provider or storage error after exchange starts: do not retry refresh, restore
+  CREATE, clear markers, or resume. Refresh-token rotation may already have happened.
+- Final token commit uncertain: lock may have persisted OR been removed together
+  with the new credential. Do not claim it is definitely retained; inspect first.
+  The coordinator itself never deletes locks. Maintenance fence remains held.
+- Restore commit uncertain: CREATE may already be true; remain paused, reconcile
+  exact policy; never blindly toggle or retry. No finally block restores CREATE.
+- Partial success (READ done, WRITE uncertain): preserve acknowledged READ result,
+  leave WRITE lock/state alone and keep CREATE disabled/supervisor paused.
+
+Reference caveat
+Service READ delegation uses an HMAC of the encrypted READ envelope. Token renewal
+changes that envelope, hence this reference cannot literally remain stable.
+maintenance.py's identity contract must include all required protected bindings:
+if an existing delegation pins the old envelope it fails closed. No automatic
+delegation rewrite, approval manufacture or aliasing old/new references is provided.
+Determine whether the live pilot uses operator-session or service-delegation READ.
+
+Local blockers / scope limits
+- Missing migrate.py and provision_read_policy.py: original test module cannot
+  import its real operational dependencies; no fake operational modules were added.
+- google-auth and psycopg absent in this Python environment; no new installation.
+- OnceTransport uses getitimer/setitimer/ITIMER_REAL/SIGALRM: POSIX main-thread-only,
+  unavailable on Windows. Do not weaken timeout enforcement to run it here.
+- READ renewer and real durable pause/drain/exclusive-maintenance adapter absent.
+- maintenance.py is a tested core/SQL plan, NOT an operationally executable tool.
+  Trusted adapters must validate real principal/custody, decrypt exact policy,
+  use DB time, acknowledge commits, prevent restarts and persist maintenance
+  ownership before it can be wired. No synthetic objects are acceptance evidence.
+
+Tests cover success ordering; pause/drain failure; repeated maintenance denied;
+authority denial; deadline; valid tokens; safety margin; existing locks; disable
+CAS conflict/lost acknowledgement; unknown READ/WRITE; binding/scope/ref drift;
+concurrent revocation; stale/locked results; restore conflict/unknown commit;
+full-row CAS changing only CREATE/revision. They prove core control flow, not
+PostgreSQL concurrency, official SDK behavior, POSIX deadlines or live pause.
+
+No production mutation, Google call, credential read, event, deploy or publication.

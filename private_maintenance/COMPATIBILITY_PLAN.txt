@@ -1,0 +1,47 @@
+LOCAL PREPARATION ONLY. Do not execute maintenance from this directory.
+Original maintenance-review and Library V5 remain unchanged.
+
+Verified locally against recorded Git tree 1909723bff2d643e15424527e27949f0d2cc0b8a:
+165 module paths unchanged; 160 bytes/hashes unchanged. Five changed modules
+match the reviewed readiness patch. Their original blobs match the base tree.
+COMPATIBILITY.json records before/after SHA256 and candidate Git blob IDs.
+
+Pins to bind AFTER authorized publication and exact final source verification:
+1. supervised_local.py SHA: final 40-hex Git commit instead of provisional None.
+2. deployment_sources.json commit: the SAME final commit instead of null.
+3. deployment_sources.json files: retain 165 exact paths, replace only the five
+   reviewed hashes if final committed bytes match this candidate. Do not derive
+   hashes from a running service or silently bless unexpected differences.
+4. Replace/repair build_deployment_manifest.py's old hardcoded-base generator
+   only after commit verification; it is deliberately disabled in this copy.
+5. Regenerate SHA256SUMS.json and ZIP digest after binding, so the parent can
+   verify the actual maintenance package transferred to Shell.
+
+Final binding procedure:
+- Obtain the final commit through authorized GitHub access, not an invented SHA.
+- Inspect that commit's recursive tree. Confirm the exact 165 module paths and
+  verify each committed blob against candidate SHA256 (or its Git blob ID).
+- Independently verify any changed source outside the agreed five modules;
+  mismatch blocks binding and requires review, not manifest regeneration.
+- If code bytes match, set both static commit pins to that verified commit.
+  The runtime still checks both live processes' RENDER_GIT_COMMIT and all module
+  hashes, along with the unchanged process, route, gate and DB checks.
+- Syntax/manifest consistency verification is sufficient for pin-only binding;
+  report prior functional tests as prior results, not new runtime validation.
+
+After the authorized deployment, reacquire runtime constraints, never reuse
+history: current instance ID/service ID, master/worker PIDs and cmdline hashes,
+launcher PID1 starttime/cmdline hash/executable, source root and local port.
+Master/worker starttimes are pinned afresh by LocalChecks and held for the whole
+session. Parent authenticates deploy LIVE, old-instance termination and maintained
+maintenance/gate0 via official Render tools between phases, as before.
+
+NOT changed by code publication:
+policy/config PIN in policy_adapter.py; consent_ref; account/calendar bindings;
+credential references; EXPIRES=2026-10-30T03:00:00Z; scopes; CREATE/refresh gates;
+transaction guards; journal/lock checks; one-shot/reconciliation behavior.
+The deploy ID is external parent evidence, not a hardcoded maintenance-code pin.
+Existing policy expiry is not extended to accommodate deployment or maintenance.
+
+This candidate is deliberately blocked before /proc, HTTP or DB checks because
+SHA=None fails the new static format guard. No real check/maintenance was run.
