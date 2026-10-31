@@ -57,10 +57,10 @@ def exchange(old,env,transport):
     return result
 
 
-def custody(cur,user):
+def custody(cur,user,readonly=False):
     cur.execute('''SELECT current_database()=%s,current_user=%s,session_user=current_user,
       current_user<>%s,(SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()),
-      current_setting('transaction_read_only')='off' ''',(migrate.DB,user,migrate.ROLE))
+      current_setting('transaction_read_only')=%s ''',(migrate.DB,user,migrate.ROLE,'on' if readonly else 'off'))
     require(cur.fetchone()==(True,)*6)
     cur.execute('''SELECT c.relname,c.relowner,c.relacl::text,n.nspacl::text,
       c.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user),

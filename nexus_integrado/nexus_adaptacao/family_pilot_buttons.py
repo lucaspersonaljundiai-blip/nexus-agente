@@ -194,6 +194,8 @@ def build_slot_confirmation(body: str, confirm_id: str, back_id: str) -> dict:
 
 def build_prepared_reply_payload(to: str, reply: str, slot_payload=None, *, interactive=False) -> dict:
     """Validate before claim. Disabled/invalid interactive slots NEVER fallback."""
+    if type(slot_payload) is dict and slot_payload.get('type')=='nexus_briefing_prepared_v1':
+        raise PermissionError('Prepared briefing delivery requires separate authorization')
     if slot_payload is None:
         # Fail closed for old unapproved code-copy offers or serialized data.
         if type(reply) is not str or _VISIBLE_TOKEN.search(reply) or reply.lstrip().startswith(("{", "[")):

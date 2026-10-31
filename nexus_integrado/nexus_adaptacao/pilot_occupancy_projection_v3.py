@@ -1,9 +1,9 @@
 """Read existing CREATE/ChangeStore rows under their common PostgreSQL lock.
 
 Unwired, default off. This initial projection supports held CREATEs and their
-initial active ChangeStore booking with pending/uncertain change. Terminal
-handoffs/applied change history fail closed until their v3 receipt chain is
-implemented. It never grants authority, writes, commits, or calls a provider.
+initial active ChangeStore booking with pending/uncertain change, plus a fully
+linked first cancellation or reschedule (revision 0 -> 1). A rescheduled booking
+retains its verified destination hold. Other terminal histories fail closed. It never grants authority, writes, commits, or calls a provider.
 """
 from dataclasses import dataclass,replace
 from . import google_shared_occupancy_projection as old
@@ -36,11 +36,41 @@ def _evidence(clinic,professional,calendar,unit,booking,shape,expected):
 def _v3(row):
     if type(row.get('occupancy_version')) is not int or row['occupancy_version']!=3:raise ValueError()
 
+def _first_terminal(row,book,related,events,ev):
+    """Recognize only a first complete terminal lineage, never a writer.
+
+    Every source was read inside the existing common lock/transaction. Missing
+    evidence, unknown outcomes and later revisions remain unavailable.
+    """
+    _v3(book)
+    moving=row['occupancy_state']=='superseded'
+    origin._same_values((book['active'],book['pending'],book['revision']), (moving,None,1))
+    if len(related)!=1 or len(events)!=1:raise ValueError()
+    opid,op=next(iter(related.items()));_v3(op)
+    origin._same_values((op['state'],op['operation'],op['source_booking_revision']),('applied','reschedule' if moving else 'cancel',0))
+    source,target=old._operation(dict(op,occupancy_version=2),book)
+    if (target is not None)!=moving:raise ValueError()
+    te=None if target is None else _evidence(ev.clinic,ev.professional,ev.calendar,ev.unit,ev.booking,target,op['target_occupancy_digest'])
+    se=_evidence(ev.clinic,ev.professional,ev.calendar,ev.unit,ev.booking,source,op['source_occupancy_digest'])
+    be=_evidence(ev.clinic,ev.professional,ev.calendar,ev.unit,ev.booking,old._booking_values(book),book['occupancy_digest'])
+    if se!=ev or be!=(te if moving else ev):raise ValueError()
+    if fingerprint('reschedule' if moving else 'cancel',ev,te,op['confirmation_digest'])!=op['occupancy_fingerprint']:raise ValueError()
+    receipt=old._decode(origin.CreateOriginReleaseV1,row['occupancy_release_json'])
+    expected=origin.CreateOriginReleaseV1(opid,0,1,ev.occupancy_digest(),te.occupancy_digest() if te else None,
+        op['occupancy_fingerprint'],row['event_id'],book['etag'] if moving else None,'rescheduled' if moving else 'cancelled')
+    if receipt!=expected:raise ValueError()
+    # Exact types prevent bool revisions from masquerading as integer revisions.
+    origin._validate_release(old._decode(origin.CreateOriginClaimReferenceV1,book['origin_claim_reference']),receipt)
+    event=events[0]
+    origin._same_values(tuple(event[k] for k in ('operation_id',*origin._EVENT_COLUMNS)),
+        (opid,ev.booking,1,row['event_id'],expected.resulting_etag,0,ev.occupancy_digest(),expected.result_occupancy_digest,op['occupancy_fingerprint']))
+    return opid,te
+
 def read_occupancy_v3_in_transaction(cur,*,clinic_id,professional_id,enabled=False,max_rows=1000):
     """Bounded complete source reads after common lock; no commit or network.
 
-    Applied/terminal change history is not supported: reject rather than erase
-    a hold. All writers must use this lock and v3 before deployment.
+    Only a complete first-change lineage may remove an origin hold. Other
+    terminal histories fail closed. All writers must use this lock and v3.
     """
     try:
         if enabled is not True or cur.connection.autocommit is not False:raise ValueError()
@@ -63,20 +93,19 @@ def read_occupancy_v3_in_transaction(cur,*,clinic_id,professional_id,enabled=Fal
             'AND o.operation_id=e.operation_id AND o.professional=%s) OR NOT EXISTS '
             '(SELECT 1 FROM morpheus_changes_v1.bookings b WHERE b.clinic=e.clinic AND b.booking=e.booking))',
             (clinic_id,professional_id,professional_id),old._EVENT,max_rows)
-        if events:raise ValueError()  # terminal lineage needs the v3 release adapter
-        holds=[];create_values={}
+        holds=[];create_values={};checked_events=set()
         for bid,row in creates.items():
             _v3(row)
             # Reuse canonical CREATE validation; v3 digest and row version are
             # independently checked below, never persisted or converted to v2.
             legacy=dict(row,occupancy_version=2)
             data,sha=old._create(legacy,clinic_id)
-            if row['professional_id']!=professional_id or row['occupancy_state']!='held':raise ValueError()
+            if row['professional_id']!=professional_id or row['occupancy_state'] not in ('held','cancelled','superseded'):raise ValueError()
             shape=(row['starts_at'],row['ends_at'],data['service_id'],row['buffer_before_seconds'],
                    row['buffer_after_seconds'],row['buffer_policy_revision'],row['buffer_policy_digest'])
             ev=_evidence(clinic_id,professional_id,data['calendar_id'],data['unit_id'],bid,shape,row['occupancy_digest'])
             create_values[bid]=(row,data,sha,ev)
-            holds.append(HoldV3('create',str(row['occupancy_revision']),ev))
+            if row['occupancy_state']=='held':holds.append(HoldV3('create',str(row['occupancy_revision']),ev))
         for bid,book in books.items():
             _v3(book)
             if bid not in create_values:raise ValueError()
@@ -84,6 +113,14 @@ def read_occupancy_v3_in_transaction(cur,*,clinic_id,professional_id,enabled=Fal
             ref=old._decode(origin.CreateOriginClaimReferenceV1,book['origin_claim_reference'])
             if type(ref.occupancy_version) is not int or ref.occupancy_version!=3:raise ValueError()
             old._matches_origin(dict(row,occupancy_version=2),data,sha,replace(ref,occupancy_version=2))
+            if (book['calendar'],book['professional'],book['unit'],book['event'])!=(ev.calendar,ev.professional,ev.unit,row['event_id']):raise ValueError()
+            if row['occupancy_state'] in ('cancelled','superseded'):
+                related={k:o for k,o in ops.items() if o['booking']==bid}
+                lineage=[e for e in events if e['booking']==bid]
+                opid,target=_first_terminal(row,book,related,lineage,ev)
+                checked_events.add(opid)
+                if target:holds.append(HoldV3('booking','1',target))
+                continue
             origin._number(book['revision'],0,0)
             if (row['state']!='applied' or book['active'] is not True or book['revision']!=0
                     or (book['calendar'],book['professional'],book['unit'],book['event'])
@@ -104,6 +141,8 @@ def read_occupancy_v3_in_transaction(cur,*,clinic_id,professional_id,enabled=Fal
                 if fingerprint(op['operation'],se,te,op['confirmation_digest'])!=op['occupancy_fingerprint']:raise ValueError()
                 if te is not None:holds.append(HoldV3('change-destination',opid,te))
         if any(o['booking'] not in books for o in ops.values()):raise ValueError()
+        if any(row['occupancy_state'] in ('cancelled','superseded') and bid not in books for bid,(row,_,_,_) in create_values.items()):raise ValueError()
+        if len(events)!=len(checked_events) or any(e['operation_id'] not in checked_events for e in events):raise ValueError()
         return tuple(sorted(holds,key=lambda h:(h.occupancy.start,h.occupancy.end,h.lane,h.evidence_id)))
     except Exception:
         raise ProjectionV3Rejected('Shared v3 occupancy unavailable') from None

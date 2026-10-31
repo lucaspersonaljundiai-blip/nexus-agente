@@ -65,7 +65,9 @@ class CommitUncertain(RuntimeError):pass
 class PolicyAdapter:
     def _validate_guard(self,guard):
         if not isinstance(guard,DrainGuard):raise TypeError('Trusted drain adapter required')
-    def __init__(self, *, deps, store, vault, payload, user, client_id, guard, profile=None):
+    def __init__(self, *, deps, store, vault, payload, user, client_id, guard, profile=None, changes_enabled=False):
+        if type(changes_enabled) is not bool:raise PermissionError('Explicit changes profile required')
+        self.changes_enabled=changes_enabled
         self._validate_guard(guard)
         expected_expiry(profile);self.profile=profile
         fields={k:payload[k] for k in common.POLICY_KEYS}
@@ -121,20 +123,22 @@ class PolicyAdapter:
         self._drained(fence)
         with conn.cursor() as cur:
             return self._capture_cursor(cur,fence,lock_policy=lock_policy)
-    def _capture_cursor(self,cur,fence,*,lock_policy=False,maintenance_observe=False):
+    def _capture_cursor(self,cur,fence,*,lock_policy=False,maintenance_observe=False,readonly=False):
         """Shared exact decoder/custody checks, including caller-owned gate cursor.
 
         maintenance_observe is private read-only MVCC evidence DURING refresh;
         it never claims unlocked credentials and never supports policy mutation.
         Default preserves all original locking and lock-absence requirements.
         """
+        if type(readonly) is not bool or readonly and not maintenance_observe:
+            raise PermissionError('Read-only mode requires observation')
         if type(maintenance_observe) is not bool or maintenance_observe and lock_policy:
             raise PermissionError('Read-only observation mode required')
         self._drained(fence)
         profile=getattr(self,'profile',None);pin=profile_pin(profile,PIN)
         cur.execute('SHOW transaction_isolation');common.require(cur.fetchone()==('read committed',))
-        custody=(common.custody(cur,self.user),self._scope_custody(cur),
-                 read_renewal.custody(cur,self.user),spec.custody(cur))
+        custody=(common.custody(cur,self.user,readonly=readonly,changes_enabled=getattr(self,'changes_enabled',False)),self._scope_custody(cur),
+                 read_renewal.custody(cur,self.user,readonly=readonly),spec.custody(cur))
         common.principal(cur,self.store,self.fields,not maintenance_observe)
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0];check_time(now,profile)
         fields=self.fields;binding=self.vault._binding_fields(common.binding_fields(fields))
@@ -148,9 +152,10 @@ class PolicyAdapter:
             tuple(secret['granted_scopes']),reference.hex(),bytes(wr[1]).hex(),secret['enrollment_reference']),expiry,not maintenance_observe)
         del secret
         ph=_digest(self.deps.index_key,'google-write-policy-binding-v1',[fields[k] for k in common.POLICY_KEYS])
-        cur.execute('SELECT '+','.join(COLUMNS)+' FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s'+('' if maintenance_observe else ' FOR UPDATE' if lock_policy else ' FOR SHARE'),(ph,))
-        row=cur.fetchone();common.require(row is not None and len(row)==len(COLUMNS))
-        p=Policy(ph,*row);_policy_ok(p,now);common.require(p.valid_until==expected_expiry(profile))
+        columns=COLUMNS+(('cancel_authorized','reschedule_authorized') if getattr(self,'changes_enabled',False) else ())
+        cur.execute('SELECT '+','.join(columns)+' FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s'+('' if maintenance_observe else ' FOR UPDATE' if lock_policy else ' FOR SHARE'),(ph,))
+        row=cur.fetchone();common.require(row is not None and len(row)==len(columns))
+        p=Policy(ph,*row);p.columns();_policy_ok(p,now);common.require(p.valid_until==expected_expiry(profile))
         semantic=common.policy(cur,self.deps,fields,reference,not maintenance_observe)
         common.require(semantic.revision==p.revision and semantic.create_authorized==p.create_authorized)
         scope_fields=dict(fields);scope_fields['service_id']=SERVICE

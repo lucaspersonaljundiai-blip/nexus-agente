@@ -35,27 +35,34 @@ class OperatorWriteCandidateFactory:
         self._provider,self._authority,self._snapshot=provider,authority,snapshot_reader
         self._policies,self._vault,self._transport,self._clock=policies,vault,transport_factory,clock
         self._can_execute=lambda:True
+        self._cancel_enabled=False
+        self._reschedule_enabled=False
 
     def __repr__(self): return 'OperatorWriteCandidateFactory(<protected>)'
 
     def _current(self, binding):
         _,clinic,calendar,_,professional,unit=self._authority._binding
         intent=binding.intent
-        if (intent.operation != 'create' or
+        if (intent.operation not in (('create',)+(('cancel',) if self._cancel_enabled else ())+
+                                     (('reschedule',) if self._reschedule_enabled else ())) or
                 (intent.clinic_id,intent.calendar_id,intent.professional_id,intent.unit_id)
                 != (clinic,calendar,professional,unit)):
             raise PermissionError('Operator WRITE unavailable')
-        return self.check_ready()
+        return self.check_ready(operation=intent.operation)
 
-    def check_ready(self):
-        if self._can_execute() is not True:raise PermissionError('Operator WRITE unavailable')
+    def check_ready(self, *, operation='create', require_execution=True):
+        if (operation not in ('create','cancel','reschedule') or (operation=='cancel' and not self._cancel_enabled)
+                or (operation=='reschedule' and not self._reschedule_enabled)):
+            raise PermissionError('Operator WRITE unavailable')
+        if require_execution and self._can_execute() is not True:raise PermissionError('Operator WRITE unavailable')
         operator,clinic,calendar,subject,professional,unit=self._authority._binding
         context=self._authority._reader._resolve(self._snapshot._environ)
         if context != self._authority._context:
             raise PermissionError('Operator WRITE unavailable')
         with self._provider.connect() as conn, closing(conn.cursor()) as cur:
             self._provider._config(cur,clinic)
-        policy=self._policies.load_policy(context,professional_id=professional,unit_id=unit)
+        policy=self._policies.load_policy(context,professional_id=professional,unit_id=unit,
+            **({'include_cancel':True} if operation=='cancel' else {'include_reschedule':True} if operation=='reschedule' else {}))
         credential=self._vault.load_access_snapshot(context)
         now=self._clock()
         if (type(policy) is not CurrentWritePolicy or type(credential) is not StoredWriteCredentialSnapshot
@@ -63,7 +70,8 @@ class OperatorWriteCandidateFactory:
                     policy.professional_id,policy.unit_id)!=(operator,clinic,calendar,subject,professional,unit)
                 or (credential.operator_id,credential.clinic_id,credential.calendar_id,credential.google_account)
                    != (operator,clinic,calendar,subject)
-                or policy.clinic_write_consented is not True or policy.create_authorized is not True
+                or policy.clinic_write_consented is not True
+                or (policy.cancel_authorized if operation=='cancel' else policy.reschedule_authorized if operation=='reschedule' else policy.create_authorized) is not True
                 or policy.paused is not False or policy.revoked is not False
                 or policy.credential_ref != credential.credential_ref
                 or not is_calendar_scope_profile(credential.granted_scopes,write=True)
@@ -87,6 +95,12 @@ class OperatorWriteCandidateFactory:
                 if (p != policy or c != credential or c.access_token != credential.access_token
                         or self._can_execute() is not True):
                     raise PermissionError('Operator WRITE unavailable')
+                # The candidate already checked after GET. Repeat the locked
+                # reservation/availability guard AFTER these custody reads,
+                # immediately before this mutation transport invocation.
+                if (i.operation,request.method) in (('reschedule','PATCH'),('cancel','DELETE')):
+                    if prewrite(i) is not True or self._can_execute() is not True:
+                        raise PermissionError('Change prewrite unavailable')
                 return transport(request)
             return CalendarWriteCandidate(grant,transport=guarded,clock=self._clock,prewrite_check=prewrite)
         except Exception:

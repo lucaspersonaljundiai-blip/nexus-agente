@@ -103,6 +103,7 @@ class FamilyCalendarWritePG:
         self._authority = occupancy_authority
         self._candidate = candidate_factory
         self._enabled = enabled
+        self._stage_initial_booking = None
 
     def _enabled_check(self):
         if self._enabled is not True:
@@ -274,6 +275,8 @@ class FamilyCalendarWritePG:
                         raise CalendarJournalRejected('Finalization claim changed')
                     self._source(cur, binding, check, recovery=True)
                     self._owner(check,'finalize',cur,binding,outcome)
+                    if self._stage_initial_booking is not None:
+                        self._stage_initial_booking(cur,binding,outcome)
                     cur.execute('''UPDATE nexus_family_calendar_writes
                       SET state=%s,event_id=%s,etag=%s,updated_at=CURRENT_TIMESTAMP
                       WHERE clinic_id=%s AND operation_id=%s AND revision=%s''',

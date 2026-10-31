@@ -133,13 +133,24 @@ def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=F
 
 
 def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
-        policies, vault, transport_factory, clock, capacity, enabled=False, admission=None):
+        policies, vault, transport_factory, clock, capacity, enabled=False, admission=None,
+        cancel_enabled=False,reschedule_enabled=False,run_window_required=False):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
     _,worker=build_operator_write_pilot(provider=provider,authority=authority,
         snapshot_reader=snapshot_reader,policies=policies,vault=vault,
         transport_factory=transport_factory,clock=clock,enabled=True)
+    if any(type(v) is not bool for v in (cancel_enabled,reschedule_enabled,run_window_required)):
+        raise ValueError('Explicit change gates required')
+    if cancel_enabled or reschedule_enabled:
+        from .family_cancel_integration_pg import FamilyCancelIntegrationPG,stage_initial_booking
+        adapter=worker._composition._adapter
+        worker._composition._cancel=FamilyCancelIntegrationPG(provider=provider,factory=adapter._candidate,
+            enabled=True,cancel_enabled=cancel_enabled,reschedule_enabled=reschedule_enabled,
+            run_window_required=run_window_required)
+        worker._composition._cancel._refresh=lambda clinic,active:worker.refresh_before_offer(clinic_id=clinic,still_active=active)
+        adapter._stage_initial_booking=stage_initial_booking
     return create_supervised_host(google_runtime=google_runtime,worker=worker,
                                   clock=clock,capacity=capacity,enabled=True,admission=admission)
 

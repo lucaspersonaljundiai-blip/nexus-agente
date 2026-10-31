@@ -1,0 +1,66 @@
+{
+  "runtime_sha": "2d9c983b7db11b8b3b546bef1964d0343cb2b510",
+  "pr184_sha": "3e79d16f278f2849bd544d93af3e4f69b66d36b0",
+  "files": [
+    {
+      "path": "sql/trinity_test_booking_claim.sql",
+      "pr184_blob_sha": "516f874529971d28452f82538156d0ce18bbe010",
+      "runtime_blob_sha": "516f874529971d28452f82538156d0ce18bbe010",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql",
+      "pr184_blob_sha": "30f8dbea940518f9b22b6dd2e4fca639289e6ceb",
+      "runtime_blob_sha": "30f8dbea940518f9b22b6dd2e4fca639289e6ceb",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql",
+      "pr184_blob_sha": "e017b7d7d689bb0279e90a5a171238d546bd5220",
+      "runtime_blob_sha": "e017b7d7d689bb0279e90a5a171238d546bd5220",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql",
+      "pr184_blob_sha": "67a8cdfcfaf244551422ddc47af53e289c9755cb",
+      "runtime_blob_sha": "67a8cdfcfaf244551422ddc47af53e289c9755cb",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/morpheus_changes_base_extracted.sql",
+      "pr184_blob_sha": "28a0d3dc3ff966ec2cf52f0e34d8b36648bfc0bc",
+      "runtime_blob_sha": "28a0d3dc3ff966ec2cf52f0e34d8b36648bfc0bc",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/morpheus_changes_occupancy_v2.sql",
+      "pr184_blob_sha": "ce963dd3bb7aa7d5c849f506d342260579c0642b",
+      "runtime_blob_sha": "ce963dd3bb7aa7d5c849f506d342260579c0642b",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/family_confirmation_provenance_v1.sql",
+      "pr184_blob_sha": "7d7712d430ca73fe0c1653b0745f87c8e34d2b4d",
+      "runtime_blob_sha": "7d7712d430ca73fe0c1653b0745f87c8e34d2b4d",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_write_v1.sql",
+      "pr184_blob_sha": "ed9fd0ca117370dc4a627dfc1a4aa4d85ed8fbfc",
+      "runtime_blob_sha": "ed9fd0ca117370dc4a627dfc1a4aa4d85ed8fbfc",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_availability_v1.sql",
+      "pr184_blob_sha": "d9f6ce8ae155e63a00ce9fb7373845a517e0d6e0",
+      "runtime_blob_sha": "d9f6ce8ae155e63a00ce9fb7373845a517e0d6e0",
+      "unchanged": true
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql",
+      "pr184_blob_sha": "d85f15c8ed8f27d572f237bb5b844a6f3f2a23d1",
+      "runtime_blob_sha": "d85f15c8ed8f27d572f237bb5b844a6f3f2a23d1",
+      "unchanged": true
+    }
+  ]
+}

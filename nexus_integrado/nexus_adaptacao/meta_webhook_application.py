@@ -360,7 +360,7 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                         if (type(selection) is not tuple or len(selection)!=4 or selection[0]!=inspected['clinic_id']
                                 or selection[3]!=turn.get('event_digest')):raise ValueError()
                         recipient_handoff.capture_selection(selection=selection,**args)
-                    elif turn.get('_private_staged') is not None:
+                    elif turn.get('_private_staged') is not None or turn.get('_private_cancel') is not None:
                         recipient_handoff.capture(turn=turn,**args)
                     elif recovered_confirmation:
                         pass
@@ -540,3 +540,4 @@ def bind_integrated_pilot(*, google_runtime, calendar_pilot, recipient_handoff=N
         return application(environ, start_response, calendar_pilot=calendar_pilot,
                            google_runtime=google_runtime, recipient_handoff=recipient_handoff,pilot_queue=pilot_queue)
     return bound
+

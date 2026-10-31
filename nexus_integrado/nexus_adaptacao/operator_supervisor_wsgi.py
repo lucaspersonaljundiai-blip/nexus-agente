@@ -27,6 +27,8 @@ SERVICE_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID'
 CAPACITY_SETTING = 'NEXUS_OPERATOR_SUPERVISOR_CAPACITY'
 REFRESH_SETTING = 'NEXUS_OPERATOR_PILOT_REFRESH_ENABLED'
 RUN_SETTING = 'NEXUS_OPERATOR_PILOT_RUN_ID'
+CANCEL_SETTING = 'NEXUS_OPERATOR_PILOT_CANCEL_ENABLED'
+RESCHEDULE_SETTING = 'NEXUS_OPERATOR_PILOT_RESCHEDULE_ENABLED'
 
 PAGE = '/operator/pilot/supervisor'
 _SCRIPT = """document.querySelectorAll('button').forEach(function(button) {
@@ -201,11 +203,18 @@ class OperatorSupervisorApplication:
             admission=PostgresPilotRefreshFence(connect=connect,
                 group_id=_binding(VerifiedAccountBinding(clinic,calendar,subject),custody._index_key),
                 clinic_id=clinic,run_id=env[RUN_SETTING],principal='nexus_pilot_runtime_v1',enabled=True)
+        change_flags=[]
+        for setting in (CANCEL_SETTING,RESCHEDULE_SETTING):
+            value=env.get(setting)
+            if value not in (None,'','0','1'):raise ValueError('Invalid change profile')
+            change_flags.append(value=='1')
+        if any(change_flags) and admission is None:raise ValueError('Changes require finite shared custody')
         self._admission=admission
         host_builder = ScopedOperatorHostBuilder(runtime=runtime, reader=reader,
             connect=custody._connect, cipher=custody._cipher, index_key=custody._index_key,
             clock=oauth.clock, service_id=service, policies=policies, vault=vault,
-            transport_factory=transport_factory, capacity=capacity, enabled=True, admission=admission)
+            transport_factory=transport_factory, capacity=capacity, enabled=True, admission=admission,
+            cancel_enabled=change_flags[0],reschedule_enabled=change_flags[1])
         control = OperatorSupervisorControl(runtime=runtime, resolver=oauth.resolve_operator,
             origin=runtime_env['NEXUS_GOOGLE_ORIGIN'], clock=oauth.clock,
             host_builder=host_builder, enabled=True,

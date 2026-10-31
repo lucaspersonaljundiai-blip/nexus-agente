@@ -28,8 +28,17 @@ class Policy:
     nonce: bytes
     ciphertext: bytes
 
+    cancel_authorized: object = None
+    reschedule_authorized: object = None
+
+    def columns(self):
+        flags=(self.cancel_authorized,self.reschedule_authorized)
+        if flags==(None,None):return COLUMNS
+        if any(type(v) is not bool for v in flags):raise ValueError('Exact change policy flags required')
+        return COLUMNS+('cancel_authorized','reschedule_authorized')
+
     def values(self):
-        return tuple(getattr(self, name) for name in COLUMNS)
+        return tuple(getattr(self, name) for name in self.columns())
 
 
 COLUMNS = ('revision', 'valid_until', 'write_enrollment_authorized',
@@ -50,10 +59,10 @@ def cas_statement(expected, *, enable):
         raise ValueError('Exact policy required')
     if type(expected.create_authorized) is not bool or expected.create_authorized == enable:
         raise ValueError('Policy transition required')
-    predicates = ' AND '.join(name + '=%s' for name in COLUMNS)
+    predicates = ' AND '.join(name + '=%s' for name in expected.columns())
     sql = ("UPDATE nexus_google_write_policy_v1.policies SET create_authorized=%s "
            'WHERE binding_hash=%s AND ' + predicates +
-           ' RETURNING ' + ','.join(COLUMNS))
+           ' RETURNING ' + ','.join(expected.columns()))
     return sql, (enable, expected.binding_hash, *expected.values())
 
 

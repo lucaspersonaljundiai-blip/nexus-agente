@@ -68,7 +68,7 @@ def authority(cur,deps,store,fields,reference,*,profile=None):
     require(not p.create_authorized and not p.paused and not p.revoked)
     return now
 
-def custody(cur,user,readonly=False):
+def custody(cur,user,readonly=False,changes_enabled=False):
     cur.execute("SELECT current_database()=%s,current_user=%s,session_user=current_user,current_user<>%s,(SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()),current_setting('transaction_read_only')=%s",(migrate.DB,user,migrate.ROLE,'on' if readonly else 'off'))
     require(cur.fetchone()==(True,)*6)
     # Snapshot custody; no DDL, grants, ownership or runtime privilege changes.
@@ -87,6 +87,10 @@ def custody(cur,user,readonly=False):
       ('nexus_google_write_oauth_v1','credential_locks'): ('binding_hash','owner_hash'),
       ('nexus_operator_v1','principals'): ('subject_hash','clinic_hash','active','key_id','nonce','ciphertext'),
       ('nexus_google_write_policy_v1','policies'): ('binding_hash','revision','valid_until','write_enrollment_authorized','clinic_write_consented','create_authorized','refresh_authorized','paused','revoked','key_id','nonce','ciphertext')}
+    require(type(changes_enabled) is bool)
+    if changes_enabled:
+        key=('nexus_google_write_policy_v1','policies')
+        expected[key]+=('cancel_authorized','reschedule_authorized')
     protected=[]
     for (schema,table),columns in sorted(expected.items()):
         cur.execute("""SELECT c.relowner,c.relacl::text,n.nspacl::text,

@@ -56,9 +56,12 @@ class FencedLiveChecks:
     must also be held by the durable gate and audited binding_check below.
     """
     TABLES=('public.trinity_test_booking_claim','public.nexus_family_calendar_writes')
-    def __init__(self,*,connect,clinic_id,private_user,binding_check):
+    def __init__(self,*,connect,clinic_id,private_user,binding_check,changes_enabled=False,professional_id=None):
         if not callable(connect) or not callable(binding_check) or any(type(v) is not str or not v for v in (clinic_id,private_user)):
             raise PermissionError('Private live check dependencies required')
+        if type(changes_enabled) is not bool:raise PermissionError('Explicit changes profile required')
+        if changes_enabled and (type(professional_id) is not str or not professional_id):raise PermissionError('Exact change professional required')
+        self.changes_enabled,self.professional=changes_enabled,professional_id
         self.connect,self.clinic,self.user,self.binding_check=connect,clinic_id,private_user,binding_check
     def __call__(self,approval):
         conn=self.connect()
@@ -67,17 +70,9 @@ class FencedLiveChecks:
             with conn.cursor() as cur:
                 cur.execute('SELECT current_user=%s,session_user=current_user', (self.user,))
                 if cur.fetchone()!=(True,True):raise PermissionError('Private journal custody mismatch')
-                for table in self.TABLES:
-                    # Explicit owner verification; missing relation/ACL fails.
-                    cur.execute('SELECT c.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user) '
-                        'FROM pg_catalog.pg_class c WHERE c.oid=%s::regclass',(table,))
-                    if cur.fetchone()!=(True,):raise PermissionError('Journal owner mismatch')
+                self.inspect_journals(cur)
                 if self.binding_check(cur,approval) is not None:
                     raise PermissionError('Live refresh binding unavailable')
-                for table in self.TABLES:
-                    cur.execute('SELECT NOT EXISTS(SELECT 1 FROM '+table+' WHERE clinic_id=%s '
-                        "AND (state IS NULL OR state NOT IN ('applied','conflict','rejected')))",(self.clinic,))
-                    if cur.fetchone()!=(True,):raise PermissionError('Affected CREATE requires reconciliation')
                 # Credential lock ownership is checked by the actual supplied
                 # renewer under FOR UPDATE. Its OWN committed marker must remain
                 # present through provider I/O; checking global lock absence here
@@ -86,6 +81,28 @@ class FencedLiveChecks:
         finally:
             try:conn.rollback()
             finally:conn.close()
+
+    def inspect_journals(self,cur):
+        for table in self.TABLES+(('morpheus_changes_v1.operations','morpheus_changes_v1.bookings') if self.changes_enabled else ()):
+            # Explicit owner verification; missing relation/ACL fails.
+            cur.execute('SELECT c.relowner=(SELECT oid FROM pg_catalog.pg_roles WHERE rolname=current_user) '
+                'FROM pg_catalog.pg_class c WHERE c.oid=%s::regclass',(table,))
+            if cur.fetchone()!=(True,):raise PermissionError('Journal owner mismatch')
+        for table in self.TABLES:
+            cur.execute('SELECT NOT EXISTS(SELECT 1 FROM '+table+' WHERE clinic_id=%s '
+                "AND (state IS NULL OR state NOT IN ('applied','conflict','rejected')))",(self.clinic,))
+            if cur.fetchone()!=(True,):raise PermissionError('Affected CREATE requires reconciliation')
+        if self.changes_enabled:
+            cur.execute("SELECT NOT EXISTS(SELECT 1 FROM morpheus_changes_v1.operations WHERE clinic=%s AND (state IS NULL OR state NOT IN ('applied','conflict','rejected')))",(self.clinic,))
+            if cur.fetchone()!=(True,):raise PermissionError('Affected change requires reconciliation')
+            cur.execute('SELECT NOT EXISTS(SELECT 1 FROM morpheus_changes_v1.bookings WHERE clinic=%s AND pending IS NOT NULL)',(self.clinic,))
+            if cur.fetchone()!=(True,):raise PermissionError('Pending booking holds require reconciliation')
+        if self.changes_enabled:
+            from nexus_adaptacao.pilot_occupancy_projection_v3 import read_occupancy_v3_in_transaction
+            # Reuse the exact projection's own advisory lock and validation;
+            # acquire before policy/principal row locks. Never mutate any hold.
+            read_occupancy_v3_in_transaction(cur,clinic_id=self.clinic,
+                professional_id=self.professional,enabled=True)
 
 
 def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,custodian_nonce,enabled=False):

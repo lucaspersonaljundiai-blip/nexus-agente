@@ -66,7 +66,7 @@ class _SnapshotReader(PolicyAdapter):
 class PrivateRuntimeWiring:
     APPROVAL_TABLE='nexus_pilot_refresh_v1.private_approvals'
     def __init__(self,*,connect,deps,store,vault,payload,user,client_id,env,
-                 run_id,custodian_nonce,approved_by,code_hash,deployment_ref,allow_approved_profile=False,enabled=False):
+                 run_id,custodian_nonce,approved_by,code_hash,deployment_ref,allow_approved_profile=False,changes_enabled=False,enabled=False):
         if enabled is not True or not callable(connect):raise PermissionError('Explicit private wiring required')
         PostgresPilotRefreshFence._owner(custodian_nonce)
         if any(type(v) is not str or not v for v in (run_id,approved_by,user,client_id,deployment_ref)):
@@ -79,13 +79,13 @@ class PrivateRuntimeWiring:
         self.rows={};self.profiles={};self.readers={}
         if env.get('NEXUS_GOOGLE_CLIENT_ID')!=client_id:raise PermissionError('OAuth client changed')
         self.connect,self.run_id,self.custodian_nonce,self.approved_by,self.env=connect,run_id,custodian_nonce,approved_by,dict(env)
-        self.kwargs=dict(deps=deps,store=store,vault=vault,payload=dict(payload),user=user,client_id=client_id)
+        self.kwargs=dict(deps=deps,store=store,vault=vault,payload=dict(payload),user=user,client_id=client_id,changes_enabled=changes_enabled)
         self.scope=_ReadScope();self.reader=_SnapshotReader(**self.kwargs,guard=self.scope)
         fields=self.reader.fields
         self.read_hash=_binding(VerifiedAccountBinding(fields['clinic_id'],fields['calendar_id'],fields['google_account']),deps.index_key)
         self.write_hash=vault._binding_fields(common.binding_fields(fields))
         self.policy_hash=_digest(deps.index_key,'google-write-policy-binding-v1',[fields[k] for k in common.POLICY_KEYS])
-        self.live_check=FencedLiveChecks(connect=connect,clinic_id=fields['clinic_id'],private_user=user,binding_check=self._observe_binding)
+        self.live_check=FencedLiveChecks(connect=connect,clinic_id=fields['clinic_id'],private_user=user,binding_check=self._observe_binding,changes_enabled=changes_enabled,professional_id=fields['professional_id'])
     def _custody(self,cur):
         if implementation_digest()!=self.code_hash:raise PermissionError('Implementation changed')
         cur.execute('SELECT current_user=%s,session_user=current_user',(self.kwargs['user'],))
@@ -132,11 +132,11 @@ class PrivateRuntimeWiring:
         finally:
             try:conn.rollback()
             finally:conn.close()
-    def _capture(self,cur,a,*,observe=False):
+    def _capture(self,cur,a,*,observe=False,readonly=False):
         if self._approval(cur,a.owner_nonce,locking=not observe)!=a:
             raise PermissionError('Finite approval changed')
         with self.scope.hold(cur) as token:
-            snapshot=self.readers.get(a.reference,self.reader)._capture_cursor(cur,token,maintenance_observe=observe)
+            snapshot=self.readers.get(a.reference,self.reader)._capture_cursor(cur,token,maintenance_observe=observe,readonly=readonly)
         approved=self.rows[a.reference]
         if (snapshot.policy.revision<approved[17] or snapshot.scope_row[0]!=approved[18]
                 or snapshot.decoded_policy.policy_ref!=approved[19] or snapshot.decoded_policy.consent_ref!=approved[20]):
@@ -154,6 +154,7 @@ class PrivateRuntimeWiring:
             return a
     def verify_current(self,cur,a):
         """READ-only actual gate cursor: no recursive gate snapshot or provider."""
+        self.live_check.inspect_journals(cur)
         snapshot=self._capture(cur,a)
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
         if snapshot.policy.create_authorized is not True:raise PermissionError('CREATE not restored')

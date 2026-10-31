@@ -67,7 +67,9 @@ class WiringTests(unittest.TestCase):
     def test_gate_verifier_uses_supplied_cursor_no_new_connection(self):
         cur=self.conn.cursor();a=self.w._approval(cur,'a'*64)
         self.w.connect=Mock(side_effect=AssertionError('no nested gate transaction'))
+        self.w.live_check.inspect_journals=Mock()
         self.assertTrue(self.w.verify_current(cur,a));self.w.connect.assert_not_called()
+        self.w.live_check.inspect_journals.assert_called_once_with(cur)
         with self.assertRaises(PermissionError):self.w.reader.cas(None,None,None,enable=True)
     def test_observation_chooses_nonlocking_helper_and_not_fake_unlocked(self):
         cur=self.conn.cursor();a=self.w._approval(cur,'a'*64)

@@ -41,6 +41,8 @@ class EphemeralRecipientHandoff:
     def _current(self,entry,state):
         # Verify the immutable journal/contact/event link and current operator
         # authority before CREATE and again before the existing sender claim.
+        if entry.get('kind')=='cancellation':
+            return self._worker._composition._cancel.current(entry,state)
         from contextlib import closing
         with self._worker._provider.connect() as conn, closing(conn.cursor()) as cur:
             self._worker._provider._config(cur,entry['clinic'])
@@ -70,7 +72,7 @@ class EphemeralRecipientHandoff:
         self._check_process()
         with self._lock:
             entry=self._entry
-            return bool(entry is not None and entry.get('kind','confirmation')=='confirmation' and entry['running'] and
+            return bool(entry is not None and entry.get('kind','confirmation') in ('confirmation','cancellation') and entry['running'] and
                         self._can_execute() is True and self._clock()<entry['deadline'])
 
     def capture(self, *, raw, turn, clinic_id, digest_key, phone_id, signature, app_secret, routes):
@@ -83,7 +85,10 @@ class EphemeralRecipientHandoff:
         verified=inspect_signed_webhook(raw,signature,app_secret=app_secret,clinic_phone_ids=routes)
         if verified.get('clinic_id')!=clinic_id:raise PermissionError('Recipient handoff unavailable')
         if type(turn) is not dict:raise PermissionError('Recipient handoff unavailable')
-        meta=turn.get('_private_staged')
+        meta=turn.get('_private_cancel') or turn.get('_private_staged')
+        cancellation=turn.get('_private_cancel') is not None
+        if cancellation and self._worker._composition._cancel is None:
+            raise PermissionError('Cancellation unavailable')
         if (turn.get('new') is not True or turn.get('reply') is not None or
                 type(meta) is not tuple or len(meta)!=6 or type(digest_key) is not bytes or len(digest_key)<32):
             raise PermissionError('Recipient handoff unavailable')
@@ -103,7 +108,7 @@ class EphemeralRecipientHandoff:
                 or session_expiry.utcoffset() is None):raise PermissionError('Recipient handoff unavailable')
         deadline=min(offer_expiry,session_expiry,now+timedelta(seconds=60))
         if not now<deadline or self._can_execute() is not True:raise PermissionError('Recipient handoff unavailable')
-        entry={'clinic':clinic,'contact':contact,'event':event_id,'operation':operation_id,
+        entry={'kind':'cancellation' if cancellation else 'confirmation','clinic':clinic,'contact':contact,'event':event_id,'operation':operation_id,
                'role':role,'sender':event['sender'],'deadline':deadline,'running':False,'timer':None}
         self._retain(entry)
 
@@ -301,7 +306,11 @@ class EphemeralRecipientHandoff:
             if (self._can_execute() is not True or not role_allowed(entry['role'],send_env)):
                 raise PermissionError('Recipient handoff unavailable')
             self._current(entry,'staged')
-            progress=self._worker.run_once(clinic_id=clinic_id,operation_id=operation_id)
+            if entry.get('kind')=='cancellation':
+                progress=self._worker._composition._cancel.run_once(clinic=clinic_id,
+                    contact=entry['contact'],operation=operation_id)
+            else:
+                progress=self._worker.run_once(clinic_id=clinic_id,operation_id=operation_id)
             if (progress.state!='applied' or progress.persisted is not True
                     or progress.confirmation_queued is not True):
                 raise PermissionError('Recipient handoff unavailable')

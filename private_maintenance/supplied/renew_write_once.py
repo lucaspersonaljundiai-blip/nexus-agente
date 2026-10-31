@@ -65,13 +65,13 @@ def exchange(old,env,transport):
 
 
 
-def run(conn,user,deps,fields,vault,store,provider,client_id,*,early_refresh=None,profile=None):
+def run(conn,user,deps,fields,vault,store,provider,client_id,*,early_refresh=None,profile=None,changes_enabled=False):
     marker_commit=False;marker_known=False;exchange_started=False;final_commit=False
     binding=vault._binding_fields(binding_fields(fields))
     owner=_digest(deps.index_key,'write-renewal-once-marker-v1',[secrets.token_hex(32)])
     try:
         with conn.cursor() as cur:
-            metadata=custody(cur,user)
+            metadata=custody(cur,user,changes_enabled=changes_enabled)
             cur.execute('SELECT credential_ref,enrollment_hash,key_id,nonce,ciphertext FROM nexus_google_write_oauth_v1.credentials WHERE binding_hash=%s FOR UPDATE',(binding,))
             original=cur.fetchone();old,reference,expiry=vault._decode_fields(binding_fields(fields),original)
             # Existing client binding is mandatory for this private tool; do not infer it.
@@ -89,7 +89,7 @@ def run(conn,user,deps,fields,vault,store,provider,client_id,*,early_refresh=Non
             require(cur.fetchone()==(binding,))
         marker_commit=True;conn.commit();marker_known=True
         with conn.cursor() as cur:
-            require(custody(cur,user)==metadata)
+            require(custody(cur,user,changes_enabled=changes_enabled)==metadata)
             checked=authority(cur,deps,store,fields,reference,profile=profile)
             if early_refresh is not None:early_refresh.check(checked,kind="write",locator=binding)
             cur.execute('SELECT owner_hash FROM nexus_google_write_oauth_v1.credential_locks WHERE binding_hash=%s FOR UPDATE',(binding,))
@@ -104,14 +104,14 @@ def run(conn,user,deps,fields,vault,store,provider,client_id,*,early_refresh=Non
             decoded,_,expiry=vault._decode_fields(binding_fields(fields),(*original[:2],*envelope))
             now=authority(cur,deps,store,fields,reference,profile=profile);require(expiry>now+timedelta(seconds=180 if early_refresh is not None else 120))
             if early_refresh is not None:early_refresh.check(now,kind="write",locator=binding)
-            require(custody(cur,user)==metadata)
+            require(custody(cur,user,changes_enabled=changes_enabled)==metadata)
             cur.execute('UPDATE nexus_google_write_oauth_v1.credentials SET key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s AND credential_ref=%s AND enrollment_hash=%s AND key_id=%s AND nonce=%s AND ciphertext=%s RETURNING binding_hash',(*envelope,binding,*original))
             require(cur.fetchone()==(binding,))
             cur.execute('DELETE FROM nexus_google_write_oauth_v1.credential_locks WHERE binding_hash=%s AND owner_hash=%s RETURNING binding_hash',(binding,owner))
             require(cur.fetchone()==(binding,))
             cur.execute('SELECT credential_ref,enrollment_hash,key_id,nonce,ciphertext FROM nexus_google_write_oauth_v1.credentials WHERE binding_hash=%s',(binding,))
             require(vault._decode_fields(binding_fields(fields),cur.fetchone())[0]==updated)
-            require(custody(cur,user)==metadata)
+            require(custody(cur,user,changes_enabled=changes_enabled)==metadata)
         if early_refresh is not None:
             with conn.cursor() as cur:
                 cur.execute('SELECT clock_timestamp()')

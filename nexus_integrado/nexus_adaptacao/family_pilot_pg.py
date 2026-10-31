@@ -424,7 +424,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                   digest_key: bytes | None = None, input_kind: str = "text",
                   reply_plan: dict | None = None, capture_confirmation: bool = False,
                   _confirmation_event_digest: str | None = None,
-                  _calendar=None, _calendar_pending=None, _calendar_selected=None) -> str:
+                  _calendar=None, _calendar_pending=None, _calendar_selected=None,
+                  _cancel=None, _cancel_pending=None) -> str:
     # The supported caller supplies this locator from the trusted ingest path.
     # Shape/context checks do NOT authenticate arbitrary Python callers; host
     # HMAC verification remains required. Missing event IDs are never invented.
@@ -447,6 +448,11 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    if phase=='booked' and _cancel is not None:
+        reply=_cancel.turn(cur,scope=_calendar,clinic=clinic,contact=digest,text=text,
+            input_kind=input_kind,event_digest=_confirmation_event_digest,digest_key=digest_key,
+            reply_plan=reply_plan,pending=_cancel_pending)
+        if reply is not None:return reply
     # Booking help is not consent revocation and must not imply a Calendar
     # change or an automatic human handoff. Only explicit text commands apply.
     if (phase == 'booked' and input_kind == 'text'
@@ -673,7 +679,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
                          offer_ttl_seconds=None, capture_confirmation: bool = False,
                          calendar_enabled: bool = False, calendar_provider=None,
-                         calendar_adapter=None) -> dict:
+                         calendar_adapter=None, cancel_adapter=None) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
@@ -706,6 +712,11 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             not isinstance(digest_key,bytes) or len(digest_key) < 32 or
             not isinstance(dsn,str) or not dsn.startswith(("postgresql://","postgres://"))):
         raise ValueError("Missing pilot configuration")
+    if cancel_adapter is not None:
+        from .family_cancel_integration_pg import FamilyCancelIntegrationPG
+        if (not calendar_enabled or type(cancel_adapter) is not FamilyCancelIntegrationPG
+                or cancel_adapter.provider is not calendar_provider):
+            raise ValueError('Protected cancellation integration required')
     event = _parse(raw, phone_id=test_phone_number_id)
     sender_digest = _digest(digest_key, "family_contact", clinic_id, event["sender"])
     event_digest = _digest(digest_key, "family_pilot_event", clinic_id,
@@ -753,6 +764,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             reply_plan = {}
             calendar_pending = {}
             calendar_selected = {}
+            cancel_pending = {}
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -778,6 +790,11 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 if not consent:
                     reply = ''
                     outcome = 'waiting_consent'
+                elif role=='MEDICO' and cancel_adapter is not None:
+                    reply=(cancel_adapter.doctor_view(cur,clinic_id,sender_digest)
+                        if event['body'] in ('AGENDA','RESUMO','NEXUS MEDICO','ACEITO')
+                        else 'Medico de teste: envie AGENDA ou RESUMO (somente leitura).')
+                    outcome='doctor_view'
                 elif calendar is None or role == 'MEDICO':
                     reply = 'Agenda aprovada indisponivel neste canal. Nenhum agendamento confirmado.'
                     outcome = 'calendar_unavailable'
@@ -788,7 +805,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         offer_ttl_seconds=offer_ttl_seconds,digest_key=digest_key,
                         reply_plan=reply_plan,capture_confirmation=True,
                         _confirmation_event_digest=event_digest,
-                        _calendar=calendar,_calendar_pending=calendar_pending,_calendar_selected=calendar_selected)
+                        _calendar=calendar,_calendar_pending=calendar_pending,_calendar_selected=calendar_selected,
+                        _cancel=cancel_adapter,_cancel_pending=cancel_pending)
                     outcome = 'calendar_pending' if calendar_pending else 'calendar_prompt'
             elif not consent:
                 if event["body"] == "ACEITO":
@@ -872,6 +890,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         binding=calendar_pending['binding']
         result['_private_staged']=(binding.intent.clinic_id,binding.contact_digest,
             binding.source_event_digest,binding.intent.operation_id,calendar_pending['offer_expires'],role)
+    if cancel_pending:
+        result['_private_cancel']=tuple(cancel_pending[k] for k in ('clinic','contact','event','operation','expires','role'))
     if calendar_selected:
         result['_private_selection']=(calendar_selected['clinic'],calendar_selected['contact'],
                                       calendar_selected['offer'],calendar_selected['event'])

@@ -181,7 +181,8 @@ class ScopedOperatorHostBuilder:
     """
     def __init__(self, *, runtime, reader, connect, cipher, index_key, clock,
                  service_id, occupancy_authority=None, policies, vault,
-                 transport_factory, capacity, enabled=False, admission=None):
+                 transport_factory, capacity, enabled=False, admission=None,
+                 cancel_enabled=False,reschedule_enabled=False):
         from .google_integration_runtime import GoogleIntegrationRuntime
         from .google_operator_calendar_reader import GoogleOperatorCalendarReader
         from .google_oauth_pg_storage import EnvelopeCipher
@@ -197,6 +198,12 @@ class ScopedOperatorHostBuilder:
                 or type(service_id) is not str or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',service_id)
                 or type(capacity) is not int or not 1<=capacity<=1000):
             raise ValueError('Explicit protected supervisor dependencies required')
+        if any(type(v) is not bool for v in (cancel_enabled,reschedule_enabled)):
+            raise ValueError('Explicit change gates required')
+        if (cancel_enabled or reschedule_enabled) and admission is None:
+            raise ValueError('Change operations require the shared run fence')
+        self._changes=dict(cancel_enabled=cancel_enabled,reschedule_enabled=reschedule_enabled,
+            run_window_required=cancel_enabled or reschedule_enabled)
         self._admission=admission
         self._runtime,self._reader,self._connect,self._cipher,self._index,self._clock=runtime,reader,connect,cipher,index_key,clock
         self._service,self._occupancy,self._policies,self._vault,self._transport,self._capacity=(
@@ -219,7 +226,7 @@ class ScopedOperatorHostBuilder:
             occupancy_authority=self._occupancy,enabled=True)
         return create_operator_supervised_host(google_runtime=self._runtime,provider=provider,authority=authority,
             snapshot_reader=snapshot,policies=self._policies,vault=self._vault,
-            transport_factory=self._transport,clock=self._clock,capacity=self._capacity,enabled=True,admission=self._admission)
+            transport_factory=self._transport,clock=self._clock,capacity=self._capacity,enabled=True,admission=self._admission,**self._changes)
 
 
     def two_hour_deadline(self, environ, context, host):
@@ -258,6 +265,16 @@ class ScopedOperatorHostBuilder:
         credential=self._reader._credential(VerifiedAccountBinding(context.clinic_id,
             context.calendar_id,context.expected_google_account))
         policy,write_credential=candidate.check_ready()
+        for operation,key in (('cancel','cancel_enabled'),('reschedule','reschedule_enabled')):
+            if getattr(self,'_changes',{}).get(key):
+                change_policy,change_credential=candidate.check_ready(operation=operation)
+                from dataclasses import replace
+                # Per-operation SELECTs intentionally populate only their own flag.
+                # Compare every other immutable snapshot field, including revision.
+                if (replace(change_policy,cancel_authorized=False,reschedule_authorized=False)
+                        !=replace(policy,cancel_authorized=False,reschedule_authorized=False)
+                        or change_credential!=write_credential):
+                    raise PermissionError('Change authority changed during preflight')
         observed=self._clock()
         _check_read_policy(context,read,observed)
         read_policy_deadline=deadline

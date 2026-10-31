@@ -100,4 +100,4 @@ class PrivateMaintenancePorts:
                 guarded(lambda old:read_adapter.exchange(old,self.env,transport)),early_refresh=self.early_refresh,profile=getattr(a,'profile',None))
         transport=write_renewal.OnceTransport()
         return write_renewal.run(self.conn,a.user,a.deps,a.fields,a.vault,a.store,
-            guarded(lambda old:write_renewal.exchange(old,self.env,transport)),a.client_id,early_refresh=self.early_refresh,profile=getattr(a,'profile',None))
+            guarded(lambda old:write_renewal.exchange(old,self.env,transport)),a.client_id,early_refresh=self.early_refresh,profile=getattr(a,'profile',None),changes_enabled=getattr(a,'changes_enabled',False))
