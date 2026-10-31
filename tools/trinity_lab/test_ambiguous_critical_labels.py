@@ -62,6 +62,15 @@ class CriticalLabelValidationTests(unittest.TestCase):
         app = row([{'name':'type','value':'app'}])
         self.assertEqual(invoke_cli({'hasMore': False, 'logs':[app]})[:2], (0, {'requests':[]}))
 
+    def test_cli_rejects_missing_pagination_flag_without_leak(self):
+        # A Render object with no hasMore cannot establish a complete period.
+        for rows in ([], [row()], [row([{'name': 'type', 'value': 'app'}])]):
+            with self.subTest(row_count=len(rows)):
+                rc, parsed, output = invoke_cli({'logs': rows})
+                self.assertEqual(rc, 2)
+                self.assertEqual(parsed, {'requests': [], 'error': 'invalid_input'})
+                self.assertNotIn('SYNTHETIC_SECRET', output)
+
     def test_cli_rejects_incomplete_page_without_leak(self):
         rc,parsed,out=invoke_cli({'hasMore':True,'logs':[row()]})
         self.assertEqual((rc,parsed),(2, {'error':'incomplete_page','requests':[]}))
