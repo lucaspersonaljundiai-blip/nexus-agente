@@ -200,3 +200,16 @@ A pesquisa de [JL Sales](https://jlsales.com.br/) identificou uma **oferta decla
 **Linha temporal futura:** D0 = envio REAL/autorizado, com registro; D1/D2 = dois dias úteis completos (02/11/2026 feriado de Finados excluído); D3 = no máximo UMA ligação humana quando houver silêncio, autorização e nenhuma recusa. Sem D0, nenhum prazo começa. A **Pronova Contábil**, com endereço e canal empresarial publicados em Jundiaí, não foi promovida por falta de prova de especialização dental.
 
 **Gmail** `nexusia69@gmail.com`: consultados 26 recebidos após 29/10, sem resposta humana comercial NOVA; RD Saúde automática e bounces Eccho/Madero já conhecidos, falhas de clínicas segregadas. Não duplicar #180 por ausência de novidades. Nenhuma mensagem, ligação, inscrição, gasto ou treinamento humano nesta rodada; nenhuma execução de outros agentes alegada.
+
+
+
+## Complemento R94 — 31/10/2026 | E&R (reserva) e Valense (não dental comprovada)
+**Uso interno; nenhum WhatsApp ou ligação enviada.** [Pesquisa R94 com links e ressalvas](./ORACULO_R94_E_R_TRIAGEM_DISTRIBUIDOR_VALENSE_2026-10-31.md).
+
+**E&R Produtos de Saúde (Jundiaí):** ficha empresarial de terceiros indica CNAE principal atacado odontológico (CNPJ 38.142.684/0001-39), mas site da loja destaca itens hospitalares e mapa publica telefone **(11) 98954-6844**, **NÃO comprovado como WhatsApp**. Endereço cadastral difere do ponto de venda e conexão jurídica loja/CNPJ não confirmada. **RESERVA SEM ID**; não substituir R07 HOLD nem iniciar contato sem verificar os pontos.
+
+**Valense (Itu-SP):** [site oficial](https://valense.com.br/contato/) publica WhatsApp institucional **(11) 94828-6438** e email `contato@valense.com.br`, mas [consultoria](https://valense.com.br/consultoria/) expressamente orientada a clínicas **médicas**. Especialização odontológica não comprovada; fora dos dez consultores dentais qualificados e dos nove prioritários.
+
+**WhatsApp E&R preparado para Úrsula, mas NÃO ENVIADO:** “Olá! Sou Úrsula, da equipe do NEXUS, criado pelo Lucas. Estamos ouvindo fornecedores que trabalham com clínicas odontológicas sobre desafios de agenda e atendimento. Este seria o canal adequado para duas perguntas rápidas, sem dados de clientes?” Somente após aceite, confirmar se vendem regularmente a clínicas odontológicas e conversam com gestores, sem solicitar dados de pacientes ou clientes. **Não usar número de mapa como se WhatsApp fosse.**
+
+**Cadência e segurança:** nenhuma mensagem inicial sem linha NEXUS + autorização + canal confirmado. D0 real documentado; esperar dois dias úteis completos, excluindo Finados em 02/11; no máximo uma ligação humana depois se silêncio, nenhuma recusa e autorização vigente. Gmail `nexusia69@gmail.com` consultado: três itens na busca de recebidos após 30/10 — somente RD Saúde automática e bounces antigos Eccho/Madero. **Nenhuma resposta humana comercial nova encontrada nesse recorte**, e #180 não recebeu comentário de zero. Sem envio, ligação, proposta, gasto, treinamento humano ou ação atribuída a outro agente.
