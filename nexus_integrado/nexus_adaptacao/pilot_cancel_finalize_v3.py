@@ -184,8 +184,11 @@ def stage_first_cancel_claim_v3_in_transaction(cur,*,origin,intent,
         if cur.fetchone()!=('read committed',):raise ValueError()
         cur.execute(origin_hook.SHARED_OCCUPANCY_LOCK_SQL,
             (origin_hook.occupancy_lock_key(origin.clinic_id,origin.professional_id),))
+        # Reject unsupported xid epochs BEFORE claiming or invoking provider.
+        # Finalization independently rechecks; a boundary crossing fails closed.
         row,_=origin_hook._read(cur,'SELECT '+','.join(origin_hook._ORIGIN_COLUMNS)+
-            ' FROM trinity_test_booking_claim WHERE clinic_id=%s AND booking_id=%s FOR UPDATE',
+            ' FROM trinity_test_booking_claim WHERE clinic_id=%s AND booking_id=%s'
+            " AND pg_current_xact_id() < '4294967296'::xid8 FOR UPDATE",
             (origin.clinic_id,origin.booking_id),origin_hook._ORIGIN_COLUMNS)
         origin_hook._same_values((row['occupancy_version'],row['state'],row['occupancy_state']), (3,'applied','held'))
         legacy=dict(row,booking_id=origin.booking_id,occupancy_version=2)

@@ -271,8 +271,20 @@ def _release_origin(cursor,*,origin,release,version):
                 if not _label(op[key]):raise ValueError()
             for key in ('target_buffer_before_seconds','target_buffer_after_seconds'):_number(op[key],0,86400)
             _digest(op['target_buffer_policy_digest'])
+        # First v3 finalization inserts this receipt on this SAME transaction,
+        # immediately before this hook. Its uncommitted tuple cannot be changed
+        # by another session. Prove that in PostgreSQL instead of requesting
+        # UPDATE privilege on immutable receipt evidence just to take FOR SHARE.
+        # A receipt from an earlier transaction (including a different subxid)
+        # fails closed. Raw xmin can survive freezing, so deny epoch>0 rather
+        # than mistaking a wrapped old 32-bit xid for this transaction. This
+        # intentionally does not support clusters past their first xid wrap.
+        # Historical replay and v2 keep their original row lock.
+        receipt_guard=(" AND pg_current_xact_id() < '4294967296'::xid8"
+                       ' AND xmin=pg_current_xact_id()::xid'
+                       if version==3 and row['occupancy_state']=='held' else ' FOR SHARE')
         event,_=_read(cursor,'SELECT '+','.join(_EVENT_COLUMNS)+
-            ' FROM morpheus_changes_v1.applied_events WHERE clinic=%s AND operation_id=%s FOR SHARE',
+            ' FROM morpheus_changes_v1.applied_events WHERE clinic=%s AND operation_id=%s'+receipt_guard,
             (origin.clinic_id,release.operation_id),_EVENT_COLUMNS)
         _same_values(tuple(event.values()),(origin.booking_id,release.result_booking_revision,origin.event_id,
             release.resulting_etag,release.source_booking_revision,release.source_occupancy_digest,

@@ -1,0 +1,39 @@
+{
+  "planned_pg_cases": 5,
+  "executed_new_pg_cases": 0,
+  "executed_ci_runs": 0,
+  "cases": [
+    "test_01_cancel_and_reschedule_with_insert_select_without_update",
+    "test_02_old_committed_receipt_cannot_release_held_origin",
+    "test_03_other_session_cannot_see_or_mutate_uncommitted_receipt",
+    "test_04_subtransaction_insert_fails_closed_and_rolls_back",
+    "test_05_v3_replay_still_requires_share_lock_and_v2_branch_unchanged"
+  ],
+  "checks": {
+    "py_compile": "PASS",
+    "bash_n": "PASS",
+    "clean_isolated_import_discovery": "PASS: 5",
+    "ack_guard": "PASS: absent acknowledgement, zero connections",
+    "ingest_boundary": "PASS: CANCELAR/REMARCAR real guards to pre-DB sentinel",
+    "actual_AST_guard_branches": "PASS: v3held epoch+xmin; v2/replay FOR SHARE"
+  },
+  "files": {
+    "test_receipt_lock_pg.py": "1fb6756bc850bcea6504bf8626341d5efeb158531f21d70d77294d2d1227500d",
+    "RECEIPT_LOCK_PG.md": "9a583eab5202b8cc8b838949ff92c21449965ee4690f74f523f60a2717a74b5e",
+    "run_receipt_lock.sh": "12ea9959a2cc8beab37baa60f5ca2316d684871f931926ed7f675e8b2b6d5e0d"
+  },
+  "reviewed_dependencies": {
+    "nexus_integrado/nexus_adaptacao/google_create_origin_release.py": "0fee1e9a539d9d72a691ab92841de5f0527172fceba9c9fed25a1796161d506a",
+    "tools/twohour_pg_validation/test_fullflow_pg.py": "fb27e8c5f141154c8aa1653d722557cff61a4caa322c315e892d916b9bba3e92",
+    "tools/twohour_pg_validation/test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
+    "tools/twohour_pg_validation/fullflow_fixture/manual_cancel_pg16.py": "435b9a4a138b91b7790a7813dcad551b22f8057e2351f45ab8958baa07422977",
+    "tools/twohour_pg_validation/fullflow_fixture/manual_reschedule_pg16.py": "4020415823ba8995a2fdb84da4498ad473e1c91288383eda170a1a597e10316d",
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_finalize_v3.py": "ebedff30d7f0335ad3045db33ca467da2f2c442ef7f441276c243a4443ea632f"
+  },
+  "limitations": [
+    "No real PostgreSQL execution yet",
+    "No actual wrap/freeze exercise",
+    "v2 SQL branch checked statically, not full real-PG v2 replay",
+    "Adversarial old-receipt fixture deliberately skips release during setup only"
+  ]
+}
