@@ -174,9 +174,10 @@ class RenderRequestEvidenceTests(unittest.TestCase):
     def test_cli_rejects_bad_envelopes_without_leaking_values(self):
         cases = (
             ('{"error": "PRIVATE_UNAUTHORIZED"}', 2, {'requests': [], 'error': 'invalid_input'}),
-            ('{"logs": {"secret": "PRIVATE"}}', 2, {'requests': [], 'error': 'invalid_input'}),
+            ('{"logs": {"secret": "PRIVATE"}, "hasMore": false}', 2, {'requests': [], 'error': 'invalid_input'}),
             ('null', 2, {'requests': [], 'error': 'invalid_input'}),
-            ('{"logs": []}', 0, {'requests': []}),
+            ('{"logs": []}', 2, {'requests': [], 'error': 'invalid_input'}),
+            ('{"logs": [], "hasMore": false}', 0, {'requests': []}),
             ('[]', 0, {'requests': []}),
         )
         for input_json, expected_rc, expected_result in cases:
@@ -190,9 +191,9 @@ class RenderRequestEvidenceTests(unittest.TestCase):
 
     def test_cli_rejects_malformed_log_records_instead_of_claiming_zero_requests(self):
         malformed_pages = (
-            {'logs': [{'labels': 'PRIVATE_INVALID_RECORD'}]},
-            {'logs': [None]},
-            {'logs': [request('/operator/login'), {'labels': {'type': 'request'}}]},
+            {'logs': [{'labels': 'PRIVATE_INVALID_RECORD'}], 'hasMore': False},
+            {'logs': [None], 'hasMore': False},
+            {'logs': [request('/operator/login'), {'labels': {'type': 'request'}}], 'hasMore': False},
         )
         for page in malformed_pages:
             with self.subTest(page_type=type(page['logs'][-1]).__name__):
@@ -221,7 +222,7 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         for name, bad_row in cases.items():
             with self.subTest(case=name):
                 stdout = io.StringIO()
-                payload = {'logs': [request('/operator/login', type='app'), bad_row]}
+                payload = {'logs': [request('/operator/login', type='app'), bad_row], 'hasMore': False}
                 with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
                     exit_code = main()
                 self.assertEqual(exit_code, 2)
@@ -232,7 +233,7 @@ class RenderRequestEvidenceTests(unittest.TestCase):
     def test_cli_preserves_real_request_503_and_skips_app_logs(self):
         page = {'logs': [request('/webhooks/whatsapp?token=PRIVATE',
                                  method='POST', statusCode='503'),
-                         request('/operator/login', type='app')]}
+                         request('/operator/login', type='app')], 'hasMore': False}
         stdout = io.StringIO()
         with patch('sys.stdin', io.StringIO(json.dumps(page))), contextlib.redirect_stdout(stdout):
             exit_code = main()
@@ -243,7 +244,7 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertNotIn('PRIVATE', stdout.getvalue())
 
     def test_cli_valid_app_only_page_is_empty_but_not_an_error(self):
-        payload = {'logs': [request('/operator/login', type='app')]}
+        payload = {'logs': [request('/operator/login', type='app')], 'hasMore': False}
         stdout = io.StringIO()
         with patch('sys.stdin', io.StringIO(json.dumps(payload))), contextlib.redirect_stdout(stdout):
             code = main()
