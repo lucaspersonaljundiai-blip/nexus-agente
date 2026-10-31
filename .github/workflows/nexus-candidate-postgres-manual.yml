@@ -30,13 +30,13 @@ jobs:
       - name: Checkout immutable approved fullflow code and 15-case delta harness
         uses: actions/checkout@v4
         with:
-          ref: d747fa38894e6c51d5021215820181543c9c1ca3
+          ref: 19a9bd95727ae2235fd1e218a23ca233220bc46c
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
       - name: Install pinned test database driver only
         run: |
-          python -m pip install --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
+          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r tools/twohour_pg_validation/requirements.txt
       - name: Validate only disposable PostgreSQL fixture
         run: bash tools/twohour_pg_validation/run_fullflow.sh
