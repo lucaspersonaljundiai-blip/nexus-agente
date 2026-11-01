@@ -47,3 +47,31 @@ Objeções: **“Como conseguiu meu contato?”** → dizer o site e URL exatos 
 
 ## Revisão R110 — 31/10/2026 | formato de discagem R02 (prevenção de erro)
 **Ajuste de apresentação, SEM nova validação de canal ou contato.** A [página oficial Ultradent Brasil](https://www.ultradent.com.br/support/brazil) escreve telefones brasileiros com prefixos como `+11`, `+18`, `+21` e, para **Sueli Santos**, `+61 98165-5786`. Neste contexto o sinal `+` aparenta ser empregado de modo informal antes do **DDD**, e **não constitui formatação internacional E.164 confiável**. No cartão operacional, padronizei as duas menções para **(61) 98165-5786**, preservando rigorosamente os dígitos publicados e o DDD 61; **não** usar `+61` como código internacional de país nem deduzir outro número. O cadastro original da issue #168 também utiliza **(61) 98165-5786**. Trata-se de telefone profissional com WhatsApp individual **NÃO comprovado** e gestor regional, não vendedora de campo. **R02 permanece HOLD para D0**, sem abordagem, sem alteração dos nove IDs, sem substituição de organização, sem iniciar prazo de ligação.
+
+
+## Revisão R111 — 31/10/2026 | C02, C11, C13: confirmação WhatsApp e divergência
+**Pesquisa pública, sem contato externo, custo, treinamento humano nem IDs novos.** Atualiza somente três consultorias já existentes no lote de nove (e na matriz histórica da #168). CTA WhatsApp publicado não prova resposta, parceria, titularidade atual ou indicação de clínicas.
+
+| ID já existente | Fonte oficial e conferência realizada | Decisão operacional para Úrsula |
+|---|---|---|
+| **C02 Gestão VPRO / Leandro Harada** | [Página oficial](https://gestaovpro.com.br/), botão “Quero ser VPRO” do rodapé encaminha a [WhatsApp +55 11 96577-6388](https://api.whatsapp.com/send?phone=5511965776388). A página declara atuação junto a **dentistas donos de clínicas** e foco em gestão, liderança e vendas. O FAQ ainda menciona evento de 2023: site acessível não comprova atividade atual. | **Canal institucional publicado CONFIRMADO**; D0 continua não autorizado. Confirmar que o destinatário ainda atende a consultoria antes de qualquer conversa. |
+| **C11 DO! Consultoria / Tabata França** | [Página principal](https://doconsultoria.com.br/) com botão para WhatsApp **+55 11 97452-0752** (destino wa.me/5511974520752), coincidente com [contato oficial](https://doconsultoria.com.br/contato/). A [página antiga do blog](https://doconsultoria.com.br/blog-consultoria-organizacional/) imprime **+55 (11) 97452-0852**, diferente em um dígito. Nicho: gestão, processos e treinamento de equipe odontológica. | **Utilizar somente 0752 como referência do CTA atual**, não usar 0852 sem reconfirmação. **Divergência registrada**, D0 ainda não autorizado. |
+| **C13 Prof. Marcos Rocha / Consultoria para Dentistas** | [Contato oficial](https://www.consultoriaparadentistas.com.br/contato/) explicita **WhatsApp +55 11 2502-0806**, link para api.whatsapp.com/send?phone=551125020806. [Mentoria](https://www.consultoriaparadentistas.com.br/mentoria-para-dentistas/) dirigida a gestão de consultórios/dentistas. | **Canal institucional publicado CONFIRMADO**, D0 ainda não autorizado. Evidência de público-alvo, não de carteira disponível para indicações. |
+
+**Ordem sugerida apenas dentro das consultorias:** C11 (recepção, treinamento e processos), C13 (gestão de donos), C02 (liderança e gestão). Sem mudança do lote 3×3; sem adicionar pessoas ou organizações. Uma abordagem por organização, se liberada.
+
+### Textos prontos para Úrsula — RASCUNHOS / NÃO ENVIAR sem autorização
+**C11:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Vi o trabalho da DO! Consultoria com gestão e treinamento de equipes odontológicas. Estamos pesquisando dificuldades gerais de agenda e recepção, sem pedir dados de pacientes ou clientes. Posso fazer duas perguntas rápidas por aqui?”
+
+**C13:** “Olá! Sou Úrsula, da equipe do NEXUS. Vi seu trabalho de mentoria para dentistas e gestores. Estamos pesquisando problemas gerais de agendamento e atendimento nas clínicas. Este é o canal adequado para duas perguntas breves, sem compromisso?”
+
+**C02:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS. Vi que a Gestão VPRO trabalha com donos de clínicas odontológicas. Gostaríamos de ouvir sua visão sobre dificuldades gerais de agenda e recepção, sem identificar clientes. Podemos fazer duas perguntas rápidas?”
+
+**Após aceite:** “Vocês conversam diretamente com donos de clínicas?” e “Sem identificar ninguém, que problemas gerais de agendamento ou recepção aparecem com mais frequência?”. **Pergunta sobre comissão:** “A proposta atual é somente pesquisa exploratória; não existe comissão combinada nem contrato.” **Recusa:** marcar NÃO CONTATAR e encerrar. Não pedir contatos pessoais, lista de clínicas ou pacientes.
+
+**Ligação somente posteriormente:** exige D0 WhatsApp efetivamente enviado pela linha comercial do NEXUS, com evidência e autorização, seguido de dois dias úteis completos (Finados 02/11/2026 excluído) sem resposta nem recusa; no máximo uma ligação humana. Sem D0, nenhuma data de ligação iniciada.
+
+### Gmail #180 — verificação executada
+Conta autenticada nexusia69@gmail.com. Busca after:2026/10/27 -in:sent -in:drafts -in:spam -in:trash retornou **76 recebimentos, sem página seguinte**: **68 DSNs**, referentes a **24 destinatários distintos**, sendo **2 bounces históricos patrocinadores** (Agência Eccho e Grupo Madero) e **22 destinos de clínicas**; **1 resposta automática RD Saúde** e **7 comunicações não comerciais**. **Nenhuma resposta humana comercial nova na janela.** As 50 mensagens SENT da #180 não provam entregas. Nada novo a publicar na #180 (evitar duplicação).
+
+**Feito nesta rodada:** leitura de issues, checagem das três fontes e respectivos CTAs, divergência numérica C11, roteiros e Gmail. **Não realizado:** contatos, gastos, propostas, treinamento humano de Úrsula ou trabalho de agentes separados sem evidência.
