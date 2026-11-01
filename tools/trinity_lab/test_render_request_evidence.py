@@ -196,7 +196,7 @@ class RenderRequestEvidenceTests(unittest.TestCase):
             ('null', 2, {'requests': [], 'error': 'invalid_input'}),
             ('{"logs": []}', 2, {'requests': [], 'error': 'invalid_input'}),
             ('{"logs": [], "hasMore": false}', 0, {'requests': []}),
-            ('[]', 0, {'requests': []}),
+            ('[]', 2, {'requests': [], 'error': 'invalid_input'}),
         )
         for input_json, expected_rc, expected_result in cases:
             with self.subTest(input_json=input_json[:20]):
@@ -206,6 +206,22 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                 self.assertEqual(actual_rc, expected_rc)
                 self.assertEqual(json.loads(stream.getvalue()), expected_result)
                 self.assertNotIn('PRIVATE', stream.getvalue())
+
+    def test_cli_rejects_unpaginated_raw_list_without_leaking_details(self):
+        # Extracting only `logs` discards Render's hasMore marker. A partial
+        # page, including an empty one, must never become a false zero count.
+        for rows in ([], [request('/webhooks/whatsapp?code=PRIVATE_SYNTHETIC',
+                                  method='POST', statusCode='503')]):
+            with self.subTest(rows=len(rows)):
+                stdout = io.StringIO()
+                with patch('sys.stdin', io.StringIO(json.dumps(rows))), \
+                        contextlib.redirect_stdout(stdout):
+                    code = main()
+                self.assertEqual(code, 2)
+                self.assertEqual(json.loads(stdout.getvalue()),
+                                 {'requests': [], 'error': 'invalid_input'})
+                self.assertNotIn('PRIVATE_SYNTHETIC', stdout.getvalue())
+                self.assertNotIn('private-id', stdout.getvalue())
 
     def test_cli_rejects_malformed_log_records_instead_of_claiming_zero_requests(self):
         malformed_pages = (
