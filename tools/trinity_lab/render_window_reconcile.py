@@ -107,12 +107,23 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
             'coverage': 'not_attested_by_log_cursor', 'm0_proven': False}
 
 
+
+def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    """Reject ambiguous JSON objects at every depth, including pagination metadata."""
+    unique: dict[str, object] = {}
+    for key, value in pairs:
+        if key in unique:
+            raise ValueError('duplicate_json_key')
+        unique[key] = value
+    return unique
+
+
 def main(argv=None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
         if len(args) != 2:
             raise ValueError('expected_start_end_utc')
-        obj = json.load(sys.stdin)
+        obj = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys)
         pages = obj.get('pages') if isinstance(obj, dict) and 'pages' in obj else [obj]
         print(json.dumps(reconcile(pages, args[0], args[1]), sort_keys=True))
         return 0
