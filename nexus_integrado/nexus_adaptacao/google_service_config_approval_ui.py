@@ -1,4 +1,4 @@
-"""Default-off first-only service configuration approval through real session/role.
+"""Default-off service configuration approval through real session/role.
 
 Fixed server proposal only. No CREATE, supervisor START, grants or provider I/O.
 The dedicated approver connection is never the ordinary runtime or owner DSN.
@@ -20,6 +20,7 @@ CONFIG_APPROVAL_ROUTES={PAGE:'GET',PAGE+'/script':'GET',PAGE+'/session':'POST',P
 DSN_SETTING='NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN'
 ENABLE_SETTING='NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED'
 PROPOSAL_SETTING='NEXUS_SERVICE_CONFIG_PROPOSAL_JSON'
+EXPECTED_REVISION_SETTING='NEXUS_SERVICE_CONFIG_EXPECTED_CURRENT_REVISION'
 ROLE='nexus_pilot_config_approver_v1'
 HOST='dpg-dbcp0h7avr4c73ctspb0-a'
 DB='nexus_whatsapp_test_inbox'
@@ -42,19 +43,39 @@ out.textContent='Configuração aprovada e relida. Nenhum evento foi criado e o 
 
 def proposal_content(raw):
     data=json.loads(raw,object_pairs_hook=_unique_object)
-    if (type(data) is not dict or set(data)!={'effective_from','slot_start','valid_until'}
-            or any(type(v) is not str or len(v)>64 for v in data.values())):raise ValueError()
-    times={k:datetime.fromisoformat(v) for k,v in data.items()}
-    if any(t.tzinfo is None or t.utcoffset() is None for t in times.values()):raise ValueError()
-    first,slot,last=(times[k] for k in ('effective_from','slot_start','valid_until'))
-    if not first<=slot<slot+timedelta(minutes=15)<=last:raise ValueError()
+    if type(data) is not dict:raise ValueError()
+    if set(data)=={'effective_from','slot_start','valid_until'}:
+        starts=[data['slot_start']]
+    elif set(data)=={'effective_from','slot_starts','valid_until'}:
+        starts=data['slot_starts']
+        if type(starts) is not list or not 2<=len(starts)<=3:raise ValueError()
+    else:raise ValueError()
+    values=[data['effective_from'],data['valid_until'],*starts]
+    if any(type(v) is not str or len(v)>64 for v in values):raise ValueError()
+    times=[datetime.fromisoformat(v) for v in values]
+    if any(t.tzinfo is None or t.utcoffset() is None for t in times):raise ValueError()
+    first,last,*slots=times
+    if any(not first<=slot<slot+timedelta(minutes=15)<=last for slot in slots):raise ValueError()
+    if any(left+timedelta(minutes=15)>right for left,right in zip(slots,slots[1:])):raise ValueError()
+    candidates=tuple(ApprovedCandidateContent('nexus-teste-20261029-%02d'%(i+1),
+        slot,slot+timedelta(minutes=15),frozenset(),'available') for i,slot in enumerate(slots))
     rules=ApprovedSchedulingContent('teste-ficticio',frozenset(),0,True,False,
-        frozenset({'teste-ficticio'}),frozenset({'consulta-piloto'}),True,first,last,
-        (ApprovedCandidateContent('nexus-teste-20261029-01',slot,slot+timedelta(minutes=15),frozenset(),'available'),))
+        frozenset({'teste-ficticio'}),frozenset({'consulta-piloto'}),True,first,last,candidates)
     content=ServiceConfigContent('consulta-piloto','profissional-piloto','unidade-piloto',15,0,0,
         'America/Sao_Paulo',first,last,rules)
     _content_data(content)
     return content
+
+
+def expected_revision(env):
+    """Absent is first-only; replacement is an exact server-configured CAS pin."""
+    raw=env.get(EXPECTED_REVISION_SETTING)
+    if raw is None:return None
+    if (type(raw) is not str or not raw.isascii() or not raw.isdecimal()
+        or not 1<=len(raw)<=19 or raw.startswith('0')):raise ValueError()
+    value=int(raw)
+    if not 1<=value<9223372036854775807:raise ValueError()
+    return value
 
 
 def configuration(env):
@@ -75,15 +96,19 @@ def configuration(env):
 
 
 class ServiceConfigApprovalUI:
-    def __init__(self,*,store,origin,binding,content,guard,enabled=False):
+    def __init__(self,*,store,origin,binding,content,guard,enabled=False,expected_current_revision=None):
         if (type(store) is not GoogleApprovedServiceConfigStore or type(content) is not ServiceConfigContent
             or type(binding) is not tuple or len(binding)!=4 or not callable(guard)
+            or (expected_current_revision is not None and
+                (type(expected_current_revision) is not int or not 1<=expected_current_revision<9223372036854775807))
             or enabled is not True or store._enabled is not True
             or store._reader._resolve._host!=urlsplit(origin).netloc):raise ValueError()
-        self._proposal_digest=sha256(json.dumps(_content_data(content),sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+        self._expected_current_revision=expected_current_revision
+        proposal={'content':_content_data(content),'expected_current_revision':expected_current_revision}
+        self._proposal_digest=sha256(json.dumps(proposal,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
         self._store,self._origin,self._binding,self._content,self._guard=store,origin,binding,content,guard
 
-    def __repr__(self):return 'ServiceConfigApprovalUI(<protected>, first_only=True)'
+    def __repr__(self):return 'ServiceConfigApprovalUI(<protected>, first_only=%s)' % (self._expected_current_revision is None)
 
     def _current(self,e):
         self._guard()
@@ -123,20 +148,21 @@ class ServiceConfigApprovalUI:
         context=self._current(e)
         if path==PAGE:
             from zoneinfo import ZoneInfo
-            zone=ZoneInfo('America/Sao_Paulo');c=self._content;slot=c.scheduling_rules.candidates[0]
+            zone=ZoneInfo('America/Sao_Paulo');c=self._content;slots=c.scheduling_rules.candidates
             detail='; '.join(("Serviço consulta-piloto; profissional-piloto / unidade-piloto",
-                'Agenda NEXUS — Testes; um horário fictício de 15 minutos; buffers zero',
-                'Início '+slot.start.astimezone(zone).isoformat(),
-                'Fim '+slot.end.astimezone(zone).isoformat(),
+                'Agenda NEXUS — Testes; '+str(len(slots))+' horário(s) fictício(s) de 15 minutos; buffers zero',
+                *('Horário '+str(i+1)+': '+slot.start.astimezone(zone).isoformat()+' até '+slot.end.astimezone(zone).isoformat() for i,slot in enumerate(slots)),
                 'Vigência '+c.effective_from.astimezone(zone).isoformat()+' até '+c.valid_until.astimezone(zone).isoformat()))
-            page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Configuração piloto</title><h1>Aprovar configuração fictícia</h1><p>'+escape(detail)+'</p><p>Primeira aprovação somente. Isto não confirma disponibilidade, não cria eventos e não inicia o piloto.</p><button id="approve-config" data-proposal="'+self._proposal_digest+'">Aprovar esta configuração</button><p id="config-result"></p><script src="'+PAGE+'/script" defer></script></html>'
+            mode=('Primeira aprovação somente.' if self._expected_current_revision is None else
+                  'Substituição somente da revisão '+str(self._expected_current_revision)+', preservando o histórico.')
+            page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Configuração piloto</title><h1>Aprovar configuração fictícia</h1><p>'+escape(detail)+'</p><p>'+escape(mode)+' Isto não confirma disponibilidade, não cria eventos e não inicia o piloto.</p><button id="approve-config" data-proposal="'+self._proposal_digest+'">Aprovar esta configuração</button><p id="config-result"></p><script src="'+PAGE+'/script" defer></script></html>'
             return _reply(start,'200 OK',page,'text/html; charset=utf-8')
         if path==PAGE+'/session':return _reply(start,'200 OK',{'csrf_token':context.csrf_token})
         token=e.get('HTTP_X_CSRF_TOKEN')
         if (type(token) is not str or len(token)>512
             or not secrets.compare_digest(token.encode(),context.csrf_token.encode())):
             return _reply(start,'403 Forbidden',{'error':'configuration_request_rejected'})
-        result=self._store.approve(e,self._content,expected_current_revision=None)
+        result=self._store.approve(e,self._content,expected_current_revision=self._expected_current_revision)
         return _reply(start,'200 OK',{'approval_acknowledged':True,'revision':result.revision,
                                     'event_created':False,'pilot_started':False})
 
@@ -145,7 +171,8 @@ def build_service_config_approval_application(env,*,guard=lambda:None):
     if env.get(ENABLE_SETTING)!='1':
         return lambda e,start:_reply(start,'503 Service Unavailable',{'error':'configuration_approval_disabled'})
     try:
-        guard();dsn,origin,binding,content=configuration(env)
+        guard();revision=expected_revision(env)
+        dsn,origin,binding,content=configuration(env)
         from .google_integration_runtime import build_storage_dependencies
         from .google_service_scram_pg import connect_service
         from .google_operator_login_pg import PostgresOperatorLoginStore
@@ -160,6 +187,6 @@ def build_service_config_approval_application(env,*,guard=lambda:None):
         resolver=GoogleOAuthOperatorSessionResolver(origin=origin,load_session_by_digest=sessions.load_session_by_digest,clock=deps.clock)
         reader=PostgresServiceConfigAdminReader(session_store=sessions,resolve_operator=resolver,clock=deps.clock,enabled=True)
         store=GoogleApprovedServiceConfigStore(administrative_reader=reader,enabled=True,grant_lock_function=True)
-        return ServiceConfigApprovalUI(store=store,origin=origin,binding=binding,content=content,guard=guard,enabled=True)
+        return ServiceConfigApprovalUI(store=store,origin=origin,binding=binding,content=content,guard=guard,enabled=True,expected_current_revision=revision)
     except Exception:
         raise ValueError('Service configuration approval setup unavailable') from None

@@ -1,0 +1,215 @@
+{
+  "guard": {
+    "database_match": true,
+    "principal_match": true,
+    "read_only": true,
+    "server_version_num": "160015",
+    "tls": true
+  },
+  "observed_at": [
+    {
+      "utc": "2026-11-01 00:49:16.945229"
+    }
+  ],
+  "policies": [
+    {
+      "clinic_pinned": true,
+      "expression_md5": "5dd6159080ffcc52f6a3daa79ff93aa3",
+      "group_pinned": true,
+      "polcmd": "a",
+      "polname": "pilot_runtime_clinic_insert",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.applied_events",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "eb28d87532d6edd9b635727493ef89f7",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_existing_read",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.applied_events",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "5dd6159080ffcc52f6a3daa79ff93aa3",
+      "group_pinned": true,
+      "polcmd": "a",
+      "polname": "pilot_runtime_clinic_insert",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.bookings",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "82de71ff888171805cc8be5f52d862c2",
+      "group_pinned": true,
+      "polcmd": "w",
+      "polname": "pilot_runtime_clinic_update",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.bookings",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "eb28d87532d6edd9b635727493ef89f7",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_existing_read",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.bookings",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "5dd6159080ffcc52f6a3daa79ff93aa3",
+      "group_pinned": true,
+      "polcmd": "a",
+      "polname": "pilot_runtime_clinic_insert",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.operations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "82de71ff888171805cc8be5f52d862c2",
+      "group_pinned": true,
+      "polcmd": "w",
+      "polname": "pilot_runtime_clinic_update",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.operations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "eb28d87532d6edd9b635727493ef89f7",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_existing_read",
+      "polpermissive": true,
+      "relation": "morpheus_changes_v1.operations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "ef2b1725e06d76c12cc7ec2cbaeaced8",
+      "group_pinned": true,
+      "polcmd": "w",
+      "polname": "pilot_runtime_fence_lock",
+      "polpermissive": true,
+      "relation": "nexus_pilot_refresh_v1.fences",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "c1c3ded289f9a2fb2e875a521501bf9e",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_fence_read",
+      "polpermissive": true,
+      "relation": "nexus_pilot_refresh_v1.fences",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "085fc099f8bc1f29c1681e05295a9848",
+      "group_pinned": true,
+      "polcmd": "d",
+      "polname": "pilot_runtime_lease_delete",
+      "polpermissive": true,
+      "relation": "nexus_pilot_refresh_v1.operations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "9cdb0de51252a805025fe263f325cd91",
+      "group_pinned": true,
+      "polcmd": "a",
+      "polname": "pilot_runtime_lease_insert",
+      "polpermissive": true,
+      "relation": "nexus_pilot_refresh_v1.operations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "085fc099f8bc1f29c1681e05295a9848",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_lease_select",
+      "polpermissive": true,
+      "relation": "nexus_pilot_refresh_v1.operations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "f252c81a09984cb257eaf7e550d133ac",
+      "group_pinned": true,
+      "polcmd": "*",
+      "polname": "pilot_runtime_cancel_run",
+      "polpermissive": true,
+      "relation": "public.nexus_family_cancel_confirmations",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "f0e591fc6064f58e74070c8323df40c2",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_history_read",
+      "polpermissive": true,
+      "relation": "public.nexus_family_pilot_window_history",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "bcf6e49e1fb0adc13ace26321f441cd7",
+      "group_pinned": true,
+      "polcmd": "a",
+      "polname": "pilot_runtime_clinic_insert",
+      "polpermissive": true,
+      "relation": "public.trinity_test_booking_claim",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "7e31856196116f73c0886f5df44eee6f",
+      "group_pinned": true,
+      "polcmd": "w",
+      "polname": "pilot_runtime_clinic_update",
+      "polpermissive": true,
+      "relation": "public.trinity_test_booking_claim",
+      "run_pinned": true,
+      "runtime_only": true
+    },
+    {
+      "clinic_pinned": true,
+      "expression_md5": "eb28d87532d6edd9b635727493ef89f7",
+      "group_pinned": true,
+      "polcmd": "r",
+      "polname": "pilot_runtime_existing_read",
+      "polpermissive": true,
+      "relation": "public.trinity_test_booking_claim",
+      "run_pinned": true,
+      "runtime_only": true
+    }
+  ],
+  "source_report_sha256": "1b8844367ee067b51ff689a200daeaad93df86fcd53e36ff594d040d68762096"
+}

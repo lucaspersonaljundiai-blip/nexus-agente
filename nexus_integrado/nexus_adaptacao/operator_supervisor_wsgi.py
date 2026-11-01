@@ -174,7 +174,8 @@ class OperatorSupervisorApplication:
             from .google_service_config_approval_ui import build_service_config_approval_application
             approval_env = {key: env.get(key) for key in (
                 'NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED','NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN',
-                'NEXUS_SERVICE_CONFIG_PROPOSAL_JSON','NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_BINDINGS_JSON',
+                'NEXUS_SERVICE_CONFIG_PROPOSAL_JSON','NEXUS_SERVICE_CONFIG_EXPECTED_CURRENT_REVISION',
+                'NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_BINDINGS_JSON',
                 'NEXUS_GOOGLE_ENCRYPTION_KEY_B64','NEXUS_GOOGLE_INDEX_KEY_B64')}
             return build_service_config_approval_application(approval_env, guard=guard)
         runtime = GoogleIntegrationRuntime(runtime_env, cert_fetch=cert_fetch,

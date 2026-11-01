@@ -126,6 +126,99 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):ui.proposal_content(json.dumps(raw))
         raw=json.loads(self.env[ui.PROPOSAL_SETTING]);raw['valid_until']=raw['slot_start']
         with self.assertRaises(ValueError):ui.proposal_content(json.dumps(raw))
+    def replacement(self, revision=6):
+        self.app=ui.ServiceConfigApprovalUI(store=self.store,origin=ORIGIN,binding=self.binding,
+            content=self.content,guard=self.guard,enabled=True,expected_current_revision=revision)
+    def test_revision_server_setting_strict_default_and_optin(self):
+        self.assertIsNone(ui.expected_revision(self.env))
+        self.assertEqual(ui.expected_revision(self.env|{ui.EXPECTED_REVISION_SETTING:'6'}),6)
+        for bad in ('','0','01','-1','+1',' 1','1.0','１',True,1,'9223372036854775807'):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                ui.expected_revision(self.env|{ui.EXPECTED_REVISION_SETTING:bad})
+        for bad in (True,0,-1,'6',9223372036854775807):
+            with self.subTest(bad=bad),self.assertRaises(ValueError):self.replacement(bad)
+    def test_replacement_uses_only_server_revision_and_changes_browser_digest(self):
+        old=self.app._proposal_digest;self.replacement()
+        self.assertNotEqual(old,self.app._proposal_digest)
+        out,body,_=self.call();self.assertIn('revisão 6'.encode(),body)
+        self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token,
+            HTTP_X_NEXUS_CONFIG_PROPOSAL=old)[0]['status'],409)
+        out,body,e=self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token,
+            HTTP_X_NEXUS_CONFIG_EXPECTED_REVISION='999')
+        self.assertEqual(out['status'],200)
+        self.approve.assert_called_once_with(e,self.content,expected_current_revision=6)
+    def test_factory_threads_trusted_revision_without_database(self):
+        with patch('nexus_adaptacao.google_service_scram_pg.connect_service') as connect:
+            app=ui.build_service_config_approval_application(self.env|{ui.EXPECTED_REVISION_SETTING:'6'},guard=self.guard)
+            self.assertEqual(app._expected_current_revision,6);connect.assert_not_called()
+    def test_supervisor_snapshot_and_factory_pin_revision(self):
+        import ast
+        from pathlib import Path
+        from nexus_adaptacao import operator_supervisor_wsgi as supervisor
+        OperatorSupervisorApplication=supervisor.OperatorSupervisorApplication
+        host=object.__new__(OperatorSupervisorApplication);host._env={ui.EXPECTED_REVISION_SETTING:'6'}
+        old=host._snapshot()[1];host._env[ui.EXPECTED_REVISION_SETTING]='7'
+        self.assertNotEqual(old,host._snapshot()[1])
+        source=Path(supervisor.__file__).read_text()
+        tree=ast.parse(source)
+        factory=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='config_approval_factory')
+        self.assertIn(ui.EXPECTED_REVISION_SETTING,[n.value for n in ast.walk(factory) if isinstance(n,ast.Constant)])
+    def actual_api(self,head):
+        from contextlib import contextmanager
+        self.authority.operator_id='nexus-piloto-admin';self.authority.subject='123'
+        self.authority.grant_ref='fixture';self.authority.revision=1
+        cur=Mock();cur.fetchone.side_effect=[head,(7,),(7,)]
+        @contextmanager
+        def tx():yield cur
+        self.approve.side_effect=lambda e,c,**kw:GoogleApprovedServiceConfigStore.approve(self.store,e,c,**kw)
+        self.enterContext(patch.object(self.store._store,'_tx',tx))
+        self.enterContext(patch.object(self.store,'_lock_grant',return_value=NOW))
+        self.enterContext(patch.object(self.store,'_finish_check',return_value=NOW))
+        self.enterContext(patch.object(self.store,'_load',return_value=SimpleNamespace(revision=7)))
+        return cur
+    def test_actual_api_cas_drift_and_revoked_reject_before_insert(self):
+        self.replacement()
+        for head in (None,('fixture',5,None,None),('fixture',6,NOW,'revoked')):
+            with self.subTest(head=head):
+                cur=self.actual_api(head)
+                self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token)[0]['status'],503)
+                self.assertFalse(any('INSERT' in str(c) for c in cur.execute.call_args_list))
+    def test_actual_api_expired_old_configuration_can_get_new_immutable_revision(self):
+        # API intentionally does not load old content/expiry: valid authority and exact nonrevoked head suffice.
+        self.replacement();cur=self.actual_api(('fixture',6,None,None))
+        self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token)[0]['status'],200)
+        inserts=[c for c in cur.execute.call_args_list if 'INSERT INTO nexus_approved_service_config_v1.revisions' in str(c)]
+        self.assertEqual(len(inserts),1);self.assertEqual(inserts[0].args[1][7],6)
+        self.assertTrue(any('AND revoked_at IS NULL' in str(c) for c in cur.execute.call_args_list))
+    def test_replacement_expired_or_unauthorized_session_never_reaches_approval(self):
+        from dataclasses import replace
+        self.replacement()
+        self.auth.return_value=(replace(self.context,expires_at=NOW),self.authority,{},b'x'*32)
+        self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token)[0]['status'],503)
+        self.auth.side_effect=PermissionError()
+        self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token)[0]['status'],503)
+        self.approve.assert_not_called()
+    def test_server_multiple_slots_preserve_existing_api_and_display_all(self):
+        data=json.loads(self.env[ui.PROPOSAL_SETTING]);first=data.pop('slot_start')
+        data['slot_starts']=[first,(NOW+timedelta(minutes=75)).isoformat(),(NOW+timedelta(minutes=90)).isoformat()]
+        self.content=ui.proposal_content(json.dumps(data));self.replacement()
+        self.assertEqual(len(self.content.scheduling_rules.candidates),3)
+        self.assertEqual(len(set(c.slot_id for c in self.content.scheduling_rules.candidates)),3)
+        out,body,_=self.call();self.assertEqual(out['status'],200)
+        for n in (1,2,3):self.assertIn(('Horário '+str(n)).encode(),body)
+        self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token)[0]['status'],200)
+        self.assertEqual(self.approve.call_args.args[1],self.content)
+    def test_multiple_slots_reject_unbounded_overlap_unsorted_or_browser_content(self):
+        data=json.loads(self.env[ui.PROPOSAL_SETTING]);first=data.pop('slot_start')
+        for values in ([],[first],[first]*4,[first,first],
+            [(NOW+timedelta(minutes=75)).isoformat(),first],
+            [first,(NOW+timedelta(minutes=65)).isoformat()],
+            [first,'2026-10-29T15:30:00'],[first,(NOW+timedelta(hours=3)).isoformat()]):
+            with self.subTest(values=values),self.assertRaises(ValueError):
+                ui.proposal_content(json.dumps(data|{'slot_starts':values}))
+        with self.assertRaises(ValueError):ui.proposal_content(json.dumps(data|{'slot_start':first,'slot_starts':[first,first]}))
+        self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token,
+            CONTENT_LENGTH='99')[0]['status'],400);self.approve.assert_not_called()
 class GrantLockTests(unittest.TestCase):
     def test_definer_lock_still_checks_exact_encrypted_current_grant(self):
         from nexus_adaptacao.google_service_config_admin_pg import CurrentServiceConfigApprovalAuthority,_BINDING_FIELDS,_PURPOSE,_PERMISSION
