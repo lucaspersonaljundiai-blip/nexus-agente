@@ -41,6 +41,24 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertEqual(safe_request_row(request('/operator/calendar/read/start',
                     method='POST', statusCode='200'))['path'], '/operator/calendar/read/start')
 
+    def test_healthz_liveness_route_preserves_only_literal_path(self):
+        # /healthz 200 is process liveness, never evidence of supervisor/M0 readiness.
+        row = request('/healthz?token=PRIVATE_SYNTHETIC', method='GET', statusCode='200')
+        expected = {'method': 'GET', 'path': '/healthz', 'status': 200,
+                    'timestamp_utc': row['timestamp']}
+        self.assertEqual(safe_request_row(row), expected)
+        for unsafe in ('/healthz/patient-private', '/healthzExtra'):
+            with self.subTest(unsafe=unsafe):
+                self.assertEqual(safe_request_row(request(unsafe))['path'], '[redacted-path]')
+        output = io.StringIO()
+        with patch('sys.stdin', io.StringIO(json.dumps({'logs': [row], 'hasMore': False}))), \
+                contextlib.redirect_stdout(output):
+            code = main()
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue()), {'requests': [expected]})
+        self.assertNotIn('PRIVATE_SYNTHETIC', output.getvalue())
+        self.assertNotIn('private-id', output.getvalue())
+
     def test_read_check_preserves_diagnostic_route_only(self):
         row = request('/operator/calendar/read/check?patient=PRIVATE_PATIENT',
                       method='POST', statusCode='503')
