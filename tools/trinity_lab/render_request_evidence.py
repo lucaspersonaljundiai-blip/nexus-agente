@@ -14,8 +14,9 @@ from datetime import datetime
 from urllib.parse import urlsplit
 
 # Exact allowlist only: arbitrary URL path segments can contain patient data.
+# /healthz is liveness only; its HTTP 200 never establishes supervisor/M0 readiness.
 PUBLIC_PATHS = frozenset({
-    '/', '/webhooks/whatsapp',
+    '/', '/healthz', '/webhooks/whatsapp',
     '/operator/login', '/operator/login/script',
     '/operator/login/ui-start', '/operator/login/callback',
     '/oauth/google/callback',
