@@ -27,10 +27,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable approved ACL and 8-case isolated harness
+      - name: Checkout immutable approved reply guard and 4-case isolated harness
         uses: actions/checkout@v4
         with:
-          ref: 5cb082b2f31f7dbd5d5e27c6da9f0e88b844200e
+          ref: bf3df0d12871189fb7b28353a1f372cc0fb36678
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -42,4 +42,4 @@ jobs:
         run: |
           psql --version
           python -I private_maintenance/check_worker_imports.py --source .
-          bash tools/twohour_pg_validation/run_activation_acl.sh
+          bash tools/twohour_pg_validation/run_whatsapp_reply_acl.sh
