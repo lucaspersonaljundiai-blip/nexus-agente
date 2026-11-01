@@ -80,7 +80,7 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             # Verify the pre-migrated lab ledger before committing a send claim.
             # A schema failure cannot cause an untrackable external attempt.
             from .family_pilot_receipts import require_schema
-            require_schema(cur)
+            require_schema(cur, clinic_id=clinic_id)
             cur.execute("""SELECT e.reply_text,e.delivery_state,e.reply_payload FROM
                 nexus_family_pilot_events e JOIN nexus_family_pilot_contacts c
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest

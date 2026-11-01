@@ -55,7 +55,7 @@ def install_schema(cur) -> None:
 
 
 @schema_boundary
-def require_schema(cur) -> None:
+def require_schema(cur, *, clinic_id) -> None:
     """Read-only pre-send check; no schema repair and no send permission.
 
     Run in the claim transaction before any external attempt. Selecting actual
@@ -65,6 +65,54 @@ def require_schema(cur) -> None:
         FROM nexus_family_reply_refs WHERE FALSE""")
     cur.execute("""SELECT clinic_id,provider_ref,provider_state
         FROM nexus_family_reply_receipts WHERE FALSE""")
+    require_reply_privileges(cur, clinic_id=clinic_id)
+
+
+@schema_boundary
+def require_reply_privileges(cur, *, clinic_id) -> None:
+    """Read-only effective privilege preflight, before send claim/HTTP.
+
+    Covers the correlation write after HTTP so known missing privileges cannot
+    create an avoidable external-effect/local-ACK split. It grants nothing and
+    cannot guarantee against later revocation/network/commit uncertainty.
+    """
+    # Matches the separately reviewed clinic-pinned INSERT policy. Reject a
+    # wrong/missing tenant BEFORE a claim or external HTTP attempt.
+    if type(clinic_id) is not str or clinic_id!='nexus-piloto':
+        raise PermissionError('Restricted reply clinic unavailable')
+    cur.execute("""SELECT current_user='nexus_pilot_runtime_v1'
+        AND has_schema_privilege(current_user,'public','USAGE')
+        AND NOT EXISTS (
+          SELECT 1 FROM (VALUES
+            ('public.nexus_family_reply_refs','clinic_id','INSERT'),
+            ('public.nexus_family_reply_refs','provider_ref','INSERT'),
+            ('public.nexus_family_reply_refs','event_digest','INSERT'),
+            ('public.nexus_family_reply_refs','clinic_id','SELECT'),
+            ('public.nexus_family_reply_refs','provider_ref','SELECT'),
+            ('public.nexus_family_reply_refs','event_digest','SELECT'),
+            ('public.nexus_family_reply_receipts','clinic_id','INSERT'),
+            ('public.nexus_family_reply_receipts','provider_ref','INSERT'),
+            ('public.nexus_family_reply_receipts','provider_state','INSERT'),
+            ('public.nexus_family_reply_receipts','clinic_id','SELECT'),
+            ('public.nexus_family_reply_receipts','provider_ref','SELECT'),
+            ('public.nexus_family_reply_receipts','provider_state','SELECT'),
+            ('public.nexus_family_pilot_events','clinic_id','SELECT'),
+            ('public.nexus_family_pilot_events','event_digest','SELECT'),
+            ('public.nexus_family_pilot_events','sender_digest','SELECT'),
+            ('public.nexus_family_pilot_events','reply_text','SELECT'),
+            ('public.nexus_family_pilot_events','reply_payload','SELECT'),
+            ('public.nexus_family_pilot_events','delivery_state','SELECT'),
+            ('public.nexus_family_pilot_events','delivery_state','UPDATE'),
+            ('public.nexus_family_pilot_contacts','clinic_id','SELECT'),
+            ('public.nexus_family_pilot_contacts','contact_digest','SELECT'),
+            ('public.nexus_family_pilot_contacts','consent_confirmed','SELECT'),
+            ('public.nexus_family_pilot_contacts','role','SELECT')
+          ) AS required(relation_name,column_name,privilege)
+          WHERE NOT has_column_privilege(current_user,relation_name,column_name,privilege)
+        )""")
+    row=cur.fetchone()
+    if type(row) is not tuple or len(row)!=1 or row[0] is not True:
+        raise PermissionError('Restricted reply persistence privileges unavailable')
 
 
 def _identity(*, clinic_id: str, phone_id: str, sender_digest: str,

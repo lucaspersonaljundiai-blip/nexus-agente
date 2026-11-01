@@ -215,6 +215,12 @@ class ScopedOperatorHostBuilder:
         from .family_calendar_read_composition import OperatorSnapshotReader
         from .family_supervised_host import create_operator_supervised_host
         if self._reader._resolve(environ)!=context:raise PermissionError('Operator unavailable')
+        # Before host construction/start/public mounting or provider operations.
+        # No grant/migration/provider side effect; repeated per-send before HTTP.
+        from contextlib import closing
+        from .family_pilot_receipts import require_reply_privileges
+        with self._connect() as conn, closing(conn.cursor()) as cur:
+            require_reply_privileges(cur, clinic_id=context.clinic_id)
         read=self._reader.check_read_authorization(environ)
         binding=(context.operator_id,context.clinic_id,context.calendar_id,context.expected_google_account,
                  read.scope.professional_id,read.scope.unit_id)

@@ -1,0 +1,32 @@
+{
+  "planned_pg_cases": 4,
+  "executed_new_pg_cases": 0,
+  "executed_ci_runs": 0,
+  "cases": [
+    "test_01_missing_baseline_and_review_rollback_deny_without_claim_or_http",
+    "test_02_actual_restricted_sender_correlates_and_signed_status_persists",
+    "test_03_scope_attempted_state_and_append_only_narrow_acl",
+    "test_04_revocation_preflight_and_concurrent_unknown_attempt_never_retries"
+  ],
+  "local_checks": {
+    "py_compile": "PASS",
+    "bash_n": "PASS",
+    "clean_latest_source_import_discovery": "PASS: 4",
+    "URI_libpq_equivalence": "PASS",
+    "target_only_SQL_transform": "PASS",
+    "missing_ack_zero_connections": "PASS",
+    "actual_sender_preDB_sentinel": "PASS"
+  },
+  "files": {
+    "run_whatsapp_reply_acl.sh": "dbb647a28767c5b2fb10358ee085f03401976230bf16a8a8ff28c43ce2dd7ec1",
+    "test_whatsapp_reply_acl_pg.py": "5ce92f686ccd14b3b1d07d9594f4042ccba6ca3f2971857a62867c839f99e86c",
+    "WHATSAPP_REPLY_ACL_PG.md": "0f96c21a8612045d57b78f295a6f80ff4b6c7ad3ee7d7d2a9b8341e84f40c06d",
+    "activation/REPLY_REFS_ACL_REVIEW_ONLY.sql": "3c3524526e4db1aa4a380a5b92a973caf104cfe5cd6797eaee66117bc88910d9"
+  },
+  "reviewed_product_sources": {
+    "REPLY_REFS_ACL_REVIEW_ONLY.sql": "3c3524526e4db1aa4a380a5b92a973caf104cfe5cd6797eaee66117bc88910d9",
+    "nexus_integrado/nexus_adaptacao/family_pilot_send_once.py": "98c1881575e4a0084eb85ee326ab270bf4369d43a672849f457d6a5fb68b09d3",
+    "nexus_integrado/nexus_adaptacao/family_pilot_receipts.py": "652c98b4d085318df8569f2ff157b0e344fde2d618837d4684d26e711e200f52",
+    "nexus_integrado/nexus_adaptacao/operator_pilot_scope_pg.py": "9632d78e9596247da590b53d61c2908a29b8b38cc44d3a65355b7ad83fe19c5a"
+  }
+}
