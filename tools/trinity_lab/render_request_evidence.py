@@ -117,7 +117,9 @@ def main() -> int:
                 print(json.dumps({'requests': [], 'error': 'incomplete_page'}, sort_keys=True))
                 return 2
         else:
-            rows = source
+            # A bare JSON list loses Render's hasMore pagination metadata.
+            # Even [] could be page one of an incomplete window; fail closed.
+            raise ValueError('missing_render_pagination_envelope')
         # An API error envelope or truncated response is NOT an empty log page.
         if not isinstance(rows, list):
             raise ValueError('invalid_render_log_envelope')
