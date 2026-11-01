@@ -1,0 +1,25 @@
+{
+  "baseline_commit": "0911ed2fffd19cea32f58ec0725ea19202e40131",
+  "status": "LOCAL_PREPARED_ZERO_POSTGRES_EXECUTION",
+  "planned_cases": 6,
+  "postgres": "16.15",
+  "create_fixture": "seeded applied CREATE history; real PATCH and second DELETE only",
+  "required_sha256": {
+    "nexus_integrado/nexus_adaptacao/family_cancel_integration_pg.py": "069a6f7d7524a92e43f20c4a071f1ee4ff22347db8c7b0607d2b7b0664aff14a",
+    "nexus_integrado/nexus_adaptacao/family_cancel_notice_pg.py": "1588d3522fb458112061e2c13f2dea381bde7f1d059017cd955661a11cdcec86",
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_finalize_v3.py": "517eb8e80946176de8fdd92aa42eb03bc0c2acc015bd0bdf23ddb28f7ca32a00",
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_worker_v3.py": "83d50c9b61cc93f8d1cd6c40c9a5b11398efe43afdf2c30b6502d54896171b60",
+    "nexus_integrado/nexus_adaptacao/pilot_occupancy_projection_v3.py": "aab585dd2cc2ebaa94bd9c24bb2db996492c7405f1c26d2d04812506fa8d3399",
+    "nexus_integrado/sql/family_cancel_after_reschedule_REVIEW_ONLY.sql": "5ca039e15f5ecbf81ba62f6516a9e4bc3f6612ae30df1aedaea166b928ec7e45",
+    "tools/twohour_pg_validation/RECEIPT_CHANGE_V2_PG.md": "4ee51f44d7ec21c2abff0d70c51ae57bb652401c1ed71bc5fb722331679d40fb",
+    "tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql": "60be898957d8532e92e21a9163caecbb7f18b70b33c1c5025a603284b2b1978a",
+    "tools/twohour_pg_validation/activation/BASELINE_ACL_FIXTURE.json": "2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7",
+    "tools/twohour_pg_validation/activation/STRUCTURAL_SQL_MANIFEST.json": "105aa98340e94cf7882b4cd796bdba1b5584b13de3bb5d6db849041320e54528",
+    "tools/twohour_pg_validation/fullflow_fixture/manual_cancel_pg16.py": "435b9a4a138b91b7790a7813dcad551b22f8057e2351f45ab8958baa07422977",
+    "tools/twohour_pg_validation/fullflow_fixture/manual_reschedule_pg16.py": "4020415823ba8995a2fdb84da4498ad473e1c91288383eda170a1a597e10316d",
+    "tools/twohour_pg_validation/run_receipt_change_v2.sh": "4b45fc038283e24f3a39dfb27103b4065f39ecc03cbe17b659cd27e696c7ae97",
+    "tools/twohour_pg_validation/test_activation_acl_pg.py": "67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0",
+    "tools/twohour_pg_validation/test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
+    "tools/twohour_pg_validation/test_receipt_change_v2_pg.py": "6240aef735004b574b251e46fd339f13358918ae1f37552928b8ddc7298f8bd4"
+  }
+}
