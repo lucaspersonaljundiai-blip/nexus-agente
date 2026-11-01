@@ -109,6 +109,53 @@ class RenderWindowTests(unittest.TestCase):
         self.assertFalse(d['m0_proven'])
         self.assertEqual(d['coverage'], 'not_attested_by_log_cursor')
 
+    def test_cli_duplicate_pagination_key_fails_closed(self):
+        # Last-value-wins JSON would conceal a first hasMore=true.
+        payload = '{"hasMore":true,"hasMore":false,"logs":[],"secret":"PRIVATE"}'
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(payload)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main([START, END])
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(output.getvalue())['error'], 'invalid_input')
+            self.assertNotIn('PRIVATE', output.getvalue())
+        finally:
+            sys.stdin = old_stdin
+
+    def test_cli_nested_duplicate_json_key_rejected(self):
+        payload = ('{"hasMore":false,"logs":[{"id":"sample",'
+                   '"timestamp":"2026-11-01T22:03:00Z","labels":['
+                   '{"name":"type","value":"request"},'
+                   '{"name":"method","value":"POST"},'
+                   '{"name":"path","value":"/webhooks/whatsapp"},'
+                   '{"name":"statusCode","value":"200","value":"503"}]}]}')
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(payload)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main([START, END])
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(output.getvalue())['error'], 'invalid_input')
+        finally:
+            sys.stdin = old_stdin
+
+    def test_cli_complete_unambiguous_page_still_succeeds(self):
+        payload = json.dumps(envelope(row('safe-id', '2026-11-01T22:03:00Z')))
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(payload)
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main([START, END])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(output.getvalue())['unique_requests_in_window'], 1)
+            self.assertNotIn('safe-id', output.getvalue())
+        finally:
+            sys.stdin = old_stdin
+
     def test_cli_error_is_generic(self):
         old_stdin = sys.stdin
         try:
