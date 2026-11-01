@@ -1,7 +1,6 @@
 name: NEXUS — two-hour candidate PostgreSQL manual
-
-# Manual only. No push/PR/schedule trigger, deployment, provider or secret input.
-on:
+# Manual only. Authorized single isolated six-case validation; no automatic triggers.
+'on':
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,21 +26,42 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable authenticated configuration CAS and 6-case isolated harness
+      - name: Checkout immutable PR189 product
         uses: actions/checkout@v4
         with:
-          ref: 49605c3ed101e6fedaea0f41c9c1fd75ae549425
+          ref: 0911ed2fffd19cea32f58ec0725ea19202e40131
+          path: candidate
+          persist-credentials: false
+      - name: Checkout immutable approved harness
+        uses: actions/checkout@v4
+        with:
+          ref: d14bf6a7f5974906b4c67e7e8f26be0747f19a2c
+          path: harness
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install pinned private-worker test dependencies
+      - name: Overlay exactly four hash-pinned harness files
+        working-directory: candidate
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 0911ed2fffd19cea32f58ec0725ea19202e40131
+          for file in test_receipt_change_v2_pg.py run_receipt_change_v2.sh RECEIPT_CHANGE_V2_PG.md receipt_change_v2_manifest.json; do
+            cp "../harness/tools/twohour_pg_validation/$file" "tools/twohour_pg_validation/$file"
+          done
+          echo "6240aef735004b574b251e46fd339f13358918ae1f37552928b8ddc7298f8bd4  tools/twohour_pg_validation/test_receipt_change_v2_pg.py" | sha256sum --check --strict
+          echo "4b45fc038283e24f3a39dfb27103b4065f39ecc03cbe17b659cd27e696c7ae97  tools/twohour_pg_validation/run_receipt_change_v2.sh" | sha256sum --check --strict
+          echo "4ee51f44d7ec21c2abff0d70c51ae57bb652401c1ed71bc5fb722331679d40fb  tools/twohour_pg_validation/RECEIPT_CHANGE_V2_PG.md" | sha256sum --check --strict
+          echo "7bcea9f6f2028a0bd92cb1b5be591d86854be78dcb5dcd3aa324d47996a8a815  tools/twohour_pg_validation/receipt_change_v2_manifest.json" | sha256sum --check --strict
+      - name: Install pinned fixture dependencies
+        working-directory: candidate
         run: |
           python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
-      - name: Validate only disposable PostgreSQL fixture
+      - name: Run only six receipt revision migration cases
+        working-directory: candidate
+        env:
+          NEXUS_ALLOW_DISPOSABLE_PG: fictitious-local-service-only
         run: |
+          set -euo pipefail
           psql --version
-          python -I private_maintenance/check_worker_imports.py --source .
-          export NEXUS_ALLOW_DISPOSABLE_PG=fictitious-local-service-only
-          PYTHONPATH=nexus_integrado python -m unittest discover -s nexus_integrado/tests -p test_google_service_config_approval_ui.py
-          bash tools/twohour_pg_validation/run_final_activation.sh
+          bash tools/twohour_pg_validation/run_receipt_change_v2.sh
