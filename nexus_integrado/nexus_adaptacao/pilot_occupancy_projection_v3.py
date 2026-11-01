@@ -3,7 +3,8 @@
 Unwired, default off. This initial projection supports held CREATEs and their
 initial active ChangeStore booking with pending/uncertain change, plus a fully
 linked first cancellation or reschedule (revision 0 -> 1). A rescheduled booking
-retains its verified destination hold. Other terminal histories fail closed. It never grants authority, writes, commits, or calls a provider.
+retains its verified destination hold until a complete subsequent cancellation
+(revision 1 -> 2). Other terminal histories fail closed. It never grants authority, writes, commits, or calls a provider.
 """
 from dataclasses import dataclass,replace
 from . import google_shared_occupancy_projection as old
@@ -66,6 +67,47 @@ def _first_terminal(row,book,related,events,ev):
         (opid,ev.booking,1,row['event_id'],expected.resulting_etag,0,ev.occupancy_digest(),expected.result_occupancy_digest,op['occupancy_fingerprint']))
     return opid,te
 
+def _after_first_reschedule(row,book,related,events,ev):
+    """Exactly PATCH 0->1, optionally DELETE 1->2; original release is immutable.
+
+    The destination remains held for a claimed/unknown DELETE. No second PATCH,
+    missing receipt, extra operation or inconsistent current snapshot is accepted.
+    Returns all verified receipt operation IDs and the remaining destination hold.
+    """
+    _v3(book)
+    origin._same_values((row['occupancy_state'],row['occupancy_revision']),('superseded',2))
+    origin._number(book['revision'],1,2)
+    first={k:o for k,o in related.items() if o['source_booking_revision']==0 and type(o['source_booking_revision'])is int}
+    first_events=[e for e in events if e['revision']==1 and type(e['revision'])is int]
+    if len(first)!=1 or len(first_events)!=1:raise ValueError()
+    # Reconstruct the prior state only for verifying the immutable first receipt;
+    # the actual current state is independently checked below, not written back.
+    prior=dict(book,active=True,pending=None,revision=1)
+    firstid,target=_first_terminal(row,prior,first,first_events,ev)
+    if target is None:raise ValueError()
+    later={k:o for k,o in related.items() if k!=firstid}
+    if not later:
+        if len(events)!=1:raise ValueError()
+        origin._same_values((book['active'],book['pending'],book['revision']),(True,None,1))
+        return (firstid,),target
+    if len(later)!=1:raise ValueError()
+    opid,op=next(iter(later.items()));_v3(op)
+    origin._same_values((op['operation'],op['source_booking_revision']),('cancel',1))
+    source,destination=old._operation(dict(op,occupancy_version=2),book)
+    if destination is not None or _evidence(ev.clinic,ev.professional,ev.calendar,ev.unit,ev.booking,source,op['source_occupancy_digest'])!=target:raise ValueError()
+    if fingerprint('cancel',target,None,op['confirmation_digest'])!=op['occupancy_fingerprint']:raise ValueError()
+    if op['state'] in ('claimed','unknown'):
+        origin._same_values((book['active'],book['pending'],book['revision']),(True,opid,1))
+        if len(events)!=1:raise ValueError()
+        return (firstid,),target
+    if op['state']!='applied':raise ValueError()
+    origin._same_values((book['active'],book['pending'],book['revision']),(False,None,2))
+    last=[e for e in events if e['operation_id']==opid]
+    if len(events)!=2 or len(last)!=1:raise ValueError()
+    origin._same_values(tuple(last[0][k] for k in ('operation_id',*origin._EVENT_COLUMNS)),
+        (opid,ev.booking,2,row['event_id'],None,1,target.occupancy_digest(),None,op['occupancy_fingerprint']))
+    return (firstid,opid),None
+
 def read_occupancy_v3_in_transaction(cur,*,clinic_id,professional_id,enabled=False,max_rows=1000):
     """Bounded complete source reads after common lock; no commit or network.
 
@@ -117,8 +159,11 @@ def read_occupancy_v3_in_transaction(cur,*,clinic_id,professional_id,enabled=Fal
             if row['occupancy_state'] in ('cancelled','superseded'):
                 related={k:o for k,o in ops.items() if o['booking']==bid}
                 lineage=[e for e in events if e['booking']==bid]
-                opid,target=_first_terminal(row,book,related,lineage,ev)
-                checked_events.add(opid)
+                if row['occupancy_state']=='superseded':
+                    opids,target=_after_first_reschedule(row,book,related,lineage,ev)
+                else:
+                    opid,target=_first_terminal(row,book,related,lineage,ev);opids=(opid,)
+                checked_events.update(opids)
                 if target:holds.append(HoldV3('booking','1',target))
                 continue
             origin._number(book['revision'],0,0)

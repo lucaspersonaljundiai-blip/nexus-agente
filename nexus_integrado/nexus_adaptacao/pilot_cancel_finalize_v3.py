@@ -1,4 +1,5 @@
-"""Default-off, cursor-only first change finalization on existing tables.
+"""Default-off, cursor-only bounded change finalization on existing tables.
+The first reschedule may subsequently be cancelled without rewriting CREATE.
 
 Legacy cancellation entrypoint names are preserved; explicit target selects the
 first reschedule. Both operations share the same claim, CAS and transaction path.
@@ -228,3 +229,114 @@ def stage_first_cancel_claim_v3_in_transaction(cur,*,origin,intent,
         return StagedCancellationClaim(intent.operation_id)
     except Exception:
         raise CancelFinalizationRejected('Cancellation claim unavailable; roll back transaction') from None
+
+
+def _current_rescheduled(cur,origin,current,*,pending,revision=1,etag=None):
+    """Verify immutable CREATE + complete first-PATCH lineage and current hold."""
+    from dataclasses import replace
+    from . import google_shared_occupancy_projection as projection
+    from .pilot_occupancy_projection_v3 import read_occupancy_v3_in_transaction
+    if type(current)is not OccupancyV3 or type(origin)is not origin_hook.CreateOriginClaimReferenceV1 or type(origin.occupancy_version)is not int or origin.occupancy_version!=3:raise ValueError()
+    origin_hook._validate_origin(replace(origin,occupancy_version=2))
+    if (current.clinic,current.professional,current.calendar,current.unit,current.service,
+        current.booking,current.policy_revision,current.before,current.after)!=(origin.clinic_id,
+        origin.professional_id,origin.calendar_id,origin.unit_id,origin.service_id,origin.booking_id,
+        origin.buffer_policy_revision,origin.buffer_before_seconds,origin.buffer_after_seconds):raise ValueError()
+    if cur.connection.autocommit is not False:raise ValueError()
+    cur.execute('SHOW transaction_isolation')
+    if cur.fetchone()!=('read committed',):raise ValueError()
+    cur.execute(origin_hook.SHARED_OCCUPANCY_LOCK_SQL,(origin_hook.occupancy_lock_key(origin.clinic_id,origin.professional_id),))
+    row,_=origin_hook._read(cur,'SELECT '+','.join(origin_hook._ORIGIN_COLUMNS)+
+        ' FROM trinity_test_booking_claim WHERE clinic_id=%s AND booking_id=%s FOR UPDATE',
+        (origin.clinic_id,origin.booking_id),origin_hook._ORIGIN_COLUMNS)
+    origin_hook._same_values((row['state'],row['occupancy_version'],row['occupancy_state'],row['occupancy_revision']),('applied',3,'superseded',2))
+    legacy=dict(row,booking_id=origin.booking_id,occupancy_version=2)
+    data,sha=projection._create(legacy,origin.clinic_id)
+    projection._matches_origin(legacy,data,sha,replace(origin,occupancy_version=2))
+    book,raw=origin_hook._read(cur,'SELECT '+','.join(origin_hook._BOOK_COLUMNS)+
+        ' FROM morpheus_changes_v1.bookings WHERE clinic=%s AND booking=%s FOR UPDATE',
+        (origin.clinic_id,origin.booking_id),origin_hook._BOOK_COLUMNS)
+    expected=dict(calendar=origin.calendar_id,professional=origin.professional_id,unit=origin.unit_id,
+        event=origin.event_id,active=revision==1,pending=pending,revision=revision,occupancy_version=3,
+        origin_claim_reference=origin_hook._canonical(origin),occupancy_digest=current.occupancy_digest(),
+        **dict(zip(('starts','ends','service_id','buffer_before_seconds','buffer_after_seconds',
+                    'buffer_policy_revision','buffer_policy_digest'),_target_values(current))))
+    if etag is not None:expected['etag']=etag
+    for k,v in expected.items():origin_hook._same_values((book[k],),(v,))
+    holds=read_occupancy_v3_in_transaction(cur,clinic_id=origin.clinic_id,professional_id=origin.professional_id,enabled=True)
+    own=[h for h in holds if h.occupancy.booking==origin.booking_id]
+    if revision==1:
+        if len(own)!=1 or own[0].lane!='booking' or own[0].occupancy!=current:raise ValueError()
+    elif own:raise ValueError()
+    return book,raw
+
+
+def stage_cancel_rescheduled_claim_v3_in_transaction(cur,*,origin,current,intent,
+        confirmation_reference,confirmation_digest,enabled=False):
+    """Only DELETE of verified first PATCH destination; never a second PATCH."""
+    from .calendar_write_candidate import WriteIntent
+    try:
+        if enabled is not True or type(intent)is not WriteIntent or intent.operation!='cancel':raise ValueError()
+        if (intent.clinic_id,intent.booking_id,intent.calendar_id,intent.professional_id,intent.unit_id,
+            intent.start,intent.end,intent.event_id)!=(current.clinic,current.booking,current.calendar,
+            current.professional,current.unit,current.start,current.end,origin.event_id):raise ValueError()
+        if not origin_hook._label(intent.operation_id) or not origin_hook._label(confirmation_reference):raise ValueError()
+        origin_hook._digest(confirmation_digest)
+        if type(intent.expected_etag)is not str or re.fullmatch(r'"[\x21\x23-\x7e]{1,200}"',intent.expected_etag)is None:raise ValueError()
+        book,raw=_current_rescheduled(cur,origin,current,pending=None,etag=intent.expected_etag)
+        cur.execute('SELECT operation_id FROM morpheus_changes_v1.operations WHERE clinic=%s AND operation_id=%s',(origin.clinic_id,intent.operation_id))
+        if cur.fetchone()is not None:raise ValueError()
+        values=dict(clinic=origin.clinic_id,operation_id=intent.operation_id,booking=origin.booking_id,
+            calendar=origin.calendar_id,professional=origin.professional_id,unit=origin.unit_id,
+            operation='cancel',state='claimed',occupancy_version=3,source_booking_revision=1,
+            source_occupancy_digest=current.occupancy_digest(),occupancy_fingerprint=fingerprint('cancel',current,None,confirmation_digest),
+            confirmation_reference=confirmation_reference,confirmation_digest=confirmation_digest,
+            fingerprint=intent.fingerprint,starts=current.start,ends=current.end,target_occupancy_digest=None,
+            **dict(zip(origin_hook._SOURCE,_target_values(current))))
+        values.update({k:None for k in origin_hook._TARGET[2:]})
+        cur.execute('INSERT INTO morpheus_changes_v1.operations ('+','.join(values)+') VALUES ('+
+            ','.join('%s'for _ in values)+') RETURNING operation_id',tuple(values.values()))
+        origin_hook._same_values(cur.fetchone(),(intent.operation_id,))
+        _cas(cur,'bookings','booking',(origin.clinic_id,origin.booking_id),origin_hook._BOOK_COLUMNS,raw,
+            {'pending':intent.operation_id},'pending',intent.operation_id)
+        _current_rescheduled(cur,origin,current,pending=intent.operation_id,etag=intent.expected_etag)
+        return StagedCancellationClaim(intent.operation_id)
+    except Exception:
+        raise CancelFinalizationRejected('Current cancellation claim unavailable; roll back transaction') from None
+
+
+def stage_cancel_rescheduled_v3_in_transaction(cur,*,origin,current,operation_id,intent_fingerprint,
+        expected_etag,confirmation_reference,confirmation_digest,outcome,enabled=False):
+    """Atomically DELETE receipt1->2; NEVER rewrite original CREATE release."""
+    try:
+        if enabled is not True or type(outcome)is not WriteOutcome or (outcome.state,outcome.reason,outcome.event_id,outcome.etag)!=('applied','delete_acknowledged',origin.event_id,None):raise ValueError()
+        for value in (operation_id,confirmation_reference):
+            if not origin_hook._label(value):raise ValueError()
+        origin_hook._digest(intent_fingerprint);origin_hook._digest(confirmation_digest)
+        if type(expected_etag)is not str or re.fullmatch(r'"[\x21\x23-\x7e]{1,200}"',expected_etag)is None:raise ValueError()
+        book,raw=_current_rescheduled(cur,origin,current,pending=operation_id,etag=expected_etag)
+        cols=(*origin_hook._OP_COLUMNS,'fingerprint')
+        op,opraw=origin_hook._read(cur,'SELECT '+','.join(cols)+' FROM morpheus_changes_v1.operations WHERE clinic=%s AND operation_id=%s FOR UPDATE',(origin.clinic_id,operation_id),cols)
+        fp=fingerprint('cancel',current,None,confirmation_digest)
+        expected=dict(booking=origin.booking_id,calendar=origin.calendar_id,professional=origin.professional_id,
+            unit=origin.unit_id,operation='cancel',occupancy_version=3,source_booking_revision=1,
+            source_occupancy_digest=current.occupancy_digest(),occupancy_fingerprint=fp,
+            confirmation_reference=confirmation_reference,confirmation_digest=confirmation_digest,
+            fingerprint=intent_fingerprint,starts=current.start,ends=current.end,target_occupancy_digest=None,
+            **dict(zip(origin_hook._SOURCE,_target_values(current))))
+        if op['state']not in ('claimed','unknown'):raise ValueError()
+        for k,v in expected.items():origin_hook._same_values((op[k],),(v,))
+        if any(op[k]is not None for k in origin_hook._TARGET[2:]):raise ValueError()
+        _cas(cur,'operations','operation_id',(origin.clinic_id,operation_id),cols,opraw,{'state':'applied'},'state','applied')
+        _cas(cur,'bookings','booking',(origin.clinic_id,origin.booking_id),origin_hook._BOOK_COLUMNS,raw,
+            {'active':False,'pending':None,'revision':2},'revision',2)
+        cur.execute('INSERT INTO morpheus_changes_v1.applied_events '
+            '(clinic,operation_id,booking,revision,event,resulting_etag,source_booking_revision,'
+            'source_occupancy_digest,result_occupancy_digest,occupancy_fingerprint) '
+            'VALUES (%s,%s,%s,2,%s,NULL,1,%s,NULL,%s) RETURNING revision',
+            (origin.clinic_id,operation_id,origin.booking_id,origin.event_id,current.occupancy_digest(),fp))
+        origin_hook._same_values(cur.fetchone(),(2,))
+        _current_rescheduled(cur,origin,current,pending=None,revision=2,etag=expected_etag)
+        return StagedCancellation(operation_id,2)
+    except Exception:
+        raise CancelFinalizationRejected('Current cancellation finalization unavailable; roll back transaction') from None

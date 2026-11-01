@@ -1,4 +1,5 @@
-"""Default-off first-change worker, preserving the cancellation API name.
+"""Default-off bounded-change worker, preserving the cancellation API name.
+Current destination evidence selects DELETE after the first PATCH only.
 An explicit OccupancyV3 target selects reschedule through the same pipeline.
 
 Trusted host injects non-autocommit connection contexts, shared authority, the
@@ -11,7 +12,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from .calendar_write_candidate import CalendarWriteCandidate, WriteIntent, WriteOutcome
 from . import google_create_origin_release as origin_hook
-from .pilot_cancel_finalize_v3 import stage_first_cancel_claim_v3_in_transaction, stage_first_cancel_v3_in_transaction
+from .pilot_cancel_finalize_v3 import (stage_first_cancel_claim_v3_in_transaction, stage_first_cancel_v3_in_transaction,
+    stage_cancel_rescheduled_claim_v3_in_transaction,stage_cancel_rescheduled_v3_in_transaction)
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class CancelCommand:
     confirmation_reference: str
     confirmation_digest: str
     target: object = None  # OccupancyV3 only for explicitly mounted first reschedule.
+    current: object = None  # Verified first-PATCH destination, DELETE only (revision1).
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,9 @@ class PilotCancelWorkerV3:
         if type(command) is not CancelCommand or type(command.intent) is not WriteIntent:
             raise ValueError('Typed cancellation command required')
         i=command.intent
+        if command.current is not None:
+            from .pilot_occupancy_evidence_v3 import OccupancyV3
+            if type(command.current)is not OccupancyV3 or command.target is not None or i.operation!='cancel':raise ValueError('Only current cancellation supported')
         if i.operation!=('reschedule' if command.target else 'cancel'):raise ValueError('Change target mismatch')
         try:
             with self.authority(command) as check:
@@ -63,9 +69,10 @@ class PilotCancelWorkerV3:
                                 (i.clinic_id,i.operation_id))
                     if cur.fetchone() is not None:
                         return CancelProgress('reconciliation_required',False)
-                    stage_first_cancel_claim_v3_in_transaction(cur,origin=command.origin,intent=i,
+                    claim=(stage_cancel_rescheduled_claim_v3_in_transaction if command.current is not None else stage_first_cancel_claim_v3_in_transaction)
+                    claim(cur,origin=command.origin,intent=i,
                         confirmation_reference=command.confirmation_reference,
-                        confirmation_digest=command.confirmation_digest,enabled=True,**({'target':command.target} if command.target else {}))
+                        confirmation_digest=command.confirmation_digest,enabled=True,**({'current':command.current} if command.current is not None else {'target':command.target} if command.target else {}))
                     if self.stage_claim_notice is not None:self.stage_claim_notice(cur,command)
                 # The connection context MUST have acknowledged the claim COMMIT.
                 def guard(intent):
@@ -90,10 +97,11 @@ class PilotCancelWorkerV3:
                     return CancelProgress('reconciliation_required',False)
                 with self.connect() as conn, closing(conn.cursor()) as cur:
                     self._authorize(cur,command,check,'finalize')
-                    stage_first_cancel_v3_in_transaction(cur,origin=command.origin,
+                    finalize=(stage_cancel_rescheduled_v3_in_transaction if command.current is not None else stage_first_cancel_v3_in_transaction)
+                    finalize(cur,origin=command.origin,
                         operation_id=i.operation_id,intent_fingerprint=i.fingerprint,
                         expected_etag=i.expected_etag,confirmation_reference=command.confirmation_reference,
-                        confirmation_digest=command.confirmation_digest,outcome=outcome,enabled=True,**({'target':command.target} if command.target else {}))
+                        confirmation_digest=command.confirmation_digest,outcome=outcome,enabled=True,**({'current':command.current} if command.current is not None else {'target':command.target} if command.target else {}))
                     # Host callback stages the existing outbox on this SAME cursor,
                     # never sends. It must reject duplicates and bind recipient/consent.
                     if self.stage_notice(cur,command) is not True:raise ValueError()

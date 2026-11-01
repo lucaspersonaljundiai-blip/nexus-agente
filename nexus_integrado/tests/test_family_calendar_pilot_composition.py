@@ -116,9 +116,13 @@ class Tests(unittest.TestCase):
         self.g.conn=gate.Connection(self.cur)
         with patch('nexus_adaptacao.google_service_scram_pg.connect_service',return_value=self.g.conn),patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
             return self.bridge.ingest(raw,clinic_id=self.g.clinic,digest_key=KEY,test_phone_number_id=PHONE,dsn='postgresql://fixture',offer_ttl_seconds=TTL)
+    def without_preference(self):
+        offer=json.loads(self.cur.sessions[self.g.key]['offer_snapshot'])
+        self.ingest(self.g.raw(pilot._offer_code(offer,'preference:mode:any','preference',KEY),'button_reply'))
+        return json.loads(self.cur.sessions[self.g.key]['offer_snapshot'])
     def offer_and_confirm(self):
         offer_reply=self.ingest(self.g.raw('2'))
-        offer=json.loads(self.cur.sessions[self.g.key]['offer_snapshot'])
+        offer=self.without_preference()
         slot=self.g.template.slot_id
         self.ingest(self.g.raw(pilot._offer_code(offer,slot,'select',KEY),'list_reply'))
         confirm=self.g.raw(pilot._offer_code(offer,slot,'confirm',KEY),'button_reply')
@@ -134,7 +138,7 @@ class Tests(unittest.TestCase):
         receive(self.g.raw('1'))  # synthetic first visit
         receive(self.g.raw('2'))  # synthetic response; now offer the slot
         self.assertIn('READ',self.calls)
-        offer=json.loads(self.cur.sessions[self.g.key]['offer_snapshot']);slot=self.g.template.slot_id
+        offer=self.without_preference();slot=self.g.template.slot_id
         receive(self.g.raw(pilot._offer_code(offer,slot,'select',KEY),'list_reply'))
         confirm=self.g.raw(pilot._offer_code(offer,slot,'confirm',KEY),'button_reply')
         receive(confirm)
@@ -167,7 +171,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn('POST',self.calls)
     def test_confirmation_must_be_current_bound_button(self):
         self.ingest(self.g.raw('2'))
-        offer=json.loads(self.cur.sessions[self.g.key]['offer_snapshot']);slot=self.g.template.slot_id
+        offer=self.without_preference();slot=self.g.template.slot_id
         self.ingest(self.g.raw(pilot._offer_code(offer,slot,'select',KEY),'list_reply'))
         self.ingest(self.g.raw('CONFIRMAR'))
         self.assertFalse(self.cur.journal);self.assertFalse(self.cur.bookings);self.assertNotIn('POST',self.calls)

@@ -17,6 +17,34 @@ class Poll:
     offer_id: str | None = None
 
 
+def preference_values(starts, *, mode, timezone='America/Sao_Paulo'):
+    """Pure view of already-authorized aware starts; no availability authority."""
+    if mode not in ('day', 'time'):
+        raise ValueError('Priority must be day or time')
+    zone = ZoneInfo(timezone)
+    local = []
+    for start in starts:
+        if start.tzinfo is None or start.utcoffset() is None:
+            raise ValueError('Aware slot required')
+        local.append(start.astimezone(zone))
+    if mode == 'time':
+        return tuple((t, t) for t in sorted({s.strftime('%H:%M') for s in local}))
+    names = ('segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo')
+    return tuple((d.isoformat(), f'{names[d.weekday()]}, {d:%d/%m/%Y}')
+                 for d in sorted({s.date() for s in local}))
+
+
+def matches_preference(start, *, day=None, time=None, timezone='America/Sao_Paulo'):
+    """Single-priority predicate shared by local polls and persisted PG menus."""
+    if day is not None and time is not None:
+        raise ValueError('Selecione uma prioridade')
+    if start.tzinfo is None or start.utcoffset() is None:
+        raise ValueError('Aware slot required')
+    local = start.astimezone(ZoneInfo(timezone))
+    return ((day is None or local.date() == day) and
+            (time is None or local.strftime('%H:%M') == time))
+
+
 class PreferencePolls:
     def __init__(self, agenda, *, refresh, timezone='America/Sao_Paulo'):
         self.agenda = agenda
@@ -40,15 +68,12 @@ class PreferencePolls:
             raise ValueError('Priority must be day or time')
         self.refresh(now)
         available = self.agenda.available_for(patient, now=now)
-        if mode == 'time':
-            times = sorted({s.start.astimezone(self.zone).strftime('%H:%M') for s in available})
-            return Poll('Qual horário é melhor para você?',
-                        tuple(PollOption(t, t) for t in times))
-        names=('segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado', 'domingo')
-        days = sorted({s.start.astimezone(self.zone).date() for s in available})
-        return Poll('Qual dia é melhor para você?',
-                    tuple(PollOption(d.isoformat(), f'{names[d.weekday()]}, {d:%d/%m/%Y}')
-                          for d in days))
+        values = preference_values((s.start for s in available), mode=mode,
+                                   timezone=self.zone.key)
+        return Poll('Qual horário é melhor para você?' if mode == 'time' else
+                    'Qual dia é melhor para você?',
+                    tuple(PollOption(value, label) for value, label in values))
+
 
     def choose(self, patient, *, now, day=None, time=None):
         if day is not None and time is not None:
@@ -57,8 +82,7 @@ class PreferencePolls:
         with self.agenda.lock:
             available = self.agenda.available_for(patient, now=now)
             selected = [s for s in available if
-                        (day is None or s.start.astimezone(self.zone).date() == day) and
-                        (time is None or s.start.astimezone(self.zone).strftime('%H:%M') == time)]
+                        matches_preference(s.start, day=day, time=time, timezone=self.zone.key)]
             if not selected:
                 return Poll('Não há vagas para essa preferência; escolha outra.', ())
             # Supersede prior pending menus so old clicks cannot book a hidden option.

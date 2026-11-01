@@ -132,6 +132,8 @@ class CalendarGateTests(unittest.TestCase):
         self.assertNotIn('ficticio',result['reply'])
         offer=json.loads(self.cur.sessions[self.key]['offer_snapshot'])
         self.assertEqual(offer['options'][0][0],self.template.slot_id)
+        self.ingest(self.raw(p._offer_code(offer,'preference:mode:any','preference',KEY),'button_reply'))
+        offer=json.loads(self.cur.sessions[self.key]['offer_snapshot'])
         self.ingest(self.raw(p._offer_code(offer,self.template.slot_id,'select',KEY),'list_reply'))
         return offer
 

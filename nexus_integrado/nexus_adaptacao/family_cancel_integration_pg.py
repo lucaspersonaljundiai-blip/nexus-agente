@@ -1,7 +1,8 @@
 """Opt-in cancellation in the existing signed ingest, supervisor and outbox.
 
-No runtime DDL or I/O at import. Only the first cancellation or explicitly enabled reschedule of a v3 CREATE is
-supported. An uncertain claim/mutation is never retried, including on redelivery.
+No runtime DDL or I/O at import. Supports a first cancellation or explicitly
+enabled reschedule of a v3 CREATE, and cancellation of that first destination.
+A second reschedule remains unsupported. An uncertain claim/mutation is never retried, including on redelivery.
 The cancellation table/API names remain for backward compatibility; snapshot
 target data selects reschedule and is covered by the same confirmation HMAC.
 """
@@ -38,18 +39,21 @@ def _now(cur):
     return cur.fetchone()[0]
 
 
-def _reference(cur, binding):
+def _reference(cur, binding, *, allow_rescheduled=False):
     i=binding.intent
     row,_=origin._read(cur,'SELECT '+','.join(origin._ORIGIN_COLUMNS)+
         ' FROM trinity_test_booking_claim WHERE clinic_id=%s AND booking_id=%s FOR UPDATE',
         (i.clinic_id,i.booking_id),origin._ORIGIN_COLUMNS)
-    origin._same_values((row['state'],row['event_id'],row['occupancy_version'],
-        row['occupancy_state'],row['occupancy_revision']),('applied',i.event_id,3,'held',1))
+    origin._same_values((row['state'],row['event_id'],row['occupancy_version']),('applied',i.event_id,3))
+    if allow_rescheduled and row['occupancy_state']=='superseded':
+        origin._same_values((row['occupancy_revision'],),(2,))
+    else:origin._same_values((row['occupancy_state'],row['occupancy_revision']),('held',1))
     data,sha=projection._create(dict(row,booking_id=i.booking_id,occupancy_version=2),i.clinic_id)
     fields={k:row[k] for k in ('confirmation_ref','execution_id','execution_fence',
         'occupancy_revision','professional_id','event_id','starts_at','ends_at',
         'buffer_before_seconds','buffer_after_seconds','buffer_policy_revision',
         'buffer_policy_digest','occupancy_digest')}
+    fields['occupancy_revision']=1
     ref=origin.CreateOriginClaimReferenceV1(clinic_id=i.clinic_id,booking_id=i.booking_id,
         confirmation_sha256=sha,calendar_id=i.calendar_id,unit_id=i.unit_id,
         service_id=data['service_id'],occupancy_version=3,**fields)
@@ -134,7 +138,7 @@ class FamilyCancelIntegrationPG:
 
     def _snapshot(self,cur,clinic,contact):
         binding,etag,role=self._booking(cur,clinic,contact)
-        ref=_reference(cur,binding)
+        ref=_reference(cur,binding,allow_rescheduled=True)
         book,_=origin._read(cur,'SELECT '+','.join(origin._BOOK_COLUMNS)+
             ' FROM morpheus_changes_v1.bookings WHERE clinic=%s AND booking=%s FOR UPDATE',
             (clinic,ref.booking_id),origin._BOOK_COLUMNS)
@@ -143,8 +147,16 @@ class FamilyCancelIntegrationPG:
             origin_claim_reference=origin._canonical(ref),occupancy_digest=ref.occupancy_digest,
             **dict(zip(('starts','ends','service_id','buffer_before_seconds','buffer_after_seconds',
                         'buffer_policy_revision','buffer_policy_digest'),origin._source_values(ref))))
-        for key,value in expected.items():origin._same_values((book[key],),(value,))
         data=dict(origin=origin._canonical(ref),etag=etag,role=role)
+        if type(book['revision'])is int and book['revision']==1:
+            current=OccupancyV3(clinic,ref.professional_id,ref.calendar_id,ref.unit_id,ref.service_id,
+                ref.booking_id,book['buffer_policy_revision'],book['starts'],book['ends'],book['buffer_before_seconds'],book['buffer_after_seconds'])
+            from .pilot_cancel_finalize_v3 import _current_rescheduled
+            _current_rescheduled(cur,ref,current,pending=None,etag=book['etag'])
+            cur.execute('SELECT occupancy_release_json FROM trinity_test_booking_claim WHERE clinic_id=%s AND booking_id=%s',(clinic,ref.booking_id))
+            data.update(etag=book['etag'],booking_revision=1,current=current.data(),first_change=cur.fetchone()[0])
+        else:
+            for key,value in expected.items():origin._same_values((book[key],),(value,))
         window=self._run_window(cur,clinic)
         if window is not None:
             cur.execute('SELECT recorded_at FROM nexus_family_pilot_events WHERE clinic_id=%s AND event_digest=%s AND sender_digest=%s',
@@ -174,44 +186,49 @@ class FamilyCancelIntegrationPG:
             if text=='REMARCAR':
                 from .family_reschedule_target_pg import choose_target
                 data=json.loads(snapshot)
+                if data.get('booking_revision',0)!=0:raise PermissionError('Only one reschedule supported')
                 ref=projection._decode(origin.CreateOriginClaimReferenceV1,data['origin'])
                 data['target']=choose_target(scope,cur,ref).data()
                 snapshot=_json(data)
+            revision=json.loads(snapshot).get('booking_revision',0)
             challenge=secrets.token_hex(16)
             expires=min(now+timedelta(minutes=5),policy.valid_until,self.factory._authority._context.expires_at)
             if window is not None:expires=min(expires,window['closes_at'])
             cur.execute('''SELECT confirmation_event FROM nexus_family_cancel_confirmations
-                WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE''',(clinic,contact))
+                WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s FOR UPDATE''',(clinic,contact,revision))
             previous=cur.fetchone()
             if previous and previous[0] is not None:
                 return 'Solicitacao de alteracao ja registrada. Aguarde a verificacao.'
             cur.execute('''INSERT INTO nexus_family_cancel_confirmations
-                (clinic_id,contact_digest,challenge,snapshot_json,requested_event,expires_at)
-                VALUES (%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (clinic_id,contact_digest) DO UPDATE SET challenge=EXCLUDED.challenge,
+                (clinic_id,contact_digest,booking_revision,challenge,snapshot_json,requested_event,expires_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (clinic_id,contact_digest,booking_revision) DO UPDATE SET challenge=EXCLUDED.challenge,
                   snapshot_json=EXCLUDED.snapshot_json,requested_event=EXCLUDED.requested_event,
                   expires_at=EXCLUDED.expires_at WHERE nexus_family_cancel_confirmations.confirmation_event IS NULL''',
-                (clinic,contact,challenge,snapshot,event_digest,expires))
+                (clinic,contact,revision,challenge,snapshot,event_digest,expires))
             if cur.rowcount!=1:raise PermissionError('Cancellation challenge changed')
+            displayed=json.loads(snapshot).get('current',{}).get('start',binding.intent.start.isoformat())
             body=('Remarcar o agendamento de teste de '+binding.intent.start.isoformat()+' para '+data['target']['start']+'?'
-                  if text=='REMARCAR' else 'Cancelar o agendamento de teste de '+binding.intent.start.isoformat()+'?')
+                  if text=='REMARCAR' else 'Cancelar o agendamento de teste de '+displayed+'?')
             reply_plan.update(build_slot_confirmation(body,
                 self._button(digest_key,clinic,contact,challenge,snapshot,'confirm'),
                 self._button(digest_key,clinic,contact,challenge,snapshot,'back')))
             return body
         if input_kind!='button_reply':return None
         cur.execute('''SELECT challenge,snapshot_json,expires_at,confirmation_event FROM nexus_family_cancel_confirmations
-            WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE''',(clinic,contact))
+            WHERE clinic_id=%s AND contact_digest=%s ORDER BY booking_revision DESC LIMIT 1 FOR UPDATE''',(clinic,contact))
         row=cur.fetchone()
         if row is None:return None
         challenge,snapshot,expires,confirmed=row
         data=json.loads(snapshot)
+        revision=data.get('booking_revision',0)
+        if type(revision)is not int or revision not in (0,1):raise PermissionError('Unsupported confirmation revision')
         self._run_window(cur,clinic,data)
         self._policy(operation='reschedule' if 'target' in data else 'cancel')
         if confirmed is not None:return 'Solicitacao de alteracao ja registrada. Aguarde a verificacao.'
         if not now<expires:return 'Confirmacao expirada. Solicite a alteracao novamente.'
         if hmac.compare_digest(text,self._button(digest_key,clinic,contact,challenge,snapshot,'back')):
-            cur.execute('DELETE FROM nexus_family_cancel_confirmations WHERE clinic_id=%s AND contact_digest=%s AND confirmation_event IS NULL',(clinic,contact))
+            cur.execute('DELETE FROM nexus_family_cancel_confirmations WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s AND confirmation_event IS NULL',(clinic,contact,revision))
             return 'Agendamento mantido.'
         if not hmac.compare_digest(text,self._button(digest_key,clinic,contact,challenge,snapshot,'confirm')):
             return 'Esse botao nao vale mais. Solicite a alteracao novamente.'
@@ -226,8 +243,8 @@ class FamilyCancelIntegrationPG:
         operation=_sha(_json(['cancel-operation-v3',clinic,contact,challenge]))
         cur.execute('''UPDATE nexus_family_cancel_confirmations SET confirmation_event=%s,
             confirmation_digest=%s,operation_id=%s WHERE clinic_id=%s AND contact_digest=%s
-            AND challenge=%s AND confirmation_event IS NULL''',
-            (event_digest,confirmation,operation,clinic,contact,challenge))
+            AND booking_revision=%s AND challenge=%s AND confirmation_event IS NULL''',
+            (event_digest,confirmation,operation,clinic,contact,revision,challenge))
         if cur.rowcount!=1:raise PermissionError('Cancellation confirmation consumed')
         pending.update(clinic=clinic,contact=contact,event=event_digest,operation=operation,
                        expires=expires.isoformat(),role=json.loads(snapshot)['role'])
@@ -249,14 +266,20 @@ class FamilyCancelIntegrationPG:
         ref=projection._decode(origin.CreateOriginClaimReferenceV1,data['origin'])
         from .family_reschedule_target_pg import decode_target
         target=decode_target(data['target']) if 'target' in data else None
+        current=decode_target(data['current']) if 'current' in data else None
+        if current is not None:
+            if data.get('booking_revision')!=1 or type(data.get('booking_revision'))is not int or target is not None:raise PermissionError('Only current cancellation supported')
+            cur.execute('SELECT occupancy_release_json FROM trinity_test_booking_claim WHERE clinic_id=%s AND booking_id=%s',(clinic,ref.booking_id))
+            if cur.fetchone()!=(data.get('first_change'),):raise PermissionError('First change evidence changed')
+        elif data.get('booking_revision',0)!=0:raise PermissionError('Unsupported booking revision')
         self._policy(executing=executing,operation='reschedule' if target else 'cancel')
         intent=WriteIntent(ref.clinic_id,ref.calendar_id,ref.professional_id,ref.unit_id,ref.booking_id,
-                           operation,'reschedule' if target else 'cancel',target.start if target else ref.starts_at,target.end if target else ref.ends_at,data['etag'])
+                           operation,'reschedule' if target else 'cancel',target.start if target else current.start if current else ref.starts_at,target.end if target else current.end if current else ref.ends_at,data['etag'])
         binding,etag,role=self._booking(cur,clinic,contact)
         if (binding.intent.booking_id!=ref.booking_id or binding.intent.event_id!=ref.event_id
-                or etag!=intent.expected_etag or role!=data['role'] or clinic!=ref.clinic_id):
+                or (current is None and etag!=intent.expected_etag) or role!=data['role'] or clinic!=ref.clinic_id):
             raise PermissionError('Current owner mismatch')
-        return CancelCommand(ref,intent,event,digest,target),expiry,role
+        return CancelCommand(ref,intent,event,digest,target,current),expiry,role
 
     def run_once(self,*,clinic,contact,operation):
         selected_after=None
@@ -301,10 +324,14 @@ class FamilyCancelIntegrationPG:
                         ' FROM morpheus_changes_v1.bookings WHERE clinic=%s AND booking=%s FOR UPDATE',
                         (clinic,ref.booking_id),origin._BOOK_COLUMNS)
                     expected_pending=None if phase=='prepare' else operation
-                    if (book['active'] is not True or type(book['revision']) is not int or book['revision']!=0
+                    expected_revision=1 if current.current is not None else 0
+                    if (book['active'] is not True or type(book['revision']) is not int or book['revision']!=expected_revision
                             or book['pending']!=expected_pending or book['etag']!=current.intent.expected_etag
                             or book['origin_claim_reference']!=origin._canonical(ref)
-                            or _reference(cur,self._booking(cur,clinic,contact)[0])!=ref):return False
+                            or _reference(cur,self._booking(cur,clinic,contact)[0],allow_rescheduled=current.current is not None)!=ref):return False
+                    if current.current is not None:
+                        from .pilot_cancel_finalize_v3 import _current_rescheduled
+                        _current_rescheduled(cur,ref,current.current,pending=expected_pending,etag=current.intent.expected_etag)
                     if current.target:
                         from .family_reschedule_target_pg import choose_target
                         if choose_target(scope,cur,ref,expected=current.target,
@@ -380,6 +407,7 @@ class FamilyCancelIntegrationPG:
                         own=[h for h in holds if h.occupancy.booking==cmd.intent.booking_id]
                         if len(own)!=1 or own[0].lane!='booking' or own[0].occupancy!=cmd.target:
                             return CancelProgress('reconciliation_required',False)
+                    if cmd.current is not None and any(h.occupancy.booking==cmd.intent.booking_id for h in holds):return CancelProgress('reconciliation_required',False)
                     cur.execute('''SELECT o.state,o.fingerprint,o.confirmation_reference,o.confirmation_digest,
                         b.active,b.pending,b.revision,c.occupancy_state,e.delivery_state
                         FROM morpheus_changes_v1.operations o
@@ -391,7 +419,7 @@ class FamilyCancelIntegrationPG:
                     row=cur.fetchone()
                     moving=cmd.target is not None
                     expected=('applied',cmd.intent.fingerprint,cmd.confirmation_reference,cmd.confirmation_digest,
-                              moving,None,1,'superseded' if moving else 'cancelled')
+                              moving,None,2 if cmd.current is not None else 1,'superseded' if moving or cmd.current is not None else 'cancelled')
                     if row is None or tuple(row[:8])!=expected or row[4] is not moving or type(row[6]) is not int:
                         return CancelProgress('reconciliation_required',False)
                     result=CancelProgress('applied',True,row[8]=='queued')

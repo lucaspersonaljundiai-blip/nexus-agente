@@ -53,7 +53,19 @@ class FamilyCancelNoticePG:
             from .google_create_origin_release import _validate_release
             _validate_release(command.origin,receipt)
             if digest!=command.origin.occupancy_digest:raise ValueError('Source mismatch')
-        expected=('applied','reschedule' if moving else 'cancel',3,i.fingerprint,source,command.confirmation_digest,digest,fp,
+        if command.current is not None:
+            if moving:raise ValueError('Second reschedule not supported')
+            from .pilot_cancel_finalize_v3 import _current_rescheduled
+            from .pilot_occupancy_evidence_v3 import fingerprint
+            _current_rescheduled(cur,command.origin,command.current,pending=None,revision=2,etag=i.expected_etag)
+            digest=command.current.occupancy_digest()
+            fp=fingerprint('cancel',command.current,None,command.confirmation_digest)
+            # The unchanged original PATCH receipt was fully verified above;
+            # this DELETE has its own applied_event, not a rewritten CREATE receipt.
+            expected=('applied','cancel',3,i.fingerprint,source,command.confirmation_digest,digest,fp,
+                False,None,2,i.event_id,2,i.event_id,None,1,digest,None,fp,3,'superseded',row[21])
+        else:
+            expected=('applied','reschedule' if moving else 'cancel',3,i.fingerprint,source,command.confirmation_digest,digest,fp,
                   moving,None,1,i.event_id,1,i.event_id,receipt.resulting_etag,0,digest,receipt.result_occupancy_digest,fp,3,'superseded' if moving else 'cancelled',_canonical(receipt))
         if any(type(a) is not type(b) or a!=b for a,b in zip(row,expected,strict=True)):
             raise ValueError('Cancellation lineage mismatch')

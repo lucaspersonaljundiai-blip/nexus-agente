@@ -21,7 +21,7 @@ import secrets
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from .integration_envelope import _reject_duplicate_json_fields
 from .family_pilot_schema import schema_boundary, require_runtime_schema
@@ -317,6 +317,41 @@ def _read_offer(session: dict, clinic: str, digest: str, now: datetime):
                        or any(type(v) is not str for v in x) for x in options)
                 or len({x[0] for x in options}) != len(options)):
             return None
+        preference = offer.get('preference')
+        if preference is not None:
+            if type(preference) is not dict or preference.get('step') not in ('mode','day','time','slots'):
+                return None
+            step = preference['step']
+            choices = offer.get('preference_choices')
+            if step != 'slots':
+                if set(preference) != {'step'} or type(choices) is not list or not 1 <= len(choices) <= 5:
+                    return None
+                if any(type(x) is not list or len(x) != 2 or any(type(v) is not str for v in x) for x in choices):
+                    return None
+                if len({x[0] for x in choices}) != len(choices):
+                    return None
+                if step == 'mode' and choices != [['day','Escolher dia'],['time','Escolher horário'],['any','Sem preferência']]:
+                    return None
+                if step == 'day' and any(date.fromisoformat(x[0]).isoformat() != x[0] for x in choices):
+                    return None
+                if step == 'time' and any(not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',x[0]) for x in choices):
+                    return None
+            else:
+                mode = preference.get('mode')
+                if choices is not None or mode not in ('any','day','time'):
+                    return None
+                if mode == 'any':
+                    if set(preference) != {'step','mode'}: return None
+                elif set(preference) != {'step','mode','value'} or type(preference['value']) is not str:
+                    return None
+                elif mode == 'day' and date.fromisoformat(preference['value']).isoformat() != preference['value']:
+                    return None
+                elif mode == 'time' and not re.fullmatch(r'(?:[01][0-9]|2[0-3]):[0-5][0-9]',preference['value']):
+                    return None
+            if offer['ttl_seconds'] > 300 or type(offer.get('calendar_bindings')) is not dict:
+                return None
+        elif 'preference_choices' in offer:
+            return None
         return offer
     except (ValueError, TypeError, KeyError, OverflowError):
         return None
@@ -326,7 +361,7 @@ def _offer_code(offer: dict, slot: str, action: str, digest_key: bytes) -> str:
     """Opaque ID bound to identity, generation, slot, expiry and action."""
     if not isinstance(digest_key, bytes) or len(digest_key) < 32:
         raise ValueError("Missing offer digest key")
-    if action not in ("select", "confirm", "back"):
+    if action not in ("select", "confirm", "back", "preference"):
         raise ValueError("Invalid offer action")
     return "NXS1." + _digest(digest_key, "family_offer_action_v1", offer["clinic"],
         offer["contact"], offer["id"], str(offer["v"]), slot, action, offer["expires"])
@@ -342,7 +377,7 @@ def _validate_offer_configuration(offer_ttl_seconds, digest_key):
 
 def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
           offer_ttl_seconds, digest_key: bytes, reply_plan: dict, notice: str = "",
-          _calendar=None) -> str:
+          _calendar=None, _preference=None) -> str:
     """Persist the offered order; IDs go ONLY in the outbound payload.
 
     UX still requires main team/Trinity approval. This is not proof of delivery.
@@ -350,6 +385,31 @@ def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
     _validate_offer_configuration(offer_ttl_seconds, digest_key)
     mapped = _calendar_options(cur, clinic_id, contact_digest, _calendar) if _calendar is not None else ()
     available = tuple((x[0], x[1]) for x in mapped) if _calendar is not None else _slots_available(cur, clinic_id)
+    preference = None
+    choices = None
+    if _calendar is not None:
+        from .family_calendar_write_pg import _decode
+        from .preference_polls import preference_values, matches_preference
+        preference = _preference or {"step": "mode"}
+        step = preference['step']
+        if step == 'mode':
+            choices = (('day', 'Escolher dia'), ('time', 'Escolher horário'),
+                       ('any', 'Sem preferência'))
+        elif step in ('day', 'time'):
+            choices = preference_values((_decode(x[2]).intent.start for x in mapped), mode=step)
+        elif step == 'slots':
+            mode, value = preference.get('mode'), preference.get('value')
+            if mode not in ('any', 'day', 'time') or (mode == 'any' and value is not None):
+                raise ValueError('Invalid preference')
+            day = date.fromisoformat(value) if mode == 'day' else None
+            clock = value if mode == 'time' else None
+            mapped = tuple(x for x in mapped if matches_preference(_decode(x[2]).intent.start,
+                                                                   day=day, time=clock))
+            available = tuple((x[0], x[1]) for x in mapped)
+        else:
+            raise ValueError('Invalid preference step')
+        # Preference is not a two-hour permission or a booking lease.
+        offer_ttl_seconds = min(offer_ttl_seconds, 300)
     now = _offer_now(cur)
     session.update(stage="slots", selected_slot=None, offer_snapshot=None)
     if available:
@@ -360,20 +420,33 @@ def _menu(cur, clinic_id: str, contact_digest: str, session: dict, *,
                  "options": [list(x) for x in available]}
         if _calendar is not None:
             offer['calendar_bindings'] = {x[0]: x[2] for x in mapped}
+            offer['preference'] = preference
+            if choices is not None:
+                offer['preference_choices'] = [list(x) for x in choices]
         session["offer_snapshot"] = json.dumps(offer, separators=(",", ":"))
         if _calendar is not None and len(session['offer_snapshot']) > 8192:
             raise ValueError('Mapped offer exceeds snapshot limit')
         response = notice + "SIMULACAO: escolha um horario ficticio no menu."
         if _calendar is not None:
             response = notice + 'Escolha um horario de teste na agenda aprovada. A reserva ainda nao esta confirmada.'
+            if choices is not None:
+                response = notice + {'mode': 'Há algum dia ou horário melhor para você?',
+                    'day': 'Qual dia é melhor para você?', 'time': 'Qual horário é melhor para você?'}[preference['step']]
         from .family_pilot_buttons import build_slot_menu
         reply_plan.update(build_slot_menu(response, tuple(
-            (_offer_code(offer, slot, "select", digest_key), label)
-            for slot, label in available)))
+            (_offer_code(offer, 'preference:' + preference['step'] + ':' + slot,
+                         "preference", digest_key) if choices is not None else
+             _offer_code(offer, slot, "select", digest_key), label)
+            for slot, label in (choices if choices is not None else available))))
     else:
         response = notice + "SIMULACAO: todos os horarios ficticios estao ocupados."
         if _calendar is not None:
             response = notice + 'Nenhum horario aprovado disponivel. Nenhum agendamento confirmado.'
+    if _calendar is not None and not available and preference['step'] == 'slots':
+        return _menu(cur, clinic_id, contact_digest, session,
+            offer_ttl_seconds=offer_ttl_seconds, digest_key=digest_key,
+            reply_plan=reply_plan, notice='Não há vagas para essa preferência. Escolha outra. ',
+            _calendar=_calendar, _preference={'step': 'mode'})
     _save_session(cur, clinic_id, contact_digest, session)
     return response
 
@@ -528,6 +601,23 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return fresh_menu('Esta oferta venceu. Escolha novamente. ')
         if input_kind not in ("list_reply", "button_reply") or not _INTERACTIVE_ID.fullmatch(text):
             return "Escolha pelo menu de horarios. Se precisar de ajuda, contate a recepcao por outro canal."
+        preference = offer.get('preference')
+        if preference is not None and preference['step'] != 'slots':
+            if _calendar is None:
+                raise ValueError('Preference requires approved calendar')
+            step = preference['step']
+            value = next((x[0] for x in offer['preference_choices'] if hmac.compare_digest(
+                text, _offer_code(offer, 'preference:' + step + ':' + x[0], 'preference', digest_key))), None)
+            if value is None:
+                return fresh_menu('Esse menu nao e mais valido. Escolha novamente. ')
+            # Rebuild exclusively from fresh authoritative availability; the old
+            # snapshot/HMAC authenticates the preference, never a reservation.
+            following = ({'step': value} if value in ('day', 'time') else
+                         {'step': 'slots', 'mode': 'any'}) if step == 'mode' else {
+                         'step': 'slots', 'mode': step, 'value': value}
+            return _menu(cur, clinic, digest, session, offer_ttl_seconds=offer_ttl_seconds,
+                digest_key=digest_key, reply_plan=reply_plan, _calendar=_calendar,
+                _preference=following)
         chosen = next((tuple(option) for option in offer["options"]
             if hmac.compare_digest(text, _offer_code(offer, option[0], "select", digest_key))), None)
         if chosen is None:
@@ -559,6 +649,8 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             offer = None
         if offer is None:
             return fresh_menu('Esta oferta venceu. Escolha novamente. ')
+        if offer.get('preference', {}).get('step', 'slots') != 'slots':
+            return fresh_menu('Selecao invalida. Escolha novamente. ')
         slot = session["selected_slot"]
         chosen = next((tuple(x) for x in offer["options"] if x[0] == slot), None)
         if chosen is None:

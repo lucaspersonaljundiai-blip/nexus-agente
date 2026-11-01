@@ -117,7 +117,7 @@ class RescheduleTests(unittest.TestCase):
         self.assertEqual(self.f.engine.recover(clinic='clinic',contact=self.f.contact,operation=self.f.confirm[5]),result)
         self.assertEqual(self.f.run_cancel().state,'reconciliation_required')
         self.assertEqual(self.f.http,['GET','PATCH'])
-        with self.assertRaises(ValueError):self.f.turn('REMARCAR')  # no cascade rev1->2
+        with self.assertRaises((ValueError,PermissionError)):self.f.turn('REMARCAR')  # no cascade rev1->2
     def test_unknown_keeps_source_and_destination_without_retry(self):
         self.confirm();self.f.timeout=True
         self.assertEqual(self.f.run_cancel().state,'reconciliation_required')

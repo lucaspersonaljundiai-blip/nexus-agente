@@ -47,26 +47,32 @@ button.addEventListener('click', async function() {
 });"""
 
 
-def _page(control, environ, start_response):
+def _page(resolver, origin, environ, start_response, *, controls_enabled):
     from urllib.parse import urlsplit
     from .google_oauth_backend_http import OperatorContext
     try:
         if (environ.get('REQUEST_METHOD') != 'GET' or environ.get('QUERY_STRING', '') or
                 environ.get('wsgi.url_scheme') != 'https' or
-                environ.get('HTTP_HOST') != urlsplit(control._origin).netloc):
+                environ.get('HTTP_HOST') != urlsplit(origin).netloc):
             raise PermissionError()
-        context = control._resolver(environ)
+        context = resolver(environ)
         if type(context) is not OperatorContext: raise PermissionError()
-        control._narrow(environ)
+        from .family_current_read_authority_pg import _cookie_digest
+        _cookie_digest(environ)  # same strict full-cookie contract as control
         csrf = html.escape(context.csrf_token, quote=True)
     except Exception:
         return _reply(start_response, '403 Forbidden', {'error':'operator_required'})
+    disabled = '' if controls_enabled else ' disabled'
+    state = ('Pré-requisitos do piloto não verificados nesta página. Iniciar fará as verificações existentes.'
+             if controls_enabled else 'Supervisor desabilitado. Nenhuma ação de controle está habilitada.')
     body = ('<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
         '<meta name="csrf-token" content="' + csrf + '">'
         '<title>Supervisor NEXUS</title><h1>Supervisor temporário</h1>'
         '<p>Usa somente a sessão atual e autorizações já existentes. Não concede acesso à agenda.</p>'
-        '<button data-action="start">Iniciar</button> <button data-action="stop">Parar</button>'
-        '<p id="status" role="status">Nenhuma ação solicitada nesta página.</p><script>' + _SCRIPT + '</script></html>').encode()
+        '<p>' + state + '</p><button data-action="start"' + disabled + '>Iniciar</button> '
+        '<button data-action="stop"' + disabled + '>Parar</button>'
+        '<p id="status" role="status">Nenhuma ação solicitada nesta página.</p>' +
+        ('<script>' + _SCRIPT + '</script>' if controls_enabled else '') + '</html>').encode()
     digest = base64.b64encode(hashlib.sha256(_SCRIPT.encode()).digest()).decode()
     start_response('200 OK', [('Content-Type','text/html; charset=utf-8'),
         ('Content-Length',str(len(body))), ('Cache-Control','no-store'),
@@ -120,6 +126,48 @@ class OperatorSupervisorApplication:
         with self._lock:
             self._closed = True
             self._discard()
+
+    def _session_page(self, environ, start_response, env, fingerprint):
+        """Lookup-only UI: no OAuth exchange/certs, Calendar vault or host build.
+
+        No session-result cache. The existing repository authenticates encrypted
+        session + active principal on every request, including current revocation.
+        """
+        from psycopg.conninfo import conninfo_to_dict
+        from .google_integration_runtime import build_storage_dependencies
+        from .google_operator_login_pg import PostgresOperatorLoginStore
+        from .google_oauth_operator_session import GoogleOAuthOperatorSessionResolver
+        from .google_service_scram_pg import connect_service
+        dsn = env.get(DSN_SETTING)
+        if (type(dsn) is not str or not dsn.startswith(('postgresql://', 'postgres://')) or
+                conninfo_to_dict(dsn).get('user') != 'nexus_pilot_runtime_v1'):
+            raise ValueError('Explicit restricted runtime DSN required')
+        def guard():
+            if (self._closed or self._worker is None or os.getpid() != self._pid or
+                    self._snapshot()[1] != fingerprint):
+                raise PermissionError('Supervisor configuration changed')
+        def connect():
+            guard()
+            if self._connect is not None: return self._connect()
+            return connect_service(dsn, sslmode='require', connect_timeout=5,
+                options='-c statement_timeout=5000 -c lock_timeout=2000', autocommit=False)
+        deps = build_storage_dependencies(env, connect=connect, dsn=dsn)
+        store = PostgresOperatorLoginStore(deps.connect, deps.cipher, index_key=deps.index_key)
+        def lookup(digest):
+            guard()
+            record = store.load_session_by_digest(digest)
+            guard()
+            return record
+        resolver = GoogleOAuthOperatorSessionResolver(origin=env['NEXUS_GOOGLE_ORIGIN'],
+            load_session_by_digest=lookup, clock=deps.clock)
+        def resolve(environ):
+            guard()
+            context = resolver(environ)
+            guard()
+            return context
+        guard()
+        return _page(resolve, env['NEXUS_GOOGLE_ORIGIN'], environ, start_response,
+                     controls_enabled=env.get(ENABLE_SETTING) == '1')
 
     def _compose(self, environ, env, fingerprint):
         from psycopg.conninfo import conninfo_to_dict
@@ -238,6 +286,10 @@ class OperatorSupervisorApplication:
                     raise PermissionError()
                 env, fingerprint = self._snapshot()
                 if fingerprint != self._fingerprint: self._discard()
+                if environ.get('PATH_INFO') == PAGE and environ.get('REQUEST_METHOD') == 'GET':
+                    if env.get(ENABLE_SETTING) not in (None, '', '0', '1'):
+                        raise PermissionError()
+                    return self._session_page(environ, start_response, env, fingerprint)
                 if env.get(ENABLE_SETTING) != '1': raise PermissionError()
                 if self._control is None:
                     try:
@@ -253,7 +305,7 @@ class OperatorSupervisorApplication:
                 admission = self._admission
             def dispatch(respond):
                 if environ.get("PATH_INFO") == PAGE:
-                    return _page(control,environ,respond)
+                    return _page(control._resolver,control._origin,environ,respond,controls_enabled=True)
                 return control(environ,respond)
             if admission is None:return dispatch(start_response)
             def body():

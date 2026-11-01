@@ -6,7 +6,6 @@ No provider, database, operational TTL or production configuration is used.
 from datetime import timedelta
 import json
 import unittest
-from unittest.mock import patch
 
 from nexus_adaptacao import family_pilot_pg as p
 from test_family_pilot_offer_snapshot import Cursor, KEY, NOW, TTL
@@ -17,6 +16,8 @@ class DeadlineCursor(Cursor):
         super().__init__()
         self.after_insert_delay = 0
         self.window_lock_delay = 0
+        self.post_insert_window_lock_delay = 0
+        self.remove_window_after_insert = False
         self.window = (NOW - timedelta(seconds=10), NOW + timedelta(seconds=TTL * 2))
         self.inserted = False
         self.clock_failure = False
@@ -35,7 +36,8 @@ class DeadlineCursor(Cursor):
             return
         if sql.startswith("SELECT opens_at,closes_at"):
             self.calls.append((sql, args))
-            self.now += timedelta(seconds=self.window_lock_delay)
+            self.now += timedelta(seconds=(self.post_insert_window_lock_delay
+                if self.inserted else self.window_lock_delay))
             self.result = [self.window] if self.window is not None else []
             self.rowcount = -1
             return
@@ -45,6 +47,8 @@ class DeadlineCursor(Cursor):
         super().execute(sql, args)
         if sql.startswith("INSERT INTO nexus_family_pilot_bookings") and self.rowcount == 1:
             self.inserted = True
+            if self.remove_window_after_insert:
+                self.window = None
             # Simulate predicate evaluated before a wait, then successful insert
             # after the blocking transaction rolls back. No real lock is used.
             self.now += timedelta(seconds=self.after_insert_delay)
@@ -67,14 +71,15 @@ class PostInsertDeadlineTests(unittest.TestCase):
 
     def confirm(self, cur, key, offer, slot, *, enforce_window=True):
         plan = {}
-        # Existing pre-INSERT window checks are not the scenario under test.
-        with patch("nexus_adaptacao.family_pilot_window.phase", return_value="open"):
-            reply = p._patient_turn(cur, *key, p._offer_code(offer, slot, "confirm", KEY),
-                input_kind="button_reply", offer_ttl_seconds=TTL, digest_key=KEY,
-                reply_plan=plan, enforce_window=enforce_window)
+        # Exercise the real pre-INSERT phase/window checks too. Adversity
+        # intended for post-INSERT is armed separately in DeadlineCursor.
+        reply = p._patient_turn(cur, *key, p._offer_code(offer, slot, "confirm", KEY),
+            input_kind="button_reply", offer_ttl_seconds=TTL, digest_key=KEY,
+            reply_plan=plan, enforce_window=enforce_window)
         return reply, plan
 
     def assert_rolled_back_only_claim(self, cur):
+        self.assertTrue(cur.inserted)
         self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
         self.assertEqual(cur.outer_marker, "prior transaction work remains")
         self.assertIsNone(cur.savepoint)
@@ -107,20 +112,47 @@ class PostInsertDeadlineTests(unittest.TestCase):
 
     def test_clock_read_after_window_lock_checks_both_deadlines(self):
         cur, key, offer, slot = self.prepare()
-        cur.window_lock_delay = TTL
+        cur.post_insert_window_lock_delay = TTL
         reply, _ = self.confirm(cur, key, offer, slot)
         self.assert_rolled_back_only_claim(cur)
         self.assertIn("venceu", reply)
         commands = [sql for sql, _ in cur.calls]
-        window_index = next(i for i, sql in enumerate(commands) if sql.startswith("SELECT opens_at"))
+        insert_index = next(i for i, sql in enumerate(commands)
+                            if sql.startswith("INSERT INTO nexus_family_pilot_bookings"))
+        window_index = next(i for i, sql in enumerate(commands)
+                            if i > insert_index and sql.startswith("SELECT opens_at"))
+        self.assertTrue(any(sql.startswith("SELECT opens_at")
+                            for sql in commands[:insert_index]))
         self.assertTrue(commands[window_index + 1].startswith("SELECT CLOCK_TIMESTAMP"))
 
     def test_missing_window_post_insert_cannot_confirm(self):
         cur, key, offer, slot = self.prepare()
-        cur.window = None
+        cur.remove_window_after_insert = True
         reply, _ = self.confirm(cur, key, offer, slot)
         self.assert_rolled_back_only_claim(cur)
         self.assertIn("ainda nao marcou", reply)
+
+    def test_pre_insert_adversity_never_claims_or_uses_savepoint(self):
+        for scenario in ("missing", "closed", "offer_expired", "lock_wait"):
+            with self.subTest(scenario=scenario):
+                cur, key, offer, slot = self.prepare()
+                if scenario == "missing":
+                    cur.window = None
+                elif scenario == "closed":
+                    cur.window = (NOW - timedelta(seconds=10), NOW)
+                elif scenario == "offer_expired":
+                    cur.now += timedelta(seconds=TTL)
+                else:
+                    cur.window_lock_delay = TTL
+                reply, _ = self.confirm(cur, key, offer, slot)
+                commands = [sql for sql, _ in cur.calls]
+                self.assertFalse(cur.inserted)
+                self.assertFalse(any(sql.startswith("INSERT INTO nexus_family_pilot_bookings")
+                                     for sql in commands))
+                self.assertFalse(any("SAVEPOINT" in sql for sql in commands))
+                self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
+                self.assertNotIn("CONFIRMADA", reply)
+                self.assertNotEqual(cur.sessions[key]["stage"], "booked")
 
     def test_timely_insert_preserved_despite_select_rowcount_and_replay(self):
         cur, key, offer, slot = self.prepare()

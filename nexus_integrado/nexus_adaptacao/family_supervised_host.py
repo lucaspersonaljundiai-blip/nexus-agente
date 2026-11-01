@@ -6,6 +6,7 @@ it. WSGI iteration completion is not evidence of delivery to the client.
 """
 import logging
 import os
+from time import monotonic
 from datetime import datetime
 from threading import Event, Lock, Thread, Timer
 from .family_calendar_pilot_composition import FamilyCalendarPilotComposition
@@ -27,6 +28,7 @@ class SupervisedHost:
             raise ValueError('Explicit operator-supervised host required')
         self._pid=os.getpid();self._lock=Lock();self._active=Event();self._ready=Event();self._thread=None;self._closed=False;self._starting=False
         self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True,admission=admission)
+        self._briefing=None;self._next_briefing=0.0;self._admission=admission
         self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
@@ -95,8 +97,23 @@ class SupervisedHost:
                 self._active.clear();raise PermissionError('Supervisor unavailable')
             self._ready.set()
 
+    def _prepare_briefings(self):
+        if (self._briefing is None or os.getpid()!=self._pid or self._closed
+                or not self._active.is_set() or not self._ready.is_set()):return
+        now=monotonic()
+        if now<self._next_briefing:return
+        self._next_briefing=now+30
+        try:
+            # Same admission group as requests and queue work; full transaction
+            # counted for refresh drain. Preparation never sends/provider-calls.
+            with self._admission.operation(kind='worker'):
+                self._briefing.tick()
+        except Exception:
+            logging.getLogger('nexus.meta.family').warning('NEXUS_BRIEFING result=unavailable')
+
     def _consume(self):
         while self._active.is_set():
+            self._prepare_briefings()
             try:task=self._queue.take_wait(0.5)
             except QueueUnavailable:
                 break
@@ -134,16 +151,26 @@ def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=F
 
 def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
         policies, vault, transport_factory, clock, capacity, enabled=False, admission=None,
-        cancel_enabled=False,reschedule_enabled=False,run_window_required=False):
+        cancel_enabled=False,reschedule_enabled=False,run_window_required=False,
+        briefing_enabled=False,briefing_doctor_digest=None):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
+    if type(briefing_enabled) is not bool:raise ValueError('Explicit briefing gate required')
+    if briefing_enabled:
+        from .pilot_refresh_fence_pg import PostgresPilotRefreshFence
+        import re
+        if (type(admission) is not PostgresPilotRefreshFence or admission._mode!='runtime'
+                or admission.clinic_id!=authority._binding[1] or run_window_required is not True
+                or type(briefing_doctor_digest) is not str
+                or re.fullmatch('[0-9a-f]{64}',briefing_doctor_digest) is None):
+            raise ValueError('Finite admitted briefing preparation required')
     _,worker=build_operator_write_pilot(provider=provider,authority=authority,
         snapshot_reader=snapshot_reader,policies=policies,vault=vault,
         transport_factory=transport_factory,clock=clock,enabled=True)
     if any(type(v) is not bool for v in (cancel_enabled,reschedule_enabled,run_window_required)):
         raise ValueError('Explicit change gates required')
-    if cancel_enabled or reschedule_enabled:
+    if cancel_enabled or reschedule_enabled or briefing_enabled:
         from .family_cancel_integration_pg import FamilyCancelIntegrationPG,stage_initial_booking
         adapter=worker._composition._adapter
         worker._composition._cancel=FamilyCancelIntegrationPG(provider=provider,factory=adapter._candidate,
@@ -151,6 +178,14 @@ def create_operator_supervised_host(*, google_runtime, provider, authority, snap
             run_window_required=run_window_required)
         worker._composition._cancel._refresh=lambda clinic,active:worker.refresh_before_offer(clinic_id=clinic,still_active=active)
         adapter._stage_initial_booking=stage_initial_booking
-    return create_supervised_host(google_runtime=google_runtime,worker=worker,
+    host=create_supervised_host(google_runtime=google_runtime,worker=worker,
                                   clock=clock,capacity=capacity,enabled=True,admission=admission)
+    if briefing_enabled:
+        from .family_briefing_pg import FamilyBriefingPG,invalidate_in_transaction
+        host._briefing=FamilyBriefingPG(provider=provider,clinic=authority._binding[1],
+            doctor_digest=briefing_doctor_digest,run_id=admission.run_id,enabled=True,
+            still_active=lambda:os.getpid()==host._pid and host._active.is_set()
+                and host._ready.is_set() and not host._closed)
+        worker._composition._cancel._briefing_invalidate=invalidate_in_transaction
+    return host
 

@@ -34,12 +34,14 @@ class Cursor(fixture.Cursor):
         elif sql.startswith('SELECT confirmation_event FROM'):
             self.result=(o.confirm[3],) if o.confirm else None
         elif sql.startswith('INSERT INTO nexus_family_cancel_confirmations'):
-            clinic,contact,challenge,snapshot,event,expires=args
+            clinic,contact,revision,challenge,snapshot,event,expires=args
+            assert revision==0
             o.confirm=[challenge,snapshot,expires,None,None,None]
         elif sql.startswith('SELECT challenge,snapshot_json'):
             if args==('clinic',o.contact) and o.confirm:self.result=tuple(o.confirm[:4])
         elif sql.startswith('UPDATE nexus_family_cancel_confirmations'):
-            event,digest,operation,clinic,contact,challenge=args
+            event,digest,operation,clinic,contact,revision,challenge=args
+            assert revision==0
             if o.confirm[0]!=challenge or o.confirm[3] is not None:self.rowcount=0
             else:o.confirm[3:]=[event,digest,operation]
         elif sql.startswith('SELECT snapshot_json,confirmation_event'):
