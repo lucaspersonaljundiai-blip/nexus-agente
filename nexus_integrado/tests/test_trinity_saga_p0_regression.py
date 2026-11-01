@@ -60,5 +60,24 @@ class SagaRecoveryP0Tests(unittest.TestCase):
         self.assertEqual(self.provider.events("calendar-demo"), ())
 
 
+    def test_external_drift_requires_review_not_false_confirmation(self):
+        with self.assertRaises(SimulatedInterruption):
+            self.saga.submit(self.command, interrupt_at="after_external")
+        shifted = self.command.start + timedelta(hours=1)
+        self.provider.change(
+            operation="move", calendar_id="calendar-demo",
+            event_id="event-001", professional_id="doctor-demo",
+            unit_id="unit-demo", start=shifted,
+            end=shifted + timedelta(minutes=30),
+            idempotency_key="independent-external-edit",
+            expected_revision=1, expected_event_version=1,
+        )
+        result = self.saga.process("clinic-demo", "request-001")
+        self.assertEqual(result.status, "review_required")
+        self.assertEqual(result.review_reason, "EXTERNAL_DRIFT_AFTER_COMMIT")
+        self.assertFalse(result.local_mirror_updated)
+        self.assertFalse(result.google_written)
+        self.assertEqual(result.messages_sent, 0)
+
 if __name__ == "__main__":
     unittest.main()
