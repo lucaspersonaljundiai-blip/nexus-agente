@@ -1,0 +1,445 @@
+{
+  "source_observed_at": [
+    {
+      "utc": "2026-10-31 23:44:57.850036"
+    }
+  ],
+  "role": "nexus_pilot_runtime_v1",
+  "table": {
+    "morpheus_changes_v1.applied_events": [
+      "SELECT"
+    ],
+    "morpheus_changes_v1.bookings": [
+      "SELECT"
+    ],
+    "morpheus_changes_v1.operations": [
+      "SELECT"
+    ],
+    "public.nexus_family_button_confirmations": [
+      "SELECT"
+    ],
+    "public.nexus_family_button_receipts": [
+      "SELECT"
+    ],
+    "public.nexus_family_calendar_configurations": [
+      "SELECT"
+    ],
+    "public.nexus_family_calendar_evidence": [
+      "SELECT"
+    ],
+    "public.nexus_family_calendar_revalidations": [
+      "SELECT"
+    ],
+    "public.nexus_family_calendar_selections": [
+      "SELECT"
+    ],
+    "public.nexus_family_calendar_writes": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_admin_events": [],
+    "public.nexus_family_pilot_audit": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_bookings": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_contacts": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_events": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_meta_statuses": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_sessions": [
+      "SELECT"
+    ],
+    "public.nexus_family_pilot_window": [
+      "SELECT"
+    ],
+    "public.nexus_family_reply_receipts": [
+      "SELECT"
+    ],
+    "public.nexus_family_reply_refs": [
+      "SELECT"
+    ],
+    "public.nexus_operator_whatsapp_attempts": [],
+    "public.nexus_operator_whatsapp_receipts": [],
+    "public.nexus_test_create_roster": [
+      "SELECT"
+    ],
+    "public.trinity_test_booking_claim": [
+      "SELECT"
+    ]
+  },
+  "column": {
+    "public.nexus_family_button_confirmations.binding_json": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.booking_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.confirmation_ref": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.confirmed_at": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.execution_fence": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.intent_fingerprint": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.offer_json": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.operation_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.roster_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.roster_revision": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_confirmations.source_event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.ciphertext": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.family_contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.family_event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.key_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.meta_locator": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.nonce": [
+      "INSERT"
+    ],
+    "public.nexus_family_button_receipts.received_at": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_configurations.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_configurations.configuration_json": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_configurations.configuration_sha": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_configurations.revision": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_evidence.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_evidence.configuration_sha": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_evidence.evidence_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_evidence.observed_at": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_evidence.query_started_at": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_evidence.snapshot_json": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.binding_fingerprint": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.evidence_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.offer_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.selected_at": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_revalidations.source_event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_selections.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_selections.contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_selections.offer_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_selections.selected_at": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_selections.selection_event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_selections.slot_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.attempted_at": [
+      "UPDATE"
+    ],
+    "public.nexus_family_calendar_writes.binding_json": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.booking_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.etag": [
+      "UPDATE"
+    ],
+    "public.nexus_family_calendar_writes.event_id": [
+      "UPDATE"
+    ],
+    "public.nexus_family_calendar_writes.fingerprint": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.operation_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.revision": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.nexus_family_calendar_writes.slot_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.source_event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_calendar_writes.state": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.nexus_family_calendar_writes.updated_at": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_audit.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_audit.event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_audit.event_kind": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_audit.outcome": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_audit.role": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.confirmation_event_digest": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_bookings.confirmation_offer_snapshot": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.exam_kind": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.exams": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.motive": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.role": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.slot_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_bookings.visit_kind": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_contacts.consent_confirmed": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_events.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_events.delivery_state": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_events.event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_events.reply_payload": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_events.reply_text": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_events.sender_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_meta_statuses.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_meta_statuses.event_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_meta_statuses.provider_state": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_sessions.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_sessions.contact_digest": [
+      "INSERT"
+    ],
+    "public.nexus_family_pilot_sessions.exam_kind": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_sessions.exams": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_sessions.motive": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_sessions.offer_snapshot": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_sessions.selected_slot": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_sessions.stage": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_sessions.visit_kind": [
+      "UPDATE"
+    ],
+    "public.nexus_family_pilot_window.created_at": [
+      "UPDATE"
+    ],
+    "public.nexus_family_reply_receipts.clinic_id": [
+      "INSERT"
+    ],
+    "public.nexus_family_reply_receipts.provider_ref": [
+      "INSERT"
+    ],
+    "public.nexus_family_reply_receipts.provider_state": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.booking_id": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.buffer_after_seconds": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.buffer_before_seconds": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.buffer_policy_digest": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.buffer_policy_revision": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.clinic_id": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.confirmation_json": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.confirmation_ref": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.ends_at": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.event_id": [
+      "UPDATE"
+    ],
+    "public.trinity_test_booking_claim.execution_expires_at": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.execution_fence": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.execution_id": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.occupancy_digest": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.occupancy_revision": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.occupancy_state": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.occupancy_version": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.policy_version": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.professional_id": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.schema_version": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.slot_key": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.starts_at": [
+      "INSERT"
+    ],
+    "public.trinity_test_booking_claim.state": [
+      "INSERT",
+      "UPDATE"
+    ],
+    "public.trinity_test_booking_claim.updated_at": [
+      "UPDATE"
+    ]
+  }
+}

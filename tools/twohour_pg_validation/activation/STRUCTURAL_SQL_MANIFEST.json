@@ -1,0 +1,42 @@
+{
+  "code_sha": "6667ea9821ac00307335ca970cbcd79a7daae8c8",
+  "scripts_in_order": [
+    {
+      "path": "nexus_integrado/sql/family_pilot_window_twohour_REVIEW_ONLY.sql",
+      "sha256": "2cf496bd477022d73784a6ffd55800f6d464791a37e9269c491be60d3561f61d",
+      "git_blob": "6b487f3e3b6b7d825afa7c7c55cb861aef464485",
+      "default": "ROLLBACK"
+    },
+    {
+      "path": "nexus_integrado/sql/pilot_refresh_fence_REVIEW_ONLY.sql",
+      "sha256": "07585e2c41eeb4d90943e0c5574526808ecf157862243b6202873a74125d8f15",
+      "git_blob": "673e68fd98d105aa00d2db7e5c4592812937dc25",
+      "default": "ROLLBACK"
+    },
+    {
+      "path": "private_maintenance/private_approvals_REVIEW_ONLY.sql",
+      "sha256": "c2190b012dbbb4e9f52208d22c3b202912a15603377e85cfd3978a4054fd6cb7",
+      "git_blob": "9f30fc163d534fa873931a81756a6ee8984545a5",
+      "default": "ROLLBACK"
+    },
+    {
+      "path": "private_maintenance/private_execution_once_REVIEW_ONLY.sql",
+      "sha256": "19fd5ada7697a9bbff3e06cc6bfcfc7e717fd99bb83de11d14edcccfc7a20a3c",
+      "git_blob": "3ee10526a4f96cf1d2bc085b6292987065fb4b73",
+      "default": "ROLLBACK"
+    },
+    {
+      "path": "nexus_integrado/sql/family_cancel_integration_v3.sql",
+      "sha256": "85b624583c24b764343e3c1fbe6b529b5e3c7958fed6652fa560d9855ac37b7d",
+      "git_blob": "bc3e62c20d39f67f72dc222ed50f81c701f9afb0",
+      "default": "ROLLBACK"
+    },
+    {
+      "path": "nexus_integrado/sql/family_reschedule_integration_v3.sql",
+      "sha256": "000b43a5a593806e4276658da451987b27809fde740cb99c31cd2a2975238b4c",
+      "git_blob": "47aa15fbc46f11af4537635167ee0233f2dce97c",
+      "default": "ROLLBACK"
+    }
+  ],
+  "acl_rls_separate_local_review": true
+}
