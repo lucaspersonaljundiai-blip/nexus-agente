@@ -255,10 +255,11 @@ class SuccessorStagePG(unittest.TestCase):
         with legacy.owner() as c:
             c.execute("UPDATE nexus_operator_pilot_scope_v1.scopes SET key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s",
                       (*f.store._seal('operator-pilot-scope-v1', f.ids['scope'], scope), f.ids['scope']))
-            c.execute('UPDATE public.nexus_family_pilot_window SET opens_at=%s,closes_at=%s,duration_seconds=7200,active_run_id=%s', (opens,closes,legacy.RUN))
             insert(c,'public.nexus_family_pilot_window_history', dict(run_id=legacy.RUN,clinic_id=legacy.CLINIC,
                    opens_at=opens,closes_at=closes,duration_seconds=7200,source_created_at=opens,
                    previous_run_id=None,actor_id='fixture',approval_id='fixture-old',reason='synthetic old run',recorded_at=opens))
+            # Existing FK requires immutable historical evidence before active pointer.
+            c.execute('UPDATE public.nexus_family_pilot_window SET opens_at=%s,closes_at=%s,duration_seconds=7200,active_run_id=%s', (opens,closes,legacy.RUN))
             insert(c,'nexus_pilot_refresh_v1.fences',dict(group_id=f.group,clinic_id=legacy.CLINIC,
                    run_id=legacy.RUN,generation=7,state='RUNNING',authority_until=until,
                    read_refresh_authorized=True,write_refresh_authorized=True,custodian_nonce='d'*64))
