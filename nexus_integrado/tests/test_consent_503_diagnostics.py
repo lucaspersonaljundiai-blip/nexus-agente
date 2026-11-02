@@ -17,10 +17,12 @@ from nexus_adaptacao import family_consent_only as subject
 class ConsentDiagnosticsTests(unittest.TestCase):
     def invoke(self, *, path=subject.PATH, method='POST', raw=b'{}',
                query='', content_type='application/json', signature='sha256=fake',
+               declared_length=None,
                parse_error=None, persist_error=None):
         environ = {'PATH_INFO': path, 'REQUEST_METHOD': method,
                    'QUERY_STRING': query, 'CONTENT_TYPE': content_type,
-                   'CONTENT_LENGTH': str(len(raw)), 'wsgi.input': io.BytesIO(raw),
+                   'CONTENT_LENGTH': str(len(raw) if declared_length is None else declared_length),
+                   'wsgi.input': io.BytesIO(raw),
                    'HTTP_X_HUB_SIGNATURE_256': signature}
         observed = []
         def start(status, headers):
@@ -30,7 +32,8 @@ class ConsentDiagnosticsTests(unittest.TestCase):
              self.assertLogs('nexus.family.consent', level=logging.WARNING) if (
                  path == subject.PATH and method == 'POST' and
                  (query or parse_error or persist_error or not raw or
-                  content_type != 'application/json')) else _NullContext() as logs:
+                  content_type != 'application/json' or
+                  (declared_length is not None and declared_length != len(raw)))) else _NullContext() as logs:
             response = b''.join(subject.application(environ, start, {}))
         return observed[0][0], response, parser.call_count, writer.call_count, (logs.output if logs else [])
 
@@ -76,7 +79,7 @@ class ConsentDiagnosticsTests(unittest.TestCase):
         self.assertFalse(logs)
 
     def test_truncated_body(self):
-        status, _, calls, writes, logs = self.invoke(raw=b'')
+        status, _, calls, writes, logs = self.invoke(raw=b'{}', declared_length=3)
         self.assertTrue(status.startswith('503'))
         self.assertEqual((calls, writes), (0, 0))
         self.assertIn('phase=request_validation', logs[0])
