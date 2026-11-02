@@ -126,7 +126,14 @@ def main(argv=None) -> int:
         if len(args) != 2:
             raise ValueError('expected_start_end_utc')
         obj = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys)
-        pages = obj.get('pages') if isinstance(obj, dict) and 'pages' in obj else [obj]
+        if isinstance(obj, dict) and 'pages' in obj:
+            # A mixed outer envelope can hide an upstream error or partial page.
+            # Do not report zero requests just because nested pages look complete.
+            if any(key in obj for key in ('error', 'errors', 'hasMore', 'logs')):
+                raise ValueError('ambiguous_page_wrapper')
+            pages = obj['pages']
+        else:
+            pages = [obj]
         print(json.dumps(reconcile(pages, args[0], args[1]), sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError, TypeError):
