@@ -1,10 +1,10 @@
 {
-  "status": "LOCAL_PREPARED_NOT_PG_EXECUTED",
+  "status": "FOUR_SLOT_CANDIDATE_PENDING_ISOLATED_PG",
   "planned_cases": 6,
   "postgres_version": "16.15",
   "required_sha256": {
-    "nexus_integrado/nexus_adaptacao/google_service_config_approval_ui.py": "d16ec0ba03c6a4c919159de4e7e41bee506fd45ef131ee3bce07a4871b4cb8c1",
-    "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py": "683d183dd5459112a95c35765f47eb97a35f571357ffed24404e620c7a53bb01",
+    "nexus_integrado/nexus_adaptacao/google_service_config_approval_ui.py": "9d838b07ffd637fb238711729f15977179422fa2ae313f55c67cebc38cf24820",
+    "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py": "af4285319d1342830ffd3b71b140e03314ff12425ebca5e83a87454482350448",
     "nexus_integrado/sql/google_approved_service_config_v1.sql": "cf1b8e9def31cf69bf3291cd0195bbd48d7a7aad685d27f9215e0caee3c5bb4f",
     "nexus_integrado/sql/google_service_config_admin_v1.sql": "40812d4e02a98d3259d3f83e1659f4f64a5f735dd6c184c9c31a0a5bcdaca493",
     "nexus_integrado/sql/google_service_config_approver_v1.sql": "2243098f620ee07dc7c41315b0c473410f4173de43e80a3f1442fe23f35a5486",
@@ -15,7 +15,7 @@
     "tools/twohour_pg_validation/final_activation/policy_pin.json": "ba987a2e9f5c273ce9e947d5d118890416fdd1d59cbbd0d0917e09a64c2b914e",
     "tools/twohour_pg_validation/final_activation/recover.py": "fc76e004f2846e2910f7d337ad67f1e74296a7691786417ed8d5c35f7558c0bd",
     "tools/twohour_pg_validation/final_activation_fixture.py": "ffe0dce009460476ad7e458d2f5519249f3139cb0e938f512e1cf23b52a68b82",
-    "tools/twohour_pg_validation/final_config_fixture.py": "0e3bb6d7d1d0f192380749a002e54f0f21a1571d1896e116f561e34efc8b5d1e",
+    "tools/twohour_pg_validation/final_config_fixture.py": "0f46f73e70bac94e6b41d973d57426a66ac294d54b6e03b058c78ab803c09f5c",
     "tools/twohour_pg_validation/run_final_activation.sh": "ea9a9cc87afb98e1017f1e8ade01547b38e2d58fb2d1d0719c2a7be10762168e",
     "tools/twohour_pg_validation/test_final_activation_pg.py": "21bbc027c2f8738c62d3667a0f27acca3d52ff8c4795e5516bb6e1441d0b17f1"
   },

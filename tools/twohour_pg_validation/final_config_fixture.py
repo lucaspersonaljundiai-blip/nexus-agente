@@ -32,7 +32,7 @@ class SyntheticConfigFixture:
         reader=PostgresServiceConfigAdminReader(session_store=self.sessions,resolve_operator=self.resolver,clock=lambda:datetime.now(timezone.utc),enabled=True)
         self.api=GoogleApprovedServiceConfigStore(administrative_reader=reader,enabled=True,grant_lock_function=True)
         self.request={'wsgi.url_scheme':'https','HTTP_HOST':'fixture.example.invalid','HTTP_COOKIE':'__Host-nexus_operator_session='+TOKEN,'HTTP_ORIGIN':ORIGIN,'QUERY_STRING':'','CONTENT_LENGTH':'0'}
-        self.content=ui.proposal_content(json.dumps({'effective_from':(now-timedelta(minutes=1)).isoformat(),'valid_until':(now+timedelta(hours=3)).isoformat(),'slot_starts':[(now+timedelta(minutes=m)).isoformat() for m in (20,40,60)]}))
+        self.content=ui.proposal_content(json.dumps({'effective_from':(now-timedelta(minutes=1)).isoformat(),'valid_until':(now+timedelta(hours=3)).isoformat(),'slot_starts':[(now+timedelta(minutes=m)).isoformat() for m in (20,40,60,80)]}))
     def seed_identity(self):
         """Private fixture provisioning; explicitly NOT evidence of a human grant."""
         s=self.store;f=self.fields
@@ -80,7 +80,7 @@ def case_config_ui_no_read_token_and_baseline_replacement_denied(test,f):
     test.assertEqual(status,200);test.assertTrue(body['approval_acknowledged'])
     test.assertFalse(body['event_created']);test.assertFalse(body['pilot_started'])
     first=f.api.load_current(f.request,service_id='consulta-piloto',professional_id=f.fields['professional_id'],unit_id=f.fields['unit_id'])
-    test.assertEqual(first.revision,body['revision']);test.assertEqual(len(first.content.scheduling_rules.candidates),3)
+    test.assertEqual(first.revision,body['revision']);test.assertEqual(len(first.content.scheduling_rules.candidates),4)
     test.assertEqual(first.approver_subject,f.fields['google_account']);test.assertIsNone(first.supersedes_revision)
     with f.connect() as c:
         test.assertEqual(c.execute("SELECT current_user,has_column_privilege(current_user,'nexus_approved_service_config_v1.heads','updated_at','UPDATE'),has_table_privilege(current_user,'nexus_service_config_admin_v1.grants','UPDATE')").fetchone(),(ROLE,False,False))
