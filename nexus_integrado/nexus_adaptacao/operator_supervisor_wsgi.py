@@ -239,7 +239,14 @@ class OperatorSupervisorApplication:
                 env, fingerprint = self._snapshot()
                 # Explicit mutually-exclusive consent intake: no supervisor/OAuth composition.
                 from .family_consent_only import ENABLE as CONSENT_ONLY, application as consent_only
-                if env.get(CONSENT_ONLY) not in (None, '', '0'):
+                consent_mode = env.get(CONSENT_ONLY)
+                if consent_mode not in (None, '', '0', '1'):
+                    # Invalid flags must not route to either operational mode.
+                    # Report a static code only; never the environment value.
+                    logging.getLogger('nexus.operator.supervisor').warning(
+                        'NEXUS_SUPERVISOR_UNAVAILABLE reason=invalid_consent_mode')
+                    raise PermissionError()
+                if consent_mode == '1':
                     if self._control is not None or self._admission is not None:
                         raise PermissionError()
                     return consent_only(environ, start_response, env)
