@@ -1,15 +1,15 @@
 name: NEXUS — two-hour candidate PostgreSQL manual
 
-# Manual only. No push/PR/schedule trigger, deployment, provider or secret input.
+# Dedicated receipt validation branch. Manual only, no providers or deployment.
 on:
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: nexus-candidate-postgres-manual
+  group: nexus-consent-receipts-pg-20261102
   cancel-in-progress: false
 jobs:
-  candidate-real-postgres:
+  receipts-real-postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
@@ -27,19 +27,24 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable approved reply guard and 4-case isolated harness
+      - name: Checkout immutable receipt candidate and disposable harness
         uses: actions/checkout@v4
         with:
-          ref: bf3df0d12871189fb7b28353a1f372cc0fb36678
+          ref: 2587a98259904b6698a4f5ad7e10286d85e294c2
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install pinned private-worker test dependencies
+      - name: Install existing pinned test dependencies
+        run: python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
+      - name: Verify exact published product bytes
         run: |
-          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
-      - name: Validate only disposable PostgreSQL fixture
-        run: |
-          psql --version
-          python -I private_maintenance/check_worker_imports.py --source .
-          bash tools/twohour_pg_validation/run_whatsapp_reply_acl.sh
+          echo 'f557aad1002c14e27958fb559de9caf5252c1d51ecf6066790f3336665c0420e  nexus_integrado/nexus_adaptacao/family_consent_only.py' | sha256sum --check
+          echo '8494271e35d5c0883e0534d07e5c3374c68f5c88360ca40400a6c450d7c17e9e  nexus_integrado/tests/test_family_consent_only.py' | sha256sum --check
+      - name: Offline regressions
+        run: PYTHONPATH=nexus_integrado python -m unittest discover -s nexus_integrado/tests -p test_family_consent_only.py -v
+      - name: PostgreSQL receipt transactions with constrained fixture role
+        env:
+          NEXUS_ALLOW_DISPOSABLE_PG: fictitious-local-service-only
+          NEXUS_RECEIPTS_TEST_DSN: postgresql://agent:fixture-local-only@127.0.0.1:55449/nexus_test
+        run: PYTHONPATH=nexus_integrado python tools/consent_receipts_validation/test_receipts_pg.py -v
