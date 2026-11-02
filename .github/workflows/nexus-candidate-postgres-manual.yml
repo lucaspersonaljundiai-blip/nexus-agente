@@ -35,7 +35,7 @@ jobs:
       - name: Checkout immutable CLOSE candidate, runtime62 unchanged
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: 315e742ca9901e73094cf5cebd1ece56b6a0b8a2
+          ref: 73b176672a4cbb1f475e0947d0f44747e081d6ff
           persist-credentials: false
       - name: Checkout pinned existing full PostgreSQL fixture
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
