@@ -68,7 +68,8 @@ def _request(row: object):
         raise ValueError('missing_log_identity')
     safe = {'timestamp_utc': stamp, 'method': labels['method'],
             'path': safe_path, 'status': int(labels['statusCode'])}
-    return log_id, nanos, safe
+    # Retain raw path ONLY for internal collision checks; never export it.
+    return log_id, nanos, safe, path
 
 
 def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
@@ -91,8 +92,8 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
             request = _request(row)
             if request is None:
                 continue
-            identity, stamp_ns, safe = request
-            signature = (stamp_ns, safe['method'], safe['path'], safe['status'])
+            identity, stamp_ns, safe, raw_path = request
+            signature = (stamp_ns, safe['method'], raw_path, safe['status'])
             if identity in observed:
                 if observed[identity] != signature:
                     raise ValueError('contradictory_duplicate_log')
