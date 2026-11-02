@@ -404,9 +404,16 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                     os.environ.get("NEXUS_META_FAMILY_SEND_APPROVED") == "1"):
                 try:
                     from .family_pilot_send_once import send_prepared_reply_once
+                    response_bridge=None
+                    if turn.get('_private_waitlist_confirmation') is not None:
+                        if turn['_private_waitlist_confirmation']!=(inspected['clinic_id'],turn['event_digest']):
+                            raise PermissionError('Invalid protected response locator')
+                        response_bridge=getattr(calendar_pilot,'_waitlist_bridge',None)
+                        if response_bridge is None:raise PermissionError('Protected response bridge absent')
                     delivery = send_prepared_reply_once(
                         os.environ, clinic_id=inspected["clinic_id"],
-                        sender=turn["sender"],event_digest=turn["event_digest"])
+                        sender=turn["sender"],event_digest=turn["event_digest"],
+                        **({'waitlist_bridge':response_bridge}if response_bridge is not None else {}))
                 except Exception:
                     logging.getLogger("nexus.meta.family").warning(
                         "NEXUS_FAMILY_SEND result=blocked_or_unknown")

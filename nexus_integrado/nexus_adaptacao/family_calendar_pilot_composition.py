@@ -20,6 +20,8 @@ class FamilyCalendarPilotComposition:
         self._enabled=enabled
         self._cancel=None
         self._waitlist=None
+        self._waitlist_handoff=None
+        self._waitlist_bridge=None
         self._offer_refresh=None  # Installed only by the active supervised host.
 
     def ingest(self, raw, *, clinic_id, digest_key, test_phone_number_id, dsn,
@@ -33,7 +35,7 @@ class FamilyCalendarPilotComposition:
             return ingest_pilot_message(raw,clinic_id=clinic_id,digest_key=digest_key,
                 test_phone_number_id=test_phone_number_id,dsn=dsn,
                 offer_ttl_seconds=offer_ttl_seconds,calendar_enabled=True,
-                calendar_provider=self._provider,calendar_adapter=self._adapter,cancel_adapter=self._cancel,waitlist_adapter=self._waitlist)
+                calendar_provider=self._provider,calendar_adapter=self._adapter,cancel_adapter=self._cancel,waitlist_adapter=self._waitlist,waitlist_handoff=self._waitlist_handoff,waitlist_bridge=self._waitlist_bridge)
         try:return ingest()
         except OfferRefreshRequired:
             # The original ingest transaction and common lock have unwound.

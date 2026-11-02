@@ -32,6 +32,7 @@ class FamilyWaitlistPG:
                 type(run_id) is not str or not run_id or not callable(still_active) or not callable(refresh)):
             raise ValueError('Explicit finite waitlist host required')
         self.provider,self.clinic,self.run,self.active,self.refresh,self.enabled=provider,clinic,run_id,still_active,refresh,enabled
+        self._handoff=None
     def _window(self,cur):
         w=locked_current_window(cur,self.clinic)
         if (not self.enabled or self.active() is not True or w['run_id']!=self.run or
@@ -84,6 +85,7 @@ class FamilyWaitlistPG:
         cur.execute('''UPDATE nexus_family_waitlist_preparations SET state='invalidated'
             WHERE clinic_id=%s AND run_id=%s AND contact_digest=%s AND state='prepared' ''',
             (self.clinic,self.run,contact))
+        if self._handoff is not None:self._handoff.invalidate(cur,contact)
     def record_release(self,cur,command):
         """Called AFTER the existing applied-lineage notice on the SAME cursor.
         Record only immutable cancellation evidence, never READ/network/selection.

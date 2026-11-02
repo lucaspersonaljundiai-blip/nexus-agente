@@ -16,6 +16,9 @@ from nexus_adaptacao.google_operator_login import session_digest
 from nexus_adaptacao.google_operator_login_pg import PostgresOperatorLoginStore
 
 READ='https://www.googleapis.com/auth/calendar.events.readonly'
+# Test-only binding parameter; production tenant guards remain unchanged.
+FIXTURE_CLINIC = 'clinic'
+
 class Keys:
     def active(self):return 'fixture',b'e'*32
     def get(self,key):
@@ -41,7 +44,7 @@ class Tests(unittest.TestCase):
         self.f=fixture.ProviderTests('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.now=lambda:self.f.now;self.key=b'i'*32;self.cipher=EnvelopeCipher(Keys())
         self.connect=lambda:Connection(self);self.store=PostgresOperatorLoginStore(self.connect,self.cipher,index_key=self.key)
-        self.context=OperatorContext('i'*48,'operator','clinic',self.f.config.calendar_id,'subject','c'*48,self.f.now+timedelta(hours=1))
+        self.context=OperatorContext('i'*48,'operator',FIXTURE_CLINIC,self.f.config.calendar_id,'subject','c'*48,self.f.now+timedelta(hours=1))
         self.record=AuthenticatedOperatorSession(self.context,self.f.now-timedelta(minutes=1),False,True)
         token='s'*43;self.sd=session_digest(token)
         self.store.load_session_by_digest=MethodType(lambda store,d:self.record if d==self.sd else None,self.store)
@@ -51,18 +54,18 @@ class Tests(unittest.TestCase):
         self.reader=GoogleOperatorCalendarReader(resolve_operator=self.resolver,load_read_policy=self.policy.load_read_policy,
             load_credential=self.vault.load_read_credential,page_loader=lambda *_:self.fail('provider I/O'),clock=self.now,enabled=True)
         self.env={'wsgi.url_scheme':'https','HTTP_HOST':'fixture.invalid','HTTP_COOKIE':'__Host-nexus_operator_session='+token}
-        self.binding=('operator','clinic',self.context.calendar_id,'subject','professional','unit')
+        self.binding=('operator',FIXTURE_CLINIC,self.context.calendar_id,'subject','professional','unit')
         self.authority=CurrentOperatorReadAuthority(reader=self.reader,environ=self.env,binding=self.binding,
             connect=self.connect,cipher=self.cipher,index_key=self.key,clock=self.now,enabled=True)
         subject_hash=self.store._index('subject',['https://accounts.google.com','subject'])
-        clinic_hash=self.store._index('clinic',['clinic'])
+        clinic_hash=self.store._index('clinic',[FIXTURE_CLINIC])
         ph=_digest(self.key,'calendar-read-policy-binding',list(self.binding[:4]))
-        vh=_binding(VerifiedAccountBinding('clinic',self.context.calendar_id,'subject'),self.key)
+        vh=_binding(VerifiedAccountBinding(FIXTURE_CLINIC,self.context.calendar_id,'subject'),self.key)
         principal={'issuer':'https://accounts.google.com','subject':'subject','operator_id':'operator',
-                   'clinic_id':'clinic','calendar_id':self.context.calendar_id,'google_link_authorized':True}
-        policy={'operator_id':'operator','clinic_id':'clinic','calendar_id':self.context.calendar_id,
+                   'clinic_id':FIXTURE_CLINIC,'calendar_id':self.context.calendar_id,'google_link_authorized':True}
+        policy={'operator_id':'operator','clinic_id':FIXTURE_CLINIC,'calendar_id':self.context.calendar_id,
                 'google_account':'subject','professional_id':'professional','unit_id':'unit','calendar_timezone':'UTC'}
-        tokens={'clinic_id':'clinic','calendar_id':self.context.calendar_id,'google_account':'subject',
+        tokens={'clinic_id':FIXTURE_CLINIC,'calendar_id':self.context.calendar_id,'google_account':'subject',
                 'access_token':'a'*40,'refresh_token':'r'*40,'expires_at':(self.f.now+timedelta(hours=1)).isoformat(),
                 'granted_scopes':[READ,'openid']}
         seal=lambda purpose,locator,data:self.cipher.seal(purpose,locator,json.dumps(data,sort_keys=True,separators=(',',':')).encode())
@@ -145,12 +148,12 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):SupervisedCalendarWorker(composition=composition,authority=self.authority)
         worker=SupervisedCalendarWorker(composition=composition,authority=self.authority,enabled=True)
         with patch.object(FamilyCalendarPilotComposition,'process_staged',return_value='fixture') as process:
-            self.assertEqual(worker.run_once(clinic_id='clinic',operation_id='op'),'fixture')
-            process.assert_called_once_with(clinic_id='clinic',operation_id='op')
+            self.assertEqual(worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id='op'),'fixture')
+            process.assert_called_once_with(clinic_id=FIXTURE_CLINIC,operation_id='op')
             self.row[16]=True
-            with self.assertRaises(PermissionError):worker.run_once(clinic_id='clinic',operation_id='op')
+            with self.assertRaises(PermissionError):worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id='op')
             self.row[16]=False;self.f.now+=timedelta(hours=1)
-            with self.assertRaises(PermissionError):worker.run_once(clinic_id='clinic',operation_id='op')
+            with self.assertRaises(PermissionError):worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id='op')
             with self.assertRaises(PermissionError):worker.run_once(clinic_id='foreign',operation_id='op')
             self.assertEqual(process.call_count,1)
 

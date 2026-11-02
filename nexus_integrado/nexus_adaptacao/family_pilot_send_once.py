@@ -28,7 +28,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
-                             event_digest: str, pre_http_check=None) -> dict:
+                             event_digest: str, pre_http_check=None, waitlist_bridge=None) -> dict:
     """Claim -> commit -> one provider attempt -> record accepted/unknown.
 
     Returning 'accepted' proves Meta accepted a send, NOT device delivery.
@@ -69,6 +69,11 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             not isinstance(version,str) or not _VERSION.fullmatch(version) or
             not isinstance(dsn,str) or not dsn.startswith(("postgresql://","postgres://"))):
         raise ValueError("Incomplete pilot configuration")
+    if waitlist_bridge is not None:
+        from .family_waitlist_confirmation_bridge import FamilyWaitlistConfirmationBridge
+        if (type(waitlist_bridge) is not FamilyWaitlistConfirmationBridge or waitlist_bridge.enabled is not True
+                or not hmac.compare_digest(waitlist_bridge.handoff.key,key.encode('utf-8'))):
+            raise PermissionError('Protected response bridge required')
     sender_digest = hmac.new(key.encode("utf-8"),
         ("family_contact\0" + clinic_id + "\0" + sender).encode("utf-8"),
         hashlib.sha256).hexdigest()
@@ -81,6 +86,8 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             # A schema failure cannot cause an untrackable external attempt.
             from .family_pilot_receipts import require_schema
             require_schema(cur, clinic_id=clinic_id)
+            permit=(waitlist_bridge.authorize(cur,clinic=clinic_id,sender=sender,event=event_digest,state='queued')
+                    if waitlist_bridge is not None else None)
             cur.execute("""SELECT e.reply_text,e.delivery_state,e.reply_payload FROM
                 nexus_family_pilot_events e JOIN nexus_family_pilot_contacts c
                 ON c.clinic_id=e.clinic_id AND c.contact_digest=e.sender_digest
@@ -98,8 +105,14 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             # Validate the exact persisted plan before consuming the claim.
             # Disabled/malformed slot messages never become text or leak IDs.
             from .family_pilot_buttons import build_prepared_reply_payload
-            outbound = build_prepared_reply_payload(sender, reply, row[2],
-                interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1")
+            if permit is not None:
+                if (env.get('NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED')!='1'
+                        or row[2]!=permit[0] or reply!=permit[0]['text']):
+                    raise PermissionError('Exact confirmation response required')
+                outbound=permit[1]
+            else:
+                outbound = build_prepared_reply_payload(sender, reply, row[2],
+                    interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1")
             cur.execute("""UPDATE nexus_family_pilot_events
                 SET delivery_state='attempted'
                 WHERE clinic_id=%s AND event_digest=%s
@@ -121,6 +134,9 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             try: permitted=pre_http_check() is True
             except Exception: permitted=False
             if not permitted:raise OSError('Pre-send authorization unavailable')
+        if waitlist_bridge is not None:
+            try:waitlist_bridge.before_http(clinic=clinic_id,sender=sender,event=event_digest,permit=permit)
+            except Exception:raise OSError('Response authority unavailable') from None
         with urllib.request.build_opener(_NoRedirect).open(req,timeout=10) as response:
             if response.status == 200:
                 raw_response=response.read(4097)

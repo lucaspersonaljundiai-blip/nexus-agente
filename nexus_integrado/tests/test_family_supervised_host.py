@@ -6,7 +6,7 @@ from threading import Event,Thread
 from datetime import datetime,timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
-import hashlib,hmac,io,json,os,sqlite3,unittest
+import hashlib,hmac,io,json,os,re,sqlite3,unittest
 import test_family_ephemeral_recipient as ephemeral
 import test_family_operator_write_factory as writefixture
 import test_family_supervised_renewal as renewal
@@ -21,25 +21,53 @@ import gunicorn_meta_lab_conf as hooks
 
 class Tests(unittest.TestCase):
     def setUp(self):
+        # Rebuild the full synthetic READ/WRITE/HMAC chain under the tenant
+        # accepted by the real receipt privilege guard; never stub that guard.
+        for module in (renewal, renewal.authfixture, renewal.authfixture.fixture):
+            clinic_patch=patch.object(module,'FIXTURE_CLINIC','nexus-piloto')
+            clinic_patch.start();self.addCleanup(clinic_patch.stop)
         self.raw=self.raw_for('NXS1.'+'a'*64)
         parsed=pilot._parse(self.raw,phone_id=PHONE)
         self.x=writefixture.Tests('runTest')
-        self.x.fixture_contact=pilot._digest(KEY,'family_contact','clinic',PATIENT)
-        self.x.fixture_source=pilot._digest(KEY,'family_pilot_event','clinic',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+        self.x.fixture_contact=pilot._digest(KEY,'family_contact','nexus-piloto',PATIENT)
+        self.x.fixture_source=pilot._digest(KEY,'family_pilot_event','nexus-piloto',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
         if getattr(self,'from_selection',False):self.x.skip_stage=True
-        self.x.setUp();self.addCleanup(self.x.doCleanups)
+        self.addCleanup(self.x.doCleanups);self.x.setUp()
         self.f=self.x.f
         self.raw=self.raw_for(pilot._offer_code(self.f.offer,'slot','confirm',KEY))
         with closing(sqlite3.connect(self.f.f.path)) as db,db:
             db.executescript('''CREATE TABLE nexus_family_reply_refs(clinic_id TEXT,provider_ref TEXT,event_digest TEXT,PRIMARY KEY(clinic_id,provider_ref),UNIQUE(clinic_id,event_digest));
                 CREATE TABLE nexus_family_reply_receipts(clinic_id TEXT,provider_ref TEXT,provider_state TEXT,PRIMARY KEY(clinic_id,provider_ref,provider_state));''')
         self.env={'NEXUS_META_PROBE_ENABLED':'1','NEXUS_META_APP_SECRET':ephemeral.SECRET.decode(),
-            'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({'clinic':PHONE}),
+            'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({'nexus-piloto':PHONE}),
             'NEXUS_META_FAMILY_PILOT_ENABLED':'1','NEXUS_META_EVENT_DIGEST_KEY':KEY.decode(),
             'NEXUS_META_TEST_PHONE_NUMBER_ID':PHONE,'NEXUS_META_POSTGRES_DSN':'postgresql://fixture',
             'NEXUS_META_FAMILY_PILOT_SEND_ENABLED':'1','NEXUS_META_FAMILY_SEND_APPROVED':'1',
             'NEXUS_FAMILY_SEND_ALLOWED_ROLE':'PAI','NEXUS_META_ACCESS_TOKEN':'fixture-token-not-real-'+'x'*32,
             'NEXUS_META_GRAPH_VERSION':'v24.0'}
+        # Synthetic PostgreSQL catalogue only: execute the real privilege guard,
+        # evaluate its requested column grants against an explicit fixture ACL.
+        # This is not evidence of PostgreSQL ACL enforcement.
+        self.reply_acl=set()
+        for table,columns,privilege in (
+            ('nexus_family_reply_refs','clinic_id provider_ref event_digest','INSERT'),
+            ('nexus_family_reply_refs','clinic_id provider_ref event_digest','SELECT'),
+            ('nexus_family_reply_receipts','clinic_id provider_ref provider_state','INSERT'),
+            ('nexus_family_reply_receipts','clinic_id provider_ref provider_state','SELECT'),
+            ('nexus_family_pilot_events','clinic_id event_digest sender_digest reply_text reply_payload delivery_state','SELECT'),
+            ('nexus_family_pilot_events','delivery_state','UPDATE'),
+            ('nexus_family_pilot_contacts','clinic_id contact_digest consent_confirmed role','SELECT')):
+            self.reply_acl.update(('public.'+table,column,privilege) for column in columns.split())
+        catalogue_execute=renewal.Cursor.execute
+        def catalogue(cur,sql,args=()):
+            if sql.lstrip().startswith("SELECT current_user='nexus_pilot_runtime_v1'"):
+                requested=re.findall(r"\('([^']+)','([^']+)','([^']+)'\)",sql)
+                self.assertEqual(len(requested),23)
+                cur.special=(all(item in self.reply_acl for item in requested),)
+                return
+            return catalogue_execute(cur,sql,args)
+        catalogue_patch=patch.object(renewal.Cursor,'execute',catalogue)
+        catalogue_patch.start();self.addCleanup(catalogue_patch.stop)
         runtime=GoogleIntegrationRuntime({},read_reader_factory=lambda _:None)
         self.host=create_operator_supervised_host(google_runtime=runtime,provider=self.f.provider,
             authority=self.f.authority,snapshot_reader=self.f.snapshot,policies=self.x.policies,vault=self.x.vault,
@@ -71,6 +99,24 @@ class Tests(unittest.TestCase):
            'CONTENT_LENGTH':str(len(raw)),'wsgi.input':io.BytesIO(raw),
            'HTTP_X_HUB_SIGNATURE_256':'sha256='+hmac.new(ephemeral.SECRET,raw,hashlib.sha256).hexdigest()}
         response=self.host(e,lambda status,headers:out.update(status=status,headers=headers));return out,response
+    def test_foreign_clinic_receipt_guard_blocks_before_sql(self):
+        from nexus_adaptacao.family_pilot_receipts import require_reply_privileges
+        class NoSQL:
+            def execute(inner,*args,**kwargs):
+                raise AssertionError('foreign tenant reached SQL')
+        with self.assertRaises(PermissionError):
+            require_reply_privileges(NoSQL(),clinic_id='foreign-clinic')
+        self.assertEqual(self.send_count,[])
+
+    def test_missing_reply_insert_grant_blocks_real_preflight(self):
+        self.reply_acl.remove(('public.nexus_family_reply_refs','event_digest','INSERT'))
+        from nexus_adaptacao.family_pilot_receipts import require_reply_privileges
+        with self.f.connect() as conn,closing(conn.cursor()) as cur:
+            with self.assertRaises(PermissionError):
+                require_reply_privileges(cur,clinic_id='nexus-piloto')
+        self.assertEqual(self.send_count,[])
+        self.assertIsNone(self.host._thread)
+
     def test_lifecycle_wsgi_runs_once_after_iteration(self):
         hooks.post_worker_init(self.worker);thread=self.host._thread
         hooks.post_worker_init(self.worker);self.assertIs(thread,self.host._thread)
@@ -96,7 +142,7 @@ class Tests(unittest.TestCase):
                 CREATE TABLE nexus_family_pilot_window(clinic_id TEXT,opens_at TEXT,closes_at TEXT);
                 CREATE TABLE nexus_family_pilot_audit(clinic_id TEXT,event_digest TEXT,role TEXT,event_kind TEXT,outcome TEXT);''')
             db.execute("UPDATE nexus_family_pilot_sessions SET motive='fixture',visit_kind='first',exams='nao'")
-            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('clinic',
+            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('nexus-piloto',
                 (self.f.f.now-timedelta(minutes=1)).isoformat(),(self.f.f.now+timedelta(minutes=2)).isoformat()))
         execute=renewal.Cursor.execute;fetch=renewal.Cursor.fetchone
         def translated(cur,sql,args=()):
@@ -225,7 +271,7 @@ class Tests(unittest.TestCase):
 
 class SelectionFlow(unittest.TestCase):
     def setUp(self):
-        self.t=Tests('runTest');self.t.from_selection=True;self.t.setUp();self.addCleanup(self.t.doCleanups)
+        self.t=Tests('runTest');self.t.from_selection=True;self.addCleanup(self.t.doCleanups);self.t.setUp()
         self.f=self.t.f;self.t.env['NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED']='1'
         # Previous fixture prepared initial occupancy only. Reset its recorded
         # selection; the public WSGI below must commit the actual selection.
@@ -244,7 +290,7 @@ class SelectionFlow(unittest.TestCase):
                 CREATE TABLE nexus_family_pilot_window(clinic_id TEXT,opens_at TEXT,closes_at TEXT);
                 CREATE TABLE nexus_family_pilot_audit(clinic_id TEXT,event_digest TEXT,role TEXT,event_kind TEXT,outcome TEXT);''')
             db.execute("UPDATE nexus_family_pilot_sessions SET stage='slots',selected_slot=NULL,motive='fixture',visit_kind='first',exams='nao',offer_snapshot=?",(json.dumps(offer,sort_keys=True,separators=(',',':')),))
-            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('clinic',
+            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('nexus-piloto',
                 (self.f.f.now-timedelta(minutes=1)).isoformat(),(self.f.f.now+timedelta(minutes=2)).isoformat()))
         execute=renewal.Cursor.execute;fetch=renewal.Cursor.fetchone
         def translated(cur,sql,args=()):

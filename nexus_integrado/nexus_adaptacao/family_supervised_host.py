@@ -121,6 +121,7 @@ class SupervisedHost:
         try:
             with self._admission.operation(kind='worker'):
                 self._waitlist.tick()
+                if self._waitlist._handoff is not None:self._waitlist._handoff.tick()
         except Exception:
             logging.getLogger('nexus.meta.family').warning('NEXUS_WAITLIST result=unavailable')
 
@@ -166,11 +167,18 @@ def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=F
 def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
         policies, vault, transport_factory, clock, capacity, enabled=False, admission=None,
         cancel_enabled=False,reschedule_enabled=False,run_window_required=False,
-        briefing_enabled=False,briefing_doctor_digest=None,waitlist_enabled=False):
+        briefing_enabled=False,briefing_doctor_digest=None,waitlist_enabled=False,
+        waitlist_handoff_enabled=False,waitlist_handoff_digest_key=None,waitlist_confirmation_enabled=False):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
     if type(waitlist_enabled) is not bool:raise ValueError('Explicit waitlist gate required')
+    if type(waitlist_confirmation_enabled)is not bool or (waitlist_confirmation_enabled and not waitlist_handoff_enabled):
+        raise ValueError('Confirmation requires explicit finite handoff')
+    if type(waitlist_handoff_enabled) is not bool or (waitlist_handoff_enabled and not waitlist_enabled):
+        raise ValueError('Handoff requires explicit admitted waitlist')
+    if waitlist_handoff_enabled and (type(waitlist_handoff_digest_key) is not bytes or len(waitlist_handoff_digest_key)<32):
+        raise ValueError('Trusted existing digest key required')
     if waitlist_enabled:
         from .pilot_refresh_fence_pg import PostgresPilotRefreshFence
         if (type(admission) is not PostgresPilotRefreshFence or admission._mode!='runtime'
@@ -213,6 +221,14 @@ def create_operator_supervised_host(*, google_runtime, provider, authority, snap
         active=lambda:os.getpid()==host._pid and host._active.is_set() and host._ready.is_set() and not host._closed
         host._waitlist=FamilyWaitlistPG(provider=provider,clinic=authority._binding[1],run_id=admission.run_id,
             still_active=active,refresh=lambda clinic,guard:worker.refresh_before_offer(clinic_id=clinic,still_active=guard),enabled=True)
+        if waitlist_handoff_enabled:
+            from .family_waitlist_handoff_pg import FamilyWaitlistHandoffPG
+            host._waitlist._handoff=FamilyWaitlistHandoffPG(waitlist=host._waitlist,
+                digest_key=waitlist_handoff_digest_key,enabled=True)
+            worker._composition._waitlist_handoff=host._waitlist._handoff
+            if waitlist_confirmation_enabled:
+                from .family_waitlist_confirmation_bridge import FamilyWaitlistConfirmationBridge
+                worker._composition._waitlist_bridge=FamilyWaitlistConfirmationBridge(handoff=host._waitlist._handoff,admission=admission,enabled=True)
         worker._composition._waitlist=host._waitlist
         worker._composition._cancel._waitlist_release=host._waitlist.record_release
     return host

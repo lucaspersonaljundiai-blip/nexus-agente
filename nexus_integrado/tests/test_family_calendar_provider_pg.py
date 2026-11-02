@@ -19,6 +19,9 @@ from nexus_adaptacao.rules import ServiceProfile, Practitioner, Slot, Appointmen
 from test_family_calendar_write_pg import FixtureHooks, guard_sql
 
 
+# Test-only binding parameter; production tenant guards remain unchanged.
+FIXTURE_CLINIC = 'clinic'
+
 class ProviderTests(unittest.TestCase):
     def setUp(self):
         for name in ('socket.socket','socket.create_connection'):
@@ -31,7 +34,7 @@ class ProviderTests(unittest.TestCase):
         self.contact='a'*64; self.source='b'*64; self.active=0; self.locked=False
         self.authorized=True; self.owner_approved=True; self.holds=[]; self.blockers=()
         self.reader_calls=0; self.read_error=False; self.config_drift=False
-        self.config=ApprovedConfiguration('clinic','test@example.invalid','rev1','host-approved',
+        self.config=ApprovedConfiguration(FIXTURE_CLINIC,'test@example.invalid','rev1','host-approved',
             ServiceProfile('service','test',30,buffer_before_minutes=5,buffer_after_minutes=5),
             Practitioner('professional',frozenset(['test'])),'unit',
             (Slot('slot','service','professional','unit',self.start,self.start+timedelta(minutes=35),
@@ -76,7 +79,7 @@ class ProviderTests(unittest.TestCase):
 
     @contextmanager
     def authority(self,clinic,digest):
-        self.assertEqual((clinic,digest),('clinic',self.contact))
+        self.assertEqual((clinic,digest),(FIXTURE_CLINIC,self.contact))
         self.locked=True
         try: yield self
         finally: self.locked=False
@@ -110,11 +113,11 @@ class ProviderTests(unittest.TestCase):
             start,end,now,self.blockers,fingerprint)
 
     def refresh(self):
-        return self.provider.refresh('clinic',object(),self.start-timedelta(days=1),self.start+timedelta(days=1))
+        return self.provider.refresh(FIXTURE_CLINIC,object(),self.start-timedelta(days=1),self.start+timedelta(days=1))
 
     def options(self):
         before=self.reader_calls
-        with self.provider('clinic',self.contact) as scope, self.connect() as conn, closing(conn.cursor()) as cur:
+        with self.provider(FIXTURE_CLINIC,self.contact) as scope, self.connect() as conn, closing(conn.cursor()) as cur:
             scope.begin(cur)
             result=scope.options(cur)
         self.assertEqual(self.reader_calls,before)
@@ -123,22 +126,22 @@ class ProviderTests(unittest.TestCase):
     def prepare_selection(self):
         evidence=self.refresh(); template=self.options()[0][1]
         self.now+=timedelta(seconds=1)
-        offer={'v':1,'id':'A'*32,'clinic':'clinic','contact':self.contact,
+        offer={'v':1,'id':'A'*32,'clinic':FIXTURE_CLINIC,'contact':self.contact,
             'created':(self.now-timedelta(seconds=1)).isoformat(),
             'expires':(self.now+timedelta(seconds=100)).isoformat(),
             'options':[['slot',self.start.isoformat()]],'calendar_bindings':{'slot':_encode(template)},
             'selected_at':self.now.isoformat()}
-        with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+        with self.provider(FIXTURE_CLINIC,self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur)
             scope.record_selection(cur,offer,'slot','c'*64,self.now)
             cur.execute('INSERT INTO nexus_family_pilot_sessions VALUES(%s,%s,%s)',
-                ('clinic',self.contact,json.dumps(offer)))
+                (FIXTURE_CLINIC,self.contact,json.dumps(offer)))
         binding=replace(template,source_event_digest=self.source,offer_sha256='d'*64)
         return offer,binding,evidence
 
     def test_refresh_persists_and_post_click_revalidation_is_local(self):
         offer,binding,original=self.prepare_selection()
-        with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+        with self.provider(FIXTURE_CLINIC,self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur)
             with self.assertRaisesRegex(ProviderUnavailable,'after selection'):
                 scope.revalidate_selection(cur,binding,offer)
@@ -146,7 +149,7 @@ class ProviderTests(unittest.TestCase):
         self.assertNotEqual(original,newer)
         self.assertEqual(self.options()[0][1].availability_ref,original)
         calls=self.reader_calls
-        with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+        with self.provider(FIXTURE_CLINIC,self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur)
             self.assertTrue(scope.revalidate_selection(cur,binding,offer))
             self.assertTrue(scope.check(cur,binding))
@@ -192,7 +195,7 @@ class ProviderTests(unittest.TestCase):
         with self.assertRaises(ProviderUnavailable): self.options()
         self.now+=timedelta(seconds=2)
         with self.assertRaisesRegex(ProviderUnavailable,'buffers'):
-            self.provider.refresh('clinic',object(),self.start,self.start+timedelta(hours=1))
+            self.provider.refresh(FIXTURE_CLINIC,object(),self.start,self.start+timedelta(hours=1))
 
     def test_common_unknown_hold_and_buffer_overlap_block_options(self):
         self.refresh()
@@ -215,7 +218,7 @@ class ProviderTests(unittest.TestCase):
         offer,binding,original=self.prepare_selection()
         self.now+=timedelta(seconds=1); self.refresh()
         offer['selected_at']=(self.now-timedelta(seconds=10)).isoformat()
-        with self.provider('clinic',self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+        with self.provider(FIXTURE_CLINIC,self.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur)
             with self.assertRaisesRegex(ProviderUnavailable,'explicit selection'):
                 scope.revalidate_selection(cur,binding,offer)

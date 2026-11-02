@@ -20,6 +20,9 @@ from nexus_adaptacao.family_supervised_calendar_worker import SupervisedCalendar
 from nexus_adaptacao.calendar_write_candidate import CalendarWriteCandidate,TestCalendarGrant,HttpResponse,WRITE_SCOPE
 from test_family_calendar_write_pg import guard_sql
 
+# Test-only binding parameter; production tenant guards remain unchanged.
+FIXTURE_CLINIC = 'clinic'
+
 class Cursor:
     def __init__(self,conn):self.conn=conn;self.cur=conn.db.cursor();self.special=None
     def __enter__(self):return self
@@ -98,7 +101,7 @@ class Tests(unittest.TestCase):
             authenticate_configuration=lambda cur,c:self.f.authorized,current_read_authority=self.authority,
             occupancy_authority=self.f.authority,snapshot_reader=self.snapshot,binding=self.a.binding,enabled=True)
         self.f.provider=self.provider;self.f.connect=self.connect
-        self.f.refresh=lambda:self.provider.refresh('clinic',None,self.f.start-timedelta(days=1),self.f.start+timedelta(days=1))
+        self.f.refresh=lambda:self.provider.refresh(FIXTURE_CLINIC,None,self.f.start-timedelta(days=1),self.f.start+timedelta(days=1))
         offer,binding,_=self.f.prepare_selection()
         # The older fixture omits ttl_seconds; use a valid synthetic offer with
         # exact original selection, never a production row or authorization.
@@ -112,8 +115,8 @@ class Tests(unittest.TestCase):
                 CREATE TABLE nexus_family_pilot_events(clinic_id TEXT,event_digest TEXT,sender_digest TEXT,reply_text TEXT,reply_payload TEXT,delivery_state TEXT,PRIMARY KEY(clinic_id,event_digest));
                 CREATE TABLE nexus_family_calendar_writes(clinic_id TEXT,operation_id TEXT,booking_id TEXT,slot_id TEXT,contact_digest TEXT,source_event_digest TEXT,binding_json TEXT,fingerprint TEXT,state TEXT,revision INTEGER,attempted_at TEXT,updated_at TEXT,event_id TEXT,etag TEXT,PRIMARY KEY(clinic_id,operation_id));''')
             db.execute('UPDATE nexus_family_pilot_sessions SET stage=?,selected_slot=?,offer_snapshot=? WHERE clinic_id=? AND contact_digest=?',
-                ('confirm','slot',json.dumps(offer),'clinic',self.f.contact))
-            db.execute('INSERT INTO nexus_family_pilot_contacts VALUES(?,?,?,?)',('clinic',self.f.contact,'PAI',True))
+                ('confirm','slot',json.dumps(offer),FIXTURE_CLINIC,self.f.contact))
+            db.execute('INSERT INTO nexus_family_pilot_contacts VALUES(?,?,?,?)',(FIXTURE_CLINIC,self.f.contact,'PAI',True))
         intent=binding.intent
         self.grant=TestCalendarGrant(intent.clinic_id,intent.calendar_id,intent.professional_id,intent.unit_id,
             self.f.now+timedelta(hours=1),'fixture-token-not-a-real-token-1234',(WRITE_SCOPE,),True)
@@ -129,15 +132,15 @@ class Tests(unittest.TestCase):
         self.composition=FamilyCalendarPilotComposition(calendar_provider=self.provider,calendar_adapter=self.adapter,enabled=True)
         self.worker=SupervisedCalendarWorker(composition=self.composition,authority=self.authority,enabled=True)
     def connect(self):return Connection(self)
-    def renew(self):return self.worker.refresh_after_selection(clinic_id='clinic',contact_digest=self.f.contact,offer_id=self.offer_id)
+    def renew(self):return self.worker.refresh_after_selection(clinic_id=FIXTURE_CLINIC,contact_digest=self.f.contact,offer_id=self.offer_id)
     def stage(self):
         # A synthetic already-verified confirmation event and its persisted offer.
         offer=json.dumps(self.offer,sort_keys=True,separators=(',',':'),ensure_ascii=True)
         b=replace(self.binding,offer_sha256=hashlib.sha256(offer.encode()).hexdigest())
-        with self.provider('clinic',self.f.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
+        with self.provider(FIXTURE_CLINIC,self.f.contact) as scope,self.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur);self.assertTrue(scope.revalidate_selection(cur,b,self.offer))
-            cur.execute('INSERT INTO nexus_family_pilot_bookings VALUES(%s,%s,%s,%s,%s)',('clinic','slot',self.f.contact,self.f.source,offer))
-            cur.execute('INSERT INTO nexus_family_pilot_events VALUES(%s,%s,%s,%s,%s,%s)',('clinic',self.f.source,self.f.contact,'',None,'none'))
+            cur.execute('INSERT INTO nexus_family_pilot_bookings VALUES(%s,%s,%s,%s,%s)',(FIXTURE_CLINIC,'slot',self.f.contact,self.f.source,offer))
+            cur.execute('INSERT INTO nexus_family_pilot_events VALUES(%s,%s,%s,%s,%s,%s)',(FIXTURE_CLINIC,self.f.source,self.f.contact,'',None,'none'))
             result=self.adapter.prepare_in_transaction(cur,b,scope.check)
             self.assertFalse(result.persisted)
         return b
@@ -147,10 +150,10 @@ class Tests(unittest.TestCase):
     def test_refresh_then_real_journal_applies_once_and_holds_reply_until_applied(self):
         self.f.now+=timedelta(seconds=1);evidence=self.renew();self.assertEqual(len(evidence),64)
         b=self.stage();self.assertEqual(self.state()[1],('none',''))
-        outcome=self.worker.run_once(clinic_id='clinic',operation_id=b.intent.operation_id)
+        outcome=self.worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id=b.intent.operation_id)
         self.assertEqual((outcome.state,outcome.confirmation_queued),('applied',True))
         self.assertEqual(self.state()[1][0],'queued');self.assertEqual(self.calls.count('POST'),1)
-        self.assertEqual(self.worker.run_once(clinic_id='clinic',operation_id=b.intent.operation_id).state,'applied')
+        self.assertEqual(self.worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id=b.intent.operation_id).state,'applied')
         self.assertEqual(self.calls.count('POST'),1)
     def test_conflict_after_selection_blocks_stage_and_keeps_reply_uncreated(self):
         self.f.now+=timedelta(seconds=1);self.busy=True;self.renew()
@@ -158,8 +161,8 @@ class Tests(unittest.TestCase):
         self.assertNotIn('POST',self.calls);self.assertIsNone(self.state()[1])
     def test_session_expired_or_foreign_contact_cannot_renew(self):
         self.f.now+=timedelta(seconds=1);before=len(self.calls)
-        with self.assertRaises(PermissionError):self.worker.refresh_after_selection(clinic_id='clinic',contact_digest='f'*64,offer_id=self.offer_id)
-        with self.assertRaises(PermissionError):self.worker.refresh_after_selection(clinic_id='clinic',contact_digest=self.f.contact,offer_id='F'*32)
+        with self.assertRaises(PermissionError):self.worker.refresh_after_selection(clinic_id=FIXTURE_CLINIC,contact_digest='f'*64,offer_id=self.offer_id)
+        with self.assertRaises(PermissionError):self.worker.refresh_after_selection(clinic_id=FIXTURE_CLINIC,contact_digest=self.f.contact,offer_id='F'*32)
         self.assertEqual(len(self.calls),before)
         self.f.now+=timedelta(hours=2)
         with self.assertRaises(PermissionError):self.renew()
@@ -189,23 +192,26 @@ class Tests(unittest.TestCase):
         self.assertNotIn('POST',self.calls)
     def test_timeout_reconciles_without_second_post_and_retains_reply(self):
         self.f.now+=timedelta(seconds=1);self.renew();b=self.stage();self.timeout=True
-        result=self.worker.run_once(clinic_id='clinic',operation_id=b.intent.operation_id)
+        result=self.worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id=b.intent.operation_id)
         self.assertEqual(result.state,'unknown');self.assertEqual(self.state()[1],('none',''))
-        self.worker.run_once(clinic_id='clinic',operation_id=b.intent.operation_id)
+        self.worker.run_once(clinic_id=FIXTURE_CLINIC,operation_id=b.intent.operation_id)
         self.assertEqual(self.calls.count('POST'),1);self.assertEqual(self.state()[1],('none',''))
     def test_foreign_recipient_cannot_reach_send_transport(self):
         from nexus_adaptacao.family_pilot_send_once import send_prepared_reply_once
         key='fixture-only-key-not-real-0123456789'
         registered='5511000000001';foreign='5511000000002';calls=[]
-        expected=hmac.new(key.encode(),('family_contact\0clinic\0'+registered).encode(),hashlib.sha256).hexdigest()
+        expected=hmac.new(key.encode(),('family_contact\0nexus-piloto\0'+registered).encode(),hashlib.sha256).hexdigest()
         class SendCursor:
             def __enter__(self):return self
             def __exit__(self,*args):pass
             def execute(self,sql,args=()):
                 calls.append((sql,args))
+                self.privileges=sql.lstrip().startswith("SELECT current_user='nexus_pilot_runtime_v1'")
                 if 'JOIN nexus_family_pilot_contacts' in sql:
                     self.assert_foreign=args[2]!=expected
-            def fetchone(self):return None
+            # Synthetic catalogue response; this negative tests recipient binding,
+            # not PostgreSQL privilege enforcement. The real guard still runs.
+            def fetchone(self):return (True,) if self.privileges else None
         class SendConnection:
             def __init__(self):self.cur=SendCursor()
             def __enter__(self):return self
@@ -220,7 +226,7 @@ class Tests(unittest.TestCase):
         with patch('nexus_adaptacao.google_service_scram_pg.connect_service',return_value=conn), \
              patch('urllib.request.build_opener',side_effect=AssertionError('Network forbidden')):
             with self.assertRaises(PermissionError):
-                send_prepared_reply_once(env,clinic_id='clinic',sender=foreign,event_digest='a'*64)
+                send_prepared_reply_once(env,clinic_id='nexus-piloto',sender=foreign,event_digest='a'*64)
         self.assertTrue(conn.cur.assert_foreign)
         self.assertFalse(any(sql.lstrip().startswith('UPDATE ') for sql,_ in calls))
 

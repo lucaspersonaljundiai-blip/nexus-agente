@@ -183,7 +183,8 @@ def _parse(raw: bytes, *, phone_id: str) -> dict:
             # branch, not just session termination (separately reviewed change).
             normalized = "PARAR"
     return {"kind": "message", "sender": sender,
-            "provider_id": provider_id, "body": normalized, "input_kind": input_kind}
+            "provider_id": provider_id, "body": normalized, "input_kind": input_kind,
+            **({'provider_timestamp':event['timestamp']}if 'timestamp'in event else {})}
 
 
 def _slots_available(cur, clinic_id: str) -> tuple[tuple[str,str], ...]:
@@ -771,7 +772,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
                          offer_ttl_seconds=None, capture_confirmation: bool = False,
                          calendar_enabled: bool = False, calendar_provider=None,
-                         calendar_adapter=None, cancel_adapter=None, waitlist_adapter=None) -> dict:
+                         calendar_adapter=None, cancel_adapter=None, waitlist_adapter=None, waitlist_handoff=None, waitlist_bridge=None) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
@@ -809,7 +810,21 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         if (not calendar_enabled or type(cancel_adapter) is not FamilyCancelIntegrationPG
                 or cancel_adapter.provider is not calendar_provider):
             raise ValueError('Protected cancellation integration required')
+    if waitlist_handoff is not None:
+        from .family_waitlist_handoff_pg import FamilyWaitlistHandoffPG
+        if (not calendar_enabled or type(waitlist_handoff) is not FamilyWaitlistHandoffPG
+                or waitlist_adapter is not waitlist_handoff.waitlist
+                or waitlist_handoff.waitlist.provider is not calendar_provider
+                or not hmac.compare_digest(waitlist_handoff.key,digest_key)):
+            raise ValueError('Protected waitlist handoff required')
+    if waitlist_bridge is not None:
+        from .family_waitlist_confirmation_bridge import FamilyWaitlistConfirmationBridge
+        if (type(waitlist_bridge) is not FamilyWaitlistConfirmationBridge
+                or waitlist_bridge.handoff is not waitlist_handoff or waitlist_bridge.enabled is not True):
+            raise ValueError('Protected same-host response bridge required')
     event = _parse(raw, phone_id=test_phone_number_id)
+    if event['kind']=='message' and event['body'].startswith('NXW1.') and waitlist_handoff is None:
+        raise PermissionError('Waitlist handoff disabled; no response queued')
     sender_digest = _digest(digest_key, "family_contact", clinic_id, event["sender"])
     event_digest = _digest(digest_key, "family_pilot_event", clinic_id,
                            event["kind"], event["provider_id"],
@@ -837,6 +852,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             if participant is None:
                 raise NotPilotMessage()
             role, consent = participant
+            if event['kind']=='message' and event['body'].startswith('NXW1.') and (role not in ('PAI','MAE','IRMA','ESPOSA') or consent is not True):
+                raise PermissionError('Current consenting patient required for handoff')
             receipt=None
             if event["kind"] == "status":
                 # Do this before legacy event deduplication: a redelivered old
@@ -858,6 +875,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             calendar_selected = {}
             cancel_pending = {}
             waitlist_action = None
+            waitlist_input = False
+            waitlist_confirmation = None
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -890,6 +909,17 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     # Explicit enrollment acknowledgement, NOT a prepared offer.
                     reply=('Pedido de fila recebido para validacao. Nenhuma vaga reservada ou convite enviado.'
                            if waitlist_action=='ENTRAR NA FILA' else 'Saida da fila registrada. Nenhuma reserva alterada.')
+                elif (waitlist_handoff is not None and role in ('PAI','MAE','IRMA','ESPOSA')
+                        and event['body'].startswith('NXW1.')):
+                    # Reserved internal flow: no reply plan, no sender/outbox.
+                    # The concrete adapter verifies HMAC and correlated delivery
+                    # after this signed input event is persisted below.
+                    waitlist_input=True;reply='';outcome='waitlist_interest'
+                    if waitlist_bridge is not None:
+                        waitlist_confirmation=waitlist_bridge.preview(cur,parsed=event,clinic=clinic_id,
+                            contact=sender_digest,event=event_digest)
+                        if waitlist_confirmation is not None:
+                            reply_plan=waitlist_confirmation;reply=reply_plan['text']
                 elif role=='MEDICO' and cancel_adapter is not None:
                     reply=(cancel_adapter.doctor_view(cur,clinic_id,sender_digest)
                         if event['body'] in ('AGENDA','RESUMO','NEXUS MEDICO','ACEITO')
@@ -959,7 +989,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     outcome = "confirmed"
                 elif reply.startswith(("Outro participante", "Esse horario", "A vaga nao")):
                     outcome = "slot_conflict"
-            if reply_plan:
+            if reply_plan and waitlist_confirmation is None:
                 from .family_pilot_buttons import validate_slot_payload
                 validate_slot_payload(reply_plan)
                 if reply_plan["interactive"]["body"]["text"] != reply:
@@ -976,6 +1006,13 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 (clinic_id,event_digest,sender_digest,reply,
                  json.dumps(reply_plan, separators=(",", ":")) if reply_plan else None,
                  "queued" if reply and not calendar_selected else "none"))
+            if waitlist_input:
+                handoff_result=waitlist_handoff.consume(cur,clinic=clinic_id,contact=sender_digest,event=event_digest,
+                    text=event['body'],input_kind=event.get('input_kind','text'))
+                if waitlist_confirmation is not None:
+                    if handoff_result!='selected':raise PermissionError('Only selection may prepare a response')
+                    waitlist_bridge.record(cur,parsed=event,clinic=clinic_id,contact=sender_digest,
+                        event=event_digest,plan=waitlist_confirmation)
             if waitlist_action is not None:
                 waitlist_adapter.record_action(cur,clinic=clinic_id,contact=sender_digest,
                     event=event_digest,action=waitlist_action)
@@ -989,6 +1026,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             "kind": event["kind"], "real_booking": False, "receipt": receipt}
     # Internal-only locator, after the outer transaction has committed. No raw
     # recipient is returned; the HTTP host must never serialize this field.
+    if waitlist_confirmation is not None:
+        result['_private_waitlist_confirmation']=(clinic_id,event_digest)
     if calendar_pending:
         binding=calendar_pending['binding']
         result['_private_staged']=(binding.intent.clinic_id,binding.contact_digest,
