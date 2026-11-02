@@ -8,7 +8,7 @@ import re
 from datetime import datetime, timezone, timedelta
 from .integration_envelope import inspect_signed_webhook, _reject_duplicate_json_fields
 from .family_pilot_pg import _parse, _digest
-from .family_role_policy import allowed_patient_roles
+from .family_role_policy import PATIENT_ROLES, allowed_patient_roles
 
 ENABLE = 'NEXUS_FAMILY_CONSENT_ONLY_ENABLED'
 OPEN = 'NEXUS_FAMILY_CONSENT_ONLY_OPENS_AT'
@@ -17,7 +17,10 @@ PATH = '/webhooks/whatsapp'
 CLINIC = 'nexus-piloto'
 PHONE = '1368227223044885'
 WABA = '3490306064464716'
-ROLES = frozenset(('MAE', 'IRMA'))
+# Legacy role names are opaque patient slots, not verified family relationships.
+# A slot is still eligible only when explicitly enabled by the runtime policy.
+ROLES = PATIENT_ROLES
+REQUIRED_BASE_ROLES = frozenset(('MAE', 'IRMA'))
 OFF = ('NEXUS_OPERATOR_SUPERVISOR_ENABLED', 'NEXUS_OPERATOR_PILOT_REFRESH_ENABLED',
        'NEXUS_OPERATOR_PILOT_CANCEL_ENABLED', 'NEXUS_OPERATOR_PILOT_RESCHEDULE_ENABLED')
 
@@ -38,7 +41,7 @@ def configuration(env, now):
     require(env.get(ENABLE) == '1' and all(env.get(k) in (None, '', '0') for k in OFF))
     opened, closed = instant(env.get(OPEN)), instant(env.get(CLOSE))
     require(timedelta(0) < closed-opened <= timedelta(hours=24) and opened <= now < closed)
-    require(ROLES <= set(allowed_patient_roles(env)))
+    require(REQUIRED_BASE_ROLES <= set(allowed_patient_roles(env)))
     require(env.get('NEXUS_META_TEST_PHONE_NUMBER_ID') == PHONE)
     routes = json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'], object_pairs_hook=_reject_duplicate_json_fields)
     require(routes == {CLINIC: PHONE})

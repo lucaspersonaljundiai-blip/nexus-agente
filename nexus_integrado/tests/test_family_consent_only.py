@@ -98,10 +98,28 @@ class ConsentTests(unittest.TestCase):
             db=DB();self.run_persist(parsed(text),db);self.assertFalse(db.state['consent']);self.assertEqual(len(db.state['events']),1)
             self.assertFalse(any('bookings' in sql or 'sessions' in sql or 'google_' in sql for sql,_ in db.sql))
     def test_08_unregistered_or_other_role(self):
-        for role in (None,'PAI','MEDICO','ESPOSA'):
+        for role in (None,'MEDICO','ESPOSA','UNKNOWN'):
             db=DB();db.role=role
             with self.assertRaises(PermissionError):self.run_persist(parsed(),db)
             self.assertFalse(db.state['consent']);self.assertEqual(db.committed,0)
+    def test_four_existing_patient_slots_require_explicit_policy(self):
+        env = dict(ENV, NEXUS_FAMILY_SEND_ALLOWED_ROLES='PAI,ESPOSA,MAE,IRMA')
+        for role in ('PAI', 'ESPOSA', 'MAE', 'IRMA'):
+            db=DB();db.role=role
+            self.run_persist(parsed(),db,env)
+            self.assertTrue(db.state['consent'])
+            self.run_persist(parsed('PARAR','wamid.stop'),db,env)
+            self.assertFalse(db.state['consent'])
+            self.assertFalse(any('bookings' in sql or 'sessions' in sql or 'google_' in sql for sql,_ in db.sql))
+    def test_existing_pai_slot_supported_without_fourth_role_enablement(self):
+        db=DB();db.role='PAI';db.state['consent']=True
+        self.run_persist(parsed('UNSUPPORTED'),db)
+        self.assertTrue(db.state['consent'])
+    def test_fourth_slot_cannot_bypass_policy(self):
+        db=DB();db.role='ESPOSA'
+        with self.assertRaises(PermissionError):self.run_persist(parsed(),db)
+        self.assertEqual(db.committed,0)
+        self.assertFalse(db.state['consent'])
     def test_09_insert_failure_rolls_back_consent(self):
         db=DB();db.fail='insert'
         with self.assertRaises(OSError):self.run_persist(parsed(),db)
