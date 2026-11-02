@@ -30,6 +30,7 @@ class SupervisedHost:
         self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True,admission=admission)
         self._briefing=None;self._next_briefing=0.0;self._admission=admission
         self._waitlist=None;self._next_waitlist=0.0
+        self._waitlist_first=None;self._waitlist_first_send_env=None
         self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
@@ -122,6 +123,8 @@ class SupervisedHost:
             with self._admission.operation(kind='worker'):
                 self._waitlist.tick()
                 if self._waitlist._handoff is not None:self._waitlist._handoff.tick()
+                if self._waitlist_first is not None:
+                    self._waitlist_first.tick(send_env=self._waitlist_first_send_env)
         except Exception:
             logging.getLogger('nexus.meta.family').warning('NEXUS_WAITLIST result=unavailable')
 
@@ -168,11 +171,19 @@ def create_operator_supervised_host(*, google_runtime, provider, authority, snap
         policies, vault, transport_factory, clock, capacity, enabled=False, admission=None,
         cancel_enabled=False,reschedule_enabled=False,run_window_required=False,
         briefing_enabled=False,briefing_doctor_digest=None,waitlist_enabled=False,
-        waitlist_handoff_enabled=False,waitlist_handoff_digest_key=None,waitlist_confirmation_enabled=False):
+        waitlist_handoff_enabled=False,waitlist_handoff_digest_key=None,waitlist_confirmation_enabled=False,
+        waitlist_first_offer_enabled=False,waitlist_recipient_cipher=None,waitlist_recipient_index_key=None,
+        waitlist_first_send_env=None,waitlist_booking_enabled=False):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
+    if (type(waitlist_booking_enabled) is not bool or (waitlist_booking_enabled
+            and (not waitlist_confirmation_enabled or not getattr(provider,'episodes_enabled',False)))):
+        raise ValueError('Waitlist booking requires explicit confirmation and episode gates')
     if type(waitlist_enabled) is not bool:raise ValueError('Explicit waitlist gate required')
+    if (type(waitlist_first_offer_enabled) is not bool or (waitlist_first_offer_enabled
+            and (not waitlist_confirmation_enabled or type(waitlist_first_send_env) is not dict))):
+        raise ValueError('Initial offer requires full handoff and explicit existing send configuration')
     if type(waitlist_confirmation_enabled)is not bool or (waitlist_confirmation_enabled and not waitlist_handoff_enabled):
         raise ValueError('Confirmation requires explicit finite handoff')
     if type(waitlist_handoff_enabled) is not bool or (waitlist_handoff_enabled and not waitlist_enabled):
@@ -224,11 +235,20 @@ def create_operator_supervised_host(*, google_runtime, provider, authority, snap
         if waitlist_handoff_enabled:
             from .family_waitlist_handoff_pg import FamilyWaitlistHandoffPG
             host._waitlist._handoff=FamilyWaitlistHandoffPG(waitlist=host._waitlist,
-                digest_key=waitlist_handoff_digest_key,enabled=True)
+                digest_key=waitlist_handoff_digest_key,enabled=True,booking_enabled=waitlist_booking_enabled)
             worker._composition._waitlist_handoff=host._waitlist._handoff
             if waitlist_confirmation_enabled:
                 from .family_waitlist_confirmation_bridge import FamilyWaitlistConfirmationBridge
                 worker._composition._waitlist_bridge=FamilyWaitlistConfirmationBridge(handoff=host._waitlist._handoff,admission=admission,enabled=True)
+        if waitlist_first_offer_enabled:
+            from .family_waitlist_recipient_pg import FamilyWaitlistRecipientPG
+            from .family_waitlist_first_offer_pg import FamilyWaitlistFirstOfferPG
+            host._waitlist._recipients=FamilyWaitlistRecipientPG(waitlist=host._waitlist,
+                digest_key=waitlist_handoff_digest_key,cipher=waitlist_recipient_cipher,
+                index_key=waitlist_recipient_index_key,enabled=True)
+            host._waitlist_first=FamilyWaitlistFirstOfferPG(handoff=host._waitlist._handoff,
+                admission=admission,recipients=host._waitlist._recipients,enabled=True)
+            host._waitlist_first_send_env=dict(waitlist_first_send_env)
         worker._composition._waitlist=host._waitlist
         worker._composition._cancel._waitlist_release=host._waitlist.record_release
     return host

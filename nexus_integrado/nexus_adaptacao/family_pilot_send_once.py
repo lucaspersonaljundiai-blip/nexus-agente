@@ -27,15 +27,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
-                             event_digest: str, pre_http_check=None, waitlist_bridge=None) -> dict:
-    """Claim -> commit -> one provider attempt -> record accepted/unknown.
-
-    Returning 'accepted' proves Meta accepted a send, NOT device delivery.
-    Passing a stale/replayed event cannot send a second reply.
-    """
-    if pre_http_check is not None and not callable(pre_http_check):
-        raise ValueError('Invalid pre-send check')
+def _send_settings(env, *, clinic_id, sender):
+    """Shared legacy send gates, not destination custody or dispatch authority."""
     if (env.get("NEXUS_META_FAMILY_PILOT_ENABLED") != "1" or
             env.get("NEXUS_META_FAMILY_PILOT_SEND_ENABLED") != "1" or
             env.get("NEXUS_META_FAMILY_SEND_APPROVED") != "1"):
@@ -54,8 +47,6 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
         raise ValueError("Missing clinic")
     if type(sender) is not str or not _TO.fullmatch(sender):
         raise ValueError("Invalid pilot sender")
-    if type(event_digest) is not str or not _MSG.fullmatch(event_digest):
-        raise ValueError("Invalid event digest")
     phone = env.get("NEXUS_META_TEST_PHONE_NUMBER_ID", "")
     if phone != _TEST_PHONE:
         raise PermissionError("Only Meta test number")
@@ -69,12 +60,72 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             not isinstance(version,str) or not _VERSION.fullmatch(version) or
             not isinstance(dsn,str) or not dsn.startswith(("postgresql://","postgres://"))):
         raise ValueError("Incomplete pilot configuration")
+    return dict(key=key.encode("utf-8"), token=token, version=version, phone=phone,
+                dsn=dsn, allowed_roles=allowed_roles)
+
+
+def _provider_attempt(settings, outbound, *, pre_http_check=None):
+    """One bounded, no-redirect transport attempt; caller must commit its claim first.
+
+    No retry and no delivery assertion. A failed revalidation returns ambiguity
+    to the owning durable ledger, which must forbid replay after its claim.
+    """
+    req = urllib.request.Request(
+        "https://graph.facebook.com/" + settings["version"] + "/" + settings["phone"] + "/messages",
+        data=json.dumps(outbound,separators=(",",":"),ensure_ascii=True).encode("ascii"),
+        method="POST", headers={
+            "Authorization":"Bearer " + settings["token"],
+            "Content-Type":"application/json", "Accept":"application/json",
+        })
+    accepted=False
+    provider_id=None
+    try:
+        if pre_http_check is not None:
+            try: permitted=pre_http_check() is True
+            except Exception: permitted=False
+            if not permitted:raise OSError('Pre-send authorization unavailable')
+        with urllib.request.build_opener(_NoRedirect).open(req,timeout=10) as response:
+            if response.status == 200:
+                raw_response=response.read(4097)
+                from .integration_envelope import _reject_duplicate_json_fields
+                if len(raw_response)>4096:
+                    raise ValueError("Oversize provider response")
+                payload=json.loads(raw_response, object_pairs_hook=_reject_duplicate_json_fields)
+                messages=payload.get("messages") if type(payload) is dict else None
+                from .family_pilot_receipts import _PROVIDER
+                accepted=(type(messages) is list and len(messages)==1 and
+                          type(messages[0]) is dict and
+                          type(messages[0].get("id")) is str and
+                          _PROVIDER.fullmatch(messages[0]["id"]) is not None)
+                if accepted:
+                    provider_id=messages[0]["id"]
+    except (urllib.error.URLError, OSError, ValueError, TypeError,
+            json.JSONDecodeError):
+        pass
+    return accepted, provider_id
+
+
+def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
+                             event_digest: str, pre_http_check=None, waitlist_bridge=None) -> dict:
+    """Claim -> commit -> one provider attempt -> record accepted/unknown.
+
+    Returning 'accepted' proves Meta accepted a send, NOT device delivery.
+    Passing a stale/replayed event cannot send a second reply.
+    """
+    if pre_http_check is not None and not callable(pre_http_check):
+        raise ValueError('Invalid pre-send check')
+    settings = _send_settings(env, clinic_id=clinic_id, sender=sender)
+    key, phone, dsn, allowed_roles = (settings[k] for k in ('key','phone','dsn','allowed_roles'))
+    if type(event_digest) is not str or not _MSG.fullmatch(event_digest):
+        raise ValueError("Invalid event digest")
     if waitlist_bridge is not None:
         from .family_waitlist_confirmation_bridge import FamilyWaitlistConfirmationBridge
-        if (type(waitlist_bridge) is not FamilyWaitlistConfirmationBridge or waitlist_bridge.enabled is not True
-                or not hmac.compare_digest(waitlist_bridge.handoff.key,key.encode('utf-8'))):
+        from .family_waitlist_first_offer_pg import FamilyWaitlistFirstOfferPG
+        if (type(waitlist_bridge) not in (FamilyWaitlistConfirmationBridge, FamilyWaitlistFirstOfferPG)
+                or waitlist_bridge.enabled is not True
+                or not hmac.compare_digest(waitlist_bridge.handoff.key,key)):
             raise PermissionError('Protected response bridge required')
-    sender_digest = hmac.new(key.encode("utf-8"),
+    sender_digest = hmac.new(key,
         ("family_contact\0" + clinic_id + "\0" + sender).encode("utf-8"),
         hashlib.sha256).hexdigest()
     from .google_service_scram_pg import connect_service
@@ -120,41 +171,13 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             if cur.rowcount != 1:
                 raise PermissionError("Already attempted")
     # Claim committed before HTTP. A connection exception will never retry.
-    req = urllib.request.Request(
-        "https://graph.facebook.com/" + version + "/" + phone + "/messages",
-        data=json.dumps(outbound,separators=(",",":"),ensure_ascii=True).encode("ascii"),
-        method="POST", headers={
-            "Authorization":"Bearer " + token,
-            "Content-Type":"application/json", "Accept":"application/json",
-        })
-    accepted=False
-    provider_id=None
-    try:
-        if pre_http_check is not None:
-            try: permitted=pre_http_check() is True
-            except Exception: permitted=False
-            if not permitted:raise OSError('Pre-send authorization unavailable')
+    def before_http():
+        if pre_http_check is not None and pre_http_check() is not True:
+            return False
         if waitlist_bridge is not None:
-            try:waitlist_bridge.before_http(clinic=clinic_id,sender=sender,event=event_digest,permit=permit)
-            except Exception:raise OSError('Response authority unavailable') from None
-        with urllib.request.build_opener(_NoRedirect).open(req,timeout=10) as response:
-            if response.status == 200:
-                raw_response=response.read(4097)
-                from .integration_envelope import _reject_duplicate_json_fields
-                if len(raw_response)>4096:
-                    raise ValueError("Oversize provider response")
-                payload=json.loads(raw_response, object_pairs_hook=_reject_duplicate_json_fields)
-                messages=payload.get("messages") if type(payload) is dict else None
-                from .family_pilot_receipts import _PROVIDER
-                accepted=(type(messages) is list and len(messages)==1 and
-                          type(messages[0]) is dict and
-                          type(messages[0].get("id")) is str and
-                          _PROVIDER.fullmatch(messages[0]["id"]) is not None)
-                if accepted:
-                    provider_id=messages[0]["id"]
-    except (urllib.error.URLError, OSError, ValueError, TypeError,
-            json.JSONDecodeError):
-        pass
+            waitlist_bridge.before_http(clinic=clinic_id,sender=sender,event=event_digest,permit=permit)
+        return True
+    accepted, provider_id = _provider_attempt(settings, outbound, pre_http_check=before_http)
     correlation=None
     persisted=False
     try:
@@ -165,7 +188,7 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
                     from .family_pilot_receipts import bind_accepted_reply
                     correlation=bind_accepted_reply(cur, event_digest=event_digest,
                         clinic_id=clinic_id, phone_id=phone, sender_digest=sender_digest,
-                        provider_id=provider_id, digest_key=key.encode("utf-8"))
+                        provider_id=provider_id, digest_key=key)
                 cur.execute("""UPDATE nexus_family_pilot_events
                     SET delivery_state=%s
                     WHERE clinic_id=%s AND event_digest=%s

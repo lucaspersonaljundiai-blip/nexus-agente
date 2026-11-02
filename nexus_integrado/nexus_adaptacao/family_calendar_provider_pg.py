@@ -135,13 +135,15 @@ def _validate_snapshot(snap, config, now):
 
 class FamilyCalendarProviderPG:
     def __init__(self, connect, load_configuration, authenticate_configuration, authority=None,
-                 *, reader=None, enabled=False):
+                 *, reader=None, enabled=False, episodes_enabled=False):
         self.connect=connect
         self.load_configuration=load_configuration
         self.authenticate_configuration=authenticate_configuration
         self.authority=authority
         self.reader=reader or _reader
         self.enabled=enabled
+        if type(episodes_enabled) is not bool: raise ValueError("Invalid episode mode")
+        self.episodes_enabled=episodes_enabled
 
     def _config(self,cur,clinic):
         if self.enabled is not True or not all(callable(x) for x in (
@@ -227,6 +229,18 @@ class _Scope:
         # This is not a session lock held across provider I/O.
         self.owner.begin(cur)
 
+    @property
+    def episodes_enabled(self):
+        return self.provider.episodes_enabled
+
+    def require_released_predecessors(self,cur):
+        if not self.episodes_enabled: raise ProviderUnavailable('Episodes disabled')
+        return self.owner.require_released_predecessors(cur)
+
+    def admit_episode(self,cur,binding):
+        if not self.episodes_enabled: raise ProviderUnavailable('Episodes disabled')
+        return self.owner.admit_episode(cur,binding)
+
     def prepare(self,cur,binding):
         return self.owner.prepare(cur,binding)
 
@@ -306,7 +320,10 @@ class _Scope:
         slot=next((s for s in c.slots if s.slot_id==binding.slot_id),None)
         if slot is None: return None
         expected=self._template(c,slot,binding.availability_ref)
-        if (binding.intent!=expected.intent or binding.contact_digest!=self.digest
+        from .family_calendar_write_pg import _episode_template
+        if binding.episode_id is not None and not self.episodes_enabled:
+            raise ProviderUnavailable('Episodes disabled')
+        if (_episode_template(binding).intent!=expected.intent or binding.contact_digest!=self.digest
                 or binding.mapping_revision!=c.revision): return None
         cur.execute('''SELECT configuration_sha FROM nexus_family_calendar_evidence
             WHERE clinic_id=%s AND evidence_id=%s''',(self.clinic,binding.availability_ref))

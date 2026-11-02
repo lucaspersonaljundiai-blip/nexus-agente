@@ -14,7 +14,7 @@ Only applied+outbox commit releases the existing sender. No message is sent.
 Unknown/recovered attempted work uses GET reconciliation only, even on 404.
 """
 from contextlib import closing
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 import hashlib
 import json
@@ -42,6 +42,7 @@ class BookingBinding:
     offer_sha256: str
     mapping_revision: str
     availability_ref: str
+    episode_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,8 @@ def _validate(binding):
     for value in (binding.contact_digest, binding.source_event_digest, binding.offer_sha256):
         if type(value) is not str or not _HEX.fullmatch(value):
             raise CalendarJournalRejected('Invalid source binding')
+    if binding.episode_id is not None:
+        _episode_template(binding)  # validates final identity, never grants consent
     if (type(i.calendar_id) is not str or not i.calendar_id
             or any(not isinstance(t, datetime) or t.tzinfo is None or t.utcoffset() is None
                    for t in (i.start, i.end)) or i.start >= i.end):
@@ -79,6 +82,9 @@ def _validate(binding):
 def _encode(binding):
     _validate(binding)
     value = asdict(binding)
+    # Historical v1 bytes/fingerprints are never rewritten by a new default.
+    if binding.episode_id is None:
+        del value['episode_id']
     value['intent']['start'] = binding.intent.start.isoformat()
     value['intent']['end'] = binding.intent.end.isoformat()
     return _canonical(value)
@@ -93,6 +99,44 @@ def _decode(raw):
     if _encode(binding) != raw:
         raise CalendarJournalRejected('Stored binding is not canonical')
     return binding
+
+
+def _episode_digest(binding):
+    return hashlib.sha256(_canonical(['nexus-reservation-episode-v2',
+        binding.intent.clinic_id,binding.contact_digest,binding.source_event_digest,
+        binding.offer_sha256]).encode()).hexdigest()
+
+
+def _episode_template(binding):
+    """Return the unchanged persisted proposal; not a booking authority."""
+    if binding.episode_id is None:
+        return replace(binding,source_event_digest='0'*64,offer_sha256='0'*64)
+    digest=_episode_digest(binding)
+    if (binding.source_event_digest=='0'*64 or binding.offer_sha256=='0'*64
+            or binding.episode_id!='ep2:'+digest
+            or binding.intent.booking_id!=binding.episode_id
+            or binding.intent.operation_id!='create2:'+digest):
+        raise CalendarJournalRejected('Episode binding differs')
+    legacy=hashlib.sha256(_canonical([binding.intent.clinic_id,binding.contact_digest,
+        binding.mapping_revision,binding.slot_id]).encode()).hexdigest()
+    return replace(binding,intent=replace(binding.intent,booking_id=legacy,operation_id=legacy),
+        source_event_digest='0'*64,offer_sha256='0'*64,episode_id=None)
+
+
+def finalize_episode(template, *, event_digest, offer_sha256):
+    """Deterministic ID only: ingest still must persist and authorize the source."""
+    _validate(template)
+    if (template.episode_id is not None or template.source_event_digest!='0'*64
+            or template.offer_sha256!='0'*64):
+        raise CalendarJournalRejected('Preconfirmation proposal required')
+    bound=replace(template,source_event_digest=event_digest,offer_sha256=offer_sha256)
+    digest=_episode_digest(bound)
+    bound=replace(bound,episode_id='ep2:'+digest,
+        intent=replace(bound.intent,booking_id='ep2:'+digest,operation_id='create2:'+digest))
+    _validate(bound)
+    if _episode_template(bound)!=template:
+        raise CalendarJournalRejected('Canonical proposal mapping required')
+    return bound
 
 
 class FamilyCalendarWritePG:
@@ -142,7 +186,8 @@ class FamilyCalendarWritePG:
           ON e.clinic_id=b.clinic_id AND e.event_digest=b.confirmation_event_digest
           AND e.sender_digest=b.contact_digest
           WHERE b.clinic_id=%s AND b.slot_id=%s AND b.contact_digest=%s
-          FOR UPDATE OF b,e''', (i.clinic_id, binding.slot_id, binding.contact_digest))
+          AND b.confirmation_event_digest=%s
+          FOR UPDATE OF b,e''', (i.clinic_id, binding.slot_id, binding.contact_digest, binding.source_event_digest))
         row = cur.fetchone()
         if (not row or row[0] != binding.source_event_digest
                 or row[2:] != ('none', '', None) or type(row[1]) is not str):

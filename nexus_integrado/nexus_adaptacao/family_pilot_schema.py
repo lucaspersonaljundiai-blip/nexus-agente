@@ -26,7 +26,7 @@ def schema_boundary(function):
 
 
 @schema_boundary
-def require_runtime_schema(cur, *, capture_confirmation=False):
+def require_runtime_schema(cur, *, capture_confirmation=False, episodes_enabled=False):
     """Check required relations/columns read-only, before any ACK or mutation.
 
     WHERE FALSE avoids reading participant data. PostgreSQL resolves every
@@ -60,3 +60,8 @@ def require_runtime_schema(cur, *, capture_confirmation=False):
     if capture_confirmation:
         cur.execute("""SELECT confirmation_event_digest,confirmation_offer_snapshot
             FROM nexus_family_pilot_bookings WHERE FALSE""")
+
+
+    if episodes_enabled:
+        cur.execute("SELECT episode_id FROM nexus_family_pilot_bookings WHERE FALSE")
+        cur.execute("SELECT booking_id FROM nexus_family_cancel_confirmations WHERE FALSE")

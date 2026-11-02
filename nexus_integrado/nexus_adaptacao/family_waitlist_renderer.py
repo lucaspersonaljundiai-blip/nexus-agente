@@ -1,12 +1,12 @@
-"""Pure renderer only. NOT wired to any production sender, flag or endpoint.
+"""Pure renderer; protected first-offer/confirmation bridges own send authority.
 
-No network, persistence, consent assertion or send authority. The current sender
-continues rejecting this reserved plan. Future delivery requires independently
-reviewed destination custody/conversation policy/dispatch ownership.
+No network, persistence, consent assertion or send authority. Generic sender
+continues rejecting this reserved plan; only exact, separately enabled bridges
+can use this renderer after current custody/policy/dispatch revalidation.
 """
 from datetime import datetime
 import re,hashlib,hmac
-from .family_waitlist_handoff_pg import canonical,payload
+from .family_waitlist_handoff_pg import canonical,payload,protocol
 from .family_pilot_pg import _read_offer
 
 
@@ -24,6 +24,7 @@ def render_waitlist_plan(*,to,reply,plan,offer,digest_key,now,step):
         raise ValueError('Invalid protected waitlist render inputs')
     keys={'v','id','clinic','contact','run','operation','slot','slot_digest','created','expires',
           'ttl_seconds','options','calendar_bindings'}
+    if protocol(offer)==2:keys|={'handoff_version','purpose'}
     if set(offer)!=keys or any(type(offer[k]) is not str or not 1<=len(offer[k])<=200 for k in ('clinic','run','operation','slot')):
         raise ValueError('Exact bounded waitlist offer required')
     if (type(offer['contact']) is not str or type(offer['slot_digest']) is not str

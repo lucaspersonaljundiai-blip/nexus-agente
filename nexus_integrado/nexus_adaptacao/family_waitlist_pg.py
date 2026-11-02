@@ -33,6 +33,7 @@ class FamilyWaitlistPG:
             raise ValueError('Explicit finite waitlist host required')
         self.provider,self.clinic,self.run,self.active,self.refresh,self.enabled=provider,clinic,run_id,still_active,refresh,enabled
         self._handoff=None
+        self._recipients=None
     def _window(self,cur):
         w=locked_current_window(cur,self.clinic)
         if (not self.enabled or self.active() is not True or w['run_id']!=self.run or

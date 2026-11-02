@@ -12,17 +12,70 @@ from .family_pilot_window import bootstrap, phase, phase_reply
 _ROLES = ("PAI","ESPOSA","MAE","IRMA","MEDICO")
 
 
-def prepare_family_report(cur, clinic_id: str) -> dict:
+def prepare_family_report(cur, clinic_id: str, *, episodes_enabled=False) -> dict:
     if not isinstance(clinic_id,str) or not clinic_id:
         raise ValueError("Missing tenant")
+    if type(episodes_enabled) is not bool:
+        raise ValueError('Explicit episode reporting mode required')
     bootstrap(cur)
+    # Old report callers must fail closed after migration, even when there is
+    # only one historical (already cancelled) row. Reading a catalogue does not
+    # activate the feature or execute a migration.
+    cur.execute("""SELECT EXISTS (SELECT 1 FROM pg_attribute
+        WHERE attrelid=to_regclass('nexus_family_pilot_bookings')
+          AND attname='episode_id' AND NOT attisdropped)""")
+    migrated=cur.fetchone()
+    if migrated not in ((True,), (False,)):
+        raise ValueError('Report schema evidence unavailable')
+    if migrated[0] is not episodes_enabled:
+        raise ValueError('Explicit episode-aware report required for migrated schema')
     state=phase(cur, clinic_id)
     cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
         WHERE clinic_id=%s""",(clinic_id,))
     enrolled={r[0]:bool(r[1]) for r in cur.fetchall()}
-    cur.execute("""SELECT role,slot_id FROM nexus_family_pilot_bookings
-        WHERE clinic_id=%s""",(clinic_id,))
-    booked={role:slot for role,slot in cur.fetchall()}
+    # These are ledger states, not release proofs or fresh availability.
+    # Admission continues to require the occupancy/release authority.
+    history=[]
+    current={}
+    if episodes_enabled:
+        cur.execute("""SELECT f.role,f.slot_id,f.episode_id,j.booking_id,j.state,
+            b.active,b.pending,b.revision,b.starts,b.ends
+            FROM nexus_family_pilot_bookings f
+            LEFT JOIN nexus_family_calendar_writes j ON j.clinic_id=f.clinic_id
+                AND j.contact_digest=f.contact_digest AND j.slot_id=f.slot_id
+                AND j.source_event_digest=f.confirmation_event_digest
+            LEFT JOIN morpheus_changes_v1.bookings b ON b.clinic=j.clinic_id
+                AND b.booking=j.booking_id
+            WHERE f.clinic_id=%s ORDER BY f.created_at,f.episode_id""",(clinic_id,))
+        seen=set()
+        for role,slot,episode,booking,write_state,active,pending,revision,start,end in cur.fetchall():
+            if episode in seen or role not in _ROLES[:4]:
+                raise ValueError('Ambiguous episode report')
+            seen.add(episode)
+            proven=(write_state=='applied' and type(active) is bool and
+                    type(revision) is int and revision in (0,1,2) and
+                    start is not None and end is not None)
+            status=('cancelled' if proven and not active and pending is None else
+                    'change_pending' if proven and pending is not None else
+                    'confirmed' if proven and active else 'unresolved')
+            item=dict(role=role.lower(),episode_id=episode,booking_id=booking,
+                original_slot=slot,status=status,revision=revision,
+                starts_at_utc=start.isoformat() if start is not None else None,
+                ends_at_utc=end.isoformat() if end is not None else None)
+            history.append(item)
+            if status=='confirmed':
+                if role in current:raise ValueError('Multiple current episodes for participant')
+                current[role]=item
+        # The initial offered slot is not the destination after rescheduling.
+        booked={role:item['original_slot'] if item['revision']==0 else None
+                for role,item in current.items()}
+    else:
+        cur.execute("""SELECT role,slot_id FROM nexus_family_pilot_bookings
+            WHERE clinic_id=%s""",(clinic_id,))
+        records=cur.fetchall()
+        booked={role:slot for role,slot in records}
+        if len(booked)!=len(records):
+            raise ValueError('Historical bookings require episode-aware report')
     cur.execute("""SELECT delivery_state,COUNT(*) FROM nexus_family_pilot_events
         WHERE clinic_id=%s GROUP BY delivery_state""",(clinic_id,))
     provider={state:int(count) for state,count in cur.fetchall()}
@@ -64,11 +117,16 @@ def prepare_family_report(cur, clinic_id: str) -> dict:
                     "consent": enrolled.get(role),
                     "booked_slot": booked.get(role),
                     "confirmed": role in booked,
+                    **({"current_episode":current.get(role)} if episodes_enabled else {}),
                 }
                 for role in _ROLES[:4]
             },
             "fictional_confirmed": len(booked),
-            "unique_slots": len(set(booked.values()))==len(booked),
+            **({"episodes":history,"historical_episode_count":len(history),
+                "cancelled_episode_count":sum(x['status']=='cancelled' for x in history),
+                "unresolved_episode_count":sum(x['status'] in ('unresolved','change_pending') for x in history),
+                "availability_verified_by_report":False} if episodes_enabled else {}),
+            "unique_slots": (None if episodes_enabled else len(set(booked.values()))==len(booked)),
             "missed_participants": [
                 role.lower() for role in _ROLES[:4] if role not in booked
             ] if state=="closed" else None,
@@ -125,7 +183,11 @@ def render_family_report(report: dict) -> str:
         " | abertura UTC: "+str(window["opens_at_utc"])+
         " | encerramento UTC: "+str(window["closes_at_utc"])+"\n"
         "AGENDAMENTOS: "+roster+
-        " | total confirmado: "+str(appointments["fictional_confirmed"])+"\n"
+        " | total confirmado: "+str(appointments["fictional_confirmed"])+
+        ((" | episodios historicos: "+str(appointments['historical_episode_count'])+
+          " | cancelados: "+str(appointments['cancelled_episode_count'])+
+          " | pendentes/incertos: "+str(appointments['unresolved_episode_count']))
+         if 'historical_episode_count' in appointments else '')+"\n"
         "TECNICO: eventos registrados: "+str(technical["inbound_processed_events"])+
         " | Meta aceitou envios: "+str(technical["outbound_meta_accepted"])+
         " | envios incertos: "+str(technical["outbound_unknown"])+

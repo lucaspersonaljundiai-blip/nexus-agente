@@ -217,12 +217,13 @@ class HostTests(unittest.TestCase):
         engine=m.FamilyCancelIntegrationPG(provider=f.f.provider,
             factory=composition._adapter._candidate,enabled=True)
         composition._cancel=engine
+        clinic=f.host._worker._authority._binding[1]
         parsed=hostfixture.pilot._parse(f.raw,phone_id=hostfixture.PHONE)
-        event=hostfixture.pilot._digest(hostfixture.KEY,'family_pilot_event','clinic',
+        event=hostfixture.pilot._digest(hostfixture.KEY,'family_pilot_event',clinic,
             parsed['kind'],parsed['provider_id'],parsed.get('status',''))
-        contact=hostfixture.pilot._digest(hostfixture.KEY,'family_contact','clinic',parsed['sender'])
+        contact=hostfixture.pilot._digest(hostfixture.KEY,'family_contact',clinic,parsed['sender'])
         turn=dict(new=True,reply=None,event_digest=event,kind='message',
-            _private_cancel=('clinic',contact,event,'cancel-operation',
+            _private_cancel=(clinic,contact,event,'cancel-operation',
                              (f.f.f.now+timedelta(minutes=1)).isoformat(),'PAI'))
         completed=Event();calls=[]
         def run(**kwargs):

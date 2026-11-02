@@ -119,20 +119,36 @@ class FamilyCancelIntegrationPG:
         if operation=='cancel' and not getattr(self,'cancel_enabled',True):raise PermissionError('Cancel disabled')
         return self.factory.check_ready(operation=operation,require_execution=executing)[0]
 
-    def _booking(self,cur,clinic,contact):
+    def _episodes(self):
+        return getattr(self.provider, 'episodes_enabled', False) is True
+
+    def _booking(self,cur,clinic,contact,*,booking_id=None):
+        # Current selection and historical operation recovery are deliberately
+        # separate. Never infer an old command's booking from today's patient.
+        extra = ''
+        params = (clinic,contact)
+        if booking_id is not None:
+            extra = ' AND j.booking_id=%s'
+            params += (booking_id,)
+        elif self._episodes():
+            extra = """ AND EXISTS (SELECT 1 FROM morpheus_changes_v1.bookings current_booking
+                WHERE current_booking.clinic=j.clinic_id AND current_booking.booking=j.booking_id
+                  AND current_booking.active=TRUE AND current_booking.pending IS NULL)"""
         cur.execute('''SELECT j.binding_json,j.state,j.event_id,j.etag,b.confirmation_event_digest,
             b.confirmation_offer_snapshot,c.consent_confirmed,c.role
             FROM nexus_family_calendar_writes j
             JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
               AND b.contact_digest=j.contact_digest AND b.slot_id=j.slot_id
+              AND b.confirmation_event_digest=j.source_event_digest
             JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id AND c.contact_digest=j.contact_digest
-            WHERE j.clinic_id=%s AND j.contact_digest=%s FOR UPDATE OF j,b,c''',(clinic,contact))
+            WHERE j.clinic_id=%s AND j.contact_digest=%s'''+extra+' FOR UPDATE OF j,b,c',params)
         row=cur.fetchone()
         if row is None or cur.fetchone() is not None:raise PermissionError('One current booking required')
         binding=_decode(row[0]);i=binding.intent
         if ((i.clinic_id,binding.contact_digest)!=(clinic,contact) or row[1:3]!=('applied',i.event_id)
                 or row[4]!=binding.source_event_digest or _sha(row[5])!=binding.offer_sha256
-                or row[6] is not True or not role_allowed(row[7])):
+                or row[6] is not True or not role_allowed(row[7])
+                or (booking_id is not None and i.booking_id!=booking_id)):
             raise PermissionError('Current patient provenance required')
         return binding,row[3],row[7]
 
@@ -180,6 +196,11 @@ class FamilyCancelIntegrationPG:
         window=self._run_window(cur,clinic)
         if text=='REMARCAR' and input_kind=='text' and not getattr(self,'reschedule_enabled',False):return None
         now=_now(cur)
+        episode_booking = None
+        if self._episodes():
+            episode_booking = self._booking(cur,clinic,contact)[0].intent.booking_id
+        episode_where = ' AND booking_id=%s' if episode_booking is not None else ''
+        episode_args = (episode_booking,) if episode_booking is not None else ()
         if text in ('CANCELAR','REMARCAR') and input_kind=='text':
             policy=self._policy(operation='reschedule' if text=='REMARCAR' else 'cancel')
             snapshot,binding=self._snapshot(cur,clinic,contact)
@@ -195,17 +216,19 @@ class FamilyCancelIntegrationPG:
             expires=min(now+timedelta(minutes=5),policy.valid_until,self.factory._authority._context.expires_at)
             if window is not None:expires=min(expires,window['closes_at'])
             cur.execute('''SELECT confirmation_event FROM nexus_family_cancel_confirmations
-                WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s FOR UPDATE''',(clinic,contact,revision))
+                WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s'''+episode_where+' FOR UPDATE',(clinic,contact,revision)+episode_args)
             previous=cur.fetchone()
             if previous and previous[0] is not None:
                 return 'Solicitacao de alteracao ja registrada. Aguarde a verificacao.'
-            cur.execute('''INSERT INTO nexus_family_cancel_confirmations
-                (clinic_id,contact_digest,booking_revision,challenge,snapshot_json,requested_event,expires_at)
-                VALUES (%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (clinic_id,contact_digest,booking_revision) DO UPDATE SET challenge=EXCLUDED.challenge,
+            episode_column = ',booking_id' if episode_booking is not None else ''
+            episode_value = ',%s' if episode_booking is not None else ''
+            cur.execute(f'''INSERT INTO nexus_family_cancel_confirmations
+                (clinic_id,contact_digest,booking_revision,challenge,snapshot_json,requested_event,expires_at{episode_column})
+                VALUES (%s,%s,%s,%s,%s,%s,%s{episode_value})
+                ON CONFLICT (clinic_id,contact_digest,booking_revision{episode_column}) DO UPDATE SET challenge=EXCLUDED.challenge,
                   snapshot_json=EXCLUDED.snapshot_json,requested_event=EXCLUDED.requested_event,
                   expires_at=EXCLUDED.expires_at WHERE nexus_family_cancel_confirmations.confirmation_event IS NULL''',
-                (clinic,contact,revision,challenge,snapshot,event_digest,expires))
+                (clinic,contact,revision,challenge,snapshot,event_digest,expires)+episode_args)
             if cur.rowcount!=1:raise PermissionError('Cancellation challenge changed')
             displayed=json.loads(snapshot).get('current',{}).get('start',binding.intent.start.isoformat())
             body=('Remarcar o agendamento de teste de '+binding.intent.start.isoformat()+' para '+data['target']['start']+'?'
@@ -216,11 +239,15 @@ class FamilyCancelIntegrationPG:
             return body
         if input_kind!='button_reply':return None
         cur.execute('''SELECT challenge,snapshot_json,expires_at,confirmation_event FROM nexus_family_cancel_confirmations
-            WHERE clinic_id=%s AND contact_digest=%s ORDER BY booking_revision DESC LIMIT 1 FOR UPDATE''',(clinic,contact))
+            WHERE clinic_id=%s AND contact_digest=%s'''+episode_where+' ORDER BY booking_revision DESC LIMIT 1 FOR UPDATE',(clinic,contact)+episode_args)
         row=cur.fetchone()
         if row is None:return None
         challenge,snapshot,expires,confirmed=row
         data=json.loads(snapshot)
+        if episode_booking is not None:
+            selected_ref=projection._decode(origin.CreateOriginClaimReferenceV1,data['origin'])
+            if (selected_ref.clinic_id,selected_ref.booking_id)!=(clinic,episode_booking):
+                raise PermissionError('Confirmation belongs to another episode')
         revision=data.get('booking_revision',0)
         if type(revision)is not int or revision not in (0,1):raise PermissionError('Unsupported confirmation revision')
         self._run_window(cur,clinic,data)
@@ -228,7 +255,12 @@ class FamilyCancelIntegrationPG:
         if confirmed is not None:return 'Solicitacao de alteracao ja registrada. Aguarde a verificacao.'
         if not now<expires:return 'Confirmacao expirada. Solicite a alteracao novamente.'
         if hmac.compare_digest(text,self._button(digest_key,clinic,contact,challenge,snapshot,'back')):
-            cur.execute('DELETE FROM nexus_family_cancel_confirmations WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s AND confirmation_event IS NULL',(clinic,contact,revision))
+            if episode_booking is not None:
+                # Keep unconfirmed historical challenges too; expiry is not
+                # release evidence and cannot permit a successor by itself.
+                cur.execute('UPDATE nexus_family_cancel_confirmations SET expires_at=LEAST(expires_at,CLOCK_TIMESTAMP()) WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s AND confirmation_event IS NULL'+episode_where,(clinic,contact,revision)+episode_args)
+            else:
+                cur.execute('DELETE FROM nexus_family_cancel_confirmations WHERE clinic_id=%s AND contact_digest=%s AND booking_revision=%s AND confirmation_event IS NULL',(clinic,contact,revision))
             return 'Agendamento mantido.'
         if not hmac.compare_digest(text,self._button(digest_key,clinic,contact,challenge,snapshot,'confirm')):
             return 'Esse botao nao vale mais. Solicite a alteracao novamente.'
@@ -243,8 +275,8 @@ class FamilyCancelIntegrationPG:
         operation=_sha(_json(['cancel-operation-v3',clinic,contact,challenge]))
         cur.execute('''UPDATE nexus_family_cancel_confirmations SET confirmation_event=%s,
             confirmation_digest=%s,operation_id=%s WHERE clinic_id=%s AND contact_digest=%s
-            AND booking_revision=%s AND challenge=%s AND confirmation_event IS NULL''',
-            (event_digest,confirmation,operation,clinic,contact,revision,challenge))
+            AND booking_revision=%s AND challenge=%s AND confirmation_event IS NULL'''+episode_where,
+            (event_digest,confirmation,operation,clinic,contact,revision,challenge)+episode_args)
         if cur.rowcount!=1:raise PermissionError('Cancellation confirmation consumed')
         pending.update(clinic=clinic,contact=contact,event=event_digest,operation=operation,
                        expires=expires.isoformat(),role=json.loads(snapshot)['role'])
@@ -252,18 +284,21 @@ class FamilyCancelIntegrationPG:
 
     def _load(self,cur,clinic,contact,operation,*,executing=False):
         self.provider._config(cur,clinic)
-        cur.execute('''SELECT snapshot_json,confirmation_event,confirmation_digest,expires_at,challenge
+        episode_column=',booking_id' if self._episodes() else ''
+        cur.execute(f'''SELECT snapshot_json,confirmation_event,confirmation_digest,expires_at,challenge{episode_column}
             FROM nexus_family_cancel_confirmations WHERE clinic_id=%s AND contact_digest=%s
             AND operation_id=%s FOR UPDATE''',(clinic,contact,operation))
         row=cur.fetchone()
         if row is None or cur.fetchone() is not None:raise PermissionError('Confirmed cancellation required')
-        snapshot,event,digest,expiry,challenge=row
+        snapshot,event,digest,expiry,challenge=row[:5]
         expected=_sha(_json(['cancel-confirmation-v3',clinic,contact,challenge,snapshot,event]))
         if (digest!=expected or operation!=_sha(_json(['cancel-operation-v3',clinic,contact,challenge]))):
             raise PermissionError('Confirmation binding mismatch')
         data=json.loads(snapshot)
         self._run_window(cur,clinic,data)
         ref=projection._decode(origin.CreateOriginClaimReferenceV1,data['origin'])
+        if self._episodes() and row[5]!=ref.booking_id:
+            raise PermissionError('Stored confirmation episode differs')
         from .family_reschedule_target_pg import decode_target
         target=decode_target(data['target']) if 'target' in data else None
         current=decode_target(data['current']) if 'current' in data else None
@@ -275,7 +310,7 @@ class FamilyCancelIntegrationPG:
         self._policy(executing=executing,operation='reschedule' if target else 'cancel')
         intent=WriteIntent(ref.clinic_id,ref.calendar_id,ref.professional_id,ref.unit_id,ref.booking_id,
                            operation,'reschedule' if target else 'cancel',target.start if target else current.start if current else ref.starts_at,target.end if target else current.end if current else ref.ends_at,data['etag'])
-        binding,etag,role=self._booking(cur,clinic,contact)
+        binding,etag,role=self._booking(cur,clinic,contact,**({'booking_id':ref.booking_id} if self._episodes() else {}))
         if (binding.intent.booking_id!=ref.booking_id or binding.intent.event_id!=ref.event_id
                 or (current is None and etag!=intent.expected_etag) or role!=data['role'] or clinic!=ref.clinic_id):
             raise PermissionError('Current owner mismatch')
@@ -381,7 +416,7 @@ class FamilyCancelIntegrationPG:
             FROM morpheus_changes_v1.bookings b
             JOIN nexus_family_calendar_writes j ON j.clinic_id=b.clinic AND j.booking_id=b.booking
             JOIN nexus_family_pilot_bookings f ON f.clinic_id=j.clinic_id AND f.slot_id=j.slot_id
-              AND f.contact_digest=j.contact_digest
+              AND f.contact_digest=j.contact_digest AND f.confirmation_event_digest=j.source_event_digest
             WHERE b.clinic=%s AND b.professional=%s AND b.calendar=%s AND b.unit=%s
               AND j.state='applied' ORDER BY b.starts,b.booking LIMIT 1001''',
             (clinic,config.practitioner.professional_id,config.calendar_id,config.unit_id))

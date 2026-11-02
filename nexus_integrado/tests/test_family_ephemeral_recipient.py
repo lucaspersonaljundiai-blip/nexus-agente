@@ -7,13 +7,14 @@ from contextlib import closing
 from datetime import timedelta
 from unittest.mock import patch
 import copy,hashlib,hmac,json,sqlite3,unittest
-import io,os
+import io,os,re
 import test_family_supervised_renewal as renewal
 from test_family_pilot_pg import event,PHONE,PATIENT
 from test_family_pilot_offer_snapshot import KEY
 from nexus_adaptacao import family_pilot_pg as pilot
 from nexus_adaptacao.family_ephemeral_recipient import EphemeralRecipientHandoff
 
+CLINIC='nexus-piloto'
 SECRET=b'fixture-meta-secret-0123456789abcdef'
 class Timer:
     def __init__(self,callback):self.callback=callback;self.cancelled=False
@@ -28,19 +29,45 @@ class Response:
 
 class Tests(unittest.TestCase):
     def setUp(self):
+        # Build the entire synthetic authority/HMAC/binding chain for the exact
+        # tenant accepted by the real receipt guard, not a patched authorization.
+        for module in (renewal, renewal.authfixture, renewal.authfixture.fixture):
+            clinic_patch=patch.object(module,'FIXTURE_CLINIC',CLINIC)
+            clinic_patch.start();self.addCleanup(clinic_patch.stop)
+        # Synthetic PostgreSQL privilege catalogue, never actual ACL evidence.
+        self.reply_acl=set()
+        for table,columns,privilege in (
+            ('nexus_family_reply_refs','clinic_id provider_ref event_digest','INSERT'),
+            ('nexus_family_reply_refs','clinic_id provider_ref event_digest','SELECT'),
+            ('nexus_family_reply_receipts','clinic_id provider_ref provider_state','INSERT'),
+            ('nexus_family_reply_receipts','clinic_id provider_ref provider_state','SELECT'),
+            ('nexus_family_pilot_events','clinic_id event_digest sender_digest reply_text reply_payload delivery_state','SELECT'),
+            ('nexus_family_pilot_events','delivery_state','UPDATE'),
+            ('nexus_family_pilot_contacts','clinic_id contact_digest consent_confirmed role','SELECT')):
+            self.reply_acl.update(('public.'+table,column,privilege) for column in columns.split())
+        original_execute=renewal.Cursor.execute
+        def catalogue(cur,sql,args=()):
+            if sql.lstrip().startswith("SELECT current_user='nexus_pilot_runtime_v1'"):
+                requested=re.findall(r"\('([^']+)','([^']+)','([^']+)'\)",sql)
+                self.assertEqual(len(requested),23)
+                cur.special=(all(item in self.reply_acl for item in requested),)
+                return
+            return original_execute(cur,sql,args)
+        catalogue_patch=patch.object(renewal.Cursor,'execute',catalogue)
+        catalogue_patch.start();self.addCleanup(catalogue_patch.stop)
         identity='wamid.ephemeral.synthetic'
         self.raw=self.make_raw(identity,'NXS1.'+'a'*64)
         parsed=pilot._parse(self.raw,phone_id=PHONE)
         self.f=renewal.Tests('runTest')
-        self.f.fixture_contact=pilot._digest(KEY,'family_contact','clinic',PATIENT)
-        self.f.fixture_source=pilot._digest(KEY,'family_pilot_event','clinic',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+        self.f.fixture_contact=pilot._digest(KEY,'family_contact',CLINIC,PATIENT)
+        self.f.fixture_source=pilot._digest(KEY,'family_pilot_event',CLINIC,parsed['kind'],parsed['provider_id'],parsed.get('status',''))
         self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.f.f.now+=timedelta(seconds=1);self.f.renew();self.binding=self.f.stage()
         code=pilot._offer_code(self.f.offer,'slot','confirm',KEY)
         self.raw=self.make_raw(identity,code)
         self.signature='sha256='+hmac.new(SECRET,self.raw,hashlib.sha256).hexdigest()
         self.turn={'new':True,'reply':None,'event_digest':self.f.f.source,
-            '_private_staged':('clinic',self.f.f.contact,self.f.f.source,
+            '_private_staged':(CLINIC,self.f.f.contact,self.f.f.source,
                                self.binding.intent.operation_id,self.f.offer['expires'],'PAI')}
         self.timers=[]
         def schedule(deadline,callback):
@@ -61,11 +88,11 @@ class Tests(unittest.TestCase):
         msg.pop('text');msg['type']='interactive';msg['interactive']={'type':'button_reply','button_reply':{'id':choice}}
         return json.dumps(data,separators=(',',':')).encode()
     def capture(self,**overrides):
-        args=dict(raw=self.raw,turn=self.turn,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-                  signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        args=dict(raw=self.raw,turn=self.turn,clinic_id=CLINIC,digest_key=KEY,phone_id=PHONE,
+                  signature=self.signature,app_secret=SECRET,routes={CLINIC:PHONE})
         self.handoff.capture(**(args|overrides))
     def dispatch(self,**overrides):
-        args=dict(clinic_id='clinic',event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
+        args=dict(clinic_id=CLINIC,event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
         return self.handoff.dispatch_once(**(args|overrides))
     def fake_send(self):
         # Sender's own FOR UPDATE is not the calendar common-lock protocol.
@@ -85,6 +112,15 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.timers[0][1].cancelled)
         with self.assertRaises(PermissionError):self.dispatch()
         self.assertEqual(self.f.calls.count('POST'),1)
+    def test_missing_receipt_acl_blocks_real_sender_without_http(self):
+        self.capture()
+        self.reply_acl.remove(('public.nexus_family_reply_refs','event_digest','INSERT'))
+        one,two,_=self.fake_send()
+        with one,two,patch('urllib.request.build_opener',side_effect=AssertionError('No HTTP without receipt ACL')):
+            with self.assertRaises(PermissionError):self.dispatch()
+        self.assertIsNone(self.handoff._entry)
+        self.assertEqual(self.f.state()[1][0],'queued')
+
     def test_unknown_create_never_sends_and_reference_is_consumed(self):
         self.capture();self.f.timeout=True
         with patch('nexus_adaptacao.family_pilot_send_once.send_prepared_reply_once',side_effect=AssertionError('No send')):
@@ -112,7 +148,7 @@ class Tests(unittest.TestCase):
         self.f.f.now=deadline;timer.fire();self.assertIsNone(self.handoff._entry)
         with self.assertRaises(PermissionError):self.dispatch()
         fresh=EphemeralRecipientHandoff(worker=self.f.worker,schedule_expiry=self.schedule,clock=lambda:self.f.f.now,enabled=True)
-        with self.assertRaises(PermissionError):fresh.dispatch_once(clinic_id='clinic',event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
+        with self.assertRaises(PermissionError):fresh.dispatch_once(clinic_id=CLINIC,event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
         self.assertNotIn('POST',self.f.calls)
     def test_failed_expiry_scheduler_discards_recipient(self):
         def failed(*args):raise RuntimeError('scheduler unavailable')
@@ -137,29 +173,29 @@ class Tests(unittest.TestCase):
         with self.assertRaises(PermissionError):self.capture(raw=other,signature=sig)
         self.assertIsNone(self.handoff._entry)
     def test_signed_redelivery_recovers_only_staged_confirmation(self):
-        self.handoff.recover_redelivery(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-            signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        self.handoff.recover_redelivery(raw=self.raw,clinic_id=CLINIC,digest_key=KEY,phone_id=PHONE,
+            signature=self.signature,app_secret=SECRET,routes={CLINIC:PHONE})
         one,two,three=self.fake_send()
         with one,two,three:
             result=self.handoff.dispatch_pending_once(send_env=self.send_env)
         self.assertTrue(result['meta_accepted']);self.assertEqual(self.f.calls.count('POST'),1)
         with self.assertRaises(PermissionError):
-            self.handoff.recover_redelivery(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-                signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+            self.handoff.recover_redelivery(raw=self.raw,clinic_id=CLINIC,digest_key=KEY,phone_id=PHONE,
+                signature=self.signature,app_secret=SECRET,routes={CLINIC:PHONE})
         self.assertEqual(self.f.calls.count('POST'),1)
     def test_redelivery_rejects_unknown_state_and_foreign_event(self):
         with closing(sqlite3.connect(self.f.f.path)) as db,db:
             db.execute("UPDATE nexus_family_calendar_writes SET state='unknown'")
-        args=dict(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-            signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        args=dict(raw=self.raw,clinic_id=CLINIC,digest_key=KEY,phone_id=PHONE,
+            signature=self.signature,app_secret=SECRET,routes={CLINIC:PHONE})
         with self.assertRaises(PermissionError):self.handoff.recover_redelivery(**args)
         foreign=self.make_raw('wamid.foreign.synthetic','NXS1.'+'a'*64)
         args['raw']=foreign;args['signature']='sha256='+hmac.new(SECRET,foreign,hashlib.sha256).hexdigest()
         with self.assertRaises(PermissionError):self.handoff.recover_redelivery(**args)
         self.assertIsNone(self.handoff._entry);self.assertNotIn('POST',self.f.calls)
     def test_redelivery_rejects_revoked_consent_and_expired_session(self):
-        args=dict(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-            signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        args=dict(raw=self.raw,clinic_id=CLINIC,digest_key=KEY,phone_id=PHONE,
+            signature=self.signature,app_secret=SECRET,routes={CLINIC:PHONE})
         with closing(sqlite3.connect(self.f.f.path)) as db,db:
             db.execute('UPDATE nexus_family_pilot_contacts SET consent_confirmed=0')
         with self.assertRaises(PermissionError):self.handoff.recover_redelivery(**args)
@@ -245,3 +281,4 @@ def datetime_from_iso(value):
     return datetime.fromisoformat(value)
 
 if __name__=='__main__':unittest.main()
+

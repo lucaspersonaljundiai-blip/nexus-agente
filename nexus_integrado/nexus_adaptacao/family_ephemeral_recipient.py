@@ -235,6 +235,83 @@ class EphemeralRecipientHandoff:
                 if self._entry is entry:self._clear(entry)
             raise PermissionError('Selection handoff unavailable; reconcile privately') from None
 
+    def _recover_waitlist_confirmation(self, *, offer, binding, event, event_id, contact, key, now):
+        """Prove the accepted v2 source without consuming or re-admitting it.
+
+        The historical v1 interest protocol is deliberately not recoverable as
+        booking consent. This only reacquires an already-staged journal entry.
+        """
+        from contextlib import closing
+        from dataclasses import replace
+        from .family_calendar_write_pg import _decode,_encode,_episode_template
+        from .family_pilot_pg import _read_offer
+        from .family_waitlist_handoff_pg import FamilyWaitlistHandoffPG,canonical,fingerprint,code,payload
+        source=offer.get('waitlist_source')
+        fields={'version','purpose','run','operation','selection_event','acceptance_event',
+                'original_offer','original_offer_sha256','acceptance_read_ref'}
+        handoff=getattr(self._worker._composition,'_waitlist_handoff',None)
+        if (type(source) is not dict or set(source)!=fields or type(source['version']) is not int
+                or source['version']!=2 or source['purpose']!='booking_confirmation'
+                or type(handoff) is not FamilyWaitlistHandoffPG or binding.episode_id is None):
+            raise PermissionError('Explicit booking confirmation source required')
+        handoff._gate();handoff._booking_gate()
+        clinic=binding.intent.clinic_id
+        original=source['original_offer']
+        if (type(original) is not dict or type(original.get('handoff_version')) is not int
+                or original['handoff_version']!=2 or original.get('purpose')!='booking_confirmation'
+                or _read_offer({'offer_snapshot':canonical(original)},clinic,contact,now)!=original
+                or source['original_offer_sha256']!=fingerprint(original)
+                or source['acceptance_event']!=event_id or source['selection_event']==event_id
+                or not re.fullmatch('[0-9a-f]{64}',source['selection_event'])
+                or (source['run'],source['operation'])!=(original.get('run'),original.get('operation'))
+                or source['run']!=handoff.waitlist.run or clinic!=handoff.waitlist.clinic
+                or original.get('slot')!=binding.slot_id
+                or any(offer.get(k)!=original.get(k) for k in
+                       ('id','clinic','contact','run','operation','slot','created','expires','ttl_seconds','handoff_version','purpose'))
+                or source['acceptance_read_ref']!=binding.availability_ref
+                or not hmac.compare_digest(event['body'],code(original,'accept',key))
+                or not event['body'].startswith('NXW2.')):
+            raise PermissionError('Exact v2 booking confirmation required')
+        # The confirmed proposal may use newer READ evidence, never another
+        # patient/resource/intent. It must remain the one offered originally.
+        old=_decode(original['calendar_bindings'][binding.slot_id])
+        fresh=_decode(offer['calendar_bindings'][binding.slot_id])
+        expected=dict(original,selected_at=offer.get('selected_at'),
+            calendar_bindings={binding.slot_id:_encode(fresh)},waitlist_source=source)
+        if (offer!=expected or replace(old,availability_ref=fresh.availability_ref)!=fresh
+                or _episode_template(binding)!=fresh):
+            raise PermissionError('Waitlist proposal mapping changed')
+        with self._worker._provider.connect() as conn,closing(conn.cursor()) as cur:
+            self._worker._provider._config(cur,clinic)
+            cur.execute("""SELECT offer_json,selection_payload,acceptance_payload,state,
+                selection_event,selected_at,selection_delivery_event,selection_provider_ref,
+                acceptance_event,accepted_at,acceptance_delivery_event,acceptance_provider_ref,
+                acceptance_read_ref FROM nexus_family_waitlist_handoffs
+                WHERE clinic_id=%s AND run_id=%s AND operation_id=%s AND contact_digest=%s""",
+                (clinic,source['run'],source['operation'],contact))
+            row=cur.fetchone()
+            if (row is None or cur.fetchone() is not None or row[0]!=canonical(original)
+                    or row[3]!='accepted' or row[4]!=source['selection_event']
+                    or row[8]!=event_id or row[12]!=source['acceptance_read_ref']
+                    or offer.get('selected_at')!=row[5].isoformat()
+                    or row[1]!=canonical(payload(original,'select',key))
+                    or row[2]!=canonical(payload(original,'accept',key))):
+                raise PermissionError('Persisted accepted booking source required')
+            cur.execute("""SELECT event_digest,recorded_at FROM nexus_family_pilot_events
+                WHERE clinic_id=%s AND sender_digest=%s AND event_digest IN (%s,%s)""",
+                (clinic,contact,row[4],event_id))
+            events=cur.fetchall()
+            stamps=dict(events)
+            created=datetime.fromisoformat(original['created']);expires=datetime.fromisoformat(original['expires'])
+            if (len(events)!=2 or set(stamps)!={row[4],event_id}
+                    or not created<=stamps[row[4]]<=row[5]<stamps[event_id]<=row[9]<=now<expires):
+                raise PermissionError('Distinct ordered authenticated inputs required')
+            first=handoff._delivery(cur,contact,payload(original,'select',key),created,expires,stamps[row[4]])
+            second=handoff._delivery(cur,contact,payload(original,'accept',key),created,expires,stamps[event_id],
+                                    origin_event=row[4],origin_latest=row[5])
+            if first!=(row[6],row[7]) or second!=(row[10],row[11]):
+                raise PermissionError('Correlated delivery origin changed')
+
     def recover_redelivery(self, *, raw, clinic_id, digest_key, phone_id, signature, app_secret, routes):
         """Reacquire only a still-staged exact confirmation from a signed replay.
 
@@ -276,8 +353,13 @@ class EphemeralRecipientHandoff:
             if (state!='staged' or (delivery,reply,payload,consent)!=('none','',None,True) or not role_allowed(role)
                     or offer is None or binding.intent.clinic_id!=clinic_id
                     or binding.contact_digest!=contact or binding.source_event_digest!=event_id
-                    or hashlib.sha256(raw_offer.encode()).hexdigest()!=binding.offer_sha256
-                    or not hmac.compare_digest(event['body'],_offer_code(offer,binding.slot_id,'confirm',digest_key))):
+                    or hashlib.sha256(raw_offer.encode()).hexdigest()!=binding.offer_sha256):
+                raise ValueError()
+            if 'waitlist_source' in offer:
+                self._recover_waitlist_confirmation(offer=offer,binding=binding,event=event,event_id=event_id,
+                    contact=contact,key=digest_key,now=now)
+            elif (any(k in offer for k in ('handoff_version','purpose','slot_digest'))
+                  or not hmac.compare_digest(event['body'],_offer_code(offer,binding.slot_id,'confirm',digest_key))):
                 raise ValueError()
             turn={'new':True,'reply':None,'event_digest':event_id,
                 '_private_staged':(clinic_id,contact,event_id,binding.intent.operation_id,offer['expires'],role)}

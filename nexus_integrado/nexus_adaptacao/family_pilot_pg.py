@@ -237,13 +237,17 @@ def _calendar_scope(provider, clinic, digest):
         manager.__exit__(*sys.exc_info())  # deliberately ignore suppression result
 
 
-def _calendar_binding(cur, clinic, digest, offer, slot, event_digest, calendar):
+def _calendar_binding(cur, clinic, digest, offer, slot, event_digest, calendar, *, final=False):
     from .family_calendar_write_pg import _decode, _canonical, CalendarJournalRejected
     current = _calendar_options(cur, clinic, digest, calendar)
     option = next((x for x in current if x[0] == slot), None)
     if (not option or offer.get('calendar_bindings', {}).get(slot) != option[2]
             or [slot, option[1]] not in offer['options']):
         raise CalendarJournalRejected('Persisted offer mapping changed')
+    if final and getattr(calendar,'episodes_enabled',False):
+        from .family_calendar_write_pg import finalize_episode
+        return finalize_episode(_decode(option[2]),event_digest=event_digest,
+            offer_sha256=hashlib.sha256(_canonical(offer).encode()).hexdigest())
     return replace(_decode(option[2]), source_event_digest=event_digest,
                    offer_sha256=hashlib.sha256(_canonical(offer).encode()).hexdigest())
 
@@ -493,6 +497,119 @@ def _save_session(cur, clinic_id: str, contact_digest: str, session: dict):
         + (clinic_id, contact_digest))
 
 
+def _claim_confirmed_booking(cur, *, clinic, digest, session, slot, offer, binding,
+                             calendar, enforce_window, capture_confirmation,
+                             confirmation_event_digest):
+    """Shared normal/waitlist claim. Caller owns authenticated input and transaction.
+
+    No provider IO or success reply; provenance, episode admission and deadline
+    verdict stay on the caller's cursor. Any later journal error rolls all back.
+    """
+    cur.execute("SAVEPOINT nexus_family_slot_claim")
+    deadline = None
+    try:
+        if enforce_window:
+            # Clock verdict is evaluated by PostgreSQL in the SAME
+            # statement which claims the slot, not just before it.
+            # A post-INSERT check below also handles elapsed time during
+            # uniqueness waits; real PostgreSQL acceptance remains pending.
+            # Capture validated structure in canonical TEXT, not raw
+            # webhook bytes and not JSONB byte-preservation claims.
+            extra_columns = ",confirmation_event_digest,confirmation_offer_snapshot" if capture_confirmation else ""
+            extra_values = ",%s,%s" if capture_confirmation else ""
+            provenance = ((confirmation_event_digest,
+                json.dumps(offer, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+                if capture_confirmation else ())
+            if binding is not None and binding.episode_id is not None:
+                if calendar.admit_episode(cur,binding) is not True:
+                    raise PermissionError('New episode admission required')
+                extra_columns += ',episode_id'
+                extra_values += ',%s'
+                provenance += (binding.episode_id,)
+            cur.execute(f"""INSERT INTO nexus_family_pilot_bookings
+                (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind{extra_columns})
+                SELECT %s,%s,%s,c.role,%s,%s,%s,%s{extra_values}
+                FROM nexus_family_pilot_contacts AS c
+                JOIN nexus_family_pilot_window AS w ON w.clinic_id=c.clinic_id
+                WHERE c.clinic_id=%s AND c.contact_digest=%s
+                  AND c.consent_confirmed=TRUE
+                  AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
+                  AND %s::timestamptz >= w.opens_at
+                  AND CLOCK_TIMESTAMP() >= w.opens_at
+                  AND CLOCK_TIMESTAMP() < w.closes_at
+                  AND CLOCK_TIMESTAMP() < %s::timestamptz
+                ON CONFLICT DO NOTHING""",
+                (clinic,slot,digest,session["motive"],session["visit_kind"],
+                 session["exams"],session["exam_kind"]) + provenance +
+                (clinic,digest,offer["created"],offer["expires"]))
+        else:
+            # Historical synthetic test only (never exposed to Meta).
+            cur.execute("""INSERT INTO nexus_family_pilot_bookings
+                (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
+                SELECT %s,%s,%s,role,%s,%s,%s,%s
+                FROM nexus_family_pilot_contacts
+                WHERE clinic_id=%s AND contact_digest=%s
+                  AND CLOCK_TIMESTAMP() < %s::timestamptz
+                ON CONFLICT DO NOTHING""",
+                (clinic,slot,digest,session["motive"],session["visit_kind"],
+                 session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
+        inserted = cur.rowcount == 1
+        if inserted:
+            deadline = _post_insert_deadline(cur, clinic, offer,
+                                            enforce_window=enforce_window)
+            if deadline != "open":
+                cur.execute("ROLLBACK TO SAVEPOINT nexus_family_slot_claim")
+                inserted = False
+    except Exception:
+        # Restore the caller's transaction before propagating failure.
+        # No session/outbox confirmation was written inside this scope.
+        cur.execute("ROLLBACK TO SAVEPOINT nexus_family_slot_claim")
+        cur.execute("RELEASE SAVEPOINT nexus_family_slot_claim")
+        raise
+    cur.execute("RELEASE SAVEPOINT nexus_family_slot_claim")
+    return inserted, deadline
+
+
+def _stage_waitlist_confirmation(cur, *, confirmation, clinic, digest, event_digest,
+                                 calendar, pending):
+    """Only the concrete handoff's authenticated v2 result reaches this seam."""
+    from .family_waitlist_handoff_pg import BookingConfirmation
+    from .family_calendar_write_pg import finalize_episode, _canonical
+    if (type(confirmation) is not BookingConfirmation or calendar is None
+            or getattr(calendar, 'episodes_enabled', False) is not True
+            or confirmation.source_event_digest != event_digest):
+        raise PermissionError('Explicit versioned booking confirmation required')
+    offer = json.loads(confirmation.offer_snapshot)
+    source = offer.get('waitlist_source', {})
+    if (source.get('version') != 2 or source.get('purpose') != 'booking_confirmation'
+            or source.get('acceptance_event') != event_digest
+            or offer.get('clinic') != clinic or offer.get('contact') != digest
+            or confirmation.binding.contact_digest != digest
+            or confirmation.binding.intent.clinic_id != clinic):
+        raise PermissionError('Waitlist booking source mismatch')
+    session = _get_session(cur, clinic, digest)
+    if (session['stage'] != 'slots' or session['selected_slot'] is not None
+            or not all(session[x] for x in ('motive', 'visit_kind', 'exams'))):
+        raise PermissionError('Unchanged completed questionnaire required')
+    binding = finalize_episode(confirmation.binding, event_digest=event_digest,
+        offer_sha256=hashlib.sha256(_canonical(offer).encode()).hexdigest())
+    # Persist the actual first-click origin, never synthesize a selection event.
+    calendar.record_selection(cur, offer, binding.slot_id,
+                              confirmation.selection_event, confirmation.selected_at)
+    if calendar.revalidate_selection(cur, binding, offer) is not True:
+        raise PermissionError('Post-selection READ required')
+    inserted, deadline = _claim_confirmed_booking(cur, clinic=clinic, digest=digest,
+        session=session, slot=binding.slot_id, offer=offer, binding=binding,
+        calendar=calendar, enforce_window=True, capture_confirmation=True,
+        confirmation_event_digest=event_digest)
+    if not inserted or deadline != 'open':
+        raise PermissionError('Waitlist booking unavailable or expired')
+    session.update(stage='booked', selected_slot=binding.slot_id,
+                   offer_snapshot=_canonical(offer))
+    _save_session(cur, clinic, digest, session)
+    pending.update(binding=binding, offer_expires=offer['expires'])
+
+
 def _patient_turn(cur, clinic: str, digest: str, text: str,
                   *, enforce_window: bool = False, offer_ttl_seconds=None,
                   digest_key: bytes | None = None, input_kind: str = "text",
@@ -522,6 +639,14 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    if (phase=='booked' and _calendar is not None
+            and getattr(_calendar,'episodes_enabled',False) and input_kind=='text'
+            and text in ('REINICIAR','NEXUS PILOTO')):
+        # Explicit new conversation, never a replay/button or waitlist consent.
+        # Shared resource lock already precedes the patient/session row lock.
+        _calendar.require_released_predecessors(cur)
+        session.update(stage='idle',selected_slot=None,offer_snapshot=None)
+        phase='idle'
     if phase=='booked' and _cancel is not None:
         reply=_cancel.turn(cur,scope=_calendar,clinic=clinic,contact=digest,text=text,
             input_kind=input_kind,event_digest=_confirmation_event_digest,digest_key=digest_key,
@@ -664,7 +789,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             binding = None
             if _calendar is not None:
                 binding = _calendar_binding(cur, clinic, digest, offer, slot,
-                                            _confirmation_event_digest, _calendar)
+                                            _confirmation_event_digest, _calendar, final=True)
                 if _calendar.revalidate_selection(cur,binding,offer) is not True:
                     raise ValueError('Calendar selection revalidation required')
             elif chosen not in SLOTS or chosen not in _slots_available(cur, clinic):
@@ -680,62 +805,10 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             if not slot or not all(session[x] for x in
                                    ("motive","visit_kind","exams")):
                 raise RuntimeError("Incomplete fictional briefing")
-            cur.execute("SAVEPOINT nexus_family_slot_claim")
-            deadline = None
-            try:
-                if enforce_window:
-                    # Clock verdict is evaluated by PostgreSQL in the SAME
-                    # statement which claims the slot, not just before it.
-                    # A post-INSERT check below also handles elapsed time during
-                    # uniqueness waits; real PostgreSQL acceptance remains pending.
-                    # Capture validated structure in canonical TEXT, not raw
-                    # webhook bytes and not JSONB byte-preservation claims.
-                    extra_columns = ",confirmation_event_digest,confirmation_offer_snapshot" if capture_confirmation else ""
-                    extra_values = ",%s,%s" if capture_confirmation else ""
-                    provenance = ((_confirmation_event_digest,
-                        json.dumps(offer, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
-                        if capture_confirmation else ())
-                    cur.execute(f"""INSERT INTO nexus_family_pilot_bookings
-                        (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind{extra_columns})
-                        SELECT %s,%s,%s,c.role,%s,%s,%s,%s{extra_values}
-                        FROM nexus_family_pilot_contacts AS c
-                        JOIN nexus_family_pilot_window AS w ON w.clinic_id=c.clinic_id
-                        WHERE c.clinic_id=%s AND c.contact_digest=%s
-                          AND c.consent_confirmed=TRUE
-                          AND c.role IN ('PAI','ESPOSA','MAE','IRMA')
-                          AND %s::timestamptz >= w.opens_at
-                          AND CLOCK_TIMESTAMP() >= w.opens_at
-                          AND CLOCK_TIMESTAMP() < w.closes_at
-                          AND CLOCK_TIMESTAMP() < %s::timestamptz
-                        ON CONFLICT DO NOTHING""",
-                        (clinic,slot,digest,session["motive"],session["visit_kind"],
-                         session["exams"],session["exam_kind"]) + provenance +
-                        (clinic,digest,offer["created"],offer["expires"]))
-                else:
-                    # Historical synthetic test only (never exposed to Meta).
-                    cur.execute("""INSERT INTO nexus_family_pilot_bookings
-                        (clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams,exam_kind)
-                        SELECT %s,%s,%s,role,%s,%s,%s,%s
-                        FROM nexus_family_pilot_contacts
-                        WHERE clinic_id=%s AND contact_digest=%s
-                          AND CLOCK_TIMESTAMP() < %s::timestamptz
-                        ON CONFLICT DO NOTHING""",
-                        (clinic,slot,digest,session["motive"],session["visit_kind"],
-                         session["exams"],session["exam_kind"],clinic,digest,offer["expires"]))
-                inserted = cur.rowcount == 1
-                if inserted:
-                    deadline = _post_insert_deadline(cur, clinic, offer,
-                                                    enforce_window=enforce_window)
-                    if deadline != "open":
-                        cur.execute("ROLLBACK TO SAVEPOINT nexus_family_slot_claim")
-                        inserted = False
-            except Exception:
-                # Restore the caller's transaction before propagating failure.
-                # No session/outbox confirmation was written inside this scope.
-                cur.execute("ROLLBACK TO SAVEPOINT nexus_family_slot_claim")
-                cur.execute("RELEASE SAVEPOINT nexus_family_slot_claim")
-                raise
-            cur.execute("RELEASE SAVEPOINT nexus_family_slot_claim")
+            inserted, deadline = _claim_confirmed_booking(cur, clinic=clinic, digest=digest,
+                session=session, slot=slot, offer=offer, binding=binding, calendar=_calendar,
+                enforce_window=enforce_window, capture_confirmation=capture_confirmation,
+                confirmation_event_digest=_confirmation_event_digest)
             if deadline == "offer_expired":
                 return fresh_menu('Esta oferta venceu antes da reserva. Escolha novamente. ')
             if deadline not in (None, "open"):
@@ -823,8 +896,10 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 or waitlist_bridge.handoff is not waitlist_handoff or waitlist_bridge.enabled is not True):
             raise ValueError('Protected same-host response bridge required')
     event = _parse(raw, phone_id=test_phone_number_id)
-    if event['kind']=='message' and event['body'].startswith('NXW1.') and waitlist_handoff is None:
+    if event['kind']=='message' and event['body'].startswith(('NXW1.','NXW2.')) and waitlist_handoff is None:
         raise PermissionError('Waitlist handoff disabled; no response queued')
+    if event['kind']=='message' and event['body'].startswith('NXW2.') and waitlist_bridge is None:
+        raise PermissionError('Versioned booking requires admitted confirmation bridge')
     sender_digest = _digest(digest_key, "family_contact", clinic_id, event["sender"])
     event_digest = _digest(digest_key, "family_pilot_event", clinic_id,
                            event["kind"], event["provider_id"],
@@ -843,7 +918,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             # Schema provisioning is an explicit operator migration, never
             # a webhook side effect. Any missing schema rolls this transaction
             # back and propagates a controlled error (no authorized ACK).
-            require_runtime_schema(cur, capture_confirmation=capture_confirmation)
+            require_runtime_schema(cur, capture_confirmation=capture_confirmation,
+                episodes_enabled=bool(calendar is not None and getattr(calendar,'episodes_enabled',False)))
             from .family_pilot_receipts import record_verified_receipt
             cur.execute("""SELECT role,consent_confirmed FROM nexus_family_pilot_contacts
                 WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE""",
@@ -852,7 +928,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             if participant is None:
                 raise NotPilotMessage()
             role, consent = participant
-            if event['kind']=='message' and event['body'].startswith('NXW1.') and (role not in ('PAI','MAE','IRMA','ESPOSA') or consent is not True):
+            if event['kind']=='message' and event['body'].startswith(('NXW1.','NXW2.')) and (role not in ('PAI','MAE','IRMA','ESPOSA') or consent is not True):
                 raise PermissionError('Current consenting patient required for handoff')
             receipt=None
             if event["kind"] == "status":
@@ -910,7 +986,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                     reply=('Pedido de fila recebido para validacao. Nenhuma vaga reservada ou convite enviado.'
                            if waitlist_action=='ENTRAR NA FILA' else 'Saida da fila registrada. Nenhuma reserva alterada.')
                 elif (waitlist_handoff is not None and role in ('PAI','MAE','IRMA','ESPOSA')
-                        and event['body'].startswith('NXW1.')):
+                        and event['body'].startswith(('NXW1.','NXW2.'))):
                     # Reserved internal flow: no reply plan, no sender/outbox.
                     # The concrete adapter verifies HMAC and correlated delivery
                     # after this signed input event is persisted below.
@@ -994,12 +1070,6 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 validate_slot_payload(reply_plan)
                 if reply_plan["interactive"]["body"]["text"] != reply:
                     raise ValueError("Reply text and payload disagree")
-            cur.execute("""INSERT INTO nexus_family_pilot_audit
-                (clinic_id,event_digest,role,event_kind,outcome)
-                VALUES (%s,%s,%s,%s,%s)""",
-                (clinic_id,event_digest,role,
-                 "status" if event["kind"]=="status" else
-                 ("doctor" if role=="MEDICO" else "patient"),outcome))
             cur.execute("""INSERT INTO nexus_family_pilot_events
                 (clinic_id,event_digest,sender_digest,reply_text,reply_payload,delivery_state)
                 VALUES(%s,%s,%s,%s,%s::jsonb,%s)""",
@@ -1009,13 +1079,30 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             if waitlist_input:
                 handoff_result=waitlist_handoff.consume(cur,clinic=clinic_id,contact=sender_digest,event=event_digest,
                     text=event['body'],input_kind=event.get('input_kind','text'))
+                from .family_waitlist_handoff_pg import BookingConfirmation
+                if type(handoff_result) is BookingConfirmation:
+                    if waitlist_confirmation is not None or reply_plan or reply:
+                        raise PermissionError('Booking acceptance cannot also queue a prompt')
+                    _stage_waitlist_confirmation(cur, confirmation=handoff_result,
+                        clinic=clinic_id, digest=sender_digest, event_digest=event_digest,
+                        calendar=calendar, pending=calendar_pending)
+                    outcome = 'calendar_pending'
                 if waitlist_confirmation is not None:
                     if handoff_result!='selected':raise PermissionError('Only selection may prepare a response')
                     waitlist_bridge.record(cur,parsed=event,clinic=clinic_id,contact=sender_digest,
                         event=event_digest,plan=waitlist_confirmation)
+            cur.execute("""INSERT INTO nexus_family_pilot_audit
+                (clinic_id,event_digest,role,event_kind,outcome)
+                VALUES (%s,%s,%s,%s,%s)""",
+                (clinic_id,event_digest,role,
+                 "status" if event["kind"]=="status" else
+                 ("doctor" if role=="MEDICO" else "patient"),outcome))
             if waitlist_action is not None:
                 waitlist_adapter.record_action(cur,clinic=clinic_id,contact=sender_digest,
                     event=event_digest,action=waitlist_action)
+                if waitlist_action=='ENTRAR NA FILA' and getattr(waitlist_adapter,'_recipients',None) is not None:
+                    waitlist_adapter._recipients.enroll(cur,parsed=event,clinic=clinic_id,
+                        contact=sender_digest,event=event_digest)
             if calendar_pending:
                 # Event FK and journal are in THIS transaction. Any failure rolls
                 # back reservation, session, dedup and held event together.

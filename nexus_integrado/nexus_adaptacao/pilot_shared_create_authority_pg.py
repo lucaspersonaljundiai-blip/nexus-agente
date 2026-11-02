@@ -6,7 +6,8 @@ policy; persisted family confirmation is independent patient provenance. The
 session digest identifies the producer; scope revision is its pinned policy
 fence, NOT a newly issued session or a lease over provider I/O. All writers must
 use this common lock/projection. SQL migration and real PG concurrency remain
-external gates. Terminal CREATEs stay held; no change/release is implemented.
+external gates. Successor admission recognizes only positively proved terminal
+cancellations through the existing v3 projector; it never releases occupancy.
 """
 from contextlib import contextmanager
 from dataclasses import replace
@@ -16,7 +17,7 @@ import json
 import re
 
 from .operator_pilot_scope_pg import OperatorApprovedConfigurationRepository
-from .family_calendar_write_pg import _validate, _encode, _SELECT
+from .family_calendar_write_pg import _validate, _encode, _decode, _SELECT
 from .family_calendar_provider_pg import _json, _sha
 from .calendar_write_candidate import WriteIntent, WriteOutcome
 from .google_create_booking import ConfirmedCreate
@@ -34,6 +35,90 @@ class SharedCreateRejected(PermissionError):
 
 def _reject():
     raise SharedCreateRejected('Shared CREATE authority unavailable; roll back transaction')
+
+
+def verify_waitlist_booking_source(cur, binding, offer, *, terminal=False):
+    """Check immutable consent lineage, not current availability or CREATE authority.
+
+    No metadata means an ordinary offer, never promotion of a waitlist envelope.
+    A terminal journal may retain provenance after PARAR invalidates its handoff;
+    fresh staging still requires accepted state. No TTL renewal or replay grant.
+    """
+    source = offer.get('waitlist_source')
+    if source is None:
+        if any(k in offer for k in ('handoff_version', 'purpose', 'slot_digest')):
+            _reject()
+        return
+    keys = {'version', 'purpose', 'run', 'operation', 'selection_event',
+            'acceptance_event', 'original_offer', 'original_offer_sha256',
+            'acceptance_read_ref'}
+    if (type(source) is not dict or set(source) != keys
+            or type(source['version']) is not int or source['version'] != 2
+            or source['purpose'] != 'booking_confirmation'
+            or getattr(binding, 'episode_id', None) is None):
+        _reject()
+    original = source['original_offer']
+    if (type(original) is not dict or type(original.get('handoff_version')) is not int
+            or original['handoff_version'] != 2
+            or original.get('purpose') != 'booking_confirmation'
+            or original.get('v') != 1 or type(original.get('v')) is not int
+            or original.get('clinic') != binding.intent.clinic_id
+            or original.get('contact') != binding.contact_digest
+            or original.get('slot') != binding.slot_id
+            or original.get('run') != source['run']
+            or original.get('operation') != source['operation']
+            or source['acceptance_event'] != binding.source_event_digest
+            or source['selection_event'] == source['acceptance_event']
+            or source['acceptance_read_ref'] != binding.availability_ref
+            or not all(type(source[k]) is str and re.fullmatch('[0-9a-f]{64}', source[k])
+                       for k in ('selection_event', 'acceptance_event', 'original_offer_sha256'))):
+        _reject()
+    immutable_offer_fields = ('id', 'created', 'ttl_seconds', 'options', 'run',
+        'operation', 'slot', 'slot_digest', 'purpose', 'handoff_version')
+    if any(k not in original or k not in offer
+           or type(offer[k]) is not type(original[k]) or offer[k] != original[k]
+           for k in immutable_offer_fields):
+        _reject()
+    raw = json.dumps(original, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
+    if hashlib.sha256(raw.encode()).hexdigest() != source['original_offer_sha256']:
+        _reject()
+    # A new READ may change only the evidence reference, never the resource,
+    # patient, approved mapping revision or proposed stable preconfirmation IDs.
+    from .family_calendar_write_pg import _episode_template
+    try:
+        proposed = _decode(original['calendar_bindings'][binding.slot_id])
+        final_template = _episode_template(binding)
+        if replace(proposed, availability_ref=final_template.availability_ref) != final_template:
+            _reject()
+        expected_offer = dict(original, selected_at=offer.get('selected_at'),
+            calendar_bindings={binding.slot_id:_encode(final_template)}, waitlist_source=source)
+        if json.dumps(expected_offer, sort_keys=True, separators=(',', ':'), ensure_ascii=True) != json.dumps(offer, sort_keys=True, separators=(',', ':'), ensure_ascii=True):
+            _reject()
+    except (KeyError, TypeError, ValueError):
+        _reject()
+    cur.execute('''SELECT offer_id,offer_json,state,selection_event,selection_delivery_event,
+        selected_at,acceptance_event,acceptance_delivery_event,accepted_at,
+        acceptance_read_ref,expires_at
+        FROM nexus_family_waitlist_handoffs
+        WHERE clinic_id=%s AND run_id=%s AND operation_id=%s AND contact_digest=%s
+          AND acceptance_event=%s''',
+        (binding.intent.clinic_id, source['run'], source['operation'],
+         binding.contact_digest, binding.source_event_digest))
+    row = cur.fetchone()
+    if row is None or cur.fetchone() is not None:
+        _reject()
+    oid, stored, state, selection, selected_delivery, selected_at, accepted, accepted_delivery, accepted_at, read_ref, expires = row
+    if (oid != original.get('id') or stored != raw
+            or state not in (('accepted', 'invalidated') if terminal else ('accepted',))
+            or selection != source['selection_event'] or accepted != source['acceptance_event']
+            or selected_delivery is None or accepted_delivery is None
+            or selected_delivery == accepted_delivery
+            or read_ref != source['acceptance_read_ref']
+            or selected_at is None or accepted_at is None or expires is None
+            or not selected_at <= accepted_at < expires
+            or offer.get('selected_at') != selected_at.isoformat()
+            or offer.get('expires') != original.get('expires')):
+        _reject()
 
 
 class PilotSharedCreateAuthorityPG:
@@ -72,7 +157,8 @@ class _Scope:
         _validate(binding)
         if (binding.source_event_digest == '0'*64) != (binding.offer_sha256 == '0'*64): _reject()
         c = self.host._configs.load_configuration(cur, self.clinic)
-        i = binding.intent
+        from .family_calendar_write_pg import _episode_template
+        i = _episode_template(binding).intent
         slot = next((s for s in c.slots if s.slot_id == binding.slot_id), None)
         identity = _sha(_json([self.clinic, self.digest, c.revision, binding.slot_id]))
         if slot is None: _reject()
@@ -87,6 +173,85 @@ class _Scope:
         if not row or row[0] is not True or row[1] not in ('PAI','ESPOSA','MAE','IRMA'): _reject()
         return c
 
+    def admit_episode(self, cur, binding):
+        """Admit on the ingest cursor; caller retains both locks through commit.
+
+        This does not authenticate an incoming message: only signed ingest may
+        call it after verifying the persisted offer and fresh selection. Replay
+        is handled by ingest deduplication, never by creating another episode.
+        Every other prior patient episode needs a complete positive cancellation
+        lineage. Missing/unknown/conflicted/rejected CREATE is not a release.
+        """
+        c = self._configuration(cur, binding)  # shared occupancy lock FIRST
+        if getattr(binding, 'episode_id', None) is None: _reject()
+        holds=self._released_predecessors(cur,c,require_history=False,new_event=binding.source_event_digest)
+        if any(overlaps(self._evidence(c,binding),h.occupancy) for h in holds): _reject()
+        return True
+
+    def require_released_predecessors(self, cur):
+        """Permit explicit questionnaire restart only after proven cancellation."""
+        self.begin(cur)
+        c=self.host._configs.load_configuration(cur,self.clinic)
+        self._released_predecessors(cur,c,require_history=True)
+        return True
+
+    def _released_predecessors(self, cur, c, *, require_history, new_event=None, exclude_verified=None):
+        cur.execute('SELECT consent_confirmed,role FROM nexus_family_pilot_contacts '
+            'WHERE clinic_id=%s AND contact_digest=%s FOR UPDATE', (self.clinic,self.digest))
+        contact = cur.fetchone()
+        if not contact or contact[0] is not True or contact[1] not in ('PAI','ESPOSA','MAE','IRMA'): _reject()
+        # LEFT JOIN retains unjournaled/incomplete predecessors: absence blocks.
+        # Contact lock serializes distinct events even when their slot aliases
+        # differ; resource overlap is still checked by the common v3 projection.
+        cur.execute('''SELECT b.episode_id,b.confirmation_event_digest,j.binding_json,
+            j.state,j.booking_id,o.state,o.professional_id,o.confirmation_ref,
+            o.occupancy_state,m.active,m.pending,m.revision
+            FROM nexus_family_pilot_bookings b
+            LEFT JOIN nexus_family_calendar_writes j ON j.clinic_id=b.clinic_id
+              AND j.source_event_digest=b.confirmation_event_digest
+              AND j.contact_digest=b.contact_digest AND j.slot_id=b.slot_id
+            LEFT JOIN trinity_test_booking_claim o ON o.clinic_id=j.clinic_id AND o.booking_id=j.booking_id
+            LEFT JOIN morpheus_changes_v1.bookings m ON m.clinic=j.clinic_id AND m.booking=j.booking_id
+            WHERE b.clinic_id=%s AND b.contact_digest=%s
+            ORDER BY b.confirmation_event_digest LIMIT %s''',
+            (self.clinic,self.digest,self.host._limit+1))
+        rows=cur.fetchall()
+        if len(rows)>self.host._limit or (require_history and not rows): _reject()
+        seen=set(); prior=[]; excluded=0
+        for row in rows:
+            if len(row)!=12: _reject()
+            episode,event,raw,state,booking,origin_state,professional,confirmation,occupancy,active,pending,revision=row
+            if event in seen or event==new_event: _reject()
+            seen.add(event)
+            if exclude_verified is not None and event==exclude_verified.source_event_digest:
+                # Only prepare() supplies this after _source authenticated the
+                # exact persisted offer/event/patient. Before staging, all LEFT
+                # JOIN fields are NULL; a journal already present must be exact.
+                if episode!=exclude_verified.episode_id: _reject()
+                if raw is None:
+                    if any(value is not None for value in row[3:]): _reject()
+                elif raw!=_encode(exclude_verified) or booking!=exclude_verified.intent.booking_id:
+                    _reject()
+                excluded+=1
+                continue
+            if not isinstance(raw,str): _reject()
+            old=_decode(raw)
+            if (old.intent.clinic_id!=self.clinic or old.contact_digest!=self.digest
+                    or old.source_event_digest!=event or old.intent.booking_id!=booking): _reject()
+            expected_episode=getattr(old,'episode_id',None) or 'v1:'+event
+            if episode!=expected_episode: _reject()
+            # Cross-professional transfer requires globally ordered resource
+            # locks; this bounded implementation deliberately rejects it.
+            if (state!='applied' or origin_state!='applied' or professional!=c.practitioner.professional_id
+                    or confirmation!=event or occupancy not in ('cancelled','superseded')
+                    or active is not False or pending is not None
+                    or type(revision) is not int or revision not in (1,2)): _reject()
+            prior.append(booking)
+        if exclude_verified is not None and excluded!=1: _reject()
+        holds=self._holds(cur,c)  # validates exact receipts/operations, not flags
+        if any(h.occupancy.booking in prior for h in holds): _reject()
+        return holds
+
     def _evidence(self, c, binding):
         i = binding.intent
         return OccupancyV3(self.clinic, i.professional_id, i.calendar_id, i.unit_id,
@@ -100,8 +265,9 @@ class _Scope:
             FROM nexus_family_pilot_bookings b JOIN nexus_family_pilot_events e
             ON e.clinic_id=b.clinic_id AND e.event_digest=b.confirmation_event_digest
             AND e.sender_digest=b.contact_digest
-            WHERE b.clinic_id=%s AND b.slot_id=%s AND b.contact_digest=%s FOR UPDATE OF b,e''',
-            (self.clinic, binding.slot_id, self.digest))
+            WHERE b.clinic_id=%s AND b.slot_id=%s AND b.contact_digest=%s
+              AND b.confirmation_event_digest=%s FOR UPDATE OF b,e''',
+            (self.clinic, binding.slot_id, self.digest, binding.source_event_digest))
         row = cur.fetchone()
         if (not row or row[0] != binding.source_event_digest or type(row[1]) is not str
                 or hashlib.sha256(row[1].encode()).hexdigest() != binding.offer_sha256): _reject()
@@ -109,7 +275,9 @@ class _Scope:
         if not terminal and tuple(row[2:]) != ('none', '', None): _reject()
         from .google_oauth_pg_storage import _unique_object
         offer = json.loads(row[1], object_pairs_hook=_unique_object)
-        template = replace(binding, source_event_digest='0'*64, offer_sha256='0'*64)
+        from .family_calendar_write_pg import _episode_template
+        template = _episode_template(binding)
+        verify_waitlist_booking_source(cur, binding, offer, terminal=terminal)
         if (offer.get('clinic') != self.clinic or offer.get('contact') != self.digest
                 or offer.get('calendar_bindings', {}).get(binding.slot_id) != _encode(template)
                 or not any(type(x) is list and len(x)==2 and x[0]==binding.slot_id
@@ -189,6 +357,11 @@ class _Scope:
     def prepare(self, cur, binding):
         c = self._configuration(cur, binding)
         self._source(cur, binding)
+        if getattr(binding,'episode_id',None) is not None:
+            # Defense in depth: staging cannot rely on a prior Python caller's
+            # admission verdict. Recheck under the same contact/resource locks,
+            # excluding only this exact source row verified immediately above.
+            self._released_predecessors(cur,c,require_history=True,exclude_verified=binding)
         record = self._record(cur, binding)
         others = self._others(cur, c, binding, record)
         if any(overlaps(self._evidence(c, binding), h.occupancy) for h in others): _reject()

@@ -110,7 +110,7 @@ class FamilyBriefingPG:
             FROM morpheus_changes_v1.bookings b
             JOIN nexus_family_calendar_writes j ON j.clinic_id=b.clinic AND j.booking_id=b.booking
             JOIN nexus_family_pilot_bookings f ON f.clinic_id=j.clinic_id AND f.slot_id=j.slot_id
-                AND f.contact_digest=j.contact_digest
+                AND f.contact_digest=j.contact_digest AND f.confirmation_event_digest=j.source_event_digest
             JOIN nexus_family_pilot_contacts c ON c.clinic_id=f.clinic_id AND c.contact_digest=f.contact_digest
             JOIN nexus_family_pilot_events e ON e.clinic_id=f.clinic_id
                 AND e.event_digest=f.confirmation_event_digest AND e.sender_digest=f.contact_digest

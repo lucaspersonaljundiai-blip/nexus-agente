@@ -48,14 +48,16 @@ class FamilyWaitlistConfirmationBridge:
         """Pure SQL preview; queued event cannot commit unless consume succeeds.
         Acceptance itself produces NO response. This does not send or claim.
         """
-        self._fence();self._source(cur,parsed,clinic,contact,event)
+        self._fence();source=self._source(cur,parsed,clinic,contact,event)
         configuration,p,session=self.handoff._context(cur,contact)
         cur.execute('''SELECT offer_json,session_sha,state FROM nexus_family_waitlist_handoffs
             WHERE clinic_id=%s AND run_id=%s AND operation_id=%s AND contact_digest=%s FOR UPDATE''',
             (clinic,self.handoff.waitlist.run,p[0],contact))
         row=cur.fetchone()
         if row is None or row[1]!=session:raise PermissionError('Current handoff session required')
-        offer=json.loads(row[0])
+        offer=json.loads(row[0]);self.handoff._offer_gate(offer)
+        if datetime.fromisoformat(offer['expires'])>source+timedelta(seconds=MAX_SOURCE_AGE):
+            raise PermissionError('Advertised deadline exceeds source policy')
         step='select' if row[2]=='planned' else 'accept' if row[2]=='selected' else None
         if step is None or not hmac.compare_digest(parsed['body'],code(offer,step,self.handoff.key)):
             raise PermissionError('Exact current waitlist action required')
@@ -71,12 +73,13 @@ class FamilyWaitlistConfirmationBridge:
             (clinic,self.handoff.waitlist.run,p[0],contact))
         row=cur.fetchone()
         if row is None or row[1]!=session or row[3]!='selected' or row[4]!=event:raise PermissionError('Selection did not commit its exact origin')
-        offer=json.loads(row[0]);expected=payload(offer,'accept',self.handoff.key)
+        offer=json.loads(row[0]);self.handoff._offer_gate(offer);expected=payload(offer,'accept',self.handoff.key)
         if plan!=expected or json.loads(row[2])!=expected:raise PermissionError('Confirmation plan differs')
         cur.execute('''SELECT sender_digest,reply_text,reply_payload,delivery_state FROM nexus_family_pilot_events
             WHERE clinic_id=%s AND event_digest=%s''',(clinic,event))
         if cur.fetchone()!=(contact,expected['text'],expected,'queued'):raise PermissionError('Original queued source event required')
-        deadline=min(datetime.fromisoformat(offer['expires']),source+timedelta(seconds=MAX_SOURCE_AGE))
+        deadline=datetime.fromisoformat(offer['expires'])
+        if deadline>source+timedelta(seconds=MAX_SOURCE_AGE):raise PermissionError('Advertised deadline exceeds source policy')
         cur.execute('''INSERT INTO nexus_family_waitlist_confirmation_dispatch
             (clinic_id,run_id,operation_id,selection_event,contact_digest,source_time,payload_sha,expires_at,generation)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)''',
@@ -104,9 +107,9 @@ class FamilyWaitlistConfirmationBridge:
         if (row is None or row[3]!=generation or row[5]!=session or row[7]!='selected' or row[8]!=event
                 or row[10]!=contact or row[13]!=state or not row[0]<=now<min(row[2],row[0]+timedelta(seconds=MAX_SOURCE_AGE))):
             raise PermissionError('Exact live dispatch unavailable')
-        offer=json.loads(row[4]);expected=payload(offer,'accept',self.handoff.key)
+        offer=json.loads(row[4]);self.handoff._offer_gate(offer);expected=payload(offer,'accept',self.handoff.key)
         if (json.loads(row[6])!=expected or row[12]!=expected or row[11]!=expected['text']
-                or row[1]!=fingerprint(expected)or row[2]>datetime.fromisoformat(offer['expires'])):
+                or row[1]!=fingerprint(expected)or row[2]!=datetime.fromisoformat(offer['expires'])):
             raise PermissionError('Dispatch payload or deadline changed')
         self.handoff._fresh(cur,contact,configuration,p,datetime.fromisoformat(offer['created']))
         wire=render_waitlist_plan(to=sender,reply=expected['text'],plan=expected,offer=offer,
