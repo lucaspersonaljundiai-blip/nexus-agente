@@ -2,7 +2,7 @@
 import pathlib
 import sys
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from nexus_adaptacao import operator_supervisor_wsgi as subject
@@ -13,7 +13,8 @@ class ConsentModeFlagTests(unittest.TestCase):
     def invoke(self, flag):
         env = {ENABLE: flag}
         app = subject.OperatorSupervisorApplication(env)
-        # No Gunicorn worker or external services: invalid modes must fail closed.
+        # Synthetic worker passes the local guard without starting Gunicorn.
+        app.initialize_worker(SimpleNamespace(cfg=SimpleNamespace(workers=1, threads=2, preload_app=False)))
         statuses = []
         def start(status, headers):
             statuses.append(status)
