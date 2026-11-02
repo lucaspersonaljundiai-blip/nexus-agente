@@ -546,3 +546,27 @@ Se aceitarem: perguntar (1) se conversam com **proprietários/gestores de clíni
 Conta conectada confirmada por perfil: `nexusia69@gmail.com`. Busca após **01/11/2026** excluindo enviados, spam e lixeira: **1 recebido, divulgação OpenAI não comercial**. Busca ampliada após **31/10/2026**: **3 recebidos**, todos OpenAI (divulgação/alerta de acesso), sem respostas humanas de patrocinador ou clínicas e **sem novo bounce neste recorte**. Preservar o controle histórico #180: **50 mensagens SENT, no mínimo dois bounces antigos de patrocinadores (Agência Eccho/Grupo Madero)**, DSNs de clínicas em categoria diferente, auto-resposta RD Saúde não é interesse. **Nenhuma atualização redundante na #180**.
 
 **Próximo passo (PLANO, não executado):** priorizar R05/R04/R18, A01/A02/A11, C02/C06/C11; Lianka como reserva para confirmar relacionamento com gestores. Abertura de canal e aprovação de abordagens permanecem pendentes. Nenhuma atuação de agentes distintos presumida.
+
+
+## Revisão R140 — 02/11/2026 | PHI Dental Lab, São Paulo: reserva B2B odontológica **transversal**, não representante autônomo
+
+**Pesquisa executada nesta rodada (02/11/2026).** [Site oficial](https://phidentallab.com.br/), [sobre o laboratório](https://phidentallab.com.br/sobre/) e [contato institucional](https://phidentallab.com.br/contato/) apresentam o **PHI Dental Lab / PhiDentalLab**, laboratório de prótese na **Av. Paulista, 1106, Bela Vista, São Paulo/SP**, como fornecedor que trabalha **exclusivamente com dentistas e clínicas** em modelo B2B. A própria organização declara atendimento à Grande São Paulo por coleta/entrega, sem pacientes finais; isso demonstra canal com consultórios, mas **não prova relação com donos ou gestores, número de clínicas na carteira, reputação independente, interesse comercial ou parceria com NEXUS**. O site informa revisão em julho/2026; fonte institucional não equivale à verificação independente de todas as alegações.
+
+**Canais públicos validados:**
+- **WhatsApp institucional (11) 99880-1028**, exibido no contato; o CTA oficial resolve para `wa.me/5511998801028` (verificado destino do link, WhatsApp externo não acionado).
+- **E-mail comercial@phidentallab.com.br**, publicado para assuntos formais.
+- Nome individual do responsável comercial: **não identificado**. Não atribuir canal ao ceramista mencionado.
+- O site anuncia programa próprio de indicação, mas isso **não autoriza prometer reciprocidade, comissões ou revelar clientes do NEXUS**.
+
+**Antiduplicidade:** consulta textual de **142 comentários #168, 131 comentários #169 e cartão canônico prévio**: nenhuma ocorrência de `PHI Dental` ou `phidentallab` antes desta atualização. Registrar **1 organização B2B odontológica em reserva transversal**, NÃO substituir nem aumentar os 10R/10A/10C históricos ou os nove prioritários; não registrar como vendedor autônomo ou laboratório já parceiro. Um único D0 futuro, se autorizado.
+
+**Material interno para Úrsula — WhatsApp D0 (RASCUNHO NÃO ENVIADO):**
+> Olá! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Vi que o PHI Dental Lab atende diretamente consultórios e clínicas odontológicas em São Paulo. Estamos ouvindo profissionais do setor sobre dificuldades gerais de agenda e recepção, sem pedir informações de clientes ou pacientes. Este é o canal adequado para convidar alguém da equipe a responder duas perguntas rápidas, sem compromisso?
+
+**Somente se houver aceite:** (1) “Vocês conversam diretamente com gestores ou proprietários dos consultórios, ou principalmente com os dentistas responsáveis pelos trabalhos?” (2) “Sem identificar clínicas nem pacientes, que dificuldades gerais de agenda, faltas e recepção esses profissionais costumam relatar?” Não pedir carteira, indicações nominativas, dados clínicos, arquivos STL, condições comerciais, segredo profissional ou comissão. Se recusar: **NÃO CONTATAR**. Se oferecer parceria remunerada: registrar e submeter ao fundador, sem aceitar.
+
+**Ligação D3 (PLANO NÃO EXECUTADO):** número profissional único acima, somente após **WhatsApp D0 realmente enviado com aprovação e linha NEXUS**, **dois dias úteis completos posteriores** de silêncio sem resposta ou recusa (02/11 Finados não conta), e **aprovação específica para ligação humana**; no máximo uma tentativa em horário comercial: “Bom dia, sou Úrsula, da equipe do Projeto NEXUS. Encaminhei mensagem em [DATA REAL DO ENVIO] sobre uma pesquisa com clínicas. Teriam dois minutos ou preferem encerrar o contato?” Não alegar envio sem evidência.
+
+**Gmail #180 conferido nesta execução:** conta conectada confirmada `nexusia69@gmail.com`. Busca desde 31/10/2026 de recebidos não enviados retornou **3 comunicações da OpenAI**, sem resposta humana comercial; busca temática desde 26/10 trouxe a **autoresposta RD Saúde** e e-mails técnicos/automáticos, não interesse novo. Permanecem históricos **50 SENT ≠ entregas**, dois bounces patrocinadores **Eccho/Madero** separados de DSNs de clínicas. **Sem fato novo a acrescentar à #180.**
+
+**Resultado:** 1 reserva transversal com contato institucional confirmado, 1 script preparado, zero abordagem, ligação, treinamento humano, aceite, gasto ou atuação atribuída a agentes separados. Prioridade comercial inicial permanece R05/R04/R18 + A01/A02/A11 + C02/C06/C11; PHI só após qualificação do acesso a gestores e autorização aplicável.
