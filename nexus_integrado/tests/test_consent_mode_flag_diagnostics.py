@@ -37,6 +37,20 @@ class ConsentModeFlagTests(unittest.TestCase):
         self.assertNotIn(' 1 ', ''.join(logs))
 
 
+    def test_invalid_uppercase_rejected(self):
+        status, body, logs = self.invoke('TRUE')
+        self.assertTrue(status.startswith('503'))
+        self.assertIn(b'supervisor_unavailable', body)
+        self.assertIn('reason=invalid_consent_mode', ''.join(logs))
+        self.assertNotIn('TRUE', ''.join(logs))
+
+    def test_invalid_numeric_flag_rejected(self):
+        status, body, logs = self.invoke('2')
+        self.assertTrue(status.startswith('503'))
+        self.assertIn(b'supervisor_unavailable', body)
+        self.assertIn('reason=invalid_consent_mode', ''.join(logs))
+        self.assertNotIn('=2', ''.join(logs))
+
     def test_enabled_mode_dispatches_to_consent_handler(self):
         app = subject.OperatorSupervisorApplication({ENABLE: '1'})
         app.initialize_worker(SimpleNamespace(cfg=SimpleNamespace(
