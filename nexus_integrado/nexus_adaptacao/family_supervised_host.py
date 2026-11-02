@@ -29,6 +29,7 @@ class SupervisedHost:
         self._pid=os.getpid();self._lock=Lock();self._active=Event();self._ready=Event();self._thread=None;self._closed=False;self._starting=False
         self._clock=clock;self._timers=set();self._queue=ReservedQueue(capacity=capacity,enabled=True,admission=admission)
         self._briefing=None;self._next_briefing=0.0;self._admission=admission
+        self._waitlist=None;self._next_waitlist=0.0
         self._runtime=google_runtime
         self._worker=worker;worker._composition._adapter._candidate._can_execute=self._allow_write
         worker._composition._adapter._candidate._supervised_owner=self
@@ -111,9 +112,22 @@ class SupervisedHost:
         except Exception:
             logging.getLogger('nexus.meta.family').warning('NEXUS_BRIEFING result=unavailable')
 
+    def _prepare_waitlist(self):
+        if (self._waitlist is None or os.getpid()!=self._pid or self._closed
+                or not self._active.is_set() or not self._ready.is_set()):return
+        now=monotonic()
+        if now<self._next_waitlist:return
+        self._next_waitlist=now+30
+        try:
+            with self._admission.operation(kind='worker'):
+                self._waitlist.tick()
+        except Exception:
+            logging.getLogger('nexus.meta.family').warning('NEXUS_WAITLIST result=unavailable')
+
     def _consume(self):
         while self._active.is_set():
             self._prepare_briefings()
+            self._prepare_waitlist()
             try:task=self._queue.take_wait(0.5)
             except QueueUnavailable:
                 break
@@ -152,10 +166,17 @@ def create_supervised_host(*, google_runtime, worker, clock, capacity, enabled=F
 def create_operator_supervised_host(*, google_runtime, provider, authority, snapshot_reader,
         policies, vault, transport_factory, clock, capacity, enabled=False, admission=None,
         cancel_enabled=False,reschedule_enabled=False,run_window_required=False,
-        briefing_enabled=False,briefing_doctor_digest=None):
+        briefing_enabled=False,briefing_doctor_digest=None,waitlist_enabled=False):
     """Compose the existing WRITE journal and consumer from protected inputs."""
     from .family_operator_write_factory import build_operator_write_pilot
     if enabled is not True:raise ValueError('Explicit operator-supervised host required')
+    if type(waitlist_enabled) is not bool:raise ValueError('Explicit waitlist gate required')
+    if waitlist_enabled:
+        from .pilot_refresh_fence_pg import PostgresPilotRefreshFence
+        if (type(admission) is not PostgresPilotRefreshFence or admission._mode!='runtime'
+                or admission.clinic_id!=authority._binding[1] or run_window_required is not True
+                or cancel_enabled is not True):
+            raise ValueError('Finite admitted cancellation waitlist required')
     if type(briefing_enabled) is not bool:raise ValueError('Explicit briefing gate required')
     if briefing_enabled:
         from .pilot_refresh_fence_pg import PostgresPilotRefreshFence
@@ -187,5 +208,12 @@ def create_operator_supervised_host(*, google_runtime, provider, authority, snap
             still_active=lambda:os.getpid()==host._pid and host._active.is_set()
                 and host._ready.is_set() and not host._closed)
         worker._composition._cancel._briefing_invalidate=invalidate_in_transaction
+    if waitlist_enabled:
+        from .family_waitlist_pg import FamilyWaitlistPG
+        active=lambda:os.getpid()==host._pid and host._active.is_set() and host._ready.is_set() and not host._closed
+        host._waitlist=FamilyWaitlistPG(provider=provider,clinic=authority._binding[1],run_id=admission.run_id,
+            still_active=active,refresh=lambda clinic,guard:worker.refresh_before_offer(clinic_id=clinic,still_active=guard),enabled=True)
+        worker._composition._waitlist=host._waitlist
+        worker._composition._cancel._waitlist_release=host._waitlist.record_release
     return host
 

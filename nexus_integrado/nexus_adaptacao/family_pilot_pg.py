@@ -771,7 +771,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
                          offer_ttl_seconds=None, capture_confirmation: bool = False,
                          calendar_enabled: bool = False, calendar_provider=None,
-                         calendar_adapter=None, cancel_adapter=None) -> dict:
+                         calendar_adapter=None, cancel_adapter=None, waitlist_adapter=None) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
@@ -857,6 +857,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             calendar_pending = {}
             calendar_selected = {}
             cancel_pending = {}
+            waitlist_action = None
             if event["kind"] == "status":
                 reply = ""
                 outcome = "delivery_status"
@@ -874,6 +875,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 # Consent revoked: no message may be queued or sent.
                 reply = ""
                 outcome = "opted_out"
+                if calendar_enabled and waitlist_adapter is not None and role in ("PAI","MAE","IRMA","ESPOSA"):waitlist_action="PARAR"
             elif calendar_enabled:
                 if not consent and event['body'] == 'ACEITO':
                     cur.execute('''UPDATE nexus_family_pilot_contacts SET consent_confirmed=TRUE
@@ -882,6 +884,12 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 if not consent:
                     reply = ''
                     outcome = 'waiting_consent'
+                elif (waitlist_adapter is not None and role in ('PAI','MAE','IRMA','ESPOSA')
+                        and event.get('input_kind','text')=='text' and event['body'] in ('ENTRAR NA FILA','SAIR DA FILA')):
+                    waitlist_action=event['body']
+                    # Explicit enrollment acknowledgement, NOT a prepared offer.
+                    reply=('Pedido de fila recebido para validacao. Nenhuma vaga reservada ou convite enviado.'
+                           if waitlist_action=='ENTRAR NA FILA' else 'Saida da fila registrada. Nenhuma reserva alterada.')
                 elif role=='MEDICO' and cancel_adapter is not None:
                     reply=(cancel_adapter.doctor_view(cur,clinic_id,sender_digest)
                         if event['body'] in ('AGENDA','RESUMO','NEXUS MEDICO','ACEITO')
@@ -968,6 +976,9 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 (clinic_id,event_digest,sender_digest,reply,
                  json.dumps(reply_plan, separators=(",", ":")) if reply_plan else None,
                  "queued" if reply and not calendar_selected else "none"))
+            if waitlist_action is not None:
+                waitlist_adapter.record_action(cur,clinic=clinic_id,contact=sender_digest,
+                    event=event_digest,action=waitlist_action)
             if calendar_pending:
                 # Event FK and journal are in THIS transaction. Any failure rolls
                 # back reservation, session, dedup and held event together.

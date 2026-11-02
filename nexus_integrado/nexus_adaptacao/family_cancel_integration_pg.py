@@ -343,9 +343,14 @@ class FamilyCancelIntegrationPG:
                         WHERE clinic_id=%s AND event_digest=%s FOR UPDATE''',(clinic,current.confirmation_reference))
                     return cur.fetchone()==(contact,'',None,'none')
                 yield check
+        notice=FamilyCancelNoticePG(contact_digest=contact,allowed_roles=(role,),enabled=True)
+        def stage_notice(cur,command):
+            if notice(cur,command) is not True:raise PermissionError('Applied notice required')
+            release=getattr(self,'_waitlist_release',None)
+            if release is not None:release(cur,command)
+            return True
         return PilotCancelWorkerV3(connect=self.provider.connect,authority=authority,
-            candidate_factory=self.factory,stage_notice=FamilyCancelNoticePG(contact_digest=contact,
-                allowed_roles=(role,),enabled=True),enabled=True,
+            candidate_factory=self.factory,stage_notice=stage_notice,enabled=True,
             stage_claim_notice=getattr(self,'_briefing_invalidate',None)).run_once(command)
 
     def current(self,entry,state):

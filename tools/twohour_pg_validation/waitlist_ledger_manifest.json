@@ -1,0 +1,27 @@
+{
+  "base_product": "0911ed2fffd19cea32f58ec0725ea19202e40131",
+  "overlay_patch_sha256": "b65c98b8cab15d8e1e40552af873be10d1fb6de9aa3b73f3a45d94a28e68c867",
+  "overlay_manifest_sha256": "20cfd2cdfce01754052c1a1ff429465a70976b1ffcb639a763b75016ad4efbd3",
+  "status": "LOCAL_PREPARED_ZERO_POSTGRES_EXECUTION",
+  "planned_cases": 6,
+  "postgres": "16.15",
+  "fixture_limits": "CREATE seeded; real cancellation hook/ledger SQL; READ/config/HTTP synthetic; ACL proposal explicit fixture-only",
+  "required_sha256": {
+    "nexus_integrado/nexus_adaptacao/family_calendar_pilot_composition.py": "63648edd978c9b0878bbbbbf6756e348f228aaa1d54e9d9825e7e112e991b0c5",
+    "nexus_integrado/nexus_adaptacao/family_cancel_integration_pg.py": "f556f0e247b75cd68d6f8b49dbf9647e41f3057a4cf55406c4075388d3e02447",
+    "nexus_integrado/nexus_adaptacao/family_pilot_pg.py": "1e7fe61954b653abd6aede5d7134bf58e1b84a103400c3ff3a895cba1887f251",
+    "nexus_integrado/nexus_adaptacao/family_supervised_host.py": "ffbfe6079fb72eea04ebf59fb1fcca072ad664f7606e825c7c0f3bf6a6d3dafa",
+    "nexus_integrado/nexus_adaptacao/family_waitlist_pg.py": "84ce0030fc29029a2c896d6a45ebb76c6b822906bea2d27be5df2266d2b7776b",
+    "nexus_integrado/sql/family_cancel_after_reschedule_REVIEW_ONLY.sql": "5ca039e15f5ecbf81ba62f6516a9e4bc3f6612ae30df1aedaea166b928ec7e45",
+    "nexus_integrado/sql/family_waitlist_preparation_REVIEW_ONLY.sql": "8873ca110aaf2dee02b8df3984bb0de19a6341174bde0797f818b941cf2511a6",
+    "tools/twohour_pg_validation/WAITLIST_LEDGER_PG.md": "cc359c415ccb252874e0e994fbc3faff6c4678fc708a1d18bc6e681e319e219b",
+    "tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql": "60be898957d8532e92e21a9163caecbb7f18b70b33c1c5025a603284b2b1978a",
+    "tools/twohour_pg_validation/activation/BASELINE_ACL_FIXTURE.json": "2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7",
+    "tools/twohour_pg_validation/activation/STRUCTURAL_SQL_MANIFEST.json": "105aa98340e94cf7882b4cd796bdba1b5584b13de3bb5d6db849041320e54528",
+    "tools/twohour_pg_validation/fullflow_fixture/manual_cancel_pg16.py": "435b9a4a138b91b7790a7813dcad551b22f8057e2351f45ab8958baa07422977",
+    "tools/twohour_pg_validation/run_waitlist_ledger.sh": "3b27f7b7641d65f1b2414f9351731a2333c9f2e69e3bc2aeaf686af523db22ae",
+    "tools/twohour_pg_validation/test_activation_acl_pg.py": "67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0",
+    "tools/twohour_pg_validation/test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
+    "tools/twohour_pg_validation/test_waitlist_ledger_pg.py": "204e40b6eaca876cdc6122b9fe3410a428a763d11a7d1872ece706a32c6ebc74"
+  }
+}
