@@ -4,7 +4,7 @@ Synthetic READ/config authority; actual ledger SQL, class and occupancy projecti
 import hashlib,json,os,subprocess,sys,threading,time,unittest
 from pathlib import Path
 from contextlib import contextmanager
-from datetime import datetime,timezone
+from datetime import datetime,timedelta,timezone
 from types import SimpleNamespace as NS
 ROOT=Path(__file__).resolve().parents[2];HERE=Path(__file__).resolve().parent
 sys.path[:0]=[str(ROOT/'nexus_integrado'),str(HERE/'fullflow_fixture')]
@@ -166,9 +166,16 @@ class Fixture:
         # state transition, NOT the nonexistent journal state 'claimed'.
         event=self.source(contact);start,end=self.slot
         intent=WriteIntent(CLINIC,'calendar','professional','unit','inflight-booking','inflight-create','create',start,end)
-        offer=json.dumps(dict(clinic=CLINIC,contact=contact,v=1,id='I'*32))
-        binding=BookingBinding(intent,'inflight-slot',contact,event,hashlib.sha256(offer.encode()).hexdigest(),'fixture-map','fixture-read')
         with owner() as c:
+            now=c.execute('SELECT clock_timestamp()').fetchone()[0]
+            offer=json.dumps(dict(clinic=CLINIC,contact=contact,v=1,id='A'*32,
+                created=now.isoformat(),ttl_seconds=300,
+                expires=(now+timedelta(seconds=300)).isoformat(),
+                options=[['inflight-slot','Synthetic inflight slot']]),sort_keys=True,separators=(',',':'))
+            # Use the actual offer validator, not a looser fixture-only regex.
+            if base.pilot._read_offer({'offer_snapshot':offer},CLINIC,contact,now) is None:
+                raise AssertionError('Invalid fixture confirmation offer')
+            binding=BookingBinding(intent,'inflight-slot',contact,event,hashlib.sha256(offer.encode()).hexdigest(),'fixture-map','fixture-read')
             role=ensure_fixture_contact(c,contact)
             insert(c,'nexus_family_pilot_bookings',dict(clinic_id=CLINIC,slot_id='inflight-slot',contact_digest=contact,role=role,motive='fixture',visit_kind='fixture',exams='fixture',confirmation_event_digest=event,confirmation_offer_snapshot=offer))
             insert(c,'nexus_family_calendar_writes',dict(clinic_id=CLINIC,operation_id=intent.operation_id,booking_id=intent.booking_id,slot_id='inflight-slot',contact_digest=contact,source_event_digest=event,binding_json=product._encode(binding),fingerprint=intent.fingerprint,state='staged'))

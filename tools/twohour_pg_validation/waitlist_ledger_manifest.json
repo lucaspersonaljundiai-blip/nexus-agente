@@ -14,7 +14,7 @@
     "nexus_integrado/nexus_adaptacao/family_waitlist_pg.py": "84ce0030fc29029a2c896d6a45ebb76c6b822906bea2d27be5df2266d2b7776b",
     "nexus_integrado/sql/family_cancel_after_reschedule_REVIEW_ONLY.sql": "5ca039e15f5ecbf81ba62f6516a9e4bc3f6612ae30df1aedaea166b928ec7e45",
     "nexus_integrado/sql/family_waitlist_preparation_REVIEW_ONLY.sql": "8873ca110aaf2dee02b8df3984bb0de19a6341174bde0797f818b941cf2511a6",
-    "tools/twohour_pg_validation/WAITLIST_LEDGER_PG.md": "9272f5f1de9b1d383079c454ee460561614541055f8e4b0594f721739aaa197f",
+    "tools/twohour_pg_validation/WAITLIST_LEDGER_PG.md": "33d7b80e5050b437901f2e8b08d1f60ce82278a3a81149433d51ab736c42ad63",
     "tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql": "60be898957d8532e92e21a9163caecbb7f18b70b33c1c5025a603284b2b1978a",
     "tools/twohour_pg_validation/activation/BASELINE_ACL_FIXTURE.json": "2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7",
     "tools/twohour_pg_validation/activation/STRUCTURAL_SQL_MANIFEST.json": "105aa98340e94cf7882b4cd796bdba1b5584b13de3bb5d6db849041320e54528",
@@ -22,12 +22,21 @@
     "tools/twohour_pg_validation/run_waitlist_ledger.sh": "3b27f7b7641d65f1b2414f9351731a2333c9f2e69e3bc2aeaf686af523db22ae",
     "tools/twohour_pg_validation/test_activation_acl_pg.py": "67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0",
     "tools/twohour_pg_validation/test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
-    "tools/twohour_pg_validation/test_waitlist_ledger_pg.py": "9aec6a95b8fd80f2667182d84ecefb461ad16eeccf6259a8dba8baff28f6d4b0"
+    "tools/twohour_pg_validation/test_waitlist_ledger_pg.py": "da90084133cd4ec9a2d59b08ad9131c04211cb87eb08b30456a0f12cbaa91e56"
   },
   "prior_ci": {
-    "run_id": 41366780654,
-    "passed": 1,
-    "errors": 5,
-    "cause": "fixture repeated MAE against per-clinic role primary key; missing second contact"
-  }
+    "run_id": 41368151099,
+    "passed": 5,
+    "errors": 1,
+    "failed_case": 5,
+    "cause": "synthetic offer id I*32 violates family_confirmation_shape uppercase hexadecimal regex"
+  },
+  "prior_ci_history": [
+    {
+      "run_id": 41366780654,
+      "passed": 1,
+      "errors": 5,
+      "cause": "fixture repeated MAE against per-clinic role primary key; missing second contact"
+    }
+  ]
 }

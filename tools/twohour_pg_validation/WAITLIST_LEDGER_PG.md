@@ -7,6 +7,10 @@ six cases: case02 passed; five errored at the second JOIN because the fixture
 reused MAE against PRIMARY KEY(clinic_id,role). The product provenance guard
 correctly rejected the missing second contact. This fix has NOT been retested
 in PostgreSQL.
+
+Subsequent authorized CI run41368151099 passed cases01/02/03/04/06; case05
+failed family_confirmation_shape because synthetic offer.id used I×32, outside
+^[A-F0-9]{32}$. The current offer correction remains LOCAL and is not PG-retested.
 Base product PR189 `0911ed2fffd19cea32f58ec0725ea19202e40131`; waitlist overlay
 patch `b65c98b8cab15d8e1e40552af873be10d1fb6de9aa3b73f3a45d94a28e68c867`
 was published in candidate357d489956605dc89fc429ba5e17050e8bdd9654.
@@ -103,6 +107,34 @@ Existing contacts must retain an eligible role and true consent; exhaustion fail
 explicitly. No contact INSERT uses silent ON CONFLICT. Exact registration and
 event-sender postimages are verified. The attempted CREATE booking uses the
 registered contact role rather than a hardcoded MAE. Product/schema/guards remain
-unchanged. Five focused SQLite/offline fixture tests pass (not PostgreSQL): old
+unchanged. At the previous role-fix freeze, five SQLite/offline fixture tests
+passed (not PostgreSQL): old
 collision reproduction, actual case sequences/repetition, exhausted roles,
 revoked/nonpatient/event-collision negatives, and attempted-booking role identity.
+
+## Attempted-CREATE offer correction and complete local audit
+
+The remaining synthetic offer now uses uppercase hexadecimal A×32, complete
+created/expires/TTL/options metadata and the actual pure `_read_offer` validator
+before INSERT. No menu/session flow, product guard or constraint is changed.
+The existing `_encode` validator checks the typed CREATE binding; snapshot hash,
+event identity and slot membership remain consistent. Journal insertion is
+staged/revision0/attempted_atNULL and transitions to attempted/revision1/nonNULL;
+event_id/etag are required only for applied, never fabricated here.
+
+Audit covered booking PK/contact uniqueness; confirmation clinic/contact/v/id,
+sender-event FK and immutable identity; journal PK/booking/source/slot uniqueness,
+booking/event FKs, JSON/fingerprint/digest shape, state/revision/timestamp checks
+and legal staged→attempted transition; absence of a ChangeStore booking; and
+remaining READ-failure/prepared→unknown/no-reopening assertions. No further
+concrete defect was found statically; this does NOT guarantee a future PG pass.
+
+Seven focused offline checks passed on the corrected fixture: four role/source
+regressions plus three offer/journal tests. The latter execute the actual fixture
+against SQLite with CHECK/FK predicates extracted from source DDL and explicitly
+translated regex/JSON dialect, and run actual product offer/binding validators.
+Original I×32, mismatched clinic/contact/version/event and invalid journal states,
+revisions/timestamps are rejected. PostgreSQL trigger execution, concurrency and
+remaining case05 completion still require the separately authorized real-PG run;
+SQLite translation is not PostgreSQL evidence. Prior five real-PG passing cases
+remain historical evidence for their exact previous candidate, not six passes.
