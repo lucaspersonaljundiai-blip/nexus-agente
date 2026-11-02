@@ -27,10 +27,10 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - name: Checkout immutable approved reply guard and 4-case isolated harness
+      - name: Checkout immutable four-slot candidate and 6-case isolated harness
         uses: actions/checkout@v4
         with:
-          ref: bf3df0d12871189fb7b28353a1f372cc0fb36678
+          ref: 94fb9aadaf9ded74024be57070e51f17cf9093d1
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -42,4 +42,6 @@ jobs:
         run: |
           psql --version
           python -I private_maintenance/check_worker_imports.py --source .
-          bash tools/twohour_pg_validation/run_whatsapp_reply_acl.sh
+          export NEXUS_ALLOW_DISPOSABLE_PG=fictitious-local-service-only
+          PYTHONPATH=nexus_integrado python -m unittest discover -s nexus_integrado/tests -p test_google_service_config_approval_ui.py
+          bash tools/twohour_pg_validation/run_final_activation.sh
