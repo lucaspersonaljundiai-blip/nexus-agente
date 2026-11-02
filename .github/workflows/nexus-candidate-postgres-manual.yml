@@ -36,7 +36,8 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install existing pinned test dependencies
-        run: python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
+        run: |
+          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
       - name: Verify exact published product bytes
         run: |
           echo 'f557aad1002c14e27958fb559de9caf5252c1d51ecf6066790f3336665c0420e  nexus_integrado/nexus_adaptacao/family_consent_only.py' | sha256sum --check
