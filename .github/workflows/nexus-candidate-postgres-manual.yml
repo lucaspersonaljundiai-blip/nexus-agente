@@ -24,13 +24,13 @@ jobs:
     - name: Checkout immutable waitlist product and six-case harness
       uses: actions/checkout@v4
       with:
-        ref: 357d489956605dc89fc429ba5e17050e8bdd9654
+        ref: 8bf878570268fc49dd2915cd86cef48758d55917
         persist-credentials: false
     - uses: actions/setup-python@v5
       with:
         python-version: '3.11'
     - name: Verify exact implementation and harness manifest
-      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = 357d489956605dc89fc429ba5e17050e8bdd9654\necho 'b313ffb914e0195fa5d2e2de3be109556d4b5b88458e1213a64c463fd8f0798d\
+      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = 8bf878570268fc49dd2915cd86cef48758d55917\necho '933e8f4a1ddcb8bf9c1f5ac77faea343d5d30f5bd707a14707bcab2cdee36b41\
         \  tools/twohour_pg_validation/waitlist_ledger_manifest.json' | sha256sum --check --strict\npython - <<'PYVERIFY'\nimport hashlib,json,pathlib\nm=json.loads(pathlib.Path('tools/twohour_pg_validation/waitlist_ledger_manifest.json').read_text())\n\
         assert m['base_product']=='0911ed2fffd19cea32f58ec0725ea19202e40131'\nassert m['overlay_patch_sha256']=='b65c98b8cab15d8e1e40552af873be10d1fb6de9aa3b73f3a45d94a28e68c867'\n\
         for name,digest in m['required_sha256'].items():\n    assert hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest()==digest, name\nPYVERIFY\n"
