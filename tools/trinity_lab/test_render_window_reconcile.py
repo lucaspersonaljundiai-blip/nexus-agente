@@ -170,5 +170,27 @@ class RenderWindowTests(unittest.TestCase):
             sys.stdin = old_stdin
 
 
+    def test_missing_log_type_fails_closed(self):
+        entry = row('no-type', '2026-11-01T22:03:00Z')
+        entry['labels'] = [label for label in entry['labels'] if label['name'] != 'type']
+        with self.assertRaisesRegex(ValueError, 'missing_log_type'):
+            tool.reconcile([envelope(entry)], START, END)
+
+    def test_cli_missing_log_type_is_generic_error_without_leak(self):
+        entry = row('SYNTHETIC_SECRET', '2026-11-01T22:03:00Z')
+        entry['labels'] = [label for label in entry['labels'] if label['name'] != 'type']
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(json.dumps(envelope(entry)))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main([START, END])
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(output.getvalue()), {'requests': [], 'error': 'invalid_input'})
+            self.assertNotIn('SYNTHETIC_SECRET', output.getvalue())
+        finally:
+            sys.stdin = old_stdin
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
