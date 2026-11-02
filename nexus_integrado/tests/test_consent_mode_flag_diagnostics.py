@@ -1,0 +1,39 @@
+"""Offline tests for the top-level consent-only mode switch (no providers)."""
+import pathlib
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from nexus_adaptacao import operator_supervisor_wsgi as subject
+from nexus_adaptacao.family_consent_only import ENABLE
+
+
+class ConsentModeFlagTests(unittest.TestCase):
+    def invoke(self, flag):
+        env = {ENABLE: flag}
+        app = subject.OperatorSupervisorApplication(env)
+        # No Gunicorn worker or external services: invalid modes must fail closed.
+        statuses = []
+        def start(status, headers):
+            statuses.append(status)
+        with self.assertLogs('nexus.operator.supervisor', level='WARNING') as captured:
+            result = b''.join(app({'PATH_INFO': '/webhooks/whatsapp',
+                                   'REQUEST_METHOD': 'POST'}, start))
+        return statuses[0], result, captured.output
+
+    def test_invalid_false_literal_rejected_without_value_leak(self):
+        status, body, logs = self.invoke('false')
+        self.assertTrue(status.startswith('503'))
+        self.assertIn(b'supervisor_unavailable', body)
+        self.assertNotIn('false', ''.join(logs))
+
+    def test_invalid_whitespace_rejected_without_value_leak(self):
+        status, body, logs = self.invoke(' 1 ')
+        self.assertTrue(status.startswith('503'))
+        self.assertIn('reason=invalid_consent_mode', ''.join(logs))
+        self.assertNotIn(' 1 ', ''.join(logs))
+
+
+if __name__ == '__main__':
+    unittest.main()
