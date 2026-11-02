@@ -34,7 +34,7 @@ jobs:
       - name: Checkout immutable preparation parented directly on runtime62
         uses: actions/checkout@v4
         with:
-          ref: 377cd3b92ddd6fbdf7d2bac401bd26d0096ea493
+          ref: 1c47434985e5a49843a3077fb5c2b8003a1805f7
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
