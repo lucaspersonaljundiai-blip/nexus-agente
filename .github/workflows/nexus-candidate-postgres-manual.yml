@@ -1,7 +1,6 @@
 name: NEXUS — two-hour candidate PostgreSQL manual
-# Manual only. Authorized single isolated six-case validation; no automatic triggers.
 'on':
-  workflow_dispatch:
+  workflow_dispatch: null
 permissions:
   contents: read
 concurrency:
@@ -19,49 +18,31 @@ jobs:
           POSTGRES_PASSWORD: fixture-local-only
           POSTGRES_DB: nexus_test
         ports:
-          - 127.0.0.1:55449:5432
-        options: >-
-          --health-cmd "pg_isready -U agent -d nexus_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+        - 127.0.0.1:55449:5432
+        options: --health-cmd "pg_isready -U agent -d nexus_test" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - name: Checkout immutable PR189 product
-        uses: actions/checkout@v4
-        with:
-          ref: 0911ed2fffd19cea32f58ec0725ea19202e40131
-          path: candidate
-          persist-credentials: false
-      - name: Checkout immutable approved harness
-        uses: actions/checkout@v4
-        with:
-          ref: d14bf6a7f5974906b4c67e7e8f26be0747f19a2c
-          path: harness
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Overlay exactly four hash-pinned harness files
-        working-directory: candidate
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = 0911ed2fffd19cea32f58ec0725ea19202e40131
-          for file in test_receipt_change_v2_pg.py run_receipt_change_v2.sh RECEIPT_CHANGE_V2_PG.md receipt_change_v2_manifest.json; do
-            cp "../harness/tools/twohour_pg_validation/$file" "tools/twohour_pg_validation/$file"
-          done
-          echo "6240aef735004b574b251e46fd339f13358918ae1f37552928b8ddc7298f8bd4  tools/twohour_pg_validation/test_receipt_change_v2_pg.py" | sha256sum --check --strict
-          echo "4b45fc038283e24f3a39dfb27103b4065f39ecc03cbe17b659cd27e696c7ae97  tools/twohour_pg_validation/run_receipt_change_v2.sh" | sha256sum --check --strict
-          echo "4ee51f44d7ec21c2abff0d70c51ae57bb652401c1ed71bc5fb722331679d40fb  tools/twohour_pg_validation/RECEIPT_CHANGE_V2_PG.md" | sha256sum --check --strict
-          echo "7bcea9f6f2028a0bd92cb1b5be591d86854be78dcb5dcd3aa324d47996a8a815  tools/twohour_pg_validation/receipt_change_v2_manifest.json" | sha256sum --check --strict
-      - name: Install pinned fixture dependencies
-        working-directory: candidate
-        run: |
-          python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
-      - name: Run only six receipt revision migration cases
-        working-directory: candidate
-        env:
-          NEXUS_ALLOW_DISPOSABLE_PG: fictitious-local-service-only
-        run: |
-          set -euo pipefail
-          psql --version
-          bash tools/twohour_pg_validation/run_receipt_change_v2.sh
+    - name: Checkout immutable waitlist product and six-case harness
+      uses: actions/checkout@v4
+      with:
+        ref: 357d489956605dc89fc429ba5e17050e8bdd9654
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+    - name: Verify exact implementation and harness manifest
+      run: "set -euo pipefail\ntest \"$(git rev-parse HEAD)\" = 357d489956605dc89fc429ba5e17050e8bdd9654\necho 'b313ffb914e0195fa5d2e2de3be109556d4b5b88458e1213a64c463fd8f0798d\
+        \  tools/twohour_pg_validation/waitlist_ledger_manifest.json' | sha256sum --check --strict\npython - <<'PYVERIFY'\nimport hashlib,json,pathlib\nm=json.loads(pathlib.Path('tools/twohour_pg_validation/waitlist_ledger_manifest.json').read_text())\n\
+        assert m['base_product']=='0911ed2fffd19cea32f58ec0725ea19202e40131'\nassert m['overlay_patch_sha256']=='b65c98b8cab15d8e1e40552af873be10d1fb6de9aa3b73f3a45d94a28e68c867'\n\
+        for name,digest in m['required_sha256'].items():\n    assert hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest()==digest, name\nPYVERIFY\n"
+    - name: Install pinned fixture dependencies
+      run: 'python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt'
+    - name: Run only six waitlist ledger cases
+      env:
+        NEXUS_ALLOW_DISPOSABLE_PG: fictitious-local-service-only
+      run: 'set -euo pipefail
+
+        psql --version
+
+        bash tools/twohour_pg_validation/run_waitlist_ledger.sh
+
+        '
