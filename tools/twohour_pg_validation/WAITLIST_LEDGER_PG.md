@@ -1,10 +1,17 @@
 # Waitlist ledger — six planned PostgreSQL delta cases
 
-LOCAL PREPARATION ONLY; ZERO POSTGRESQL EXECUTION. No installation, server,
-publication, CI, Render/Google/Meta action or real credential access performed.
+LOCAL FIX PREPARATION ONLY; ZERO LOCAL POSTGRESQL EXECUTION. No installation,
+server startup, publication, new CI, Render/Google/Meta action or real credential
+access performed by this correction. Earlier authorized CI run41366780654 ran
+six cases: case02 passed; five errored at the second JOIN because the fixture
+reused MAE against PRIMARY KEY(clinic_id,role). The product provenance guard
+correctly rejected the missing second contact. This fix has NOT been retested
+in PostgreSQL.
 Base product PR189 `0911ed2fffd19cea32f58ec0725ea19202e40131`; waitlist overlay
 patch `b65c98b8cab15d8e1e40552af873be10d1fb6de9aa3b73f3a45d94a28e68c867`
-is not published. This harness changes none of the product/PR files.
+was published in candidate357d489956605dc89fc429ba5e17050e8bdd9654.
+This fixture correction remains LOCAL, not published, and changes none of the
+product/PR files.
 
 ## Six cases prepared, not passed in PostgreSQL
 
@@ -88,3 +95,14 @@ no providers/deployments. Do not publish or dispatch this proposal implicitly.
 Local checks are syntax, clean-venv candidate imports, discovery of exactly six
 cases, manifest hashes and missing-ACK prevention of reset only. No PostgreSQL
 server was started or retried; prior sandbox socket restrictions were not bypassed.
+
+## Fixture registration correction
+
+The fixture now allocates unused MAE/IRMA/ESPOSA roles, retaining the baseline PAI.
+Existing contacts must retain an eligible role and true consent; exhaustion fails
+explicitly. No contact INSERT uses silent ON CONFLICT. Exact registration and
+event-sender postimages are verified. The attempted CREATE booking uses the
+registered contact role rather than a hardcoded MAE. Product/schema/guards remain
+unchanged. Five focused SQLite/offline fixture tests pass (not PostgreSQL): old
+collision reproduction, actual case sequences/repetition, exhausted roles,
+revoked/nonpatient/event-collision negatives, and attempted-booking role identity.

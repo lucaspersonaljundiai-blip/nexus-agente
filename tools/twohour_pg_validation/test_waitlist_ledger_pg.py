@@ -67,6 +67,21 @@ def proposed_fixture_acl():
         c.execute(sql.SQL('GRANT USAGE ON SEQUENCE {} TO {}').format(ident(sequence),sql.Identifier(ROLE)))
     return sequence
 
+def ensure_fixture_contact(c,contact):
+    """Respect real per-clinic role PK; never hide a registration collision."""
+    existing=c.execute('SELECT role,consent_confirmed FROM nexus_family_pilot_contacts WHERE clinic_id=%s AND contact_digest=%s',(CLINIC,contact)).fetchone()
+    if existing is not None:
+        if existing[0] not in product.ROLES or existing[1] is not True:
+            raise AssertionError('Fixture contact authority changed')
+        return existing[0]
+    used={r[0] for r in c.execute('SELECT role FROM nexus_family_pilot_contacts WHERE clinic_id=%s',(CLINIC,)).fetchall()}
+    role=next((role for role in ('MAE','IRMA','ESPOSA') if role not in used),None)
+    if role is None:raise AssertionError('No unused fictitious family role')
+    c.execute('INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES(%s,%s,%s,TRUE)',(CLINIC,role,contact))
+    actual=c.execute('SELECT role,contact_digest,consent_confirmed FROM nexus_family_pilot_contacts WHERE clinic_id=%s AND contact_digest=%s',(CLINIC,contact)).fetchone()
+    if actual!=(role,contact,True):raise AssertionError('Fixture registration not acknowledged')
+    return role
+
 class InstrumentCursor:
     def __init__(self,cur,f):self.raw,self.f=cur,f
     def __getattr__(self,key):return getattr(self.raw,key)
@@ -135,8 +150,10 @@ class Fixture:
     def source(self,contact,event=None):
         event=event or contact
         with owner() as c:
-            c.execute("INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES(%s,'MAE',%s,TRUE) ON CONFLICT DO NOTHING",(CLINIC,contact))
+            ensure_fixture_contact(c,contact)
             c.execute("INSERT INTO nexus_family_pilot_events(clinic_id,event_digest,sender_digest,reply_text,delivery_state) VALUES(%s,%s,%s,'','none') ON CONFLICT DO NOTHING",(CLINIC,event,contact))
+            if c.execute('SELECT sender_digest FROM nexus_family_pilot_events WHERE clinic_id=%s AND event_digest=%s',(CLINIC,event)).fetchone()!=(contact,):
+                raise AssertionError('Fixture event provenance collision')
         return event
     def join(self,contact,event=None):
         event=self.source(contact,event)
@@ -152,7 +169,8 @@ class Fixture:
         offer=json.dumps(dict(clinic=CLINIC,contact=contact,v=1,id='I'*32))
         binding=BookingBinding(intent,'inflight-slot',contact,event,hashlib.sha256(offer.encode()).hexdigest(),'fixture-map','fixture-read')
         with owner() as c:
-            insert(c,'nexus_family_pilot_bookings',dict(clinic_id=CLINIC,slot_id='inflight-slot',contact_digest=contact,role='MAE',motive='fixture',visit_kind='fixture',exams='fixture',confirmation_event_digest=event,confirmation_offer_snapshot=offer))
+            role=ensure_fixture_contact(c,contact)
+            insert(c,'nexus_family_pilot_bookings',dict(clinic_id=CLINIC,slot_id='inflight-slot',contact_digest=contact,role=role,motive='fixture',visit_kind='fixture',exams='fixture',confirmation_event_digest=event,confirmation_offer_snapshot=offer))
             insert(c,'nexus_family_calendar_writes',dict(clinic_id=CLINIC,operation_id=intent.operation_id,booking_id=intent.booking_id,slot_id='inflight-slot',contact_digest=contact,source_event_digest=event,binding_json=product._encode(binding),fingerprint=intent.fingerprint,state='staged'))
             c.execute("UPDATE nexus_family_calendar_writes SET state='attempted',revision=1,attempted_at=clock_timestamp() WHERE operation_id=%s",(intent.operation_id,))
         assert rows('SELECT active FROM morpheus_changes_v1.bookings WHERE booking=%s',(intent.booking_id,))==[]

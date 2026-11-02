@@ -2,7 +2,7 @@
   "base_product": "0911ed2fffd19cea32f58ec0725ea19202e40131",
   "overlay_patch_sha256": "b65c98b8cab15d8e1e40552af873be10d1fb6de9aa3b73f3a45d94a28e68c867",
   "overlay_manifest_sha256": "20cfd2cdfce01754052c1a1ff429465a70976b1ffcb639a763b75016ad4efbd3",
-  "status": "LOCAL_PREPARED_ZERO_POSTGRES_EXECUTION",
+  "status": "CI_FIXTURE_FAILED_LOCAL_FIX_NOT_PG_RETESTED",
   "planned_cases": 6,
   "postgres": "16.15",
   "fixture_limits": "CREATE seeded; real cancellation hook/ledger SQL; READ/config/HTTP synthetic; ACL proposal explicit fixture-only",
@@ -14,7 +14,7 @@
     "nexus_integrado/nexus_adaptacao/family_waitlist_pg.py": "84ce0030fc29029a2c896d6a45ebb76c6b822906bea2d27be5df2266d2b7776b",
     "nexus_integrado/sql/family_cancel_after_reschedule_REVIEW_ONLY.sql": "5ca039e15f5ecbf81ba62f6516a9e4bc3f6612ae30df1aedaea166b928ec7e45",
     "nexus_integrado/sql/family_waitlist_preparation_REVIEW_ONLY.sql": "8873ca110aaf2dee02b8df3984bb0de19a6341174bde0797f818b941cf2511a6",
-    "tools/twohour_pg_validation/WAITLIST_LEDGER_PG.md": "cc359c415ccb252874e0e994fbc3faff6c4678fc708a1d18bc6e681e319e219b",
+    "tools/twohour_pg_validation/WAITLIST_LEDGER_PG.md": "9272f5f1de9b1d383079c454ee460561614541055f8e4b0594f721739aaa197f",
     "tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql": "60be898957d8532e92e21a9163caecbb7f18b70b33c1c5025a603284b2b1978a",
     "tools/twohour_pg_validation/activation/BASELINE_ACL_FIXTURE.json": "2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7",
     "tools/twohour_pg_validation/activation/STRUCTURAL_SQL_MANIFEST.json": "105aa98340e94cf7882b4cd796bdba1b5584b13de3bb5d6db849041320e54528",
@@ -22,6 +22,12 @@
     "tools/twohour_pg_validation/run_waitlist_ledger.sh": "3b27f7b7641d65f1b2414f9351731a2333c9f2e69e3bc2aeaf686af523db22ae",
     "tools/twohour_pg_validation/test_activation_acl_pg.py": "67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0",
     "tools/twohour_pg_validation/test_real_pg.py": "00009ebc2d67acb71da90c75d4c90ff2da688250f06a7733d8865c6f440c42a8",
-    "tools/twohour_pg_validation/test_waitlist_ledger_pg.py": "204e40b6eaca876cdc6122b9fe3410a428a763d11a7d1872ece706a32c6ebc74"
+    "tools/twohour_pg_validation/test_waitlist_ledger_pg.py": "9aec6a95b8fd80f2667182d84ecefb461ad16eeccf6259a8dba8baff28f6d4b0"
+  },
+  "prior_ci": {
+    "run_id": 41366780654,
+    "passed": 1,
+    "errors": 5,
+    "cause": "fixture repeated MAE against per-clinic role primary key; missing second contact"
   }
 }
