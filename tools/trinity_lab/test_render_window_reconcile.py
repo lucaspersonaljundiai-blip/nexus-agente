@@ -192,5 +192,44 @@ class RenderWindowTests(unittest.TestCase):
             sys.stdin = old_stdin
 
 
+    def test_cli_top_level_errors_with_pages_rejected(self):
+        payload = {'pages': [envelope()], 'errors': ['SENSITIVE_BACKEND_FAILURE']}
+        self._check_cli_payload_rejected(payload)
+
+    def test_cli_top_level_hasmore_with_pages_rejected(self):
+        payload = {'pages': [envelope()], 'hasMore': True,
+                   'secret': 'SENSITIVE_PAGINATION'}
+        self._check_cli_payload_rejected(payload)
+
+    def test_cli_mixed_page_and_log_envelopes_rejected(self):
+        payload = {'pages': [envelope()], 'logs': [], 'hasMore': False}
+        self._check_cli_payload_rejected(payload)
+
+    def test_cli_unambiguous_pages_wrapper_preserved(self):
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(json.dumps({'pages': [envelope()]}))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main([START, END])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(output.getvalue())['unique_requests_in_window'], 0)
+        finally:
+            sys.stdin = old_stdin
+
+    def _check_cli_payload_rejected(self, payload):
+        old_stdin = sys.stdin
+        try:
+            sys.stdin = io.StringIO(json.dumps(payload))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = tool.main([START, END])
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(output.getvalue()), {'error': 'invalid_input', 'requests': []})
+            self.assertNotIn('SENSITIVE', output.getvalue())
+        finally:
+            sys.stdin = old_stdin
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
