@@ -1,0 +1,27 @@
+{
+  "baseline": "62b86a8ca43f1e6c5c3915527852718b5ce2ecc3",
+  "local_only": true,
+  "local_tests_passed": 18,
+  "postgres_tests_skipped": 4,
+  "postgres_executed": false,
+  "authenticated_transport_mapping_validated": false,
+  "closure_operationally_ready": false,
+  "continuity_implemented": false,
+  "files": {
+    "CONTINUITY_CONTRACT_NOT_IMPLEMENTED.md": "571eafd212aa56fa93beaca2f230e91812c03c368d04fea57a9ef7725fadba9f",
+    "REVIEW.md": "a92df36065ff1e2f933158a91512e3f53bd382f155dc6fef4d66a93c0aa3b4e1",
+    "concrete_custody.py": "3c58685ee385e2ec682b4638b5da51211211189fe8ec0a56608276c36d90fdb3",
+    "historical_snapshot.py": "3d7f45b892a7862d7fd86ece200ec21bdf359bd3cfb9f9c207923f06819f267a",
+    "quarantine_audit_REVIEW_ONLY.sql": "3349227b2cc41537ab5d7d712828fdd88d2922437aa5d3b2981fd30a91fe8abb",
+    "quarantine_plan.py": "e69d39e098f9c3ea2b26a15460793c834c7b87bf2cce61eea3a79e488a831c76",
+    "test_concrete_custody.py": "fcf8d18d709d14163e8d0ad9af149b8e6aab66078817d58c527398c0e2d194a0",
+    "test_concrete_quarantine_pg.py": "750c941080f33528844c9c580197ccb92ba2d5b0238d6ae39f92f936bf605caf",
+    "test_quarantine_pg.py": "1edb0f9eaba2e220c5614ddaa88979172b307a64b13182a0a63e2aa123f3a6c8",
+    "test_quarantine_plan.py": "7eabad9378567c7ea7511df9d0182205be329f9baf65ff5e386c0adeed51fc08",
+    "test_transactional_adapter.py": "35270ba2b618b18dcc53260ae158fd802b314ec3083de937a45200df53a4df63",
+    "transaction_guard.py": "7b670819a5effcb644f98f9ffc95ecb781052d1e7526b3b14d4900b3239fd637",
+    "transactional_adapter.py": "25d6b30531187124e77a0535baf95cd0cc1841551df6be72f6cfbb6975694403",
+    "verify_runtime62.py": "bfece3e4584d45d98eb241bef5d0e658a1921037b33b8c2e279e8b8860995fb5"
+  },
+  "integral_postgres_cases_prepared": 11
+}
