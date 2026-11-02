@@ -26,6 +26,14 @@ class ClosedSuccessorPG(unittest.TestCase):
  def setUp(self):
   from transactional_adapter import QuarantineAdapter
   self.base.setUp(self)
+  # The CLOSE-only base does not need participants. Succession does: seed the
+  # same four wholly synthetic consent records as the pinned successor fixture.
+  # Never bypass the production count/distinct/confirmed-consent guard.
+  import hashlib
+  with self.legacy.owner() as raw:
+   self.assertEqual(raw.execute('SELECT count(*) FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s',(self.legacy.CLINIC,)).fetchone(),(0,))
+   for i,role in enumerate(('PAI','ESPOSA','MAE','IRMA')):
+    self.legacy.insert(raw,'public.nexus_family_pilot_contacts',dict(clinic_id=self.legacy.CLINIC,role=role,contact_digest=hashlib.sha256(('synthetic-'+str(i)).encode()).hexdigest(),consent_confirmed=True))
   p=patch.object(s,'OWNER',self.legacy.OWNER);p.start();self.addCleanup(p.stop)
   out=QuarantineAdapter(self.custody).close_once(self.rid)
   self.assertEqual(out.status,'CLOSED_QUARANTINED_NOT_OPERATIONAL')

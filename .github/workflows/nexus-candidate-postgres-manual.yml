@@ -53,13 +53,37 @@ jobs:
           python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
       - name: Verify unchanged original runtime62 sources
         run: python -B tools/admin_unknown_quarantine/verify_runtime62.py
-      - name: Execute offline contracts and 26 real disposable PostgreSQL fixtures
+      # Existing fixture assembly owns temporary imports; independent processes
+      # prevent deleted module paths leaking into another suite. No guard waived.
+      - name: Offline contracts - 115 tests
         working-directory: tools/admin_unknown_quarantine
         run: |
-          python -B - <<'PY'
+          python -B - <<'PYTEST'
           import unittest
-          suite=unittest.defaultTestLoader.discover('.')
+          from pathlib import Path
+          names=[p.stem for p in sorted(Path('.').glob('test_*.py')) if not p.name.endswith('_pg.py')]
+          suite=unittest.defaultTestLoader.loadTestsFromNames(names)
           result=unittest.TextTestRunner(verbosity=2).run(suite)
-          if result.testsRun != 141 or result.skipped or not result.wasSuccessful():
-              raise SystemExit('Expected 141 successful tests including 26 PG cases, zero skips')
-          PY
+          if result.testsRun != 115 or result.skipped or not result.wasSuccessful():
+              raise SystemExit('Expected 115 offline passes, zero skips')
+          PYTEST
+      - name: Integral CLOSE - 11 real disposable PostgreSQL tests
+        working-directory: tools/admin_unknown_quarantine
+        run: |
+          python -B - <<'PYTEST'
+          import unittest
+          suite=unittest.defaultTestLoader.loadTestsFromName('test_concrete_quarantine_pg')
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 11 or result.skipped or not result.wasSuccessful():
+              raise SystemExit('Expected 11 integral CLOSE PG passes, zero skips')
+          PYTEST
+      - name: CLOSED succession and typed storage - 15 real PostgreSQL tests
+        working-directory: tools/admin_unknown_quarantine
+        run: |
+          python -B - <<'PYTEST'
+          import unittest
+          suite=unittest.defaultTestLoader.loadTestsFromName('test_closed_successor_pg')
+          result=unittest.TextTestRunner(verbosity=2).run(suite)
+          if result.testsRun != 15 or result.skipped or not result.wasSuccessful():
+              raise SystemExit('Expected 15 succession/storage PG passes, zero skips')
+          PYTEST
