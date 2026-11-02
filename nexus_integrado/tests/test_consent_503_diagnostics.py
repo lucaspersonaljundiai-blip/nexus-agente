@@ -6,8 +6,11 @@ No providers, secrets or database needed.
 """
 import io
 import logging
+import pathlib
+import sys
 import unittest
 from unittest.mock import patch
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from nexus_adaptacao import family_consent_only as subject
 
 
