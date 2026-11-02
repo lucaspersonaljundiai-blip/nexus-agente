@@ -45,7 +45,9 @@ def _request(row: object):
             if key in labels or not isinstance(value, str):
                 raise ValueError('ambiguous_critical_label')
             labels[key] = value
-    if labels.get('type') != 'request':
+    if 'type' not in labels:
+        raise ValueError('missing_log_type')
+    if labels['type'] != 'request':
         return None
     if labels.get('method') not in _METHODS or not _STATUS.fullmatch(labels.get('statusCode', '')):
         raise ValueError('invalid_request_metadata')
