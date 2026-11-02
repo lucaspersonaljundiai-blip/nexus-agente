@@ -219,6 +219,23 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):ui.proposal_content(json.dumps(data|{'slot_start':first,'slot_starts':[first,first]}))
         self.assertEqual(self.call(ui.PAGE+'/approve','POST',HTTP_X_CSRF_TOKEN=self.context.csrf_token,
             CONTENT_LENGTH='99')[0]['status'],400);self.approve.assert_not_called()
+    def test_four_distinct_candidates_and_reject_five(self):
+        raw={'effective_from':NOW.isoformat(),'valid_until':(NOW+timedelta(hours=4)).isoformat(),
+             'slot_starts':[(NOW+timedelta(hours=1,minutes=15*i)).isoformat() for i in range(4)]}
+        content=ui.proposal_content(json.dumps(raw))
+        self.assertEqual(len(content.scheduling_rules.candidates),4)
+        self.assertEqual([c.slot_id for c in content.scheduling_rules.candidates],
+                         ['nexus-teste-20261029-%02d'%n for n in range(1,5)])
+        app=ui.ServiceConfigApprovalUI(store=self.store,origin=ORIGIN,binding=self.binding,
+            content=content,guard=self.guard,enabled=True)
+        self.app=app
+        out,body,_=self.call()
+        self.assertEqual(out['status'],200)
+        self.assertIn(b'4 hor',body)
+        raw['slot_starts'].append((NOW+timedelta(hours=2)).isoformat())
+        with self.assertRaises(ValueError):ui.proposal_content(json.dumps(raw))
+
+
 class GrantLockTests(unittest.TestCase):
     def test_definer_lock_still_checks_exact_encrypted_current_grant(self):
         from nexus_adaptacao.google_service_config_admin_pg import CurrentServiceConfigApprovalAuthority,_BINDING_FIELDS,_PURPOSE,_PERMISSION

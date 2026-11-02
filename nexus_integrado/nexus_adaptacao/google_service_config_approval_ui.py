@@ -48,7 +48,7 @@ def proposal_content(raw):
         starts=[data['slot_start']]
     elif set(data)=={'effective_from','slot_starts','valid_until'}:
         starts=data['slot_starts']
-        if type(starts) is not list or not 2<=len(starts)<=3:raise ValueError()
+        if type(starts) is not list or not 2<=len(starts)<=4:raise ValueError()
     else:raise ValueError()
     values=[data['effective_from'],data['valid_until'],*starts]
     if any(type(v) is not str or len(v)>64 for v in values):raise ValueError()
