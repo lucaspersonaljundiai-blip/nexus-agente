@@ -237,6 +237,12 @@ class OperatorSupervisorApplication:
                 if self._closed or self._worker is None or os.getpid() != self._pid:
                     raise PermissionError()
                 env, fingerprint = self._snapshot()
+                # Explicit mutually-exclusive consent intake: no supervisor/OAuth composition.
+                from .family_consent_only import ENABLE as CONSENT_ONLY, application as consent_only
+                if env.get(CONSENT_ONLY) not in (None, '', '0'):
+                    if self._control is not None or self._admission is not None:
+                        raise PermissionError()
+                    return consent_only(environ, start_response, env)
                 if fingerprint != self._fingerprint: self._discard()
                 if env.get(ENABLE_SETTING) != '1': raise PermissionError()
                 if self._control is None:
