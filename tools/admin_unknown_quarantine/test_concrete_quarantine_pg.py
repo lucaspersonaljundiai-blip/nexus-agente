@@ -248,9 +248,19 @@ class IntegralQuarantinePG(unittest.TestCase):
         for table in ('quarantine_audit','quarantine_attempts'):
             for mutation in ('UPDATE {t} SET reconciliation_id=reconciliation_id','DELETE FROM {t}','TRUNCATE {t}'):
                 with self.subTest(table=table,mutation=mutation):
-                    with self.assertRaises(psycopg.errors.RaiseException):
+                    # PostgreSQL rejects referenced-table TRUNCATE before
+                    # BEFORE TRUNCATE triggers; assert that independent FK guard.
+                    expected=(psycopg.errors.FeatureNotSupported if
+                        table=='quarantine_attempts' and mutation=='TRUNCATE {t}'
+                        else psycopg.errors.RaiseException)
+                    with self.assertRaises(expected):
                         with self.legacy.owner() as c:
                             c.execute(mutation.format(t='nexus_pilot_refresh_v1.'+table))
+        # Including both related tables passes the FK prerequisite, but still
+        # must fail in the actual append-only trigger (not a broad SQL error).
+        with self.assertRaisesRegex(psycopg.errors.RaiseException,'append-only quarantine audit'):
+            with self.legacy.owner() as c:
+                c.execute('TRUNCATE nexus_pilot_refresh_v1.quarantine_attempts, nexus_pilot_refresh_v1.quarantine_audit')
         self.assertEqual(self.actual_state(),('CLOSED',1,1))
 
     def test_real_concurrent_target_lock_rejects_without_retry(self):
