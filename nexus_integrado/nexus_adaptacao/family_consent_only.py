@@ -4,6 +4,7 @@ Uses existing enrolled contacts and event/audit tables; never enrolls a contact,
 creates a schema, or acknowledges a DB failure. No payload/identifier logging.
 """
 import json
+import logging
 import re
 from datetime import datetime, timezone, timedelta
 from .integration_envelope import inspect_signed_webhook, _reject_duplicate_json_fields
@@ -163,6 +164,7 @@ def application(environ, start_response, env):
         return reply(start_response, '404 Not Found', 'consent_only_route')
     if environ.get('REQUEST_METHOD') != 'POST':
         return reply(start_response, '405 Method Not Allowed', 'post_required')
+    phase = 'request_validation'
     try:
         require(not environ.get('QUERY_STRING', ''))
         require(environ.get('CONTENT_TYPE', '').lower().strip() in ('application/json', 'application/json; charset=utf-8'))
@@ -172,8 +174,14 @@ def application(environ, start_response, env):
         require(0 < size <= 256000)
         raw = environ['wsgi.input'].read(size)
         require(type(raw) is bytes and len(raw) == size)
+        phase = 'signature_policy_or_window'
         intent = parse(raw, environ.get('HTTP_X_HUB_SIGNATURE_256', ''), env, datetime.now(timezone.utc))
+        phase = 'postgres_persistence'
         persist(intent, env)
     except Exception:
+        # Static phase only: never include exception, payload, phone, DSN or token.
+        # Keep identical fail-closed HTTP response to avoid an attacker oracle.
+        logging.getLogger('nexus.family.consent').warning(
+            'NEXUS_CONSENT_UNACKNOWLEDGED phase=%s', phase)
         return reply(start_response, '503 Service Unavailable', 'consent_not_acknowledged')
     return reply(start_response, '200 OK', 'consent_intake_recorded')
