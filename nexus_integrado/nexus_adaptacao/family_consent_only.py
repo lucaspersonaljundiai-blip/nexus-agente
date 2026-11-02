@@ -60,8 +60,8 @@ def parse(raw, signature, env, now):
     entry = payload['entry'][0]
     require(len(entry['changes']) == 1)
     event = _parse(raw, phone_id=PHONE)
-    require(event['kind'] == 'message')
-    original = entry['changes'][0]['value']['messages'][0]
+    is_status = event['kind'] == 'status'
+    original = entry['changes'][0]['value']['statuses' if is_status else 'messages'][0]
     if original.get('type') == 'button' and 'payload' in original.get('button', {}):
         require(type(original['button']['payload']) is str and bool(original['button']['payload']))
     stamp = original.get('timestamp')
@@ -69,6 +69,11 @@ def parse(raw, signature, env, now):
     timestamp = int(stamp)
     when = datetime.fromtimestamp(timestamp, timezone.utc)
     require(opened <= when < closed and when <= now)
+    if is_status:
+        return {'contact': _digest(key, 'family_contact', CLINIC, event['sender']),
+                'event': _digest(key, 'family_pilot_event', CLINIC, 'status', event['provider_id'], event['status']),
+                'action': 'STATUS', 'state': event['status'], 'provider_id': event['provider_id'],
+                'timestamp': timestamp, 'opens': opened, 'closes': closed}
     # Only literal explicit text/button consent. No option/list/booking interpretation.
     action = event['body'] if event.get('input_kind') in ('text', 'button', 'button_reply') and event['body'] in ('ACEITO', 'PARAR') else 'UNSUPPORTED'
     return {'contact': _digest(key, 'family_contact', CLINIC, event['sender']),
@@ -109,6 +114,11 @@ def persist(intent, env):
             participant = cur.fetchone()
             require(participant is not None and participant[0] in ROLES and participant[0] in allowed_patient_roles(env))
             role = participant[0]
+            if intent['action'] == 'STATUS':
+                persist_receipt(cur, intent, env, role)
+                cur.execute('SELECT clock_timestamp()')
+                require(intent['opens'] <= cur.fetchone()[0] < intent['closes'])
+                return
             cur.execute('''SELECT sender_digest,reply_payload FROM public.nexus_family_pilot_events
                 WHERE clinic_id=%s AND event_digest=%s''', (CLINIC, intent['event']))
             previous = cur.fetchone()
@@ -148,6 +158,34 @@ def persist(intent, env):
                 json.dumps({'consent_only_v1': {'action': action, 'timestamp': intent['timestamp']}, 'consent_only_decision': decision}), 'none'))
             cur.execute('SELECT clock_timestamp()')
             require(intent['opens'] <= cur.fetchone()[0] < intent['closes'])
+
+
+def persist_receipt(cur, intent, env, role):
+    """Existing ledger only, on caller's locked transaction; no send or consent.
+
+    Retain observations before legacy dedup, so a replay can reconcile a binding
+    committed after the original receipt. Unmatched receipts stay uncorrelated.
+    """
+    from .family_pilot_receipts import record_verified_receipt
+    record_verified_receipt(cur, provider_state=intent['state'], clinic_id=CLINIC,
+        phone_id=PHONE, sender_digest=intent['contact'], provider_id=intent['provider_id'],
+        digest_key=env['NEXUS_META_EVENT_DIGEST_KEY'].encode())
+    cur.execute("""SELECT sender_digest,reply_payload FROM public.nexus_family_pilot_events
+        WHERE clinic_id=%s AND event_digest=%s""", (CLINIC, intent['event']))
+    previous = cur.fetchone()
+    if previous is not None:
+        require(previous[0] == intent['contact'])
+        return
+    cur.execute("""INSERT INTO public.nexus_family_pilot_meta_statuses
+        (clinic_id,event_digest,provider_state) VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""",
+        (CLINIC, intent['event'], intent['state']))
+    cur.execute("""INSERT INTO public.nexus_family_pilot_audit
+        (clinic_id,event_digest,role,event_kind,outcome) VALUES (%s,%s,%s,%s,%s)""",
+        (CLINIC, intent['event'], role, 'status', 'delivery_status'))
+    cur.execute("""INSERT INTO public.nexus_family_pilot_events
+        (clinic_id,event_digest,sender_digest,reply_text,reply_payload,delivery_state)
+        VALUES (%s,%s,%s,%s,%s::jsonb,%s)""",
+        (CLINIC, intent['event'], intent['contact'], '', 'null', 'none'))
 
 
 def reply(start_response, status, category):

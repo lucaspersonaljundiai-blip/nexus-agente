@@ -38,7 +38,7 @@ def parsed(text='ACEITO', identity='wamid.fictional-1', stamp=None):
 
 class DB:
     def __init__(self):
-        self.state={'consent':False,'events':{},'audit':[]};self.fail=None;self.role='MAE';self.committed=0;self.rolled_back=0;self.sql=[];self.times=[NOW,NOW]
+        self.state={'consent':False,'events':{},'audit':[],'receipts':set(),'statuses':set()};self.fail=None;self.role='MAE';self.committed=0;self.rolled_back=0;self.sql=[];self.times=[NOW,NOW]
     def __enter__(self):self.saved=copy.deepcopy(self.state);return self
     def __exit__(self,typ,*_):
         if typ or self.fail=='commit':
@@ -58,17 +58,30 @@ class Cursor:
         elif s=='SELECT clock_timestamp()':self.answer=(d.times.pop(0) if len(d.times)>1 else d.times[0],)
         elif s.startswith('SELECT role,consent'):self.answer=(d.role,d.state['consent']) if d.role else None
         elif s.startswith('SELECT sender_digest,reply_payload'):self.answer=d.state['events'].get(args[1])
-        elif s.startswith('SELECT reply_payload'):self.answer=[(p,) for sender,p in d.state['events'].values() if sender==args[1]]
+        elif s.startswith('SELECT reply_payload'):self.answer=[(p,) for sender,p in d.state['events'].values() if sender==args[1] and isinstance(p,dict) and 'consent_only_v1' in p]
         elif s.startswith('UPDATE public.nexus_family_pilot_contacts'):d.state['consent']=args[0];self.rowcount=1
         elif s.startswith('INSERT INTO public.nexus_family_pilot_audit'):
             assert args[4] in ('before_open','after_close','waiting_consent','consented','opted_out','prompt','confirmed','slot_conflict','doctor_view','delivery_status')
             d.state['audit'].append(args)
         elif s.startswith('INSERT INTO public.nexus_family_pilot_events'):
             assert args[3]=='' and args[5]=='none';d.state['events'][args[1]]=(args[2],json.loads(args[4]))
+        elif s.startswith('INSERT INTO nexus_family_reply_receipts'):
+            if d.fail=='receipt':raise PermissionError('synthetic denied receipt ACL')
+            d.state['receipts'].add(args)
+        elif s.startswith('SELECT event_digest FROM nexus_family_reply_refs'):self.answer=None
+        elif s.startswith('SELECT provider_state FROM nexus_family_reply_receipts'):
+            self.answer=[(state,) for clinic,ref,state in d.state['receipts'] if (clinic,ref)==args]
+        elif s.startswith('INSERT INTO public.nexus_family_pilot_meta_statuses'):d.state['statuses'].add(args)
         else:raise AssertionError('Unexpected SQL: '+s)
         return self
     def fetchone(self):return self.answer
     def fetchall(self):return self.answer
+
+def status_envelope(state='delivered'):
+    payload=envelope();v=payload['entry'][0]['changes'][0]['value'];v.pop('messages')
+    v['statuses']=[{'id':'wamid.fictional-receipt','recipient_id':'5500000000000',
+                    'timestamp':str(int(NOW.timestamp())), 'status':state}]
+    return payload
 
 class ConsentTests(unittest.TestCase):
     def run_persist(self,intent,db,env=None):
@@ -80,6 +93,49 @@ class ConsentTests(unittest.TestCase):
         result=[]
         body=b''.join(m.application(environ,lambda s,h:result.append(s),ENV))
         return result[0],json.loads(body)
+    def test_receipts_all_states_idempotent_without_consent_or_outbox(self):
+        db=DB()
+        for state in ('sent','delivered','read','failed'):
+            intent=m.parse(*encoded(status_envelope(state)),ENV,NOW)
+            self.run_persist(intent,db);self.run_persist(intent,db)
+        self.assertEqual(len(db.state['receipts']),4)
+        self.assertEqual(len(db.state['statuses']),4)
+        self.assertEqual(len(db.state['audit']),4)
+        self.assertEqual(len(db.state['events']),4)
+        self.assertFalse(db.state['consent'])
+        self.assertFalse(any(sql.startswith('UPDATE') or 'bookings' in sql for sql,args in db.sql))
+        self.run_persist(parsed(),db);self.assertTrue(db.state['consent'])
+        self.run_persist(parsed('PARAR','wamid.stop'),db);self.assertFalse(db.state['consent'])
+    def test_receipt_unknown_contact_or_role_never_stored(self):
+        for role in (None,'MEDICO','ESPOSA'):
+            db=DB();db.role=role
+            with self.assertRaises(PermissionError):self.run_persist(m.parse(*encoded(status_envelope()),ENV,NOW),db)
+            self.assertFalse(db.state['receipts'])
+    def test_receipt_db_or_commit_failure_never_ack(self):
+        for fail in ('receipt','insert','commit'):
+            db=DB();db.fail=fail
+            with patch('nexus_adaptacao.google_service_scram_pg.connect_service',return_value=db):
+                self.assertEqual(self.http(status_envelope())[0],'503 Service Unavailable')
+            self.assertEqual(db.committed,0);self.assertFalse(db.state['receipts'])
+    def test_receipt_signature_waba_phone_and_mixed_batch(self):
+        with patch.object(m,'persist') as store:
+            self.assertEqual(self.http(status_envelope(),HTTP_X_HUB_SIGNATURE_256='sha256='+'0'*64)[0],'503 Service Unavailable')
+            store.assert_not_called()
+        for mutation in ('waba','phone','mixed','state','future'):
+            p=status_envelope();v=p['entry'][0]['changes'][0]['value']
+            if mutation=='waba':p['entry'][0]['id']='other'
+            if mutation=='phone':v['metadata']['phone_number_id']='other'
+            if mutation=='mixed':v['messages']=envelope()['entry'][0]['changes'][0]['value']['messages']
+            if mutation=='state':v['statuses'][0]['status']='accepted'
+            if mutation=='future':v['statuses'][0]['timestamp']=str(int(NOW.timestamp())+1)
+            with self.subTest(mutation=mutation),self.assertRaises((PermissionError,ValueError)):
+                m.parse(*encoded(p),ENV,NOW)
+    def test_receipt_legacy_duplicate_still_observed(self):
+        db=DB();intent=m.parse(*encoded(status_envelope()),ENV,NOW)
+        db.state['events'][intent['event']]=(intent['contact'],None)
+        self.run_persist(intent,db)
+        self.assertEqual(len(db.state['receipts']),1);self.assertFalse(db.state['audit'])
+
     def test_01_valid_optin(self):
         db=DB();self.run_persist(parsed(),db);self.assertTrue(db.state['consent']);self.assertEqual(db.committed,1)
     def test_02_optout(self):
