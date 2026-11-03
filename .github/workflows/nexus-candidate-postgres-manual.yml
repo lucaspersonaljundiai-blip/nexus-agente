@@ -1,4 +1,4 @@
-name: NEXUS - restricted expired CLOSE and version transition disposable PostgreSQL
+name: NEXUS - restricted materializer apply and ACK disposable PostgreSQL
 on:
   workflow_dispatch:
 permissions:
@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
+      NEXUS_RESTRICTED_COMPOSITION_PG: local-disposable-materializer-apply-only
       NEXUS_RESTRICTED_TRANSITION_PG: local-disposable-source62-to199-only
       NEXUS_CREATE_OFF_SOURCE_ROOT: ${{ github.workspace }}/candidate199
       NEXUS_ADMIN_BASELINE_ROOT: ${{ github.workspace }}/admin-base/tools/admin_unknown_quarantine
@@ -68,24 +69,13 @@ jobs:
           python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
       - name: Verify unchanged original runtime62 sources
         run: python -B tools/admin_unknown_quarantine/verify_runtime62.py
-      # Existing fixture assembly owns temporary imports; independent processes
-      # prevent deleted module paths leaking into another suite. No guard waived.
-      - name: Restricted offline contracts - 89 passes zero skips
+      - name: Real materializer and apply_once - exactly two isolated cases
         working-directory: tools/admin_unknown_quarantine
         run: |
           python -B - <<'PYTEST'
           import unittest
-          names=['test_close_expired_access','test_create_off_compat','test_closed_stage','test_closed_successor','test_deterministic_authorities','test_quarantine_plan','test_transactional_adapter','test_three_table_contract','test_successor_typed_schema']
+          names=['test_restricted_composition_pg.CompositionPG.test_real_materializer_apply_and_blocked_finalization','test_restricted_composition_pg.CompositionPG.test_committed_successor_ack_loss_blocks_forward_and_replay']
           result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(names))
-          if result.testsRun != 89 or result.skipped or not result.wasSuccessful():
-              raise SystemExit('Expected 89 offline passes, zero skips')
-          PYTEST
-      - name: Expired CLOSE and stage to separate runtime199 - two isolated core cases
-        working-directory: tools/admin_unknown_quarantine
-        run: |
-          python -B - <<'PYTEST'
-          import unittest
-          result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromName('test_restricted_transition_pg'))
           if result.testsRun != 2 or result.skipped or not result.wasSuccessful():
-              raise SystemExit('Expected two core PG passes, zero skips; not full HTTP/materializer integration')
+              raise SystemExit('Expected exactly two composition PG passes, zero skips')
           PYTEST
