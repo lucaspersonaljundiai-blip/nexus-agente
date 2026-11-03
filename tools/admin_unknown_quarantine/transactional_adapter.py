@@ -11,6 +11,10 @@ from quarantine_plan import plan,classify_completion,HISTORICAL,Observation,nonc
 from transaction_guard import require_transactional
 
 class AdministrativeCustody(ABC):
+    def allows_historical_access_expiry(self):
+        """Default strict; concrete custody may opt in only via verified CLOSE grant."""
+        return False
+
     @abstractmethod
     def authenticate_consume_and_exclude(self,reconciliation_id):
         """Authenticate explicit CLOSE_UNKNOWN_ONLY approval; durably consume its
@@ -83,7 +87,7 @@ class QuarantineAdapter:
             if type(observed) is not Observation:raise TypeError('Exact trusted observation required')
             stage='authorize_exact_preimage'
             self._none(self.custody.verify_authorized_preimage(cur,observed,reconciliation_id))
-            prepared=plan(observed,reconciliation_id=reconciliation_id,now=now)
+            prepared=plan(observed,reconciliation_id=reconciliation_id,now=now,allow_expired_access=self.custody.allows_historical_access_expiry())
             stage='cas_close_and_audit';cur.execute(prepared.sql,prepared.params)
             if cur.fetchone()!=(reconciliation_id,HISTORICAL,False) or cur.fetchone() is not None:
                 raise PermissionError('Exact single CAS and audit result required')

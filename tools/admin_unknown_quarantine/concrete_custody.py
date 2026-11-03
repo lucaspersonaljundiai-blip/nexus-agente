@@ -43,6 +43,10 @@ class ConcreteCustody(AdministrativeCustody):
         self.wiring=wiring;self.render=render_reader;self.code=implementation_sha256
         self.owner=expected_owner;self.clock=clock or (lambda:datetime.now(timezone.utc))
         self.grant=None;self.id=None;self.external=None;self.before=None
+    def allows_historical_access_expiry(self):
+        # Called only after exact grant/preimage revalidation in the adapter.
+        require(self.grant is not None and self.id is not None)
+        return self.grant[0].get('access_expiry_policy')=='historical_integrity_only'
     def _backend(self,method,*args):
         # Same main-thread one-shot timer discipline as runtime62 transports;
         # no retry and no process timer override. Never wait indefinitely in TX.
@@ -72,7 +76,9 @@ class ConcreteCustody(AdministrativeCustody):
                     "WHERE authority_id=%s AND purpose='CLOSE_UNKNOWN_ONLY' FOR SHARE",(rid,))
         row=cur.fetchone();require(row is not None and row[3] is False)
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
-        p=row[0];require(type(p) is dict and set(p)=={'action','group','clinic','run','generation','owner','custodian','old_claim','preimage_sha256','implementation_sha256','render_owner','worker_service','web_service','read_evidence','archive_evidence'})
+        p=row[0];keys={'action','group','clinic','run','generation','owner','custodian','old_claim','preimage_sha256','implementation_sha256','render_owner','worker_service','web_service','read_evidence','archive_evidence'}
+        require(type(p) is dict and (set(p)==keys or set(p)==keys|{'access_expiry_policy'}))
+        if 'access_expiry_policy' in p:require(p['access_expiry_policy']=='historical_integrity_only')
         require(p['action']=='CLOSE_UNKNOWN_ONLY' and p['implementation_sha256']==self.code==implementation_digest() and type(row[1]) is str and row[1] and now<row[2])
         require(p['clinic']==self.wiring.reader.fields['clinic_id'])
         require(p['run']==self.wiring.run_id and p['custodian']==self.wiring.custodian_nonce and p['group']==self.wiring.read_hash.hex())

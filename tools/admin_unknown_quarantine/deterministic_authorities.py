@@ -19,7 +19,7 @@ def templates(plan):
  t=plan['child_authority_templates']
  require(type(t) is dict and set(t)=={'purpose','implementation_sha256','allow_successor_authority','allow_activation_authority','successor','activation'})
  require(t['purpose']=='MATERIALIZE_PLANNED_RECOVERY_CHILDREN' and t['implementation_sha256']==implementation_digest())
- require(t['allow_successor_authority'] is True and t['allow_activation_authority'] is True)
+ require(t['allow_successor_authority'] is True)
  x,y=t['successor'],t['activation']
  require(type(x) is dict and set(x)=={'authority_id','approved_by','valid_until','component_sha256','packet_template','render_owner','worker_service','web_service'})
  require(type(y) is dict and set(y)=={'authority_id','approved_by','valid_until','component_sha256','operations'})
@@ -27,14 +27,21 @@ def templates(plan):
  require(x['component_sha256']==c.implementation_digest() and y['component_sha256']==a.implementation_digest())
  require(type(x['approved_by']) is str and x['approved_by']==y['approved_by'])
  p=x['packet_template']
+ restricted=c.create_disabled_target(p)
+ require(t['allow_activation_authority'] is (not restricted))
+ if restricted:
+  require(p['finite']['operations']=={'read':True,'create':False,'cancel':False,'reschedule':False,'refresh_read':True,'refresh_write':True} and all(type(v) is bool for v in p['finite']['operations'].values()))
+  require(plan['order']==['close','materialize_successor','successor'])
+  require(set(plan['step_digests'])==set(plan['order']))
  require(type(p) is dict and set(p)=={'finite','old_run','new_run','old_fence','old_approvals_sha256','old_history_sha256','old_policies_sha256','scope_config_preimage','closure'})
  require(p['old_run']==plan['old_run'] and p['new_run']==plan['new_run'] and p['old_fence']['state']=='CLOSED')
  require(type(p['closure']) is dict and set(p['closure'])=={'reconciliation_id','old_claim'} and p['closure']['reconciliation_id']==plan['close_id'])
  require(p['finite']['approved_by']==x['approved_by'])
  ids=(plan['close_id'],plan['successor_id'],plan['activation_id'],p['finite']['custodian_nonce'],p['old_fence']['owner_nonce'],p['old_fence']['custodian_nonce'],p['closure']['old_claim'])
  require(all(type(v) is str and re.fullmatch('[0-9a-f]{64}',v) for v in ids) and len(set(ids))==len(ids))
- require(type(y['operations']) is dict and set(y['operations'])=={'create','cancel','reschedule'} and y['operations']['create'] is True and all(type(v) is bool for v in y['operations'].values()))
+ require(type(y['operations']) is dict and set(y['operations'])=={'create','cancel','reschedule'} and y['operations']['create'] is (not restricted) and all(type(v) is bool for v in y['operations'].values()))
  require(all(not value or p['finite']['operations'][key] is True for key,value in y['operations'].items()))
+ if restricted:require(all(value is False for value in y['operations'].values()))
  manifest=json.loads(plan['actions']['worker_manifest']['value'])
  require(all(manifest[k]==v for k,v in {'run_id':p['new_run'],'custodian_nonce':p['finite']['custodian_nonce'],'approved_by':p['finite']['approved_by'],'code_hash':p['finite']['implementation_sha256'],'deployment_ref':p['finite']['deployment_ref']}.items()))
  require(plan['actions']['worker_manifest']['service']==x['worker_service'] and plan['actions']['web_run']['service']==x['web_service'] and plan['actions']['web_run']['value']==p['new_run'])
@@ -98,7 +105,7 @@ def materialize_successor(*,ledger,env,old_wiring,bridge,execute=False):
    for table,field in (('audit','audit_sha256'),('attempts','attempt_sha256')):
     cur.execute("SELECT to_jsonb(a) FROM nexus_admin_recovery_v1."+table+" a WHERE authority_id=%s AND purpose='CLOSE_UNKNOWN_ONLY' AND phase='close' FOR SHARE",(closure['reconciliation_id'],));row=cur.fetchone();require(row is not None and cur.fetchone() is None);closure[field]=s.f.sha(row[0])
    packet['external_evidence']='0'*64
-   s.validate_successor(packet,now);s.verify_closure(cur,packet,approvals)
+   s.validate_successor(packet,now,create_disabled_target=c.create_disabled_target(packet));s.verify_closure(cur,packet,approvals)
    archive=dict(kind='CLOSED_SUCCESSOR_PREIMAGE',group=old['group_id'],run=old['run_id'],bundle_sha256=s.f.sha(s.archive_bundle(packet)))
    packet['external_evidence']=bridge.archive.write_successor_preimage(archive)
    require(bridge.read_verified_archive(packet['external_evidence'])==dict(archive,sha256=packet['external_evidence']))
@@ -118,6 +125,8 @@ def materialize_successor(*,ledger,env,old_wiring,bridge,execute=False):
 
 def materialize_activation(*,ledger,new_wiring,bridge,execute=False):
  require(execute is True)
+ require(ledger.plan['child_authority_templates']['allow_activation_authority'] is True)
+ require(not c.create_disabled_target(ledger.plan['child_authority_templates']['successor']['packet_template']))
  from authenticated_bridge import AuthenticatedBridge
  from concrete_wiring import PrivateRuntimeWiring
  require(type(bridge) is AuthenticatedBridge and type(new_wiring) is PrivateRuntimeWiring)

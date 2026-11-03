@@ -76,7 +76,8 @@ class Plan:
     executable_without_verified_adapter: bool=False
 
 
-def plan(o,*,reconciliation_id,now):
+def plan(o,*,reconciliation_id,now,allow_expired_access=False):
+    require(type(allow_expired_access) is bool)
     require(type(o) is Observation and type(o.fence) is Fence)
     f=o.fence
     require(aware(now) and aware(o.observed_at) and o.observed_at<=now<o.observed_at+timedelta(seconds=30))
@@ -88,7 +89,9 @@ def plan(o,*,reconciliation_id,now):
     require(all(type(v) is str and 1<=len(v)<=256 for v in (f.clinic,f.run)))
     require(all(type(v) is bytes and len(v)==32 for v in (f.group,o.read_binding,o.write_binding,o.policy_binding)))
     require(o.read_binding==f.group and type(o.policy_revision) is int and o.policy_revision>0 and o.create_enabled is False)
-    require(all(aware(v) and v>now+timedelta(seconds=120) for v in (o.read_expires,o.write_expires)))
+    require(all(aware(v) for v in (o.read_expires,o.write_expires)))
+    if not allow_expired_access:
+        require(all(v>now+timedelta(seconds=120) for v in (o.read_expires,o.write_expires)))
     require(type(o.assertions) is frozenset and o.assertions==ASSERTIONS)
     require(o.read_result=='READ_24H_SUCCESS_NOT_AVAILABILITY_NOT_WRITE')
     require(type(o.evidence) is tuple and len(o.evidence)==len(EVIDENCE))

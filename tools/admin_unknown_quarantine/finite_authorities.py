@@ -9,6 +9,8 @@ from pathlib import Path
 ACK='apply-exact-finite-authorities-once-no-provider'
 CODE='62b86a8ca43f1e6c5c3915527852718b5ce2ecc3'
 DIGEST='f712fd84d5c47c5c2f1410e14aa8078bd9b2d31cf5cf702591d1ea2d095057c1'
+CREATE_OFF_CODE='aad19a241fd01393a50976c7da2d83c6d8665f69'
+CREATE_OFF_DIGEST='b0bae7bf1c7777c7dfbe04d8a1bfc77d1e40f60112a2eefd85d4865810d8dee9'
 OWNER='nexus_whatsapp_test_inbox_user'
 TABLES={'read':'nexus_calendar_policy_v1.policies','write':'nexus_google_write_policy_v1.policies','scope':'nexus_operator_pilot_scope_v1.scopes','window':'public.nexus_family_pilot_window'}
 COLS={'read':'revision,valid_until,read_authorized,clinic_consented,paused,revoked,key_id,nonce,ciphertext',
@@ -28,13 +30,16 @@ def sha(v):return hashlib.sha256(encode(v)).hexdigest()
 def instant(v):
     t=datetime.fromisoformat(v);require(t.tzinfo is not None and t.utcoffset()==timedelta(0));return t
 
-def validate_packet(p,now):
+def validate_packet(p,now,*,create_disabled_target=False):
+    require(type(create_disabled_target) is bool)
     require(type(p) is dict and set(p)=={'code_sha','implementation_sha256','approval_ref','approved_by','deployment_ref','custodian_nonce','T0','T1','P','A','config','preimages','operations','approval_expires_at'})
-    require(p['code_sha']==CODE and p['implementation_sha256']==DIGEST)
+    expected=(CREATE_OFF_CODE,CREATE_OFF_DIGEST) if create_disabled_target else (CODE,DIGEST)
+    require((p['code_sha'],p['implementation_sha256'])==expected)
     for key in ('approval_ref','approved_by','deployment_ref'):
         require(type(p[key]) is str and 1<=len(p[key])<=256 and all(ord(c)>=32 for c in p[key]))
     require(re.fullmatch('[0-9a-f]{64}',p['custodian_nonce']) is not None)
-    require(p['operations']=={'read':True,'create':True,'cancel':True,'reschedule':True,'refresh_read':True,'refresh_write':True} and all(type(v) is bool for v in p['operations'].values()))
+    expected_operations={'read':True,'create':not create_disabled_target,'cancel':not create_disabled_target,'reschedule':not create_disabled_target,'refresh_read':True,'refresh_write':True}
+    require(p['operations']==expected_operations and all(type(v) is bool for v in p['operations'].values()))
     t={k:instant(p[k]) for k in ('T0','T1','P','A','approval_expires_at')}
     require(t['T1']==t['T0']+timedelta(seconds=7200) and t['A']==t['T1']+timedelta(seconds=90))
     require(t['T0']-timedelta(minutes=15)<=t['P']<=now<t['T0'] and now<t['approval_expires_at']<=t['T0'])

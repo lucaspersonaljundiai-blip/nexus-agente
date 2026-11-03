@@ -23,9 +23,9 @@ POLICIES={
  ('public.nexus_family_cancel_confirmations','pilot_runtime_cancel_run')}
 FENCE_COLS=('lock_anchor','group_id','clinic_id','run_id','generation','state','owner_nonce','maintenance_until','authority_until','read_refresh_authorized','write_refresh_authorized','refresh_ready_until','custodian_nonce')
 
-def validate_successor(packet,now):
+def validate_successor(packet,now,*,create_disabled_target=False):
  require(type(packet) is dict and set(packet)=={'finite','old_run','new_run','old_fence','old_approvals_sha256','old_history_sha256','old_policies_sha256','scope_config_preimage','external_evidence','closure'})
- p=packet['finite'];t=f.validate_packet(p,now)
+ p=packet['finite'];t=f.validate_packet(p,now,create_disabled_target=create_disabled_target)
  for key in ('old_run','new_run'):require(type(packet[key]) is str and re.fullmatch('prep-[0-9a-f]{32}',packet[key]) is not None)
  require(packet['new_run']!=packet['old_run'])
  old=packet['old_fence'];require(type(old) is dict and set(old)==set(FENCE_COLS))
@@ -121,7 +121,7 @@ def replace_fence(cur,packet,group):
  row=cur.fetchone();require(row is not None and canonical(dict(zip(FENCE_COLS,row)))==new and cur.fetchone() is None)
  return new
 
-def stage(cur,env,packet):
+def stage(cur,env,packet,*,create_disabled_target=False):
     p=packet['finite']
     """Concrete SQL staging, caller transaction and sole-owner external exclusion."""
     import common
@@ -157,7 +157,7 @@ def stage(cur,env,packet):
     # Actual journal guard; never a caller-provided successful callback.
     def deny_unused(*args):raise PermissionError('No provider/authority callback in staging')
     FencedLiveChecks(connect=deny_unused,clinic_id=fields['clinic_id'],private_user=OWNER,binding_check=deny_unused,changes_enabled=True,professional_id=fields['professional_id']).inspect_journals(cur)
-    cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0];t=validate_successor(packet,now)
+    cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0];t=validate_successor(packet,now,create_disabled_target=create_disabled_target)
     old_fence,old_approvals,old_history=read_old_metadata(cur,group,fields['clinic_id'])
     require(old_fence==packet['old_fence'] and f.sha(old_approvals)==packet['old_approvals_sha256'] and f.sha(old_history)==packet['old_history_sha256'])
     assert_old_approval(packet,old_approvals,now)
@@ -197,7 +197,7 @@ def stage(cur,env,packet):
     replace_closed_window(cur,fields['clinic_id'],run_id=run,expected_opens_at=window[0],expected_closes_at=window[1],expected_run_id=window[3],starts_at=t['T0'],actor_id=p['approved_by'],approval_id=p['approval_ref'],reason='Explicit finite pilot authorization; preserve historical evidence',approval_expires_at=t['approval_expires_at'])
     replace_fence(cur,packet,group)
     columns='group_id,run_id,custodian_nonce,reference,policy_binding_hash,read_binding_hash,write_binding_hash,valid_from,approved_until,run_opens_at,run_closes_at,read_authorized,write_authorized,revoked,source_ref,config_revision,config_digest,approved_by,code_hash,deployment_ref,minimum_policy_revision,scope_revision,policy_ref,consent_ref,authority_valid_until'
-    values=(group,run,p['custodian_nonce'],p['approval_ref'],ids['write'],group,vault._binding_fields(common.binding_fields(fields)),t['P'],t['T1'],t['T0'],t['T1'],True,True,False,c['source_ref'],c['revision'],c['digest'],p['approved_by'],DIGEST,p['deployment_ref'],revisions['write'],sr[0],decoded.policy_ref,decoded.consent_ref,t['A'])
+    values=(group,run,p['custodian_nonce'],p['approval_ref'],ids['write'],group,vault._binding_fields(common.binding_fields(fields)),t['P'],t['T1'],t['T0'],t['T1'],True,True,False,c['source_ref'],c['revision'],c['digest'],p['approved_by'],p['implementation_sha256'],p['deployment_ref'],revisions['write'],sr[0],decoded.policy_ref,decoded.consent_ref,t['A'])
     cur.execute('INSERT INTO nexus_pilot_refresh_v1.private_approvals('+columns+') VALUES('+','.join(['%s']*len(values))+')',values)
     cur.execute('SELECT generation,state,owner_nonce,maintenance_until,authority_until,read_refresh_authorized,write_refresh_authorized,refresh_ready_until,custodian_nonce FROM nexus_pilot_refresh_v1.fences WHERE group_id=%s AND clinic_id=%s AND run_id=%s',(group,fields['clinic_id'],run))
     require(cur.fetchone()==(old_fence['generation']+1,'RUNNING',None,None,t['T1'],True,True,None,p['custodian_nonce']))
@@ -208,7 +208,7 @@ def stage(cur,env,packet):
     require(after['write'][0]==revisions['write'] and after['write'][1]==t['A'] and after['write'][2:4]==w[2:4] and after['write'][4:8]==(False,True,False,False) and after['write'][8:]==w[8:])
     require(after['scope'][0]==sr[0] and after['scope'][1]==t['A'] and after['scope'][2:4]==s[2:4] and store._open('operator-pilot-scope-v1',ids['scope'],after['scope'][4:])==scope)
     require(after['window'][:4]==(t['T0'],t['T1'],7200,run) and after['window'][4]==window[4])
-    cur.execute('SELECT clock_timestamp()');validate_successor(packet,cur.fetchone()[0])
+    cur.execute('SELECT clock_timestamp()');validate_successor(packet,cur.fetchone()[0],create_disabled_target=create_disabled_target)
     # Preserve all existing approvals/claims and history byte-for-byte.
     final_fence,final_approvals,final_history=read_old_metadata(cur,group,fields['clinic_id'])
     require(final_fence==planned_fence(packet))
@@ -216,7 +216,7 @@ def stage(cur,env,packet):
     require([h for h in final_history if h['run_id']!=run]==old_history and len(final_history)==len(old_history)+1)
     verify_closure(cur,packet,old_approvals)
     retarget_policies(cur,before_policies,after_policies)
-    cur.execute('SELECT clock_timestamp()');validate_successor(packet,cur.fetchone()[0])
+    cur.execute('SELECT clock_timestamp()');validate_successor(packet,cur.fetchone()[0],create_disabled_target=create_disabled_target)
     return {'fence_before_sha256':f.sha(old_fence),'fence_after_sha256':f.sha(final_fence),'policies_after_sha256':f.sha(after_policies),'old_claims_preserved':True,'provider_called':False,'ready':False,'create_enabled':False,'closure_audit_preserved':True}
 
 

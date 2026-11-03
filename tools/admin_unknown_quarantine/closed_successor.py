@@ -17,6 +17,19 @@ def implementation_digest():
  return s.f.sha({name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in
   ('closed_successor.py','closed_stage.py','finite_authorities.py','recover.py','policy_pin.json','transaction_guard.py')})
 
+def create_disabled_target(packet):
+ """Mode is derived from the exact signed/audited target, never caller override."""
+ p=packet['finite']
+ return (p['code_sha'],p['implementation_sha256'])==(s.f.CREATE_OFF_CODE,s.f.CREATE_OFF_DIGEST)
+
+def validate_historical_expiry(historical,now,packet):
+ # Historical AEAD/binding/custody checks remain mandatory in read_snapshot.
+ # Expired access is the reason for a fresh, CREATE-off maintenance context.
+ # This cannot authorize CREATE or skip the new context's own refresh guards.
+ s.validate_successor(packet,now,create_disabled_target=create_disabled_target(packet))
+ if not create_disabled_target(packet):
+  require(historical.read.expires_at>now+timedelta(seconds=120) and historical.write.expires_at>now+timedelta(seconds=120))
+
 def owner_identity(cur):
  s.f.identity(cur,False)
  for table in ('authorities','attempts','audit'):
@@ -32,7 +45,7 @@ def read_grant(cur,authority_id):
  require(p['action']=='SUCCEED_CLOSED_ONLY' and p['component_sha256']==implementation_digest())
  require(type(actor) is str and actor==p['packet']['finite']['approved_by'])
  cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
- require(now<deadline);s.validate_successor(p['packet'],now)
+ require(now<deadline);s.validate_successor(p['packet'],now,create_disabled_target=create_disabled_target(p['packet']))
  old=p['packet']['old_fence'];closure=p['packet']['closure']
  require(authority_id not in (old['owner_nonce'],old['custodian_nonce'],closure['old_claim'],closure['reconciliation_id'],p['packet']['finite']['custodian_nonce']))
  return p,actor,deadline
@@ -96,9 +109,9 @@ merely to replay a failed/uncertain target tuple (DB UNIQUE also prohibits this)
    require(wiring.read_hash.hex()==old['group_id'] and wiring.run_id==old['run_id'] and wiring.custodian_nonce==old['custodian_nonce'])
    historical=read_snapshot(wiring,cur,old['owner_nonce'])
    cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
-   require(historical.read.expires_at>now+timedelta(seconds=120) and historical.write.expires_at>now+timedelta(seconds=120))
+   validate_historical_expiry(historical,now,packet)
    observe_backend(bridge,g)
-   result=s.stage(cur,env,packet)
+   result=s.stage(cur,env,packet,create_disabled_target=create_disabled_target(packet))
    after=snapshot(cur,env,packet)
    require(after['fence']==s.planned_fence(packet))
    cur.execute("INSERT INTO nexus_admin_recovery_v1.audit(authority_id,purpose,phase,closure_id,before_fence,after_fence,packet_sha256,result,recorded_at) VALUES(%s,'SUCCEED_CLOSED_ONLY','successor',%s,%s::jsonb,%s::jsonb,%s,%s::jsonb,clock_timestamp())",(authority_id,packet['closure']['reconciliation_id'],s.f.encode(old).decode(),s.f.encode(after['fence']).decode(),s.f.sha(packet),s.f.encode(dict(result=result,postimage=after)).decode()))
