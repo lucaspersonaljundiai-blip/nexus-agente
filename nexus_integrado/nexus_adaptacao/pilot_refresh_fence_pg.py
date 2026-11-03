@@ -11,6 +11,7 @@ import secrets
 from threading import local
 
 class FenceUnavailable(PermissionError):pass
+class MaintenanceDeadlineExceeded(FenceUnavailable):pass
 
 def _aware(value):
     return type(value) is datetime and value.tzinfo is not None and value.utcoffset() is not None
@@ -39,10 +40,11 @@ class PostgresPilotRefreshFence:
             if cur.fetchone()!=('read committed',):raise ValueError()
             yield cur
             con.commit()
-        except Exception:
+        except Exception as exc:
             if con is not None:
                 try:con.rollback()
                 except Exception:pass
+            if type(exc) is MaintenanceDeadlineExceeded:raise MaintenanceDeadlineExceeded() from None
             raise FenceUnavailable('Fence unavailable; reconcile uncertain transactions') from None
         finally:
             for value in (cur,con):
@@ -78,7 +80,8 @@ class PostgresPilotRefreshFence:
         with self._tx() as cur:
             row,now=self._row(cur)
             pending=row[1] in ('DRAINING','DRAINED','REFRESHING')
-            if pending and (not _aware(row[3]) or now>=row[3]):raise ValueError()
+            if pending and not _aware(row[3]):raise ValueError()
+            if pending and now>=row[3]:raise MaintenanceDeadlineExceeded()
             return dict(group_id=self.group_id,run_id=self.run_id,generation=row[0],state=row[1],owner_nonce=row[2],maintenance_until=row[3],until=row[3],inflight=self._count(cur),
                         authority_until=row[4],opens_at=row[5],closes_at=row[6],database_now=now,
                         read_refresh_authorized=row[7],write_refresh_authorized=row[8],refresh_ready_until=row[9],custodian_nonce=row[10])
@@ -132,7 +135,8 @@ class PostgresPilotRefreshFence:
     def _owned(self,cur,owner,generation,state):
         row,now=self._row(cur)
         if (row[1]!=state or row[2]!=owner or (generation is not None and row[0]!=generation)
-                or not _aware(row[3]) or not now<row[3]):raise ValueError()
+                or not _aware(row[3])):raise ValueError()
+        if not now<row[3]:raise MaintenanceDeadlineExceeded()
         return row,now
     def acknowledge_drained(self,owner_nonce):
         self._private();self._owner(owner_nonce)

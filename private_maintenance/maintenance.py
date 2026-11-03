@@ -80,6 +80,8 @@ class Result:
     stage: str
     # Always true: automatic unpause is deliberately outside this operation.
     supervisor_must_remain_paused: bool = True
+    category: str = ""
+    reason: str = ""
 
 
 def _aware(now):
@@ -165,7 +167,9 @@ def maintain(ports, *, early_refresh=None):
             if early_refresh is not None:early_refresh.check(now,policy=current)
             status = ports.renew_once(fence, kind)
             if status != 'COMMITTED_EXACT_' + kind.upper() + '_RENEWAL':
-                return Result('RECONCILIATION_REQUIRED_NO_RETRY', stage)
+                from safe_diagnostics import safe_fields
+                details=safe_fields({'category':status,'reason':getattr(ports,'failure_reason','')})
+                return Result('RECONCILIATION_REQUIRED_NO_RETRY', stage, **details)
             # Verify this result before allowing a second profile's exchange.
             ports.assert_quiescent(fence)
             checked = _aware(ports.now())
@@ -203,7 +207,8 @@ def maintain(ports, *, early_refresh=None):
         _policy_ok(restored, finished)
         if early_refresh is not None:early_refresh.check(finished,policy=restored)
         return Result('RENEWED_CREATE_RESTORED_PAUSED', stage)
-    except Exception:
+    except Exception as exc:
         # In particular: no finally restore, lock deletion, provider retry or
         # automatic resume. CAS commit ambiguity requires fresh private reads.
-        return Result('RECONCILIATION_REQUIRED_NO_RETRY', stage)
+        from safe_diagnostics import reason
+        return Result('RECONCILIATION_REQUIRED_NO_RETRY', stage, reason=reason(exc))

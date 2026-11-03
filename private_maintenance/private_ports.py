@@ -22,6 +22,7 @@ class PrivateMaintenancePorts:
         self.early_refresh=early_refresh
         self.snapshots={}
         self.used=False
+        self.failure_reason=""
     def close(self):
         # Resource cleanup only; never clear durable locks or restore policy here.
         self.conn.close()
@@ -36,7 +37,11 @@ class PrivateMaintenancePorts:
     def assert_quiescent(self,fence):
         require_transactional(self.conn)
         if fence is not self.fence:raise PermissionError('Foreign fence')
-        self.adapter._drained(fence)
+        try:self.adapter._drained(fence)
+        except Exception as exc:
+            from safe_diagnostics import reason
+            self.failure_reason=reason(exc)
+            raise
     def now(self):
         require_transactional(self.conn,idle=True)
         self.assert_quiescent(self.fence)

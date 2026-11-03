@@ -226,8 +226,10 @@ class PolicyAdapter:
                 and after.read.identity==expected.read.identity and after.write.identity==expected.write.identity)
             self._drained(fence)
             committing=True;conn.commit();return after
-        except Exception:
+        except Exception as exc:
             if committing:raise CommitUncertain('Policy COMMIT uncertain; do not retry') from None
             try:conn.rollback()
             except Exception:raise CommitUncertain('Rollback unconfirmed; reconcile privately') from None
+            from nexus_adaptacao.pilot_refresh_fence_pg import MaintenanceDeadlineExceeded
+            if type(exc) is MaintenanceDeadlineExceeded:raise MaintenanceDeadlineExceeded() from None
             raise PermissionError('Policy maintenance rejected; no COMMIT attempted') from None

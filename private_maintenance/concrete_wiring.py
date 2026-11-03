@@ -234,10 +234,13 @@ class PrivateRuntimeWiring:
         from fenced_maintenance import run_finite
         if enabled is not True or threading.current_thread() is not threading.main_thread():
             raise PermissionError('Explicit private main-thread run required')
+        phase='claim_execution'
         try:
             self._claim_execution()
+            phase='post_claim_approval'
             owner=secrets.token_hex(32) # before first approval transaction
             approved=self.approval_factory(owner)
+            phase='gate_construction'
             gate=PostgresPilotRefreshFence(connect=self.connect,group_id=self.read_hash,
                 clinic_id=self.reader.fields['clinic_id'],run_id=self.run_id,
                 principal=self.kwargs['user'],mode='maintenance',enabled=True)
@@ -247,4 +250,4 @@ class PrivateRuntimeWiring:
                 custodian_nonce=self.custodian_nonce,deadline=approved.run_closes_at,
                 clock=lambda:datetime.now(timezone.utc),sleep=time.sleep,enabled=True)
         except Exception:
-            return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':'private_wiring_preflight'}
+            return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':phase}

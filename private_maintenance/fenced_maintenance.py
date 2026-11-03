@@ -4,6 +4,7 @@ Historical package pins/expiry and existing journals_empty are UNCHANGED.
 This does not issue approval or make old deployment evidence current.
 Gate mutations must be durable group-wide CAS operations, not process booleans.
 """
+from safe_diagnostics import safe_fields, elapsed, reason
 import secrets
 import threading
 import time
@@ -121,6 +122,7 @@ def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,cus
     PostgresPilotRefreshFence._owner(custodian_nonce)
     owner=secrets.token_hex(32)  # before first externally supplied callback
     claimed=False;unknown_attempted=False;ports=None
+    cycle_started=time.monotonic();phase="fenced_private_attempt";failure_details=None
     try:
         approval=approval_factory(owner)
         if (type(approval) is not FiniteRefreshApproval or approval.owner_nonce!=owner
@@ -132,6 +134,7 @@ def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,cus
                 or before['closes_at']!=approval.run_closes_at or before['opens_at']!=approval.run_opens_at
                 or before['authority_until']<approval.until):
             raise PermissionError('Finite approval does not bind current gate')
+        phase="fence_pause_drain"
         paused=gate.pause(owner)
         # Poll READ-ONLY while admitted work finishes. Never repeat a fence
         # mutation or delete/reap an uncertain operation. DB and monotonic bounds.
@@ -150,6 +153,7 @@ def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,cus
         drained=gate.acknowledge_drained(owner)
         if (drained['state']!='DRAINED' or drained['generation']!=paused['generation']
                 or drained['owner_nonce']!=owner):raise PermissionError('Drain acknowledgment mismatch')
+        phase="fence_claim_refresh"
         ack=gate.claim_refresh(owner,drained['generation']);claimed=True
         guard=FencedMaintenanceGuard(gate=gate,approval=approval,generation=ack['generation'],live_check=live_check)
         guard.assert_current(guard.capability)
@@ -158,21 +162,25 @@ def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,cus
             raise PermissionError('Concrete private maintenance ports required')
         result=maintain(ports,early_refresh=approval)
         if result.status not in ('RENEWED_CREATE_RESTORED_PAUSED','NO_RENEWAL_NEEDED_PAUSED'):
+            phase=result.stage
+            failure_details=safe_fields({'category':result.category,'reason':result.reason})
             unknown_attempted=True
             gate.mark_unknown(owner)
-            return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':result.stage}
+            return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':result.stage,**safe_fields({'category':result.category,'reason':result.reason}),**elapsed(cycle_started)}
+        phase="fence_resume"
         guard.assert_current(guard.capability)
         resumed=gate.resume(owner,ack['generation'],lambda cur:verify_current(cur,approval))
         # A lost resume acknowledgment never reaches this heartbeat. Admission
         # remains blocked after resume until this separate ACKed attestation.
+        phase="fence_readiness"
         ready=gate.attest_ready(custodian_nonce,lambda cur:verify_current(cur,approval))
         return {'status':'RESUMED_VERIFIED','generation':resumed,'ready_until':ready}
-    except Exception:
+    except Exception as exc:
         if claimed and not unknown_attempted:
             unknown_attempted=True
             try:gate.mark_unknown(owner)
             except Exception:pass # uncertain fence mutation is never retried
-        return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':'fenced_private_attempt'}
+        return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':phase,**(failure_details if failure_details is not None else safe_fields({'reason':reason(exc)})),**elapsed(cycle_started)}
     finally:
         if type(ports) is PrivateMaintenancePorts:
             try:ports.close()
@@ -201,6 +209,7 @@ def run_finite(*,gate,approval_factory,ports_factory,live_check,verify_current,
         raise PermissionError('Finite private integration incomplete')
     PostgresPilotRefreshFence._owner(custodian_nonce);aware(deadline)
     previous=aware(clock());identities=None;cycles=0;heartbeats=0
+    phase='finite_time_guard'
     try:
         if not previous<deadline<=previous+timedelta(hours=2,minutes=15):
             raise PermissionError('Two-hour run plus at most fifteen-minute preparation required')
@@ -209,15 +218,17 @@ def run_finite(*,gate,approval_factory,ports_factory,live_check,verify_current,
             if now<previous:raise PermissionError('Private clock rollback')
             previous=now
             if now>=deadline:
-                return {'status':'FINITE_RUN_ENDED','cycles':cycles,'heartbeats':heartbeats}
+                return {'status':'FINITE_RUN_ENDED','cycles':cycles,'heartbeats':heartbeats,'stage':phase}
             # An owner nonce exists before callback or DB I/O. This one is only
             # for metadata; run_once generates its distinct renewal-attempt owner.
             metadata_owner=secrets.token_hex(32)
+            phase='loop_approval'
             a=approval_factory(metadata_owner)
             if (type(a) is not FiniteRefreshApproval or a.owner_nonce!=metadata_owner
                     or a.custodian_nonce!=custodian_nonce or a.run_closes_at!=deadline
                     or a.until!=deadline):raise PermissionError('Approved full-run authority required')
             a.check(now)
+            phase='gate_snapshot'
             row=gate.snapshot()
             a.check(row['database_now'])
             if (row['group_id']!=a.group_id or row['run_id']!=a.run_id or row['closes_at']!=deadline
@@ -226,6 +237,7 @@ def run_finite(*,gate,approval_factory,ports_factory,live_check,verify_current,
                     or row['authority_until']<deadline or row['state']!='RUNNING'
                     or row.get('custodian_nonce') not in (None,custodian_nonce)):
                 raise PermissionError('Current run or custodian changed')
+            phase='credential_metadata'
             credentials=inspect_credentials(a)
             if type(credentials) is not dict or set(credentials)!={'read','write'}:
                 raise PermissionError('Current exact credential metadata required')
@@ -242,12 +254,17 @@ def run_finite(*,gate,approval_factory,ports_factory,live_check,verify_current,
             due=any(c.expires_at<=row['database_now']+timedelta(seconds=180)
                     and c.expires_at<=deadline+timedelta(seconds=120) for c in credentials.values())
             if due:
+                phase='refresh_cycle'
                 result=run_once(gate=gate,approval_factory=approval_factory,ports_factory=ports_factory,
                     live_check=live_check,verify_current=verify_current,custodian_nonce=custodian_nonce,enabled=True)
                 if result['status']!='RESUMED_VERIFIED':
-                    return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','cycles':cycles,'heartbeats':heartbeats}
+                    allowed_stages={'fence_pause_drain','fence_claim_refresh','fence_resume','fence_readiness','pause_and_drain','precheck','disable_create_cas','renew_read','renew_write','verify_both','restore_create_cas','verify_restore','fenced_private_attempt'}
+                    failure_stage=result.get('stage')
+                    if type(failure_stage) is str and failure_stage in allowed_stages:phase=failure_stage
+                    return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','cycles':cycles,'heartbeats':heartbeats,'stage':phase,**safe_fields(result)}
                 cycles+=1
             else:
+                phase='heartbeat'
                 gate.attest_ready(custodian_nonce,lambda cur:verify_current(cur,a))
                 heartbeats+=1
             # Re-read time after I/O. No sleeping through a credential deadline.
@@ -255,9 +272,9 @@ def run_finite(*,gate,approval_factory,ports_factory,live_check,verify_current,
             if after<now:raise PermissionError('Private clock rollback')
             previous=after
             if after>=deadline:
-                return {'status':'FINITE_RUN_ENDED','cycles':cycles,'heartbeats':heartbeats}
+                return {'status':'FINITE_RUN_ENDED','cycles':cycles,'heartbeats':heartbeats,'stage':phase}
             sleep(min(10.0,(deadline-after).total_seconds()))
     except Exception:
         # No mutation retry, no generic cleanup or fake success. Heartbeat
         # naturally expires within 30s; any claimed refresh remains fenced.
-        return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','cycles':cycles,'heartbeats':heartbeats}
+        return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','cycles':cycles,'heartbeats':heartbeats,'stage':phase}
