@@ -81,7 +81,7 @@ class AuthWindowSafetyTests(unittest.TestCase):
             request("a", "/operator/login/SYNTHETIC_PRIVATE"),
             request("b", "/operator/loginExtra"),
             request("c", "/operator/login%2FSYNTHETIC_PRIVATE"),
-            request("d", "/operator/login\\nSYNTHETIC_PRIVATE"),
+            request("d", "/operator/login\nSYNTHETIC_PRIVATE"),
         )
         self.assertEqual(
             [r["path"] for r in observed["requests"]],
