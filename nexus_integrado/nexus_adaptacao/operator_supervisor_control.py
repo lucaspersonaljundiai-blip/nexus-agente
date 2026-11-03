@@ -203,3 +203,5 @@ class OperatorSupervisorControl:
             return application(environ,start_response)
         return self._runtime(environ,start_response)
 
+
+# Audit-only comment: unchanged baseline behavior for PR 202 comparison.
