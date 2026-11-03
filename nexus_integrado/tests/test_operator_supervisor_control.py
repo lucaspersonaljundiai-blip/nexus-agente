@@ -104,6 +104,35 @@ class Tests(unittest.TestCase):
         response=self.control(request,lambda status,headers:result.update(status=status))
         self.assertEqual(result['status'],'200 OK');self.assertEqual(b''.join(response),b'ok')
         self.assertTrue(self.f.send.wait(2));self.assertEqual(self.f.f.calls.count('POST'),1)
+        self.assertTrue(self.host.stop(timeout=2));self.assertEqual(self.f.send_count,[1])
+    def test_foreign_reply_clinic_rejected_before_catalog_lookup(self):
+        from nexus_adaptacao.family_pilot_receipts import require_reply_privileges
+        with self.f.f.connect() as conn:
+            with conn.cursor() as cur:
+                with patch.object(cur,'execute',side_effect=AssertionError('catalog must not be queried')) as execute:
+                    with self.assertRaises(PermissionError):require_reply_privileges(cur,clinic_id='foreign')
+                    execute.assert_not_called()
+        self.assertEqual(self.f.send_count,[])
+
+    def test_reply_privilege_denial_blocks_synthetic_meta_transport(self):
+        from threading import Event
+        from nexus_adaptacao import family_pilot_receipts
+        self.f.f.reply_privileges=False
+        rejected=Event();original=family_pilot_receipts.require_reply_privileges
+        def observe(*args,**kwargs):
+            try:return original(*args,**kwargs)
+            except PermissionError:rejected.set();raise
+        with patch.object(family_pilot_receipts,'require_reply_privileges',side_effect=observe):
+            self.assertEqual(self.call()['status'],'200 OK')
+            raw=self.f.raw;result={}
+            request={'PATH_INFO':'/webhooks/whatsapp','REQUEST_METHOD':'POST','QUERY_STRING':'',
+                'CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),'wsgi.input':io.BytesIO(raw),
+                'HTTP_X_HUB_SIGNATURE_256':'sha256='+hmac.new(fixture.ephemeral.SECRET,raw,hashlib.sha256).hexdigest()}
+            response=self.control(request,lambda status,headers:result.update(status=status))
+            self.assertEqual(result['status'],'200 OK');self.assertEqual(b''.join(response),b'ok')
+            self.assertTrue(rejected.wait(2));self.assertTrue(self.host.stop(timeout=2))
+            self.assertEqual(self.f.send_count,[])
+
     def test_two_hour_preflight_rejects_invalid_window_without_starting_host(self):
         # Synthetic only: rejected authority/window must never start a consumer.
         from datetime import datetime,timezone

@@ -24,17 +24,18 @@ class Tests(unittest.TestCase):
         self.raw=self.raw_for('NXS1.'+'a'*64)
         parsed=pilot._parse(self.raw,phone_id=PHONE)
         self.x=writefixture.Tests('runTest')
-        self.x.fixture_contact=pilot._digest(KEY,'family_contact','clinic',PATIENT)
-        self.x.fixture_source=pilot._digest(KEY,'family_pilot_event','clinic',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+        self.x.fixture_contact=pilot._digest(KEY,'family_contact','nexus-piloto',PATIENT)
+        self.x.fixture_source=pilot._digest(KEY,'family_pilot_event','nexus-piloto',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
         if getattr(self,'from_selection',False):self.x.skip_stage=True
         self.x.setUp();self.addCleanup(self.x.doCleanups)
         self.f=self.x.f
+        self.f.reply_privileges=True  # Synthetic exact-query catalog response, not a grant.
         self.raw=self.raw_for(pilot._offer_code(self.f.offer,'slot','confirm',KEY))
         with closing(sqlite3.connect(self.f.f.path)) as db,db:
             db.executescript('''CREATE TABLE nexus_family_reply_refs(clinic_id TEXT,provider_ref TEXT,event_digest TEXT,PRIMARY KEY(clinic_id,provider_ref),UNIQUE(clinic_id,event_digest));
                 CREATE TABLE nexus_family_reply_receipts(clinic_id TEXT,provider_ref TEXT,provider_state TEXT,PRIMARY KEY(clinic_id,provider_ref,provider_state));''')
         self.env={'NEXUS_META_PROBE_ENABLED':'1','NEXUS_META_APP_SECRET':ephemeral.SECRET.decode(),
-            'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({'clinic':PHONE}),
+            'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({'nexus-piloto':PHONE}),
             'NEXUS_META_FAMILY_PILOT_ENABLED':'1','NEXUS_META_EVENT_DIGEST_KEY':KEY.decode(),
             'NEXUS_META_TEST_PHONE_NUMBER_ID':PHONE,'NEXUS_META_POSTGRES_DSN':'postgresql://fixture',
             'NEXUS_META_FAMILY_PILOT_SEND_ENABLED':'1','NEXUS_META_FAMILY_SEND_APPROVED':'1',
@@ -96,7 +97,7 @@ class Tests(unittest.TestCase):
                 CREATE TABLE nexus_family_pilot_window(clinic_id TEXT,opens_at TEXT,closes_at TEXT);
                 CREATE TABLE nexus_family_pilot_audit(clinic_id TEXT,event_digest TEXT,role TEXT,event_kind TEXT,outcome TEXT);''')
             db.execute("UPDATE nexus_family_pilot_sessions SET motive='fixture',visit_kind='first',exams='nao'")
-            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('clinic',
+            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('nexus-piloto',
                 (self.f.f.now-timedelta(minutes=1)).isoformat(),(self.f.f.now+timedelta(minutes=2)).isoformat()))
         execute=renewal.Cursor.execute;fetch=renewal.Cursor.fetchone
         def translated(cur,sql,args=()):
@@ -244,7 +245,7 @@ class SelectionFlow(unittest.TestCase):
                 CREATE TABLE nexus_family_pilot_window(clinic_id TEXT,opens_at TEXT,closes_at TEXT);
                 CREATE TABLE nexus_family_pilot_audit(clinic_id TEXT,event_digest TEXT,role TEXT,event_kind TEXT,outcome TEXT);''')
             db.execute("UPDATE nexus_family_pilot_sessions SET stage='slots',selected_slot=NULL,motive='fixture',visit_kind='first',exams='nao',offer_snapshot=?",(json.dumps(offer,sort_keys=True,separators=(',',':')),))
-            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('clinic',
+            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('nexus-piloto',
                 (self.f.f.now-timedelta(minutes=1)).isoformat(),(self.f.f.now+timedelta(minutes=2)).isoformat()))
         execute=renewal.Cursor.execute;fetch=renewal.Cursor.fetchone
         def translated(cur,sql,args=()):

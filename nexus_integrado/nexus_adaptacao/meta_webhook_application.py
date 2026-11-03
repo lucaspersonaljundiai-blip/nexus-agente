@@ -280,7 +280,18 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
         if calendar_pilot is not None and pilot_queue is None:
             return _answer(start_response,'503 Service Unavailable',b'supervisor_required')
         reservation=None
-        if pilot_queue is not None:
+        # Signature and clinic routing were verified above. Only historical
+        # receipts or explicit consent withdrawal bypass the work queue. Their
+        # existing ingest branches cannot stage Calendar work or queue a reply.
+        non_work_control=False
+        try:
+            control_event=_parse(raw,phone_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""))
+            non_work_control=(control_event['kind']=='status' or
+                (control_event['kind']=='message' and control_event['body']=='PARAR'
+                 and control_event.get('input_kind') in ('text','button','button_reply')))
+        except (ValueError,TypeError,KeyError,AttributeError,IndexError,UnicodeError,json.JSONDecodeError,NotPilotMessage,PermissionError):
+            pass
+        if pilot_queue is not None and not non_work_control:
             try:
                 from .family_reserved_queue import ReservedQueue
                 from .family_ephemeral_recipient import EphemeralRecipientHandoff
