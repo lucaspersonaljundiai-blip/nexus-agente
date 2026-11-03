@@ -1,0 +1,172 @@
+"""LOCAL prepared PG diagnostic, default OFF. No external API; no admin recovery schema.
+Actual source62 run_once + PostgreSQL + AEAD/CAS, SDK exchange is synthetic.
+Run in its OWN process with pinned helper45 and explicit disposable target only.
+No claimed PG result until separately authorized execution produces evidence.
+"""
+import importlib.util,json,os,subprocess,sys,unittest,time
+from pathlib import Path
+from datetime import datetime,timedelta,timezone
+from unittest.mock import patch
+HELPER_PIN='45b9285ca5693a2a65d727b47cbaa75520d37753'
+ENABLED=os.environ.get('NEXUS_MAINTAIN_CYCLE_PG')=='local-disposable-source62-only'
+@unittest.skipUnless(ENABLED,'Diagnostic PG opt-in absent; no socket attempted')
+class MaintainCyclePG(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        helper=Path(os.environ['NEXUS_QUARANTINE_HELPER_ROOT'])
+        source=Path(os.environ['NEXUS_SUCCESSOR_SOURCE_ROOT'])
+        configured=Path(os.environ['NEXUS_QUARANTINE_SOURCE_ROOT'])
+        if not helper.is_absolute() or not source.is_absolute() or not configured.is_absolute():raise PermissionError('Absolute fixture paths required')
+        if source.resolve()!=configured.resolve():raise PermissionError('Explicit runtime source roots must agree')
+        # helper bootstrap below verifies full source-map62 before any connection
+        env={k:v for k,v in os.environ.items() if not k.startswith('GIT_')}
+        pinned=subprocess.run(['git','-C',str(helper),'rev-parse','HEAD'],env=env,text=True,capture_output=True,timeout=5,check=True).stdout.strip()
+        if pinned!=HELPER_PIN:raise PermissionError('Successor helper checkout pin mismatch')
+        # No fallback to other repositories or workstation paths in CI.
+        required=helper/'test_successor_stage_pg.py'
+        if not required.is_file():raise PermissionError('Pinned successor fixture helper missing')
+        oldpath=sys.path[:];cls.addClassCleanup(lambda:sys.path.__setitem__(slice(None),oldpath))
+        sys.path.insert(0,str(helper))
+        spec=importlib.util.spec_from_file_location('quarantine_existing_pg_fixture',required)
+        h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+        cls.h=h
+        # This validates fixed LOCAL target before importing/bootstrap/connect.
+        h.guarded_dsn()
+        h.SuccessorStagePG.setUpClass.__func__(cls)
+        # Runtime imports are now from the verified exact62 temporary tree.
+
+    def setUp(self):
+        from final_config_fixture import ui
+        original=ui.proposal_content
+        def content(raw):
+            d=json.loads(raw)
+            if len(d['slot_starts'])==3:
+                d['slot_starts'].append((datetime.fromisoformat(d['slot_starts'][-1])+timedelta(minutes=20)).isoformat())
+            return original(json.dumps(d))
+        with patch.object(ui,'proposal_content',content):self.fixture=self.legacy.Fixture(self)
+        from test_final_activation_pg import apply_replacement_acl
+        apply_replacement_acl();self.fixture.prepare_packet()
+        self.seed_running_real_envelopes()
+        legacy=self.legacy
+        class Connection:
+            def __init__(self,raw):self.raw=raw
+            def __getattr__(self,key):return getattr(self.raw,key)
+            def cursor(self,*args,**kwargs):return legacy.TargetCursor(self.raw.cursor(*args,**kwargs))
+        self.connect=lambda:Connection(legacy.owner())
+        from concrete_wiring import PrivateRuntimeWiring
+        f=self.fixture
+        self.wiring=PrivateRuntimeWiring(connect=self.connect,deps=f.deps,store=f.store,vault=f.vault,
+            payload=f.common.fixed.payload_from_env(f.env),user=legacy.OWNER,client_id='fixture-oauth-client',
+            env={'NEXUS_GOOGLE_CLIENT_ID':'fixture-oauth-client','NEXUS_GOOGLE_CLIENT_SECRET':'synthetic-not-production'},
+            run_id=legacy.RUN,custodian_nonce='d'*64,approved_by='fixture',code_hash=self.h.DIGEST,
+            deployment_ref='fixture',allow_approved_profile=True,changes_enabled=True,enabled=True)
+    def seed_running_real_envelopes(self):
+        from test_activation_acl_pg import insert
+        from nexus_adaptacao.google_oauth_pg_storage import _digest
+        from read_decoder import READ
+        f=self.fixture;legacy=self.legacy
+        current=f.config.api.approve(f.config.request,f.config.content,expected_current_revision=2)
+        self.assertEqual(current.revision,3)
+        with legacy.owner() as c:
+            now=c.execute('SELECT clock_timestamp()').fetchone()[0]
+            start=f.t0;end=f.t1;authority=f.authority
+            expiry=now+timedelta(seconds=150)
+            read={k:f.fields[k] for k in ('clinic_id','calendar_id','google_account')}
+            read.update(access_token='a'*40,refresh_token='r'*40,expires_at=expiry.isoformat(),granted_scopes=[READ,'openid'])
+            c.execute('UPDATE nexus_oauth_v1.tokens SET key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s',
+                (*f.deps.cipher.seal('tokens',f.group,json.dumps(read).encode()),f.group))
+            wb=f.vault._binding_fields(f.common.binding_fields(f.fields))
+            enrollment=_digest(f.deps.index_key,'write-enrollment-metadata-v1',['fixture-enrollment'])
+            ref=_digest(f.deps.index_key,'write-credential-reference-v1',[wb.hex(),enrollment.hex()])
+            write=f.common.binding_fields(f.fields)
+            write.update(access_token='w'*40,refresh_token='z'*40,expires_at=expiry.isoformat(),
+                granted_scopes=list(f.common.WRITE_SCOPES),enrollment_reference='fixture-enrollment',oauth_client_id='fixture-oauth-client')
+            from common import _PURPOSE
+            envelope=f.deps.cipher.seal(_PURPOSE,wb+ref,json.dumps(write).encode())
+            c.execute('UPDATE nexus_google_write_oauth_v1.credentials SET credential_ref=%s,enrollment_hash=%s,key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s',(ref,enrollment,*envelope,wb))
+            wp={**f.fields,'policy_ref':'fixture-existing-policy','consent_ref':'fixture-existing-consent','credential_ref':ref.hex()}
+            c.execute('UPDATE nexus_google_write_policy_v1.policies SET valid_until=%s,create_authorized=TRUE,key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s',
+                (authority,*f.deps.cipher.seal('google-write-policy-v1',f.ids['write'],json.dumps(wp).encode()),f.ids['write']))
+            c.execute('UPDATE nexus_calendar_policy_v1.policies SET valid_until=%s WHERE binding_hash=%s',(authority,f.ids['read']))
+            scope={**f.scope_fields,'source_ref':current.source_ref,'config_revision':current.revision,'config_digest':current.config_digest,'max_age_seconds':60}
+            c.execute('UPDATE nexus_operator_pilot_scope_v1.scopes SET valid_until=%s,key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s',
+                (authority,*f.store._seal('operator-pilot-scope-v1',f.ids['scope'],scope),f.ids['scope']))
+            insert(c,'public.nexus_family_pilot_window_history',dict(run_id=legacy.RUN,clinic_id=legacy.CLINIC,
+                opens_at=start,closes_at=end,duration_seconds=7200,source_created_at=start,
+                previous_run_id=None,actor_id='fixture',approval_id='fixture-old',reason='synthetic live refresh fixture',recorded_at=start))
+            c.execute('UPDATE public.nexus_family_pilot_window SET opens_at=%s,closes_at=%s,duration_seconds=7200,active_run_id=%s',(start,end,legacy.RUN))
+            insert(c,'nexus_pilot_refresh_v1.fences',dict(group_id=f.group,clinic_id=legacy.CLINIC,run_id=legacy.RUN,
+                generation=2,state='RUNNING',owner_nonce=None,maintenance_until=None,
+                authority_until=end,read_refresh_authorized=True,write_refresh_authorized=True,custodian_nonce='d'*64))
+            rev=c.execute('SELECT revision FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s',(f.ids['write'],)).fetchone()[0]
+            sr=c.execute('SELECT revision FROM nexus_operator_pilot_scope_v1.scopes WHERE binding_hash=%s',(f.ids['scope'],)).fetchone()[0]
+            insert(c,'nexus_pilot_refresh_v1.private_approvals',dict(group_id=f.group,run_id=legacy.RUN,custodian_nonce='d'*64,
+                reference='fixture-live-refresh',policy_binding_hash=f.ids['write'],read_binding_hash=f.group,write_binding_hash=wb,
+                valid_from=f.now-timedelta(seconds=1),approved_until=end,run_opens_at=start,run_closes_at=end,
+                read_authorized=True,write_authorized=True,revoked=False,source_ref=current.source_ref,
+                config_revision=current.revision,config_digest=current.config_digest,approved_by='fixture',
+                code_hash=self.h.DIGEST,deployment_ref='fixture',minimum_policy_revision=rev,scope_revision=sr,
+                policy_ref='fixture-existing-policy',consent_ref='fixture-existing-consent',authority_valid_until=authority,
+                execution_claim_nonce=None,execution_claimed_at=None))
+    def test_real_run_once_two_renewals_restores_create_and_ready(self):
+        self.exercise_cycle(fault=False)
+    def test_real_postwrite_policy_drift_fails_closed_after_two_sdk_calls(self):
+        self.exercise_cycle(fault=True)
+    def exercise_cycle(self,*,fault):
+        from google.oauth2 import _client
+        from private_ports import PrivateMaintenancePorts
+        from fenced_maintenance import run_once
+        from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence
+        w=self.wiring;events=[];sdk_calls=[]
+        # Exact source62 consumes the genuine private approval before run_once.
+        w._claim_execution()
+        gate=PostgresPilotRefreshFence(connect=self.connect,group_id=w.read_hash,
+            clinic_id=self.legacy.CLINIC,run_id=self.legacy.RUN,
+            principal=self.legacy.OWNER,mode='maintenance',enabled=True)
+        def fake_sdk(request,token_uri,refresh_token,client_id,client_secret,scopes=None,can_retry=True):
+            self.assertFalse(can_retry);self.assertEqual(client_id,'fixture-oauth-client')
+            self.assertEqual(client_secret,'synthetic-not-production')
+            self.assertIn(refresh_token,('r'*40,'z'*40))
+            sdk_calls.append(refresh_token[0])
+            with self.legacy.owner() as raw:
+                self.assertEqual(raw.execute('SELECT create_authorized FROM nexus_google_write_policy_v1.policies').fetchone(),(False,))
+                self.assertEqual(raw.execute('SELECT state FROM nexus_pilot_refresh_v1.fences').fetchone(),('REFRESHING',))
+            return ('n'*40,refresh_token,datetime.now(timezone.utc)+timedelta(hours=1),
+                    {'token_type':'Bearer','expires_in':3600,'scope':' '.join(scopes)})
+        orig_cas=PrivateMaintenancePorts.cas_create;orig_renew=PrivateMaintenancePorts.renew_once
+        def cas(ports,fence,expected,enable):
+            result=orig_cas(ports,fence,expected,enable);events.append('create_on' if enable else 'create_off');return result
+        def renew(ports,fence,kind):
+            result=orig_renew(ports,fence,kind);events.append(kind+'_persisted')
+            if fault and kind=='write':
+                # Synthetic persisted drift only; no verifier/guard patched.
+                with self.legacy.owner() as raw:
+                    raw.execute('UPDATE nexus_google_write_policy_v1.policies SET paused=TRUE WHERE binding_hash=%s',(w.policy_hash,))
+            return result
+        began=time.monotonic()
+        with patch.object(_client,'refresh_grant',fake_sdk),patch.object(PrivateMaintenancePorts,'cas_create',cas),patch.object(PrivateMaintenancePorts,'renew_once',renew):
+            result=run_once(gate=gate,approval_factory=w.approval_factory,ports_factory=w.ports_factory,
+                live_check=w.live_check,verify_current=w.verify_current,custodian_nonce=w.custodian_nonce,enabled=True)
+        elapsed=time.monotonic()-began
+        # Failure here is a diagnostic result, never a reason to loosen guards.
+        if fault:
+            self.assertEqual(sdk_calls,['r','z'],(result,events,sdk_calls))
+            self.assertEqual(events,['create_off','read_persisted','write_persisted'])
+            self.assertEqual(result,{'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':'renew_write'},(result,events))
+            with self.legacy.owner() as raw:
+                self.assertEqual(raw.execute('SELECT state,refresh_ready_until FROM nexus_pilot_refresh_v1.fences').fetchone(),('UNKNOWN',None))
+                self.assertEqual(raw.execute('SELECT create_authorized,paused FROM nexus_google_write_policy_v1.policies').fetchone(),(False,True))
+            return
+        self.assertEqual(result['status'],'RESUMED_VERIFIED',(result,events,sdk_calls))
+        self.assertLess(elapsed,60,'Full real cycle exceeded reviewed maintenance budget')
+        self.assertEqual(events,['create_off','read_persisted','write_persisted','create_on'])
+        self.assertEqual(sdk_calls,['r','z'])
+        with self.legacy.owner() as raw:
+            row=raw.execute('SELECT generation,state,owner_nonce,refresh_ready_until,clock_timestamp() FROM nexus_pilot_refresh_v1.fences').fetchone()
+            self.assertEqual(row[:3],(3,'RUNNING',None));self.assertGreater(row[3],row[4])
+            self.assertEqual(raw.execute('SELECT create_authorized FROM nexus_google_write_policy_v1.policies').fetchone(),(True,))
+            for table in ('nexus_oauth_v1.enrollment_locks','nexus_google_write_oauth_v1.credential_locks'):
+                self.assertEqual(raw.execute('SELECT count(*) FROM '+table).fetchone(),(0,))
+        a=w.approval_factory('b'*64);credentials=w.inspect_credentials(a)
+        self.assertTrue(all(v.expires_at>datetime.now(timezone.utc)+timedelta(minutes=50) for v in credentials.values()))
+if __name__=='__main__':unittest.main(verbosity=2)
