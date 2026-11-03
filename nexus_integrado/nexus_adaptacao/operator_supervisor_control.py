@@ -146,13 +146,19 @@ class OperatorSupervisorControl:
             if (candidate._authority._context!=context or candidate._authority._reader._resolve is not self._resolver
                     or _cookie_digest(candidate._snapshot._environ)!=_cookie_digest(environ)):
                 raise ValueError()
-            host.start()
-            if self._resolver(environ)!=context:raise ValueError()
+            # Reject an invalid pilot window before starting any local consumer.
+            # The deadline preflight reads policy/authority, without host.start().
             deadline=(self._builder.two_hour_deadline(environ,context,host)
                       if self._two_hour_profile else context.expires_at)
             now=self._clock()
             if (type(now) is not datetime or now.tzinfo is None or context.expires_at.tzinfo is None
                     or now>=deadline or deadline>context.expires_at
+                    or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
+            host.start()
+            if self._resolver(environ)!=context:raise ValueError()
+            # Startup can cross the deadline; do not publish an expired host.
+            now=self._clock()
+            if (type(now) is not datetime or now.tzinfo is None or now>=deadline
                     or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
             expiry=Timer((deadline-now).total_seconds(),self._retire,args=(host,));expiry.daemon=True
             with self._lock:
