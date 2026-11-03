@@ -16,7 +16,16 @@ from urllib.parse import urlsplit
 _STAMP = re.compile(r'\A(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z\Z')
 _STATUS = re.compile(r'\A[1-5]\d{2}\Z')
 _METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
-_PUBLIC = frozenset({'/', '/healthz', '/webhooks/whatsapp'})
+# Exact static routes only. Includes authorization failure checkpoints needed
+# to reconcile M0 progress; query/fragment values and arbitrary paths stay hidden.
+# An HTTP 200 or 403 on these routes does not prove a login or calendar grant.
+_PUBLIC = frozenset({
+    '/', '/healthz', '/webhooks/whatsapp',
+    '/operator/login/ui-start', '/operator/login/callback',
+    '/operator/calendar/read/session', '/operator/calendar/read/start',
+    '/oauth/google/callback',
+    '/operator/pilot/supervisor', '/operator/pilot/supervisor/start',
+})
 _CRITICAL = frozenset({'type', 'method', 'statusCode', 'path'})
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
