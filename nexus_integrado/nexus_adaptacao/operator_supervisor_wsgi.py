@@ -50,16 +50,30 @@ button.addEventListener('click', async function() {
 def _page(control, environ, start_response):
     from urllib.parse import urlsplit
     from .google_oauth_backend_http import OperatorContext
+    # Do not log request values, cookies, session identifiers or exceptions.
+    # The public response is deliberately indistinguishable across rejections.
+    if (environ.get('REQUEST_METHOD') != 'GET' or environ.get('QUERY_STRING', '') or
+            environ.get('wsgi.url_scheme') != 'https' or
+            environ.get('HTTP_HOST') != urlsplit(control._origin).netloc):
+        logging.getLogger('nexus.operator.supervisor').warning(
+            'NEXUS_SUPERVISOR_PANEL_REJECT stage=request_boundary')
+        return _reply(start_response, '403 Forbidden', {'error':'operator_required'})
     try:
-        if (environ.get('REQUEST_METHOD') != 'GET' or environ.get('QUERY_STRING', '') or
-                environ.get('wsgi.url_scheme') != 'https' or
-                environ.get('HTTP_HOST') != urlsplit(control._origin).netloc):
-            raise PermissionError()
         context = control._resolver(environ)
-        if type(context) is not OperatorContext: raise PermissionError()
+    except Exception:
+        logging.getLogger('nexus.operator.supervisor').warning(
+            'NEXUS_SUPERVISOR_PANEL_REJECT stage=session_resolution')
+        return _reply(start_response, '403 Forbidden', {'error':'operator_required'})
+    if type(context) is not OperatorContext:
+        logging.getLogger('nexus.operator.supervisor').warning(
+            'NEXUS_SUPERVISOR_PANEL_REJECT stage=context_type')
+        return _reply(start_response, '403 Forbidden', {'error':'operator_required'})
+    try:
         control._narrow(environ)
         csrf = html.escape(context.csrf_token, quote=True)
     except Exception:
+        logging.getLogger('nexus.operator.supervisor').warning(
+            'NEXUS_SUPERVISOR_PANEL_REJECT stage=cookie_narrowing')
         return _reply(start_response, '403 Forbidden', {'error':'operator_required'})
     body = ('<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
         '<meta name="csrf-token" content="' + csrf + '">'
