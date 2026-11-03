@@ -77,6 +77,7 @@ class ReadConsentUI:
         body=self.oauth(environ,lambda status,headers:prepared.append((status,headers)))
         if len(prepared)!=1: raise ValueError()
         status,headers=prepared[0]
+        outcome = None
         try:
             outcome=json.loads(b''.join(body))
             acknowledged=(status.startswith('200') and
@@ -86,7 +87,7 @@ class ReadConsentUI:
             acknowledged=False
         # Fixed, low-cardinality diagnostic only. Never log query, session,
         # code, state, raw JSON, exceptions, tokens, or account identifiers.
-        if status.startswith('403') and isinstance(outcome if 'outcome' in locals() else None, dict):
+        if status.startswith('403') and isinstance(outcome, dict):
             category = outcome.get('error')
             if type(category) is str and category in _OAUTH_FAILURES:
                 _AUDIT.warning('NEXUS_GOOGLE_READ_CALLBACK category=%s', category)
