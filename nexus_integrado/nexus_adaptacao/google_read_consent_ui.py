@@ -4,11 +4,15 @@ This is not a Calendar reader and does not create permissions or credentials.
 The host must configure the existing OIDC verifier, session resolver and binding.
 """
 import json
+import logging
 import secrets
 from datetime import timedelta
 from urllib.parse import urlsplit
 from .google_operator_ceremony import _reply
 from .google_oauth_backend_http import OperatorContext
+
+_AUDIT = logging.getLogger(__name__)
+_OAUTH_FAILURES = frozenset({'callback_rejected', 'authorization_incomplete', 'account_binding_unverified'})
 
 PAGE = '/operator/calendar/read'
 READ_UI_ROUTES = {PAGE: 'GET', PAGE+'/script': 'GET', PAGE+'/session': 'POST', PAGE+'/start': 'POST', PAGE+'/check': 'POST'}
@@ -80,6 +84,12 @@ class ReadConsentUI:
                 outcome.get('account_binding_verified') is True)
         except Exception:
             acknowledged=False
+        # Fixed, low-cardinality diagnostic only. Never log query, session,
+        # code, state, raw JSON, exceptions, tokens, or account identifiers.
+        if status.startswith('403') and isinstance(outcome if 'outcome' in locals() else None, dict):
+            category = outcome.get('error')
+            if type(category) is str and category in _OAUTH_FAILURES:
+                _AUDIT.warning('NEXUS_GOOGLE_READ_CALLBACK category=%s', category)
         message=('Armazenamento da credencial reconhecido. A Agenda ainda não foi lida; conexão operacional não foi comprovada.'
                  if acknowledged else 'Consentimento não concluído ou resultado não confirmado. Solicite revisão privada antes de tentar novamente.')
         page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Resultado — leitura da Agenda</title><h1>Resultado do consentimento</h1><p id="read-completed">'+message+'</p><a href="/operator/calendar/read">Voltar</a><script src="/operator/calendar/read/script" defer></script></html>'
