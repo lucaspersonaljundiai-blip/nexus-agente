@@ -104,6 +104,55 @@ class Tests(unittest.TestCase):
         response=self.control(request,lambda status,headers:result.update(status=status))
         self.assertEqual(result['status'],'200 OK');self.assertEqual(b''.join(response),b'ok')
         self.assertTrue(self.f.send.wait(2));self.assertEqual(self.f.f.calls.count('POST'),1)
+    def test_two_hour_preflight_rejects_invalid_window_without_starting_host(self):
+        # Synthetic only: rejected authority/window must never start a consumer.
+        from datetime import datetime,timezone
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        class Builder:
+            def __call__(inner, environ, context):
+                return self.host
+            def two_hour_deadline(inner, environ, context, host):
+                raise PermissionError('synthetic invalid window')
+        control=OperatorSupervisorControl(runtime=self.runtime,resolver=self.resolver,origin=self.origin,
+            clock=lambda:self.f.f.f.now,host_builder=Builder(),enabled=True,two_hour_profile=True)
+        self.addCleanup(control.close)
+        control.initialize_worker(SimpleNamespace(cfg=SimpleNamespace(workers=1,threads=2)))
+        with patch.object(self.host,'start') as start:
+            response={}
+            result=b''.join(control(self.env,lambda status,headers:response.update(status=status)))
+            self.assertEqual(response['status'],'503 Service Unavailable')
+            self.assertIn(b'supervisor_unavailable',result)
+            start.assert_not_called()
+            self.assertIsNone(control._host)
+
+    def test_two_hour_crossing_opening_after_start_never_mounts(self):
+        # The post-start clock recheck is an independent protection against
+        # crossing the opening boundary during a slow local initialization.
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        opening=self.f.f.f.now+timedelta(seconds=1)
+        deadline=opening+timedelta(seconds=7200)
+        class Builder:
+            def __call__(inner, environ, context):
+                return self.host
+            def two_hour_deadline(inner, environ, context, host):
+                return deadline
+        readings=iter((opening-timedelta(milliseconds=100),opening+timedelta(milliseconds=100)))
+        control=OperatorSupervisorControl(runtime=self.runtime,resolver=self.resolver,origin=self.origin,
+            clock=lambda:next(readings),host_builder=Builder(),enabled=True,two_hour_profile=True)
+        self.addCleanup(control.close)
+        control.initialize_worker(SimpleNamespace(cfg=SimpleNamespace(workers=1,threads=2)))
+        # No provider call: simulate startup and ensure rejected host is not mounted.
+        with patch.object(self.host,'start') as start,patch.object(self.host,'stop',return_value=True):
+            response={}
+            result=b''.join(control(self.env,lambda status,headers:response.update(status=status)))
+            self.assertEqual(response['status'],'503 Service Unavailable')
+            self.assertIn(b'supervisor_unavailable',result)
+            start.assert_called_once()
+            self.assertIsNone(control._host)
+
     def test_context_drift_before_activation_is_rejected(self):
         different=replace(self.context,operator_id='foreign')
         self.f.f.a.record=replace(self.f.f.a.record,context=different)
