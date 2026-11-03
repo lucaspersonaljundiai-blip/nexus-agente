@@ -63,7 +63,7 @@ class AuthWindowSafetyTests(unittest.TestCase):
         entries = [
             request("a", "/operator/pilot/supervisor/SYNTHETIC_PRIVATE"),
             request("b", "//other.example/oauth/google/callback?code=SYNTHETIC_PRIVATE"),
-            request("c", "/oauth/google/callback\\nSYNTHETIC_PRIVATE"),
+            request("c", "/oauth/google/callback\nSYNTHETIC_PRIVATE"),
             request("d", "/patients/SYNTHETIC_PRIVATE"),
         ]
         observed = result(*entries)
