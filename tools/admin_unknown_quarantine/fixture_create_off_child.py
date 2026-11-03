@@ -15,7 +15,7 @@ def main():
    if not p.name.startswith('test_') and '__pycache__' not in p.parts:actual[prefix+'/'+p.relative_to(root/folder).as_posix()]=hashlib.sha256(p.read_bytes()).hexdigest()
  expected='b0bae7bf1c7777c7dfbe04d8a1bfc77d1e40f60112a2eefd85d4865810d8dee9'
  if actual!=manifest['source_map'] or hashlib.sha256(json.dumps(actual,sort_keys=True,separators=(',',':')).encode()).hexdigest()!=expected:raise PermissionError('Candidate mismatch')
- sys.path[:0]=[str(root/'private_maintenance'),str(root/'private_maintenance/supplied'),str(root/'nexus_integrado'),str(fixture)]
+ sys.path[:0]=[str(root/'private_maintenance'),str(root/'private_maintenance/supplied'),str(root/'nexus_integrado')]
  import psycopg
  from psycopg.conninfo import conninfo_to_dict,make_conninfo
  original=psycopg.connect
@@ -25,9 +25,25 @@ def main():
   if p.get('host')!='127.0.0.1' or p.get('port')!='55449' or p.get('dbname')!='nexus_test' or p.get('user')!='fixture_private_owner' or p.get('service') or p.get('hostaddr') not in (None,'127.0.0.1'):raise PermissionError('Local fixture only')
   return original(value,**kwargs)
  psycopg.connect=guarded
- from final_activation_fixture import TargetCursor
+ class TargetCursor:
+     """Only target DB/TLS transport substitution; never synthesize query results."""
+     def __init__(self,cursor):self.raw=cursor
+     def __getattr__(self,key):return getattr(self.raw,key)
+     def __enter__(self):return self
+     def __exit__(self,*args):return self.raw.__exit__(*args)
+     def execute(self,q,args=None):
+         if isinstance(q,str):
+             q=q.replace("current_database()='nexus_whatsapp_test_inbox'","current_database()='nexus_test'")
+             for ssl in ('COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false)',
+                         'COALESCE((SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()),false)',
+                         '(SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())'):
+                 q=q.replace(ssl,"(current_setting('server_version_num')='160015')")
+         self.raw.execute(q,args)
+         return self
  import common
  from concrete_wiring import PrivateRuntimeWiring
+ import concrete_wiring
+ if Path(concrete_wiring.__file__).resolve()!=root/'private_maintenance/concrete_wiring.py' or concrete_wiring.implementation_digest()!=expected:raise PermissionError('Loaded candidate changed')
  from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence,FenceUnavailable
  from private_ports import PrivateMaintenancePorts
  from google.oauth2 import _client
