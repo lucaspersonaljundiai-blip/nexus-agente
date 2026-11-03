@@ -22,6 +22,7 @@ _METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'
 _PUBLIC = frozenset({
     '/', '/healthz', '/webhooks/whatsapp',
     '/operator/login/ui-start', '/operator/login/callback',
+    '/operator/calendar/read', '/operator/calendar/read/check',
     '/operator/calendar/read/session', '/operator/calendar/read/start',
     '/oauth/google/callback',
     '/operator/pilot/supervisor', '/operator/pilot/supervisor/start',
