@@ -15,6 +15,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 from threading import RLock
 from .google_integration_runtime import (GoogleIntegrationRuntime, build_runtime,
     bounded_flow, fetch_google_certificates, pilot_session_seconds)
@@ -50,6 +51,21 @@ button.addEventListener('click', async function() {
 def _page(control, environ, start_response):
     from urllib.parse import urlsplit
     from .google_oauth_backend_http import OperatorContext
+    # A link wrapper may add a harmless UTM source to a top-level GET.
+    # Canonicalize only that exact, bounded shape before any session lookup.
+    # This never authenticates the request or accepts arbitrary query data.
+    query = environ.get('QUERY_STRING', '')
+    if (environ.get('REQUEST_METHOD') == 'GET' and
+            environ.get('wsgi.url_scheme') == 'https' and
+            environ.get('HTTP_HOST') == urlsplit(control._origin).netloc and
+            type(query) is str and
+            re.fullmatch(r'utm_source=[A-Za-z0-9_-]{1,80}', query)):
+        start_response('303 See Other', [
+            ('Location', PAGE), ('Content-Length', '0'),
+            ('Cache-Control', 'no-store'), ('Referrer-Policy', 'no-referrer'),
+            ('X-Content-Type-Options', 'nosniff'),
+        ])
+        return [b'']
     try:
         if (environ.get('REQUEST_METHOD') != 'GET' or environ.get('QUERY_STRING', '') or
                 environ.get('wsgi.url_scheme') != 'https' or
