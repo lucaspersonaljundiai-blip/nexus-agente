@@ -21,6 +21,7 @@ _METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'
 # An HTTP 200 or 403 on these routes does not prove a login or calendar grant.
 _PUBLIC = frozenset({
     '/', '/healthz', '/webhooks/whatsapp',
+    '/operator/login', '/operator/login/script',
     '/operator/login/ui-start', '/operator/login/callback',
     '/operator/calendar/read', '/operator/calendar/read/check',
     '/operator/calendar/read/session', '/operator/calendar/read/start',
