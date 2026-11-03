@@ -132,8 +132,11 @@ class Tests(unittest.TestCase):
         from datetime import timedelta
         from types import SimpleNamespace
         from unittest.mock import patch
-        opening=self.f.f.f.now+timedelta(seconds=1)
-        deadline=opening+timedelta(seconds=7200)
+        # A valid profile requires the two-hour window to end before the
+        # authenticated context expires; only the injected startup clock
+        # advances across the opening boundary.
+        deadline=self.context.expires_at-timedelta(seconds=31)
+        opening=deadline-timedelta(seconds=7200)
         class Builder:
             def __call__(inner, environ, context):
                 return self.host
