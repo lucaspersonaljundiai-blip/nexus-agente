@@ -59,6 +59,36 @@ class AuthWindowSafetyTests(unittest.TestCase):
         self.assertNotIn("?csrf=", encoded)
         self.assertNotIn('"id"', encoded)
 
+    def test_operator_login_400_and_script_200_keep_only_static_route(self):
+        # The observed 400 after a tracked URL must not be mistaken for START.
+        observed = result(
+            request("login", "/operator/login?utm_source=SYNTHETIC_PRIVATE", status="400"),
+            request("script", "/operator/login/script?token=SYNTHETIC_PRIVATE", status="200"),
+        )
+        self.assertEqual(
+            [(r["method"], r["path"], r["status"]) for r in observed["requests"]],
+            [("GET", "/operator/login", 400),
+             ("GET", "/operator/login/script", 200)],
+        )
+        self.assertFalse(observed["m0_proven"])
+        self.assertEqual(observed["coverage"], "not_attested_by_log_cursor")
+        exported = json.dumps(observed)
+        for forbidden in ("SYNTHETIC_PRIVATE", "utm_source", "token=", '"id"'):
+            self.assertNotIn(forbidden, exported)
+
+    def test_login_lookalikes_remain_redacted(self):
+        observed = result(
+            request("a", "/operator/login/SYNTHETIC_PRIVATE"),
+            request("b", "/operator/loginExtra"),
+            request("c", "/operator/login%2FSYNTHETIC_PRIVATE"),
+            request("d", "/operator/login\\nSYNTHETIC_PRIVATE"),
+        )
+        self.assertEqual(
+            [r["path"] for r in observed["requests"]],
+            ["[redacted-path]"] * 4,
+        )
+        self.assertNotIn("SYNTHETIC_PRIVATE", json.dumps(observed))
+
     def test_unknown_and_injected_paths_still_redacted(self):
         entries = [
             request("a", "/operator/pilot/supervisor/SYNTHETIC_PRIVATE"),
