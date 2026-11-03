@@ -107,7 +107,7 @@ def _transition(previous, current, enable):
         raise ValueError('Unexpected policy transition')
 
 
-def maintain(ports, *, early_refresh=None):
+def maintain(ports, *, early_refresh=None, keep_create_disabled=False):
     """One attempt through reviewed adapters; no new permissions or auto-resume.
 
     Ports contract:
@@ -123,6 +123,8 @@ def maintain(ports, *, early_refresh=None):
     """
     stage = 'pause_and_drain'
     try:
+        if type(keep_create_disabled) is not bool:
+            raise PermissionError('Explicit CREATE mode required')
         fence = ports.pause_and_drain()
         ports.assert_quiescent(fence)
         stage = 'precheck'
@@ -133,7 +135,7 @@ def maintain(ports, *, early_refresh=None):
             from finite_refresh import FiniteRefreshApproval
             if type(early_refresh) is not FiniteRefreshApproval:raise PermissionError('Exact finite approval required')
             early_refresh.check(start,policy=original)
-        if original.create_authorized is not True:
+        if original.create_authorized is not (not keep_create_disabled):
             raise ValueError('Expected existing CREATE policy')
         initial = ports.inspect_credentials(fence)
         if type(initial) is not dict or set(initial) != {'read', 'write'}:
@@ -151,11 +153,14 @@ def maintain(ports, *, early_refresh=None):
         if early_refresh is None and start < initial['write'].expires_at <= start + timedelta(minutes=2):
             return Result('WAIT_EXPIRY_OR_REVIEWED_EARLY_REFRESH', stage)
         if not needed:
-            return Result('NO_RENEWAL_NEEDED_PAUSED', stage)
+            return Result('NO_RENEWAL_NEEDED_CREATE_DISABLED' if keep_create_disabled else 'NO_RENEWAL_NEEDED_PAUSED', stage)
         ports.assert_quiescent(fence)
         stage = 'disable_create_cas'
-        disabled = ports.cas_create(fence, original, False)
-        _transition(original, disabled, False)
+        if keep_create_disabled:
+            disabled = original  # Already blocked; never enable merely to renew.
+        else:
+            disabled = ports.cas_create(fence, original, False)
+            _transition(original, disabled, False)
         for kind in needed:
             stage = 'renew_' + kind
             ports.assert_quiescent(fence)
@@ -194,6 +199,13 @@ def maintain(ports, *, early_refresh=None):
                     or c.lock_absent is not True
                     or _aware(c.expires_at) <= now + timedelta(seconds=180 if early_refresh is not None else 120)):
                 raise ValueError('Credential state not reconciled')
+        if keep_create_disabled:
+            # Final metadata above confirms both committed renewals and unchanged
+            # blocked policy. No CREATE CAS, readiness or admission release here.
+            ports.assert_quiescent(fence)
+            if ports.inspect_policy(fence) != original:
+                raise ValueError('Blocked policy changed')
+            return Result('RENEWED_CREATE_DISABLED', stage)
         stage = 'restore_create_cas'
         ports.assert_quiescent(fence)
         restored = ports.cas_create(fence, disabled, True)

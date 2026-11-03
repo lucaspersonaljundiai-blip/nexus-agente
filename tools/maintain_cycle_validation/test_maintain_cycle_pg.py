@@ -98,7 +98,7 @@ class MaintainCyclePG(unittest.TestCase):
         with legacy.owner() as c:
             now=c.execute('SELECT clock_timestamp()').fetchone()[0]
             start=f.t0;end=f.t1;authority=f.authority
-            expiry=now+timedelta(seconds=150)
+            expiry=now-timedelta(seconds=5) if self._testMethodName.startswith('test_blocked') else now+timedelta(seconds=150)
             read={k:f.fields[k] for k in ('clinic_id','calendar_id','google_account')}
             read.update(access_token='a'*40,refresh_token='r'*40,expires_at=expiry.isoformat(),granted_scopes=[READ,'openid'])
             c.execute('UPDATE nexus_oauth_v1.tokens SET key_id=%s,nonce=%s,ciphertext=%s WHERE binding_hash=%s',
@@ -222,4 +222,78 @@ class MaintainCyclePG(unittest.TestCase):
                 self.assertEqual(raw.execute('SELECT count(*) FROM '+table).fetchone(),(0,))
         a=w.approval_factory('b'*64);credentials=w.inspect_credentials(a)
         self.assertTrue(all(v.expires_at>datetime.now(timezone.utc)+timedelta(minutes=50) for v in credentials.values()))
+    def test_blocked_two_expired_profiles_no_readiness(self):
+        self.exercise_blocked(None)
+    def test_blocked_lost_claim_ack_no_provider_or_restart(self):
+        self.exercise_blocked('claim_ack')
+    def test_blocked_lost_resume_ack_keeps_admission_closed(self):
+        self.exercise_blocked('resume_ack')
+    def test_blocked_consumed_old_claim_is_preserved(self):
+        self.exercise_blocked('old_claim')
+    def test_blocked_provider_uncertainty_preserves_lock(self):
+        self.exercise_blocked('provider')
+    def exercise_blocked(self,fault):
+        from google.oauth2 import _client
+        from concrete_wiring import PrivateRuntimeWiring
+        from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence,FenceUnavailable
+        from private_ports import PrivateMaintenancePorts
+        w=self.wiring;calls=[];commits=[]
+        with self.legacy.owner() as raw:
+            raw.execute('UPDATE nexus_google_write_policy_v1.policies SET create_authorized=FALSE WHERE binding_hash=%s',(w.policy_hash,))
+            if fault=='old_claim':
+                raw.execute("UPDATE nexus_pilot_refresh_v1.private_approvals SET execution_claim_nonce=%s,execution_claimed_at=clock_timestamp()",('e'*64,))
+        def fresh():
+            f=self.fixture
+            return PrivateRuntimeWiring(connect=self.connect,deps=f.deps,store=f.store,vault=f.vault,
+                payload=f.common.fixed.payload_from_env(f.env),user=self.legacy.OWNER,client_id='fixture-oauth-client',
+                env=w.env,run_id=w.run_id,custodian_nonce=w.custodian_nonce,approved_by='fixture',
+                code_hash=self.h.DIGEST,deployment_ref='fixture',allow_approved_profile=True,changes_enabled=True,enabled=True)
+        def sdk(request,token_uri,refresh_token,client_id,client_secret,scopes=None,can_retry=True):
+            self.assertFalse(can_retry);calls.append(refresh_token[0])
+            with self.legacy.owner() as raw:
+                self.assertEqual(raw.execute('SELECT create_authorized FROM nexus_google_write_policy_v1.policies').fetchone(),(False,))
+                self.assertEqual(raw.execute('SELECT state,refresh_ready_until FROM nexus_pilot_refresh_v1.fences').fetchone(),('REFRESHING',None))
+            if fault=='provider':raise TimeoutError('synthetic provider outcome unknown')
+            return ('n'*40,refresh_token,datetime.now(timezone.utc)+timedelta(hours=1),{'token_type':'Bearer','expires_in':3600,'scope':' '.join(scopes)})
+        original_resume=PostgresPilotRefreshFence.resume
+        def resume(gate,*args,**kwargs):
+            value=original_resume(gate,*args,**kwargs)
+            if fault=='resume_ack':raise OSError('synthetic lost ACK after actual committed resume')
+            return value
+        if fault=='claim_ack':
+            original_connect=w.connect
+            def connect_lost():
+                inner=original_connect()
+                class Lost:
+                    def __getattr__(self,key):return getattr(inner,key)
+                    def commit(self):
+                        inner.commit();commits.append(True);raise OSError('synthetic lost claim ACK after commit')
+                return Lost()
+            w.connect=connect_lost
+        with patch.object(_client,'refresh_grant',sdk),patch.object(PostgresPilotRefreshFence,'resume',resume),patch.object(PostgresPilotRefreshFence,'attest_ready',side_effect=AssertionError('readiness forbidden')),patch.object(PrivateMaintenancePorts,'cas_create',side_effect=AssertionError('CREATE CAS forbidden')):
+            result=w.run_create_disabled(enabled=True)
+            with self.legacy.owner() as raw:
+                fence=raw.execute('SELECT state,refresh_ready_until,generation FROM nexus_pilot_refresh_v1.fences').fetchone()
+                claim=raw.execute('SELECT execution_claim_nonce FROM nexus_pilot_refresh_v1.private_approvals').fetchone()[0]
+                self.assertEqual(raw.execute('SELECT create_authorized FROM nexus_google_write_policy_v1.policies').fetchone(),(False,))
+                self.assertIsNone(fence[1]);self.assertIsNotNone(claim)
+                if fault=='old_claim':self.assertEqual(claim,'e'*64)
+                read_locks=raw.execute('SELECT count(*) FROM nexus_oauth_v1.enrollment_locks').fetchone()[0]
+                write_locks=raw.execute('SELECT count(*) FROM nexus_google_write_oauth_v1.credential_locks').fetchone()[0]
+            before=list(calls)
+            retry=fresh().run_create_disabled(enabled=True)
+            self.assertEqual(retry['status'],'RECONCILIATION_REQUIRED_NO_RETRY');self.assertEqual(retry['stage'],'claim_execution');self.assertEqual(calls,before)
+        runtime_gate=PostgresPilotRefreshFence(connect=self.connect,group_id=w.read_hash,clinic_id=self.legacy.CLINIC,run_id=w.run_id,principal=self.legacy.OWNER,mode='maintenance',enabled=True)
+        with self.assertRaises(FenceUnavailable):
+            with runtime_gate.operation(kind='request'):self.fail('must remain blocked')
+        if fault is None:
+            self.assertEqual(result['status'],'CREATE_DISABLED_NOT_READY');self.assertEqual(calls,['r','z']);self.assertEqual(fence,('RUNNING',None,3));self.assertEqual((read_locks,write_locks),(0,0))
+        elif fault=='resume_ack':
+            self.assertEqual(result['status'],'RECONCILIATION_REQUIRED_NO_RETRY');self.assertEqual(result['stage'],'fence_finalize_blocked');self.assertEqual(calls,['r','z']);self.assertEqual(fence,('RUNNING',None,3))
+        elif fault=='provider':
+            self.assertEqual(result['status'],'RECONCILIATION_REQUIRED_NO_RETRY');self.assertEqual(calls,['r']);self.assertEqual(fence[0],'UNKNOWN');self.assertEqual((read_locks,write_locks),(1,0))
+        else:
+            self.assertEqual(result['stage'],'claim_execution');self.assertEqual(calls,[]);self.assertEqual(fence,('RUNNING',None,2));self.assertEqual((read_locks,write_locks),(0,0))
+            if fault=='claim_ack':self.assertEqual(commits,[True])
+
 if __name__=='__main__':unittest.main(verbosity=2)

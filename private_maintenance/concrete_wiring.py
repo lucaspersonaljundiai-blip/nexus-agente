@@ -153,11 +153,17 @@ class PrivateRuntimeWiring:
             self._capture(cur,a) # current principal/policy/config/custody, not just approval row
             return a
     def verify_current(self,cur,a):
+        return self._verify_current_policy(cur,a,create_enabled=True)
+    def verify_current_create_disabled(self,cur,a):
+        # Separate verifier for an explicitly authorized blocked-only coordinator.
+        # Not wired to CLI, finite heartbeat or operational readiness.
+        return self._verify_current_policy(cur,a,create_enabled=False)
+    def _verify_current_policy(self,cur,a,*,create_enabled):
         """READ-only actual gate cursor: no recursive gate snapshot or provider."""
         self.live_check.inspect_journals(cur)
         snapshot=self._capture(cur,a)
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
-        if snapshot.policy.create_authorized is not True:raise PermissionError('CREATE not restored')
+        if snapshot.policy.create_authorized is not create_enabled:raise PermissionError('Unexpected CREATE policy')
         if any(c.lock_absent is not True or c.expires_at<=now+timedelta(seconds=120) for c in (snapshot.read,snapshot.write)):
             raise PermissionError('Current credential safety margin unavailable')
         return True
@@ -249,5 +255,31 @@ class PrivateRuntimeWiring:
                 verify_current=self.verify_current,inspect_credentials=self.inspect_credentials,
                 custodian_nonce=self.custodian_nonce,deadline=approved.run_closes_at,
                 clock=lambda:datetime.now(timezone.utc),sleep=time.sleep,enabled=True)
+        except Exception:
+            return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':phase}
+
+    def run_create_disabled(self,*,enabled=False):
+        """One explicitly authorized private renewal, never a heartbeat loop.
+
+        Reuses the protected one-shot DB claim and exact source/profile checks.
+        No CLI exposure, authority issuance, old-claim reset or automatic retry.
+        A successful return is blocked, not readiness or permission to START.
+        """
+        import threading
+        from fenced_maintenance import run_once
+        if enabled is not True or threading.current_thread() is not threading.main_thread():
+            raise PermissionError('Explicit private main-thread run required')
+        phase='claim_execution'
+        try:
+            self._claim_execution()  # known COMMIT ACK before any fence/provider
+            phase='gate_construction'
+            gate=PostgresPilotRefreshFence(connect=self.connect,group_id=self.read_hash,
+                clinic_id=self.reader.fields['clinic_id'],run_id=self.run_id,
+                principal=self.kwargs['user'],mode='maintenance',enabled=True)
+            return run_once(gate=gate,approval_factory=self.approval_factory,
+                ports_factory=self.ports_factory,live_check=self.live_check,
+                verify_current=self.verify_current,custodian_nonce=self.custodian_nonce,
+                enabled=True,keep_create_disabled=True,
+                verify_blocked_current=self.verify_current_create_disabled)
         except Exception:
             return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':phase}

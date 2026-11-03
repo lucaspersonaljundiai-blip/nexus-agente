@@ -1,4 +1,4 @@
-name: NEXUS - safe diagnostic candidate disposable PostgreSQL
+name: NEXUS - CREATE-off candidate disposable PostgreSQL
 on:
   workflow_dispatch:
 permissions:
@@ -56,12 +56,12 @@ jobs:
       - name: Install exact existing fixture dependencies
         run: |
           python -m pip install --index-url https://pypi.org/simple --only-binary=:all: -r private_maintenance/requirements-worker.txt
-      - name: Real PG cycle and discriminant failure - four tests zero skips
+      - name: Real PG cycle and discriminant failure - nine tests zero skips
         working-directory: tools/maintain_cycle_validation
         run: |
           python -B - <<'PYTEST'
           import unittest
           result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromName('test_maintain_cycle_pg'))
-          if result.testsRun != 4 or result.skipped or not result.wasSuccessful():
-              raise SystemExit('Expected four diagnostic PG passes, zero skips; never weaken runtime guards')
+          if result.testsRun != 9 or result.skipped or not result.wasSuccessful():
+              raise SystemExit('Expected nine CREATE-off PG passes, zero skips; never weaken runtime guards')
           PYTEST

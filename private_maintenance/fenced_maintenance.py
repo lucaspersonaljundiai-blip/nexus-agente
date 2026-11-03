@@ -106,7 +106,7 @@ class FencedLiveChecks:
                 professional_id=self.professional,enabled=True)
 
 
-def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,custodian_nonce,enabled=False):
+def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,custodian_nonce,enabled=False,keep_create_disabled=False,verify_blocked_current=None):
     """One private attempt; no daemon, retry, scheduler or automatic credentials.
 
     owner_nonce is generated before approval callback/ANY gate transaction.
@@ -118,6 +118,8 @@ def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,cus
         raise PermissionError('Explicit private main-thread execution required')
     if not all(callable(v) for v in (approval_factory,ports_factory,live_check,verify_current)):
         raise PermissionError('Private integration incomplete')
+    if type(keep_create_disabled) is not bool or (keep_create_disabled and not callable(verify_blocked_current)):
+        raise PermissionError('Explicit blocked verifier required')
     from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence
     PostgresPilotRefreshFence._owner(custodian_nonce)
     owner=secrets.token_hex(32)  # before first externally supplied callback
@@ -160,13 +162,22 @@ def run_once(*,gate,approval_factory,ports_factory,live_check,verify_current,cus
         ports=ports_factory(guard,guard.capability,approval)
         if type(ports) is not PrivateMaintenancePorts or ports.early_refresh is not approval:
             raise PermissionError('Concrete private maintenance ports required')
-        result=maintain(ports,early_refresh=approval)
-        if result.status not in ('RENEWED_CREATE_RESTORED_PAUSED','NO_RENEWAL_NEEDED_PAUSED'):
+        result=maintain(ports,early_refresh=approval,keep_create_disabled=keep_create_disabled)
+        accepted=(('RENEWED_CREATE_DISABLED','NO_RENEWAL_NEEDED_CREATE_DISABLED') if keep_create_disabled else ('RENEWED_CREATE_RESTORED_PAUSED','NO_RENEWAL_NEEDED_PAUSED'))
+        if result.status not in accepted:
             phase=result.stage
             failure_details=safe_fields({'category':result.category,'reason':result.reason})
             unknown_attempted=True
             gate.mark_unknown(owner)
             return {'status':'RECONCILIATION_REQUIRED_NO_RETRY','stage':result.stage,**safe_fields({'category':result.category,'reason':result.reason}),**elapsed(cycle_started)}
+        if keep_create_disabled:
+            phase="fence_finalize_blocked"
+            guard.assert_current(guard.capability)
+            # resume clears readiness atomically. RUNNING without readiness is
+            # not admissible: operation() requires a fresh attestation. Never
+            # call attest_ready in this mode; final verifier requires CREATE off.
+            generation=gate.resume(owner,ack['generation'],lambda cur:verify_blocked_current(cur,approval))
+            return {'status':'CREATE_DISABLED_NOT_READY','generation':generation,'ready':False,'create_enabled':False,'stage':phase,**elapsed(cycle_started)}
         phase="fence_resume"
         guard.assert_current(guard.capability)
         resumed=gate.resume(owner,ack['generation'],lambda cur:verify_current(cur,approval))
