@@ -158,7 +158,8 @@ class OperatorSupervisorControl:
             if self._resolver(environ)!=context:raise ValueError()
             # Startup can cross the deadline; do not publish an expired host.
             now=self._clock()
-            if (type(now) is not datetime or now.tzinfo is None or now>=deadline):raise ValueError()
+            if (type(now) is not datetime or now.tzinfo is None or now>=deadline
+                    or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
             expiry=Timer((deadline-now).total_seconds(),self._retire,args=(host,));expiry.daemon=True
             with self._lock:
                 if self._closed or self._host is not None:raise ValueError()
