@@ -1,0 +1,32 @@
+name: NEXUS — supervisor P0 focused regression
+on:
+  pull_request:
+    paths:
+      - "nexus_integrado/nexus_adaptacao/operator_supervisor_control.py"
+      - "nexus_integrado/tests/test_operator_supervisor_control.py"
+      - ".github/workflows/nexus-supervisor-p0-focused.yml"
+permissions:
+  contents: read
+jobs:
+  supervisor-focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned host dependencies (offline synthetic tests)
+        run: python -m pip install -r nexus_integrado/requirements-hosted-demo.txt
+      - name: Execute supervisor boundary and authorization regression
+        working-directory: nexus_integrado/tests
+        env:
+          PYTHONPATH: "..:."
+        run: |
+          python -m unittest -v \
+            test_operator_supervisor_control.Tests.test_two_hour_preflight_rejects_invalid_window_without_starting_host \
+            test_operator_supervisor_control.Tests.test_two_hour_crossing_opening_after_start_never_mounts \
+            test_operator_supervisor_control.Tests.test_authenticated_start_and_stop_minimizes_request_memory \
+            test_operator_supervisor_control.Tests.test_bad_origin_csrf_and_session_never_start \
+            test_operator_supervisor_control.Tests.test_expiry_drops_supervisor_and_session_references \
+            test_operator_supervisor_control.Tests.test_context_drift_before_activation_is_rejected
