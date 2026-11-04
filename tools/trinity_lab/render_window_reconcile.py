@@ -26,7 +26,9 @@ _PUBLIC = frozenset({
     '/operator/calendar/read', '/operator/calendar/read/check',
     '/operator/calendar/read/session', '/operator/calendar/read/start',
     '/oauth/google/callback',
+    '/operator/pilot/config/session', '/operator/pilot/config/approve',
     '/operator/pilot/supervisor', '/operator/pilot/supervisor/start',
+    '/operator/pilot/supervisor/stop',
 })
 _CRITICAL = frozenset({'type', 'method', 'statusCode', 'path'})
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
