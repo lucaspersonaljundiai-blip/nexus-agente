@@ -211,6 +211,57 @@ class ScopedOperatorHostBuilder:
 
     def __repr__(self):return 'ScopedOperatorHostBuilder(<protected>)'
 
+
+    def readiness(self, environ, context):
+        """Non-authoritative, read-only operator readiness triage.
+
+        Never creates a host, starts a worker, grants permissions or contacts a
+        provider. Results are fixed categories, not permission to START.
+        The real START repeats every check and can still reject.
+        """
+        from contextlib import closing
+        from datetime import timedelta
+        from .family_pilot_receipts import require_reply_privileges
+
+        try:
+            if self._reader._resolve(environ) != context:
+                raise PermissionError()
+        except Exception:
+            return 'session_unavailable'
+        try:
+            with self._connect() as conn, closing(conn.cursor()) as cur:
+                cur.execute('SET TRANSACTION READ ONLY')
+                require_reply_privileges(cur, clinic_id=context.clinic_id)
+        except Exception:
+            return 'reply_privileges_unavailable'
+        try:
+            self._reader.check_read_authorization(environ)
+        except Exception:
+            return 'calendar_read_authorization_unavailable'
+        try:
+            with self._connect() as conn, closing(conn.cursor()) as cur:
+                cur.execute('SET TRANSACTION READ ONLY')
+                cur.execute(
+                    'SELECT opens_at,closes_at,duration_seconds,active_run_id,'
+                    'clock_timestamp() FROM nexus_family_pilot_window '
+                    'WHERE clinic_id=%s', (context.clinic_id,))
+                row=cur.fetchone()
+            if row is None or len(row)!=5:
+                return 'pilot_window_unavailable'
+            opens,closes,duration,run_id,now=row
+            if (duration != 7200 or not run_id
+                    or closes-opens != timedelta(seconds=7200)
+                    or not now < opens
+                    or context.expires_at <= closes+timedelta(seconds=30)):
+                return 'pilot_window_unavailable'
+        except Exception:
+            return 'pilot_window_unavailable'
+        # A short-lived, mutable fence cannot be certified by this snapshot.
+        # Never imply readiness when the custodian or admission may be stale.
+        if self._admission is not None:
+            return 'fence_requires_private_reconciliation'
+        return 'preliminary_checks_passed'
+
     def __call__(self,environ,context):
         from .family_calendar_read_composition import OperatorSnapshotReader
         from .family_supervised_host import create_operator_supervised_host
