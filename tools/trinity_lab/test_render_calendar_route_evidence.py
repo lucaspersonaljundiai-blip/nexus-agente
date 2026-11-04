@@ -37,6 +37,25 @@ class CalendarRouteEvidenceTests(unittest.TestCase):
         self.assertEqual(result['requests'][0]['status'], 503)
         self.assertNotIn('SYNTHETIC_SECRET', json.dumps(result))
 
+    def test_read_script_and_write_route_milestones_match_exporter(self):
+        # Four exact static paths are already permitted by render_request_evidence.
+        for path in ('/operator/calendar/read/script',
+                     '/operator/calendar/write/session',
+                     '/operator/calendar/write/start',
+                     '/operator/calendar/write/callback'):
+            with self.subTest(path=path):
+                result = reconcile_one(path + '?code=SYNTHETIC_SECRET&state=SYNTHETIC_SECRET')
+                self.assertEqual(result['requests'][0]['path'], path)
+                self.assertFalse(result['m0_proven'])
+                self.assertEqual(result['coverage'], 'not_attested_by_log_cursor')
+                self.assertNotIn('SYNTHETIC_SECRET', json.dumps(result))
+        for path in ('/operator/calendar/write/callback/SYNTHETIC_PRIVATE',
+                     '/operator/calendar/read/scriptExtra'):
+            with self.subTest(lookalike=path):
+                result = reconcile_one(path)
+                self.assertEqual(result['requests'][0]['path'], '[redacted-path]')
+                self.assertNotIn('SYNTHETIC_PRIVATE', json.dumps(result))
+
     def test_nested_or_prefix_paths_still_redacted(self):
         for path in ('/operator/calendar/read/check/private-patient',
                      '/operator/calendar/readExtra',
