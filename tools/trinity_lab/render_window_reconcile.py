@@ -84,6 +84,10 @@ def _request(row: object):
         raise ValueError('missing_log_identity')
     safe = {'timestamp_utc': stamp, 'method': labels['method'],
             'path': safe_path, 'status': int(labels['statusCode'])}
+    # Report only a boolean on the static READ landing route: a nonempty
+    # query is sufficient to trigger its 400 guard, but values remain private.
+    if safe_path == '/operator/calendar/read':
+        safe['query_present'] = bool(urlsplit(path).query)
     # Retain raw path ONLY for internal collision checks; never export it.
     return log_id, nanos, safe, path
 
