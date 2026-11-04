@@ -59,7 +59,11 @@ class Cursor:
   sql=sql.replace('%s::jsonb','%s')
   sql=sql.replace('%s','?').replace(' FOR UPDATE OF e','').replace(' FOR UPDATE','')
   sql=sql.replace('DEFAULT CLOCK_TIMESTAMP()','DEFAULT CURRENT_TIMESTAMP').replace('DEFAULT NOW()','DEFAULT CURRENT_TIMESTAMP')
+  # SQLite cannot parse the PostgreSQL interval expression in either
+  # historical or two-hour pilot-window CHECK constraints. This fixture
+  # translates DDL only; PostgreSQL constraints remain unchanged.
   sql=sql.replace(",\n    CONSTRAINT five_minutes_only CHECK (closes_at=opens_at + INTERVAL '5 minutes')",'')
+  sql=re.sub(r",\s*CONSTRAINT finite_duration_only CHECK \(duration_seconds IN \(300,7200\)\s*AND closes_at=opens_at \+ duration_seconds \* INTERVAL '1 second'\)",'',sql)
   return self.cur.execute(sql,args)
  def fetchone(self): return self.cur.fetchone()
  def fetchall(self): return self.cur.fetchall()
