@@ -153,7 +153,10 @@ class NoRuntimeDDLTests(unittest.TestCase):
 
     def test_receipt_missing_table_and_readonly_preflight(self):
         cur = Cursor()
-        receipts.require_schema(cur)
+        # A foreign tenant must never be allowed through the restricted
+        # receipts preflight. The read-only relation checks run first.
+        with self.assertRaises(PermissionError):
+            receipts.require_schema(cur, clinic_id="offline-clinic")
         self.assertEqual(len(cur.calls), 2)
         self.assertTrue(all(s.startswith("SELECT ") for s in cur.calls))
         with self.assertRaises(PilotSchemaUnavailable):
