@@ -31,7 +31,7 @@ CANCEL_SETTING = 'NEXUS_OPERATOR_PILOT_CANCEL_ENABLED'
 RESCHEDULE_SETTING = 'NEXUS_OPERATOR_PILOT_RESCHEDULE_ENABLED'
 
 PAGE = '/operator/pilot/supervisor'
-_SCRIPT = """document.querySelectorAll('button').forEach(function(button) {
+_SCRIPT = """document.querySelectorAll('button[data-action]').forEach(function(button) {
 button.addEventListener('click', async function() {
  document.querySelectorAll('button').forEach(b => b.disabled = true);
  try {
@@ -44,7 +44,27 @@ button.addEventListener('click', async function() {
  } catch (_) { document.getElementById('status').textContent = 'Resultado incerto; verifique antes de repetir.'; }
  document.querySelectorAll('button').forEach(b => b.disabled = false);
 });
-});"""
+});
+document.getElementById('readiness-check').addEventListener('click',async function(){
+ const button=this,out=document.getElementById('status');button.disabled=true;
+ try{
+  const response=await fetch('/operator/pilot/supervisor/readiness',{
+   method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error'});
+  if(!response.ok)throw Error();
+  const result=await response.json();
+  const messages={
+   session_unavailable:'Sessão não disponível; solicite revisão privada.',
+   reply_privileges_unavailable:'Permissões restritas do banco ainda não confirmadas.',
+   calendar_read_authorization_unavailable:'Autorização de leitura da Agenda ainda não confirmada.',
+   pilot_window_unavailable:'Janela do piloto ainda não está pronta.',
+   fence_requires_private_reconciliation:'Controle de execução exige reconciliação privada.',
+   preliminary_checks_passed:'Verificações iniciais passaram. Isso não autoriza iniciar o supervisor.'
+  };
+  out.textContent=messages[result.gate]||'Verificação inconclusiva; solicite revisão privada.';
+ }catch(e){out.textContent='Verificação indisponível; nenhuma ativação foi realizada.';}
+ finally{button.disabled=false;}
+});
+"""
 
 
 def _page(control, environ, start_response):
@@ -65,7 +85,8 @@ def _page(control, environ, start_response):
         '<meta name="csrf-token" content="' + csrf + '">'
         '<title>Supervisor NEXUS</title><h1>Supervisor temporário</h1>'
         '<p>Usa somente a sessão atual e autorizações já existentes. Não concede acesso à agenda.</p>'
-        '<button data-action="start">Iniciar</button> <button data-action="stop">Parar</button>'
+        '<button data-action="start">Iniciar</button> <button data-action="stop">Parar</button> '
+        '<button id="readiness-check">Verificar preparação</button>'
         '<p id="status" role="status">Nenhuma ação solicitada nesta página.</p><script>' + _SCRIPT + '</script></html>').encode()
     digest = base64.b64encode(hashlib.sha256(_SCRIPT.encode()).digest()).decode()
     start_response('200 OK', [('Content-Type','text/html; charset=utf-8'),
@@ -74,6 +95,45 @@ def _page(control, environ, start_response):
         ('Content-Security-Policy', "default-src 'none'; script-src 'sha256-" + digest +
          "'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")])
     return [body]
+
+
+
+READINESS = PAGE + '/readiness'
+
+
+def _readiness(control, environ, start_response):
+    """Read-only triage for an already authorized operator, never an activation."""
+    from urllib.parse import urlsplit
+    from .google_oauth_backend_http import OperatorContext
+    from .operator_pilot_scope_pg import ScopedOperatorHostBuilder
+    try:
+        if (environ.get('REQUEST_METHOD') != 'GET'
+                or environ.get('QUERY_STRING', '')
+                or environ.get('wsgi.url_scheme') != 'https'
+                or environ.get('HTTP_HOST') != urlsplit(control._origin).netloc):
+            raise PermissionError()
+        context=control._resolver(environ)
+        if type(context) is not OperatorContext:
+            raise PermissionError()
+        control._narrow(environ)
+    except Exception:
+        return _reply(start_response,'403 Forbidden',{'error':'operator_required'})
+    try:
+        builder=control._builder
+        if type(builder) is not ScopedOperatorHostBuilder:
+            raise ValueError()
+        gate=builder.readiness(control._narrow(environ),context)
+        if gate not in (
+            'session_unavailable','reply_privileges_unavailable',
+            'calendar_read_authorization_unavailable','pilot_window_unavailable',
+            'fence_requires_private_reconciliation','preliminary_checks_passed'):
+            raise ValueError()
+    except Exception:
+        gate='readiness_unavailable'
+    # Even a preliminary pass cannot assert that START is safe or guaranteed.
+    return _reply(start_response,'200 OK',{
+        'readiness_checked': True, 'supervisor_started': False,
+        'start_authorized': False, 'gate': gate})
 
 
 class OperatorSupervisorApplication:
@@ -260,7 +320,14 @@ class OperatorSupervisorApplication:
             def dispatch(respond):
                 if environ.get("PATH_INFO") == PAGE:
                     return _page(control,environ,respond)
+                if environ.get("PATH_INFO") == READINESS:
+                    return _readiness(control,environ,respond)
                 return control(environ,respond)
+            # This diagnostic performs only authenticated SELECT queries, not
+            # credential/provider work. A stale fence may block START while the
+            # operator still needs to identify prerequisites without ledger writes.
+            if environ.get("PATH_INFO") == READINESS:
+                return dispatch(start_response)
             if admission is None:return dispatch(start_response)
             def body():
                 started=False;response=None;stage='admission_enter'
