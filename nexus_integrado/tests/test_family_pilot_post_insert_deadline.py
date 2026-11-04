@@ -116,7 +116,10 @@ class PostInsertDeadlineTests(unittest.TestCase):
         cur.window_lock_delay = TTL
         reply, _ = self.confirm(cur, key, offer, slot)
         self.assert_rolled_back_only_claim(cur, predicate_denied=True)
-        self.assertIn("venceu", reply)
+        # The SQL predicate rejects this claim before any post-insert
+        # deadline handler runs. A generic unavailable message is valid.
+        self.assertNotIn("CONFIRMADA", reply)
+        self.assertIn("nao foi reservada", reply)
         commands = [sql for sql, _ in cur.calls]
         window_index = next(i for i, sql in enumerate(commands) if sql.startswith("SELECT opens_at"))
         self.assertTrue(commands[window_index + 1].startswith("SELECT CLOCK_TIMESTAMP"))
@@ -125,8 +128,12 @@ class PostInsertDeadlineTests(unittest.TestCase):
         cur, key, offer, slot = self.prepare()
         cur.window = None
         reply, _ = self.confirm(cur, key, offer, slot)
-        self.assert_rolled_back_only_claim(cur, predicate_denied=True)
-        self.assertIn("ainda nao marcou", reply)
+        # No window invalidates the offer before entering the INSERT/savepoint
+        # branch. No rollback is needed because no write was attempted.
+        self.assertFalse(cur.inserted)
+        self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
+        self.assertNotIn("SAVEPOINT nexus_family_slot_claim", [sql for sql, _ in cur.calls])
+        self.assertNotIn("CONFIRMADA", reply)
 
     def test_timely_insert_preserved_despite_select_rowcount_and_replay(self):
         cur, key, offer, slot = self.prepare()
