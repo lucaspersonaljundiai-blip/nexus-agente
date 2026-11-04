@@ -92,6 +92,9 @@ class RecoveryReadinessTests(unittest.TestCase):
         self.builder._admission=object()
         self.assertEqual(self.builder.readiness(self.environ,self.context),
                          "fence_requires_private_reconciliation")
+        self.assertEqual(self.connections,[])
+        self.builder._reader.check_read_authorization.assert_not_called()
+        self.privilege_check.assert_not_called()
 
     def test_expired_or_open_window_does_not_allow_start(self):
         self.window=(self.now-timedelta(minutes=1),
