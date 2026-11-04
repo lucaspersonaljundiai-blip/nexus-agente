@@ -263,7 +263,7 @@ class OperatorSupervisorApplication:
                 return control(environ,respond)
             if admission is None:return dispatch(start_response)
             def body():
-                started=False;response=None
+                started=False;response=None;stage='admission_enter'
                 def respond(status,headers,*args):
                     nonlocal started
                     started=True
@@ -272,6 +272,7 @@ class OperatorSupervisorApplication:
                     # Holds admission across response iteration and any synchronous
                     # READ/WRITE/Meta, including READ UI and enrollment routes.
                     with admission.operation(kind='request'):
+                        stage='admission_dispatch'
                         try:
                             response=dispatch(respond)
                             yield from response
@@ -279,9 +280,16 @@ class OperatorSupervisorApplication:
                             if response is not None and callable(getattr(response,'close',None)):response.close()
                 except Exception:
                     if started:raise
+                    if environ.get('PATH_INFO') == '/operator/pilot/supervisor/start':
+                        # No exception, state, request, token or identity in the log.
+                        logging.getLogger('nexus.operator.supervisor').warning(
+                            'NEXUS_SUPERVISOR_START_REJECT stage=%s',stage)
                     yield from _reply(start_response,'503 Service Unavailable',{'error':'pilot_fenced'})
             return body()
         except Exception:
+            if environ.get('PATH_INFO') == '/operator/pilot/supervisor/start':
+                logging.getLogger('nexus.operator.supervisor').warning(
+                    'NEXUS_SUPERVISOR_START_REJECT stage=application_boundary')
             return _reply(start_response, '503 Service Unavailable',
                           {'error': 'supervisor_unavailable'})
 
