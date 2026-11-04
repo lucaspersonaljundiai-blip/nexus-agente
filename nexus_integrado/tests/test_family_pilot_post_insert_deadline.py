@@ -74,12 +74,18 @@ class PostInsertDeadlineTests(unittest.TestCase):
                 reply_plan=plan, enforce_window=enforce_window)
         return reply, plan
 
-    def assert_rolled_back_only_claim(self, cur):
+    def assert_rolled_back_only_claim(self, cur, *, predicate_denied=False):
         self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
         self.assertEqual(cur.outer_marker, "prior transaction work remains")
         self.assertIsNone(cur.savepoint)
         commands = [sql for sql, _ in cur.calls]
-        self.assertIn("ROLLBACK TO SAVEPOINT nexus_family_slot_claim", commands)
+        if predicate_denied:
+            # The INSERT ... SELECT predicate rejected the row itself; no
+            # post-INSERT rollback is required when no claim was inserted.
+            self.assertFalse(cur.inserted)
+            self.assertNotIn("ROLLBACK TO SAVEPOINT nexus_family_slot_claim", commands)
+        else:
+            self.assertIn("ROLLBACK TO SAVEPOINT nexus_family_slot_claim", commands)
         self.assertIn("RELEASE SAVEPOINT nexus_family_slot_claim", commands)
         self.assertNotIn("COMMIT", commands)
         self.assertNotIn("ROLLBACK", commands)
@@ -109,7 +115,7 @@ class PostInsertDeadlineTests(unittest.TestCase):
         cur, key, offer, slot = self.prepare()
         cur.window_lock_delay = TTL
         reply, _ = self.confirm(cur, key, offer, slot)
-        self.assert_rolled_back_only_claim(cur)
+        self.assert_rolled_back_only_claim(cur, predicate_denied=True)
         self.assertIn("venceu", reply)
         commands = [sql for sql, _ in cur.calls]
         window_index = next(i for i, sql in enumerate(commands) if sql.startswith("SELECT opens_at"))
@@ -119,7 +125,7 @@ class PostInsertDeadlineTests(unittest.TestCase):
         cur, key, offer, slot = self.prepare()
         cur.window = None
         reply, _ = self.confirm(cur, key, offer, slot)
-        self.assert_rolled_back_only_claim(cur)
+        self.assert_rolled_back_only_claim(cur, predicate_denied=True)
         self.assertIn("ainda nao marcou", reply)
 
     def test_timely_insert_preserved_despite_select_rowcount_and_replay(self):
