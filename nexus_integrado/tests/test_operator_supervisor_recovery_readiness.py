@@ -125,5 +125,56 @@ class RecoveryReadinessTests(unittest.TestCase):
         self.assertEqual(READINESS,"/operator/pilot/supervisor/readiness")
 
 
+    def test_rejects_cross_origin_method_query_and_session_before_database(self):
+        control=Mock()
+        control._origin="https://example.test"
+        control._resolver.return_value=self.context
+        control._builder=self.builder
+        accepted={"REQUEST_METHOD":"GET","QUERY_STRING":"",
+                  "wsgi.url_scheme":"https","HTTP_HOST":"example.test",
+                  "HTTP_COOKIE":"synthetic_private_cookie"}
+        for changes in (
+            {"REQUEST_METHOD":"POST"},
+            {"QUERY_STRING":"utm_source=tracker"},
+            {"wsgi.url_scheme":"http"},
+            {"HTTP_HOST":"other.test"},
+        ):
+            with self.subTest(changes=changes):
+                results=[]
+                body=b"".join(_readiness(control,accepted|changes,
+                    lambda status,headers:results.append((status,dict(headers)))))
+                self.assertEqual(results[0][0],"403 Forbidden")
+                self.assertEqual(json.loads(body),{"error":"operator_required"})
+        control._resolver.assert_not_called()
+        self.assertEqual(self.connections,[])
+        control._resolver.side_effect=PermissionError("private session")
+        results=[]
+        body=b"".join(_readiness(control,accepted,
+            lambda status,headers:results.append((status,dict(headers)))))
+        self.assertEqual(results[0][0],"403 Forbidden")
+        self.assertEqual(json.loads(body),{"error":"operator_required"})
+        self.assertEqual(self.connections,[])
+        self.privilege_check.assert_not_called()
+
+    def test_response_prevents_caching_and_never_exposes_binding(self):
+        control=Mock()
+        control._origin="https://example.test"
+        control._resolver.return_value=self.context
+        control._builder=self.builder
+        accepted={"REQUEST_METHOD":"GET","QUERY_STRING":"",
+                  "wsgi.url_scheme":"https","HTTP_HOST":"example.test",
+                  "HTTP_COOKIE":"synthetic_private_cookie"}
+        responses=[]
+        body=b"".join(_readiness(control,accepted,
+            lambda status,headers:responses.append((status,dict(headers)))))
+        self.assertEqual(responses[0][0],"200 OK")
+        headers=responses[0][1]
+        self.assertEqual(headers.get("Cache-Control"),"no-store")
+        self.assertEqual(headers.get("Referrer-Policy"),"no-referrer")
+        for secret in ("private@example.test","synthetic_private_cookie","nexus-piloto","safe_run_1234"):
+            self.assertNotIn(secret,body.decode())
+        self.assertFalse(json.loads(body)["start_authorized"])
+
+
 if __name__=="__main__":
     unittest.main()
