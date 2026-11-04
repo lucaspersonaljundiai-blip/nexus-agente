@@ -77,6 +77,10 @@ def safe_request_row(row: object) -> dict[str, object] | None:
             pass
         else:
             result['timestamp_utc'] = timestamp
+    # Only this public landing route may expose whether any query was present.
+    # Do not disclose query keys/values or a flag on OAuth callback routes.
+    if path == '/operator/calendar/read':
+        result['query_present'] = bool(urlsplit(raw_path).query)
     return result
 
 
