@@ -47,6 +47,26 @@ class PaginatedWindowTests(unittest.TestCase):
             tool.reconcile([page(row('id-1', '2026-11-03T20:19:44Z'), more=True),
                             page(more=True)], START, END)
 
+    def test_premature_terminal_page_rejected(self):
+        # A first page with hasMore=False ends pagination. Additional pages
+        # cannot form a coherent Render response, even if all rows are valid.
+        first = row('id-1', '2026-11-03T20:19:44Z')
+        second = row('id-2', '2026-11-03T20:20:44Z')
+        with self.assertRaisesRegex(ValueError, 'incomplete_or_invalid_page'):
+            tool.reconcile([page(first), page(second)], START, END)
+
+    def test_cli_rejects_premature_terminal_without_leaking(self):
+        payload = json.dumps({'pages': [
+            page(row('secret-first', '2026-11-03T20:19:44Z')),
+            page(row('secret-second', '2026-11-03T20:20:44Z'))]})
+        out = io.StringIO()
+        with patch('sys.stdin', io.StringIO(payload)), redirect_stdout(out):
+            rc = tool.main([START, END])
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(out.getvalue()), {'error': 'invalid_input', 'requests': []})
+        for hidden in ('SYNTHETIC_SECRET', 'secret-first', 'secret-second'):
+            self.assertNotIn(hidden, out.getvalue())
+
     def test_overlap_is_deduplicated_across_pages(self):
         same = row('id-1', '2026-11-03T20:19:44Z')
         result = tool.reconcile([page(same, more=True), page(same)], START, END)
