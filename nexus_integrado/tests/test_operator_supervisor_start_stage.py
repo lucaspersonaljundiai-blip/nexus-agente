@@ -47,5 +47,49 @@ class StartPhaseDiagnosticTests(unittest.TestCase):
         logger.return_value.warning.assert_not_called()
 
 
+class StartFenceBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        from tests import test_operator_supervisor_wsgi as fixture_wsgi
+        self.case = fixture_wsgi.Tests("runTest")
+        self.case.setUp()
+        self.addCleanup(self.case.doCleanups)
+
+    def test_fence_denial_is_private_and_no_dispatch_occurs(self):
+        from contextlib import contextmanager
+
+        class DeniedAdmission:
+            @contextmanager
+            def operation(self, *, kind):
+                raise ValueError("SECRET_DATABASE_EXCEPTION")
+                yield
+
+        # Compose only once using the existing fully synthetic test fixture.
+        self.assertEqual(self.case.call()[0]["status"], "404 Not Found")
+        self.case.app._admission = DeniedAdmission()
+        with patch("nexus_adaptacao.operator_supervisor_wsgi.logging.getLogger") as logger:
+            out, body = self.case.call(
+                PATH_INFO="/operator/pilot/supervisor/start",
+                REQUEST_METHOD="POST",
+                HTTP_ORIGIN="https://fixture.invalid")
+        self.assertEqual(out["status"], "503 Service Unavailable")
+        self.assertEqual(__import__("json").loads(body), {"error": "pilot_fenced"})
+        logger.return_value.warning.assert_called_once_with(
+            "NEXUS_SUPERVISOR_START_REJECT stage=%s", "admission_enter")
+        self.assertNotIn("SECRET_DATABASE_EXCEPTION", str(logger.return_value.warning.call_args))
+        self.assertIsNone(self.case.app._control._host)
+
+    def test_application_boundary_does_not_log_session_values(self):
+        self.case.app._worker = None
+        with patch("nexus_adaptacao.operator_supervisor_wsgi.logging.getLogger") as logger:
+            out, body = self.case.call(
+                PATH_INFO="/operator/pilot/supervisor/start", REQUEST_METHOD="POST",
+                HTTP_COOKIE="secret-cookie-never-log")
+        self.assertEqual(out["status"], "503 Service Unavailable")
+        self.assertEqual(__import__("json").loads(body), {"error": "supervisor_unavailable"})
+        logger.return_value.warning.assert_called_once_with(
+            "NEXUS_SUPERVISOR_START_REJECT stage=application_boundary")
+        self.assertNotIn("secret-cookie", str(logger.return_value.warning.call_args))
+
+
 if __name__ == "__main__":
     unittest.main()
