@@ -88,8 +88,8 @@ def _request(row: object):
 def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
     """Require a terminal complete page; deduplicate by internal log ID only.
 
-    Intermediate hasMore=True pages are permitted if a final hasMore=False
-    page is supplied. The caller still must validate actual continuation
+    Every nonterminal page must have hasMore=True, and the final page
+    must have hasMore=False. The caller still must validate continuation
     and coverage; this helper never certifies a complete log window.
     """
     lower, upper = utc_nanos(start_utc), utc_nanos(end_utc)
@@ -104,7 +104,7 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
     for index, page in enumerate(pages):
         if (not isinstance(page, dict) or 'error' in page or 'errors' in page
                 or type(page.get('hasMore')) is not bool
-                or (index == len(pages) - 1 and page['hasMore'])
+                or page['hasMore'] != (index < len(pages) - 1)
                 or not isinstance(page.get('logs'), list)):
             raise ValueError('incomplete_or_invalid_page')
         for row in page['logs']:
