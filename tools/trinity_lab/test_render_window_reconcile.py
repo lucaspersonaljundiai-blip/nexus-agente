@@ -55,7 +55,7 @@ class RenderWindowTests(unittest.TestCase):
 
     def test_repeated_log_id_not_second_request(self):
         entry = row('same', '2026-11-01T22:03:00Z')
-        d = tool.reconcile([envelope(entry), envelope(entry)], START, END)
+        d = tool.reconcile([envelope(entry, more=True), envelope(entry)], START, END)
         self.assertEqual(d['unique_requests_in_window'], 1)
         self.assertEqual(d['duplicates_discarded'], 1)
 
