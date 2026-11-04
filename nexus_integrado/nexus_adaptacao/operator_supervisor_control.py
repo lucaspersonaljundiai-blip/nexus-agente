@@ -136,11 +136,15 @@ class OperatorSupervisorControl:
 
     def _start(self,environ,context):
         with self._lock:
-            if self._closed or self._host is not None or self._starting or self._builder is None:raise ValueError()
+            if self._closed or self._host is not None or self._starting or self._builder is None:
+                logging.getLogger('nexus.operator.supervisor').warning('NEXUS_SUPERVISOR_START_REJECT stage=precondition')
+                raise ValueError()
             self._starting=True
         host=None
+        stage='host_builder'
         try:
             host=self._builder(environ,context)
+            stage='host_binding'
             if type(host) is not SupervisedHost or host._runtime is not self._runtime:raise ValueError()
             candidate=host._worker._composition._adapter._candidate
             if (candidate._authority._context!=context or candidate._authority._reader._resolve is not self._resolver
@@ -148,27 +152,38 @@ class OperatorSupervisorControl:
                 raise ValueError()
             # Reject an invalid pilot window before starting any local consumer.
             # The deadline preflight reads policy/authority, without host.start().
+            stage='window_preflight'
             deadline=(self._builder.two_hour_deadline(environ,context,host)
                       if self._two_hour_profile else context.expires_at)
             now=self._clock()
             if (type(now) is not datetime or now.tzinfo is None or context.expires_at.tzinfo is None
                     or now>=deadline or deadline>context.expires_at
                     or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
+            stage='host_start'
             host.start()
+            stage='session_recheck'
             if self._resolver(environ)!=context:raise ValueError()
             # Startup can cross the deadline; do not publish an expired host.
+            stage='post_start_window'
             now=self._clock()
             if (type(now) is not datetime or now.tzinfo is None or now>=deadline
                     or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
+            stage='host_publish'
             expiry=Timer((deadline-now).total_seconds(),self._retire,args=(host,));expiry.daemon=True
             with self._lock:
                 if self._closed or self._host is not None:raise ValueError()
                 self._host=host;self._expiry=expiry
+            stage='expiry_timer'
             expiry.start()
+            stage='session_watcher'
             self._watch_session(host,context)
+            stage='activation_recheck'
             with self._lock:
                 if self._host is not host:raise ValueError()
         except Exception:
+            # Constant-category only; never record exception, request, cookie or context.
+            logging.getLogger('nexus.operator.supervisor').warning(
+                'NEXUS_SUPERVISOR_START_REJECT stage=%s', stage)
             if type(host) is SupervisedHost:
                 self._retire(host)
                 try:host.stop(timeout=.1)
