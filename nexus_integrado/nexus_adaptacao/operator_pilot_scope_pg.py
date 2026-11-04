@@ -228,6 +228,11 @@ class ScopedOperatorHostBuilder:
                 raise PermissionError()
         except Exception:
             return 'session_unavailable'
+        # The fence may be DRAINING/UNKNOWN. Do not bypass its admission policy
+        # for additional DB/Calendar readiness checks; only authenticated
+        # session resolution above is allowed here.
+        if self._admission is not None:
+            return 'fence_requires_private_reconciliation'
         try:
             with self._connect() as conn, closing(conn.cursor()) as cur:
                 cur.execute('SET TRANSACTION READ ONLY')
@@ -256,10 +261,6 @@ class ScopedOperatorHostBuilder:
                 return 'pilot_window_unavailable'
         except Exception:
             return 'pilot_window_unavailable'
-        # A short-lived, mutable fence cannot be certified by this snapshot.
-        # Never imply readiness when the custodian or admission may be stale.
-        if self._admission is not None:
-            return 'fence_requires_private_reconciliation'
         return 'preliminary_checks_passed'
 
     def __call__(self,environ,context):
