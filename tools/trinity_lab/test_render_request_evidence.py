@@ -37,6 +37,22 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         actual = safe_request_row(request('//[PRIVATE?code=SECRET'))
         self.assertEqual(actual['path'], '[redacted-path]')
 
+    def test_read_landing_query_presence_without_query_disclosure(self):
+        for path, present in (
+            ('/operator/calendar/read', False),
+            ('/operator/calendar/read?utm_source=SYNTHETIC_TRACKING', True),
+            ('/operator/calendar/read?state=SYNTHETIC_SECRET', True),
+        ):
+            with self.subTest(present=present):
+                actual = safe_request_row(request(path, statusCode='400'))
+                self.assertEqual(actual['path'], '/operator/calendar/read')
+                self.assertEqual(actual['status'], 400)
+                self.assertIs(actual['query_present'], present)
+                self.assertNotIn('SYNTHETIC_', repr(actual))
+                self.assertNotIn('utm_source', repr(actual))
+        callback = safe_request_row(request('/oauth/google/callback?code=SYNTHETIC_SECRET'))
+        self.assertNotIn('query_present', callback)
+
     def test_known_calendar_path_is_safe(self):
         self.assertEqual(safe_request_row(request('/operator/calendar/read/start',
                     method='POST', statusCode='200'))['path'], '/operator/calendar/read/start')
