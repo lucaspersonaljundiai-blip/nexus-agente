@@ -21,7 +21,7 @@ import subprocess
 import sys
 import tempfile
 
-CANDIDATE = '17fe367b7d8cabfd0d14da4af81f9c95cc54af76'
+CANDIDATE = 'f0f7613adbad0b0ca1e707e0b1566d96f0a37e53'
 WORKFLOW = 'NEXUS — candidato PostgreSQL manual'
 KEY = b'synthetic-only-candidate-fixture-key-20261027'
 CLINIC, SENDER = 'local-candidate-fixture', '00000000000'
