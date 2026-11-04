@@ -31,6 +31,25 @@ class CalendarRouteEvidenceTests(unittest.TestCase):
         self.assertEqual(result['requests'][0]['path'], '/operator/calendar/read')
         self.assertNotIn('SYNTHETIC_SECRET', json.dumps(result))
 
+    def test_read_landing_query_presence_without_query_disclosure(self):
+        for path, present in (
+            ('/operator/calendar/read', False),
+            ('/operator/calendar/read?utm_source=SYNTHETIC_TRACKING', True),
+            ('/operator/calendar/read?code=SYNTHETIC_SECRET', True),
+        ):
+            with self.subTest(present=present):
+                result = reconcile_one(path, '400')
+                row = result['requests'][0]
+                self.assertEqual(row['path'], '/operator/calendar/read')
+                self.assertIs(row['query_present'], present)
+                self.assertEqual(row['status'], 400)
+                self.assertFalse(result['m0_proven'])
+                self.assertNotIn('SYNTHETIC_', json.dumps(result))
+                self.assertNotIn('utm_source', json.dumps(result))
+        # Other routes, particularly callbacks, must not expose this flag.
+        callback = reconcile_one('/oauth/google/callback?code=SYNTHETIC_SECRET')
+        self.assertNotIn('query_present', callback['requests'][0])
+
     def test_exact_calendar_check_path_preserved_without_query(self):
         result = reconcile_one('/operator/calendar/read/check?state=SYNTHETIC_SECRET', '503')
         self.assertEqual(result['requests'][0]['path'], '/operator/calendar/read/check')
