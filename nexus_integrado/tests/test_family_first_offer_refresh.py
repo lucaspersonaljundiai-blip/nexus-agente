@@ -111,6 +111,7 @@ class Tests(unittest.TestCase):
         worker._provider=f.provider;worker._authority=SimpleNamespace(_binding=('operator','clinic'))
         app=composition.FamilyCalendarPilotComposition.__new__(composition.FamilyCalendarPilotComposition)
         app._enabled=True;app._provider=f.provider;app._adapter=object()
+        app._cancel=None  # Mirror the constructor's optional cancellation adapter.
         active=[True];calls=[]
         def refresh(clinic):
             self.assertEqual(f.active,0);self.assertFalse(f.locked)

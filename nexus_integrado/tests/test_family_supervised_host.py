@@ -57,6 +57,9 @@ class Tests(unittest.TestCase):
         self.patches=[patch.dict(os.environ,self.env,clear=True),
             patch('nexus_adaptacao.google_service_scram_pg.connect_service',side_effect=lambda *a,**k:self.f.connect()),
             patch('nexus_adaptacao.family_pilot_pg.require_runtime_schema',return_value=None),
+            # Host/queue tests run against SQLite, not the restricted PG role.
+            # Privilege rejection is covered independently; keep sender logic real.
+            patch('nexus_adaptacao.family_pilot_receipts.require_reply_privileges'),
             patch.object(renewal,'guard_sql',side_effect=guard),
             patch('urllib.request.build_opener',return_value=Opener())]
         for p in self.patches:p.start();self.addCleanup(p.stop)

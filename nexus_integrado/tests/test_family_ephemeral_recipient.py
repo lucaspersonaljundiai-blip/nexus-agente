@@ -3,7 +3,7 @@
 Journal, authority, worker and sender run actual code on translated SQLite and
 synthetic encrypted records; Meta/Google transports and scheduler are fakes.
 """
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import timedelta
 from unittest.mock import patch
 import copy,hashlib,hmac,json,sqlite3,unittest
@@ -74,7 +74,15 @@ class Tests(unittest.TestCase):
             if 'JOIN nexus_family_pilot_contacts c' in sql:return
             return original(cur,sql)
         opener=type('Opener',(),{'open':lambda self,request,timeout:Response()})()
-        return patch.multiple('nexus_adaptacao.google_service_scram_pg',connect_service=lambda *a,**k:self.f.connect()),patch.object(renewal,'guard_sql',side_effect=guard),patch('urllib.request.build_opener',return_value=opener)
+        @contextmanager
+        def fixture_db():
+            # SQLite models send-claim behavior, not the restricted PostgreSQL
+            # runtime role. The latter has independent fail-closed tests.
+            with patch.multiple('nexus_adaptacao.google_service_scram_pg',
+                                connect_service=lambda *a,**k:self.f.connect()), \
+                 patch('nexus_adaptacao.family_pilot_receipts.require_reply_privileges'):
+                yield
+        return fixture_db(),patch.object(renewal,'guard_sql',side_effect=guard),patch('urllib.request.build_opener',return_value=opener)
     def test_real_worker_and_sender_after_success_without_duplicate(self):
         before=list(self.f.calls);self.capture();self.assertEqual(self.f.calls,before)
         self.assertNotIn(PATIENT,repr(self.handoff));self.assertEqual(self.f.state()[1],('none',''))

@@ -247,7 +247,7 @@ class SenderTests(unittest.TestCase):
         for payload, enabled, exc in ((plan, False, PermissionError), ({}, True, ValueError)):
             cur, connect, env, commits = self.fixture(payload, enabled=enabled)
             with offline_service_connection(connect), \
-                    patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
+                    patch("nexus_adaptacao.family_pilot_receipts.require_reply_privileges"), \
                     patch.object(sender.urllib.request, "build_opener") as network:
                 with self.assertRaises(exc):
                     sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
@@ -266,7 +266,7 @@ class SenderTests(unittest.TestCase):
         transport = Mock()
         transport.open.side_effect = attempt
         with offline_service_connection(connect), \
-                patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
+                patch("nexus_adaptacao.family_pilot_receipts.require_reply_privileges"), \
                 patch.object(sender.urllib.request, "build_opener", return_value=transport):
             result = sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
         self.assertEqual(len(requests), 1)

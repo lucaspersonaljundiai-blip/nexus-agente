@@ -134,7 +134,13 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):ScopedOperatorHostBuilder(**args)
         builder=ScopedOperatorHostBuilder(**args,enabled=True)
         policy=SimpleNamespace(scope=SimpleNamespace(professional_id='professional',unit_id='unit'))
-        with patch.object(a.reader,'check_read_authorization',return_value=policy):
+        # A synthetic tenant/DB is not the restricted production principal.
+        # Assert denial with the real preflight before isolating that single
+        # PostgreSQL privilege dependency for wiring tests.
+        with self.assertRaises(PermissionError):
+            builder(a.env,a.context)
+        with patch.object(a.reader,'check_read_authorization',return_value=policy), \
+             patch('nexus_adaptacao.family_pilot_receipts.require_reply_privileges'):
             host=builder(a.env,a.context)
         provider=host._worker._provider
         self.assertEqual(provider._config(Cursor(self),'clinic')[0].service.service_id,'service')

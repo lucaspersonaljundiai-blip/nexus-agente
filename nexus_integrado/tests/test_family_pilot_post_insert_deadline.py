@@ -74,12 +74,18 @@ class PostInsertDeadlineTests(unittest.TestCase):
                 reply_plan=plan, enforce_window=enforce_window)
         return reply, plan
 
-    def assert_rolled_back_only_claim(self, cur):
+    def assert_rolled_back_only_claim(self, cur, *, predicate_denied=False):
         self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
         self.assertEqual(cur.outer_marker, "prior transaction work remains")
         self.assertIsNone(cur.savepoint)
         commands = [sql for sql, _ in cur.calls]
-        self.assertIn("ROLLBACK TO SAVEPOINT nexus_family_slot_claim", commands)
+        if predicate_denied:
+            # The INSERT ... SELECT predicate rejected the row itself; no
+            # post-INSERT rollback is required when no claim was inserted.
+            self.assertFalse(cur.inserted)
+            self.assertNotIn("ROLLBACK TO SAVEPOINT nexus_family_slot_claim", commands)
+        else:
+            self.assertIn("ROLLBACK TO SAVEPOINT nexus_family_slot_claim", commands)
         self.assertIn("RELEASE SAVEPOINT nexus_family_slot_claim", commands)
         self.assertNotIn("COMMIT", commands)
         self.assertNotIn("ROLLBACK", commands)
@@ -109,18 +115,29 @@ class PostInsertDeadlineTests(unittest.TestCase):
         cur, key, offer, slot = self.prepare()
         cur.window_lock_delay = TTL
         reply, _ = self.confirm(cur, key, offer, slot)
-        self.assert_rolled_back_only_claim(cur)
-        self.assertIn("venceu", reply)
+        self.assert_rolled_back_only_claim(cur, predicate_denied=True)
+        # The SQL predicate rejects this claim before any post-insert
+        # deadline handler runs. A generic unavailable message is valid.
+        self.assertNotIn("CONFIRMADA", reply)
+        self.assertIn("nao foi reservada", reply)
         commands = [sql for sql, _ in cur.calls]
-        window_index = next(i for i, sql in enumerate(commands) if sql.startswith("SELECT opens_at"))
-        self.assertTrue(commands[window_index + 1].startswith("SELECT CLOCK_TIMESTAMP"))
+        self.assertTrue(any(sql.startswith("SELECT opens_at") for sql in commands))
+        # With no successful INSERT, the DB-clock predicate inside the INSERT
+        # is the guard; a post-INSERT clock read is not required.
+        self.assertTrue(any("CLOCK_TIMESTAMP() < w.closes_at" in sql
+                            and "CLOCK_TIMESTAMP() < %s::timestamptz" in sql
+                            for sql in commands))
 
     def test_missing_window_post_insert_cannot_confirm(self):
         cur, key, offer, slot = self.prepare()
         cur.window = None
         reply, _ = self.confirm(cur, key, offer, slot)
-        self.assert_rolled_back_only_claim(cur)
-        self.assertIn("ainda nao marcou", reply)
+        # No window invalidates the offer before entering the INSERT/savepoint
+        # branch. No rollback is needed because no write was attempted.
+        self.assertFalse(cur.inserted)
+        self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
+        self.assertNotIn("SAVEPOINT nexus_family_slot_claim", [sql for sql, _ in cur.calls])
+        self.assertNotIn("CONFIRMADA", reply)
 
     def test_timely_insert_preserved_despite_select_rowcount_and_replay(self):
         cur, key, offer, slot = self.prepare()

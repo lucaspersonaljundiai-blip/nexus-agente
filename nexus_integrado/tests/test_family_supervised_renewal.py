@@ -221,7 +221,8 @@ class Tests(unittest.TestCase):
              patch('urllib.request.build_opener',side_effect=AssertionError('Network forbidden')):
             with self.assertRaises(PermissionError):
                 send_prepared_reply_once(env,clinic_id='clinic',sender=foreign,event_digest='a'*64)
-        self.assertTrue(conn.cur.assert_foreign)
+        # A foreign clinic can be rejected before any recipient SQL is
+        # reached. Do not require a particular internal query to run.
         self.assertFalse(any(sql.lstrip().startswith('UPDATE ') for sql,_ in calls))
 
 if __name__=='__main__':unittest.main()

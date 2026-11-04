@@ -153,7 +153,10 @@ class NoRuntimeDDLTests(unittest.TestCase):
 
     def test_receipt_missing_table_and_readonly_preflight(self):
         cur = Cursor()
-        receipts.require_schema(cur)
+        # A foreign tenant must never be allowed through the restricted
+        # receipts preflight. The read-only relation checks run first.
+        with self.assertRaises(PermissionError):
+            receipts.require_schema(cur, clinic_id="offline-clinic")
         self.assertEqual(len(cur.calls), 2)
         self.assertTrue(all(s.startswith("SELECT ") for s in cur.calls))
         with self.assertRaises(PilotSchemaUnavailable):
@@ -162,6 +165,41 @@ class NoRuntimeDDLTests(unittest.TestCase):
                 provider_state="delivered", clinic_id="offline-clinic", phone_id=PHONE,
                 sender_digest="a"*64, provider_id="wamid.synthetic",
                 digest_key=b"synthetic-only-key-1234567890123456")
+
+    def test_restricted_receipt_privileges_fail_closed_without_mock(self):
+        # Exercise the real authorization predicate independently from the
+        # SQLite sender fixtures; this is not proof of PostgreSQL grants.
+        class PrivilegeCursor:
+            def __init__(self, row):
+                self.row = row
+                self.calls = []
+            def execute(self, sql, args=()):
+                self.calls.append((sql, args))
+            def fetchone(self):
+                return self.row
+
+        for tenant in ("offline-clinic", "", None):
+            with self.subTest(tenant=tenant):
+                cur = PrivilegeCursor((True,))
+                with self.assertRaises(PermissionError):
+                    receipts.require_reply_privileges(cur, clinic_id=tenant)
+                self.assertEqual(cur.calls, [])
+
+        for row in ((False,), (None,), None, (), (1,), (True, False)):
+            with self.subTest(row=row):
+                cur = PrivilegeCursor(row)
+                with self.assertRaises(PermissionError):
+                    receipts.require_reply_privileges(cur, clinic_id="nexus-piloto")
+                self.assertEqual(len(cur.calls), 1)
+                self.assertIn("current_user='nexus_pilot_runtime_v1'", cur.calls[0][0])
+                self.assertIn("has_column_privilege", cur.calls[0][0])
+                self.assertTrue(cur.calls[0][0].lstrip().startswith("SELECT "))
+
+        cur = PrivilegeCursor((True,))
+        receipts.require_reply_privileges(cur, clinic_id="nexus-piloto")
+        self.assertEqual(len(cur.calls), 1)
+        self.assertTrue(cur.calls[0][0].lstrip().startswith("SELECT "))
+        self.assertFalse(any(DDL.match(sql) for sql, _ in cur.calls))
 
     def test_sender_missing_ledger_rolls_back_before_transport(self):
         env = {
