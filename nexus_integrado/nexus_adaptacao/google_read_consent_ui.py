@@ -4,11 +4,14 @@ This is not a Calendar reader and does not create permissions or credentials.
 The host must configure the existing OIDC verifier, session resolver and binding.
 """
 import json
+import logging
 import secrets
 from datetime import timedelta
 from urllib.parse import urlsplit
 from .google_operator_ceremony import _reply
 from .google_oauth_backend_http import OperatorContext
+
+_AUDIT = logging.getLogger('nexus.google.read')
 
 PAGE = '/operator/calendar/read'
 READ_UI_ROUTES = {PAGE: 'GET', PAGE+'/script': 'GET', PAGE+'/session': 'POST', PAGE+'/start': 'POST', PAGE+'/check': 'POST'}
@@ -90,10 +93,21 @@ class ReadConsentUI:
         if path not in READ_UI_ROUTES: return _reply(start,'404 Not Found',{'error':'not_found'})
         if method != READ_UI_ROUTES[path]: return _reply(start,'405 Method Not Allowed',{'error':'method_not_allowed'})
         origin=self.oauth.origin
-        if (e.get('wsgi.url_scheme')!='https' or e.get('HTTP_HOST')!=urlsplit(origin).netloc
-                or e.get('HTTP_ORIGIN') not in (None, origin)
-                or e.get('HTTP_TRANSFER_ENCODING') or e.get('CONTENT_LENGTH','0') not in ('','0')
-                or e.get('QUERY_STRING','')):
+        # Classify rejection without recording header values, URLs, OAuth params,
+        # cookies, operator identity, IP addresses or exception text.
+        # Preserve all existing strict origin/scheme/body guards unchanged.
+        failed = (
+            ('scheme', e.get('wsgi.url_scheme') != 'https'),
+            ('host', e.get('HTTP_HOST') != urlsplit(origin).netloc),
+            ('origin', e.get('HTTP_ORIGIN') not in (None, origin)),
+            ('transfer_encoding', bool(e.get('HTTP_TRANSFER_ENCODING'))),
+            ('content_length', e.get('CONTENT_LENGTH', '0') not in ('', '0')),
+            ('query', bool(e.get('QUERY_STRING', ''))),
+        )
+        reasons = tuple(name for name, rejected in failed if rejected)
+        if reasons:
+            _AUDIT.warning('NEXUS_GOOGLE_READ_INVALID_REQUEST reasons=%s',
+                           ','.join(reasons))
             return _reply(start,'400 Bad Request',{'error':'invalid_request'})
         if path==PAGE: return _reply(start,'200 OK',HTML,'text/html; charset=utf-8')
         if path==PAGE+'/script': return _reply(start,'200 OK',SCRIPT,'application/javascript')
