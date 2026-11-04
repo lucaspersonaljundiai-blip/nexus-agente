@@ -121,8 +121,12 @@ class PostInsertDeadlineTests(unittest.TestCase):
         self.assertNotIn("CONFIRMADA", reply)
         self.assertIn("nao foi reservada", reply)
         commands = [sql for sql, _ in cur.calls]
-        window_index = next(i for i, sql in enumerate(commands) if sql.startswith("SELECT opens_at"))
-        self.assertTrue(commands[window_index + 1].startswith("SELECT CLOCK_TIMESTAMP"))
+        self.assertTrue(any(sql.startswith("SELECT opens_at") for sql in commands))
+        # With no successful INSERT, the DB-clock predicate inside the INSERT
+        # is the guard; a post-INSERT clock read is not required.
+        self.assertTrue(any("CLOCK_TIMESTAMP() < w.closes_at" in sql
+                            and "CLOCK_TIMESTAMP() < %s::timestamptz" in sql
+                            for sql in commands))
 
     def test_missing_window_post_insert_cannot_confirm(self):
         cur, key, offer, slot = self.prepare()
