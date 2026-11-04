@@ -133,7 +133,7 @@ class AuthWindowSafetyTests(unittest.TestCase):
             request("nested", "/operator/pilot/supervisor/stop/SYNTHETIC_PRIVATE"),
             request("prefix", "/operator/pilot/config/approveExtra"),
             request("encoded", "/operator/pilot/config/session%2FSYNTHETIC_PRIVATE"),
-            request("newline", "/operator/pilot/supervisor/stop\\nSYNTHETIC_PRIVATE"),
+            request("newline", "/operator/pilot/supervisor/stop\nSYNTHETIC_PRIVATE"),
         )
         self.assertEqual(
             [r["path"] for r in observed["requests"]], ["[redacted-path]"] * 4
