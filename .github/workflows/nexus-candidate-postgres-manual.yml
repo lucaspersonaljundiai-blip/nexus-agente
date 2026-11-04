@@ -40,7 +40,7 @@ jobs:
       - name: Checkout immutable application candidate
         uses: actions/checkout@v4
         with:
-          ref: 17fe367b7d8cabfd0d14da4af81f9c95cc54af76
+          ref: f0f7613adbad0b0ca1e707e0b1566d96f0a37e53
           path: candidate
           persist-credentials: false
       - uses: actions/setup-python@v5
