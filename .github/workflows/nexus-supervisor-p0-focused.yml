@@ -6,6 +6,8 @@ on:
       - "nexus_integrado/tests/test_operator_supervisor_control.py"
       - "nexus_integrado/tests/test_operator_supervisor_start_stage.py"
       - "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py"
+      - "nexus_integrado/nexus_adaptacao/operator_pilot_scope_pg.py"
+      - "nexus_integrado/tests/test_operator_supervisor_recovery_readiness.py"
       - ".github/workflows/nexus-supervisor-p0-focused.yml"
 permissions:
   contents: read
@@ -33,4 +35,5 @@ jobs:
             test_operator_supervisor_control.Tests.test_expiry_drops_supervisor_and_session_references \
             test_operator_supervisor_control.Tests.test_context_drift_before_activation_is_rejected \
             test_operator_supervisor_start_stage.StartPhaseDiagnosticTests \
-            test_operator_supervisor_start_stage.StartFenceBoundaryTests
+            test_operator_supervisor_start_stage.StartFenceBoundaryTests \
+            test_operator_supervisor_recovery_readiness.RecoveryReadinessTests
