@@ -116,7 +116,11 @@ class ReceiptRuntimeTests(unittest.TestCase):
   transport=patch.object(sender.urllib.request,'build_opener',return_value=self.opener)
   transport.start();self.addCleanup(transport.stop)
  def send(self):
-  with patch.object(self,'request_active',True):
+  # SQLite exercises the sender/receipt transaction and HTTP boundaries,
+  # not PostgreSQL's dedicated runtime user/column grants. Never weaken
+  # the actual sender's restricted privilege checks for this fixture.
+  with patch.object(self,'request_active',True), \
+       patch('nexus_adaptacao.family_pilot_receipts.require_reply_privileges'):
    return sender.send_prepared_reply_once(ENV,clinic_id=CLINIC,sender=PATIENT,event_digest=EVENT)
  def raw(self,state='delivered'):
   return json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[{'field':'messages','value':{
