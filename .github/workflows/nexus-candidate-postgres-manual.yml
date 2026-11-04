@@ -59,3 +59,8 @@ jobs:
         run: >-
           python harness/nexus_integrado/tests/test_family_pilot_candidate_real_pg.py
           --source-root candidate/nexus_integrado --run-github-service
+
+      - name: Verify restricted role and every required column privilege
+        run: >-
+          python harness/nexus_integrado/tests/test_reply_privileges_real_pg.py
+          --source-root candidate/nexus_integrado
