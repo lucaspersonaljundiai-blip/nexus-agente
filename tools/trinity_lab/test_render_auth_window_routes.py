@@ -105,6 +105,42 @@ class AuthWindowSafetyTests(unittest.TestCase):
             result(request("same", "/oauth/google/callback?code=SYNTHETIC_A"),
                    request("same", "/oauth/google/callback?code=SYNTHETIC_B"))
 
+    def test_pilot_stop_and_approval_routes_are_safe(self):
+        # Distinguish emergency STOP and approval requests from other routes;
+        # query/cookie/identity content must never be exported.
+        observed = result(
+            request("approve", "/operator/pilot/config/approve?csrf=SYNTHETIC_PRIVATE",
+                    method="POST", status="200"),
+            request("session", "/operator/pilot/config/session?state=SYNTHETIC_PRIVATE",
+                    status="403"),
+            request("stop", "/operator/pilot/supervisor/stop?token=SYNTHETIC_PRIVATE",
+                    method="POST", status="200"),
+        )
+        self.assertEqual(
+            [(r["method"], r["path"], r["status"]) for r in observed["requests"]],
+            [("POST", "/operator/pilot/config/approve", 200),
+             ("GET", "/operator/pilot/config/session", 403),
+             ("POST", "/operator/pilot/supervisor/stop", 200)],
+        )
+        self.assertFalse(observed["m0_proven"])
+        self.assertEqual(observed["coverage"], "not_attested_by_log_cursor")
+        serialized = json.dumps(observed)
+        for forbidden in ("SYNTHETIC_PRIVATE", "csrf=", "token=", "state=", '"id"'):
+            self.assertNotIn(forbidden, serialized)
+
+    def test_pilot_control_route_lookalikes_remain_redacted(self):
+        observed = result(
+            request("nested", "/operator/pilot/supervisor/stop/SYNTHETIC_PRIVATE"),
+            request("prefix", "/operator/pilot/config/approveExtra"),
+            request("encoded", "/operator/pilot/config/session%2FSYNTHETIC_PRIVATE"),
+            request("newline", "/operator/pilot/supervisor/stop\\nSYNTHETIC_PRIVATE"),
+        )
+        self.assertEqual(
+            [r["path"] for r in observed["requests"]], ["[redacted-path]"] * 4
+        )
+        self.assertNotIn("SYNTHETIC_PRIVATE", json.dumps(observed))
+
+
     def test_calendar_consent_start_is_not_supervisor_start(self):
         observed = result(request("calendar", "/operator/calendar/read/start", method="POST", status="200"))
         self.assertEqual(observed["requests"][0]["path"], "/operator/calendar/read/start")
