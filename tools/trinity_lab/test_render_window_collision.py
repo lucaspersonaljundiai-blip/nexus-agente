@@ -17,8 +17,8 @@ def row(path, identity='test-id'):
     ], 'message': 'patient-secrets-synthetic'}
 
 
-def page(*rows):
-    return {'hasMore': False, 'logs': list(rows)}
+def page(*rows, more=False):
+    return {'hasMore': more, 'logs': list(rows)}
 
 
 class CollisionCases(unittest.TestCase):
@@ -33,7 +33,7 @@ class CollisionCases(unittest.TestCase):
 
     def test_repeated_exact_row_still_deduplicates(self):
         a = row('/patients/SECRET-ALPHA')
-        result = mod.reconcile([page(a), page(a)], START, END)
+        result = mod.reconcile([page(a, more=True), page(a)], START, END)
         self.assertEqual(result['unique_requests_in_window'], 1)
         self.assertEqual(result['duplicates_discarded'], 1)
         self.assertNotIn('SECRET-ALPHA', json.dumps(result))
