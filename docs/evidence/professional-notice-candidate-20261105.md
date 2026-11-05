@@ -32,3 +32,19 @@ Both `NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED=1` and the existing `NEXUS_OPERA
 This bridge has no recovery daemon or delivery guarantee. A crash after patient sending and before the professional claim can leave the professional notice absent. An uncertain or claimed professional attempt is never automatically retried; operator reconciliation is required. Text/destination changes after an earlier claim are refused, not silently migrated. Cancellation/remarcação notifications are not implemented here; the cancellation journal is deliberately excluded from this CREATE notice. Independent PostgreSQL role/RLS validation, full-suite execution, review and the real signed/provider journey remain pending. No E2E/M0 approval is claimed.
 
 No production change, merge/deploy, real supervisor START, real message, Google event, public exposure, Render reactivation or paid service occurred.
+
+## PostgreSQL rehearsal preparation — subsequent session
+
+Prepared `scripts/local_db/validate_professional_notice_local.py` and an opt-in `professional_notice=True` mode in the existing Calendar journey. The default Calendar validator behavior remains off for the professional bridge. The new mode installs the existing reviewed professional schema only inside the verified exclusive disposable database, then reuses the real protected authority/worker/journal/senders. It requires the professional HTTP fixture to observe a committed applied journal and persisted patient acceptance, then submits invalid and valid signed professional delivery webhooks. Successful output requires separately correlated patient/professional receipts, no duplicate on confirmation replay, verified cleanup and zero remaining disposable database.
+
+Safety tests: six new offline tests cover persistent/injected target rejection before I/O, exact schema guard, exclusive transactional retargeting, rejection of unsupported recovery mode/nonboolean flags, required same-journey checks, and cleanup before sanitized success output. Eight existing scope tests were also brought into the relevant regression subset. Final subset: **177 Python tests PASS, zero failures/errors, 2.180 seconds**, including 22 new tests across the candidate (16 bridge/integration + 6 runner safety). Syntax/import checks of both runner modules passed. This does not supersede the earlier run; do not add the two counts.
+
+**The PostgreSQL runner has not been executed.** No PostgreSQL binaries are installed in this remote session. An attempted package-index update failed on system setgroups/setuid restrictions before installation. No restriction was disabled or bypassed, and no remote/local database was started or modified. The 177 passing tests include mocks for runner maintenance and cleanup, not a real PostgreSQL or RLS acceptance.
+
+Exact next action in the session with the PC's authorized Windows/WSL terminal: inspect the checkout and preserve uncommitted work; obtain this PR revision in an isolated checkout; use the existing local venv and restricted private DSN to run:
+
+```sh
+sudo .venv/bin/python scripts/local_db/validate_professional_notice_local.py
+```
+
+The default private configuration path is `/home/lucas/.config/nexus/pilot.json`; a different existing private path may be passed via `--config`. Do not paste its contents into logs/chat/GitHub. The script uses the persistent database URL only to verify the local role/TLS/SCRAM settings and derive a new exclusive database URL; all fixtures and added schema target that disposable database. Owner maintenance and synthetic authority are test fixtures only, not enrollment or runtime grants on the persistent pilot. Even a passing real PostgreSQL rehearsal remains a simulated-provider development test, with no operational OAuth/Meta START or real E2E approval.
