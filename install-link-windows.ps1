@@ -7,6 +7,21 @@ $source = Join-Path $PSScriptRoot 'link_local'
 if (-not (Test-Path (Join-Path $source 'server.py'))) { throw 'LINK package incomplete' }
 $root = Join-Path $env:LOCALAPPDATA 'NEXUS\Link'
 $package = Join-Path $root 'link_local'
+$existingTask = Get-ScheduledTask -TaskName 'NEXUS LINK Server' -ErrorAction SilentlyContinue
+if ($null -ne $existingTask) {
+    $expectedExe = Join-Path $root '.venv\Scripts\python.exe'
+    if ($existingTask.Actions[0].Execute -ine $expectedExe -or
+        $existingTask.Actions[0].Arguments -ne '-m link_local.server') {
+        throw 'Different existing LINK scheduled task detected. Preserve it; review before installing another.'
+    }
+    if ($existingTask.State -eq 'Running') {
+        Write-Host 'Existing LINK broker is running. Installation skipped to avoid replacing live code.'
+        exit 0
+    }
+}
+# Avoid colliding with a pre-existing channel on the same port, even if it is not ours.
+$listener = Get-NetTCPConnection -LocalPort 8765 -State Listen -ErrorAction SilentlyContinue
+if ($listener) { throw 'Port 8765 already in use; inspect/reuse the existing channel before installing.' }
 New-Item -ItemType Directory -Force -Path $root,$package | Out-Null
 Copy-Item -Path (Join-Path $source '*') -Destination $package -Recurse -Force
 $pycmd = Get-Command 'py.exe' -ErrorAction SilentlyContinue
