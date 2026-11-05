@@ -13,6 +13,9 @@ async def run(args):
         raise SystemExit("LINK_TOKEN missing or too short")
     async with connect(f"ws://127.0.0.1:{args.port}", max_size=8192) as ws:
         await ws.send(json.dumps({"agent":args.agent,"token":token}))
+        ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
+        if ready.get("type") != "ready" or ready.get("agent") != args.agent:
+            raise SystemExit("LINK authentication handshake failed")
         if args.command == "send":
             mid = str(uuid.uuid4())
             await ws.send(json.dumps({"type":"send","id":mid,"to":args.to,"body":args.body}))
