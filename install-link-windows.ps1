@@ -107,8 +107,9 @@ Register-ScheduledTask -TaskName 'NEXUS LINK Server' -Action $serverAction `
 $hourly = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) `
     -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
 $healthAction = New-ScheduledTaskAction -Execute $python -Argument '-m link_local.heartbeat' -WorkingDirectory $root
+$healthSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskName 'NEXUS LINK Health' -Action $healthAction `
-    -Trigger $hourly -Principal $principal -Force | Out-Null
+    -Trigger $hourly -Principal $principal -Settings $healthSettings -Force | Out-Null
 Start-ScheduledTask -TaskName 'NEXUS LINK Server'
 Push-Location $root
 try {
@@ -124,6 +125,9 @@ try {
     }
     if (-not $ready) { throw 'LINK did not respond to an authenticated WebSocket heartbeat.' }
 } finally { Pop-Location }
+[System.IO.File]::WriteAllText((Join-Path $root 'installed_at_utc.txt'), `
+    (Get-Date).ToUniversalTime().ToString('o'), `
+    (New-Object System.Text.UTF8Encoding($false)))
 Write-Host 'LINK broker and hourly status task are registered for this Windows user.'
 Write-Host ('Data location: ' + $root)
 Write-Host 'CAUTION: test transport only. No real ChatGPT-agent integration is asserted.'
