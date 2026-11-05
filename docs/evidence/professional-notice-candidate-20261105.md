@@ -1,7 +1,7 @@
 # Opt-in applied CREATE to professional notification
 
 Base: PR #221, commit `264210e4dc67e5f646c48b0583b692ff6b7fd4cb`.
-This candidate is disabled by default. Nothing was installed or activated on the PC or Render.
+This candidate is disabled by default. The sections below preserve dated validation history; statements about the unavailable PC terminal or unexecuted PostgreSQL refer to those earlier sessions. Current local evidence is in `completed-change-replay-pg-20261105.json` and `professional-notice-redelivery-pg-20261105.json`. No operational provider integration is certified.
 
 The existing same-process handoff now has an optional CREATE-only continuation after its patient sender. The continuation uses the existing separately configured operator/professional sender and its durable attempt/receipt tables. It creates no new schema or grants and does not add the professional to the patient role allowlist.
 
@@ -72,3 +72,16 @@ Added a read-only duplicate ACK proof. The signed button must match the immutabl
 Final integrated full suite: **3632 tests PASS, zero failures/errors/skips, 93.166s**, Python 3.12.14 with the exact hosted-demo dependency pins (psycopg 3.3.6, Google Auth 2.62.0, oauthlib bridge 1.5.0, cryptography 50.0.2). Ten new completed-confirmation tests plus the four preserved concurrent regressions; merged focused regression 52 PASS; cancellation/remarcação subset 47 PASS. The earlier candidate had 3628 PASS before the concurrent delta. These are overlapping subsets, not additive totals. Structured results and full-log SHA-256 are in `professional-notice-full-suite-20261105.json`.
 
 All external provider operations in these tests are simulated. Real PostgreSQL rehearsal is still NOT RUN because normal nonprivileged execution is blocked by the remote OS. The Chrome Google Cloud read reached a first-use Terms screen, not the NEXUS client configuration; no terms were accepted and no free-trial/resource action was taken. No real account binding/OAuth/Meta configuration was changed. Before publication, concurrent commit bb1023ca237097e2ea89165e2896097ce7ab39f1 was detected. Its patient-acceptance guard, four regressions and evidence were preserved, and the replay proof was integrated on top rather than overwriting the branch. Independent security review remains requested, not completed. Required continuation: a session with authorized PC/WSL terminal access for the disposable PostgreSQL runner, and access to the correct existing Google Cloud project account. No production change, merge/deploy, supervisor START, external message/event or paid resource occurred.
+
+
+## Unclaimed notice recovery through signed redelivery — local follow-up
+
+`NEXUS_BOOKING_PROFESSIONAL_NOTICE_RECOVERY_ENABLED=1` is a separate literal opt-in, off by default. The existing professional channel gates must also be enabled. An original signed CREATE confirmation can retain work in the existing queue only if the patient confirmation was accepted with a durable reply reference and the professional request has never been claimed.
+
+Recovery requires the protected change composition, current finite approved run/history, the original offer HMAC and unexpired TTL, live operator session/policy/credential, and the original active booking with revision zero, no pending change and consistent CREATE occupancy/provenance. The proof is repeated after the durable professional claim and immediately before HTTP. A failed check after claim leaves that attempt closed. Attempted, unknown, rejected or otherwise existing attempts never authorize another send.
+
+The same operation-derived request ID and existing unique claim prevent duplicate professional attempts. Recovery performs no Calendar operation and sends no patient message. Completed-confirmation ACK remains a separate read-only path; its ability to recognize expired identity evidence cannot authorize recovery. The recovery entry retains digests and the signed button evidence, not a patient recipient.
+
+This is redelivery-triggered recovery, not a restart daemon. Meta may not redeliver after receiving the original HTTP 200; the queue remains process-local. The PostgreSQL rehearsal injects an exception after patient acceptance and before the professional claim, not an operating-system process kill. The exact runner, test results, source hashes and cleanup proof are recorded in `professional-notice-redelivery-pg-20261105.json`.
+
+No new schema, grants, credentials, endpoints, public exposure or production activation. Persistent pilot configuration and feature flags remain unchanged. Google/Meta and authority are synthetic in the rehearsal; the HTTPS address selected by the user and operational provider authorization remain external dependencies.

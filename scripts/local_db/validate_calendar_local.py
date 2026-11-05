@@ -33,7 +33,7 @@ def install_professional_structure(database):
  if source.count(guard)!=1:raise ValueError('Unexpected operator structure guard')
  maintenance('BEGIN;'+source.replace(guard,"current_database()<>'"+database+"'")+'COMMIT;',database)
 
-def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevault,*,lose_create_response=False,professional_notice=False,supervised=False,lifecycle=None):
+def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevault,*,lose_create_response=False,professional_notice=False,supervised=False,lifecycle=None,notice_recovery=False):
  exclusive_name(database)
  checked_dsn(dsn,database)
  if type(professional_notice) is not bool or (professional_notice and lose_create_response):
@@ -42,11 +42,14 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
   raise ValueError('Supervised rehearsal supports normal CREATE only')
  if lifecycle not in (None,'cancel','reschedule') or (lifecycle and not supervised):
   raise ValueError('Lifecycle rehearsal requires supervised mode')
+ if (type(notice_recovery) is not bool or (notice_recovery and
+     (not professional_notice or not supervised or lifecycle is not None))):
+  raise ValueError('Notice recovery requires supervised CREATE with professional channel')
  if professional_notice:install_professional_structure(database)
  clock=lambda:datetime.now(timezone.utc)
  contact=p._digest(KEY,'family_contact',CLINIC,PATIENT)
  maintenance("INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES ('nexus-piloto','PAI','"+contact+"',true); INSERT INTO nexus_family_pilot_window(clinic_id,opens_at,closes_at) VALUES ('nexus-piloto',CURRENT_TIMESTAMP-interval '1 second',CURRENT_TIMESTAMP+interval '299 seconds');",database)
- if lifecycle:
+ if lifecycle or notice_recovery:
   maintenance("""BEGIN;
    INSERT INTO nexus_family_pilot_window_history
     (run_id,clinic_id,opens_at,closes_at,duration_seconds,source_created_at,
@@ -95,7 +98,7 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  def schedule(deadline,callback):
   timer=Timer(max(0,(deadline-clock()).total_seconds()),callback);timer.daemon=True;timer.start();timers.append(timer);return timer
  handoff=EphemeralRecipientHandoff(worker=worker,schedule_expiry=schedule,clock=clock,enabled=True)
- if lifecycle:
+ if lifecycle or notice_recovery:
   from nexus_adaptacao.family_cancel_integration_pg import FamilyCancelIntegrationPG,stage_initial_booking
   composition._cancel=FamilyCancelIntegrationPG(provider=provider,factory=composition._adapter._candidate,
    enabled=True,cancel_enabled=True,reschedule_enabled=True,run_window_required=True)
@@ -207,7 +210,15 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
    assert calls.count('READ')>=2;checks['selection_refresh_without_booking']=True
    offer=json.loads(query('SELECT offer_snapshot FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))[0][0])
    try:
-    confirm=send(p._offer_code(offer,slot,'confirm',KEY),'button_reply')
+    if notice_recovery:
+     # Fault injection after patient acceptance, before any professional claim.
+     # This is a boundary failure, not an OS process kill/restart demonstration.
+     with patch('nexus_adaptacao.family_professional_notice.notify_applied_booking',
+                side_effect=RuntimeError('Synthetic interruption before notice claim')) as interrupted_notice:
+      confirm=send(p._offer_code(offer,slot,'confirm',KEY),'button_reply')
+      interrupted_notice.assert_called_once()
+    else:
+     confirm=send(p._offer_code(offer,slot,'confirm',KEY),'button_reply')
    except PermissionError:
     if not lose_create_response:raise
     confirm=last_raw[0]
@@ -238,6 +249,30 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
    assert request(receipt)[0]=='200 OK'
    with connect() as c:assert receipts.inspect_reply_receipts(c.cursor(),clinic_id=CLINIC,event_digest=digest)['delivery_confirmed']
    checks['patient_receipt_correlated']=True
+   if notice_recovery:
+    assert query('SELECT count(*) FROM nexus_operator_whatsapp_attempts')==[(0,)]
+    assert not any(payload['to']==PROFESSIONAL for payload,_ in sends)
+    assert query("SELECT count(*) FROM nexus_family_pilot_events WHERE reply_text LIKE 'Agendamento de teste confirmado%' AND delivery_state='accepted'")==[(1,)]
+    previous_notice=(len(sends),len(calls),len(patient_sends()))
+    assert request(confirm)[0]=='503 Service Unavailable'
+    assert (len(sends),len(calls),len(patient_sends()))==previous_notice
+    checks['unclaimed_notice_boundary_failure_preserves_patient_confirmation']=True
+    checks['notice_recovery_default_off_has_no_effects']=True
+    with patch.dict(os.environ,{'NEXUS_BOOKING_PROFESSIONAL_NOTICE_RECOVERY_ENABLED':'1'}):
+     assert request(confirm,valid=False)[0]=='403 Forbidden'
+     assert (len(sends),len(calls),len(patient_sends()))==previous_notice
+     assert request(confirm)[0]=='200 OK'
+     after_notice=(len(sends),len(calls),len(patient_sends()))
+     assert query('SELECT count(*) FROM nexus_operator_whatsapp_attempts')==[(1,)]
+     assert request(confirm)[0]=='200 OK'
+     assert (len(sends),len(calls),len(patient_sends()))==after_notice
+     assert query('SELECT count(*) FROM nexus_operator_whatsapp_attempts')==[(1,)]
+     checks['notice_recovery_enabled_replay_does_not_repeat_attempt']=True
+    assert len(sends)==previous_notice[0]+1
+    assert (len(calls),len(patient_sends()))==previous_notice[1:]
+    assert query('SELECT state FROM nexus_operator_whatsapp_attempts')==[('accepted',)]
+    checks['signed_redelivery_recovers_only_unclaimed_professional_notice']=True
+    checks['notice_recovery_does_not_repeat_google_or_patient']=True
    if professional_notice:
     from nexus_adaptacao import operator_whatsapp_send as operator
     professional_sends=[(payload,identity) for payload,identity in sends if payload['to']==PROFESSIONAL]

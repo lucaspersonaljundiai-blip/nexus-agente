@@ -193,6 +193,7 @@ class EphemeralRecipientHandoff:
             with self._lock:
                 if self._entry is not entry:raise PermissionError('Recipient handoff unavailable')
             if entry.get('kind')=='selection':return self.dispatch_selection_once(entry,send_env=send_env)
+            if entry.get('kind')=='professional_notice':return self.dispatch_professional_notice_once(entry,send_env=send_env)
             return self.dispatch_once(clinic_id=clinic,event_id=event,operation_id=operation,send_env=send_env)
         def cleanup():
             self._check_process()
@@ -285,6 +286,152 @@ class EphemeralRecipientHandoff:
                 signature=signature,app_secret=app_secret,routes=routes)
         except Exception:
             raise PermissionError('Redelivery unavailable; reconcile privately') from None
+
+    def _professional_notice_recovery_proof(self, *, clinic, contact, event, button,
+                                            digest_key, send_env):
+        """Current proof for a first notice, never authority to repeat a send."""
+        from contextlib import closing
+        import json
+        from .family_calendar_write_pg import _decode, _CONFIRMATION
+        from .family_pilot_pg import _offer_code, _read_offer
+        from .family_cancel_integration_pg import FamilyCancelIntegrationPG
+        from .family_pilot_window import locked_current_window
+        from .pilot_occupancy_projection_v3 import read_occupancy_v3_in_transaction
+        from .family_professional_notice import booking_notice_request_id, NOTICE_TEXT
+        from . import operator_whatsapp_send as operator
+        if (send_env.get('NEXUS_BOOKING_PROFESSIONAL_NOTICE_RECOVERY_ENABLED')!='1'
+                or send_env.get('NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED')!='1'
+                or self._can_execute() is not True):raise PermissionError()
+        change=self._worker._composition._cancel
+        if (type(change) is not FamilyCancelIntegrationPG or change.provider is not self._worker._provider
+                or change.factory is not self._worker._composition._adapter._candidate
+                or change.run_window_required is not True):raise PermissionError()
+        config=operator._config(send_env)
+        if (config['clinic']!=clinic or config['key']!=digest_key
+                or _digest(digest_key,'family_contact',clinic,config['recipient'])==contact):raise PermissionError()
+        with change.provider(clinic,contact) as scope:
+            with change.provider.connect() as conn, closing(conn.cursor()) as cur:
+                scope.begin(cur)
+                change.provider._config(cur,clinic)
+                cur.execute('''SELECT j.binding_json,j.state,j.event_id,j.etag,
+                    b.confirmation_offer_snapshot,e.delivery_state,e.reply_text,e.reply_payload,
+                    c.role,c.consent_confirmed,j.operation_id,e.recorded_at
+                    FROM nexus_family_calendar_writes j
+                    JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
+                      AND b.slot_id=j.slot_id AND b.contact_digest=j.contact_digest
+                      AND b.confirmation_event_digest=j.source_event_digest
+                    JOIN nexus_family_pilot_events e ON e.clinic_id=j.clinic_id
+                      AND e.event_digest=j.source_event_digest AND e.sender_digest=j.contact_digest
+                    JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id
+                      AND c.contact_digest=j.contact_digest
+                    JOIN nexus_family_reply_refs r ON r.clinic_id=e.clinic_id AND r.event_digest=e.event_digest
+                    WHERE j.clinic_id=%s AND j.source_event_digest=%s AND j.contact_digest=%s''',
+                    (clinic,event,contact))
+                row=cur.fetchone()
+                if row is None or cur.fetchone() is not None:raise PermissionError()
+                binding=_decode(row[0]);intent=binding.intent
+                cur.execute('SELECT CLOCK_TIMESTAMP()');now=cur.fetchone()[0]
+                offer=_read_offer({'offer_snapshot':row[4]},clinic,contact,now)
+                if (offer is None or intent.operation!='create' or row[1:3]!=('applied',intent.event_id)
+                        or type(row[3]) is not str or not row[3]
+                        or row[5:8]!=('accepted',_CONFIRMATION,None) or row[9] is not True
+                        or not role_allowed(row[8],send_env)
+                        or (intent.clinic_id,intent.operation_id,binding.contact_digest,binding.source_event_digest)
+                           !=(clinic,row[10],contact,event)
+                        or hashlib.sha256(row[4].encode()).hexdigest()!=binding.offer_sha256
+                        or not hmac.compare_digest(button,_offer_code(offer,binding.slot_id,'confirm',digest_key))):
+                    raise PermissionError()
+                # Existing snapshot proves original CREATE provenance and the
+                # active, unmodified booking with no pending change.
+                snapshot,current=change._snapshot(cur,clinic,contact)
+                if current!=binding:raise PermissionError()
+                snapshot=json.loads(snapshot)
+                window=locked_current_window(cur,clinic)
+                run=dict(run_id=window['run_id'],opens_at=window['opens_at'].isoformat(),
+                         closes_at=window['closes_at'].isoformat())
+                if (window['duration_seconds']!=7200 or not window['run_id'] or snapshot.get('run')!=run
+                        or not window['opens_at']<=row[11]<window['closes_at']
+                        or not window['opens_at']<=window['database_now']<window['closes_at']):
+                    raise PermissionError()
+                holds=read_occupancy_v3_in_transaction(cur,clinic_id=clinic,
+                    professional_id=intent.professional_id,enabled=True)
+                own=[h for h in holds if h.occupancy.booking==intent.booking_id]
+                origin=json.loads(snapshot['origin'])
+                if (len(own)!=1 or own[0].lane!='create'
+                        or own[0].occupancy.occupancy_digest()!=origin['occupancy_digest']):raise PermissionError()
+                request=booking_notice_request_id(clinic,intent.operation_id)
+                _,recipient,payload=operator._validate({'request_id':request,'to':config['recipient'],
+                    'text':NOTICE_TEXT},config)
+                expiry=min(datetime.fromisoformat(offer['expires']),window['closes_at'],
+                           self._worker._authority._context.expires_at)
+                # The policy read may block; use the DB clock again afterwards.
+                policy,credential=change.factory.check_ready(operation='create',require_execution=False)
+                expiry=min(expiry,policy.valid_until,credential.expires_at)
+                cur.execute('SELECT CLOCK_TIMESTAMP()');fresh=cur.fetchone()[0]
+                if not now<=fresh<expiry or self._can_execute() is not True:raise PermissionError()
+        return (intent.operation_id,row[8],expiry,run['run_id'],run['opens_at'],run['closes_at'],recipient,payload)
+
+    def recover_professional_notice(self, *, raw, clinic_id, digest_key, phone_id,
+                                    signature, app_secret, routes, send_env):
+        """Retain only an unattempted notice from an exact signed redelivery.
+
+        Explicit opt-in, still-live original confirmation only. This does not
+        guarantee redelivery after Meta already received an earlier ACK.
+        """
+        from .family_professional_notice import booking_notice_request_id
+        from . import operator_whatsapp_send as operator
+        self._check_process()
+        try:
+            verified=inspect_signed_webhook(raw,signature,app_secret=app_secret,clinic_phone_ids=routes)
+            parsed=_parse(raw,phone_id=phone_id)
+            if (verified.get('clinic_id')!=clinic_id or clinic_id!=self._worker._authority._binding[1]
+                    or type(digest_key) is not bytes or len(digest_key)<32
+                    or parsed.get('kind')!='message' or parsed.get('input_kind')!='button_reply'):raise PermissionError()
+            args=dict(clinic=clinic_id,contact=_digest(digest_key,'family_contact',clinic_id,parsed['sender']),
+                event=_digest(digest_key,'family_pilot_event',clinic_id,parsed['kind'],parsed['provider_id'],parsed.get('status','')),
+                button=parsed['body'],digest_key=digest_key)
+            proof=self._professional_notice_recovery_proof(**args,send_env=send_env)
+            config=operator._config(send_env)
+            if operator.status(config,booking_notice_request_id(clinic_id,proof[0]))['state']!='not_attempted':
+                raise PermissionError()
+            now=self._clock();deadline=min(proof[2],now+timedelta(seconds=60))
+            if not now<deadline or self._can_execute() is not True:raise PermissionError()
+            self._retain(dict(kind='professional_notice',clinic=clinic_id,contact=args['contact'],event=args['event'],
+                operation=proof[0],role=proof[1],sender=None,deadline=deadline,running=False,timer=None,
+                notice_args=args,notice_proof=proof))
+        except Exception:
+            raise PermissionError('Professional notice recovery unavailable; reconcile privately') from None
+
+    def dispatch_professional_notice_once(self,entry,*,send_env):
+        """Existing queue dispatch: no Calendar worker or patient sender."""
+        from .family_professional_notice import booking_notice_request_id, notify_applied_booking
+        from . import operator_whatsapp_send as operator
+        self._check_process()
+        with self._lock:
+            if (self._entry is not entry or entry.get('kind')!='professional_notice' or entry['running']
+                    or self._clock()>=entry['deadline']):raise PermissionError('Notice handoff unavailable')
+            entry['running']=True
+        def current():
+            self._check_process()
+            with self._lock:
+                if (self._entry is not entry or self._clock()>=entry['deadline']
+                        or self._can_execute() is not True):return False
+            proof=self._professional_notice_recovery_proof(**entry['notice_args'],send_env=send_env)
+            with self._lock:
+                return (self._entry is entry and self._can_execute() is True and self._clock()<entry['deadline']
+                        and proof==entry['notice_proof'])
+        try:
+            if not current():raise PermissionError('Notice authority unavailable')
+            config=operator._config(send_env)
+            if operator.status(config,booking_notice_request_id(entry['clinic'],entry['operation']))['state']!='not_attempted':
+                raise PermissionError('Notice already attempted; reconcile privately')
+            # send_once owns the durable UNIQUE claim. The post-claim guard
+            # repeats proof, but must not reject that same new attempted row.
+            return notify_applied_booking(send_env,clinic_id=entry['clinic'],operation_id=entry['operation'],
+                source_event_digest=entry['event'],contact_digest=entry['contact'],current_authority=current)
+        finally:
+            with self._lock:
+                if self._entry is entry:self._clear(entry)
 
     def completed_confirmation(self, *, raw, clinic_id, digest_key, phone_id,
                                signature, app_secret, routes, send_env):

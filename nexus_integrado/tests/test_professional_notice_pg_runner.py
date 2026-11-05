@@ -51,6 +51,18 @@ class ProfessionalPGRunnerTests(unittest.TestCase):
                                      professional_notice=value,lose_create_response=recovery)
                 install.assert_not_called();io_call.assert_not_called()
 
+    def test_notice_recovery_rejects_unsupported_modes_before_any_database_write(self):
+        for options in [dict(notice_recovery='1'), dict(notice_recovery=1),
+                        dict(notice_recovery=True),
+                        dict(notice_recovery=True,professional_notice=True),
+                        dict(notice_recovery=True,professional_notice=True,
+                             supervised=True,lifecycle='cancel')]:
+            with patch.object(calendar,'install_professional_structure') as install, \
+                    patch.object(calendar,'maintenance') as maintenance:
+                with self.assertRaises(ValueError):
+                    calendar.journey(DSN,DATABASE,None,None,[],None,None,None,**options)
+                install.assert_not_called();maintenance.assert_not_called()
+
     def test_success_requires_all_explicit_same_journey_checks(self):
         good=dict.fromkeys(runner.REQUIRED_CHECKS,True)
         runner.validate_checks(good)

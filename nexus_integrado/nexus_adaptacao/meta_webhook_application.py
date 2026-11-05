@@ -353,6 +353,9 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                                     recipient_handoff.completed_change(send_env=os.environ,**args)):
                                 pilot_queue.cancel(reservation);reservation=None
                                 return _answer(start_response,'200 OK',b'ok')
+                            if os.environ.get('NEXUS_BOOKING_PROFESSIONAL_NOTICE_RECOVERY_ENABLED')=='1':
+                                recipient_handoff.recover_professional_notice(send_env=os.environ,**args)
+                                recovered_confirmation=True
                     if replay and not recovered_confirmation:
                         from .family_pilot_pg import _digest
                         contact=_digest(args['digest_key'],'family_contact',inspected['clinic_id'],parsed['sender'])
