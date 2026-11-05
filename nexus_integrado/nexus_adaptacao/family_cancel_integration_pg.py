@@ -115,14 +115,15 @@ class FamilyCancelIntegrationPG:
         if operation=='cancel' and not getattr(self,'cancel_enabled',True):raise PermissionError('Cancel disabled')
         return self.factory.check_ready(operation=operation,require_execution=executing)[0]
 
-    def _booking(self,cur,clinic,contact):
+    def _booking(self,cur,clinic,contact,*,read_only=False):
         cur.execute('''SELECT j.binding_json,j.state,j.event_id,j.etag,b.confirmation_event_digest,
             b.confirmation_offer_snapshot,c.consent_confirmed,c.role
             FROM nexus_family_calendar_writes j
             JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
               AND b.contact_digest=j.contact_digest AND b.slot_id=j.slot_id
             JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id AND c.contact_digest=j.contact_digest
-            WHERE j.clinic_id=%s AND j.contact_digest=%s FOR UPDATE OF j,b,c''',(clinic,contact))
+            WHERE j.clinic_id=%s AND j.contact_digest=%s''' +
+            ('' if read_only else ' FOR UPDATE OF j,b,c'),(clinic,contact))
         row=cur.fetchone()
         if row is None or cur.fetchone() is not None:raise PermissionError('One current booking required')
         binding=_decode(row[0]);i=binding.intent
@@ -233,11 +234,11 @@ class FamilyCancelIntegrationPG:
                        expires=expires.isoformat(),role=json.loads(snapshot)['role'])
         return ''
 
-    def _load(self,cur,clinic,contact,operation,*,executing=False):
+    def _load(self,cur,clinic,contact,operation,*,executing=False,read_only=False):
         self.provider._config(cur,clinic)
         cur.execute('''SELECT snapshot_json,confirmation_event,confirmation_digest,expires_at,challenge
             FROM nexus_family_cancel_confirmations WHERE clinic_id=%s AND contact_digest=%s
-            AND operation_id=%s FOR UPDATE''',(clinic,contact,operation))
+            AND operation_id=%s''' + ('' if read_only else ' FOR UPDATE'),(clinic,contact,operation))
         row=cur.fetchone()
         if row is None or cur.fetchone() is not None:raise PermissionError('Confirmed cancellation required')
         snapshot,event,digest,expiry,challenge=row
@@ -252,7 +253,7 @@ class FamilyCancelIntegrationPG:
         self._policy(executing=executing,operation='reschedule' if target else 'cancel')
         intent=WriteIntent(ref.clinic_id,ref.calendar_id,ref.professional_id,ref.unit_id,ref.booking_id,
                            operation,'reschedule' if target else 'cancel',target.start if target else ref.starts_at,target.end if target else ref.ends_at,data['etag'])
-        binding,etag,role=self._booking(cur,clinic,contact)
+        binding,etag,role=self._booking(cur,clinic,contact,read_only=read_only)
         if (binding.intent.booking_id!=ref.booking_id or binding.intent.event_id!=ref.event_id
                 or etag!=intent.expected_etag or role!=data['role'] or clinic!=ref.clinic_id):
             raise PermissionError('Current owner mismatch')
@@ -366,6 +367,61 @@ class FamilyCancelIntegrationPG:
         if not rows:lines.append('Nenhum agendamento comprovado para este escopo.')
         lines.append('Reservas pendentes nao indicam disponibilidade. Nenhum agendamento clinico real.')
         return '\n'.join(lines)
+
+    def completed_confirmation(self,*,clinic,contact,event,button,digest_key,send_env):
+        """Prove an exact first-change ACK; no mutation, worker or provider call.
+
+        The caller has authenticated the original signed webhook and derives
+        contact/event from it. Retain the current policy/window and original
+        confirmation TTL; an applied journal alone is not a completed reply.
+        """
+        try:
+            if (type(digest_key) is not bytes or len(digest_key)<32
+                    or type(button) is not str):return False
+            with self.provider(clinic,contact) as scope:
+                with self.provider.connect() as conn, closing(conn.cursor()) as cur:
+                    scope.begin(cur)
+                    cur.execute('''SELECT operation_id,challenge,snapshot_json,expires_at
+                        FROM nexus_family_cancel_confirmations
+                        WHERE clinic_id=%s AND contact_digest=%s AND confirmation_event=%s''',
+                        (clinic,contact,event))
+                    row=cur.fetchone()
+                    if row is None or cur.fetchone() is not None:return False
+                    operation,challenge,snapshot,expires=row
+                    if not hmac.compare_digest(button,self._button(digest_key,clinic,contact,challenge,snapshot,'confirm')):
+                        return False
+                    cmd,expiry,role=self._load(cur,clinic,contact,operation,read_only=True)
+                    if (cmd.confirmation_reference!=event or expiry!=expires
+                            or not _now(cur)<expiry or not role_allowed(role,send_env)):return False
+                    holds=read_occupancy_v3_in_transaction(cur,clinic_id=clinic,
+                        professional_id=cmd.intent.professional_id,enabled=True)
+                    own=[h for h in holds if h.occupancy.booking==cmd.intent.booking_id]
+                    if cmd.target:
+                        if len(own)!=1 or own[0].lane!='booking' or own[0].occupancy!=cmd.target:return False
+                    elif own:return False
+                    cur.execute('''SELECT o.state,o.fingerprint,o.confirmation_reference,o.confirmation_digest,
+                        b.active,b.pending,b.revision,c.occupancy_state,e.delivery_state,e.reply_text,e.reply_payload
+                        FROM morpheus_changes_v1.operations o
+                        JOIN morpheus_changes_v1.bookings b ON b.clinic=o.clinic AND b.booking=o.booking
+                        JOIN trinity_test_booking_claim c ON c.clinic_id=o.clinic AND c.booking_id=o.booking
+                        JOIN nexus_family_pilot_events e ON e.clinic_id=o.clinic AND e.event_digest=o.confirmation_reference
+                        JOIN nexus_family_reply_refs r ON r.clinic_id=e.clinic_id AND r.event_digest=e.event_digest
+                        WHERE o.clinic=%s AND o.operation_id=%s AND o.booking=%s AND e.sender_digest=%s''',
+                        (clinic,operation,cmd.intent.booking_id,contact))
+                    proof=cur.fetchone()
+                    if proof is None or cur.fetchone() is not None:return False
+                    moving=cmd.target is not None
+                    from .family_cancel_notice_pg import _TEXT
+                    text='Remarcacao de teste confirmada na agenda. Nenhuma consulta clinica real.' if moving else _TEXT
+                    expected=('applied',cmd.intent.fingerprint,event,cmd.confirmation_digest,
+                        moving,None,1,'superseded' if moving else 'cancelled','accepted',text,None)
+                    if len(proof)!=len(expected) or any(type(a) is not type(b) or a!=b for a,b in zip(proof,expected)):
+                        return False
+                    # A slow final policy read must not outlive the original TTL.
+                    self._policy(operation='reschedule' if cmd.target else 'cancel')
+                    return _now(cur)<expiry
+        except Exception:
+            return False
 
     def recover(self,*,clinic,contact,operation):
         """Read-only durable recovery after lost COMMIT ACK; NEVER calls Google."""

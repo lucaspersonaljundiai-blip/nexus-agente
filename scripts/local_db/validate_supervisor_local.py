@@ -26,7 +26,7 @@ def main():
   'real_provider_calls':0,'real_integrated_acceptance':False,
   'ingress_transport':'IN_PROCESS_WSGI',
   'limitations':['synthetic_authority_and_providers','first_change_only',
-   'change_replay_requires_reconciliation','no_professional_notice_for_changes']},sort_keys=True))
+   'uncertain_change_replay_requires_reconciliation','no_professional_notice_for_changes']},sort_keys=True))
 
 if __name__=='__main__':
  try:main()

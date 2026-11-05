@@ -46,6 +46,18 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  clock=lambda:datetime.now(timezone.utc)
  contact=p._digest(KEY,'family_contact',CLINIC,PATIENT)
  maintenance("INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES ('nexus-piloto','PAI','"+contact+"',true); INSERT INTO nexus_family_pilot_window(clinic_id,opens_at,closes_at) VALUES ('nexus-piloto',CURRENT_TIMESTAMP-interval '1 second',CURRENT_TIMESTAMP+interval '299 seconds');",database)
+ if lifecycle:
+  maintenance("""BEGIN;
+   INSERT INTO nexus_family_pilot_window_history
+    (run_id,clinic_id,opens_at,closes_at,duration_seconds,source_created_at,
+     previous_run_id,actor_id,approval_id,reason,recorded_at)
+   SELECT 'synthetic-replay-run',clinic_id,opens_at,opens_at+interval '2 hours',7200,
+    created_at,NULL,'synthetic-actor','synthetic-approval','disposable rehearsal only',clock_timestamp()
+   FROM nexus_family_pilot_window WHERE clinic_id='nexus-piloto';
+   UPDATE nexus_family_pilot_window SET duration_seconds=7200,
+    closes_at=opens_at+interval '2 hours',active_run_id='synthetic-replay-run'
+   WHERE clinic_id='nexus-piloto';
+   COMMIT;""",database)
  event=[None];sends=[];timers=[];checks={};seq=0;last_raw=[None];recovery_ready=[False]
  def query(sql,args=None):
   with connect() as c:return c.execute(sql,args).fetchall()
@@ -86,7 +98,7 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  if lifecycle:
   from nexus_adaptacao.family_cancel_integration_pg import FamilyCancelIntegrationPG,stage_initial_booking
   composition._cancel=FamilyCancelIntegrationPG(provider=provider,factory=composition._adapter._candidate,
-   enabled=True,cancel_enabled=True,reschedule_enabled=True)
+   enabled=True,cancel_enabled=True,reschedule_enabled=True,run_window_required=True)
   composition._cancel._refresh=lambda clinic,active:worker.refresh_before_offer(clinic_id=clinic,still_active=active)
   composition._adapter._stage_initial_booking=stage_initial_booking
  queue=ReservedQueue(capacity=2,enabled=True)
@@ -253,6 +265,8 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
     send('CANCELAR' if lifecycle=='cancel' else 'REMARCAR')
     assert event[0]==old_event and calls.count('PATCH')==calls.count('DELETE')==0
     challenge,snapshot_json=query('SELECT challenge,snapshot_json FROM nexus_family_cancel_confirmations')[0]
+    assert json.loads(snapshot_json)['run']['run_id']=='synthetic-replay-run'
+    checks['finite_change_run_window_checked']=True
     button=composition._cancel._button(KEY,CLINIC,contact,challenge,snapshot_json,'confirm')
     change_raw=send(button,'button_reply')
     assert query('SELECT operation,state FROM morpheus_changes_v1.operations')==[(lifecycle,'applied')]
@@ -269,9 +283,9 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
     assert len([x for x in sends if x[0]['to']==PROFESSIONAL])==1
     previous_change=(len(sends),len(calls))
     replay_change,_=request(change_raw)
-    assert replay_change=='503 Service Unavailable' and (len(sends),len(calls))==previous_change
+    assert replay_change=='200 OK' and (len(sends),len(calls))==previous_change
     checks[lifecycle+'_two_decisions_applied_and_patient_notified']=True
-    checks[lifecycle+'_replay_503_without_new_effects']=True
+    checks[lifecycle+'_completed_replay_200_without_new_effects']=True
    if supervised:
     status,result=operate(STOP)
     assert status=='200 OK' and result['shutdown_complete'] and not host._thread.is_alive()

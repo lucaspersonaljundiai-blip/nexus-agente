@@ -355,6 +355,28 @@ class EphemeralRecipientHandoff:
         except Exception:
             return False
 
+    def completed_change(self, *, raw, clinic_id, digest_key, phone_id,
+                         signature, app_secret, routes, send_env):
+        """Read-only ACK for the exact signed completed CANCEL/RESCHEDULE."""
+        from .family_cancel_integration_pg import FamilyCancelIntegrationPG
+        self._check_process()
+        try:
+            verified=inspect_signed_webhook(raw,signature,app_secret=app_secret,clinic_phone_ids=routes)
+            event=_parse(raw,phone_id=phone_id)
+            change=self._worker._composition._cancel
+            if (verified.get('clinic_id')!=clinic_id or clinic_id!=self._worker._authority._binding[1]
+                    or type(digest_key) is not bytes or len(digest_key)<32
+                    or event.get('kind')!='message' or event.get('input_kind')!='button_reply'
+                    or type(change) is not FamilyCancelIntegrationPG or change.provider is not self._worker._provider
+                    or self._can_execute() is not True):return False
+            contact=_digest(digest_key,'family_contact',clinic_id,event['sender'])
+            source=_digest(digest_key,'family_pilot_event',clinic_id,event['kind'],event['provider_id'],event.get('status',''))
+            complete=change.completed_confirmation(clinic=clinic_id,contact=contact,event=source,
+                button=event['body'],digest_key=digest_key,send_env=send_env)
+            return complete is True and self._can_execute() is True
+        except Exception:
+            return False
+
     def dispatch_once(self, *, clinic_id, event_id, operation_id, send_env):
         """Supervisor calls only after webhook completion, in the SAME process.
 

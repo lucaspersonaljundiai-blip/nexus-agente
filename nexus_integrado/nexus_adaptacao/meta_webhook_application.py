@@ -349,7 +349,8 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                         try:
                             recipient_handoff.recover_redelivery(**args);recovered_confirmation=True
                         except PermissionError:
-                            if recipient_handoff.completed_confirmation(send_env=os.environ,**args):
+                            if (recipient_handoff.completed_confirmation(send_env=os.environ,**args) or
+                                    recipient_handoff.completed_change(send_env=os.environ,**args)):
                                 pilot_queue.cancel(reservation);reservation=None
                                 return _answer(start_response,'200 OK',b'ok')
                     if replay and not recovered_confirmation:
