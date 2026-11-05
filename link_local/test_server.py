@@ -17,6 +17,8 @@ SECRET = "test-token-" + "x" * 40
 async def join(port, agent, token=SECRET):
     ws = await connect(f"ws://127.0.0.1:{port}")
     await ws.send(json.dumps({"agent": agent, "token": token}))
+    if token == SECRET:
+        assert (await read(ws))["type"] == "ready"
     return ws
 
 async def read(ws):
