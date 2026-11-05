@@ -59,6 +59,7 @@ def safe_request_row(row: object) -> dict[str, object] | None:
     # Network paths and control characters must not impersonate safe routes:
     # urllib.parse.urlsplit silently removes CR/LF/TAB inside paths.
     if (not raw_path.startswith('/') or raw_path.startswith('//')
+            or '#' in raw_path
             or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw_path)):
         path = '[redacted-path]'
     else:
