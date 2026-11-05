@@ -69,6 +69,7 @@ def _request(row: object):
         raise ValueError('invalid_request_metadata')
     path = labels.get('path', '')
     if (not path.startswith('/') or path.startswith('//')
+            or '#' in path
             or any(ord(ch) < 32 or ord(ch) == 127 for ch in path)):
         safe_path = '[redacted-path]'
     else:
