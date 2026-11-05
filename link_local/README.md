@@ -5,7 +5,7 @@
 ## Install on Windows
 
 1. Install trusted Python 3.11+ with `py.exe` launcher. Extract the ZIP locally.
-2. Open PowerShell **as the current user** in this folder and run `./install-windows.ps1`. It installs under `%LOCALAPPDATA%\NEXUS\Link` and should not require administrator rights. It runs local tests **before** starting the service, and refuses to overwrite a running LINK task or an occupied port.
+2. Open PowerShell **as the current user** in the extracted package and run `./install-windows.ps1`. From a GitHub checkout, run `./install-link-windows.ps1` in the repository root. It installs under `%LOCALAPPDATA%\NEXUS\Link` and should not require administrator rights. It runs local tests **before** starting the service.
 3. The installer creates unique agent tokens in `%LOCALAPPDATA%\NEXUS\Link\agent_keys.json`, restricts file permissions, registers `NEXUS LINK Server` at user logon and `NEXUS LINK Health` hourly. It starts the server and checks a real WebSocket ping.
 4. Confirm scheduled tasks (`Get-ScheduledTask -TaskName 'NEXUS LINK*'`), then restart Windows and run `python -m link_local.heartbeat` from its installation folder to validate recovery. The tasks run when that user is logged on; PC must be on and logged in.
 
@@ -71,29 +71,62 @@ Keep `%LOCALAPPDATA%\NEXUS\Link` for message recovery unless you deliberately de
 
 Follow up in GitHub issue #223, draft PR #224.
 
-## Pluggable executor SDK (no simulated chat identity)
+## New: genuine routing adapter contract (not a ChatGPT chat connector)
 
-`link_local.executor_sdk.run_executor(agent, token, handler, port, checkpoint)` accepts an **actual authorized application callback**, processes a broker message, checkpoints its result, sends a correlated reply and stores the ACK. The broker never executes remote commands from messages. Install a handler only in a separately authorized executor process; the SDK does not connect ChatGPT chat sessions by itself.
+`link_local.coordinator_sdk.run_coordinator(token, decision, checkpoint=...)`
+provides the **Analista** coordination transport adapter. A separately authorized
+Analista executor supplies a decision function: for an incoming task, return
+`("Engenheiro", "bounded task text")` to delegate, or return a short string
+to answer directly. The adapter stores the decision before forwarding; a reply
+from the worker must match the delegated message ID and worker identity before
+it is sent back to the original requester. Forwarded replies preserve the
+original correlation ID. The decision callback must be pure/idempotent and must
+not execute shell commands or access unapproved personal data.
 
-A tested callback example (not a ChatGPT agent):
+`link_local.coordinator_fixture` and `link_local.worker_fixture` are deliberately
+**test fixtures**. Running them does **not** connect or impersonate the actual
+Skynet, Analista or Engenheiro conversations in ChatGPT. Real integration
+requires a supported API, authenticated independent executor runtime, and a
+separately reviewed bridge. A broker token only authenticates a local process;
+it cannot identify a ChatGPT session.
 
-```python
-import asyncio
-from link_local.executor_sdk import run_executor
+## Hourly LINK work: what actually happens
 
-async def handle(message):
-    # Replace with an approved executor integration. No shell/eval here.
-    return 'Processed task ' + message['id']
+The Windows `NEXUS LINK Health` scheduled task runs
+`python -m link_local.heartbeat` at one-hour intervals. It authenticates,
+checks the live broker, appends a local heartbeat, and queues a durable `notice`
+addressed to Analista. The notice ID is stable within each UTC hour to avoid
+repeated notifications on retries. The notice contains no message bodies,
+secrets or patient details. **It does not autonomously browse, reason, use
+ChatGPT credits, or assign tasks**. Those actions require an authorized
+independent executor.
 
-asyncio.run(run_executor('Engenheiro', token_from_separate_secure_config, handle))
+A structured `audit_events` SQLite table records presence, message storage and
+recipient ACK metadata without copying message bodies or credentials. This is
+a pilot audit, **not** cryptographically immutable, encrypted, or compliant
+by itself with production patient-record requirements.
+
+## Additional validation
+
+From the **installed directory** on Windows:
+
+```powershell
+$root = Join-Path $env:LOCALAPPDATA 'NEXUS\Link'
+Push-Location $root
+try {
+    $python = Join-Path $root '.venv\Scripts\python.exe'
+    & $python -W error::ResourceWarning -m unittest discover -s link_local -p 'test_*.py' -v
+    & $python local_smoke.py
+    & $python handoff_smoke.py
+} finally { Pop-Location }
 ```
 
-For Windows recovery verification after reboot, run `verify-windows.ps1` from the ZIP, or from the repository root if using the matching GitHub version. The verifier does not change configuration. Transport/protocol validation covers callback execution in a test environment, but does not claim real ChatGPT agent participation.
+The installer runs these three checks against a staged package before copying
+it into `%LOCALAPPDATA%\NEXUS\Link`. If an existing LINK task is running, it
+refuses to replace its live code. If a stopped version is upgraded, it retains
+a backup directory. Verify on the owner's Windows with `verify-windows.ps1` from the ZIP, or `verify-link-windows.ps1` from the GitHub root.
+The post-boot check requires the scheduled server task to have started since
+the last Windows boot; it does not claim the real chat agents are running.
 
-## Independent-process executable smoke test
-
-`python local_smoke.py` launches the broker, sender/receiver clients and an isolated **test-only fixture process** that computes SHA-256 from a task body and returns a correlated reply. This validates an actual process callback without granting arbitrary code execution. The fixture is not Skynet, Analista or Engenheiro as a ChatGPT agent, even though it uses a test credential name.
-
-## Existing NEXUS communication components
-
-The prior draft branches already contain `link.worker_contract`, transactional task ledger and an `analyst/operational` CLI (PRs #108/#111/#119/#132). This WebSocket broker is an isolated **transport**, not a replacement for their claim/lease or results policy. Before connecting real NEXUS executors, the Analista and Skynet must integrate the broker with the authorized existing ledger or confirm a migration, without running competing coordinators.
+The Linux container test suite and the process-level handoff were run on
+2026-11-05. PowerShell and Windows Task Scheduler remain **unverified** here.
