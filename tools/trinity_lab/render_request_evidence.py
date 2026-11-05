@@ -30,7 +30,7 @@ PUBLIC_PATHS = frozenset({
     '/operator/pilot/supervisor/start', '/operator/pilot/supervisor/stop',
 })
 METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
-TIMESTAMP = re.compile(r'\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\Z')
+TIMESTAMP = re.compile(r'\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z\Z')
 STATUS = re.compile(r'\A[1-5]\d{2}\Z')
 
 
