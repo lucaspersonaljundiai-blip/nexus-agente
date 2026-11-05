@@ -4,8 +4,8 @@
 
 ## Install on Windows
 
-1. Install trusted Python 3.11+ with `py.exe` launcher. Extract the ZIP locally or clone the NEXUS repository.
-2. Open PowerShell **as the current user** in this folder and run `./install-windows.ps1` from the ZIP, or `./install-link-windows.ps1` from the repository root. It installs under `%LOCALAPPDATA%\NEXUS\Link` and should not require administrator rights. It runs local tests **before** starting the service.
+1. Install trusted Python 3.11+ with `py.exe` launcher. Extract the ZIP locally.
+2. Open PowerShell **as the current user** in this folder and run `./install-windows.ps1`. It installs under `%LOCALAPPDATA%\NEXUS\Link` and should not require administrator rights. It runs local tests **before** starting the service.
 3. The installer creates unique agent tokens in `%LOCALAPPDATA%\NEXUS\Link\agent_keys.json`, restricts file permissions, registers `NEXUS LINK Server` at user logon and `NEXUS LINK Health` hourly. It starts the server and checks a real WebSocket ping.
 4. Confirm scheduled tasks (`Get-ScheduledTask -TaskName 'NEXUS LINK*'`), then restart Windows and run `python -m link_local.heartbeat` from its installation folder to validate recovery. The tasks run when that user is logged on; PC must be on and logged in.
 
@@ -70,3 +70,22 @@ Keep `%LOCALAPPDATA%\NEXUS\Link` for message recovery unless you deliberately de
 - [ ] Security review and patient-data protections before operational deployment
 
 Follow up in GitHub issue #223, draft PR #224.
+
+## Pluggable executor SDK (no simulated chat identity)
+
+`link_local.executor_sdk.run_executor(agent, token, handler, port, checkpoint)` accepts an **actual authorized application callback**, processes a broker message, checkpoints its result, sends a correlated reply and stores the ACK. The broker never executes remote commands from messages. Install a handler only in a separately authorized executor process; the SDK does not connect ChatGPT chat sessions by itself.
+
+A tested callback example (not a ChatGPT agent):
+
+```python
+import asyncio
+from link_local.executor_sdk import run_executor
+
+async def handle(message):
+    # Replace with an approved executor integration. No shell/eval here.
+    return 'Processed task ' + message['id']
+
+asyncio.run(run_executor('Engenheiro', token_from_separate_secure_config, handle))
+```
+
+For Windows recovery verification after reboot, run `verify-windows.ps1` from the ZIP, or from the repository root if using the matching GitHub version. The verifier does not change configuration. Transport/protocol validation covers callback execution in a test environment, but does not claim real ChatGPT agent participation.
