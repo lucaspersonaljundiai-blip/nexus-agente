@@ -10,6 +10,7 @@ from websockets.asyncio.client import connect
 from websockets.asyncio.server import serve
 
 from link_local import server
+from link_local.executor_sdk import run_executor
 
 TOKENS = {
     'Analista': 'analista-' + 'a' * 40,
@@ -152,6 +153,53 @@ class RelayIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await recv(analyst))['error'], 'invalid_message')
         await analyst.send(json.dumps({'type':'ping'}))
         self.assertEqual((await recv(analyst))['type'], 'pong')
+
+    async def test_authorized_executor_completes_task_and_replies(self):
+        analyst = await self.join('Analista')
+        async def handler(message):
+            return 'executado:' + message['body']
+        worker = asyncio.create_task(run_executor(
+            'Engenheiro', TOKENS['Engenheiro'], handler, port=self.port,
+            checkpoint=Path(self.tmp.name) / 'eng-checkpoint.sqlite3'))
+        try:
+            # Wait for real executor SDK to connect; no artificial persona response.
+            for _ in range(30):
+                if 'Engenheiro' in server.PEERS:
+                    break
+                await asyncio.sleep(.02)
+            self.assertIn('Engenheiro', server.PEERS)
+            self.assertEqual((await self.send(analyst,'executor-001','Engenheiro','validar'))['type'],'stored')
+            received=[]
+            while len(received)<2:
+                received.append(await recv(analyst))
+            reply = [r for r in received if r['type']=='message'][0]
+            confirm = [r for r in received if r['type']=='delivered'][0]
+            self.assertEqual(reply['body'], 'executado:validar')
+            self.assertEqual(reply['correlation_id'], 'executor-001')
+            self.assertEqual(confirm['id'], 'executor-001')
+            await analyst.send(json.dumps({'type':'ack', 'id':reply['id']}))
+            self.assertEqual((await recv(analyst))['type'], 'ack_saved')
+        finally:
+            worker.cancel()
+            try:
+                await worker
+            except asyncio.CancelledError:
+                pass
+
+    async def test_presence_offline_after_disconnect_and_restart(self):
+        analyst = await self.join('Analista')
+        skynet = await self.join('Skynet')
+        await analyst.send(json.dumps({'type':'agents'}))
+        states = (await recv(analyst))['states']
+        self.assertEqual({v['agent']:v['state'] for v in states}['Skynet'],'online')
+        await skynet.close()
+        await asyncio.sleep(.05)
+        await analyst.send(json.dumps({'type':'agents'}))
+        states = (await recv(analyst))['states']
+        self.assertEqual({v['agent']:v['state'] for v in states}['Skynet'],'offline')
+        # On service restart, all old ONLINE observations must become OFFLINE.
+        server.init_db()
+        self.assertEqual({v['agent']:v['state'] for v in server.presence_report()}['Analista'],'offline')
 
     async def test_duplicate_identity_rejected(self):
         analyst = await self.join('Analista')
