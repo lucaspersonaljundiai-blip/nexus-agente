@@ -4,6 +4,7 @@ SQLite translates the repositories; Google/Meta and authority records remain
 fixtures. This is not real PostgreSQL, OAuth, provider delivery or E2E approval.
 """
 import hashlib
+import importlib
 import json
 import sqlite3
 import unittest
@@ -19,6 +20,9 @@ class HandoffNoticeTests(unittest.TestCase):
         self.f=handoff_fixture.Tests('runTest')
         self.f.setUp()
         self.addCleanup(self.f.doCleanups)
+        # Import-safety regressions can reload this module after unittest has
+        # discovered us. Patch the current module used by the actual handoff.
+        self.patient_module=importlib.import_module('nexus_adaptacao.family_pilot_send_once')
         # The older handoff fixture implements fetchone only; both durable
         # receipt ledgers use the standard DB-API fetchall method as well.
         fetchall=patch.object(handoff_fixture.renewal.Cursor,'fetchall',
@@ -75,9 +79,60 @@ class HandoffNoticeTests(unittest.TestCase):
     def test_unknown_google_never_calls_either_sender(self):
         self.f.capture();self.f.f.timeout=True
         with patch.object(operator,'_post_once') as professional, \
-                patch.object(patient,'send_prepared_reply_once') as patient_send:
+                patch.object(self.patient_module,'send_prepared_reply_once') as patient_send:
             with self.assertRaises(PermissionError):self.f.dispatch()
         professional.assert_not_called();patient_send.assert_not_called()
+
+    def test_patient_uncertain_or_unlinked_blocks_professional_without_replay(self):
+        self.f.capture()
+        patient_result={'meta_accepted':False,'receipt_link_persisted':False}
+        with patch.object(self.patient_module,'send_prepared_reply_once',return_value=patient_result), \
+                patch.object(operator,'_post_once') as post:
+            result=self.f.dispatch()
+            with self.assertRaises(PermissionError):self.f.dispatch()
+        self.assertFalse(result['meta_accepted'])
+        self.assertFalse(result['receipt_link_persisted'])
+        self.assertEqual(result['professional_notice']['state'],'reconciliation_required')
+        self.assertFalse(result['professional_notice']['retry_allowed'])
+        post.assert_not_called()
+
+    def test_patient_accepted_without_durable_receipt_blocks_professional(self):
+        self.f.capture()
+        with patch.object(self.patient_module,'send_prepared_reply_once',return_value={
+                'meta_accepted':True,'receipt_link_persisted':False}), \
+                patch.object(operator,'_post_once') as post:
+            result=self.f.dispatch()
+            with self.assertRaises(PermissionError):self.f.dispatch()
+        self.assertTrue(result['meta_accepted'])
+        self.assertFalse(result['receipt_link_persisted'])
+        self.assertEqual(result['professional_notice']['state'],'reconciliation_required')
+        post.assert_not_called()
+
+    def test_actual_patient_timeout_blocks_professional_and_stays_unknown(self):
+        self.f.capture()
+        with patch.object(handoff_fixture.Response,'read',side_effect=TimeoutError), \
+                patch.object(operator,'_post_once') as post:
+            result=self.dispatch()
+            with self.assertRaises(PermissionError):self.f.dispatch()
+        self.assertFalse(result['meta_accepted'])
+        self.assertFalse(result['receipt_link_persisted'])
+        self.assertEqual(result['professional_notice']['external_attempts_this_call'],0)
+        with sqlite3.connect(self.f.f.f.path) as db:
+            self.assertEqual(db.execute('SELECT delivery_state FROM nexus_family_pilot_events').fetchone(),('unknown',))
+            self.assertEqual(db.execute('SELECT count(*) FROM nexus_operator_whatsapp_attempts').fetchone(),(0,))
+        post.assert_not_called()
+
+    def test_actual_patient_receipt_write_failure_blocks_professional(self):
+        self.f.capture()
+        with patch('nexus_adaptacao.family_pilot_receipts.bind_accepted_reply',side_effect=RuntimeError), \
+                patch.object(operator,'_post_once') as post:
+            result=self.dispatch()
+            with self.assertRaises(PermissionError):self.f.dispatch()
+        self.assertTrue(result['meta_accepted'])
+        self.assertFalse(result['receipt_link_persisted'])
+        self.assertEqual(result['professional_notice']['state'],'reconciliation_required')
+        self.assertFalse(result['professional_notice']['retry_allowed'])
+        post.assert_not_called()
 
     def test_default_off_preserves_patient_result(self):
         self.env.pop('NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED')
@@ -100,12 +155,12 @@ class HandoffNoticeTests(unittest.TestCase):
 
     def test_authority_revoked_after_patient_prevents_professional_send(self):
         self.f.capture()
-        real_send=patient.send_prepared_reply_once
+        real_send=self.patient_module.send_prepared_reply_once
         def revoke(*args,**kwargs):
             result=real_send(*args,**kwargs)
             self.f.f.a.row[2]=True
             return result
-        with patch.object(patient,'send_prepared_reply_once',side_effect=revoke), \
+        with patch.object(self.patient_module,'send_prepared_reply_once',side_effect=revoke), \
                 patch.object(operator,'_post_once') as post:
             result=self.dispatch()
         self.assertTrue(result['meta_accepted'])

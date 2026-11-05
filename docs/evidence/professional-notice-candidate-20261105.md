@@ -48,3 +48,16 @@ sudo .venv/bin/python scripts/local_db/validate_professional_notice_local.py
 ```
 
 The default private configuration path is `/home/lucas/.config/nexus/pilot.json`; a different existing private path may be passed via `--config`. Do not paste its contents into logs/chat/GitHub. The script uses the persistent database URL only to verify the local role/TLS/SCRAM settings and derive a new exclusive database URL; all fixtures and added schema target that disposable database. Owner maintenance and synthetic authority are test fixtures only, not enrollment or runtime grants on the persistent pilot. Even a passing real PostgreSQL rehearsal remains a simulated-provider development test, with no operational OAuth/Meta START or real E2E approval.
+
+
+## Patient acceptance continuation fix — 05 November 2026
+
+Reproduced NEO finding #79/6667121702 before the fix: two adversarial handoff tests failed because the professional transport was invoked after patient uncertainty or acceptance without a durable receipt link. The CREATE worker and journal were real application code over translated SQLite; no provider was contacted.
+
+The handoff now requires both patient result fields `meta_accepted is True` and `receipt_link_persisted is True` before calling the professional bridge. Otherwise it preserves the patient result, reports professional reconciliation with zero external attempts and no retry, and leaves the one-use handoff consumed. Acceptance is still not delivery. The default-off and cancellation paths are unchanged.
+
+Four regressions were added: uncertain patient result; accepted but unlinked result; actual patient transport timeout with durable unknown state and zero professional claims; actual patient receipt-write failure after provider acceptance. Each rejects replay. Existing success still checks durable patient acceptance, distinct professional recipient and separately correlated receipt.
+
+Validation in isolated local source copy based on the previously fetched PR revision, with changed files checked against remote e9c1879: family subset **384 PASS**, 7.324s; focused handoff/notice/sender/runner subset **56 PASS**, 1.381s; lifecycle/local-preflight/isolation subset **77 PASS**, 0.406s. These overlapping subsets must not be added. Not a full-suite pass. Google/Meta and authority remain synthetic; PostgreSQL was not executed.
+
+Environment check: PostgreSQL 16.2 binaries exist in an earlier dependency directory, but normal `runuser -u nobody -- id` fails with `cannot set groups: Operation not permitted`. No UID restriction bypass, root PostgreSQL, package-protection change or cluster modification was attempted. PC terminal/private configuration and real PostgreSQL role/RLS/provider acceptance remain unproved. An independent review was requested on PR #222 (#issuecomment-6667279177); no completed review is claimed. No persistent data, credentials, provider messages, service activation, deploy or cost.

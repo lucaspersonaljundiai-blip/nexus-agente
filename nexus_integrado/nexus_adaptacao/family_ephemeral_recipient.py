@@ -334,6 +334,14 @@ class EphemeralRecipientHandoff:
             # announced as a new booking. Both professional gates default OFF.
             if (entry.get('kind','confirmation')=='confirmation' and
                     send_env.get('NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED')=='1'):
+                # Provider acceptance and durable receipt correlation are both
+                # required before announcing the completed patient sequence.
+                # The consumed handoff stays closed on uncertain outcomes.
+                if (result.get('meta_accepted') is not True or
+                        result.get('receipt_link_persisted') is not True):
+                    return dict(result,professional_notice={
+                        'state':'reconciliation_required','retry_allowed':False,
+                        'external_attempts_this_call':0})
                 from .family_professional_notice import notify_applied_booking
                 def current_authority():
                     return pre_http() is True
