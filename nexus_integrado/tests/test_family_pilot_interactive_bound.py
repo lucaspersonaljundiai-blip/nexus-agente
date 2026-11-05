@@ -225,6 +225,10 @@ class SenderTests(unittest.TestCase):
     def fixture(self, payload, *, enabled=True):
         cur = Mock()
         cur.fetchone.return_value = (payload["interactive"]["body"]["text"] if payload else "Readable", "queued", payload)
+        reply_row = cur.fetchone.return_value
+        def execute(sql, args=()):
+            cur.fetchone.return_value = (True,) if "has_column_privilege" in sql else reply_row
+        cur.execute.side_effect = execute
         cur.rowcount = 1
         cur.__enter__ = Mock(return_value=cur)
         cur.__exit__ = Mock(return_value=False)
@@ -250,7 +254,7 @@ class SenderTests(unittest.TestCase):
                     patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
                     patch.object(sender.urllib.request, "build_opener") as network:
                 with self.assertRaises(exc):
-                    sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
+                    sender.send_prepared_reply_once(env, clinic_id="nexus-piloto", sender=RECIPIENT, event_digest="0" * 64)
                 network.assert_not_called()
             self.assertFalse(any("SET delivery_state='attempted'" in str(c) for c in cur.execute.call_args_list))
             self.assertEqual(commits, [False])
@@ -268,7 +272,7 @@ class SenderTests(unittest.TestCase):
         with offline_service_connection(connect), \
                 patch("nexus_adaptacao.family_pilot_receipts.install_schema"), \
                 patch.object(sender.urllib.request, "build_opener", return_value=transport):
-            result = sender.send_prepared_reply_once(env, clinic_id="clinic", sender=RECIPIENT, event_digest="0" * 64)
+            result = sender.send_prepared_reply_once(env, clinic_id="nexus-piloto", sender=RECIPIENT, event_digest="0" * 64)
         self.assertEqual(len(requests), 1)
         self.assertEqual(requests[0]["interactive"], plan["interactive"])
         self.assertFalse(result["retry_allowed"])

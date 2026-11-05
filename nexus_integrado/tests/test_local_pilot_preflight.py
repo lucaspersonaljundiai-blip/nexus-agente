@@ -23,7 +23,7 @@ def runtime():
             "require_auth_supported": True}
 
 
-DSN = "postgresql://nexus_pilot_runtime_v1:synthetic@127.0.0.1/pilot?sslmode=require"
+DSN = "postgresql://nexus_pilot_runtime_v1:synthetic@127.0.0.1/pilot?sslmode=require&require_auth=scram-sha-256"
 
 
 def google_environment():
@@ -68,13 +68,13 @@ class EnvironmentTests(unittest.TestCase):
             DSN.replace("127.0.0.1", "db.remote.invalid"),
             DSN.replace("nexus_pilot_runtime_v1", "postgres"),
             DSN.replace("nexus_pilot_runtime_v1", "nexus_google_runtime_v1"),
-            DSN.replace("?sslmode=require", ""),
-            DSN.replace("sslmode=require", "sslmode=prefer"),
+            DSN.replace("?sslmode=require&require_auth=scram-sha-256", ""),
+            DSN.replace("sslmode=require&require_auth=scram-sha-256", "sslmode=prefer"),
             DSN + "&user=postgres", DSN + "&host=db.remote.invalid",
             DSN + "&hostaddr=198.51.100.3", DSN + "&sslmode=disable",
             DSN + "&require_auth=none", DSN + "&service=remote",
             DSN.replace("127.0.0.1", "127.0.0.1,db.remote.invalid"),
-            "host=127.0.0.1 user=nexus_pilot_runtime_v1 sslmode=require",
+            "host=127.0.0.1 user=nexus_pilot_runtime_v1 sslmode=require&require_auth=scram-sha-256",
         ]
         for dsn in invalid:
             with self.subTest(dsn=invalid.index(dsn)):
@@ -82,6 +82,12 @@ class EnvironmentTests(unittest.TestCase):
         for host in ("localhost", "127.0.0.1", "[::1]"):
             with self.subTest(host=host):
                 self.assertTrue(self.check({p.RUNTIME_DSN: DSN.replace("127.0.0.1", host)})["ok"])
+
+    def test_scram_must_be_explicit(self):
+        for suffix, expected in (("", False), ("&require_auth=password", False), ("&require_auth=scram-sha-256", True)):
+            dsn = DSN.split("&require_auth=")[0] + suffix
+            with self.subTest(expected=expected, suffix=suffix):
+                self.assertEqual(self.check({p.RUNTIME_DSN: dsn})["ok"], expected)
 
     def test_meta_must_share_the_explicit_restricted_local_database(self):
         self.assertTrue(self.check({p.RUNTIME_DSN: DSN, p.META_DSN: DSN})["ok"])

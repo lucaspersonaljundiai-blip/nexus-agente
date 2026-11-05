@@ -26,7 +26,7 @@ from test_family_pilot_pg import forbid_real_io, offline_service_connection
 with patch.dict(os.environ, {}, clear=True):
  from nexus_adaptacao.meta_webhook_wsgi import application
 
-CLINIC='fixture'
+CLINIC='nexus-piloto'
 PHONE='1368227223044885'
 PATIENT='0000000000001'
 KEY='fixture-digest-key-12345678901234567890'
@@ -53,6 +53,8 @@ class Cursor:
  def __enter__(self): return self
  def __exit__(self,*args): self.cur.close()
  def execute(self,sql,args=()):
+  self.catalog="has_column_privilege" in sql
+  if self.catalog:return
   if self.owner.request_active and re.match(r'^\s*(CREATE|ALTER|DROP|TRUNCATE)\b',sql,re.I):
    raise AssertionError('Request attempted schema mutation')
   # PostgreSQL JSONB cast is represented as TEXT storage in this SQLite fixture.
@@ -60,8 +62,9 @@ class Cursor:
   sql=sql.replace('%s','?').replace(' FOR UPDATE OF e','').replace(' FOR UPDATE','')
   sql=sql.replace('DEFAULT CLOCK_TIMESTAMP()','DEFAULT CURRENT_TIMESTAMP').replace('DEFAULT NOW()','DEFAULT CURRENT_TIMESTAMP')
   sql=sql.replace(",\n    CONSTRAINT five_minutes_only CHECK (closes_at=opens_at + INTERVAL '5 minutes')",'')
+  sql=sql.replace(",\n    CONSTRAINT finite_duration_only CHECK (duration_seconds IN (300,7200)\n        AND closes_at=opens_at + duration_seconds * INTERVAL '1 second')", '')
   return self.cur.execute(sql,args)
- def fetchone(self): return self.cur.fetchone()
+ def fetchone(self): return (True,) if self.catalog else self.cur.fetchone()
  def fetchall(self): return self.cur.fetchall()
  @property
  def rowcount(self): return self.cur.rowcount

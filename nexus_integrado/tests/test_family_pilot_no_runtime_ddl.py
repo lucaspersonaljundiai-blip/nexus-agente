@@ -40,7 +40,9 @@ class Cursor:
             raise AssertionError("Runtime attempted DDL")
         if self.fail_on and self.fail_on in sql:
             raise self.error
-        if "SELECT role,consent_confirmed" in sql:
+        if "has_column_privilege" in sql:
+            self.result = (True,)  # synthetic catalog; real grants tested separately
+        elif "SELECT role,consent_confirmed" in sql:
             self.result = ("PAI", True)
         elif "SELECT reply_text" in sql:
             self.result = None
@@ -153,8 +155,8 @@ class NoRuntimeDDLTests(unittest.TestCase):
 
     def test_receipt_missing_table_and_readonly_preflight(self):
         cur = Cursor()
-        receipts.require_schema(cur)
-        self.assertEqual(len(cur.calls), 2)
+        receipts.require_schema(cur, clinic_id="nexus-piloto")
+        self.assertEqual(len(cur.calls), 3)
         self.assertTrue(all(s.startswith("SELECT ") for s in cur.calls))
         with self.assertRaises(PilotSchemaUnavailable):
             receipts.record_verified_receipt(

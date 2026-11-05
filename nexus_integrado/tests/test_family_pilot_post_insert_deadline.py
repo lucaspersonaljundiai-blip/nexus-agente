@@ -17,6 +17,7 @@ class DeadlineCursor(Cursor):
         super().__init__()
         self.after_insert_delay = 0
         self.window_lock_delay = 0
+        self.missing_after_insert = False
         self.window = (NOW - timedelta(seconds=10), NOW + timedelta(seconds=TTL * 2))
         self.inserted = False
         self.clock_failure = False
@@ -35,8 +36,8 @@ class DeadlineCursor(Cursor):
             return
         if sql.startswith("SELECT opens_at,closes_at"):
             self.calls.append((sql, args))
-            self.now += timedelta(seconds=self.window_lock_delay)
-            self.result = [self.window] if self.window is not None else []
+            self.now += timedelta(seconds=self.window_lock_delay if self.inserted else 0)
+            self.result = [self.window] if self.window is not None and not (self.inserted and self.missing_after_insert) else []
             self.rowcount = -1
             return
         if sql.startswith("SELECT CLOCK_TIMESTAMP") and self.inserted and self.clock_failure:
@@ -112,15 +113,25 @@ class PostInsertDeadlineTests(unittest.TestCase):
         self.assert_rolled_back_only_claim(cur)
         self.assertIn("venceu", reply)
         commands = [sql for sql, _ in cur.calls]
-        window_index = next(i for i, sql in enumerate(commands) if sql.startswith("SELECT opens_at"))
+        insert_index = next(i for i, sql in enumerate(commands) if sql.startswith("INSERT INTO nexus_family_pilot_bookings"))
+        window_index = next(i for i, sql in enumerate(commands) if i > insert_index and sql.startswith("SELECT opens_at"))
         self.assertTrue(commands[window_index + 1].startswith("SELECT CLOCK_TIMESTAMP"))
 
     def test_missing_window_post_insert_cannot_confirm(self):
         cur, key, offer, slot = self.prepare()
-        cur.window = None
+        cur.missing_after_insert = True
         reply, _ = self.confirm(cur, key, offer, slot)
         self.assert_rolled_back_only_claim(cur)
         self.assertIn("ainda nao marcou", reply)
+
+    def test_missing_window_before_insert_never_claims(self):
+        cur, key, offer, slot = self.prepare()
+        cur.window = None
+        reply, _ = self.confirm(cur, key, offer, slot)
+        self.assertIn("venceu", reply)
+        self.assertFalse(cur.inserted)
+        self.assertFalse(any(sql.startswith("SAVEPOINT") for sql, _ in cur.calls))
+        self.assertEqual(cur.bookings, {("another-clinic", "preexisting")})
 
     def test_timely_insert_preserved_despite_select_rowcount_and_replay(self):
         cur, key, offer, slot = self.prepare()

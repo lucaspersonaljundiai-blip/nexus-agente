@@ -180,7 +180,7 @@ def _local_dsn(value):
                 (parsed.port is None or 1 <= parsed.port <= 65535) and
                 len(pairs) == len(parameters) and set(parameters) <= allowed and
                 parameters.get("sslmode") in ("require", "verify-ca", "verify-full") and
-                parameters.get("require_auth", "scram-sha-256") == "scram-sha-256")
+                parameters.get("require_auth") == "scram-sha-256")
     except Exception:
         return False
 

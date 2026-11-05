@@ -18,7 +18,7 @@ No PowerShell, executar `scripts/local-pilot-diagnostic.ps1` ou consultar Window
 
 Usar Python 3.12 em ambiente virtual e as dependências fixadas em `nexus_integrado/requirements-hosted-demo.txt`. O driver precisa de libpq 16 ou superior para a autenticação SCRAM exigida pelo runtime. O servidor PostgreSQL também precisa ser 16 ou superior: a delegação consulta `system_user`, disponível a partir dessa versão. A verificação sem rede não consulta a versão do servidor nem suas permissões.
 
-PostgreSQL deve ouvir somente em loopback, com TLS e autenticação SCRAM. A DSN de execução usa o papel restrito `nexus_pilot_runtime_v1`; ela não pode usar o administrador nem o aprovador. Criar/restaurar schema, papéis e permissões é uma operação administrativa separada, nunca feita pelo inicializador abaixo.
+PostgreSQL deve ouvir somente em loopback, com TLS e autenticação SCRAM. A DSN deve incluir explicitamente `sslmode=require&require_auth=scram-sha-256`; a omissão de `require_auth` é rejeitada pelo preflight. A DSN de execução usa o papel restrito `nexus_pilot_runtime_v1`; ela não pode usar o administrador nem o aprovador. Criar/restaurar schema, papéis e permissões é uma operação administrativa separada, nunca feita pelo inicializador abaixo.
 
 Se reutilizar dados existentes, preservar as chaves de criptografia e indexação correspondentes. Criar chaves novas não recupera tokens criptografados com as anteriores. Se a origem suspensa não estiver acessível sem cobrança, manter esse bloqueio explícito e preparar o banco de teste local separadamente.
 
