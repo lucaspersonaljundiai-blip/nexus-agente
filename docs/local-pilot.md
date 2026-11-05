@@ -1,0 +1,93 @@
+# Teste operacional local do NEXUS
+
+Este roteiro prepara o servidor integrado para um teste acompanhado no computador do operador. Não instala componentes automaticamente, não migra o banco e não comprova que o piloto já funciona. O destino é Linux ou WSL no Windows; `local_server.py` é apenas demonstração e não deve ser exposto na internet.
+
+## Escopo e custos
+
+- Reutilizar o código, PostgreSQL e integrações já existentes. O fluxo guiado atual não precisa de uma API de IA paga.
+- Manter os serviços pagos do Render suspensos. Exportar o banco remoto, se necessário, é uma etapa separada: não reativar recursos pagos implicitamente.
+- Usar dados de teste. Backup adicional foi adiado pelo operador; isso não autoriza apagar a origem nem trocar chaves de dados existentes.
+- Google Calendar e WhatsApp são integrações externas. Antes de habilitar envio real, conferir conta/número, franquias e categoria das mensagens. Se houver despesa necessária, explicar e obter autorização específica.
+- O computador precisa ficar ligado durante o teste. Eletricidade e internet existentes continuam sendo utilizadas.
+
+## 1. Identificar o computador
+
+No PowerShell, executar `scripts/local-pilot-diagnostic.ps1` ou consultar Windows, RAM e `wsl --list --verbose` manualmente. O script não instala nada e não pede privilégios administrativos. A ausência de WSL é um resultado do diagnóstico, não uma instrução para instalar sem verificar o ambiente.
+
+## 2. Preparar Linux/WSL e PostgreSQL local
+
+Usar Python 3.12 em ambiente virtual e as dependências fixadas em `nexus_integrado/requirements-hosted-demo.txt`. O driver precisa de libpq 16 ou superior para a autenticação SCRAM exigida pelo runtime. O servidor PostgreSQL também precisa ser 16 ou superior: a delegação consulta `system_user`, disponível a partir dessa versão. A verificação sem rede não consulta a versão do servidor nem suas permissões.
+
+PostgreSQL deve ouvir somente em loopback, com TLS e autenticação SCRAM. A DSN de execução usa o papel restrito `nexus_pilot_runtime_v1`; ela não pode usar o administrador nem o aprovador. Criar/restaurar schema, papéis e permissões é uma operação administrativa separada, nunca feita pelo inicializador abaixo.
+
+Se reutilizar dados existentes, preservar as chaves de criptografia e indexação correspondentes. Criar chaves novas não recupera tokens criptografados com as anteriores. Se a origem suspensa não estiver acessível sem cobrança, manter esse bloqueio explícito e preparar o banco de teste local separadamente.
+
+## 3. Configuração privada e verificação sem rede
+
+Guardar um objeto JSON plano de nomes `NEXUS_*` e valores string fora do checkout, no sistema de arquivos Linux, pertencente ao usuário e com permissão `0600`. Não usar um arquivo `.env` executável, symlinks ou uma pasta compartilhada do Windows que não preserve as permissões. Não enviar credenciais no chat ou no GitHub.
+
+O perfil mínimo de verificação de vida pode conter apenas:
+
+```json
+{"NEXUS_OPERATOR_SUPERVISOR_ENABLED": "0"}
+```
+
+Com o ambiente virtual ativo, na raiz do checkout:
+
+```bash
+python scripts/run_local_pilot.py --config "$HOME/.config/nexus/pilot.json" --check
+```
+
+O comando padrão também é `--check`: não abre conexões, não acessa o banco e não inicia processos. Ele mostra nomes dos requisitos ausentes, nunca seus valores. Um resultado `ok` comprova somente a configuração e as dependências locais verificáveis, não a conectividade nem as permissões do banco.
+
+Para o piloto integrado, preencher as configurações exigidas pelo runtime existente. Os perfis `NEXUS_GOOGLE_READ_REFRESH_ENABLED` e `NEXUS_OPERATOR_PILOT_REFRESH_ENABLED` são mutuamente exclusivos. A leitura contínua da agenda não habilita escrita. Cancelamento e remarcação exigem o perfil finito `two-hour-v1`, um novo identificador de execução e as permissões/políticas correspondentes; não reutilizar uma execução encerrada.
+
+Se necessário para o Meta, `NEXUS_META_POSTGRES_DSN` deve coincidir com a DSN local restrita de execução. A presença das duas configurações não comprova schema ou grants. As credenciais administrativas e de aprovação são rejeitadas pelo processo servidor.
+
+## 4. Iniciar o host protegido
+
+```bash
+python scripts/run_local_pilot.py --config "$HOME/.config/nexus/pilot.json" --run
+```
+
+O comando inicia o WSGI `nexus_adaptacao.operator_supervisor_wsgi:application`, com um worker, duas threads e os hooks existentes, em `127.0.0.1:8765`. Variáveis herdadas de configuração do Gunicorn, Python, PostgreSQL e NEXUS não são repassadas. Somente a configuração privada validada e uma lista mínima de variáveis do sistema entram no processo.
+
+```bash
+curl --fail http://127.0.0.1:8765/healthz
+```
+
+`{"alive": true, "production_ready": false}` significa somente que o host respondeu. Não é aprovação de implantação nem prova de Google, PostgreSQL ou WhatsApp. O inicializador não executa o comando autenticado START do supervisor.
+
+## 5. Conectar as integrações
+
+Após validar o ambiente local, configurar uma rota pública HTTPS de desenvolvimento apontando para `127.0.0.1:8765`. Validar os limites gratuitos antes de escolher o provedor. Manter o banco privado; não expor `local_server.py`. O proxy confiável do Gunicorn está limitado a `127.0.0.1`, nunca `*`.
+
+Registrar a origem HTTPS exata e os callbacks correspondentes no Google e no Meta. Uma URL de túnel que muda exige atualizar esses cadastros. Validar OAuth, consentimentos, schema, grants e estado da execução antes de tentar START. Falha `supervisor_not_started` não se resolve repetindo START sem identificar o pré-requisito.
+
+## 6. Critérios do teste operacional
+
+Executar com participantes habilitados e consentimento, após liberação do teste real:
+
+| Etapa | Evidência necessária |
+|---|---|
+| Receber uma mensagem | Assinatura Meta validada e entrada única no banco |
+| Consultar horários | Resposta real do Google e disponibilidade revalidada |
+| Agendar e confirmar | Reserva persistida, um evento na agenda e confirmação entregue |
+| Repetir a mensagem | Nenhuma reserva, evento ou confirmação duplicada |
+| Remarcar | Novo horário validado, estado anterior consistente e confirmação entregue |
+| Cancelar | Banco e agenda consistentes, confirmação entregue |
+| Avisar o profissional | Entrega comprovada ao destinatário autorizado; resumo gerado sozinho não basta |
+| Encerrar | Supervisor parado e registro dos resultados sem segredos |
+
+HTTP 200 do envio Meta não comprova entrega ao participante: verificar o recibo. Se alguma etapa depender de código ainda não conectado, registrar como pendente. O envio de resumo ao profissional precisa dessa comprovação específica; não considerar o roteiro completo apenas porque o resumo foi produzido internamente.
+
+## Validação desta mudança
+
+Os testes de `test_local_pilot_preflight.py` e `test_run_local_pilot.py` verificam os limites do carregamento de configuração e da inicialização. Executar na raiz do checkout com o ambiente virtual ativo:
+
+```bash
+python -m unittest discover -s nexus_integrado/tests -p 'test_local_pilot_preflight.py' -v
+python -m unittest discover -s nexus_integrado/tests -p 'test_run_local_pilot.py' -v
+```
+
+O ensaio de `/healthz` com supervisor desabilitado cobre o processo Gunicorn real, mas não o teste operacional integrado. O diagnóstico PowerShell requer validação no Windows do operador; a validação Linux não o executa. Esta mudança não corrige nem oculta falhas anteriores da suíte geral.
