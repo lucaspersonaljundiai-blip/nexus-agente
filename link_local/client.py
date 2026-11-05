@@ -8,9 +8,9 @@ import uuid
 from websockets.asyncio.client import connect
 
 async def run(args):
-    token = os.environ.get("LINK_TOKEN", "")
+    token = os.environ.get("LINK_AGENT_TOKEN", "")
     if len(token) < 32:
-        raise SystemExit("LINK_TOKEN missing or too short")
+        raise SystemExit("LINK_AGENT_TOKEN missing or too short")
     async with connect(f"ws://127.0.0.1:{args.port}", max_size=8192) as ws:
         await ws.send(json.dumps({"agent":args.agent,"token":token}))
         ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
