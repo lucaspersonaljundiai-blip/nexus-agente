@@ -54,10 +54,18 @@ de uma requisicao ja em voo no provedor.
 A suite usa AES-GCM real com chaves ficticias e conexao/repositorio simulados.
 Cobre sessao/delegacao, politica finita, expirada, flags de negacao, revogacao
 com nova revisao, envelope adulterado e binding estrangeiro. A projecao CASE e
-simulada; isso nao e ensaio PostgreSQL, CI remoto nem Google E2E.
-Antes de implantar, validar o SELECT parametrizado contra PostgreSQL isolado,
-inclusive infinity e -infinity, com o driver usado no LAB. Valores fora do
-intervalo do driver devem continuar falhando de forma sanitizada.
+simulada nessa suite; isso nao e CI remoto nem Google E2E.
+
+Complemento real: no Shell WEB LAB foi executada uma transacao READ ONLY,
+com TLS/timeouts e somente SELECTs de constantes ficticias, sem consultar nem
+alterar linhas de politicas. O PostgreSQL e o psycopg instalados confirmaram
+quatro indicadores TRUE: positive_infinity_bounded, finite_unchanged,
+expired_unchanged e negative_infinity_rejected. A consulta CASE recebeu
+parametros de datetime e retornou o deadline para infinity; os dois timestamps
+finitos foram preservados. A leitura direta de -infinity gerou psycopg.DataError,
+como esperado; o repositorio captura esse erro e rejeita de forma sanitizada.
+Isso comprova a expressao/driver, nao a execucao integral do repositorio novo
+no processo LIVE, consentimento continuo provisionado ou Google READ.
 
 Nenhuma escrita de banco, migracao, merge, deploy, START ou OAuth foi realizada
 durante a preparacao desta alteracao.
