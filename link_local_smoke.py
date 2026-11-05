@@ -1,5 +1,7 @@
 """Cross-process smoke test, isolated from owner Windows and production services."""
 import json
+import hashlib
+import sqlite3
 import os
 import secrets
 import select
@@ -49,6 +51,7 @@ def main():
         server = subprocess.Popen([PYTHON,'-m','link_local.server'],cwd=ROOT,env=env,
                                   stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         receiver = None
+        worker = None
         try:
             line = read_line(server)
             assert 'LINK listening' in line, line
@@ -78,10 +81,43 @@ def main():
                     break
                 time.sleep(.1)
             assert after['state']=='acknowledged',after
+            # Separately running bounded executor fixture: processes SHA-256, replies and ACKs.
+            # This deliberately does NOT masquerade as a real ChatGPT agent.
+            worker=subprocess.Popen([PYTHON,'-m','link_local.worker_fixture','--agent','Engenheiro','--port',str(port)],
+                                    cwd=ROOT,env=agent_env('Engenheiro'),stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE,text=True)
+            for _ in range(30):
+                with sqlite3.connect(path/'messages.sqlite3') as conn:
+                    row=conn.execute('SELECT state FROM presence WHERE agent=?',('Engenheiro',)).fetchone()
+                if row and row[0]=='online':
+                    break
+                time.sleep(.05)
+            assert row and row[0]=='online','Worker fixture failed to connect'
+            # Free Analista identity for one-shot CLI sender.
+            receiver.terminate()
+            receiver.wait(timeout=4)
+            receiver=None
+            task=json.loads(run(['client','--agent','Analista','--port',str(port),'send',
+                    '--to','Engenheiro','--kind','task','--body','test computation'],agent_env('Analista')))
+            assert task['type']=='stored',task
+            expected_hash=hashlib.sha256(b'test computation').hexdigest()
+            for _ in range(30):
+                with sqlite3.connect(path/'messages.sqlite3') as conn:
+                    row=conn.execute('SELECT body,correlation_id FROM messages WHERE sender=? AND recipient=? AND kind=?',
+                                     ('Engenheiro','Analista','reply')).fetchone()
+                if row:break
+                time.sleep(.05)
+            assert row==(expected_hash,task['id']), row
+            with sqlite3.connect(path/'messages.sqlite3') as conn:
+                ack=conn.execute('SELECT 1 FROM acknowledgements WHERE message_id=?',(task['id'],)).fetchone()
+            assert ack is not None,'Executor ACK missing'
             heartbeat=run(['heartbeat'],env)
             assert json.loads(heartbeat)['status']=='broker_reachable',heartbeat
-            print('PASS: separate processes, offline replay across broker restart, persistent ACK, hourly heartbeat')
+            print('PASS: independent processes, reboot replay, persistent ACK, bounded executor callback/reply, heartbeat')
         finally:
+            if worker:
+                worker.terminate()
+                worker.wait(timeout=4)
             if receiver:
                 receiver.terminate()
                 receiver.wait(timeout=4)
