@@ -197,11 +197,18 @@ class _Scope:
             return
         expected = self._expected(cur, c, binding)
         expected.update(state='confirmed', event_id=None)
-        columns = ('clinic_id','booking_id',*_ORIGIN_COLUMNS)
-        values = (self.clinic, binding.intent.booking_id, *(expected[k] for k in _ORIGIN_COLUMNS))
+        # Finalization/release fields start at their schema NULL defaults.
+        # The producer has no INSERT privilege on these independently owned fields.
+        initial_columns = tuple(k for k in _ORIGIN_COLUMNS
+                                if k not in ('event_id', 'occupancy_release_json'))
+        columns = ('clinic_id','booking_id',*initial_columns)
+        values = (self.clinic, binding.intent.booking_id, *(expected[k] for k in initial_columns))
         cur.execute('INSERT INTO trinity_test_booking_claim ('+','.join(columns)+') VALUES ('+
                     ','.join('%s' for _ in columns)+')', values)
         if cur.rowcount != 1: _reject()
+        created = self._record(cur, binding)
+        if (created is None or created['event_id'] is not None
+                or created['occupancy_release_json'] is not None): _reject()
         # Caller inserts its journal on THIS cursor; any later error rolls both back.
 
     def _journal(self, cur, binding):

@@ -1,0 +1,107 @@
+{
+  "calendar": {
+    "automatic_professional_bridge": false,
+    "checks": {
+      "lost_create_response": {
+        "authority_binding_rls_not_caller_clinic_setting": true,
+        "committed_before_ack": true,
+        "confirmation_after_google_applied": true,
+        "confirmation_replay_no_extra_event_or_send": true,
+        "google_read_to_persisted_offer": true,
+        "one_confirmed_booking_google_event_and_shared_hold": true,
+        "patient_receipt_correlated": true,
+        "runtime_cannot_mutate_authority": true,
+        "selection_refresh_without_booking": true,
+        "unknown_create_reconciled_get_only_no_duplicate": true
+      },
+      "normal": {
+        "authority_binding_rls_not_caller_clinic_setting": true,
+        "committed_before_ack": true,
+        "confirmation_after_google_applied": true,
+        "confirmation_replay_no_extra_event_or_send": true,
+        "google_read_to_persisted_offer": true,
+        "one_confirmed_booking_google_event_and_shared_hold": true,
+        "patient_receipt_correlated": true,
+        "runtime_cannot_mutate_authority": true,
+        "selection_refresh_without_booking": true
+      }
+    },
+    "complete_integrated_journey": false,
+    "exclusive_databases_removed": 2,
+    "google_and_meta": "SIMULATED",
+    "persistent_database_written": false,
+    "sql_and_authority_repositories": "REAL_POSTGRESQL",
+    "supervisor_start_called": false,
+    "write_vault_exercised": true
+  },
+  "cleanup_adversarial": {
+    "checks": {
+      "intermediate_failure": {
+        "all_independent_rows_preserved": true,
+        "execution_database_removed": true,
+        "independent_row_inserted_after_precheck": true
+      },
+      "normal": {
+        "all_independent_rows_preserved": true,
+        "execution_database_removed": true,
+        "independent_row_inserted_after_precheck": true
+      },
+      "repeat": {
+        "all_independent_rows_preserved": true,
+        "execution_database_removed": true,
+        "independent_row_inserted_after_precheck": true
+      }
+    },
+    "exclusive_databases_removed": 4,
+    "persistent_pilot_database_written": false
+  },
+  "date": "2026-11-05",
+  "focused_shared_create": {
+    "errors": 0,
+    "failures": 0,
+    "tests": 13
+  },
+  "full_suite": {
+    "errors": 0,
+    "failures": 0,
+    "seconds": 90.403,
+    "tests": 3596
+  },
+  "operator_channel": {
+    "automatic_booking_notification": false,
+    "checks": {
+      "accepted_is_not_delivered": true,
+      "authenticated_runtime_tls": true,
+      "concurrent_same_request_one_provider_attempt": true,
+      "disabled_no_send": true,
+      "foreign_clinic_read_hidden_write_denied": true,
+      "invalid_signature_no_receipt": true,
+      "replay_and_payload_conflict_no_resend": true,
+      "signed_delivery_correlated_durable_before_ack": true,
+      "unauthorized_and_foreign_recipient_no_write_or_send": true,
+      "unknown_result_never_retried": true
+    },
+    "complete_integrated_journey": false,
+    "exclusive_database_removed": true,
+    "persistent_database_written": false,
+    "professional_real_receipt": false,
+    "provider_http": "SIMULATED"
+  },
+  "operator_schema_install": {
+    "committed": true,
+    "data_rows_added": 0,
+    "official_tables_added": 2,
+    "rehearsed_with_rollback": true
+  },
+  "persistent_database": {
+    "persistent_row_count": 0,
+    "persistent_table_count": 45,
+    "rls_enabled_and_forced_tables": 45,
+    "runtime_is_restricted": true,
+    "temporary_databases_remaining": 0
+  },
+  "postgresql": "18.6",
+  "python": "3.14.4",
+  "real_provider_messages_or_events": 0,
+  "supervisor_live": false
+}

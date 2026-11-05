@@ -1,6 +1,6 @@
-"""Adversarial real-PG acceptance; both databases are disposable.
-A concurrent same-clinic row is inserted after the journey precheck into a second,
-independent database. No SQL is sent to the persistent nexus_pilot_local database.
+"""Real-PG adversarial acceptance; every database is exclusive and disposable.
+Insert an unrelated same-clinic row after precheck. Verify preservation after
+success, intermediate failure and another execution. No persistent pilot SQL.
 """
 import contextlib
 import io
@@ -13,43 +13,60 @@ from ephemeral_local import ephemeral_database, maintenance
 import validate_signed_local as journey
 
 
+class SyntheticInterruption(Exception):
+    pass
+
+
 def main():
     cfg = json.loads(Path('/home/lucas/.config/nexus/pilot.json').read_text())
     private_dsn = cfg['NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN']
     token = 'unrelated-' + uuid.uuid4().hex
-    inserted = False
-    executed = []
-    output = io.StringIO()
+    expected = []
+    cases = {}
+    removed = []
     with ephemeral_database(private_dsn) as (other_dsn, other_database):
-        with ephemeral_database(private_dsn) as (dsn, database):
-            assert database != other_database
-            def intercept(sql, target='postgres'):
-                nonlocal inserted
-                executed.append((sql, target))
-                if sql.startswith('INSERT INTO nexus_family_pilot_contacts'):
-                    # This executes only AFTER all nine empty-fixture checks.
-                    assert not inserted
-                    assert sum(q.startswith('SELECT count(*)') for q, _ in executed) == len(journey.TABLES)
-                    with psycopg.connect(other_dsn) as c:
-                        c.execute("INSERT INTO nexus_family_pilot_bookings(clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams) VALUES ('nexus-piloto',%s,%s,'PAI','synthetic independent writer','first','no')", (token, token))
-                    inserted = True
-                return maintenance(sql, target)
-            with patch.object(journey, 'maintenance', side_effect=intercept), contextlib.redirect_stdout(output):
-                journey.run_journey(dsn, database)
-            assert inserted
-            assert all(target == database for _, target in executed)
-            result = json.loads(output.getvalue())
-            assert all(result['checks'].values())
-        # Cleanup of the tested journey has completed; the independent row survives.
-        with psycopg.connect(other_dsn) as c:
-            assert c.execute("SELECT slot_id,contact_digest,motive FROM nexus_family_pilot_bookings WHERE clinic_id='nexus-piloto'").fetchall() == [(token, token, 'synthetic independent writer')]
-        assert maintenance("SELECT count(*) FROM pg_database WHERE datname='" + database + "';") == '0'
-    assert maintenance("SELECT count(*) FROM pg_database WHERE datname IN ('" + database + "','" + other_database + "');") == '0'
-    print(json.dumps({'checks': {'same_clinic_row_inserted_after_precheck': inserted,
-                                'independent_row_survives_journey_cleanup': True,
-                                'both_exclusive_databases_removed': True,
-                                'persistent_pilot_database_written': False},
-                      'journey': result}, sort_keys=True))
+        for case in ('normal', 'intermediate_failure', 'repeat'):
+            inserted = False
+            executed = []
+            output = io.StringIO()
+            own_token = token + '-' + case
+            try:
+                with ephemeral_database(private_dsn) as (dsn, database):
+                    assert database != other_database
+                    def intercept(sql, target='postgres'):
+                        nonlocal inserted
+                        executed.append((sql, target))
+                        seed = sql.startswith('INSERT INTO nexus_family_pilot_contacts')
+                        if seed:
+                            assert not inserted
+                            assert sum(q.startswith('SELECT count(*)') for q, _ in executed) == len(journey.TABLES)
+                            with psycopg.connect(other_dsn) as c:
+                                c.execute("INSERT INTO nexus_family_pilot_bookings(clinic_id,slot_id,contact_digest,role,motive,visit_kind,exams) VALUES ('nexus-piloto',%s,%s,'PAI','synthetic independent writer','first','no')", (own_token, own_token))
+                            expected.append((own_token, own_token, 'synthetic independent writer'))
+                            inserted = True
+                        result = maintenance(sql, target)
+                        if seed and case == 'intermediate_failure':
+                            raise SyntheticInterruption()
+                        return result
+                    with patch.object(journey, 'maintenance', side_effect=intercept), contextlib.redirect_stdout(output):
+                        journey.run_journey(dsn, database)
+                    assert case != 'intermediate_failure'
+                    assert all(json.loads(output.getvalue())['checks'].values())
+            except SyntheticInterruption:
+                assert case == 'intermediate_failure'
+            assert inserted and all(target == database for _, target in executed)
+            with psycopg.connect(other_dsn) as c:
+                assert sorted(c.execute("SELECT slot_id,contact_digest,motive FROM nexus_family_pilot_bookings WHERE clinic_id='nexus-piloto'").fetchall()) == sorted(expected)
+            assert maintenance("SELECT count(*) FROM pg_database WHERE datname='" + database + "';") == '0'
+            removed.append(database)
+            cases[case] = {'independent_row_inserted_after_precheck': True,
+                           'all_independent_rows_preserved': True,
+                           'execution_database_removed': True}
+    removed.append(other_database)
+    assert len(set(removed)) == 4
+    assert all(maintenance("SELECT count(*) FROM pg_database WHERE datname='" + db + "';") == '0' for db in removed)
+    print(json.dumps({'checks': cases, 'exclusive_databases_removed': 4,
+                      'persistent_pilot_database_written': False}, sort_keys=True))
 
 
 if __name__ == '__main__':

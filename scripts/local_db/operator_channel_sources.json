@@ -1,0 +1,8 @@
+{
+  "source": "nexus_integrado/nexus_adaptacao/operator_whatsapp_send.py",
+  "constant": "_SCHEMA",
+  "source_sha256": "9237df3c05462cc171c593de07cfb265b0488148cb177855b6a01874b7206798",
+  "tables": 2,
+  "data_rows": 0,
+  "scope": "nexus-piloto only; manual local additive installation; channel stays disabled"
+}

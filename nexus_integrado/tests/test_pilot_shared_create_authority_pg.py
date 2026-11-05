@@ -36,7 +36,10 @@ class Cursor(protected.Cursor):
             else:self.rows=[tuple(r[k] for k in old._CREATE) for r in t.creates.values()]
         elif 'FROM morpheus_changes_v1.' in sql:self.rows=[]
         elif sql.startswith('INSERT INTO trinity_test_booking_claim'):
-            r=dict(zip(('clinic_id','booking_id',*_ORIGIN_COLUMNS),args));assert r['booking_id'] not in t.creates
+            columns=sql.split('(',1)[1].split(')',1)[0].split(',')
+            r={'event_id':None,'occupancy_release_json':None,**dict(zip(columns,args))}
+            if getattr(t,'invalid_initial_default',False):r['event_id']='unexpected-default'
+            assert r['booking_id'] not in t.creates
             t.creates[r['booking_id']]=r;self.rowcount=1
         elif sql.startswith('UPDATE trinity_test_booking_claim'):
             state,event,clinic,bid,*observed=args;r=t.creates[bid]
@@ -87,6 +90,21 @@ class Tests(unittest.TestCase):
         self.assertEqual((r['state'],r['occupancy_version'],r['occupancy_state']),('confirmed',3,'held'))
         self.assertEqual(r['execution_id'],self.p.a.authority._digest.hex())
         self.assertEqual(self.stage().state,'staged');self.assertEqual(len(self.creates),1)
+    def test_initial_claim_uses_nullable_defaults_without_terminal_insert_privileges(self):
+        self.stage()
+        statement=next(sql for sql,_ in self.cur.trace if sql.startswith('INSERT INTO trinity_test_booking_claim'))
+        columns=statement.split('(',1)[1].split(')',1)[0].split(',')
+        self.assertNotIn('event_id',columns)
+        self.assertNotIn('occupancy_release_json',columns)
+        record=self.creates[self.binding.intent.booking_id]
+        self.assertIsNone(record['event_id'])
+        self.assertIsNone(record['occupancy_release_json'])
+
+    def test_unexpected_initial_default_rejects_before_journal(self):
+        self.invalid_initial_default=True
+        with self.assertRaises(SharedCreateRejected):self.stage()
+        self.assertIsNone(self.journal)
+
     def test_offer_without_confirmation_is_readonly_not_prepare_authority(self):
         self.source=None
         with self.owner('nexus-piloto','a'*64) as scope:
