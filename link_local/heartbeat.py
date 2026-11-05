@@ -1,31 +1,43 @@
-"""LINK hourly local heartbeat, safe for Windows Task Scheduler.
-
-Records only local health. It does not claim other agents are online.
-"""
+"""Hourly LINK liveness check; verifies broker, not ChatGPT-agent execution."""
+import asyncio
 import json
-import os
 import sqlite3
 import sys
 import time
-from pathlib import Path
 
-DB = Path(os.environ.get("LINK_DB", str(Path(__file__).with_name("link-messages.sqlite3"))))
+from websockets.asyncio.client import connect
+from link_local.server import AGENT_TOKENS, DB, HOST, PORT, TOKEN_FILE, load_tokens
+
+
+async def verify():
+    keys = load_tokens()
+    agent = 'LINKHealth' if 'LINKHealth' in keys else 'LINK'
+    token = keys.get(agent)
+    if not token:
+        raise RuntimeError('LINK heartbeat identity not configured')
+    async with connect(f'ws://{HOST}:{PORT}', max_size=8192) as ws:
+        await ws.send(json.dumps({'agent':agent, 'token':token}))
+        ready = json.loads(await asyncio.wait_for(ws.recv(),timeout=3))
+        if ready.get('type')!='ready':
+            raise RuntimeError('LINK authentication failed')
+        await ws.send(json.dumps({'type':'ping'}))
+        while True:
+            message = json.loads(await asyncio.wait_for(ws.recv(),timeout=3))
+            if message.get('type')=='pong':
+                return
+
 
 def main():
-    if not DB.exists():
-        print("LINK database not initialized; start server first", file=sys.stderr)
-        return 2
-    with sqlite3.connect(DB, timeout=5) as conn:
-        conn.execute("""CREATE TABLE IF NOT EXISTS heartbeat (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            recorded_at INTEGER NOT NULL,
-            status TEXT NOT NULL
-        )""")
-        conn.execute("INSERT INTO heartbeat(recorded_at,status) VALUES (?,?)",
-                     (int(time.time()), "local_db_accessible"))
-        conn.commit()
-    print(json.dumps({"component":"LINK","status":"local_db_accessible"}))
-    return 0
+    try:
+        asyncio.run(verify())
+        with sqlite3.connect(DB,timeout=5) as db:
+            db.execute('INSERT INTO heartbeats(checked_at,agent,state) VALUES (?,?,?)',
+                       (int(time.time()),'LINK','broker_reachable'))
+        print(json.dumps({'status':'broker_reachable', 'agent':'LINK'}))
+    except (Exception, OSError) as exc:
+        print(json.dumps({'status':'broker_unreachable','error_class':type(exc).__name__}),file=sys.stderr)
+        raise SystemExit(1)
 
-if __name__ == "__main__":
-    sys.exit(main())
+
+if __name__=='__main__':
+    main()
