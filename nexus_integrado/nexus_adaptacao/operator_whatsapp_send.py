@@ -236,12 +236,18 @@ def status(config, request_id):
             "provider_error_code": next((r[1] for r in receipts if r[0] == "failed" and r[1] is not None), row[3])}
 
 
-def send_once(config, document):
+def send_once(config, document, *, pre_http_check=None):
+    if pre_http_check is not None and not callable(pre_http_check):
+        raise SendError("invalid_authority_check")
+    document = dict(document) if type(document) is dict else document
     request_id, recipient_digest, payload_digest = _validate(document, config)
     if not _claim(config, request_id, recipient_digest, payload_digest):
         result = status(config, request_id)
         result["external_attempts_this_call"] = 0
         return result
+    # Keep a claimed attempt closed when authority expires before HTTP.
+    if pre_http_check is not None and pre_http_check() is not True:
+        raise SendError("authority_unavailable", "503 Service Unavailable")
     state, provider_id, error_code = _post_once(config, document)
     provider_digest = (_digest(config, "operator-provider", config["clinic"],
                                config["phone"], recipient_digest, provider_id) if provider_id else None)
@@ -365,3 +371,4 @@ def application(environ, start_response, env):
         logging.getLogger("nexus.operator.whatsapp").warning(
             "NEXUS_OPERATOR_WHATSAPP request=storage_or_runtime_unavailable")
         return answer("503 Service Unavailable", {"error": "storage_or_runtime_unavailable", "retry_allowed": False})
+

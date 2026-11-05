@@ -1,0 +1,34 @@
+# Opt-in applied CREATE to professional notification
+
+Base: PR #221, commit `264210e4dc67e5f646c48b0583b692ff6b7fd4cb`.
+This candidate is disabled by default. Nothing was installed or activated on the PC or Render.
+
+The existing same-process handoff now has an optional CREATE-only continuation after its patient sender. The continuation uses the existing separately configured operator/professional sender and its durable attempt/receipt tables. It creates no new schema or grants and does not add the professional to the patient role allowlist.
+
+The bridge checks a committed `applied` CREATE with a nonempty Google event ID/etag and matching clinic, operation, contact, source event and booking/event joins. The handoff rechecks its live operator authority and deadline. Both checks repeat after the professional claim, immediately before the provider call. A configured professional destination equal to the patient is refused. The notice contains fixed test-only wording, without patient name, clinical briefing, raw booking identifiers or time details.
+
+Request identity is `booking-notice-v1-` plus SHA-256 of the canonical `[clinic_id, operation_id]` tuple. It is not derived only from booking_id. The first durable claim binds the exact recipient/payload digests; changed configuration or wording conflicts rather than resends. The fixed v1 text is never rebuilt from mutable booking details. Provider acceptance and signed delivery remain separate states.
+
+The new `send_once(..., pre_http_check=...)` hook defaults to absent for existing manual operator sends. When supplied, a failed/raising authority check after claiming does not release that claim. No send is retried on unknown outcome. A professional failure is returned as separate reconciliation status and does not erase the already observed patient result.
+
+## Validation performed in this session
+
+Python 3.12, isolated source copy fetched at the exact base SHA. Command from the task workspace:
+
+```sh
+PYTHONPATH=test-deps:review/nexus_integrado:review/nexus_integrado/tests python -m unittest discover -s review/nexus_integrado/tests -q
+```
+
+Result: **163 tests, 0 failures, 0 errors, 2.617 seconds**. This is the downloaded relevant subset, not the entire project's reported 3596-test suite. It includes 16 new tests (11 bridge, 5 actual handoff integration) and 147 existing tests. SQLite transactions implement the selected repository fixtures; Google/Meta HTTP, authority records and maintenance are simulated. psycopg was installed only in the disposable remote test directory for importing the existing SCRAM module; no database connection or local-PC package installation occurred.
+
+The integrated success test uses the real worker, CREATE journal, patient sender, professional sender and SQLite persistence for one operation. It checks durable `applied` before the professional send, patient acceptance already persisted, a distinct professional recipient, one Google POST, one professional attempt, no second handoff dispatch and a separately correlated professional delivery record. Receipt payloads are passed to the existing internal verified-status handler as synthetic trusted fixtures; this test does not prove the external webhook signature boundary or any real provider receipt.
+
+Adversarial tests cover disabled gates, staged/unknown/rejected journals, missing event/etag, wrong source/contact/operation/clinic, missing booking linkage, patient destination reuse, authority revocation after claim and after patient send, identical concurrent requests, changed destination, two operations on one booking, Google unknown before either sender and professional unknown with no resend. Existing handoff signature/expiry/authority and operator sender tests remain passing.
+
+## Activation and remaining limits
+
+Both `NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED=1` and the existing `NEXUS_OPERATOR_WHATSAPP_ENABLED=1` are required, along with the complete existing single-recipient operator configuration. No flag, credential, account binding, callback, recipient authorization or database privilege was configured by this candidate. Do not enable these flags merely to run automated fixtures. Actual messaging and Calendar operations still require the named test recipients, private OAuth configuration, applicable authorization and a session with local terminal access.
+
+This bridge has no recovery daemon or delivery guarantee. A crash after patient sending and before the professional claim can leave the professional notice absent. An uncertain or claimed professional attempt is never automatically retried; operator reconciliation is required. Text/destination changes after an earlier claim are refused, not silently migrated. Cancellation/remarcação notifications are not implemented here; the cancellation journal is deliberately excluded from this CREATE notice. Independent PostgreSQL role/RLS validation, full-suite execution, review and the real signed/provider journey remain pending. No E2E/M0 approval is claimed.
+
+No production change, merge/deploy, real supervisor START, real message, Google event, public exposure, Render reactivation or paid service occurred.

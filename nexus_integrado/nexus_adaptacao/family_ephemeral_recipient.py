@@ -328,9 +328,27 @@ class EphemeralRecipientHandoff:
                 if self._can_execute() is not True or self._clock()>=entry['deadline']:return False
                 self._current(entry,'applied')
                 return self._can_execute() is True and self._clock()<entry['deadline']
-            return send_prepared_reply_once(send_env,clinic_id=clinic_id,sender=sender,event_digest=event_id,
+            result=send_prepared_reply_once(send_env,clinic_id=clinic_id,sender=sender,event_digest=event_id,
                                             pre_http_check=pre_http)
+            # CREATE only: cancellation has its own journal and is never
+            # announced as a new booking. Both professional gates default OFF.
+            if (entry.get('kind','confirmation')=='confirmation' and
+                    send_env.get('NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED')=='1'):
+                from .family_professional_notice import notify_applied_booking
+                def current_authority():
+                    return pre_http() is True
+                try:
+                    notice=notify_applied_booking(send_env,clinic_id=clinic_id,
+                        operation_id=operation_id,source_event_digest=event_id,
+                        contact_digest=entry['contact'],current_authority=current_authority)
+                except Exception:
+                    # The patient result remains factual even when the separate
+                    # professional channel fails. Never replay either send.
+                    notice={'state':'reconciliation_required','retry_allowed':False}
+                result=dict(result,professional_notice=notice)
+            return result
         except Exception:
             with self._lock:
                 if self._entry is entry:self._clear(entry)
             raise PermissionError('Recipient handoff unavailable; reconcile privately') from None
+
