@@ -10,14 +10,29 @@ A inspecao sanitizada de `NEXUS_META_POSTGRES_DSN` no WEB LAB retornou:
 admin_dsn_present=true, admin_target_correct=true, admin_host_private=true,
 admin_principal_distinct=false. Portanto a variavel conhecida aponta para a
 conta runtime restrita; nao e um canal administrativo valido para esta escrita.
-Nenhum segredo foi exposto, nenhuma tentativa de UPDATE foi feita.
+Essa conexao permanece restrita; o executor administrativo nao reutiliza sua
+identidade nem altera seus privilegios.
+
+Em 05/11/2026, o executor revisado no commit
+`1bad3b05c53cb0a7e094439153519484b701cc4e` retornou primeiro
+`INSPECTED_EXPIRED_READY_FOR_REVIEW` e depois
+`COMMITTED_CONTINUOUS_READ_ONLY`. Uma conexao runtime independente confirmou
+`live_commit_ok=true`, `continuous_read_policy_ok=true` e
+`runtime_still_readonly=true`. O pgAdmin temporario permanece excluido.
+
+A interface exigiu renovacao normal da sessao do operador. Apos login aceito,
+o check passou da policy e falhou em `stage=vault`. Diagnostico privado
+confirmou token existente, envelope/binding/escopos validos e acesso expirado.
+A renovacao desse token ainda nao foi executada: existe uma fence antiga
+`UNKNOWN`, com autoridade vencida e zero operacoes, a ser encerrada preservando
+o resultado historico indeterminado. Isso nao comprova Google READ nem piloto.
 
 O servico `nexus-private-custodian-prep` foi identificado SUSPENDED. Nao foi
 iniciado ou alterado. Seu build/start e sua missao de manutencao finita nao
 equivalem a aprovacao para ativar uma policy sem vencimento. Nao retomar esse
 servico apenas para obter um Shell ou aproveitar credenciais.
 
-## Procedimento preparado, ainda nao executado
+## Procedimento administrativo
 
 `private_maintenance/activate_continuous_read.py` usa somente contexto privado
 administrativo fornecido expressamente pelo operador autorizado. Nao procura
@@ -76,9 +91,8 @@ ausencia de indicios de comprometimento; nao autoriza uma credencial
 administrativa permanente no WEB LAB.
 
 Esta rota substitui a exigencia anterior de um servico administrativo separado
-apenas para esta manutencao delimitada. A execucao real e sua verificacao
-operacional continuam pendentes; preparar ou revisar este modo nao ativa a
-policy.
+apenas para esta manutencao delimitada. A ativacao real da policy foi confirmada
+acima; a leitura operacional do Google permanece uma verificacao separada.
 
 ## Execucao e verificacao
 
@@ -125,11 +139,10 @@ auditavel da clinica; este programa nao cria uma trilha de auditoria no banco.
 
 15 unittest locais PASS com conexao SQL simulada e AES-GCM real/chaves ficticias.
 Nao sao PostgreSQL de escrita real, CI, aprovacao de seguranca independente,
-provisionamento nem E2E. A SQL de mutacao ainda precisa validacao/revisao antes
-do uso administrativo. Nao ensaiar UPDATE/ROLLBACK no LAB: o trigger pode
+provisionamento nem E2E. A mutacao administrativa foi revisada e executada uma
+vez, com COMMIT e readback independentes. Nao ensaiar UPDATE/ROLLBACK no LAB: o trigger pode
 consumir revisoes de sequencia mesmo com rollback.
 
-Rota sem nova despesa preparada para execucao administrativa controlada no
-Shell existente. Credencial, protecoes e custodia devem ser comprovadas no
-processo antes de qualquer mutacao. Nenhuma alteracao de estado no LAB foi
-realizada na preparacao deste procedimento.
+Rota sem novo recurso pago executada no Shell existente. Credencial, protecoes
+e custodia foram verificadas no processo antes da mutacao. Nao houve deploy,
+alteracao de allowlist, concessao de privilegio runtime ou inicio do custodian.
