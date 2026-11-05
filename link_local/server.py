@@ -73,6 +73,23 @@ def init_db():
         db.execute('''CREATE TABLE IF NOT EXISTS heartbeats (
             id INTEGER PRIMARY KEY, checked_at INTEGER NOT NULL, agent TEXT NOT NULL,
             state TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS presence (
+            agent TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at INTEGER NOT NULL)''')
+        # Prevent stale ONLINE flags after an unclean restart.
+        db.execute("UPDATE presence SET state='offline',updated_at=?", (time.time_ns(),))
+
+
+def set_presence(agent, state):
+    with database() as db:
+        db.execute('''INSERT INTO presence(agent,state,updated_at) VALUES (?,?,?)
+            ON CONFLICT(agent) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at''',
+                   (agent,state,time.time_ns()))
+
+
+def presence_report():
+    with database() as db:
+        return [{'agent':a,'state':s,'updated_at':ts} for a,s,ts in
+                db.execute('SELECT agent,state,updated_at FROM presence ORDER BY agent').fetchall()]
 
 
 def pending_for(agent):
@@ -155,6 +172,7 @@ async def handler(ws):
             await ws.close(code=1008, reason='agent already connected')
             return
         PEERS[agent] = ws
+        set_presence(agent, 'online')
         await ws.send(json.dumps({'type': 'ready', 'agent': agent}))
         for row in pending_for(agent):
             await ws.send(json.dumps(packet(row)))
@@ -169,7 +187,10 @@ async def handler(ws):
                 continue
             action = evt.get('type')
             if action == 'ping':
+                set_presence(agent, 'online')
                 await ws.send(json.dumps({'type': 'pong', 'time': int(time.time())}))
+            elif action == 'agents' and agent in (COORDINATOR, 'LINK'):
+                await ws.send(json.dumps({'type':'agents','states':presence_report()}))
             elif action == 'send':
                 err, message, new = store(agent, evt)
                 if err:
@@ -207,6 +228,7 @@ async def handler(ws):
     finally:
         if isinstance(agent, str) and PEERS.get(agent) is ws:
             PEERS.pop(agent, None)
+            set_presence(agent, 'offline')
 
 
 async def main():
