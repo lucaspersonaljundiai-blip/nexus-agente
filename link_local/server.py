@@ -13,7 +13,7 @@ from websockets.asyncio.server import serve
 DB = Path(os.environ.get("LINK_DB", "link-messages.sqlite3"))
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("LINK_PORT", "8765"))
-TOKEN = os.environ.get("LINK_TOKEN", "")
+TOKEN = os.environ.get("LINK_TOKEN", "")  # legacy local test only\nAGENT_TOKENS = json.loads(os.environ.get("LINK_AGENT_TOKENS_JSON", "{}"))
 CLIENTS = {}
 
 def connect_db():
@@ -33,7 +33,7 @@ async def handler(ws):
     try:
         hello = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
         agent = hello.get("agent")
-        if not TOKEN or not secrets.compare_digest(str(hello.get("token", "")), TOKEN):
+        expected = AGENT_TOKENS.get(agent) if isinstance(agent, str) else None\n        if not isinstance(expected, str) or len(expected) < 32 or not secrets.compare_digest(str(hello.get("token", "")), expected):
             await ws.close(code=1008, reason="unauthorized")
             return
         if not isinstance(agent, str) or not (1 <= len(agent) <= 40) or not agent.replace("_", "").isalnum():
