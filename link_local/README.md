@@ -5,7 +5,7 @@
 ## Install on Windows
 
 1. Install trusted Python 3.11+ with `py.exe` launcher. Extract the ZIP locally.
-2. Open PowerShell **as the current user** in this folder and run `./install-windows.ps1`. It installs under `%LOCALAPPDATA%\NEXUS\Link` and should not require administrator rights. It runs local tests **before** starting the service.
+2. Open PowerShell **as the current user** in this folder and run `./install-windows.ps1`. It installs under `%LOCALAPPDATA%\NEXUS\Link` and should not require administrator rights. It runs local tests **before** starting the service, and refuses to overwrite a running LINK task or an occupied port.
 3. The installer creates unique agent tokens in `%LOCALAPPDATA%\NEXUS\Link\agent_keys.json`, restricts file permissions, registers `NEXUS LINK Server` at user logon and `NEXUS LINK Health` hourly. It starts the server and checks a real WebSocket ping.
 4. Confirm scheduled tasks (`Get-ScheduledTask -TaskName 'NEXUS LINK*'`), then restart Windows and run `python -m link_local.heartbeat` from its installation folder to validate recovery. The tasks run when that user is logged on; PC must be on and logged in.
 
@@ -93,3 +93,7 @@ For Windows recovery verification after reboot, run `verify-windows.ps1` from th
 ## Independent-process executable smoke test
 
 `python local_smoke.py` launches the broker, sender/receiver clients and an isolated **test-only fixture process** that computes SHA-256 from a task body and returns a correlated reply. This validates an actual process callback without granting arbitrary code execution. The fixture is not Skynet, Analista or Engenheiro as a ChatGPT agent, even though it uses a test credential name.
+
+## Existing NEXUS communication components
+
+The prior draft branches already contain `link.worker_contract`, transactional task ledger and an `analyst/operational` CLI (PRs #108/#111/#119/#132). This WebSocket broker is an isolated **transport**, not a replacement for their claim/lease or results policy. Before connecting real NEXUS executors, the Analista and Skynet must integrate the broker with the authorized existing ledger or confirm a migration, without running competing coordinators.
