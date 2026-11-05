@@ -44,6 +44,10 @@ async def cli(args):
                 if response.get('type')=='status' and response.get('id')==args.id:
                     print(json.dumps(response), flush=True)
                     break
+        elif args.command == 'agents':
+            await ws.send(json.dumps({'type':'agents'}))
+            response = await event(ws)
+            print(json.dumps(response), flush=True)
         elif args.command == 'listen':
             print(f'Connected as {args.agent}. ACK after processing tasks via an authorized executor.', flush=True)
             async for raw in ws:
@@ -70,6 +74,7 @@ def main():
     stat=sub.add_parser('status')
     stat.add_argument('--id',required=True)
     sub.add_parser('ping')
+    sub.add_parser('agents')
     args=ap.parse_args()
     try:
         asyncio.run(cli(args))
