@@ -75,15 +75,21 @@ def init_db():
             state TEXT NOT NULL)''')
         db.execute('''CREATE TABLE IF NOT EXISTS presence (
             agent TEXT PRIMARY KEY, state TEXT NOT NULL, updated_at INTEGER NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS audit_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, event TEXT NOT NULL,
+            agent TEXT NOT NULL, message_id TEXT, created_at INTEGER NOT NULL)''')
         # Prevent stale ONLINE flags after an unclean restart.
         db.execute("UPDATE presence SET state='offline',updated_at=?", (time.time_ns(),))
 
 
 def set_presence(agent, state):
     with database() as db:
+        ts = time.time_ns()
         db.execute('''INSERT INTO presence(agent,state,updated_at) VALUES (?,?,?)
             ON CONFLICT(agent) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at''',
-                   (agent,state,time.time_ns()))
+                   (agent,state,ts))
+        db.execute('INSERT INTO audit_events(event,agent,message_id,created_at) VALUES (?,?,?,?)',
+                   ('presence_' + state, agent, None, ts))
 
 
 def presence_report():
@@ -123,6 +129,9 @@ def store(sender, evt):
             (id,sender,recipient,kind,correlation_id,body,created_at)
             VALUES (?,?,?,?,?,?,?)''', (msgid, sender, dest, kind, corr, body, created))
         new = cursor.rowcount == 1
+        if new:
+            db.execute('INSERT INTO audit_events(event,agent,message_id,created_at) VALUES (?,?,?,?)',
+                       ('message_stored', sender, msgid, created))
         row = db.execute('''SELECT id,sender,recipient,kind,correlation_id,body,created_at
             FROM messages WHERE id=?''', (msgid,)).fetchone()
     if row[1:6] != (sender, dest, kind, corr, body):
@@ -137,9 +146,13 @@ def save_ack(agent, mid):
         row = db.execute('SELECT sender FROM messages WHERE id=? AND recipient=?', (mid, agent)).fetchone()
         if not row:
             return False, None
-        db.execute('''INSERT OR IGNORE INTO acknowledgements
+        ts = time.time_ns()
+        cursor = db.execute('''INSERT OR IGNORE INTO acknowledgements
             (message_id,recipient,acknowledged_at) VALUES (?,?,?)''',
-                   (mid, agent, time.time_ns()))
+                   (mid, agent, ts))
+        if cursor.rowcount:
+            db.execute('INSERT INTO audit_events(event,agent,message_id,created_at) VALUES (?,?,?,?)',
+                       ('message_acknowledged', agent, mid, ts))
     return True, row[0]
 
 
