@@ -1,7 +1,6 @@
-"""Integration tests for the LINK local relay; no external network required."""
+"""Integration tests using actual localhost sockets and a real SQLite file."""
 import asyncio
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,83 +11,155 @@ from websockets.asyncio.server import serve
 
 from link_local import server
 
-SECRET = "test-token-" + "x" * 40\nTOKENS = {"LINK": SECRET, "Skynet": "skynet-" + "y" * 40, "intruder": "intruder-" + "z" * 40}
+TOKENS = {
+    'Analista': 'analista-' + 'a' * 40,
+    'Skynet': 'skynet-' + 'b' * 40,
+    'Engenheiro': 'engenheiro-' + 'c' * 40,
+    'LINK': 'link-' + 'd' * 40,
+}
 
-async def join(port, agent, token=None):\n    token = TOKENS.get(agent, "") if token is None else token
-    ws = await connect(f"ws://127.0.0.1:{port}")
-    await ws.send(json.dumps({"agent": agent, "token": token}))
-    if token == SECRET:
-        assert (await read(ws))["type"] == "ready"
-    return ws
 
-async def read(ws):
-    return json.loads(await asyncio.wait_for(ws.recv(), timeout=2))
+async def recv(ws, timeout=1):
+    return json.loads(await asyncio.wait_for(ws.recv(), timeout=timeout))
 
-class RelayTests(unittest.IsolatedAsyncioTestCase):
+
+class RelayIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        self.db_patch = patch.object(server, "DB", Path(self.tmp.name) / "messages.sqlite3")
-        self.token_patch = patch.object(server, "AGENT_TOKENS", TOKENS)
-        self.db_patch.start()
-        self.token_patch.start()
-        with server.connect_db():
-            pass
-        self.listener = await serve(server.handler, "127.0.0.1", 0)
+        self.patches = (
+            patch.object(server, 'DB', Path(self.tmp.name) / 'messages.sqlite3'),
+            patch.object(server, 'AGENT_TOKENS', TOKENS),
+        )
+        for p in self.patches:
+            p.start()
+        server.init_db()
+        self.listener = await serve(server.handler, '127.0.0.1', 0)
         self.port = self.listener.sockets[0].getsockname()[1]
+        self.clients = []
+
+    async def join(self, agent, token=None, expect_ready=True):
+        ws = await connect(f'ws://127.0.0.1:{self.port}')
+        self.clients.append(ws)
+        await ws.send(json.dumps({'agent':agent, 'token':token if token is not None else TOKENS.get(agent,'')}))
+        if expect_ready:
+            self.assertEqual((await recv(ws)), {'type':'ready','agent':agent})
+        return ws
+
+    async def send(self, ws, mid, to, body, kind='task', correlation_id=None):
+        await ws.send(json.dumps({'type':'send', 'id':mid, 'to':to, 'body':body,
+                                  'kind':kind, 'correlation_id':correlation_id}))
+        return await recv(ws)
 
     async def asyncTearDown(self):
+        for ws in self.clients:
+            await ws.close()
         self.listener.close()
         await self.listener.wait_closed()
-        server.CLIENTS.clear()
-        self.token_patch.stop()
-        self.db_patch.stop()
+        server.PEERS.clear()
+        for p in reversed(self.patches):
+            p.stop()
         self.tmp.cleanup()
 
-    async def test_send_ack_and_no_replay(self):
-        a = await join(self.port, "LINK")
-        b = await join(self.port, "Skynet")
-        await a.send(json.dumps({"type":"send","id":"one","to":"Skynet","body":"hello"}))
-        self.assertEqual((await read(a))["type"], "stored")
-        msg = await read(b)
-        self.assertEqual(msg["body"], "hello")
-        await b.send(json.dumps({"type":"ack","id":"one"}))
-        # Ensure the acknowledgement was processed before reconnecting.
-        await b.send(json.dumps({"type":"send","id":"barrier","to":"LINK","body":"ok"}))
-        self.assertEqual((await read(b))["type"], "stored")
-        await b.close()
-        b2 = await join(self.port, "Skynet")
-        with self.assertRaises(asyncio.TimeoutError):
-            await asyncio.wait_for(b2.recv(), timeout=0.15)
-        await b2.close()
-        await a.close()
+    async def test_roundtrip_ack_and_correlation(self):
+        skynet = await self.join('Skynet')
+        analyst = await self.join('Analista')
+        stored = await self.send(skynet, 'task-001', 'Analista', 'aprovar teste', 'task')
+        self.assertEqual(stored['type'], 'stored')
+        received = await recv(analyst)
+        self.assertEqual(received['id'], 'task-001')
+        await analyst.send(json.dumps({'type':'ack','id':'task-001'}))
+        self.assertEqual((await recv(analyst))['type'], 'ack_saved')
+        delivered = await recv(skynet)
+        self.assertEqual(delivered['type'], 'delivered')
+        self.assertEqual(delivered['by'], 'Analista')
+        reply = await self.send(analyst, 'reply-002', 'Skynet', 'autorizado', 'reply', 'task-001')
+        self.assertEqual(reply['type'], 'stored')
+        packet = await recv(skynet)
+        self.assertEqual(packet['correlation_id'], 'task-001')
+        self.assertEqual(packet['body'], 'autorizado')
+        await skynet.send(json.dumps({'type':'ack','id':'reply-002'}))
+        self.assertEqual((await recv(skynet))['type'], 'ack_saved')
+        await analyst.send(json.dumps({'type':'status','id':'reply-002'}))
+        # The delivered event may precede the status response.
+        responses = [await recv(analyst), await recv(analyst)]
+        self.assertEqual([e for e in responses if e['type']=='status'][0]['state'],'acknowledged')
 
-    async def test_offline_replay_and_idempotence(self):
-        a = await join(self.port, "LINK")
-        payload = {"type":"send","id":"same","to":"Skynet","body":"queued"}
-        await a.send(json.dumps(payload))
-        self.assertEqual((await read(a))["type"], "stored")
-        await a.send(json.dumps(payload))
-        self.assertEqual((await read(a))["type"], "stored")
-        b = await join(self.port, "Skynet")
-        self.assertEqual((await read(b))["id"], "same")
+    async def test_restart_offline_replay_and_no_redelivery_after_ack(self):
+        skynet = await self.join('Skynet')
+        self.assertEqual((await self.send(skynet, 'replay-001','Analista','persistir'))['type'], 'stored')
+        await skynet.close()
+        self.listener.close()
+        await self.listener.wait_closed()
+        await asyncio.sleep(.05)
+        self.listener = await serve(server.handler,'127.0.0.1',0)
+        self.port = self.listener.sockets[0].getsockname()[1]
+        analyst = await self.join('Analista')
+        self.assertEqual((await recv(analyst))['id'], 'replay-001')
+        await analyst.send(json.dumps({'type':'ack','id':'replay-001'}))
+        self.assertEqual((await recv(analyst))['type'],'ack_saved')
+        await analyst.close()
+        await asyncio.sleep(.05)
+        analyst2 = await self.join('Analista')
+        await analyst2.send(json.dumps({'type':'ping'}))
+        self.assertEqual((await recv(analyst2))['type'],'pong')
         with self.assertRaises(asyncio.TimeoutError):
-            await asyncio.wait_for(b.recv(), timeout=0.15)
-        await b.close()
-        await a.close()
+            await asyncio.wait_for(analyst2.recv(),timeout=.15)
 
-    async def test_agent_cannot_impersonate_another(self):\n        ws = await join(self.port, "Skynet", TOKENS["LINK"])\n        with self.assertRaises(Exception):\n            await asyncio.wait_for(ws.recv(), timeout=2)\n        await ws.close()\n\n    async def test_unauthorized_rejected(self):
-        ws = await join(self.port, "intruder", "wrong")
+    async def test_duplicate_send_is_idempotent(self):
+        a = await self.join('Analista')
+        b = await self.join('Engenheiro')
+        self.assertEqual((await self.send(a,'id-001','Engenheiro','verificar'))['duplicate'], False)
+        self.assertEqual((await recv(b))['id'],'id-001')
+        self.assertEqual((await self.send(a,'id-001','Engenheiro','verificar'))['duplicate'],True)
+        with self.assertRaises(asyncio.TimeoutError):
+            await asyncio.wait_for(b.recv(),timeout=.15)
+        self.assertEqual((await self.send(a,'id-001','Engenheiro','alterado'))['error'],'id_conflict')
+
+    async def test_coordinator_routing(self):
+        skynet = await self.join('Skynet')
+        self.assertEqual((await self.send(skynet,'direct-001','Engenheiro','bloqueado'))['error'], 'invalid_message')
+        self.assertEqual((await self.send(skynet,'allowed-001','Analista','encaminhar'))['type'], 'stored')
+
+    async def test_tokens_are_isolated(self):
+        wrong = await self.join('Skynet', TOKENS['Analista'], expect_ready=False)
         with self.assertRaises(Exception):
-            await asyncio.wait_for(ws.recv(), timeout=2)
-        await ws.close()
+            await recv(wrong)
+        correct = await self.join('Skynet')
+        self.assertEqual((await self.send(correct,'allowed-002','Analista','ok'))['type'],'stored')
 
-    async def test_id_conflict_rejected(self):
-        a = await join(self.port, "LINK")
-        await a.send(json.dumps({"type":"send","id":"same","to":"Skynet","body":"a"}))
-        self.assertEqual((await read(a))["type"], "stored")
-        await a.send(json.dumps({"type":"send","id":"same","to":"Skynet","body":"b"}))
-        self.assertEqual((await read(a))["error"], "id_conflict")
-        await a.close()
+    async def test_state_visibility(self):
+        skynet = await self.join('Skynet')
+        analyst = await self.join('Analista')
+        eng = await self.join('Engenheiro')
+        await self.send(skynet,'private-001','Analista','conteudo')
+        await recv(analyst)
+        await eng.send(json.dumps({'type':'status','id':'private-001'}))
+        self.assertEqual((await recv(eng))['state'],'unknown')
+        await analyst.send(json.dumps({'type':'ack','id':'private-001'}))
+        self.assertEqual((await recv(analyst))['type'],'ack_saved')
+        await skynet.send(json.dumps({'type':'status','id':'private-001'}))
+        # There is also a delivered notification.
+        responses = [await recv(skynet), await recv(skynet)]
+        self.assertEqual([e for e in responses if e['type']=='status'][0]['state'],'acknowledged')
 
-if __name__ == "__main__":
+    async def test_malformed_payload_survives(self):
+        analyst = await self.join('Analista')
+        await analyst.send('[]')
+        self.assertEqual((await recv(analyst))['error'], 'invalid_event')
+        await analyst.send('{')
+        self.assertEqual((await recv(analyst))['error'], 'invalid_json')
+        await analyst.send(json.dumps({'type':'send','id':'invalid-001', 'to':'Skynet', 'body':'x','kind':[]}))
+        self.assertEqual((await recv(analyst))['error'], 'invalid_message')
+        await analyst.send(json.dumps({'type':'ping'}))
+        self.assertEqual((await recv(analyst))['type'], 'pong')
+
+    async def test_duplicate_identity_rejected(self):
+        analyst = await self.join('Analista')
+        second = await self.join('Analista', expect_ready=False)
+        with self.assertRaises(Exception):
+            await recv(second)
+        await analyst.send(json.dumps({'type':'ping'}))
+        self.assertEqual((await recv(analyst))['type'],'pong')
+
+if __name__ == '__main__':
     unittest.main()
