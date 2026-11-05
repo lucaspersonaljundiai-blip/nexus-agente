@@ -28,7 +28,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_patch = patch.object(server, "DB", Path(self.tmp.name) / "messages.sqlite3")
-        self.token_patch = patch.object(server, "TOKEN", SECRET)
+        self.token_patch = patch.object(server, "AGENT_TOKENS", {"LINK":SECRET,"Skynet":SECRET,"intruder":SECRET})
         self.db_patch.start()
         self.token_patch.start()
         with server.connect_db():
