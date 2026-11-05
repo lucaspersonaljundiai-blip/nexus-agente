@@ -1,0 +1,69 @@
+{
+  "recorded_at_utc": "2026-11-05T23:30:17.414801+00:00",
+  "source_revision": "965d974a73bec2f1be3483aa468fb7e34f6c2bb5",
+  "scope": "Actual local Windows/Ubuntu WSL2, preparation only; no operational activation.",
+  "before": {
+    "missing_supervisor_settings_count": 7,
+    "google_keys_present": false,
+    "client_id_present": false
+  },
+  "custody_checks": {
+    "configured_database_matches_inspected_local_target": true,
+    "exact_read_only_table_counts": 45,
+    "tables_with_rows": 0,
+    "other_database_clients": 0,
+    "foreign_or_materialized_relations": 0,
+    "existing_google_key_values_overwritten": false,
+    "inventory_method": "PostgreSQL READ ONLY transaction, row_security=off, exact COUNT(*) on every user table as local postgres; no row contents read."
+  },
+  "prepared_setting_names": [
+    "NEXUS_GOOGLE_ENCRYPTION_KEY_B64",
+    "NEXUS_GOOGLE_INDEX_KEY_B64",
+    "NEXUS_GOOGLE_CLIENT_ID"
+  ],
+  "preparation": {
+    "encryption_key_bytes": 32,
+    "index_key_bytes": 32,
+    "keys_independent": true,
+    "client_id_source": "Existing NEXUS Piloto client in Google Cloud UI, read-only inspection in the correct account/project.",
+    "client_secret_read_or_exported": false,
+    "private_file_mode": "0600",
+    "owner_only_backups_verified": true,
+    "updates_atomic": true,
+    "all_other_existing_values_preserved": true
+  },
+  "after": {
+    "official_check_exit_code": 0,
+    "disabled_preflight_ok": true,
+    "hypothetical_supervisor_missing_settings": [
+      "NEXUS_GOOGLE_BINDINGS_JSON",
+      "NEXUS_GOOGLE_CLIENT_SECRET",
+      "NEXUS_GOOGLE_ORIGIN",
+      "NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID"
+    ],
+    "hypothetical_supervisor_ready": false,
+    "operational_readiness_proven": false
+  },
+  "remaining_requirements": {
+    "origin": "Exact already-authorized HTTPS URL chosen by the user has not been supplied or found in the inspected configuration.",
+    "client_secret": "Existing client secret is not present locally; no secret was revealed, downloaded or rotated in Google Cloud.",
+    "binding": "Requires actual operator, clinic, calendar and verified Google sub; no identity or consent was fabricated.",
+    "service_id": "Must correspond to approved scope/service configuration; an arbitrary valid-looking ID would not establish authority."
+  },
+  "github_reviews_read": [
+    "https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/79#issuecomment-6670904774",
+    "https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/79#issuecomment-6671488169"
+  ],
+  "review_limit": "Trinity reported 17 static checks of 965d974; this is not a Python/PG rerun. No new Guardiao runtime review was found.",
+  "safety": {
+    "private_values_in_evidence": false,
+    "persistent_database_written": false,
+    "oauth_or_supervisor_enabled": false,
+    "real_provider_calls": 0,
+    "google_settings_changed": false,
+    "tunnel_started": false,
+    "deploy": false,
+    "production_changed": false,
+    "new_costs": false
+  }
+}

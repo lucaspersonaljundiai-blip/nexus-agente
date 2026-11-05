@@ -10,7 +10,7 @@ from ephemeral_local import ephemeral_database,maintenance,exclusive_name,checke
 from synthetic_calendar_authority import synthetic_authority
 import copy,hashlib,hmac,io,os,uuid
 from datetime import timedelta
-from threading import Timer
+from threading import Timer, Event as CompletionEvent
 from nexus_adaptacao.calendar_write_candidate import HttpResponse
 from nexus_adaptacao.family_calendar_write_pg import FamilyCalendarWritePG
 from nexus_adaptacao.family_calendar_pilot_composition import FamilyCalendarPilotComposition
@@ -33,7 +33,46 @@ def install_professional_structure(database):
  if source.count(guard)!=1:raise ValueError('Unexpected operator structure guard')
  maintenance('BEGIN;'+source.replace(guard,"current_database()<>'"+database+"'")+'COMMIT;',database)
 
-def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevault,*,lose_create_response=False,professional_notice=False,supervised=False,lifecycle=None,notice_recovery=False):
+def validate_process_checkpoint(value):
+ """Accept only bounded fictional provider state, never connections or custody."""
+ fields={'version','pid','confirm','event','sends','calls','checks','ack_observed'}
+ allowed_checks={'authority_binding_rls_not_caller_clinic_setting','runtime_cannot_mutate_authority',
+  'fresh_process_local_host_and_empty_handoff','authenticated_start_csrf_and_session_real_pg',
+  'webhook_unavailable_before_start','fictional_briefing_collected_before_offer',
+  'google_read_to_persisted_offer','selection_refresh_without_booking'}
+ if (type(value) is not dict or set(value)!=fields or type(value['version']) is not int
+     or value['version']!=1 or type(value['pid']) is not int or value['pid']<=0
+     or value['ack_observed'] is not True or type(value['confirm']) is not str
+     or type(value['checks']) is not dict or set(value['checks'])!=allowed_checks
+     or not all(v is True for v in value['checks'].values())):raise ValueError('Invalid fictional checkpoint')
+ if len(json.dumps(value).encode())>262144:raise ValueError('Checkpoint too large')
+ parsed=p._parse(value['confirm'].encode(),phone_id=PHONE)
+ if (parsed.get('kind')!='message' or parsed.get('input_kind')!='button_reply'
+     or parsed.get('sender')!=PATIENT or not parsed['provider_id'].startswith('wamid.synthetic.calendar.in.')):
+  raise ValueError('Invalid fictional confirmation')
+ event=value['event']
+ if (type(event) is not dict or event.get('summary')!='NEXUS - TESTE FICTICIO'
+     or event.get('etag')!='"synthetic-v1"' or event.get('status')!='confirmed'
+     or set(event)-{'id','summary','status','transparency','start','end','extendedProperties','etag'}):
+  raise ValueError('Invalid fictional event')
+ calls=value['calls'];sends=value['sends']
+ if (type(calls) is not list or not 1<=len(calls)<=100 or calls.count('POST')!=1
+     or any(c not in ('READ','GET','POST') for c in calls)
+     or type(sends) is not list or not 1<=len(sends)<=32):raise ValueError('Invalid fictional calls')
+ confirmations=0
+ for index,item in enumerate(sends):
+  if type(item) not in (list,tuple) or len(item)!=2:raise ValueError('Invalid fictional send')
+  payload,identity=item
+  if (type(payload) is not dict or payload.get('to')!=PATIENT
+      or payload.get('messaging_product')!='whatsapp'
+      or set(payload)-{'messaging_product','recipient_type','to','type','text','interactive'}
+      or identity!='wamid.synthetic.calendar.'+str(index)):raise ValueError('Invalid fictional send')
+  if payload.get('text',{}).get('body','').startswith('Agendamento de teste confirmado'):confirmations+=1
+ if confirmations!=1:raise ValueError('One fictional patient confirmation required')
+ return value
+
+
+def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevault,*,lose_create_response=False,professional_notice=False,supervised=False,lifecycle=None,notice_recovery=False,process_checkpoint=None,resume_checkpoint=None):
  exclusive_name(database)
  checked_dsn(dsn,database)
  if type(professional_notice) is not bool or (professional_notice and lose_create_response):
@@ -45,23 +84,35 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  if (type(notice_recovery) is not bool or (notice_recovery and
      (not professional_notice or not supervised or lifecycle is not None))):
   raise ValueError('Notice recovery requires supervised CREATE with professional channel')
- if professional_notice:install_professional_structure(database)
+ if ((process_checkpoint is not None and not callable(process_checkpoint))
+     or ((process_checkpoint is not None or resume_checkpoint is not None) and not notice_recovery)
+     or (process_checkpoint is not None and resume_checkpoint is not None)):
+  raise ValueError('Process checkpoint requires the isolated recovery rehearsal')
+ if resume_checkpoint is not None:validate_process_checkpoint(resume_checkpoint)
+ if professional_notice and resume_checkpoint is None:install_professional_structure(database)
  clock=lambda:datetime.now(timezone.utc)
  contact=p._digest(KEY,'family_contact',CLINIC,PATIENT)
- maintenance("INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES ('nexus-piloto','PAI','"+contact+"',true); INSERT INTO nexus_family_pilot_window(clinic_id,opens_at,closes_at) VALUES ('nexus-piloto',CURRENT_TIMESTAMP-interval '1 second',CURRENT_TIMESTAMP+interval '299 seconds');",database)
- if lifecycle or notice_recovery:
-  maintenance("""BEGIN;
-   INSERT INTO nexus_family_pilot_window_history
-    (run_id,clinic_id,opens_at,closes_at,duration_seconds,source_created_at,
-     previous_run_id,actor_id,approval_id,reason,recorded_at)
-   SELECT 'synthetic-replay-run',clinic_id,opens_at,opens_at+interval '2 hours',7200,
-    created_at,NULL,'synthetic-actor','synthetic-approval','disposable rehearsal only',clock_timestamp()
-   FROM nexus_family_pilot_window WHERE clinic_id='nexus-piloto';
-   UPDATE nexus_family_pilot_window SET duration_seconds=7200,
-    closes_at=opens_at+interval '2 hours',active_run_id='synthetic-replay-run'
-   WHERE clinic_id='nexus-piloto';
-   COMMIT;""",database)
+ if resume_checkpoint is None:
+  maintenance("INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES ('nexus-piloto','PAI','"+contact+"',true); INSERT INTO nexus_family_pilot_window(clinic_id,opens_at,closes_at) VALUES ('nexus-piloto',CURRENT_TIMESTAMP-interval '1 second',CURRENT_TIMESTAMP+interval '299 seconds');",database)
+  if lifecycle or notice_recovery:
+   maintenance("""BEGIN;
+    INSERT INTO nexus_family_pilot_window_history
+     (run_id,clinic_id,opens_at,closes_at,duration_seconds,source_created_at,
+      previous_run_id,actor_id,approval_id,reason,recorded_at)
+    SELECT 'synthetic-replay-run',clinic_id,opens_at,opens_at+interval '2 hours',7200,
+     created_at,NULL,'synthetic-actor','synthetic-approval','disposable rehearsal only',clock_timestamp()
+    FROM nexus_family_pilot_window WHERE clinic_id='nexus-piloto';
+    UPDATE nexus_family_pilot_window SET duration_seconds=7200,
+     closes_at=opens_at+interval '2 hours',active_run_id='synthetic-replay-run'
+    WHERE clinic_id='nexus-piloto';
+    COMMIT;""",database)
  event=[None];sends=[];timers=[];checks={};seq=0;last_raw=[None];recovery_ready=[False]
+ acknowledged={};completed_responses={}
+ if resume_checkpoint is not None:
+  event[0]=copy.deepcopy(resume_checkpoint['event'])
+  sends.extend(copy.deepcopy(resume_checkpoint['sends']))
+  calls.extend(resume_checkpoint['calls'])
+  checks.update(resume_checkpoint['checks'])
  def query(sql,args=None):
   with connect() as c:return c.execute(sql,args).fetchall()
  with connect() as c:
@@ -117,6 +168,13 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
   control=OperatorSupervisorControl(runtime=runtime,resolver=worker._authority._reader._resolve,
    origin='https://fixture.invalid',clock=clock,host_builder=lambda environ,context:host,enabled=True)
   control.initialize_worker(SimpleNamespace(cfg=SimpleNamespace(workers=1,threads=2)))
+  if process_checkpoint is not None or resume_checkpoint is not None:
+   assert host._pid==os.getpid() and host._handoff._pid==os.getpid()
+   assert host._thread is None and host._handoff._entry is None
+   try:host._queue.take()
+   except QueueUnavailable:pass
+   else:raise AssertionError('New host queue was not empty')
+   checks['fresh_process_local_host_and_empty_handoff']=True
   task_done=Event();task_done.set();original_publish=host._queue.publish
   def observe_publish(ticket,task,cleanup):
    task_done.clear()
@@ -170,10 +228,15 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
      checks['professional_receipt_durable_before_ack']=True
     else:
      assert query('SELECT count(*) FROM nexus_family_pilot_events WHERE clinic_id=%s AND event_digest=%s',(CLINIC,digest))==[(1,)]
+    acknowledged[digest]=status
   sig=hmac.new(SECRET,raw,hashlib.sha256).hexdigest() if valid else '0'*64
+  parsed=p._parse(raw,phone_id=PHONE)
+  response_digest=p._digest(KEY,'family_pilot_event',CLINIC,parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+  response_complete=CompletionEvent();completed_responses[response_digest]=response_complete
   target=control if supervised else application
   options={} if supervised else dict(calendar_pilot=composition,recipient_handoff=handoff,pilot_queue=queue)
   body=b''.join(target({'PATH_INFO':'/webhooks/whatsapp','REQUEST_METHOD':'POST','CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),'QUERY_STRING':'','wsgi.input':io.BytesIO(raw),'HTTP_X_HUB_SIGNATURE_256':'sha256='+sig},ack,**options))
+  response_complete.set()  # WSGI iterable fully consumed, before awaiting worker.
   if supervised:
    assert task_done.wait(15) and not task_errors,'Supervised task failed or timed out'
   elif result['status']=='200 OK':
@@ -199,43 +262,65 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
     assert status=='200 OK' and result['supervisor_active'] and host._thread.is_alive()
     checks['authenticated_start_csrf_and_session_real_pg']=True
     checks['webhook_unavailable_before_start']=True
-   for text in ('NEXUS PILOTO','1','1','2'):send(text)
-   assert query('SELECT stage,motive,visit_kind,exams,exam_kind FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))==[('slots','avaliacao_ficticia','primeira_consulta','nao',None)]
-   checks['fictional_briefing_collected_before_offer']=True
-   offer=json.loads(query('SELECT offer_snapshot FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))[0][0])
-   assert offer['ttl_seconds']==300 and offer['calendar_bindings'];slot=offer['options'][0][0]
-   assert calls.count('READ')>=1;checks['google_read_to_persisted_offer']=True
-   send(p._offer_code(offer,slot,'select',KEY),'list_reply')
-   assert query('SELECT count(*) FROM nexus_family_pilot_bookings')==[(0,)]
-   assert calls.count('READ')>=2;checks['selection_refresh_without_booking']=True
-   offer=json.loads(query('SELECT offer_snapshot FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))[0][0])
-   try:
-    if notice_recovery:
-     # Fault injection after patient acceptance, before any professional claim.
-     # This is a boundary failure, not an OS process kill/restart demonstration.
-     with patch('nexus_adaptacao.family_professional_notice.notify_applied_booking',
-                side_effect=RuntimeError('Synthetic interruption before notice claim')) as interrupted_notice:
+   if resume_checkpoint is not None:
+    confirm=resume_checkpoint['confirm'].encode()
+   else:
+    for text in ('NEXUS PILOTO','1','1','2'):send(text)
+    assert query('SELECT stage,motive,visit_kind,exams,exam_kind FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))==[('slots','avaliacao_ficticia','primeira_consulta','nao',None)]
+    checks['fictional_briefing_collected_before_offer']=True
+    offer=json.loads(query('SELECT offer_snapshot FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))[0][0])
+    assert offer['ttl_seconds']==300 and offer['calendar_bindings'];slot=offer['options'][0][0]
+    assert calls.count('READ')>=1;checks['google_read_to_persisted_offer']=True
+    send(p._offer_code(offer,slot,'select',KEY),'list_reply')
+    assert query('SELECT count(*) FROM nexus_family_pilot_bookings')==[(0,)]
+    assert calls.count('READ')>=2;checks['selection_refresh_without_booking']=True
+    offer=json.loads(query('SELECT offer_snapshot FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))[0][0])
+    try:
+     if notice_recovery:
+      # Fault injection after patient acceptance, before any professional claim.
+      # This is a boundary failure, not an OS process kill/restart demonstration.
+      def interrupted(*args,**kwargs):
+       if process_checkpoint is not None:
+        raw=last_raw[0]
+        parsed=p._parse(raw,phone_id=PHONE)
+        source=p._digest(KEY,'family_pilot_event',CLINIC,parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+        # query() opens another connection, so uncommitted rows cannot pass.
+        assert query('''SELECT e.delivery_state,count(r.event_digest)
+         FROM nexus_family_pilot_events e JOIN nexus_family_reply_refs r
+          ON r.clinic_id=e.clinic_id AND r.event_digest=e.event_digest
+         WHERE e.clinic_id=%s AND e.event_digest=%s AND e.sender_digest=%s
+         GROUP BY e.delivery_state''',(CLINIC,source,contact))==[('accepted',1)]
+        assert query('SELECT count(*) FROM nexus_operator_whatsapp_attempts')==[(0,)]
+        assert completed_responses[source].wait(2) and acknowledged.get(source)=='200 OK'
+        saved=dict(version=1,pid=os.getpid(),confirm=raw.decode(),event=copy.deepcopy(event[0]),
+         sends=copy.deepcopy(sends),calls=list(calls),checks=dict(checks),ack_observed=True)
+        validate_process_checkpoint(saved)
+        process_checkpoint(saved)
+        raise AssertionError('Checkpoint callback returned without process termination')
+       raise RuntimeError('Synthetic interruption before notice claim')
+      with patch('nexus_adaptacao.family_professional_notice.notify_applied_booking',
+                 side_effect=interrupted) as interrupted_notice:
+       confirm=send(p._offer_code(offer,slot,'confirm',KEY),'button_reply')
+       interrupted_notice.assert_called_once()
+     else:
       confirm=send(p._offer_code(offer,slot,'confirm',KEY),'button_reply')
-      interrupted_notice.assert_called_once()
-    else:
-     confirm=send(p._offer_code(offer,slot,'confirm',KEY),'button_reply')
-   except PermissionError:
-    if not lose_create_response:raise
-    confirm=last_raw[0]
-    assert query('SELECT state FROM nexus_family_calendar_writes')==[('unknown',)]
-    assert query('SELECT state,occupancy_state FROM trinity_test_booking_claim')==[('unknown','held')]
-    assert not any('confirmado na agenda' in json.dumps(payload) for payload,_ in sends)
-    operation=query('SELECT operation_id FROM nexus_family_calendar_writes')[0][0]
-    recovery_ready[0]=True
-    before=list(calls)
-    result=worker.run_once(clinic_id=CLINIC,operation_id=operation)
-    assert result.state=='applied' and calls[len(before):]==['GET']
-    parsed=p._parse(confirm,phone_id=PHONE)
-    digest=p._digest(KEY,'family_pilot_event',CLINIC,parsed['kind'],parsed['provider_id'],parsed.get('status',''))
-    from nexus_adaptacao.family_pilot_send_once import send_prepared_reply_once
-    sent=send_prepared_reply_once(env,clinic_id=CLINIC,sender=PATIENT,event_digest=digest,pre_http_check=lambda:bool(composition._adapter._candidate.check_ready()))
-    assert sent['meta_accepted']
-    checks['unknown_create_reconciled_get_only_no_duplicate']=True
+    except PermissionError:
+     if not lose_create_response:raise
+     confirm=last_raw[0]
+     assert query('SELECT state FROM nexus_family_calendar_writes')==[('unknown',)]
+     assert query('SELECT state,occupancy_state FROM trinity_test_booking_claim')==[('unknown','held')]
+     assert not any('confirmado na agenda' in json.dumps(payload) for payload,_ in sends)
+     operation=query('SELECT operation_id FROM nexus_family_calendar_writes')[0][0]
+     recovery_ready[0]=True
+     before=list(calls)
+     result=worker.run_once(clinic_id=CLINIC,operation_id=operation)
+     assert result.state=='applied' and calls[len(before):]==['GET']
+     parsed=p._parse(confirm,phone_id=PHONE)
+     digest=p._digest(KEY,'family_pilot_event',CLINIC,parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+     from nexus_adaptacao.family_pilot_send_once import send_prepared_reply_once
+     sent=send_prepared_reply_once(env,clinic_id=CLINIC,sender=PATIENT,event_digest=digest,pre_http_check=lambda:bool(composition._adapter._candidate.check_ready()))
+     assert sent['meta_accepted']
+     checks['unknown_create_reconciled_get_only_no_duplicate']=True
 
    assert query('SELECT count(*) FROM nexus_family_pilot_bookings')==[(1,)]
    assert query('SELECT motive,visit_kind,exams,exam_kind FROM nexus_family_pilot_bookings WHERE contact_digest=%s',(contact,))==[('avaliacao_ficticia','primeira_consulta','nao',None)]

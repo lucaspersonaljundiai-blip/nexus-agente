@@ -25,7 +25,7 @@ from nexus_adaptacao.operator_pilot_scope_pg import OperatorPilotScopeRepository
 
 
 @contextmanager
-def synthetic_authority(dsn, database, *, changes=False):
+def prepared_synthetic_authority(dsn, database, *, changes=False):
  exclusive_name(database)
  checked_dsn(dsn,database)
  if type(changes) is not bool:raise ValueError()
@@ -92,22 +92,48 @@ def synthetic_authority(dsn, database, *, changes=False):
   maintenance(sql.SQL('INSERT INTO nexus_operator_pilot_scope_v1.scopes (binding_hash,revision,valid_until,enabled,revoked,key_id,nonce,ciphertext) SELECT {},revision,valid_until,enabled,revoked,key_id,nonce,ciphertext FROM nexus_operator_pilot_scope_v1.scopes WHERE binding_hash={}').format(sql.Literal(foreign),sql.Literal(f.sh)).as_string(),database)
   assert maintenance('SELECT count(*) FROM nexus_operator_pilot_scope_v1.scopes;',database)=='2'
 
-  clock=lambda:datetime.now(timezone.utc)
-  def connect():return psycopg.connect(dsn,connect_timeout=5,options='-c statement_timeout=10000 -c lock_timeout=3000')
-  store=PostgresOperatorLoginStore(connect,a.cipher,index_key=a.key)
-  resolver=GoogleOAuthOperatorSessionResolver(origin='https://fixture.invalid',load_session_by_digest=store.load_session_by_digest,clock=clock)
-  policy=PostgresCalendarReadPolicyRepository(connect,a.cipher,index_key=a.key,clock=clock)
-  vault=PostgresOAuthStorage(connect,a.cipher,index_key=a.key,clock=clock,identity_profile_enabled=True)
-  calls=[]
-  def page(url,headers):calls.append('READ');return {'items':[]}
-  reader=GoogleOperatorCalendarReader(resolve_operator=resolver,load_read_policy=policy.load_read_policy,load_credential=vault.load_read_credential,page_loader=page,clock=clock,enabled=True)
-  authority=CurrentOperatorReadAuthority(reader=reader,environ=a.env,binding=a.binding,connect=connect,cipher=a.cipher,index_key=a.key,clock=clock,enabled=True)
-  snapshot=OperatorSnapshotReader(reader=reader,environ=a.env,binding=a.binding,enabled=True)
-  scope=OperatorPilotScopeRepository(authority=authority,service_id='service',clock=clock,enabled=True)
-  provider=build_scoped_current_family_provider(scope_repository=scope,snapshot_reader=snapshot,enabled=True)
-  from nexus_adaptacao.google_write_policy_pg import PostgresWritePolicyRepository
-  writepolicies=PostgresWritePolicyRepository(connect,a.cipher,index_key=a.key,clock=clock)
-  writevault=PostgresWriteCredentialVault(connect,a.cipher,index_key=a.key,clock=clock)
-  yield provider,calls,connect,snapshot,writepolicies,writevault
+  assert a.key==b'i'*32
+  yield dict(environ=dict(a.env),binding=list(a.binding))
  finally:
   f.doCleanups()
+
+
+def mount_synthetic_authority(dsn,database,material):
+ """Build fresh process-local objects from the already seeded synthetic custody.
+
+ Only fixed test keys/cookie/binding are accepted. No real custody is restored.
+ DSN stays in memory; children receive it through multiprocessing's private IPC.
+ """
+ exclusive_name(database);checked_dsn(dsn,database)
+ expected=dict(environ={'wsgi.url_scheme':'https','HTTP_HOST':'fixture.invalid',
+  'HTTP_COOKIE':'__Host-nexus_operator_session='+'s'*43},
+  binding=['operator','nexus-piloto','test@example.invalid','subject','professional','unit'])
+ if type(material) is not dict or material!=expected:raise ValueError('Synthetic material required')
+ from test_family_current_read_authority_pg import Keys
+ from nexus_adaptacao.google_oauth_pg_storage import EnvelopeCipher
+ from nexus_adaptacao.google_oauth_write_vault_pg import PostgresWriteCredentialVault
+ cipher=EnvelopeCipher(Keys());index_key=b'i'*32
+ clock=lambda:datetime.now(timezone.utc)
+ def connect():return psycopg.connect(dsn,connect_timeout=5,options='-c statement_timeout=10000 -c lock_timeout=3000')
+ store=PostgresOperatorLoginStore(connect,cipher,index_key=index_key)
+ resolver=GoogleOAuthOperatorSessionResolver(origin='https://fixture.invalid',load_session_by_digest=store.load_session_by_digest,clock=clock)
+ policy=PostgresCalendarReadPolicyRepository(connect,cipher,index_key=index_key,clock=clock)
+ vault=PostgresOAuthStorage(connect,cipher,index_key=index_key,clock=clock,identity_profile_enabled=True)
+ calls=[]
+ def page(url,headers):calls.append('READ');return {'items':[]}
+ reader=GoogleOperatorCalendarReader(resolve_operator=resolver,load_read_policy=policy.load_read_policy,load_credential=vault.load_read_credential,page_loader=page,clock=clock,enabled=True)
+ authority=CurrentOperatorReadAuthority(reader=reader,environ=material['environ'],binding=tuple(material['binding']),connect=connect,cipher=cipher,index_key=index_key,clock=clock,enabled=True)
+ snapshot=OperatorSnapshotReader(reader=reader,environ=material['environ'],binding=tuple(material['binding']),enabled=True)
+ scope=OperatorPilotScopeRepository(authority=authority,service_id='service',clock=clock,enabled=True)
+ provider=build_scoped_current_family_provider(scope_repository=scope,snapshot_reader=snapshot,enabled=True)
+ from nexus_adaptacao.google_write_policy_pg import PostgresWritePolicyRepository
+ writepolicies=PostgresWritePolicyRepository(connect,cipher,index_key=index_key,clock=clock)
+ writevault=PostgresWriteCredentialVault(connect,cipher,index_key=index_key,clock=clock)
+ return provider,calls,connect,snapshot,writepolicies,writevault
+
+
+@contextmanager
+def synthetic_authority(dsn,database,*,changes=False):
+ """Compatibility wrapper for the existing single-process rehearsals."""
+ with prepared_synthetic_authority(dsn,database,changes=changes) as material:
+  yield mount_synthetic_authority(dsn,database,material)
