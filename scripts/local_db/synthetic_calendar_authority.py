@@ -25,14 +25,31 @@ from nexus_adaptacao.operator_pilot_scope_pg import OperatorPilotScopeRepository
 
 
 @contextmanager
-def synthetic_authority(dsn, database):
+def synthetic_authority(dsn, database, *, changes=False):
  exclusive_name(database)
  checked_dsn(dsn,database)
+ if type(changes) is not bool:raise ValueError()
  now=datetime.now(timezone.utc).replace(microsecond=0)
  f=fixture.Tests('runTest')
  try:
   with patch.object(clock_fixture,'datetime',return_value=now):f.setUp()
   a=f.a; r=a.row
+  if changes:
+   import copy,hashlib
+   from datetime import timedelta
+   from nexus_adaptacao.google_approved_service_config_pg import _canonical
+   data=json.loads(a.cipher.open('approved-service-config-v1',f.ch,f.approved[9:]))
+   second=copy.deepcopy(data['content']['scheduling_rules']['candidates'][0])
+   second['slot_id']='slot-second'
+   for key in ('start','end'):
+    second[key]=(datetime.fromisoformat(second[key])+timedelta(hours=2)).isoformat(timespec='microseconds')
+   data['content']['scheduling_rules']['candidates'].append(second)
+   digest=hashlib.sha256(_canonical(data).encode()).hexdigest()
+   f.approved[4]=bytes.fromhex(digest)
+   f.approved[9:]=a.cipher.seal('approved-service-config-v1',f.ch,_canonical(data).encode())
+   scope_data=json.loads(a.cipher.open('operator-pilot-scope-v1',f.sh,f.scope[4:]))
+   scope_data['config_digest']=digest
+   f.scope[4:]=a.cipher.seal('operator-pilot-scope-v1',f.sh,_canonical(scope_data).encode())
   text=(ROOT/'scripts/local_db/authority_structure.sql').read_text()
   guard="current_database()<>'nexus_pilot_local'"
   assert text.count(guard)==1
@@ -69,6 +86,7 @@ def synthetic_authority(dsn, database):
   seed('nexus_approved_service_config_v1.revisions',['binding_hash','revision','source_ref','config_digest','valid_from','valid_until','approved_at','supersedes_revision','key_id','nonce','ciphertext'],[f.ch,ap[3],ap[0],*ap[4:]],'binding_hash',f.ch)
   seed('nexus_approved_service_config_v1.heads',['binding_hash','source_ref','revision','updated_at','revoked_at','revocation_ref'],[f.ch,ap[0],ap[3],ap[7],None,None],'binding_hash',f.ch)
   maintenance('BEGIN;'+ ';'.join(inserts+policies)+';COMMIT;',database)
+  if changes:maintenance('UPDATE nexus_google_write_policy_v1.policies SET cancel_authorized=true,reschedule_authorized=true;',database)
   # A foreign opaque binding canary must remain invisible to the runtime.
   foreign=bytes([f.sh[0]^255])+f.sh[1:]
   maintenance(sql.SQL('INSERT INTO nexus_operator_pilot_scope_v1.scopes (binding_hash,revision,valid_until,enabled,revoked,key_id,nonce,ciphertext) SELECT {},revision,valid_until,enabled,revoked,key_id,nonce,ciphertext FROM nexus_operator_pilot_scope_v1.scopes WHERE binding_hash={}').format(sql.Literal(foreign),sql.Literal(f.sh)).as_string(),database)

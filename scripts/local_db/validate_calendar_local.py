@@ -33,11 +33,15 @@ def install_professional_structure(database):
  if source.count(guard)!=1:raise ValueError('Unexpected operator structure guard')
  maintenance('BEGIN;'+source.replace(guard,"current_database()<>'"+database+"'")+'COMMIT;',database)
 
-def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevault,*,lose_create_response=False,professional_notice=False):
+def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevault,*,lose_create_response=False,professional_notice=False,supervised=False,lifecycle=None):
  exclusive_name(database)
  checked_dsn(dsn,database)
  if type(professional_notice) is not bool or (professional_notice and lose_create_response):
   raise ValueError('Professional journey supports normal CREATE only')
+ if type(supervised) is not bool or (supervised and lose_create_response):
+  raise ValueError('Supervised rehearsal supports normal CREATE only')
+ if lifecycle not in (None,'cancel','reschedule') or (lifecycle and not supervised):
+  raise ValueError('Lifecycle rehearsal requires supervised mode')
  if professional_notice:install_professional_structure(database)
  clock=lambda:datetime.now(timezone.utc)
  contact=p._digest(KEY,'family_contact',CLINIC,PATIENT)
@@ -60,6 +64,14 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
   calls.append(request.method)
   if request.method=='GET' and event[0] and lose_create_response and not recovery_ready[0]:return HttpResponse(503)
   if request.method=='GET':return HttpResponse(200,copy.deepcopy(event[0])) if event[0] else HttpResponse(404)
+  if request.method in ('PATCH','DELETE'):
+   assert lifecycle and event[0] is not None
+   assert query("SELECT count(*) FROM morpheus_changes_v1.operations WHERE state='claimed'")==[(1,)]
+   if request.method=='DELETE':
+    assert lifecycle=='cancel';event[0]=None;return HttpResponse(204)
+   assert lifecycle=='reschedule'
+   event[0].update(copy.deepcopy(request.body));event[0]['etag']='"synthetic-v2"'
+   return HttpResponse(200,copy.deepcopy(event[0]))
   assert request.method=='POST' and event[0] is None
   assert query("SELECT count(*) FROM nexus_family_calendar_writes WHERE state='attempted'")==[(1,)]
   event[0]=copy.deepcopy(request.body);event[0]['etag']='"synthetic-v1"'
@@ -71,7 +83,42 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  def schedule(deadline,callback):
   timer=Timer(max(0,(deadline-clock()).total_seconds()),callback);timer.daemon=True;timer.start();timers.append(timer);return timer
  handoff=EphemeralRecipientHandoff(worker=worker,schedule_expiry=schedule,clock=clock,enabled=True)
+ if lifecycle:
+  from nexus_adaptacao.family_cancel_integration_pg import FamilyCancelIntegrationPG,stage_initial_booking
+  composition._cancel=FamilyCancelIntegrationPG(provider=provider,factory=composition._adapter._candidate,
+   enabled=True,cancel_enabled=True,reschedule_enabled=True)
+  composition._cancel._refresh=lambda clinic,active:worker.refresh_before_offer(clinic_id=clinic,still_active=active)
+  composition._adapter._stage_initial_booking=stage_initial_booking
  queue=ReservedQueue(capacity=2,enabled=True)
+ control=None;host=None;task_done=None;task_errors=[]
+ if supervised:
+  from threading import Event
+  from types import SimpleNamespace
+  from nexus_adaptacao.google_integration_runtime import GoogleIntegrationRuntime
+  from nexus_adaptacao.family_supervised_host import create_supervised_host
+  from nexus_adaptacao.operator_supervisor_control import OperatorSupervisorControl,START,STOP
+  runtime=GoogleIntegrationRuntime({'NEXUS_GOOGLE_ORIGIN':'https://fixture.invalid'},read_reader_factory=lambda oauth:worker._authority._reader)
+  host=create_supervised_host(google_runtime=runtime,worker=worker,clock=clock,capacity=2,enabled=True)
+  control=OperatorSupervisorControl(runtime=runtime,resolver=worker._authority._reader._resolve,
+   origin='https://fixture.invalid',clock=clock,host_builder=lambda environ,context:host,enabled=True)
+  control.initialize_worker(SimpleNamespace(cfg=SimpleNamespace(workers=1,threads=2)))
+  task_done=Event();task_done.set();original_publish=host._queue.publish
+  def observe_publish(ticket,task,cleanup):
+   task_done.clear()
+   def observed_task():
+    try:return task()
+    except BaseException as exc:
+     task_errors.append(type(exc).__name__);raise
+    finally:task_done.set()
+   return original_publish(ticket,observed_task,cleanup)
+  host._queue.publish=observe_publish
+  def operate(path,csrf=None):
+   out={};context=worker._authority._context
+   req=dict(snapshot._environ,REQUEST_METHOD='POST',PATH_INFO=path,
+    HTTP_ORIGIN='https://fixture.invalid',CONTENT_LENGTH='0',QUERY_STRING='',
+    HTTP_X_CSRF_TOKEN=context.csrf_token if csrf is None else csrf)
+   body=b''.join(control(req,lambda status,headers:out.update(status=status)))
+   return out['status'],json.loads(body)
  env={'NEXUS_META_PROBE_ENABLED':'1','NEXUS_META_APP_SECRET':SECRET.decode(),'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({CLINIC:PHONE}),'NEXUS_META_FAMILY_PILOT_ENABLED':'1','NEXUS_META_TEST_PHONE_NUMBER_ID':PHONE,'NEXUS_META_EVENT_DIGEST_KEY':KEY.decode(),'NEXUS_META_POSTGRES_DSN':dsn,'NEXUS_META_FAMILY_PILOT_SEND_ENABLED':'1','NEXUS_META_FAMILY_SEND_APPROVED':'1','NEXUS_FAMILY_SEND_ALLOWED_ROLE':'PAI','NEXUS_META_ACCESS_TOKEN':'synthetic-never-real-'+'x'*40,'NEXUS_META_GRAPH_VERSION':'v24.0','NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED':'1'}
  if professional_notice:
   env.update({'NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED':'1',
@@ -109,8 +156,12 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
     else:
      assert query('SELECT count(*) FROM nexus_family_pilot_events WHERE clinic_id=%s AND event_digest=%s',(CLINIC,digest))==[(1,)]
   sig=hmac.new(SECRET,raw,hashlib.sha256).hexdigest() if valid else '0'*64
-  body=b''.join(application({'PATH_INFO':'/webhooks/whatsapp','REQUEST_METHOD':'POST','CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),'QUERY_STRING':'','wsgi.input':io.BytesIO(raw),'HTTP_X_HUB_SIGNATURE_256':'sha256='+sig},ack,calendar_pilot=composition,recipient_handoff=handoff,pilot_queue=queue))
-  if result['status']=='200 OK':
+  target=control if supervised else application
+  options={} if supervised else dict(calendar_pilot=composition,recipient_handoff=handoff,pilot_queue=queue)
+  body=b''.join(target({'PATH_INFO':'/webhooks/whatsapp','REQUEST_METHOD':'POST','CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),'QUERY_STRING':'','wsgi.input':io.BytesIO(raw),'HTTP_X_HUB_SIGNATURE_256':'sha256='+sig},ack,**options))
+  if supervised:
+   assert task_done.wait(15) and not task_errors,'Supervised task failed or timed out'
+  elif result['status']=='200 OK':
    try:task=queue.take()
    except QueueUnavailable:pass
    else:task()
@@ -123,7 +174,16 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
   last_raw[0]=raw
   status,body=request(raw);assert status=='200 OK',(status,body.decode());return raw
  try:
-  with patch.dict(os.environ,env,clear=True),patch('urllib.request.build_opener',return_value=Transport()):
+  with patch.dict(os.environ,env,clear=True),patch('urllib.request.build_opener',return_value=Transport()),patch('socket.create_connection',side_effect=AssertionError('External network forbidden')):
+   if supervised:
+    out={}
+    b''.join(control({'PATH_INFO':'/webhooks/whatsapp'},lambda status,headers:out.update(status=status)))
+    assert out['status']=='503 Service Unavailable'
+    assert operate(START,csrf='invalid')[0]=='403 Forbidden' and host._thread is None
+    status,result=operate(START)
+    assert status=='200 OK' and result['supervisor_active'] and host._thread.is_alive()
+    checks['authenticated_start_csrf_and_session_real_pg']=True
+    checks['webhook_unavailable_before_start']=True
    for text in ('NEXUS PILOTO','1','1','2'):send(text)
    assert query('SELECT stage,motive,visit_kind,exams,exam_kind FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))==[('slots','avaliacao_ficticia','primeira_consulta','nao',None)]
    checks['fictional_briefing_collected_before_offer']=True
@@ -188,9 +248,40 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
    assert replay_status=='200 OK' and (len(sends),calls.count('POST'))==previous
    checks['confirmation_replay_no_extra_event_or_send']=True
    checks['committed_before_ack']=True
+   if lifecycle:
+    old_event=copy.deepcopy(event[0])
+    send('CANCELAR' if lifecycle=='cancel' else 'REMARCAR')
+    assert event[0]==old_event and calls.count('PATCH')==calls.count('DELETE')==0
+    challenge,snapshot_json=query('SELECT challenge,snapshot_json FROM nexus_family_cancel_confirmations')[0]
+    button=composition._cancel._button(KEY,CLINIC,contact,challenge,snapshot_json,'confirm')
+    change_raw=send(button,'button_reply')
+    assert query('SELECT operation,state FROM morpheus_changes_v1.operations')==[(lifecycle,'applied')]
+    assert query('SELECT active,pending,revision FROM morpheus_changes_v1.bookings')==[(lifecycle=='reschedule',None,1)]
+    assert calls.count('DELETE' if lifecycle=='cancel' else 'PATCH')==1
+    if lifecycle=='cancel':assert event[0] is None
+    else:
+     target=json.loads(snapshot_json)['target']
+     from nexus_adaptacao.calendar_write_candidate import _instant
+     assert event[0]['id']==old_event['id'] and event[0]['start']['dateTime']==_instant(datetime.fromisoformat(target['start']))
+     assert event[0]['end']['dateTime']==_instant(datetime.fromisoformat(target['end']))
+     assert query('SELECT starts,ends FROM morpheus_changes_v1.bookings')==[(datetime.fromisoformat(target['start']),datetime.fromisoformat(target['end']))]
+    assert len(patient_sends())>0 and ('Cancelamento' if lifecycle=='cancel' else 'Remarcacao') in json.dumps(patient_sends()[-1][0])
+    assert len([x for x in sends if x[0]['to']==PROFESSIONAL])==1
+    previous_change=(len(sends),len(calls))
+    replay_change,_=request(change_raw)
+    assert replay_change=='503 Service Unavailable' and (len(sends),len(calls))==previous_change
+    checks[lifecycle+'_two_decisions_applied_and_patient_notified']=True
+    checks[lifecycle+'_replay_503_without_new_effects']=True
+   if supervised:
+    status,result=operate(STOP)
+    assert status=='200 OK' and result['shutdown_complete'] and not host._thread.is_alive()
+    checks['supervised_consumer_completed_signed_journey']=True
+    checks['authenticated_stop_consumer_terminated']=True
    if lose_create_response:assert checks.get('unknown_create_reconciled_get_only_no_duplicate') is True
    return checks
  finally:
+  if control is not None:control.close()
+  if host is not None:assert host.stop(timeout=2),'Consumer still running'
   queue.shutdown();handoff.cancel()
   for timer in timers:timer.cancel()
 

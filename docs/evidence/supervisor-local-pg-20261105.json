@@ -1,0 +1,177 @@
+{
+  "date": "2026-11-05",
+  "base_sha": "09084e729a5c4bcd2589f3e1b2cbc170bee396f1",
+  "environment": {
+    "os": "Windows / Ubuntu WSL 2",
+    "python": "3.14.4",
+    "postgresql": "18.6",
+    "application_role": "nexus_pilot_runtime_v1"
+  },
+  "cases": [
+    {
+      "authority": "SYNTHETIC_FIXTURES",
+      "case": "create",
+      "checks": {
+        "authenticated_start_csrf_and_session_real_pg": true,
+        "authenticated_stop_consumer_terminated": true,
+        "authority_binding_rls_not_caller_clinic_setting": true,
+        "committed_before_ack": true,
+        "confirmation_after_google_applied": true,
+        "confirmation_replay_no_extra_event_or_send": true,
+        "distinct_patient_and_professional_recipients": true,
+        "fictional_briefing_collected_before_offer": true,
+        "fictional_briefing_persisted_in_booking": true,
+        "google_read_to_persisted_offer": true,
+        "one_confirmed_booking_google_event_and_shared_hold": true,
+        "patient_receipt_correlated": true,
+        "professional_receipt_durable_before_ack": true,
+        "professional_send_after_durable_applied_and_patient_acceptance": true,
+        "professional_signed_receipt_same_create_operation": true,
+        "runtime_cannot_mutate_authority": true,
+        "selection_refresh_without_booking": true,
+        "supervised_consumer_completed_signed_journey": true,
+        "webhook_unavailable_before_start": true
+      },
+      "exclusive_database_removed": true,
+      "google_and_meta": "SIMULATED",
+      "ingress_transport": "IN_PROCESS_WSGI",
+      "limitations": [
+        "synthetic_authority_and_providers",
+        "first_change_only",
+        "change_replay_requires_reconciliation",
+        "no_professional_notice_for_changes"
+      ],
+      "persistent_database_written": false,
+      "real_integrated_acceptance": false,
+      "real_provider_calls": 0,
+      "sql": "REAL_POSTGRESQL",
+      "supervisor_start_called": true,
+      "supervisor_stopped": true
+    },
+    {
+      "authority": "SYNTHETIC_FIXTURES",
+      "case": "cancel",
+      "checks": {
+        "authenticated_start_csrf_and_session_real_pg": true,
+        "authenticated_stop_consumer_terminated": true,
+        "authority_binding_rls_not_caller_clinic_setting": true,
+        "cancel_replay_503_without_new_effects": true,
+        "cancel_two_decisions_applied_and_patient_notified": true,
+        "committed_before_ack": true,
+        "confirmation_after_google_applied": true,
+        "confirmation_replay_no_extra_event_or_send": true,
+        "distinct_patient_and_professional_recipients": true,
+        "fictional_briefing_collected_before_offer": true,
+        "fictional_briefing_persisted_in_booking": true,
+        "google_read_to_persisted_offer": true,
+        "one_confirmed_booking_google_event_and_shared_hold": true,
+        "patient_receipt_correlated": true,
+        "professional_receipt_durable_before_ack": true,
+        "professional_send_after_durable_applied_and_patient_acceptance": true,
+        "professional_signed_receipt_same_create_operation": true,
+        "runtime_cannot_mutate_authority": true,
+        "selection_refresh_without_booking": true,
+        "supervised_consumer_completed_signed_journey": true,
+        "webhook_unavailable_before_start": true
+      },
+      "exclusive_database_removed": true,
+      "google_and_meta": "SIMULATED",
+      "ingress_transport": "IN_PROCESS_WSGI",
+      "limitations": [
+        "synthetic_authority_and_providers",
+        "first_change_only",
+        "change_replay_requires_reconciliation",
+        "no_professional_notice_for_changes"
+      ],
+      "persistent_database_written": false,
+      "real_integrated_acceptance": false,
+      "real_provider_calls": 0,
+      "sql": "REAL_POSTGRESQL",
+      "supervisor_start_called": true,
+      "supervisor_stopped": true
+    },
+    {
+      "authority": "SYNTHETIC_FIXTURES",
+      "case": "reschedule",
+      "checks": {
+        "authenticated_start_csrf_and_session_real_pg": true,
+        "authenticated_stop_consumer_terminated": true,
+        "authority_binding_rls_not_caller_clinic_setting": true,
+        "committed_before_ack": true,
+        "confirmation_after_google_applied": true,
+        "confirmation_replay_no_extra_event_or_send": true,
+        "distinct_patient_and_professional_recipients": true,
+        "fictional_briefing_collected_before_offer": true,
+        "fictional_briefing_persisted_in_booking": true,
+        "google_read_to_persisted_offer": true,
+        "one_confirmed_booking_google_event_and_shared_hold": true,
+        "patient_receipt_correlated": true,
+        "professional_receipt_durable_before_ack": true,
+        "professional_send_after_durable_applied_and_patient_acceptance": true,
+        "professional_signed_receipt_same_create_operation": true,
+        "reschedule_replay_503_without_new_effects": true,
+        "reschedule_two_decisions_applied_and_patient_notified": true,
+        "runtime_cannot_mutate_authority": true,
+        "selection_refresh_without_booking": true,
+        "supervised_consumer_completed_signed_journey": true,
+        "webhook_unavailable_before_start": true
+      },
+      "exclusive_database_removed": true,
+      "google_and_meta": "SIMULATED",
+      "ingress_transport": "IN_PROCESS_WSGI",
+      "limitations": [
+        "synthetic_authority_and_providers",
+        "first_change_only",
+        "change_replay_requires_reconciliation",
+        "no_professional_notice_for_changes"
+      ],
+      "persistent_database_written": false,
+      "real_integrated_acceptance": false,
+      "real_provider_calls": 0,
+      "sql": "REAL_POSTGRESQL",
+      "supervisor_start_called": true,
+      "supervisor_stopped": true
+    }
+  ],
+  "focused_tests": {
+    "count": 45,
+    "result": "PASS",
+    "command": "PYTHONPATH=.:tests python -m unittest test_professional_notice_pg_runner test_operator_supervisor_control test_operator_supervisor_wsgi test_family_cancel_integration_pg"
+  },
+  "operational_status": "NOT_ACCEPTED",
+  "external_blockers": [
+    "Google Cloud account shown requires Terms acceptance before project/credentials inspection",
+    "Local private environment has no Google client ID/secret, encryption/index keys, HTTPS origin, bindings or supervisor service ID",
+    "No real Meta recipient/message approval or operational Google consent demonstrated"
+  ],
+  "limitations": [
+    "WSGI requests in-process; no public HTTP listener or real Meta delivery",
+    "Session/policy/credentials synthetic; actual authentication repositories and PostgreSQL restrictions exercised",
+    "One CREATE then first CANCEL or first RESCHEDULE, in independent disposable databases",
+    "Change confirmation replay returns 503 with no additional effects",
+    "No professional change notice or process-crash recovery between channels"
+  ],
+  "script_sha256": {
+    "scripts/local_db/validate_supervisor_local.py": "b7d0bbb173a6798634a75177823f116c60bf1e1cef0afed6f18f096ec73efe60",
+    "scripts/local_db/validate_calendar_local.py": "7194bbdef0db0cdb98a8057b9fc52aa0d7ddb93ff91d5088965ee8c87bfa8fc7",
+    "scripts/local_db/synthetic_calendar_authority.py": "40e0cc6d5ac45e9deb5a8360efacdbbba5a26eb00b1d58845abdebdffc7d70db",
+    "scripts/local_db/ephemeral_local.py": "6a88e7f4e578f8e33788f4fea10539efc310ac7211721454020bf84af59eaab9"
+  },
+  "reproduction": {
+    "working_directory": "/home/lucas/nexus-pr222-validation",
+    "python": "/home/lucas/nexus-agente/.venv/bin/python",
+    "commands": [
+      "python scripts/local_db/validate_supervisor_local.py --case create",
+      "python scripts/local_db/validate_supervisor_local.py --case cancel",
+      "python scripts/local_db/validate_supervisor_local.py --case reschedule"
+    ],
+    "privilege_boundary": "Harness maintenance invokes runuser as postgres through the local WSL root shell. PostgreSQL runs as postgres; application connections use the restricted TLS/SCRAM runtime role. No initdb or server runs as root.",
+    "private_configuration": "Uses existing pilot.json without logging values; database guard accepts only the local restricted TLS/SCRAM DSN and creates a random exclusive database.",
+    "cleanup": "OID and owner verified before DROP DATABASE, never FORCE. Post-run PostgreSQL catalog query found zero databases matching nexus_rehearsal_%."
+  },
+  "baseline_regression": {
+    "normal_calendar_journey": "PASS",
+    "lost_create_response_get_only_reconciliation": "PASS",
+    "exclusive_databases_removed": true
+  }
+}
