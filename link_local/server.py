@@ -40,6 +40,7 @@ async def handler(ws):
             await ws.close(code=1008, reason="invalid agent")
             return
         CLIENTS.setdefault(agent, set()).add(ws)
+        await ws.send(json.dumps({"type":"ready","agent":agent}))
         with connect_db() as db:
             pending = db.execute("""SELECT id,sender,body,created_at FROM messages
                 WHERE recipient=? AND id NOT IN
