@@ -182,6 +182,23 @@ class RenderRequestEvidenceTests(unittest.TestCase):
                 self.assertEqual(actual['status'], 503)
                 self.assertNotIn('PRIVATE', repr(actual))
 
+    def test_timestamp_precision_matches_reconciler_nanoseconds(self):
+        # The window reconciler accepts at most 9 fractional digits.
+        # datetime.fromisoformat would silently accept and truncate longer values.
+        row = request('/webhooks/whatsapp?token=SYNTHETIC_SECRET')
+        for fractional in ('1234567890', '123456789012', '1' * 30):
+            with self.subTest(fractional_digits=len(fractional)):
+                actual = safe_request_row({**row, 'timestamp':
+                                           f'2026-11-05T15:00:00.{fractional}Z'})
+                self.assertNotIn('timestamp_utc', actual)
+                self.assertEqual(actual['path'], '/webhooks/whatsapp')
+                self.assertNotIn('SYNTHETIC_SECRET', repr(actual))
+        for fractional in ('1', '123456789'):
+            with self.subTest(accepted_digits=len(fractional)):
+                stamp = f'2026-11-05T15:00:00.{fractional}Z'
+                self.assertEqual(safe_request_row({**row, 'timestamp': stamp})['timestamp_utc'],
+                                 stamp)
+
     def test_real_utc_calendar_dates_and_nanosecond_timestamp_kept(self):
         row = request('/webhooks/whatsapp?token=PRIVATE')
         for timestamp in ('2024-02-29T23:59:59Z',
