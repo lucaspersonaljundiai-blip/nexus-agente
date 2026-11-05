@@ -22,17 +22,76 @@ servico apenas para obter um Shell ou aproveitar credenciais.
 `private_maintenance/activate_continuous_read.py` usa somente contexto privado
 administrativo fornecido expressamente pelo operador autorizado. Nao procura
 arquivos de segredos, nao le conexoes de outros servicos e nao faz fallback
-para DSNs da aplicacao. A conexao usa TLS e timeouts e deve ser dona da tabela,
-com session_user=current_user, banco/host privados exatos e principal distinto
-do runtime. `NEXUS_GOOGLE_POLICY_ADMIN_DSN` e apenas o nome exigido no ambiente
-do processo administrativo: NAO configurar essa credencial no WEB LAB.
+para DSNs da aplicacao. A conexao usa TLS e timeouts, banco/host privados exatos
+e principal distinto do runtime. O usuario efetivo deve ser o proprietario da
+tabela. O modo administrativo privado original exige session_user=current_user;
+o modo Shell revisado verifica o mapeamento especifico descrito abaixo.
+
+`NEXUS_GOOGLE_POLICY_ADMIN_DSN` continua sendo uma opcao exclusiva de um
+processo administrativo privado. NAO salvar essa credencial nas variaveis de
+ambiente, arquivos de segredos ou configuracao persistente do WEB LAB.
 
 As chaves e o binding atuais devem ser fornecidos nesse mesmo processo por
 mecanismo privado ja autorizado. Nao copiar valores para chat, GitHub, argv,
 historico de terminal ou logs. Se nao houver esse contexto, parar com BLOCKED.
 O programa nao fornece identidade, segredos, permissao nem consentimento.
 
-Padrao, somente inspecao (SET TRANSACTION READ ONLY e rollback):
+## Excecao revisada: Shell existente, sem nova despesa
+
+O usuario solicitou concluir a ativacao sem criar recursos pagos. A alternativa
+revisada usa o Shell da instancia WEB LAB ja em execucao, depois de reconferir
+o commit LIVE confiavel acima e o codigo exato do executor. Nao cria servico,
+job ou shell efemero cobrado; nao retoma o custodian; nao altera a allowlist
+publica do banco, o deploy ou os privilegios da conta runtime.
+
+O login deve corresponder exatamente ao usuario administrativo conferido no
+painel Render e fixado no executor; current_user deve ser o proprietario
+conferido e tambem fixado no executor. Se session_user e current_user diferirem,
+o executor exige associacao MEMBER e permissao SET do login para o proprietario,
+sem executar SET ROLE nem conceder privilegios. Essa verificacao admite o
+mapeamento legitimo de credenciais gerenciadas pelo Render, que preserva o
+proprietario original apos rotacao.
+
+Nesse modo, um processo administrativo de curta duracao recebe somente a senha
+por getpass em terminal sem eco. Antes de solicitar a senha, deve desabilitar
+core dumps e a possibilidade de dump do processo, conferindo que essas protecoes
+estao ativas. Se a protecao ou o terminal sem eco nao estiverem disponiveis,
+deve bloquear; GetPassWarning nao pode permitir fallback para entrada com eco.
+Host, banco e login conferidos nao incluem a senha. A senha nao e passada em
+argv, variavel de ambiente, arquivo, historico, chat, GitHub ou saida de logs.
+
+As chaves e o binding ja disponiveis na instancia sao usados pelo proprio
+processo para a validacao criptografica, sem exportacao. O processo conserva
+os controles de identidade, TLS, transacao, vinculo e readback descritos aqui;
+nao atribui privilegios administrativos ao servidor web ou a sua conta de banco.
+Ao terminar, fecha a conexao e encerra o processo; referencias temporarias a
+senha no navegador tambem devem ser descartadas, sem alegar apagamento seguro
+de toda copia em memoria.
+
+Limite reconhecido: um processo curto no mesmo servidor nao equivale a
+isolamento de seguranca forte em relacao a outros processos locais. As protecoes
+de dump reduzem a exposicao, mas nao protegem contra um host comprometido ou um
+operador com privilegios suficientes. A excecao exige o servidor confiavel e
+ausencia de indicios de comprometimento; nao autoriza uma credencial
+administrativa permanente no WEB LAB.
+
+Esta rota substitui a exigencia anterior de um servico administrativo separado
+apenas para esta manutencao delimitada. A execucao real e sua verificacao
+operacional continuam pendentes; preparar ou revisar este modo nao ativa a
+policy.
+
+## Execucao e verificacao
+
+Shell existente, somente inspecao (SET TRANSACTION READ ONLY e rollback):
+
+    python private_maintenance/activate_continuous_read.py --render-shell-password
+
+No mesmo modo, a escrita requer tambem a opcao explicita de execucao:
+
+    python private_maintenance/activate_continuous_read.py --render-shell-password --execute-approved-until-revoked
+
+As duas chamadas solicitam a senha sem eco; nenhuma senha acompanha o comando.
+Sem a opcao de Shell, permanece o modo administrativo privado original:
 
     python private_maintenance/activate_continuous_read.py
 
@@ -64,11 +123,13 @@ auditavel da clinica; este programa nao cria uma trilha de auditoria no banco.
 
     python -m unittest discover -s nexus_integrado/tests -p test_activate_continuous_read.py -v
 
-11 unittest locais PASS com conexao SQL simulada e AES-GCM real/chaves ficticias.
+15 unittest locais PASS com conexao SQL simulada e AES-GCM real/chaves ficticias.
 Nao sao PostgreSQL de escrita real, CI, aprovacao de seguranca independente,
 provisionamento nem E2E. A SQL de mutacao ainda precisa validacao/revisao antes
 do uso administrativo. Nao ensaiar UPDATE/ROLLBACK no LAB: o trigger pode
 consumir revisoes de sequencia mesmo com rollback.
 
-Bloqueio operacional atual: contexto administrativo privado autorizado ausente.
-Nenhuma alteracao de estado no LAB realizada na preparacao deste procedimento.
+Rota sem nova despesa preparada para execucao administrativa controlada no
+Shell existente. Credencial, protecoes e custodia devem ser comprovadas no
+processo antes de qualquer mutacao. Nenhuma alteracao de estado no LAB foi
+realizada na preparacao deste procedimento.
