@@ -1,0 +1,41 @@
+{
+  "base_commit": "480b80e66ca0aec1695ec3e9fb9ac13860e9f5c9",
+  "suite": {
+    "tests": 3582,
+    "failures": 0,
+    "errors": 0,
+    "previous_failures": 2,
+    "previous_errors": 15,
+    "python": "3.14.4",
+    "node": "24.22.1 (existing Windows runtime exposed through local venv wrapper)",
+    "log_sha256": "9f2be63a012383e2b2c41c9d3ddc7e6592ce7a8919e6891983422016781ca54c"
+  },
+  "authenticated_database_checks": 8,
+  "database_checks_passed": 8,
+  "database_tables": 43,
+  "all_tables_enable_force_rls": true,
+  "new_authority_tables": 18,
+  "new_authority_credentials_or_grants": 0,
+  "signed_pg_journey": {
+    "positive_checks_passed": 8,
+    "professional_send": "BLOCKED by patient-only policy",
+    "google_event": "NOT_RUN",
+    "full_integrated_acceptance": false,
+    "synthetic_rows_remaining": 0
+  },
+  "supervisor": {
+    "synthetic_regression": "PASS",
+    "real_start": "NOT_RUN",
+    "enabled": false,
+    "oauth_enabled": false
+  },
+  "windows_readonly_checks": {
+    "firewall_profiles_enabled": 3,
+    "antivirus_enabled": true,
+    "realtime_protection": true,
+    "nexus_postgres_loopback_only": true,
+    "public_exposure_approved": false
+  },
+  "external_provider_calls": 0,
+  "costs_incurred": 0
+}

@@ -1,0 +1,10 @@
+{
+  "nexus_integrado/nexus_adaptacao/google_operator_login_pg.py": "e330ca951e1ab210b3a4e5b50e8220564e67b023fdc5f7485786724ab5e68503",
+  "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py": "c44fd5616b9d2a80ea6e1211776a21b5d5e8d0bbd67acab39dd536ffb2faaba4",
+  "nexus_integrado/nexus_adaptacao/google_oauth_write_intents_pg.py": "26a15191abdac5ca5598dd45cf9a18f1efef588f1116c6c75969a3e0e7dc86e8",
+  "nexus_integrado/nexus_adaptacao/google_oauth_write_vault_pg.py": "18735710a03128ad6f97985d7bb59c82cbcd6df380b89fa72e5dd64c8695bafe",
+  "nexus_integrado/nexus_adaptacao/google_calendar_read_policy_pg.py": "b7b7498358631567ebcae787991c74b8b236c6823ae04cc23400752ef8c36df5",
+  "nexus_integrado/sql/operator_pilot_scope_v1.sql": "3dfa25e5a92e93edb2a7f99e135d73ec64c03a6150035c686af857185ec3bf5f",
+  "nexus_integrado/sql/google_service_config_admin_v1.sql": "40812d4e02a98d3259d3f83e1659f4f64a5f735dd6c184c9c31a0a5bcdaca493",
+  "nexus_integrado/sql/google_approved_service_config_v1.sql": "cf1b8e9def31cf69bf3291cd0195bbd48d7a7aad685d27f9215e0caee3c5bb4f"
+}
