@@ -23,9 +23,35 @@ Em 05/11/2026, o executor revisado no commit
 A interface exigiu renovacao normal da sessao do operador. Apos login aceito,
 o check passou da policy e falhou em `stage=vault`. Diagnostico privado
 confirmou token existente, envelope/binding/escopos validos e acesso expirado.
-A renovacao desse token ainda nao foi executada: existe uma fence antiga
-`UNKNOWN`, com autoridade vencida e zero operacoes, a ser encerrada preservando
-o resultado historico indeterminado. Isso nao comprova Google READ nem piloto.
+A recuperacao posterior usou os executores revisados no commit
+`50bf80725b1ad85971ca90c613a343f6b1a149ec`, sem novo deploy. A fence antiga
+`UNKNOWN`, vencida e sem operacoes, foi encerrada em uma transacao com recibo
+privado somente de acrescimo. Retornos: `COMMITTED_CLOSE_ONLY_READBACK_REQUIRED`
+e, em conexao independente, `VERIFIED_CLOSE_ONLY_NOT_OPERATIONAL`. Somente
+`fence.state` mudou; o resultado historico permanece
+`INDETERMINATE_NOT_REPLAYED`. Nenhuma operacao antiga foi repetida.
+
+Em seguida, uma unica renovacao do grant READ existente retornou
+`COMMITTED_REFRESHED_EXISTING_READ`. A credencial cifrada foi atualizada por
+compare-and-swap, preservando binding, escopos e data de criacao. Nao houve
+novo consentimento, permissao WRITE, alteracao de privilegio runtime ou START.
+Em 05/11/2026 as 02:58:45 UTC, `POST /operator/calendar/read/check` retornou
+HTTP 200 e a interface confirmou: "Leitura concluida para as proximas 24 horas:
+0 bloqueio(s). Isso nao confirma vagas." Isso comprova Google READ naquele
+instante; nao comprova vagas, agendamento ou o piloto completo.
+
+Validacao local focada: 50 testes PASS (15 ativacao, 20 refresh e 15 close).
+Nao equivale a suite geral verde nem a revisao humana externa. Os executores
+foram revistos por agentes separados da mesma sessao. A policy READ permanece
+valida ate revogacao, mas o access token Google continua com prazo finito.
+Renovacao automatica ainda nao foi instalada; este resultado nao garante
+continuidade apos o vencimento do token. O proximo trabalho e integrar e
+revisar essa renovacao no servico existente, antes de qualquer deploy.
+
+Inventario Render apos o teste: apenas os quatro servicos preexistentes;
+pgAdmin ausente e custodian suspenso. Nenhum recurso novo foi contratado.
+Uso proporcional anterior do pgAdmin pode ainda aparecer na fatura; seu
+valor final nao foi confirmado. Custos dos servicos preexistentes continuam.
 
 O servico `nexus-private-custodian-prep` foi identificado SUSPENDED. Nao foi
 iniciado ou alterado. Seu build/start e sua missao de manutencao finita nao
