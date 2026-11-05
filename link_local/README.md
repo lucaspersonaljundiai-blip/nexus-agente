@@ -12,12 +12,12 @@ It does not run ChatGPT agents or grant them PC access. Agents need explicit cli
    $env:LINK_TOKEN = (py -c "import secrets; print(secrets.token_urlsafe(48))")
    .\.venv\Scripts\python.exe link_local\server.py
    ```
-3. Store the secret securely for clients; do not paste it into GitHub, chat or logs.
+3. Configure LINK_AGENT_TOKENS_JSON as a JSON map of agent names to unique 32+ character secrets; configure LINK_AGENT_TOKEN separately for each client. Never publish these secrets.
 4. The relay listens only on 127.0.0.1:8765. Do not expose this port publicly.
 
 ## Protocol
 Connect to `ws://127.0.0.1:8765`; first JSON frame:
-`{"agent":"LINK","token":"<local secret>"}`.
+`{"agent":"LINK","token":"<LINK-specific secret>"}`.
 Send:
 `{"type":"send","id":"<unique uuid>","to":"Skynet","body":"hello"}`.
 Receiver gets `{"type":"message","id":"...","sender":"LINK","body":"hello","created_at":...}`.
@@ -32,3 +32,6 @@ The sender receives a `stored` response, which confirms database storage, **not 
 - Install and verify on the actual Windows PC.
 
 Issue #223 tracks completion. No Render deployment is part of this change.
+
+## Security note
+Agent names alone do not identify real ChatGPT chats or autonomous executors. This relay cannot access or control those chats without an authorized client/API. Each independent executor needs a separately held token. Do not treat the CLI as a real agent. No Windows installation or test result has been confirmed.
