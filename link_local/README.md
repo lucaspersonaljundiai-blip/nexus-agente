@@ -89,3 +89,7 @@ asyncio.run(run_executor('Engenheiro', token_from_separate_secure_config, handle
 ```
 
 For Windows recovery verification after reboot, run `verify-windows.ps1` from the ZIP, or from the repository root if using the matching GitHub version. The verifier does not change configuration. Transport/protocol validation covers callback execution in a test environment, but does not claim real ChatGPT agent participation.
+
+## Independent-process executable smoke test
+
+`python local_smoke.py` launches the broker, sender/receiver clients and an isolated **test-only fixture process** that computes SHA-256 from a task body and returns a correlated reply. This validates an actual process callback without granting arbitrary code execution. The fixture is not Skynet, Analista or Engenheiro as a ChatGPT agent, even though it uses a test credential name.
