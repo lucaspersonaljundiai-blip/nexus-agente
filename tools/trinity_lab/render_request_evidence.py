@@ -41,7 +41,8 @@ def safe_request_row(row: object) -> dict[str, object] | None:
     labels: dict[str, str] = {}
     for item in row['labels']:
         if not isinstance(item, dict):
-            continue
+            # Reject malformed entries rather than silently accepting a partial row.
+            return None
         name, value = item.get('name'), item.get('value')
         if isinstance(name, str) and name in {'type', 'method', 'statusCode', 'path'}:
             # Contradictory/duplicated labels would make this audit ambiguous.
