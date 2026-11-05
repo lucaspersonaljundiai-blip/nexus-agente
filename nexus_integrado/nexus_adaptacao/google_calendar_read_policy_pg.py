@@ -70,6 +70,13 @@ class PostgresCalendarReadPolicyRepository:
     professional_id, unit_id, calendar_timezone. Binding index is HMAC over
     [operator_id, clinic_id, calendar_id, google_account], domain below. The key
     must be independently protected and stable; no keys are generated here.
+
+    An administrator may explicitly provision PostgreSQL positive infinity as
+    valid_until for consent lasting until revocation. Project ONLY that value
+    to the authenticated session/delegation deadline before driver decoding:
+    Python datetime cannot represent PostgreSQL infinity. Finite policy expiry
+    remains unchanged. This projection never renews a session or delegation,
+    changes stored consent, or bypasses flags, envelope checks and rechecks.
     """
     def __init__(self, connect, cipher, *, index_key, clock):
         if (not callable(connect) or type(cipher) is not EnvelopeCipher
@@ -117,9 +124,12 @@ class PostgresCalendarReadPolicyRepository:
                 if _principal(cursor) != expected_principal:raise ValueError()
                 _check_source_read_custody(cursor,expected_principal,'policy')
             cursor.execute(
-                'SELECT revision,valid_until,read_authorized,clinic_consented,paused,revoked,'
+                "SELECT revision,CASE WHEN valid_until = 'infinity'::timestamptz "
+                'THEN %s::timestamptz ELSE valid_until END,'
+                'read_authorized,clinic_consented,paused,revoked,'
                 'key_id,nonce,ciphertext,clock_timestamp() '
-                'FROM nexus_calendar_policy_v1.policies WHERE binding_hash=%s', (locator,))
+                'FROM nexus_calendar_policy_v1.policies WHERE binding_hash=%s',
+                (deadline, locator))
             row = cursor.fetchone()
             if expected_principal is not None:
                 _check_source_read_custody(cursor,expected_principal,'policy')
@@ -166,3 +176,4 @@ class PostgresCalendarReadPolicyRepository:
                         resource.close()
                     except Exception:
                         pass
+
