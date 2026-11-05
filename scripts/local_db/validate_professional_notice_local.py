@@ -16,6 +16,7 @@ REQUIRED_CHECKS=frozenset({
     'professional_receipt_durable_before_ack',
     'professional_signed_receipt_same_create_operation',
     'distinct_patient_and_professional_recipients',
+    'fictional_briefing_collected_before_offer','fictional_briefing_persisted_in_booking',
 })
 
 

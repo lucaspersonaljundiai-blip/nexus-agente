@@ -125,6 +125,8 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  try:
   with patch.dict(os.environ,env,clear=True),patch('urllib.request.build_opener',return_value=Transport()):
    for text in ('NEXUS PILOTO','1','1','2'):send(text)
+   assert query('SELECT stage,motive,visit_kind,exams,exam_kind FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))==[('slots','avaliacao_ficticia','primeira_consulta','nao',None)]
+   checks['fictional_briefing_collected_before_offer']=True
    offer=json.loads(query('SELECT offer_snapshot FROM nexus_family_pilot_sessions WHERE contact_digest=%s',(contact,))[0][0])
    assert offer['ttl_seconds']==300 and offer['calendar_bindings'];slot=offer['options'][0][0]
    assert calls.count('READ')>=1;checks['google_read_to_persisted_offer']=True
@@ -153,6 +155,8 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
     checks['unknown_create_reconciled_get_only_no_duplicate']=True
 
    assert query('SELECT count(*) FROM nexus_family_pilot_bookings')==[(1,)]
+   assert query('SELECT motive,visit_kind,exams,exam_kind FROM nexus_family_pilot_bookings WHERE contact_digest=%s',(contact,))==[('avaliacao_ficticia','primeira_consulta','nao',None)]
+   checks['fictional_briefing_persisted_in_booking']=True
    assert query('SELECT state FROM nexus_family_calendar_writes')==[('applied',)]
    assert query('SELECT state,occupancy_state FROM trinity_test_booking_claim')==[('applied','held')]
    assert event[0] and calls.count('POST')==1;checks['one_confirmed_booking_google_event_and_shared_hold']=True
