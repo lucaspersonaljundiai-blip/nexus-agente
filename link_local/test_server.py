@@ -12,9 +12,9 @@ from websockets.asyncio.server import serve
 
 from link_local import server
 
-SECRET = "test-token-" + "x" * 40
+SECRET = "test-token-" + "x" * 40\nTOKENS = {"LINK": SECRET, "Skynet": "skynet-" + "y" * 40, "intruder": "intruder-" + "z" * 40}
 
-async def join(port, agent, token=SECRET):
+async def join(port, agent, token=None):\n    token = TOKENS.get(agent, "") if token is None else token
     ws = await connect(f"ws://127.0.0.1:{port}")
     await ws.send(json.dumps({"agent": agent, "token": token}))
     if token == SECRET:
@@ -28,7 +28,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_patch = patch.object(server, "DB", Path(self.tmp.name) / "messages.sqlite3")
-        self.token_patch = patch.object(server, "AGENT_TOKENS", {"LINK":SECRET,"Skynet":SECRET,"intruder":SECRET})
+        self.token_patch = patch.object(server, "AGENT_TOKENS", TOKENS)
         self.db_patch.start()
         self.token_patch.start()
         with server.connect_db():
@@ -76,7 +76,7 @@ class RelayTests(unittest.IsolatedAsyncioTestCase):
         await b.close()
         await a.close()
 
-    async def test_unauthorized_rejected(self):
+    async def test_agent_cannot_impersonate_another(self):\n        ws = await join(self.port, "Skynet", TOKENS["LINK"])\n        with self.assertRaises(Exception):\n            await asyncio.wait_for(ws.recv(), timeout=2)\n        await ws.close()\n\n    async def test_unauthorized_rejected(self):
         ws = await join(self.port, "intruder", "wrong")
         with self.assertRaises(Exception):
             await asyncio.wait_for(ws.recv(), timeout=2)
