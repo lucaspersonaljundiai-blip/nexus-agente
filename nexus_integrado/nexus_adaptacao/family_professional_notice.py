@@ -18,6 +18,13 @@ _ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z')
 _HEX = re.compile(r'[0-9a-f]{64}\Z')
 
 
+def booking_notice_request_id(clinic_id, operation_id):
+    if any(type(v) is not str or not _ID.fullmatch(v) for v in (clinic_id, operation_id)):
+        raise sender.SendError('invalid_booking_notice')
+    identity = json.dumps([clinic_id, operation_id], separators=(',', ':'), ensure_ascii=True)
+    return 'booking-notice-v1-' + hashlib.sha256(identity.encode()).hexdigest()
+
+
 def notify_applied_booking(env, *, clinic_id, operation_id, source_event_digest,
                            contact_digest, current_authority):
     """Trusted host only; never mounted as a caller-controlled HTTP endpoint.
@@ -67,7 +74,6 @@ def notify_applied_booking(env, *, clinic_id, operation_id, source_event_digest,
     if not ready():
         raise sender.SendError('booking_notice_not_ready', '503 Service Unavailable')
     # A booking can have multiple lifecycle operations; never key by booking_id.
-    identity = json.dumps([clinic_id, operation_id], separators=(',', ':'), ensure_ascii=True)
-    document = {'request_id': 'booking-notice-v1-' + hashlib.sha256(identity.encode()).hexdigest(),
+    document = {'request_id': booking_notice_request_id(clinic_id, operation_id),
                 'to': config['recipient'], 'text': NOTICE_TEXT}
     return sender.send_once(config, document, pre_http_check=ready)

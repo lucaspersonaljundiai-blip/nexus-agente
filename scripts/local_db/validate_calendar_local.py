@@ -181,7 +181,7 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
     checks['distinct_patient_and_professional_recipients']=True
    previous=(len(sends),calls.count('POST'))
    replay_status,_=request(confirm)
-   assert replay_status in ('200 OK','503 Service Unavailable') and (len(sends),calls.count('POST'))==previous
+   assert replay_status=='200 OK' and (len(sends),calls.count('POST'))==previous
    checks['confirmation_replay_no_extra_event_or_send']=True
    checks['committed_before_ack']=True
    if lose_create_response:assert checks.get('unknown_create_reconciled_get_only_no_duplicate') is True

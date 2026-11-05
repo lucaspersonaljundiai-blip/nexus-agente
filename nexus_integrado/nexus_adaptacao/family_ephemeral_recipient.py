@@ -286,6 +286,75 @@ class EphemeralRecipientHandoff:
         except Exception:
             raise PermissionError('Redelivery unavailable; reconcile privately') from None
 
+    def completed_confirmation(self, *, raw, clinic_id, digest_key, phone_id,
+                               signature, app_secret, routes, send_env):
+        """Read-only ACK proof for an exact signed, durably completed CREATE.
+
+        No capture, queue, worker, provider call, claim or replay. The original
+        offer may have expired: its stored confirmation HMAC proves identity,
+        not authority to create a new booking. All uncertain states fail closed.
+        """
+        from contextlib import closing
+        import json
+        from .family_calendar_write_pg import _decode, _CONFIRMATION
+        from .family_pilot_pg import _offer_code
+        self._check_process()
+        try:
+            verified=inspect_signed_webhook(raw,signature,app_secret=app_secret,clinic_phone_ids=routes)
+            event=_parse(raw,phone_id=phone_id)
+            if (verified.get('clinic_id')!=clinic_id or clinic_id!=self._worker._authority._binding[1]
+                    or type(digest_key) is not bytes or len(digest_key)<32
+                    or event.get('kind')!='message' or event.get('input_kind')!='button_reply'
+                    or self._can_execute() is not True):return False
+            contact=_digest(digest_key,'family_contact',clinic_id,event['sender'])
+            source=_digest(digest_key,'family_pilot_event',clinic_id,event['kind'],event['provider_id'],event.get('status',''))
+            with self._worker._provider.connect() as conn, closing(conn.cursor()) as cur:
+                self._worker._provider._config(cur,clinic_id)
+                cur.execute('''SELECT j.binding_json,j.state,j.event_id,j.etag,
+                    b.confirmation_offer_snapshot,e.delivery_state,e.reply_text,e.reply_payload,
+                    c.role,c.consent_confirmed,j.operation_id
+                    FROM nexus_family_calendar_writes j
+                    JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
+                      AND b.slot_id=j.slot_id AND b.contact_digest=j.contact_digest
+                      AND b.confirmation_event_digest=j.source_event_digest
+                    JOIN nexus_family_pilot_events e ON e.clinic_id=j.clinic_id
+                      AND e.event_digest=j.source_event_digest AND e.sender_digest=j.contact_digest
+                    JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id
+                      AND c.contact_digest=j.contact_digest
+                    JOIN nexus_family_reply_refs r ON r.clinic_id=e.clinic_id AND r.event_digest=e.event_digest
+                    WHERE j.clinic_id=%s AND j.source_event_digest=%s AND j.contact_digest=%s''',
+                    (clinic_id,source,contact))
+                row=cur.fetchone()
+                if row is None or cur.fetchone() is not None:return False
+                binding=_decode(row[0]);offer=json.loads(row[4])
+                if (row[1:3]!=('applied',binding.intent.event_id) or type(row[3]) is not str or not row[3]
+                        or row[5:8]!=('accepted',_CONFIRMATION,None) or row[9] is not True
+                        or not role_allowed(row[8],send_env)
+                        or (binding.intent.clinic_id,binding.intent.operation_id,binding.contact_digest,binding.source_event_digest)
+                           !=(clinic_id,row[10],contact,source)
+                        or hashlib.sha256(row[4].encode()).hexdigest()!=binding.offer_sha256
+                        or offer.get('clinic')!=clinic_id or offer.get('contact')!=contact
+                        or not hmac.compare_digest(event['body'],_offer_code(offer,binding.slot_id,'confirm',digest_key))):
+                    return False
+            if send_env.get('NEXUS_BOOKING_PROFESSIONAL_NOTICE_ENABLED')=='1':
+                from .family_professional_notice import booking_notice_request_id, NOTICE_TEXT
+                from . import operator_whatsapp_send as operator
+                config=operator._config(send_env)
+                if config['clinic']!=clinic_id:return False
+                request_id=booking_notice_request_id(clinic_id,row[10])
+                _,recipient,payload=operator._validate({'request_id':request_id,'to':config['recipient'],
+                    'text':NOTICE_TEXT},config)
+                with operator._connect(config) as conn, conn.cursor() as cur:
+                    cur.execute('''SELECT recipient_digest,payload_digest FROM nexus_operator_whatsapp_attempts
+                        WHERE clinic_id=%s AND request_id=%s''',(clinic_id,request_id))
+                    if cur.fetchone()!=(recipient,payload):return False
+                status=operator.status(config,request_id)
+                if (status.get('provider_accepted') is not True
+                        or status.get('state') not in ('accepted','delivered','read')):return False
+            return self._can_execute() is True
+        except Exception:
+            return False
+
     def dispatch_once(self, *, clinic_id, event_id, operation_id, send_env):
         """Supervisor calls only after webhook completion, in the SAME process.
 

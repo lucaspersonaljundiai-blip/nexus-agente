@@ -1,0 +1,51 @@
+{
+  "parent_commit": "bb1023ca237097e2ea89165e2896097ce7ab39f1",
+  "full_suite": {
+    "tests": 3632,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 93.166,
+    "log_sha256": "3f281a1e18bb9aebfacb6a62c9c967f74de60fdd9de826a4088acfe02ed2794b"
+  },
+  "environment": {
+    "python": "3.12.14",
+    "psycopg": "3.3.6",
+    "libpq": 180006,
+    "google_auth": "2.62.0",
+    "google_auth_oauthlib": "1.5.0",
+    "cryptography": "50.0.2",
+    "requirements": "nexus_integrado/requirements-hosted-demo.txt"
+  },
+  "focused_replay_and_handoff_tests": 52,
+  "focused_cancel_reschedule_tests": 47,
+  "new_completed_confirmation_tests": 10,
+  "new_runtime_behavior": "Exact signed completed CREATE replay can ACK200 after durable patient correlation and professional acceptance when enabled; uncertain states retain503. No sends or claims in this proof.",
+  "providers": "SIMULATED",
+  "postgresql_rehearsal": {
+    "executed": false,
+    "binary_version_found": "16.2",
+    "blocker": "Normal nonprivileged execution rejected by OS: runuser cannot set groups"
+  },
+  "google_cloud": {
+    "console_read_attempted": true,
+    "configuration_reached": false,
+    "blocker": "Account at first-use Terms of Service screen; correct project account not established",
+    "terms_accepted": false
+  },
+  "independent_security_review": {
+    "requested_in_issue": 79,
+    "completed": false
+  },
+  "real_patient_messages": 0,
+  "real_calendar_events": 0,
+  "production_changes": false,
+  "deploy_or_start": false,
+  "render_reactivated": false,
+  "new_paid_resources": false,
+  "concurrent_correction_preserved": {
+    "commit": "bb1023ca237097e2ea89165e2896097ce7ab39f1",
+    "additional_regressions": 4,
+    "runtime_guard": "Require patient acceptance and durable receipt correlation before professional continuation"
+  }
+}
