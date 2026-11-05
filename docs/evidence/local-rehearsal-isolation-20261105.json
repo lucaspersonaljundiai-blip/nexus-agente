@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-05",
+  "base": "c1fa426",
+  "focused": {
+    "tests": 12,
+    "failures": 0,
+    "errors": 0
+  },
+  "full_suite": {
+    "tests": 3594,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 91.512
+  },
+  "real_pg_adversarial": {
+    "passed": true,
+    "independent_same_clinic_row_preserved": true,
+    "disposable_databases_removed": 2,
+    "persistent_database_written": false
+  },
+  "complete_integrated_journey": false,
+  "google_event": "NOT_RUN",
+  "independent_review": "PENDING"
+}

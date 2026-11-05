@@ -1,3 +1,5 @@
+> Cleanup correction: the signed rehearsal in this historical run had an unsafe clinic-wide cleanup. Do not rerun commit c1fa426 against persistent data. See [the correction and fresh disposable-database evidence](local-rehearsal-isolation-20261105.md). No actual data loss is established.
+
 # Local autonomous execution — 2026-11-05
 
 Base: 480b80e. All 17 remaining failed cases resolved. The full suite now runs 3582 tests with zero failures/errors (two additional deadline/SCRAM tests). Python 3.14.4 stayed in place. Node was already installed on Windows; the local venv wrapper reuses it for the JavaScript test, with no package installation.
