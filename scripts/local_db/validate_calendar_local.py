@@ -43,7 +43,7 @@ def journey(dsn,database,provider,connect,calls,snapshot,writepolicies,writevaul
  contact=p._digest(KEY,'family_contact',CLINIC,PATIENT)
  maintenance("INSERT INTO nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES ('nexus-piloto','PAI','"+contact+"',true); INSERT INTO nexus_family_pilot_window(clinic_id,opens_at,closes_at) VALUES ('nexus-piloto',CURRENT_TIMESTAMP-interval '1 second',CURRENT_TIMESTAMP+interval '299 seconds');",database)
  event=[None];sends=[];timers=[];checks={};seq=0;last_raw=[None];recovery_ready=[False]
- def query(sql,args=()):
+ def query(sql,args=None):
   with connect() as c:return c.execute(sql,args).fetchall()
  with connect() as c:
   assert c.execute('SELECT count(*) FROM nexus_operator_pilot_scope_v1.scopes').fetchone()==(1,)
