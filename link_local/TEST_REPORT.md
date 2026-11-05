@@ -64,5 +64,6 @@ Existing unmerged draft PRs #108/#111/#114/#116–#120/#132 already include a ta
 | `link_local/heartbeat.py` | `ef1b85187d02ed7635f531a9080c69877b89db0531c3141b21bf6fb306ccf594` |
 | `link_local/test_server.py` | `58cf6c789d5bdd514ef8c2a438e76a0cf4ab36eb6e5aefce2417a4c7acff151c` |
 | `link_local/test_coordinator.py` | `a5f9ce21d221b2a0664825a70abcfc2263a5903599aa29cc9e356799ae63916e` |
-| `install-windows.ps1` | `be066e373f97dd812d90f146a2a9dc515dfd1a4df770223bd3e81078e30c89cf` |
-| `verify-windows.ps1` | `3800eb22a3c7137fb8f331492b392c3954746314d574aae4b2645a9ded5cb4c0` |
+| `install-windows.ps1` | `5f26cb4774f4040c286f67cb1b2a1f97c39e94b118d38745a22a0b13286c80ac` |
+| `verify-windows.ps1` | `c834ce462243fbaf61a16963718150cfdb7fc2d70de874c0a0f6c54414509551` |
+
