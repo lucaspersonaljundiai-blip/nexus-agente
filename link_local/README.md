@@ -130,3 +130,11 @@ the last Windows boot; it does not claim the real chat agents are running.
 
 The Linux container test suite and the process-level handoff were run on
 2026-11-05. PowerShell and Windows Task Scheduler remain **unverified** here.
+
+## Post-reboot evidence
+
+The installer writes `installed_at_utc.txt` only after the broker passes the live
+heartbeat, and schedules the monitoring task with a single-instance policy.
+`verify-windows.ps1` compares that timestamp to the last Windows boot and the
+scheduled server's last run. Before a genuine post-install reboot, the report
+correctly says **PENDING** rather than claiming startup recovery was proven.
