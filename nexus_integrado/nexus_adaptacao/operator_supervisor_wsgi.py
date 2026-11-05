@@ -29,6 +29,7 @@ REFRESH_SETTING = 'NEXUS_OPERATOR_PILOT_REFRESH_ENABLED'
 RUN_SETTING = 'NEXUS_OPERATOR_PILOT_RUN_ID'
 CANCEL_SETTING = 'NEXUS_OPERATOR_PILOT_CANCEL_ENABLED'
 RESCHEDULE_SETTING = 'NEXUS_OPERATOR_PILOT_RESCHEDULE_ENABLED'
+READ_REFRESH_SETTING = 'NEXUS_GOOGLE_READ_REFRESH_ENABLED'
 
 PAGE = '/operator/pilot/supervisor'
 _SCRIPT = """document.querySelectorAll('button').forEach(function(button) {
@@ -178,11 +179,22 @@ class OperatorSupervisorApplication:
                 'NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_BINDINGS_JSON',
                 'NEXUS_GOOGLE_ENCRYPTION_KEY_B64','NEXUS_GOOGLE_INDEX_KEY_B64')}
             return build_service_config_approval_application(approval_env, guard=guard)
+        read_factory = lambda oauth: build_host_reader(oauth=oauth,page_loader=page_loader,enabled=True)
+        read_refresh = env.get(READ_REFRESH_SETTING)
+        if read_refresh not in (None,'','0','1'):
+            raise ValueError('Invalid operator READ refresh profile')
+        if read_refresh == '1':
+            if env.get(REFRESH_SETTING) not in (None,'','0'):
+                raise ValueError('Operator READ refresh excludes finite pilot refresh')
+            from .google_host_read_reader import OperatorReadReaderFactory
+            from .google_read_refresh_pg import GoogleReadTokenExchange
+            read_factory = OperatorReadReaderFactory(page_loader=page_loader,guard=guard,
+                exchange=GoogleReadTokenExchange(client_id=env['NEXUS_GOOGLE_CLIENT_ID'],
+                    client_secret=env['NEXUS_GOOGLE_CLIENT_SECRET'],guard=guard))
         runtime = GoogleIntegrationRuntime(runtime_env, cert_fetch=cert_fetch,
             builder=builder, dsn_setting=DSN_SETTING, write_connect=connect,
             config_approval_factory=config_approval_factory,
-            read_reader_factory=lambda oauth: build_host_reader(oauth=oauth,
-                page_loader=page_loader, enabled=True))
+            read_reader_factory=read_factory)
         oauth = runtime.backend(environ)
         reader = build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
         custody = oauth.vault
@@ -287,4 +299,5 @@ class OperatorSupervisorApplication:
 
 
 application = OperatorSupervisorApplication(os.environ)
+
 

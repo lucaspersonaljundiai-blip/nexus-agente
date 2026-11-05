@@ -81,7 +81,11 @@ class GoogleOperatorCalendarReader:
     Enabling this object alone is not authorization or proof of connection.
     """
     def __init__(self, *, resolve_operator, load_read_policy, load_credential,
-                 page_loader, clock, enabled=False):
+                 page_loader, clock, enabled=False, read_refresher=None):
+        if read_refresher is not None:
+            from .google_read_refresh_memory import MemoryReadRefresher
+            if type(read_refresher) is not MemoryReadRefresher:
+                raise ValueError('Explicit operator READ refresher required')
         if (type(resolve_operator) is not GoogleOAuthOperatorSessionResolver
                 or any(not callable(dep) for dep in
                        (load_read_policy, load_credential, page_loader, clock))
@@ -93,6 +97,7 @@ class GoogleOperatorCalendarReader:
         self._page = page_loader
         self._clock = clock
         self._enabled = enabled
+        self._refresher = read_refresher
 
     def __repr__(self):
         return 'GoogleOperatorCalendarReader(<trusted dependencies>)'
@@ -137,9 +142,21 @@ class GoogleOperatorCalendarReader:
             if last_checked < started:
                 raise ValueError()
             _check_read_policy(context, policy, last_checked)
+            def authorize_refresh():
+                nonlocal last_checked
+                current_context = self._resolve(environ)
+                current_policy = self._policy(current_context)
+                now = _aware(self._clock())
+                if now < last_checked or current_context != context or current_policy != policy or end <= now:
+                    raise ValueError()
+                _check_read_policy(context,current_policy,now)
+                last_checked = now
+                return True
+
             stage = "vault"
-            credential = self._credential(VerifiedAccountBinding(
-                context.clinic_id, context.calendar_id, context.expected_google_account))
+            binding = VerifiedAccountBinding(context.clinic_id,context.calendar_id,context.expected_google_account)
+            credential = (self._credential(binding) if self._refresher is None else
+                          self._refresher.load(binding,authorize=authorize_refresh))
             if (type(credential) is not StoredGoogleReadCredential
                     or (credential.clinic_id, credential.calendar_id,
                         credential.google_account) !=
@@ -163,7 +180,12 @@ class GoogleOperatorCalendarReader:
                     raise ValueError()
                 _check_read_policy(context, current_policy, now)
                 last_checked = now
-                return now
+                if self._refresher is not None:
+                    self._refresher.check_current(binding,credential)
+                    # Source I/O can overlap revocation; repeat session/policy
+                    # after it as well, without allowing another token exchange.
+                    authorize_refresh()
+                return last_checked
 
             checked_at = recheck()
             # openid is identity evidence, not a broader Calendar permission.
@@ -212,3 +234,4 @@ class GoogleOperatorCalendarReader:
             # Dependency errors may contain credentials, cookies or patient data.
             # Never return empty busy/availability on a partial or failed read.
             raise CalendarReadOnlyError('Authorized Calendar read unavailable') from None
+
