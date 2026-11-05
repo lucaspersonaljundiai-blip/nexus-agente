@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from contextlib import closing
+from link_local.smoke_support import isolated_environment
 
 ROOT = Path(__file__).resolve().parent
 PYTHON = sys.executable
@@ -46,12 +48,11 @@ def main():
         path = Path(d)
         tokens = {name: secrets.token_urlsafe(48) for name in ('Skynet','Analista','LINK','Engenheiro')}
         (path/'agent_keys.json').write_text(json.dumps(tokens),encoding='utf-8')
-        env = dict(os.environ, LINK_DATA_DIR=str(path), PYTHONPATH=str(ROOT))
         # ephemeral free port
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0))
             port = sock.getsockname()[1]
-        env['LINK_PORT'] = str(port)
+        env = isolated_environment(path, ROOT, port)
         def agent_env(agent):
             return dict(env,LINK_AGENT_TOKEN=tokens[agent])
         server = subprocess.Popen([PYTHON,'-m','link_local.server'],cwd=ROOT,env=env,
@@ -71,6 +72,7 @@ def main():
             # Entire broker process restart, same DB.
             server.terminate()
             server.wait(timeout=4)
+            server.stdout.close(); server.stderr.close()
             server=subprocess.Popen([PYTHON,'-m','link_local.server'],cwd=ROOT,env=env,
                                    stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
             assert 'LINK listening' in read_line(server)
@@ -93,7 +95,7 @@ def main():
                                     cwd=ROOT,env=agent_env('Engenheiro'),stdout=subprocess.DEVNULL,
                                     stderr=subprocess.PIPE,text=True)
             for _ in range(30):
-                with sqlite3.connect(path/'messages.sqlite3') as conn:
+                with closing(sqlite3.connect(path/'messages.sqlite3')) as conn:
                     row=conn.execute('SELECT state FROM presence WHERE agent=?',('Engenheiro',)).fetchone()
                 if row and row[0]=='online':
                     break
@@ -102,19 +104,20 @@ def main():
             # Free Analista identity for one-shot CLI sender.
             receiver.terminate()
             receiver.wait(timeout=4)
+            receiver.stdout.close(); receiver.stderr.close()
             receiver=None
             task=json.loads(run(['client','--agent','Analista','--port',str(port),'send',
                     '--to','Engenheiro','--kind','task','--body','test computation'],agent_env('Analista')))
             assert task['type']=='stored',task
             expected_hash=hashlib.sha256(b'test computation').hexdigest()
             for _ in range(30):
-                with sqlite3.connect(path/'messages.sqlite3') as conn:
+                with closing(sqlite3.connect(path/'messages.sqlite3')) as conn:
                     row=conn.execute('SELECT body,correlation_id FROM messages WHERE sender=? AND recipient=? AND kind=?',
                                      ('Engenheiro','Analista','reply')).fetchone()
                 if row:break
                 time.sleep(.05)
             assert row==(expected_hash,task['id']), row
-            with sqlite3.connect(path/'messages.sqlite3') as conn:
+            with closing(sqlite3.connect(path/'messages.sqlite3')) as conn:
                 ack=conn.execute('SELECT 1 FROM acknowledgements WHERE message_id=?',(task['id'],)).fetchone()
             assert ack is not None,'Executor ACK missing'
             heartbeat=run(['heartbeat'],env)
@@ -129,6 +132,10 @@ def main():
                 receiver.wait(timeout=4)
             server.terminate()
             server.wait(timeout=4)
+            for proc in (worker, receiver, server):
+                if proc:
+                    for stream in (proc.stdout, proc.stderr):
+                        if stream: stream.close()
 
 
 if __name__=='__main__':

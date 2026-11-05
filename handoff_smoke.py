@@ -10,6 +10,8 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from contextlib import closing
+from link_local.smoke_support import isolated_environment
 
 ROOT = Path(__file__).resolve().parent
 PYTHON = sys.executable
@@ -49,7 +51,7 @@ def main():
         with socket.socket() as socket_probe:
             socket_probe.bind(('127.0.0.1', 0))
             port = socket_probe.getsockname()[1]
-        env = dict(os.environ, LINK_DATA_DIR=str(path), LINK_PORT=str(port), PYTHONPATH=str(ROOT))
+        env = isolated_environment(path, ROOT, port)
         env['TEST_TOKENS'] = tokens
         clean_env = {key:val for key,val in env.items() if key != 'TEST_TOKENS'}
         broker = start('server', clean_env)
@@ -67,7 +69,7 @@ def main():
             engineer = start('worker_fixture', dict(clean_env, LINK_AGENT_TOKEN=tokens['Engenheiro']),
                              '--agent', 'Engenheiro', '--port', str(port))
             def online():
-                with sqlite3.connect(path / 'messages.sqlite3') as conn:
+                with closing(sqlite3.connect(path / 'messages.sqlite3')) as conn:
                     names = {row[0] for row in conn.execute(
                         "SELECT agent FROM presence WHERE state='online'")}
                 return {'Analista', 'Engenheiro'} <= names
@@ -79,7 +81,7 @@ def main():
             source_id = sent['id']
             expected = hashlib.sha256(task_body.encode()).hexdigest()
             def finished():
-                with sqlite3.connect(path / 'messages.sqlite3') as conn:
+                with closing(sqlite3.connect(path / 'messages.sqlite3')) as conn:
                     result = conn.execute('''SELECT id,body,correlation_id FROM messages
                         WHERE sender='Analista' AND recipient='Skynet' AND kind='reply' ''').fetchone()
                     ack = conn.execute('SELECT COUNT(*) FROM acknowledgements').fetchone()[0]
@@ -90,7 +92,7 @@ def main():
             # The status endpoint proves stored; receipt is checked below using SQLite.
             status = cli(env, 'Skynet', port, 'status', '--id', reply_id)
             assert status['state'] == 'stored', status
-            with sqlite3.connect(path / 'messages.sqlite3') as conn:
+            with closing(sqlite3.connect(path / 'messages.sqlite3')) as conn:
                 selfcheck = conn.execute('''SELECT COUNT(*) FROM messages WHERE id=?''', (reply_id,)).fetchone()[0]
                 assert selfcheck == 1
             print('PASS: 4 independent processes broker+Analista-fixture+Engenheiro-fixture+Skynet-CLI, task delegation, SHA-256 execution, correlated durable return and ACK chain')
@@ -100,6 +102,7 @@ def main():
                     proc.terminate()
                     try:proc.wait(timeout=4)
                     except subprocess.TimeoutExpired:proc.kill(); proc.wait(timeout=4)
+                    if proc.stderr: proc.stderr.close()
 
 
 if __name__ == '__main__':

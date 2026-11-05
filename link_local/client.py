@@ -8,47 +8,57 @@ import uuid
 
 from websockets.asyncio.client import connect
 from link_local.server import MAX_FRAME_BYTES
+from websockets.exceptions import ConnectionClosed
 
 
 async def event(ws, timeout=5):
     return json.loads(await asyncio.wait_for(ws.recv(), timeout))
 
 
+async def wait_for_control(ws, expected_type, expected_id=None, *, timeout=5):
+    """Skip replayed work without ACK; bound the whole control exchange.
+
+    Pending application messages remain in SQLite for the actual consumer.
+    A control command must never print those bodies instead of its own reply.
+    """
+    async with asyncio.timeout(timeout):
+        while True:
+            response = json.loads(await ws.recv())
+            if not isinstance(response, dict):
+                raise ValueError('Invalid broker response')
+            matches_id = expected_id is None or response.get('id') == expected_id
+            if response.get('type') == 'error' and matches_id:
+                print(json.dumps(response), flush=True)
+                raise SystemExit(2)
+            if response.get('type') == expected_type and matches_id:
+                return response
+
+
 async def cli(args):
     token = os.environ.get('LINK_AGENT_TOKEN')
     if not token or len(token) < 32:
         raise SystemExit('LINK_AGENT_TOKEN must be set to this specific executor key')
-    async with connect(f'ws://127.0.0.1:{args.port}', max_size=MAX_FRAME_BYTES) as ws:
+    async with connect(f'ws://127.0.0.1:{args.port}', max_size=MAX_FRAME_BYTES,
+                       open_timeout=5, close_timeout=1) as ws:
         await ws.send(json.dumps({'agent': args.agent, 'token': token}))
         reply = await event(ws)
         if reply != {'type':'ready', 'agent':args.agent}:
             raise SystemExit('Unable to authenticate this agent')
         if args.command == 'ping':
             await ws.send(json.dumps({'type': 'ping'}))
-            print(json.dumps(await event(ws)), flush=True)
+            print(json.dumps(await wait_for_control(ws, 'pong')), flush=True)
         elif args.command == 'send':
             mid = str(uuid.uuid4())
             await ws.send(json.dumps({'type': 'send', 'id': mid, 'to':args.to,
                                       'body':args.body, 'kind':args.kind,
                                       'correlation_id':args.correlation_id}))
-            while True:
-                response = await event(ws)
-                if response.get('id') == mid and response.get('type') in ('stored','error'):
-                    print(json.dumps(response), flush=True)
-                    if response.get('type') == 'error':
-                        raise SystemExit(2)
-                    break
+            print(json.dumps(await wait_for_control(ws, 'stored', mid)), flush=True)
         elif args.command == 'status':
             await ws.send(json.dumps({'type':'status', 'id':args.id}))
-            while True:
-                response = await event(ws)
-                if response.get('type')=='status' and response.get('id')==args.id:
-                    print(json.dumps(response), flush=True)
-                    break
+            print(json.dumps(await wait_for_control(ws, 'status', args.id)), flush=True)
         elif args.command == 'agents':
             await ws.send(json.dumps({'type':'agents'}))
-            response = await event(ws)
-            print(json.dumps(response), flush=True)
+            print(json.dumps(await wait_for_control(ws, 'agents')), flush=True)
         elif args.command == 'listen':
             print(f'Connected as {args.agent}. ACK after processing tasks via an authorized executor.', flush=True)
             async for raw in ws:
@@ -79,7 +89,7 @@ def main():
     args=ap.parse_args()
     try:
         asyncio.run(cli(args))
-    except (OSError,ConnectionError,asyncio.TimeoutError) as e:
+    except (OSError,ConnectionClosed,asyncio.TimeoutError,ValueError) as e:
         print(f'LINK connection failed: {type(e).__name__}',file=sys.stderr)
         raise SystemExit(1)
 
