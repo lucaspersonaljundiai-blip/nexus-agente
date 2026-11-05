@@ -19,7 +19,7 @@ class Tests(unittest.TestCase):
     def test_real_ingest_rolls_back_before_read_and_deduplicates_offer(self):
         f=fixture.ProviderTests('runTest');f.setUp();self.addCleanup(f.doCleanups)
         key=b'k'*32;sender='5511888888888'
-        f.contact=pilot._digest(key,'family_contact','clinic',sender)
+        f.contact=pilot._digest(key,'family_contact','nexus-piloto',sender)
         with closing(sqlite3.connect(f.path)) as db:
             db.executescript('''
                 DROP TABLE nexus_family_pilot_sessions;
@@ -32,8 +32,8 @@ class Tests(unittest.TestCase):
                     PRIMARY KEY(clinic_id,event_digest));
                 CREATE TABLE nexus_family_pilot_window(clinic_id,opens_at,closes_at);
             ''')
-            db.execute('INSERT INTO nexus_family_pilot_contacts VALUES(?,?,?,?)',('clinic',f.contact,'PAI',False))
-            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('clinic',
+            db.execute('INSERT INTO nexus_family_pilot_contacts VALUES(?,?,?,?)',('nexus-piloto',f.contact,'PAI',False))
+            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('nexus-piloto',
                 (f.now-timedelta(seconds=1)).isoformat(),(f.now+timedelta(minutes=4)).isoformat()))
             db.commit()
         rollbacks=[]
@@ -67,12 +67,12 @@ class Tests(unittest.TestCase):
         adapter=FamilyCalendarWritePG.__new__(FamilyCalendarWritePG);adapter._enabled=True
         app=composition.FamilyCalendarPilotComposition(calendar_provider=f.provider,calendar_adapter=adapter,enabled=True)
         worker=SupervisedCalendarWorker.__new__(SupervisedCalendarWorker)
-        worker._provider=f.provider;worker._authority=SimpleNamespace(_binding=('operator','clinic'))
+        worker._provider=f.provider;worker._authority=SimpleNamespace(_binding=('operator','nexus-piloto'))
         app._offer_refresh=lambda clinic:worker.refresh_before_offer(clinic_id=clinic,still_active=lambda:True)
         def raw(text,identity):return json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[{
             'value':{'metadata':{'phone_number_id':pilot.TEST_NUMBER},'messages':[{'from':sender,
             'id':identity,'type':'text','text':{'body':text}}]}}]}]}).encode()
-        def turn(text,identity):return app.ingest(raw(text,identity),clinic_id='clinic',digest_key=key,
+        def turn(text,identity):return app.ingest(raw(text,identity),clinic_id='nexus-piloto',digest_key=key,
             test_phone_number_id=pilot.TEST_NUMBER,dsn='postgresql://fixture',offer_ttl_seconds=60)
         def persisted():
             with closing(sqlite3.connect(f.path)) as db:
@@ -108,7 +108,7 @@ class Tests(unittest.TestCase):
         session=dict(stage='idle',motive=None,visit_kind=None,exams=None,exam_kind=None,
                      selected_slot=None,offer_snapshot=None)
         worker=SupervisedCalendarWorker.__new__(SupervisedCalendarWorker)
-        worker._provider=f.provider;worker._authority=SimpleNamespace(_binding=('operator','clinic'))
+        worker._provider=f.provider;worker._authority=SimpleNamespace(_binding=('operator','nexus-piloto'))
         app=composition.FamilyCalendarPilotComposition.__new__(composition.FamilyCalendarPilotComposition)
         app._enabled=True;app._provider=f.provider;app._adapter=object()
         active=[True];calls=[]
@@ -116,11 +116,12 @@ class Tests(unittest.TestCase):
             self.assertEqual(f.active,0);self.assertFalse(f.locked)
             return worker.refresh_before_offer(clinic_id=clinic,still_active=lambda:active[0])
         app._offer_refresh=refresh
+        app._cancel=None
         def ingest(text,**kwargs):
             calls.append(text)
-            with f.provider('clinic',f.contact) as scope,f.connect() as conn,closing(conn.cursor()) as cur:
+            with f.provider('nexus-piloto',f.contact) as scope,f.connect() as conn,closing(conn.cursor()) as cur:
                 scope.begin(cur)
-                return pilot._patient_turn(cur,'clinic',f.contact,text,enforce_window=True,
+                return pilot._patient_turn(cur,'nexus-piloto',f.contact,text,enforce_window=True,
                     offer_ttl_seconds=60,digest_key=b'k'*32,reply_plan={},capture_confirmation=True,
                     _confirmation_event_digest='b'*64,_calendar=scope,_calendar_pending={})
         for target,name,value in ((pilot,'_get_session',lambda *a:dict(session)),
@@ -129,7 +130,7 @@ class Tests(unittest.TestCase):
             guard=patch.object(target,name,side_effect=value);guard.start();self.addCleanup(guard.stop)
         guard=patch('nexus_adaptacao.family_pilot_window.phase',return_value='open')
         guard.start();self.addCleanup(guard.stop)
-        def turn(text):return app.ingest(text,clinic_id='clinic',digest_key=b'k'*32,
+        def turn(text):return app.ingest(text,clinic_id='nexus-piloto',digest_key=b'k'*32,
             test_phone_number_id='fixture',dsn='postgresql://fixture',offer_ttl_seconds=60)
         for text in ('NEXUS PILOTO','1','1'):turn(text)
         self.assertEqual(session['stage'],'exams');self.assertEqual(f.reader_calls,0)

@@ -61,11 +61,11 @@ class Tests(unittest.TestCase):
         if not getattr(self,'skip_stage',False):
             f.f.now+=timedelta(seconds=1);f.renew();self.binding=f.stage()
     def test_journal_runs_concrete_factory_with_encrypted_records(self):
-        result=self.f.worker.run_once(clinic_id='clinic',operation_id=self.binding.intent.operation_id)
+        result=self.f.worker.run_once(clinic_id='nexus-piloto',operation_id=self.binding.intent.operation_id)
         self.assertEqual(result.state,'applied');self.assertEqual(self.f.calls.count('POST'),1)
     def test_revoked_policy_blocks_all_provider_requests(self):
         self.policy[6]=True
-        result=self.f.worker.run_once(clinic_id='clinic',operation_id=self.binding.intent.operation_id)
+        result=self.f.worker.run_once(clinic_id='nexus-piloto',operation_id=self.binding.intent.operation_id)
         self.assertNotEqual(result.state,'applied')
         self.assertNotIn('POST',self.f.calls)
     def test_factory_rejects_policy_and_binding_failures(self):
@@ -87,5 +87,5 @@ class Tests(unittest.TestCase):
                 raise AssertionError('WRITE policy was revoked')
             return transport
         self.factory._transport=transport_factory
-        result=self.f.worker.run_once(clinic_id='clinic',operation_id=self.binding.intent.operation_id)
+        result=self.f.worker.run_once(clinic_id='nexus-piloto',operation_id=self.binding.intent.operation_id)
         self.assertNotEqual(result.state,'applied');self.assertNotIn('POST',self.f.calls)

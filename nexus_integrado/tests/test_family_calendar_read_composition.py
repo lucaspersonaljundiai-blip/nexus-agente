@@ -25,15 +25,15 @@ class Tests(unittest.TestCase):
     def setUp(self):
         self.f=fixture.ProviderTests('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
         f=self.f;self.now=lambda:f.now;token='s'*43
-        self.ctx=OperatorContext('i'*48,'operator','clinic',f.config.calendar_id,'subject','c'*48,f.now+timedelta(hours=2))
+        self.ctx=OperatorContext('i'*48,'operator','nexus-piloto',f.config.calendar_id,'subject','c'*48,f.now+timedelta(hours=2))
         self.record=AuthenticatedOperatorSession(self.ctx,f.now-timedelta(minutes=1),False,True)
         digest=sha256(b'nexus-operator-session-v1\x00'+token.encode()).digest()
         self.resolve=GoogleOAuthOperatorSessionResolver(origin='https://fixture.invalid',
             load_session_by_digest=lambda d:self.record if d==digest else None,clock=self.now)
         scope=CalendarScope(f.config.calendar_id,'professional','unit')
-        self.policy=CurrentCalendarReadPolicy('operator','clinic','subject',scope,'UTC','1',
+        self.policy=CurrentCalendarReadPolicy('operator','nexus-piloto','subject',scope,'UTC','1',
             f.now+timedelta(hours=1),True,True,False,False)
-        self.credential=StoredGoogleReadCredential('clinic',f.config.calendar_id,'subject',
+        self.credential=StoredGoogleReadCredential('nexus-piloto',f.config.calendar_id,'subject',
             'fixture-token-not-real-'+'x'*32,f.now+timedelta(hours=1),(READ,'openid'))
         self.items=[];self.pages=0;self.read_error=False;self.change_during_read=False
         def page(url,headers):
@@ -45,7 +45,7 @@ class Tests(unittest.TestCase):
         self.reader=GoogleOperatorCalendarReader(resolve_operator=self.resolve,load_read_policy=lambda _:self.policy,
             load_credential=lambda _:self.credential,page_loader=page,clock=self.now,enabled=True)
         self.environ={'wsgi.url_scheme':'https','HTTP_HOST':'fixture.invalid','HTTP_COOKIE':'__Host-nexus_operator_session='+token}
-        self.binding=('operator','clinic',f.config.calendar_id,'subject','professional','unit')
+        self.binding=('operator','nexus-piloto',f.config.calendar_id,'subject','professional','unit')
         self.snapshot=OperatorSnapshotReader(reader=self.reader,environ=self.environ,binding=self.binding,enabled=True)
         # Test capability only: production requires protected same-cursor checks.
         def current(cur,config,binding):
@@ -59,7 +59,7 @@ class Tests(unittest.TestCase):
             authenticate_configuration=lambda cur,config:f.authorized,verify_current_authority_on_cursor=current,
             occupancy_authority=f.authority,snapshot_reader=self.snapshot,binding=self.binding,enabled=True)
         f.provider=self.provider
-    def refresh(self):return self.provider.refresh('clinic',None,self.f.start-timedelta(days=1),self.f.start+timedelta(days=1))
+    def refresh(self):return self.provider.refresh('nexus-piloto',None,self.f.start-timedelta(days=1),self.f.start+timedelta(days=1))
     def test_credential_read_persisted_evidence_drives_real_provider_options(self):
         self.assertIsNotNone(self.refresh());self.assertEqual(self.pages,1)
         self.assertEqual(len(self.f.options()),1);self.assertEqual(self.pages,1)
@@ -68,12 +68,12 @@ class Tests(unittest.TestCase):
             for column in ('stage','motive','visit_kind','exams','exam_kind','selected_slot'):
                 db.execute('ALTER TABLE nexus_family_pilot_sessions ADD COLUMN '+column+' TEXT')
             db.execute('INSERT INTO nexus_family_pilot_sessions(clinic_id,contact_digest,stage) VALUES(?,?,?)',
-                ('clinic',self.f.contact,'exams'))
+                ('nexus-piloto',self.f.contact,'exams'))
         from nexus_adaptacao.family_pilot_pg import _menu
         session=dict(stage='exams',motive='fixture',visit_kind='first',exams='no',exam_kind=None,selected_slot=None,offer_snapshot=None)
-        with self.provider('clinic',self.f.contact) as scope,self.f.connect() as conn,closing(conn.cursor()) as cur:
+        with self.provider('nexus-piloto',self.f.contact) as scope,self.f.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur);plan={}
-            message=_menu(cur,'clinic',self.f.contact,session,offer_ttl_seconds=120,
+            message=_menu(cur,'nexus-piloto',self.f.contact,session,offer_ttl_seconds=120,
                 digest_key=b'fixture-only-digest-key-with-32-bytes',reply_plan=plan,_calendar=scope)
         self.assertIn('Escolha um horario',message)
         self.assertEqual(json.loads(session['offer_snapshot'])['options'][0][0],'slot')

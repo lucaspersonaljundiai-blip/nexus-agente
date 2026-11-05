@@ -32,15 +32,15 @@ class Tests(unittest.TestCase):
         self.raw=self.make_raw(identity,'NXS1.'+'a'*64)
         parsed=pilot._parse(self.raw,phone_id=PHONE)
         self.f=renewal.Tests('runTest')
-        self.f.fixture_contact=pilot._digest(KEY,'family_contact','clinic',PATIENT)
-        self.f.fixture_source=pilot._digest(KEY,'family_pilot_event','clinic',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
+        self.f.fixture_contact=pilot._digest(KEY,'family_contact','nexus-piloto',PATIENT)
+        self.f.fixture_source=pilot._digest(KEY,'family_pilot_event','nexus-piloto',parsed['kind'],parsed['provider_id'],parsed.get('status',''))
         self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.f.f.now+=timedelta(seconds=1);self.f.renew();self.binding=self.f.stage()
         code=pilot._offer_code(self.f.offer,'slot','confirm',KEY)
         self.raw=self.make_raw(identity,code)
         self.signature='sha256='+hmac.new(SECRET,self.raw,hashlib.sha256).hexdigest()
         self.turn={'new':True,'reply':None,'event_digest':self.f.f.source,
-            '_private_staged':('clinic',self.f.f.contact,self.f.f.source,
+            '_private_staged':('nexus-piloto',self.f.f.contact,self.f.f.source,
                                self.binding.intent.operation_id,self.f.offer['expires'],'PAI')}
         self.timers=[]
         def schedule(deadline,callback):
@@ -61,11 +61,11 @@ class Tests(unittest.TestCase):
         msg.pop('text');msg['type']='interactive';msg['interactive']={'type':'button_reply','button_reply':{'id':choice}}
         return json.dumps(data,separators=(',',':')).encode()
     def capture(self,**overrides):
-        args=dict(raw=self.raw,turn=self.turn,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-                  signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        args=dict(raw=self.raw,turn=self.turn,clinic_id='nexus-piloto',digest_key=KEY,phone_id=PHONE,
+                  signature=self.signature,app_secret=SECRET,routes={'nexus-piloto':PHONE})
         self.handoff.capture(**(args|overrides))
     def dispatch(self,**overrides):
-        args=dict(clinic_id='clinic',event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
+        args=dict(clinic_id='nexus-piloto',event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
         return self.handoff.dispatch_once(**(args|overrides))
     def fake_send(self):
         # Sender's own FOR UPDATE is not the calendar common-lock protocol.
@@ -112,7 +112,7 @@ class Tests(unittest.TestCase):
         self.f.f.now=deadline;timer.fire();self.assertIsNone(self.handoff._entry)
         with self.assertRaises(PermissionError):self.dispatch()
         fresh=EphemeralRecipientHandoff(worker=self.f.worker,schedule_expiry=self.schedule,clock=lambda:self.f.f.now,enabled=True)
-        with self.assertRaises(PermissionError):fresh.dispatch_once(clinic_id='clinic',event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
+        with self.assertRaises(PermissionError):fresh.dispatch_once(clinic_id='nexus-piloto',event_id=self.f.f.source,operation_id=self.binding.intent.operation_id,send_env=self.send_env)
         self.assertNotIn('POST',self.f.calls)
     def test_failed_expiry_scheduler_discards_recipient(self):
         def failed(*args):raise RuntimeError('scheduler unavailable')
@@ -137,29 +137,29 @@ class Tests(unittest.TestCase):
         with self.assertRaises(PermissionError):self.capture(raw=other,signature=sig)
         self.assertIsNone(self.handoff._entry)
     def test_signed_redelivery_recovers_only_staged_confirmation(self):
-        self.handoff.recover_redelivery(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-            signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        self.handoff.recover_redelivery(raw=self.raw,clinic_id='nexus-piloto',digest_key=KEY,phone_id=PHONE,
+            signature=self.signature,app_secret=SECRET,routes={'nexus-piloto':PHONE})
         one,two,three=self.fake_send()
         with one,two,three:
             result=self.handoff.dispatch_pending_once(send_env=self.send_env)
         self.assertTrue(result['meta_accepted']);self.assertEqual(self.f.calls.count('POST'),1)
         with self.assertRaises(PermissionError):
-            self.handoff.recover_redelivery(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-                signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+            self.handoff.recover_redelivery(raw=self.raw,clinic_id='nexus-piloto',digest_key=KEY,phone_id=PHONE,
+                signature=self.signature,app_secret=SECRET,routes={'nexus-piloto':PHONE})
         self.assertEqual(self.f.calls.count('POST'),1)
     def test_redelivery_rejects_unknown_state_and_foreign_event(self):
         with closing(sqlite3.connect(self.f.f.path)) as db,db:
             db.execute("UPDATE nexus_family_calendar_writes SET state='unknown'")
-        args=dict(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-            signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        args=dict(raw=self.raw,clinic_id='nexus-piloto',digest_key=KEY,phone_id=PHONE,
+            signature=self.signature,app_secret=SECRET,routes={'nexus-piloto':PHONE})
         with self.assertRaises(PermissionError):self.handoff.recover_redelivery(**args)
         foreign=self.make_raw('wamid.foreign.synthetic','NXS1.'+'a'*64)
         args['raw']=foreign;args['signature']='sha256='+hmac.new(SECRET,foreign,hashlib.sha256).hexdigest()
         with self.assertRaises(PermissionError):self.handoff.recover_redelivery(**args)
         self.assertIsNone(self.handoff._entry);self.assertNotIn('POST',self.f.calls)
     def test_redelivery_rejects_revoked_consent_and_expired_session(self):
-        args=dict(raw=self.raw,clinic_id='clinic',digest_key=KEY,phone_id=PHONE,
-            signature=self.signature,app_secret=SECRET,routes={'clinic':PHONE})
+        args=dict(raw=self.raw,clinic_id='nexus-piloto',digest_key=KEY,phone_id=PHONE,
+            signature=self.signature,app_secret=SECRET,routes={'nexus-piloto':PHONE})
         with closing(sqlite3.connect(self.f.f.path)) as db,db:
             db.execute('UPDATE nexus_family_pilot_contacts SET consent_confirmed=0')
         with self.assertRaises(PermissionError):self.handoff.recover_redelivery(**args)

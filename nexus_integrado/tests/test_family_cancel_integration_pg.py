@@ -202,7 +202,7 @@ class PolicyTests(unittest.TestCase):
 class HostTests(unittest.TestCase):
     def test_unrelated_human_command_does_not_require_cancel_policy(self):
         adapter=object.__new__(m.FamilyCancelIntegrationPG)
-        self.assertIsNone(adapter.turn(None,scope=None,clinic='clinic',contact='contact',
+        self.assertIsNone(adapter.turn(None,scope=None,clinic='nexus-piloto',contact='contact',
             text='HUMANO',input_kind='text',event_digest=None,digest_key=None,
             reply_plan={},pending={}))
 
@@ -216,11 +216,11 @@ class HostTests(unittest.TestCase):
             factory=composition._adapter._candidate,enabled=True)
         composition._cancel=engine
         parsed=hostfixture.pilot._parse(f.raw,phone_id=hostfixture.PHONE)
-        event=hostfixture.pilot._digest(hostfixture.KEY,'family_pilot_event','clinic',
+        event=hostfixture.pilot._digest(hostfixture.KEY,'family_pilot_event','nexus-piloto',
             parsed['kind'],parsed['provider_id'],parsed.get('status',''))
-        contact=hostfixture.pilot._digest(hostfixture.KEY,'family_contact','clinic',parsed['sender'])
+        contact=hostfixture.pilot._digest(hostfixture.KEY,'family_contact','nexus-piloto',parsed['sender'])
         turn=dict(new=True,reply=None,event_digest=event,kind='message',
-            _private_cancel=('clinic',contact,event,'cancel-operation',
+            _private_cancel=('nexus-piloto',contact,event,'cancel-operation',
                              (f.f.f.now+timedelta(minutes=1)).isoformat(),'PAI'))
         completed=Event();calls=[]
         def run(**kwargs):
@@ -248,9 +248,9 @@ class HostTests(unittest.TestCase):
             reply_plan={},_cancel=adapter,_cancel_pending={})
         with patch.object(p,'_get_session',return_value={'stage':'booked'}),\
              patch('nexus_adaptacao.family_pilot_window.phase',return_value='closed'):
-            p._patient_turn(Mock(),'clinic','a'*64,'CANCELAR',**kwargs)
+            p._patient_turn(Mock(),'nexus-piloto','a'*64,'CANCELAR',**kwargs)
             adapter.turn.assert_not_called()
         with patch.object(p,'_get_session',return_value={'stage':'booked'}),\
              patch('nexus_adaptacao.family_pilot_window.phase',return_value='open'):
-            self.assertEqual(p._patient_turn(Mock(),'clinic','a'*64,'CANCELAR',**kwargs),'confirm cancellation')
+            self.assertEqual(p._patient_turn(Mock(),'nexus-piloto','a'*64,'CANCELAR',**kwargs),'confirm cancellation')
             self.assertEqual(adapter.turn.call_args.kwargs['event_digest'],'b'*64)

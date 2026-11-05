@@ -23,15 +23,15 @@ class RecoveryCompositionTests(unittest.TestCase):
         raw=json.dumps(offer)
         self.binding=replace(binding,offer_sha256=hashlib.sha256(raw.encode()).hexdigest())
         f.now+=timedelta(seconds=1); f.refresh()
-        with f.provider('clinic',f.contact) as scope,f.connect() as conn,closing(conn.cursor()) as cur:
+        with f.provider('nexus-piloto',f.contact) as scope,f.connect() as conn,closing(conn.cursor()) as cur:
             scope.begin(cur)
             scope.revalidate_selection(cur,self.binding,offer)
             cur.execute('INSERT INTO nexus_family_pilot_bookings VALUES(%s,%s,%s,%s,%s)',
-                        ('clinic','slot',f.contact,f.source,raw))
+                        ('nexus-piloto','slot',f.contact,f.source,raw))
             cur.execute('INSERT INTO nexus_family_pilot_events VALUES(%s,%s,%s,%s,%s,%s)',
-                        ('clinic',f.source,f.contact,'',None,'none'))
+                        ('nexus-piloto',f.source,f.contact,'',None,'none'))
         self.event=None; self.calls=[]; self.crash=False; self.refresh_in_post=False
-        self.grant=TestCalendarGrant('clinic',f.config.calendar_id,'professional','unit',
+        self.grant=TestCalendarGrant('nexus-piloto',f.config.calendar_id,'professional','unit',
             f.now+timedelta(hours=1),'fake-token-never-send-123',(WRITE_SCOPE,),True)
         def factory(binding,guard):
             self.assertEqual(f.active,0)
@@ -61,7 +61,7 @@ class RecoveryCompositionTests(unittest.TestCase):
         if self.crash: raise Crash()
         return HttpResponse(201,copy.deepcopy(self.event))
 
-    def process(self): return self.adapter.process('clinic',self.binding.intent.operation_id)
+    def process(self): return self.adapter.process('nexus-piloto',self.binding.intent.operation_id)
 
     def state(self):
         with closing(sqlite3.connect(self.f.path)) as db:

@@ -32,7 +32,7 @@ class Tests(unittest.TestCase):
     def setUp(self):
         self.a=fixture.Tests('runTest');self.a.setUp();self.addCleanup(self.a.doCleanups)
         a=self.a;now=a.f.now;store=a.store;cipher=a.cipher
-        self.fields=dict(operator_id='operator',clinic_id='clinic',calendar_id=a.context.calendar_id,
+        self.fields=dict(operator_id='operator',clinic_id='nexus-piloto',calendar_id=a.context.calendar_id,
                          google_account='subject',service_id='service',professional_id='professional',unit_id='unit')
         self.sh=store._index(_PURPOSE,[self.fields[k] for k in _FIELDS])
         bind={k:self.fields[k] for k in ('clinic_id','calendar_id','service_id','professional_id','unit_id')}
@@ -58,11 +58,11 @@ class Tests(unittest.TestCase):
         self.scopes=OperatorPilotScopeRepository(authority=a.authority,service_id='service',clock=lambda:a.f.now,enabled=True)
         self.configs=OperatorApprovedConfigurationRepository(scope_repository=self.scopes,enabled=True)
     def load(self):
-        cur=Cursor(self);config=self.configs.load_configuration(cur,'clinic')
+        cur=Cursor(self);config=self.configs.load_configuration(cur,'nexus-piloto')
         self.assertFalse(any(x.lstrip().upper().startswith(('INSERT','UPDATE','DELETE','CREATE')) for x in cur.calls))
         return config
     def test_exact_approved_scope_and_current_read_write_policy(self):
-        c=self.load();self.assertEqual((c.clinic_id,c.service.service_id,c.unit_id,c.revision),('clinic','service','unit','1'))
+        c=self.load();self.assertEqual((c.clinic_id,c.service.service_id,c.unit_id,c.revision),('nexus-piloto','service','unit','1'))
         self.assertTrue(self.configs.authenticate_configuration(Cursor(self),c))
     def test_missing_revoked_expired_and_tampered_scope(self):
         for index,bad in ((2,False),(3,True),(1,self.a.f.now),(0,0),(6,b'tampered')):
@@ -94,10 +94,10 @@ class Tests(unittest.TestCase):
         args=dict(scope_repository=self.scopes,snapshot_reader=snap,occupancy_authority=a.f.authority)
         with self.assertRaises(ValueError):build_scoped_current_family_provider(**args)
         provider=build_scoped_current_family_provider(**args,enabled=True)
-        config,_,_=provider._config(Cursor(self),'clinic')
+        config,_,_=provider._config(Cursor(self),'nexus-piloto')
         self.assertEqual(config.service.service_id,'service')
         self.scope[3]=True
-        with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'clinic')
+        with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'nexus-piloto')
 
     def test_default_provider_builds_common_owner_without_grant_or_io(self):
         from nexus_adaptacao.family_calendar_read_composition import OperatorSnapshotReader
@@ -109,13 +109,13 @@ class Tests(unittest.TestCase):
             snapshot_reader=snap,enabled=True)
         self.assertIs(type(provider.authority),PilotSharedCreateAuthorityPG)
         self.assertIs(provider.authority._configs._scope,self.scopes)
-        self.assertEqual(provider._config(Cursor(self),'clinic')[0].service.service_id,'service')
-        with provider('clinic','a'*64) as scope:
+        self.assertEqual(provider._config(Cursor(self),'nexus-piloto')[0].service.service_id,'service')
+        with provider('nexus-piloto','a'*64) as scope:
             self.assertIs(scope.owner.host,provider.authority)
             self.assertTrue(all(callable(getattr(scope,name,None)) for name in
                 ('begin','prepare','claim','finalize','check','reconcile')))
         self.scope[3]=True
-        with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'clinic')
+        with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'nexus-piloto')
 
     def test_control_builder_attaches_scope_to_concrete_host(self):
         from types import SimpleNamespace
@@ -137,9 +137,9 @@ class Tests(unittest.TestCase):
         with patch.object(a.reader,'check_read_authorization',return_value=policy):
             host=builder(a.env,a.context)
         provider=host._worker._provider
-        self.assertEqual(provider._config(Cursor(self),'clinic')[0].service.service_id,'service')
+        self.assertEqual(provider._config(Cursor(self),'nexus-piloto')[0].service.service_id,'service')
         self.scope[3]=True
-        with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'clinic')
+        with self.assertRaises(PilotScopeUnavailable):provider._config(Cursor(self),'nexus-piloto')
         self.assertIsNone(host._thread)
         host.stop()
 

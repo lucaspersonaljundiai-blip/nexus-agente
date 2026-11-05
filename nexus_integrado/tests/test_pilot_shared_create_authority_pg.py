@@ -21,7 +21,7 @@ class Cursor(protected.Cursor):
         self.trace.append((sql,args));self.rowcount=0;t=self.owner
         if 'FOR UPDATE' in sql or sql.startswith(('INSERT','UPDATE')):assert self.locked,'row lock before common lock'
         if 'pg_advisory_xact_lock' in sql:
-            assert args==(occupancy_lock_key('clinic','professional'),);self.locked=True
+            assert args==(occupancy_lock_key('nexus-piloto','professional'),);self.locked=True
         elif sql.startswith('SELECT consent_confirmed'):self.result=t.contact
         elif 'FROM nexus_family_pilot_bookings b JOIN' in sql:self.result=t.source
         elif 'FROM nexus_family_calendar_revalidations' in sql:
@@ -53,7 +53,7 @@ class Tests(unittest.TestCase):
     def setUp(self):
         self.p=protected.Tests('runTest');self.p.setUp();self.addCleanup(self.p.doCleanups)
         self.creates={};self.journal=None;self.contact=(True,'PAI');self.revalidation=True;self.cas_failure=False
-        self.config=self.p.configs.load_configuration(protected.Cursor(self.p),'clinic')
+        self.config=self.p.configs.load_configuration(protected.Cursor(self.p),'nexus-piloto')
         self.owner=PilotSharedCreateAuthorityPG(configurations=self.p.configs,enabled=True)
         self.provider=FamilyCalendarProviderPG(lambda:None,self.p.configs.load_configuration,
             self.p.configs.authenticate_configuration,self.owner,enabled=True)
@@ -62,10 +62,10 @@ class Tests(unittest.TestCase):
         snap=GoogleBusySnapshot(c.calendar_id,'professional','unit',now-timedelta(days=1),now+timedelta(days=2),
             now,(),hashlib.sha256(b'').hexdigest())
         raw=_json(asdict(snap));self.config_sha=_sha(_json(asdict(c)))
-        eid=_sha(_json(['clinic',self.config_sha,now,now,raw]));self.evidence=(eid,now.isoformat(),now.isoformat(),raw)
-        with self.provider('clinic','a'*64) as scope:self.template=scope._template(c,c.slots[0],eid)
+        eid=_sha(_json(['nexus-piloto',self.config_sha,now,now,raw]));self.evidence=(eid,now.isoformat(),now.isoformat(),raw)
+        with self.provider('nexus-piloto','a'*64) as scope:self.template=scope._template(c,c.slots[0],eid)
         self.selected=now-timedelta(seconds=1)
-        self.offer={'id':'A'*32,'clinic':'clinic','contact':'a'*64,'options':[['slot',c.slots[0].start.isoformat()]],
+        self.offer={'id':'A'*32,'clinic':'nexus-piloto','contact':'a'*64,'options':[['slot',c.slots[0].start.isoformat()]],
                     'calendar_bindings':{'slot':_encode(self.template)}}
         offer_raw=_json(self.offer)
         self.binding=replace(self.template,source_event_digest='b'*64,offer_sha256=_sha(offer_raw))
@@ -74,11 +74,11 @@ class Tests(unittest.TestCase):
         with self.provider.write_authority(self.binding) as scope:
             return self.writer.prepare_in_transaction(self.cur,self.binding,scope)
     def claim(self,recovery=False):
-        with self.owner('clinic','a'*64) as scope:scope.claim(self.cur,self.binding,recovery=recovery)
+        with self.owner('nexus-piloto','a'*64) as scope:scope.claim(self.cur,self.binding,recovery=recovery)
         old=self.journal;self.journal=(old[0],'unknown' if recovery else 'attempted',old[2]+1,None,None)
     def finalize(self,state):
         outcome=WriteOutcome(state,'synthetic',self.binding.intent.event_id,'etag' if state=='applied' else None)
-        with self.owner('clinic','a'*64) as scope:scope.finalize(self.cur,self.binding,outcome)
+        with self.owner('nexus-piloto','a'*64) as scope:scope.finalize(self.cur,self.binding,outcome)
         self.journal=(self.journal[0],state,self.journal[2],outcome.event_id,outcome.etag)
         return self.creates[self.binding.intent.booking_id]
     def test_concrete_prepare_same_cursor_lock_and_idempotent_journal(self):
@@ -89,7 +89,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.stage().state,'staged');self.assertEqual(len(self.creates),1)
     def test_offer_without_confirmation_is_readonly_not_prepare_authority(self):
         self.source=None
-        with self.owner('clinic','a'*64) as scope:
+        with self.owner('nexus-piloto','a'*64) as scope:
             self.assertTrue(scope.check(self.cur,self.template));self.assertEqual(scope.appointments(self.cur,self.config,self.template),())
             with self.assertRaises(SharedCreateRejected):scope.prepare(self.cur,self.template)
         self.assertFalse(self.creates)
@@ -100,7 +100,7 @@ class Tests(unittest.TestCase):
         self.claim(recovery=True);self.assertEqual(self.finalize('applied')['occupancy_state'],'held')
         self.source=(*self.source[:2],'queued','confirmation',None)
         self.assertEqual(self.stage().state,'applied')
-        with self.owner('clinic','a'*64) as scope:self.assertTrue(scope.check(self.cur,self.binding))
+        with self.owner('nexus-piloto','a'*64) as scope:self.assertTrue(scope.check(self.cur,self.binding))
         with self.assertRaises(SharedCreateRejected):self.claim(recovery=True)
     def test_all_terminal_results_keep_blocking(self):
         for state in ('conflict','rejected'):
@@ -111,12 +111,12 @@ class Tests(unittest.TestCase):
     def test_template_after_applied_includes_own_hold_without_claiming_it(self):
         self.stage();self.claim();self.finalize('applied')
         self.source=(*self.source[:2],'queued','confirmation',None)
-        with self.owner('clinic','a'*64) as scope:
+        with self.owner('nexus-piloto','a'*64) as scope:
             self.assertTrue(scope.check(self.cur,self.template))
             holds=scope.appointments(self.cur,self.config,self.template)
             self.assertEqual(len(holds),1)
             self.assertLess(holds[0].start,self.template.intent.start)
-        with self.provider('clinic','a'*64) as scope:
+        with self.provider('nexus-piloto','a'*64) as scope:
             self.assertFalse(scope.check(self.cur,self.template))
 
     def test_cas_failure_preserves_claim(self):
@@ -144,11 +144,11 @@ class Tests(unittest.TestCase):
             record[key]=value
     def test_foreign_contact_cannot_exclude_same_booking_hold(self):
         self.stage()
-        with self.owner('clinic','c'*64) as scope:
+        with self.owner('nexus-piloto','c'*64) as scope:
             with self.assertRaises(SharedCreateRejected):scope.appointments(self.cur,self.config,self.binding)
     def test_foreign_calendar_buffered_hold_blocks_prepare_and_is_not_excluded(self):
         self.stage();r=self.creates.pop(self.binding.intent.booking_id);self.journal=None
-        with self.owner('clinic','a'*64) as scope:
+        with self.owner('nexus-piloto','a'*64) as scope:
             ev=replace(scope._evidence(self.config,self.binding),booking='foreign',calendar='foreign-calendar',unit='foreign-unit')
         data=json.loads(r['confirmation_json'])
         data.update(booking_id='foreign',operation_id='foreign-op',idempotency_key='foreign-op',
@@ -158,13 +158,13 @@ class Tests(unittest.TestCase):
         self.creates['foreign']=r
         with self.assertRaises(SharedCreateRejected):self.stage()
         self.assertEqual(set(self.creates),{'foreign'});self.assertIsNone(self.journal)
-        with self.owner('clinic','a'*64) as scope:
+        with self.owner('nexus-piloto','a'*64) as scope:
             self.assertEqual(len(scope.appointments(self.cur,self.config,self.template)),1)
 
     def test_default_off_and_boolean_dependency_rejected(self):
         with self.assertRaises(ValueError):PilotSharedCreateAuthorityPG(configurations=self.p.configs)
         with self.assertRaises(ValueError):PilotSharedCreateAuthorityPG(configurations=lambda *_:True,enabled=True)
-        with self.owner('clinic','a'*64) as scope:
+        with self.owner('nexus-piloto','a'*64) as scope:
             self.cur.connection.autocommit=True
             with self.assertRaises(SharedCreateRejected):scope.begin(self.cur)
 

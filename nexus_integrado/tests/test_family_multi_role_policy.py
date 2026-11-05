@@ -30,7 +30,7 @@ class PolicyTests(unittest.TestCase):
             'NEXUS_META_FAMILY_PILOT_SEND_ENABLED':'1','NEXUS_META_FAMILY_SEND_APPROVED':'1',
             'NEXUS_FAMILY_SEND_ALLOWED_ROLE':'PAI','NEXUS_META_ALLOWED_TEST_SENDER':fixture.PATIENT}
         with patch.object(sender.urllib.request,'build_opener') as http, self.assertRaises(PermissionError):
-            sender.send_prepared_reply_once(env,clinic_id='clinic',sender=fixture.PATIENT,event_digest='0'*64)
+            sender.send_prepared_reply_once(env,clinic_id='nexus-piloto',sender=fixture.PATIENT,event_digest='0'*64)
         http.assert_not_called()
     def test_audit_distinguishes_pin_from_multi(self):
         self.assertTrue(status({'NEXUS_FAMILY_SEND_ALLOWED_ROLE':'PAI'})['family_test_role_pinned'])
@@ -83,9 +83,9 @@ class MultiRoleRegression(fixture.Tests):
             db.execute('UPDATE nexus_family_calendar_selections SET selection_event_digest=?',(self.f.f.source,))
             db.execute('UPDATE nexus_family_pilot_events SET reply_text=?,reply_payload=?',
                        ('fixture selection prompt',json.dumps({'type':'fixture'})))
-        args=dict(raw=raw,selection=('clinic',self.f.f.contact,self.f.offer_id,self.f.f.source),
-            clinic_id='clinic',digest_key=fixture.KEY,phone_id=fixture.PHONE,
-            signature=signature,app_secret=fixture.SECRET,routes={'clinic':fixture.PHONE})
+        args=dict(raw=raw,selection=('nexus-piloto',self.f.f.contact,self.f.offer_id,self.f.f.source),
+            clinic_id='nexus-piloto',digest_key=fixture.KEY,phone_id=fixture.PHONE,
+            signature=signature,app_secret=fixture.SECRET,routes={'nexus-piloto':fixture.PHONE})
         return args
     def test_selection_role_opt_in_and_exact_replay(self):
         args=self.selection_fixture()
@@ -120,7 +120,7 @@ class MultiRoleRegression(fixture.Tests):
         self.selection_fixture()
         self.f.f.now+=timedelta(seconds=1)
         evidence=self.f.renew()
-        args=dict(clinic_id='clinic',contact_digest=self.f.f.contact,offer_id=self.f.offer_id,
+        args=dict(clinic_id='nexus-piloto',contact_digest=self.f.f.contact,offer_id=self.f.offer_id,
                   selection_event_digest=self.f.f.source,evidence_id=evidence,
                   still_active=lambda:True,release=True,expected_role='MAE')
         with patch.dict(os.environ,{},clear=True),self.assertRaises(PermissionError):

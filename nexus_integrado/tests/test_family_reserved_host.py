@@ -17,7 +17,7 @@ class Tests(unittest.TestCase):
         self.f=fixture.Tests('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.queue=ReservedQueue(capacity=1,enabled=True)
         self.cfg={'NEXUS_META_PROBE_ENABLED':'1','NEXUS_META_APP_SECRET':fixture.SECRET.decode(),
-            'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({'clinic':PHONE}),
+            'NEXUS_META_CLINIC_PHONE_IDS_JSON':json.dumps({'nexus-piloto':PHONE}),
             'NEXUS_META_FAMILY_PILOT_ENABLED':'1','NEXUS_META_EVENT_DIGEST_KEY':KEY.decode(),
             'NEXUS_META_TEST_PHONE_NUMBER_ID':PHONE,'NEXUS_META_POSTGRES_DSN':'postgresql://fixture'}
     def receive(self,raw=None,consume=True,schema_failure=False):
@@ -114,7 +114,7 @@ class Tests(unittest.TestCase):
                 CREATE TABLE nexus_family_pilot_window(clinic_id TEXT,opens_at TEXT,closes_at TEXT);
                 CREATE TABLE nexus_family_pilot_audit(clinic_id TEXT,event_digest TEXT,role TEXT,event_kind TEXT,outcome TEXT);''')
             db.execute("UPDATE nexus_family_pilot_sessions SET motive='fixture',visit_kind='first',exams='nao'")
-            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('clinic',
+            db.execute('INSERT INTO nexus_family_pilot_window VALUES(?,?,?)',('nexus-piloto',
                 (f.f.now-timedelta(minutes=1)).isoformat(),(f.f.now+timedelta(minutes=2)).isoformat()))
         execute=renewal.Cursor.execute;fetch=renewal.Cursor.fetchone
         def translated(cur,sql,args=()):
