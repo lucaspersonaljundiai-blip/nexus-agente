@@ -159,6 +159,19 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         self.assertIsNone(safe_request_row(request('/operator/login', statusCode='200; secret')))
         self.assertIsNone(safe_request_row(request('/operator/login', method='G\nET')))
 
+    def test_direct_api_rejects_non_object_label_after_valid_request(self):
+        # The CLI already rejected malformed labels, but the helper could
+        # silently accept four valid critical fields alongside one bad entry.
+        original = request('/webhooks/whatsapp?token=SYNTHETIC_SECRET',
+                           method='POST', statusCode='503')
+        valid = safe_request_row(original)
+        self.assertEqual((valid['path'], valid['status']), ('/webhooks/whatsapp', 503))
+        for invalid in (None, 'SYNTHETIC_SECRET', False, 7, []):
+            with self.subTest(label_type=type(invalid).__name__):
+                tainted = {**original, 'labels': original['labels'] + [invalid]}
+                self.assertIsNone(safe_request_row(tainted))
+        self.assertNotIn('SYNTHETIC_SECRET', repr(valid))
+
     def test_malformed_rows_fail_closed(self):
         self.assertIsNone(safe_request_row({'labels': 'secret'}))
         self.assertIsNone(safe_request_row({'labels': [None, {'name': 'type', 'value': 'request'}]}))
