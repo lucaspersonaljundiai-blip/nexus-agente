@@ -98,3 +98,28 @@ async def run_executor(agent, token, handler, *, port=8765, checkpoint=None):
                     raise RuntimeError('Reply not stored')
             await ws.send(json.dumps({'type':'ack','id':mid}))
             await wait_for_type('ack_saved', mid)
+
+
+async def run_forever(agent, token, handler, *, port=8765, checkpoint=None, stop=None):
+    """Reconnect after transient transport failures without repeating checkpointed work.
+
+    Authentication/configuration/handler failures are NOT silently retried.
+    """
+    from websockets.exceptions import ConnectionClosed
+
+    delay = 1.0
+    while stop is None or not stop.is_set():
+        try:
+            await run_executor(agent, token, handler, port=port, checkpoint=checkpoint)
+        except asyncio.CancelledError:
+            raise
+        except (OSError, ConnectionClosed, asyncio.TimeoutError):
+            pass
+        delay = min(30.0, delay * 2.0)
+        if stop is not None:
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=delay)
+            except asyncio.TimeoutError:
+                pass
+        else:
+            await asyncio.sleep(delay)
