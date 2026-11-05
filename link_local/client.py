@@ -7,6 +7,7 @@ import sys
 import uuid
 
 from websockets.asyncio.client import connect
+from link_local.server import MAX_FRAME_BYTES
 
 
 async def event(ws, timeout=5):
@@ -17,7 +18,7 @@ async def cli(args):
     token = os.environ.get('LINK_AGENT_TOKEN')
     if not token or len(token) < 32:
         raise SystemExit('LINK_AGENT_TOKEN must be set to this specific executor key')
-    async with connect(f'ws://127.0.0.1:{args.port}', max_size=8192) as ws:
+    async with connect(f'ws://127.0.0.1:{args.port}', max_size=MAX_FRAME_BYTES) as ws:
         await ws.send(json.dumps({'agent': args.agent, 'token': token}))
         reply = await event(ws)
         if reply != {'type':'ready', 'agent':args.agent}:

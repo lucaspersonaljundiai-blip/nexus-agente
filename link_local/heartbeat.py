@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from contextlib import closing
 
 from websockets.asyncio.client import connect
+from link_local.server import MAX_FRAME_BYTES
 from link_local.server import DB, HOST, PORT, load_tokens
 
 
@@ -25,7 +26,8 @@ def backlog_count():
     with closing(sqlite3.connect(DB, timeout=5)) as db:
         return db.execute('''SELECT COUNT(*) FROM messages m LEFT JOIN
             acknowledgements a ON m.id=a.message_id
-            WHERE a.message_id IS NULL''').fetchone()[0]
+            LEFT JOIN rejections r ON m.id=r.message_id
+            WHERE a.message_id IS NULL AND r.message_id IS NULL''').fetchone()[0]
 
 
 async def verify_and_notify(now=None):
@@ -36,7 +38,7 @@ async def verify_and_notify(now=None):
         raise RuntimeError('LINK health and Analista identities must be configured')
     timestamp = time.time() if now is None else float(now)
     mid = hour_id(timestamp)
-    async with connect(f'ws://{HOST}:{PORT}', max_size=8192) as ws:
+    async with connect(f'ws://{HOST}:{PORT}', max_size=MAX_FRAME_BYTES) as ws:
         await ws.send(json.dumps({'agent': agent, 'token': token}))
         ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=3))
         if ready != {'type': 'ready', 'agent': agent}:

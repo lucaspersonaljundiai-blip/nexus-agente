@@ -15,6 +15,7 @@ from contextlib import closing
 from pathlib import Path
 
 from websockets.asyncio.client import connect
+from link_local.server import MAX_FRAME_BYTES
 from websockets.exceptions import ConnectionClosed
 
 from link_local.server import DATA_DIR, COORDINATOR
@@ -68,7 +69,7 @@ async def run_coordinator(token, decision, *, port=8765, checkpoint=None):
     init_checkpoint(db_path)
     pending = deque()
 
-    async with connect(f'ws://127.0.0.1:{port}', max_size=8192) as ws:
+    async with connect(f'ws://127.0.0.1:{port}', max_size=MAX_FRAME_BYTES) as ws:
         await ws.send(json.dumps({'agent': COORDINATOR, 'token': token}))
         ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
         if ready != {'type': 'ready', 'agent': COORDINATOR}:
@@ -126,9 +127,12 @@ async def run_coordinator(token, decision, *, port=8765, checkpoint=None):
             elif msg['kind'] == 'reply':
                 route = route_from_reply(db_path, sender, msg.get('correlation_id'))
                 if route is None:
-                    # Unsolicited or mismatched worker replies require manual review.
-                    # Never ACK a response that could not be correlated safely.
-                    raise ValueError('Reply did not match an authorized delegation')
+                    # Reject durably without claiming successful task execution.
+                    # One unsolicited reply must not kill the entire coordinator.
+                    await ws.send(json.dumps({'type': 'reject', 'id': mid,
+                                              'reason': 'unmatched_reply'}))
+                    await wait_for('reject_saved', mid)
+                    continue
                 original_id, original_sender = route
                 await store_and_confirm({'type': 'send',
                     'id': route_id('analista-return', mid), 'to': original_sender,

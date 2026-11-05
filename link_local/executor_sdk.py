@@ -13,6 +13,7 @@ from contextlib import closing
 from pathlib import Path
 
 from websockets.asyncio.client import connect
+from link_local.server import MAX_FRAME_BYTES
 from link_local.server import DATA_DIR, COORDINATOR
 
 
@@ -51,7 +52,7 @@ async def run_executor(agent, token, handler, *, port=8765, checkpoint=None):
     prepare(db)
     pending = deque()
 
-    async with connect(f'ws://127.0.0.1:{port}', max_size=8192) as ws:
+    async with connect(f'ws://127.0.0.1:{port}', max_size=MAX_FRAME_BYTES) as ws:
         await ws.send(json.dumps({'agent': agent, 'token':token}))
         ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
         if ready.get('type') != 'ready' or ready.get('agent') != agent:
