@@ -167,6 +167,19 @@ class RenderRequestEvidenceTests(unittest.TestCase):
     def test_input_with_non_request_type_skipped(self):
         self.assertIsNone(safe_request_row(request('/operator/login', type='app')))
 
+    def test_unicode_decimal_metadata_is_rejected(self):
+        # Python's regex \\d and int() otherwise accept non-ASCII decimal
+        # digits that are not canonical Render HTTP statuses or UTC stamps.
+        valid = safe_request_row(request('/operator/login', statusCode='200'))
+        self.assertEqual(valid['status'], 200)
+        for invalid_status in ('2\\u0660\\u0660', '2\\uff10\\uff10'):
+            with self.subTest(status=repr(invalid_status)):
+                self.assertIsNone(safe_request_row(
+                    request('/operator/login', statusCode=invalid_status)))
+        bad_stamp = request('/operator/login')
+        bad_stamp['timestamp'] = '2026-10-29T10:50:38.\\u0661Z'
+        self.assertNotIn('timestamp_utc', safe_request_row(bad_stamp))
+
     def test_bad_status_or_method_skipped(self):
         self.assertIsNone(safe_request_row(request('/operator/login', statusCode='200; secret')))
         self.assertIsNone(safe_request_row(request('/operator/login', method='G\nET')))
