@@ -101,3 +101,17 @@ python -m unittest discover -s nexus_integrado/tests -p 'test_run_local_pilot.py
 ```
 
 O ensaio de `/healthz` com supervisor desabilitado cobre o processo Gunicorn real, mas não o teste operacional integrado. O diagnóstico PowerShell requer validação no Windows do operador; a validação Linux não o executa. Esta mudança não corrige nem oculta falhas anteriores da suíte geral.
+
+### Retorno OAuth no Windows
+
+Para o perfil `--localhost-tls`, execute no Windows, em primeiro plano, com Python 3.11 ou superior:
+
+```powershell
+py -3 scripts/windows_local_tls_relay.py
+```
+
+O processo escuta exclusivamente em `127.0.0.1:443` e encaminha os bytes de TLS para `127.0.0.1:8765`. O WSL precisa ter o encaminhamento localhost funcionando. O navegador deve validar o certificado de `localhost`. Confira a origem e o emissor esperado antes de iniciar o login. O processo termina com Ctrl+C. Se uma porta já estiver ocupada, preserve o serviço existente. O encaminhador não é instalado como serviço.
+
+O retorno da autenticação Google chega pelo navegador do operador. Um webhook enviado pelos servidores da Meta precisa de um endereço HTTPS que a Meta consiga alcançar. Manter o piloto no loopback permite o primeiro fluxo.
+
+No ensaio acompanhado em Windows/WSL, o cliente Windows verificou o certificado por uma autoridade privada fornecida apenas ao processo de teste. O NEXUS respondeu `200` em `/healthz` por TLS 1.3. Nome incorreto, emissor fora da lista confiável e HTTP sem TLS foram recusados. Com as opções desligadas, login e retornos READ/WRITE responderam `503` conforme previsto. O listener temporário e o processo WSL foram encerrados ao final.
