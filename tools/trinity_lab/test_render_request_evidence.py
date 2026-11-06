@@ -172,12 +172,12 @@ class RenderRequestEvidenceTests(unittest.TestCase):
         # digits that are not canonical Render HTTP statuses or UTC stamps.
         valid = safe_request_row(request('/operator/login', statusCode='200'))
         self.assertEqual(valid['status'], 200)
-        for invalid_status in ('2\\u0660\\u0660', '2\\uff10\\uff10'):
+        for invalid_status in ('2\u0660\u0660', '2\uff10\uff10'):
             with self.subTest(status=repr(invalid_status)):
                 self.assertIsNone(safe_request_row(
                     request('/operator/login', statusCode=invalid_status)))
         bad_stamp = request('/operator/login')
-        bad_stamp['timestamp'] = '2026-10-29T10:50:38.\\u0661Z'
+        bad_stamp['timestamp'] = '2026-10-29T10:50:38.\u0661Z'
         self.assertNotIn('timestamp_utc', safe_request_row(bad_stamp))
 
     def test_bad_status_or_method_skipped(self):
