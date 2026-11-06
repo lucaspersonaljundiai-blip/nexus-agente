@@ -30,8 +30,8 @@ PUBLIC_PATHS = frozenset({
     '/operator/pilot/supervisor/start', '/operator/pilot/supervisor/stop',
 })
 METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
-TIMESTAMP = re.compile(r'\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z\Z')
-STATUS = re.compile(r'\A[1-5]\d{2}\Z')
+TIMESTAMP = re.compile(r'\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z\Z')
+STATUS = re.compile(r'\A[1-5][0-9]{2}\Z')
 
 
 def safe_request_row(row: object) -> dict[str, object] | None:
