@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 from collections.abc import Mapping
+from contextlib import contextmanager
 import importlib.metadata
 import ipaddress
 import json
@@ -96,13 +97,9 @@ def _valid_environment(env):
         return False
 
 
-def load_private_environment(path):
-    """Read a bounded, owner-only JSON file outside this checkout.
-
-    Every path component is opened with O_NOFOLLOW. The final descriptor is
-    checked with fstat before and after reading. No shell-style expansion or
-    environment interpolation is performed on JSON contents.
-    """
+@contextmanager
+def open_private_file(path, *, modes=(0o600,)):
+    """Pin an owner-controlled regular file outside the checkout, without following links."""
     descriptors = []
     try:
         if not all(hasattr(os, key) for key in ("O_NOFOLLOW", "O_DIRECTORY", "getuid")):
@@ -122,27 +119,36 @@ def load_private_environment(path):
                              dir_fd=directory)
         descriptors.append(descriptor)
         before = os.fstat(descriptor)
-        if (not stat.S_ISREG(before.st_mode) or stat.S_IMODE(before.st_mode) != 0o600 or
+        if (not stat.S_ISREG(before.st_mode) or stat.S_IMODE(before.st_mode) not in modes or
                 before.st_uid != os.getuid() or before.st_nlink != 1 or
                 not 0 < before.st_size <= MAX_ENV_BYTES):
             raise ValueError()
-        raw = os.read(descriptor, MAX_ENV_BYTES + 1)
-        after = os.fstat(descriptor)
-        if (len(raw) != before.st_size or len(raw) > MAX_ENV_BYTES or
+        yield descriptor, before
+    except Exception:
+        raise PrivateEnvironmentError("Private configuration file rejected.") from None
+    finally:
+        for descriptor in reversed(descriptors):
+            os.close(descriptor)
+
+
+def load_private_environment(path):
+    """Read a bounded, owner-only JSON file and reject concurrent modification."""
+    try:
+        with open_private_file(path) as (descriptor, before):
+            raw = os.read(descriptor, MAX_ENV_BYTES + 1)
+            after = os.fstat(descriptor)
+            if (len(raw) != before.st_size or len(raw) > MAX_ENV_BYTES or
                 (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns,
                  before.st_ctime_ns, before.st_mode, before.st_uid, before.st_nlink) !=
                 (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns,
                  after.st_ctime_ns, after.st_mode, after.st_uid, after.st_nlink)):
-            raise ValueError()
+                raise ValueError()
         env = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
         if type(env) is not dict or not _valid_environment(env):
             raise ValueError()
         return dict(env)
     except Exception:
         raise PrivateEnvironmentError("Private configuration file rejected.") from None
-    finally:
-        for descriptor in reversed(descriptors):
-            os.close(descriptor)
 
 
 def inspect_runtime():
@@ -252,7 +258,7 @@ def _keys(env):
         return False
 
 
-def check_environment(env, *, runtime=None):
+def check_environment(env, *, runtime=None, localhost_tls=False):
     """Return redacted checks; disabled supervisor is valid for healthz only."""
     valid = _valid_environment(env)
     env = dict(env) if valid else {}
@@ -292,6 +298,8 @@ def check_environment(env, *, runtime=None):
     oauth = enabled("NEXUS_GOOGLE_OAUTH_ENABLED")
     write_enrollment = enabled("NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED")
     required = list(GOOGLE_REQUIRED) if supervisor or oauth or write_enrollment else []
+    if localhost_tls:
+        required.append("NEXUS_GOOGLE_ORIGIN")
     if supervisor or write_enrollment:
         required.append("NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID")
     if write_enrollment:
@@ -300,8 +308,9 @@ def check_environment(env, *, runtime=None):
         checks["write_enrollment_bindings"] = _write_enrollments(
             env.get(WRITE_ENROLLMENTS), env.get("NEXUS_GOOGLE_BINDINGS_JSON"))
     checks["supervisor_requires_oauth"] = not supervisor or oauth
+    origin_check = (lambda value: value == "https://localhost") if localhost_tls else _public_https_origin
     for name, label, predicate in (
-        ("NEXUS_GOOGLE_ORIGIN", "https_origin", _public_https_origin),
+        ("NEXUS_GOOGLE_ORIGIN", "https_origin", origin_check),
         ("NEXUS_GOOGLE_BINDINGS_JSON", "google_bindings", _bindings),
         ("NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID", "service_identifier", lambda v: bool(_SERVICE.fullmatch(v))),
     ):

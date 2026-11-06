@@ -56,6 +56,20 @@ class EnvironmentTests(unittest.TestCase):
         self.assertFalse(result["network_attempted"])
         self.assertFalse(result["database_attempted"])
 
+    def test_localhost_origin_requires_direct_tls_profile_and_canonical_spelling(self):
+        setting = "NEXUS_GOOGLE_ORIGIN"
+        env = google_environment()
+        exact = env | {setting: "https://localhost"}
+        self.assertFalse(self.check(exact)["ok"])
+        self.assertTrue(p.check_environment(exact, runtime=runtime(), localhost_tls=True)["ok"])
+        for origin in ("", env[setting], "http://localhost", "https://localhost/",
+                       "https://localhost:443", "https://localhost:8765", "https://127.0.0.1",
+                       "https://localhost.evil.test", "https://user@localhost", "https://LOCALHOST",
+                       "https://localhost.", "https://localhost?x", "https://localhost#x"):
+            with self.subTest(origin=origin):
+                self.assertFalse(p.check_environment({setting: origin}, runtime=runtime(),
+                                                     localhost_tls=True)["ok"])
+
     def test_normal_supervisor_and_write_enrollment_are_not_admin_bootstrap(self):
         env = google_environment()
         env["NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED"] = "1"

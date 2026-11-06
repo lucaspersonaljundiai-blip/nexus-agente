@@ -8,9 +8,12 @@ host does not START the authenticated operator supervisor or grant authority.
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 
@@ -18,6 +21,8 @@ from local_pilot_preflight import (
     PrivateEnvironmentError,
     check_environment,
     load_private_environment,
+    open_private_file,
+    MAX_ENV_BYTES,
 )
 
 
@@ -46,9 +51,41 @@ class _Parser(argparse.ArgumentParser):
         self.exit(2, "invalid_arguments: use --help\n")
 
 
-def build_command() -> list[str]:
-    """Fixed argv: no user-provided executable, bind, module or gunicorn flag."""
-    return [sys.executable, *_GUNICORN_ARGS]
+def _descriptor_path(fd):
+    return f"/proc/self/fd/{fd}"
+
+
+def _tls_files(stack, config):
+    from cryptography import x509
+
+    directory = Path(config).parent
+    cert, _ = stack.enter_context(open_private_file(directory / "localhost-cert.pem", modes=(0o600, 0o644)))
+    key, _ = stack.enter_context(open_private_file(directory / "localhost-key.pem"))
+    leaf = x509.load_pem_x509_certificate(os.pread(cert, MAX_ENV_BYTES, 0))
+    names = leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName)
+    now = datetime.now(timezone.utc)
+    if ("localhost" not in names.value.get_values_for_type(x509.DNSName) or
+            not leaf.not_valid_before_utc <= now < leaf.not_valid_after_utc):
+        raise ValueError("Invalid localhost certificate")
+    # A password callback is invoked only for an encrypted PEM. Gunicorn must never prompt.
+    def reject_encrypted_key():
+        raise ValueError("Unencrypted TLS key required")
+
+    ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(
+        _descriptor_path(cert), _descriptor_path(key), password=reject_encrypted_key)
+    return cert, key
+
+
+def build_command(tls_fds=()) -> list[str]:
+    """Fixed argv. In direct TLS mode, pass only the two pinned file descriptors."""
+    args = list(_GUNICORN_ARGS)
+    if tls_fds:
+        index = args.index("--forwarded-allow-ips")
+        args[index:index + 2] = [
+            "--forwarded-allow-ips", "", "--forwarder-headers", "",
+            "--certfile", _descriptor_path(tls_fds[0]), "--keyfile", _descriptor_path(tls_fds[1]),
+        ]
+    return [sys.executable, *args]
 
 
 def child_environment(private: dict[str, str], inherited=None) -> dict[str, str]:
@@ -81,11 +118,17 @@ def main(argv=None) -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="Only preflight (the default).")
     mode.add_argument("--run", action="store_true", help="Launch after successful preflight.")
+    parser.add_argument("--localhost-tls", action="store_true",
+                        help="Serve HTTPS directly on loopback for the exact origin https://localhost.")
     args = parser.parse_args(argv)
+    with ExitStack() as stack:
+        return _execute(args, stack)
 
+
+def _execute(args, stack):
     try:
         private = load_private_environment(args.config)
-        result = check_environment(private)
+        result = check_environment(private, localhost_tls=args.localhost_tls)
         env = child_environment(private)
     except (PrivateEnvironmentError, OSError, ValueError):
         _emit({"ok": False, "error": "private_configuration_unavailable",
@@ -95,11 +138,20 @@ def main(argv=None) -> int:
         _emit({"ok": False, "error": "preflight_unavailable", "process_started": False})
         return 2
 
+    tls_fds = ()
+    if args.localhost_tls:
+        try:
+            tls_fds = _tls_files(stack, args.config)
+        except Exception:
+            _emit({"ok": False, "error": "localhost_tls_files_rejected", "process_started": False})
+            return 2
+
+    command = build_command(tls_fds)
     # The preflight contract returns only fixed check IDs and setting names.
     # Replace sys.executable with a generic label in the reviewable command:
     # the actual interpreter path may itself contain private information.
     _emit({"mode": "run" if args.run else "check", "preflight": result,
-           "command": ["python", *_GUNICORN_ARGS], "process_started": False,
+           "command": ["python", *command[1:]], "process_started": False,
            "supervisor_started": False})
     if result.get("ok") is not True:
         return 2
@@ -107,8 +159,8 @@ def main(argv=None) -> int:
         return 0
 
     try:
-        completed = subprocess.run(build_command(), cwd=str(ROOT), env=env,
-                                   close_fds=True, check=False)
+        completed = subprocess.run(command, cwd=str(ROOT), env=env,
+                                   close_fds=True, pass_fds=tls_fds, check=False)
     except KeyboardInterrupt:
         return 130
     except Exception:

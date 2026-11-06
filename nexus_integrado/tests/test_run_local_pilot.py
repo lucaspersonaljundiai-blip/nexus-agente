@@ -1,10 +1,13 @@
 """Local launcher: preserve process boundaries and keep secrets out of output."""
 import contextlib
+from datetime import datetime, timedelta, timezone
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -121,6 +124,107 @@ class LocalPilotLauncherTests(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertNotIn("private-path-secret", output.getvalue())
         self.assertIn("host_launch_failed", output.getvalue())
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "The launcher requires Linux/WSL")
+class LocalhostTLSTests(unittest.TestCase):
+    def setUp(self):
+        from cryptography.hazmat.primitives.asymmetric import ec
+        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.config = self.folder / "pilot.json"
+        self.config.write_text(json.dumps({"NEXUS_GOOGLE_ORIGIN": "https://localhost"}))
+        self.config.chmod(0o600)
+        self.keyfile = self.folder / "localhost-key.pem"
+        self.certfile = self.folder / "localhost-cert.pem"
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.issue()
+
+    def issue(self, *, dns="localhost", expired=False):
+        from cryptography import x509
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.x509.oid import NameOID
+        now = datetime.now(timezone.utc)
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, dns)])
+        leaf = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                .public_key(self.key.public_key()).serial_number(1)
+                .not_valid_before(now - timedelta(days=2))
+                .not_valid_after(now + timedelta(days=-1 if expired else 1))
+                .add_extension(x509.SubjectAlternativeName([x509.DNSName(dns)]), critical=False)
+                .sign(self.key, hashes.SHA256()))
+        self.certfile.write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
+        self.certfile.chmod(0o644)
+        self.keyfile.write_bytes(self.key.private_bytes(serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        self.keyfile.chmod(0o600)
+
+    def invoke(self, *args):
+        output = io.StringIO()
+        def fake_launch(command, **kwargs):
+            cert, key = kwargs["pass_fds"]
+            self.assertEqual(os.fstat(cert).st_ino, self.certfile.stat().st_ino)
+            self.assertEqual(os.fstat(key).st_ino, self.keyfile.stat().st_ino)
+            for option, expected in (("--bind", "127.0.0.1:8765"), ("--forwarded-allow-ips", ""),
+                                     ("--forwarder-headers", ""), ("--certfile", f"/proc/self/fd/{cert}"),
+                                     ("--keyfile", f"/proc/self/fd/{key}")):
+                self.assertEqual(command[command.index(option) + 1], expected)
+            return subprocess.CompletedProcess(command, 0)
+        with patch.object(launcher.subprocess, "run", side_effect=fake_launch) as run, \
+             contextlib.redirect_stdout(output):
+            code = launcher.main(["--config", str(self.config), "--localhost-tls", *args])
+        self.assertNotIn(str(self.folder), output.getvalue())
+        self.assertNotIn("PRIVATE KEY", output.getvalue())
+        return code, run
+
+    def test_direct_tls_check_and_run_use_pinned_files(self):
+        code, run = self.invoke("--check")
+        self.assertEqual(code, 0)
+        run.assert_not_called()
+        code, run = self.invoke("--run")
+        self.assertEqual(code, 0)
+        run.assert_called_once()
+        for fd in run.call_args.kwargs["pass_fds"]:
+            with self.assertRaises(OSError):
+                os.fstat(fd)
+
+    def test_invalid_san_time_or_key_pair_fails_closed(self):
+        for params in ({"dns": "localhost.evil.test"}, {"expired": True}):
+            self.issue(**params)
+            code, run = self.invoke("--run")
+            self.assertEqual(code, 2)
+            run.assert_not_called()
+        self.issue()
+        self.keyfile.write_text("wrong-private-key")
+        code, run = self.invoke("--run")
+        self.assertEqual(code, 2)
+        run.assert_not_called()
+
+    def test_mismatched_or_encrypted_key_prevents_run(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+        foreign = ec.generate_private_key(ec.SECP256R1())
+        for key, protection in ((foreign, serialization.NoEncryption()),
+                                (self.key, serialization.BestAvailableEncryption(b"fictional-passphrase"))):
+            self.keyfile.write_bytes(key.private_bytes(serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8, protection))
+            code, run = self.invoke("--run")
+            self.assertEqual(code, 2)
+            run.assert_not_called()
+
+    def test_exposed_missing_or_symlinked_key_fails_closed(self):
+        self.keyfile.chmod(0o644)
+        code, run = self.invoke("--run")
+        self.assertEqual(code, 2)
+        run.assert_not_called()
+        saved = self.keyfile.with_suffix(".saved")
+        self.keyfile.rename(saved)
+        saved.chmod(0o600)
+        code, run = self.invoke("--run")
+        self.assertEqual(code, 2)
+        run.assert_not_called()
+        self.keyfile.symlink_to(saved)
+        code, run = self.invoke("--run")
+        self.assertEqual(code, 2)
+        run.assert_not_called()
 
 
 if __name__ == "__main__":

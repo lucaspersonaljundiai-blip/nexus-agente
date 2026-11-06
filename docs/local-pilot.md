@@ -60,6 +60,14 @@ curl --fail http://127.0.0.1:8765/healthz
 
 `{"alive": true, "production_ready": false}` significa somente que o host respondeu. Não é aprovação de implantação nem prova de Google, PostgreSQL ou WhatsApp. O inicializador não executa o comando autenticado START do supervisor.
 
+### Google com HTTPS restrito ao PC
+
+Selecionar explicitamente `--localhost-tls` no `--check` e no `--run`, com `NEXUS_GOOGLE_ORIGIN=https://localhost`. Ao lado do JSON privado, fornecer `localhost-cert.pem` (certificado e cadeia PEM, modo `0600` ou `0644`) e `localhost-key.pem` (chave PEM correspondente sem senha, modo `0600`). O lançador verifica propriedade, arquivos regulares sem links, validade do certificado folha, nome DNS exato `localhost` no SAN e correspondência da chave. O navegador deve verificar a cadeia até sua autoridade de confiança para o piloto.
+
+O Gunicorn recebe TLS diretamente em `127.0.0.1:8765`, com a interpretação de cabeçalhos de proxy desabilitada. Para o navegador abrir `https://localhost` na porta padrão, o PC deve fornecer encaminhamento **TCP em loopback** da porta 443 até essa porta TLS. O processo de encaminhamento deve apenas copiar bytes. Verificar em ambas as extremidades que o bind é exclusivamente loopback. O lançador não configura esse encaminhamento nem instala certificados.
+
+No cliente web Google destinado ao piloto, os retornos exatos usados pelo login, leitura e escrita são `https://localhost/operator/login/callback`, `https://localhost/oauth/google/callback` e `https://localhost/operator/calendar/write/callback`. A identificação supervisionada tem seu próprio retorno `https://localhost/operator/identify/callback` em um host de bootstrap separado. O consentimento continua exigindo identidade, sessão e políticas. A Meta requer uma rota externa própria para webhooks reais.
+
 ## 5. Conectar as integrações
 
 Após validar o ambiente local, configurar uma rota pública HTTPS de desenvolvimento apontando para `127.0.0.1:8765`. Validar os limites gratuitos antes de escolher o provedor. Manter o banco privado; não expor `local_server.py`. O proxy confiável do Gunicorn está limitado a `127.0.0.1`, nunca `*`.
