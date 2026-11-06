@@ -35,12 +35,12 @@ class RenderWindowTests(unittest.TestCase):
         good = tool.reconcile([envelope(row('good', '2026-11-01T22:03:00Z',
                                            status='200'))], START, END)
         self.assertEqual(good['requests'][0]['status'], 200)
-        for invalid_status in ('2\\u0660\\u0660', '2\\uff10\\uff10'):
+        for invalid_status in ('2\u0660\u0660', '2\uff10\uff10'):
             with self.subTest(status=repr(invalid_status)), self.assertRaises(ValueError):
                 tool.reconcile([envelope(row('bad', '2026-11-01T22:03:00Z',
                                              status=invalid_status))], START, END)
         with self.assertRaises(ValueError):
-            tool.utc_nanos('2026-11-01T22:03:00.\\u0661Z')
+            tool.utc_nanos('2026-11-01T22:03:00.\u0661Z')
 
     def test_impossible_timestamp_rejected(self):
         for value in ('2026-02-30T01:00:00Z', '2026-11-01T22:02:53+00:00',
