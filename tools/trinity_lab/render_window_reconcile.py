@@ -13,8 +13,8 @@ import sys
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-_STAMP = re.compile(r'\A(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z\Z')
-_STATUS = re.compile(r'\A[1-5]\d{2}\Z')
+_STAMP = re.compile(r'\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,9}))?Z\Z')
+_STATUS = re.compile(r'\A[1-5][0-9]{2}\Z')
 _METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
 # Exact static routes only. Includes authorization failure checkpoints needed
 # to reconcile M0 progress; query/fragment values and arbitrary paths stay hidden.
