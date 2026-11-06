@@ -64,7 +64,7 @@ if (Test-Path -LiteralPath $python) {
         $env:PYTHONPATH=$root; $env:LINK_DATA_DIR=$root
         $env:LINK_DB=Join-Path $root 'messages.sqlite3'
         $env:LINK_KEYS_FILE=Join-Path $root 'agent_keys.json'; $env:LINK_PORT='8765'
-        $raw = & $python -m link_local.probe 2>$null
+        $raw = & $python -E -s -m link_local.installed_runtime probe 2>$null
         $exitCode=$LASTEXITCODE
         if ($exitCode -eq 0) { $live = ($raw -join "`n") | ConvertFrom-Json }
     } catch {} finally {

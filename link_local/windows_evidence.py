@@ -59,7 +59,7 @@ def evaluate(snapshot, *, now=None):
         owned[role] = (root_ok and sid_ok and task.get('exists') is True
                        and type(task.get('action_count')) is int and task.get('action_count') == 1
                        and _path(action.get('execute')) == _path(python)
-                       and action.get('arguments') == '-m ' + module
+                       and action.get('arguments') == '-E -s -m link_local.installed_runtime ' + role
                        and _path(action.get('working_directory')) == _path(root)
                        and principal.get('sid') == sid
                        and principal.get('logon_type') == 'InteractiveToken'

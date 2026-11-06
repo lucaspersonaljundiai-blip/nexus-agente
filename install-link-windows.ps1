@@ -34,9 +34,13 @@ function Assert-LinkTaskOwner($Task, [string]$Module) {
         if ($owner -match '^S-1-') { $sid = $owner }
         else { $sid = ([Security.Principal.NTAccount]$owner).Translate([Security.Principal.SecurityIdentifier]).Value }
     } catch { throw 'Cannot identify the existing LINK task owner. Nothing was changed.' }
+    $role = if ($Module -eq 'link_local.server') { 'server' } else { 'health' }
+    $legacyArguments = '-m ' + $Module
+    $pinnedArguments = '-E -s -m link_local.installed_runtime ' + $role
     if (@($Task.Actions).Count -ne 1 -or
         $Task.Actions[0].Execute -ine $python -or
-        $Task.Actions[0].Arguments -ne ('-m ' + $Module) -or
+        ($Task.Actions[0].Arguments -ne $legacyArguments -and
+         $Task.Actions[0].Arguments -ne $pinnedArguments) -or
         $Task.Actions[0].WorkingDirectory -ine $root -or
         $sid -ne $currentSid -or $logonType -ne 'InteractiveToken' -or
         $runLevel -ne 'LeastPrivilege') {
@@ -154,7 +158,7 @@ if ($createKeys) {
 $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
-$serverAction = New-ScheduledTaskAction -Execute $python -Argument '-m link_local.server' -WorkingDirectory $root
+$serverAction = New-ScheduledTaskAction -Execute $python -Argument '-E -s -m link_local.installed_runtime server' -WorkingDirectory $root
 $serverTrigger = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
 $changedTasks += 'NEXUS LINK Server'
 Register-ScheduledTask -TaskName 'NEXUS LINK Server' -TaskPath '\' -Action $serverAction `
@@ -162,7 +166,7 @@ Register-ScheduledTask -TaskName 'NEXUS LINK Server' -TaskPath '\' -Action $serv
 # Check every hour while the user remains logged into Windows.
 $hourly = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) `
     -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
-$healthAction = New-ScheduledTaskAction -Execute $python -Argument '-m link_local.heartbeat' -WorkingDirectory $root
+$healthAction = New-ScheduledTaskAction -Execute $python -Argument '-E -s -m link_local.installed_runtime health' -WorkingDirectory $root
 $healthSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5) -StartWhenAvailable
 $changedTasks += 'NEXUS LINK Health'
 Register-ScheduledTask -TaskName 'NEXUS LINK Health' -TaskPath '\' -Action $healthAction `
@@ -176,7 +180,7 @@ try {
         Start-Sleep -Seconds 2
         $probeStdout = Join-Path $root 'last-health-stdout.txt'
         $probeStderr = Join-Path $root 'last-health-stderr.txt'
-        $probe = Start-Process -FilePath $python -ArgumentList @('-m','link_local.probe') `
+        $probe = Start-Process -FilePath $python -ArgumentList @('-E','-s','-m','link_local.installed_runtime','probe') `
             -WorkingDirectory $root -Wait -PassThru -NoNewWindow `
             -RedirectStandardOutput $probeStdout -RedirectStandardError $probeStderr
         if ($probe.ExitCode -eq 0) { $ready = $true; break }

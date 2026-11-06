@@ -13,7 +13,9 @@ def fixture():
     def task(module):
         return {'exists': True, 'state': 'Ready', 'enabled': True, 'action_count': 1,
                 'action': {'execute': ROOT + r'\.venv\Scripts\python.exe',
-                           'arguments': '-m ' + module, 'working_directory': ROOT},
+                           'arguments': '-E -s -m link_local.installed_runtime ' +
+                                        ('server' if module == 'link_local.server' else 'health'),
+                           'working_directory': ROOT},
                 'principal': {'sid': SID, 'logon_type': 'InteractiveToken',
                               'run_level': 'LeastPrivilege'},
                 'last_run_at_utc': '2026-11-05T20:10:00Z', 'last_result': 0, 'triggers': []}
