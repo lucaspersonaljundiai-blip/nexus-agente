@@ -1,0 +1,32 @@
+{
+  "purpose": "syntax_only",
+  "executed_scripts": false,
+  "platform": "Win32NT",
+  "powershell": "7.6.9",
+  "files": [
+    {
+      "file": "install-link-windows.ps1",
+      "syntax_errors": 0,
+      "blob": "c2435455904dd11f612500e83409978b47b495f1",
+      "sha256": "d512de787bb82f6b0ad33fd5a3b97df2665913a8d82d649fd9c5c28b2afa1221"
+    },
+    {
+      "file": "collect-link-windows.ps1",
+      "syntax_errors": 0,
+      "blob": "e1fe2faf6414156efd0ff2e5f69f73b77486b163",
+      "sha256": "41ff82a0a9df83713a0c8406adfa3a41d76e8ac2db7ff155067022bf51c32ac8"
+    },
+    {
+      "file": "verify-link-windows.ps1",
+      "syntax_errors": 0,
+      "blob": "bf76852716263ca16c4e0572736592f285171c1f",
+      "sha256": "1ec7f96f039f86a1a9f13e3fe062922200ab35d4fdd1b66a721dc44bfd75546f"
+    },
+    {
+      "file": "link_local\\install-windows.ps1",
+      "syntax_errors": 0,
+      "blob": "738499f4849da07e60d7fed601e75656dfc36e7c",
+      "sha256": "8768a8f7709f5f02fcfc014c1fcdd952bbbf4d05f4bec645528bd2bf36b102a3"
+    }
+  ]
+}

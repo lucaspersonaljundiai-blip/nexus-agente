@@ -1,0 +1,40 @@
+{
+  "source_commit": "5cd4431d6352f4b3e6fc11b8fccd74096189ac6b",
+  "platform": "Windows",
+  "windows_version": "10.0.19045",
+  "architecture": "AMD64",
+  "python": "3.14.10",
+  "websockets": "16.0",
+  "wheel_sha256": "c0ee0e63f23914732c6d7e0cce24915c48f3f1512ec1d079ed01fc629dab269d",
+  "wheel_source": "https://pypi.org/project/websockets/16.0/#files",
+  "participants": "synthetic test fixtures",
+  "real_chat_calls": 0,
+  "permanent_installation": false,
+  "windows_boot_tested": false,
+  "started_at_utc": "2026-11-06T00:41:32.199414+00:00",
+  "checks": {
+    "broker_process_restart_with_offline_work_and_durable_ack": {
+      "result": "PASS",
+      "elapsed_seconds": 7.733
+    },
+    "three_participant_cross_process_task_reply": {
+      "result": "PASS",
+      "elapsed_seconds": 4.07
+    },
+    "dedup_and_sdk_reconnect": {
+      "result": "PASS",
+      "elapsed_seconds": 4.41
+    },
+    "three_socket_stability": {
+      "result": "PASS",
+      "elapsed_seconds": 30.039,
+      "sockets": 3,
+      "authenticated_pongs": 93,
+      "median_response_ms": 12.343,
+      "max_response_ms": 66.337
+    }
+  },
+  "source_blobs_checked": 25,
+  "temporary_data_removed": true,
+  "completed_at_utc": "2026-11-06T00:42:19.510709+00:00"
+}
