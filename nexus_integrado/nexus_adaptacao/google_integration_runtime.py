@@ -413,6 +413,13 @@ class GoogleIntegrationRuntime:
 application = GoogleIntegrationRuntime(os.environ)
 
 
+def local_first_enrollment():
+    """Gunicorn factory for the separate, loopback-only supervised ceremony."""
+    if os.environ.get('NEXUS_GOOGLE_ORIGIN') != 'https://localhost':
+        raise ValueError('Local enrollment requires the exact HTTPS origin')
+    return build_ceremony(os.environ)
+
+
 def audit_configuration(env):
     logging.getLogger('nexus.google.runtime').warning('NEXUS_GOOGLE_RUNTIME %s',
         json.dumps(configuration_status(env), sort_keys=True))

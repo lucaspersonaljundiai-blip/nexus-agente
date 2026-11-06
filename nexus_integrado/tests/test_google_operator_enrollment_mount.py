@@ -50,6 +50,24 @@ class PortTests(unittest.TestCase):
         for name in ('NEXUS_GOOGLE_BINDINGS_JSON','NEXUS_GOOGLE_OAUTH_ENABLED'):
             self.assertNotIn(name,app.env)
 
+    def test_local_ceremony_factory_needs_no_binding_and_exposes_no_other_application(self):
+        env = dict(self.env(), NEXUS_GOOGLE_ORIGIN='https://localhost')
+        with patch.dict(r.os.environ, env, clear=True), patch('socket.socket', side_effect=AssertionError()):
+            app = r.local_first_enrollment()
+            page = self.request(app, HTTP_HOST='localhost')
+            self.assertEqual(page['status'], '200 OK')
+            self.assertIn(b'Cadastro supervisionado', page['body'])
+            cookie = next(value.split(';')[0] for key,value in page['headers'] if key=='Set-Cookie')
+            for path in ('/operator/supervisor', '/operator/calendar/read', '/oauth/google/write/start',
+                         '/webhook', '/operator/enroll/approve'):
+                with self.subTest(path=path):
+                    result = self.request(app, path, HTTP_HOST='localhost', HTTP_COOKIE=cookie)
+                    self.assertEqual(result['status'], '404 Not Found')
+            self.assertEqual(self.request(app, '/operator/identify', HTTP_HOST='localhost')['status'],
+                             '403 Forbidden')
+            self.assertEqual(self.request(app, HTTP_HOST='localhost', **{'wsgi.url_scheme':'http'})['status'],
+                             '400 Bad Request')
+
     def test_pairing_rejects_wrong_host_http_and_bad_method(self):
         app=r.GoogleIntegrationRuntime(self.env(),cert_fetch=Mock(side_effect=AssertionError()))
         for changes in ({'HTTP_HOST':'foreign.invalid'},{'wsgi.url_scheme':'http'}):

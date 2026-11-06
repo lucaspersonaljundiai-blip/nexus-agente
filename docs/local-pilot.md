@@ -91,6 +91,19 @@ Executar com participantes habilitados e consentimento, após liberação do tes
 
 HTTP 200 do envio Meta não comprova entrega ao participante: verificar o recibo. Se alguma etapa depender de código ainda não conectado, registrar como pendente. O envio de resumo ao profissional precisa dessa comprovação específica; não considerar o roteiro completo apenas porque o resumo foi produzido internamente.
 
+## Primeiro cadastro local do operador
+
+O cadastro inicia em `https://localhost/operator/enroll`. Para conferir sua configuração, use `scripts/run_local_pilot.py --config /caminho/privado/cadastro.json --localhost-tls --first-enrollment --check`. Com o certificado confiável e a porta local preparada, substitua `--check` por `--run` para servir a cerimônia. O arquivo deve ter modo 0600 e conter exclusivamente:
+
+- `NEXUS_GOOGLE_ENROLLMENT_ENABLED=1` e `NEXUS_GOOGLE_ORIGIN=https://localhost`
+- `NEXUS_GOOGLE_CLIENT_ID` e `NEXUS_GOOGLE_CLIENT_SECRET` do cliente web autorizado
+- `NEXUS_GOOGLE_ENCRYPTION_KEY_B64` e `NEXUS_GOOGLE_INDEX_KEY_B64` sob a custódia existente
+- `NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN` do papel restrito local, com TLS e SCRAM
+
+A página gera o pareamento do navegador. A identificação seguinte requer as tabelas de login e identificação, acesso PostgreSQL restrito e autorização privada desse pareamento. O supervisor humano usa `google_operator_ceremony_admin authorize`, a pessoa se identifica com Google, o supervisor usa `review` para verificar o `sub` e `approve` para vincular a identidade, operador, clínica e calendário exatos. A pessoa conclui o login pareado no mesmo navegador. Preserve os valores de revisão no terminal privado.
+
+Só depois configure esses quatro valores em `NEXUS_GOOGLE_BINDINGS_JSON` no perfil operacional, selecione o serviço aprovado e obtenha os consentimentos e políticas de Agenda exigidos para cada operação. Mantenha o primeiro cadastro e o supervisor em processos separados. No ensaio de laboratório, use exclusivamente o banco descartável.
+
 ## Validação desta mudança
 
 Os testes de `test_local_pilot_preflight.py` e `test_run_local_pilot.py` verificam os limites do carregamento de configuração e da inicialização. Executar na raiz do checkout com o ambiente virtual ativo:

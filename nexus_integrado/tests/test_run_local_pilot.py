@@ -186,6 +186,27 @@ class LocalhostTLSTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 os.fstat(fd)
 
+    def test_explicit_first_enrollment_selects_only_the_ceremony(self):
+        import base64
+        self.config.write_text(json.dumps({
+            "NEXUS_GOOGLE_ENROLLMENT_ENABLED": "1", "NEXUS_GOOGLE_ORIGIN": "https://localhost",
+            "NEXUS_GOOGLE_CLIENT_ID": "fixture-id", "NEXUS_GOOGLE_CLIENT_SECRET": "fixture-secret",
+            "NEXUS_GOOGLE_ENCRYPTION_KEY_B64": base64.b64encode(b"e" * 32).decode(),
+            "NEXUS_GOOGLE_INDEX_KEY_B64": base64.b64encode(b"i" * 32).decode(),
+            "NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN": (
+                "postgresql://nexus_pilot_runtime_v1:fixture@127.0.0.1/disposable"
+                "?sslmode=require&require_auth=scram-sha-256"),
+        }))
+        code, process = self.invoke("--first-enrollment", "--run")
+        self.assertEqual(code, 0)
+        self.assertEqual(process.call_args.args[0][-1],
+                         "nexus_adaptacao.google_integration_runtime:local_first_enrollment()")
+        with self.assertRaises(ValueError):
+            launcher.build_command(first_enrollment=True)
+        code, process = self.invoke("--run")
+        self.assertEqual(code, 2)
+        process.assert_not_called()
+
     def test_invalid_san_time_or_key_pair_fails_closed(self):
         for params in ({"dns": "localhost.evil.test"}, {"expired": True}):
             self.issue(**params)

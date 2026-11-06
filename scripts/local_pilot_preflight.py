@@ -58,6 +58,8 @@ GOOGLE_REQUIRED = (
     "NEXUS_GOOGLE_ORIGIN", "NEXUS_GOOGLE_BINDINGS_JSON",
     "NEXUS_GOOGLE_ENCRYPTION_KEY_B64", "NEXUS_GOOGLE_INDEX_KEY_B64", RUNTIME_DSN,
 )
+ENROLLMENT_FLAG = "NEXUS_GOOGLE_ENROLLMENT_ENABLED"
+FIRST_ENROLLMENT_SETTINGS = frozenset(GOOGLE_REQUIRED) - {"NEXUS_GOOGLE_BINDINGS_JSON"} | {ENROLLMENT_FLAG}
 WRITE_ENROLLMENTS = "NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON"
 _WRITE_BINDING = ("operator_id", "clinic_id", "calendar_id", "google_account")
 _WRITE_FIELDS = frozenset((*_WRITE_BINDING, "professional_id", "unit_id", "enrollment_reference"))
@@ -258,7 +260,7 @@ def _keys(env):
         return False
 
 
-def check_environment(env, *, runtime=None, localhost_tls=False):
+def check_environment(env, *, runtime=None, localhost_tls=False, first_enrollment=False):
     """Return redacted checks; disabled supervisor is valid for healthz only."""
     valid = _valid_environment(env)
     env = dict(env) if valid else {}
@@ -281,7 +283,12 @@ def check_environment(env, *, runtime=None, localhost_tls=False):
     present = lambda name: bool(env.get(name))
     disabled = (None, "", "0")
     checks["boolean_flags"] = all(env.get(name) in (*disabled, "1") for name in BOOLEAN_SETTINGS)
-    blocked_flags = sorted(name for name in FORBIDDEN_FLAGS if env.get(name) not in disabled)
+    forbidden = FORBIDDEN_FLAGS
+    if first_enrollment:
+        forbidden = FORBIDDEN_FLAGS - {ENROLLMENT_FLAG}
+        checks["first_enrollment_isolated"] = (localhost_tls is True and enabled(ENROLLMENT_FLAG)
+                                              and env.keys() <= FIRST_ENROLLMENT_SETTINGS)
+    blocked_flags = sorted(name for name in forbidden if env.get(name) not in disabled)
     checks["startup_and_bootstrap_disabled"] = not blocked_flags
     checks["administrative_credentials_absent"] = not any(
         value and (key in FORBIDDEN_SETTINGS or "ADMIN" in key or "APPROVER" in key)
@@ -298,6 +305,8 @@ def check_environment(env, *, runtime=None, localhost_tls=False):
     oauth = enabled("NEXUS_GOOGLE_OAUTH_ENABLED")
     write_enrollment = enabled("NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED")
     required = list(GOOGLE_REQUIRED) if supervisor or oauth or write_enrollment else []
+    if first_enrollment:
+        required.extend(FIRST_ENROLLMENT_SETTINGS)
     if localhost_tls:
         required.append("NEXUS_GOOGLE_ORIGIN")
     if supervisor or write_enrollment:

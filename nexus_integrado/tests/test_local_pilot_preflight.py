@@ -45,6 +45,25 @@ def write_mapping():
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_first_enrollment_requires_separate_local_tls_and_minimal_custody(self):
+        env = {k: v for k, v in google_environment().items() if k in p.FIRST_ENROLLMENT_SETTINGS}
+        env.update(NEXUS_GOOGLE_ORIGIN="https://localhost", NEXUS_GOOGLE_ENROLLMENT_ENABLED="1")
+        options = dict(first_enrollment=True, localhost_tls=True, runtime=runtime())
+        self.assertTrue(p.check_environment(env, **options)["ok"])
+        self.assertFalse(p.check_environment(env, localhost_tls=True, runtime=runtime())["ok"])
+        self.assertFalse(p.check_environment(env, **(options | {"localhost_tls": False}))["ok"])
+        for name in p.FIRST_ENROLLMENT_SETTINGS:
+            with self.subTest(missing=name):
+                result = p.check_environment({k: v for k, v in env.items() if k != name}, **options)
+                self.assertFalse(result["ok"])
+                self.assertIn(name, result["missing_settings"])
+        for updates in ({"NEXUS_GOOGLE_ENROLLMENT_ENABLED": "0"}, {"NEXUS_META_ACCESS_TOKEN": "unused"},
+                        {"NEXUS_META_PROBE_ENABLED": "1"}, {"NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED": "1"},
+                        {"NEXUS_OPERATOR_SUPERVISOR_ENABLED": "1"}, {"NEXUS_GOOGLE_OAUTH_ENABLED": "1"},
+                        {p.RUNTIME_DSN: DSN.replace("127.0.0.1", "external.invalid")}):
+            with self.subTest(setting=next(iter(updates))):
+                self.assertFalse(p.check_environment(env | updates, **options)["ok"])
+
     def check(self, env):
         return p.check_environment(env, runtime=runtime())
 
