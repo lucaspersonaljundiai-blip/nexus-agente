@@ -21,6 +21,12 @@ _METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'
 # An HTTP 200 or 403 on these routes does not prove a login or calendar grant.
 _PUBLIC = frozenset({
     '/', '/healthz', '/webhooks/whatsapp',
+    # Static localhost first-operator ceremony routes; never retain callback queries.
+    '/operator/enroll', '/operator/enroll/script',
+    '/operator/enroll/identify-start', '/operator/enroll/login-start',
+    '/operator/enroll/reset',
+    '/operator/identify', '/operator/identify/start', '/operator/identify/callback',
+    '/operator/login/start',
     '/operator/login', '/operator/login/script',
     '/operator/login/ui-start', '/operator/login/callback',
     '/operator/calendar/read', '/operator/calendar/read/check',
