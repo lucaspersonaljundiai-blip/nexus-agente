@@ -55,7 +55,11 @@ def safe_request_row(row: object) -> dict[str, object] | None:
     method, status = labels.get('method'), labels.get('statusCode')
     if method not in METHODS or not isinstance(status, str) or not STATUS.fullmatch(status):
         return None
-    raw_path = labels.get('path', '')
+    # Missing or empty path metadata cannot establish an HTTP request route.
+    # Retain nonempty unknown paths as redacted evidence instead.
+    raw_path = labels.get('path')
+    if not raw_path:
+        return None
     # Network paths and control characters must not impersonate safe routes:
     # urllib.parse.urlsplit silently removes CR/LF/TAB inside paths.
     if (not raw_path.startswith('/') or raw_path.startswith('//')
