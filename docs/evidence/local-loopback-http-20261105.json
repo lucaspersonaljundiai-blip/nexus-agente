@@ -1,0 +1,121 @@
+{
+  "recorded_at_utc": "2026-11-06T00:16:23Z",
+  "local_date": "2026-11-05",
+  "source_head": "40171228630e9b0fdb2cf568b542d3c6cdf2d904",
+  "http_smoke": {
+    "source_head": "40171228630e9b0fdb2cf568b542d3c6cdf2d904",
+    "official_preflight_passed": true,
+    "all_service_flags_disabled": true,
+    "transport": "actual HTTP on WSL loopback",
+    "public_https_tested": false,
+    "runtime_changed": false,
+    "supervisor_started": false,
+    "checks": [
+      {
+        "method": "GET",
+        "path": "/healthz",
+        "status": 200,
+        "expected_status": 200,
+        "passed": true
+      },
+      {
+        "method": "POST",
+        "path": "/healthz",
+        "status": 405,
+        "expected_status": 405,
+        "passed": true
+      },
+      {
+        "method": "GET",
+        "path": "/operator/pilot/supervisor",
+        "status": 503,
+        "expected_status": 503,
+        "passed": true
+      },
+      {
+        "method": "GET",
+        "path": "/oauth/google/status",
+        "status": 503,
+        "expected_status": 503,
+        "passed": true
+      },
+      {
+        "method": "GET",
+        "path": "/operator/login",
+        "status": 503,
+        "expected_status": 503,
+        "passed": true
+      },
+      {
+        "method": "GET",
+        "path": "/webhooks/whatsapp",
+        "status": 503,
+        "expected_status": 503,
+        "passed": true
+      }
+    ],
+    "loopback_listener_owned_by_test": true,
+    "owned_processes_exited": true,
+    "loopback_port_closed": true,
+    "private_configuration_unchanged": true,
+    "host_exit_code": 0
+  },
+  "portable_tool_preparation": {
+    "version": "2026.10.7",
+    "sha256": "1f99fb518b83dec2ba8d870a7cc991d82a77e6196295a3d2754ba17ab9f91872",
+    "official_source": "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-linux-amd64",
+    "executable_verified": true,
+    "version_command_passed": true,
+    "allowed_mail_option_present": true,
+    "tunnel_started": false,
+    "service_installed": false,
+    "global_path_changed": false
+  },
+  "independent_same_session_review": {
+    "inspection_only": true,
+    "test_reexecuted": false
+  },
+  "user_network_decision": "local_access_only",
+  "disposable_database_count_after": 0,
+  "network_or_database_connections_traced": false,
+  "runtime_changed": false,
+  "operational_readiness_established": false,
+  "focal_scheduling": {
+    "runtime_source_head": "40171228630e9b0fdb2cf568b542d3c6cdf2d904",
+    "new_test_file": "nexus_integrado/tests/test_family_external_calendar_race.py",
+    "new_test_sha256": "7239dfe80f078435394ccc7c11e9b409dbacac8eb416720b53975df303c2ade9",
+    "external_conflict_cases_passed": 2,
+    "final_location_elapsed_seconds": 0.07,
+    "sql_backend": "temporary SQLite SQL-contract fixture",
+    "google_transport": "simulated",
+    "real_meta_sends": 0,
+    "real_connection_attempts_at_guarded_entrypoints": 0,
+    "temporary_sqlite_files_removed": 2,
+    "before_decisive_read": {
+      "confirmation_refused": true,
+      "calendar_posts": 0,
+      "journal_created": false,
+      "patient_confirmation_queued": false
+    },
+    "after_decisive_read": {
+      "trace": [
+        "READ",
+        "EXTERNAL_BUSY_AFTER_READ",
+        "GET",
+        "POST"
+      ],
+      "post_response": "simulated_201",
+      "journal_state": "applied",
+      "patient_confirmation_before_post": false,
+      "patient_confirmation_queued_after_201": true,
+      "atomic_external_occupancy_guarantee": false
+    },
+    "ttl_existing_tests_passed": 12,
+    "ttl_elapsed_seconds": 0.154,
+    "ttl_executed_by": "independent agent in the same session",
+    "ttl_fixture_seconds": 120,
+    "ttl_real_postgres_wait_over_300_seconds_tested": false,
+    "ttl_guarantee_through_commit_or_external_http": false,
+    "runtime_change_required_by_these_checks": false
+  }
+}
