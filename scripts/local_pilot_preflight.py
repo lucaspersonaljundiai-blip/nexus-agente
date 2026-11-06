@@ -260,7 +260,7 @@ def _keys(env):
         return False
 
 
-def check_environment(env, *, runtime=None, localhost_tls=False, first_enrollment=False):
+def check_environment(env, *, runtime=None, localhost_tls=False, first_enrollment=False, calendar_consent=False):
     """Return redacted checks; disabled supervisor is valid for healthz only."""
     valid = _valid_environment(env)
     env = dict(env) if valid else {}
@@ -304,16 +304,25 @@ def check_environment(env, *, runtime=None, localhost_tls=False, first_enrollmen
     supervisor = enabled("NEXUS_OPERATOR_SUPERVISOR_ENABLED")
     oauth = enabled("NEXUS_GOOGLE_OAUTH_ENABLED")
     write_enrollment = enabled("NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED")
+    if calendar_consent:
+        allowed = set(GOOGLE_REQUIRED) | {"NEXUS_GOOGLE_OAUTH_ENABLED", "NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED"}
+        if write_enrollment:
+            allowed.add(WRITE_ENROLLMENTS)
+        checks["calendar_consent_isolated"] = (localhost_tls is True and not first_enrollment
+                                               and oauth and env.keys() <= allowed)
+        bindings = env.get("NEXUS_GOOGLE_BINDINGS_JSON")
+        checks["single_calendar_consent_binding"] = _bindings(bindings) and len(json.loads(bindings)) == 1
     required = list(GOOGLE_REQUIRED) if supervisor or oauth or write_enrollment else []
     if first_enrollment:
         required.extend(FIRST_ENROLLMENT_SETTINGS)
     if localhost_tls:
         required.append("NEXUS_GOOGLE_ORIGIN")
-    if supervisor or write_enrollment:
+    if supervisor or (write_enrollment and not calendar_consent):
         required.append("NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID")
     if write_enrollment:
         required.append(WRITE_ENROLLMENTS)
-        checks["write_requires_supervisor_and_oauth"] = supervisor and oauth
+        if not calendar_consent:
+            checks["write_requires_supervisor_and_oauth"] = supervisor and oauth
         checks["write_enrollment_bindings"] = _write_enrollments(
             env.get(WRITE_ENROLLMENTS), env.get("NEXUS_GOOGLE_BINDINGS_JSON"))
     checks["supervisor_requires_oauth"] = not supervisor or oauth

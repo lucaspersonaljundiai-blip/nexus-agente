@@ -76,13 +76,14 @@ def _tls_files(stack, config):
     return cert, key
 
 
-def build_command(tls_fds=(), *, first_enrollment=False) -> list[str]:
+def build_command(tls_fds=(), *, first_enrollment=False, calendar_consent=False) -> list[str]:
     """Fixed argv. In direct TLS mode, pass only the two pinned file descriptors."""
     args = list(_GUNICORN_ARGS)
-    if first_enrollment:
-        if len(tls_fds) != 2:
-            raise ValueError("First enrollment requires direct TLS")
-        args[-1] = "nexus_adaptacao.google_integration_runtime:local_first_enrollment()"
+    if first_enrollment or calendar_consent:
+        if len(tls_fds) != 2 or first_enrollment and calendar_consent:
+            raise ValueError("Separate local OAuth profile and direct TLS required")
+        args[-1] = ("nexus_adaptacao.google_integration_runtime:local_first_enrollment()" if first_enrollment
+                    else "nexus_adaptacao.local_calendar_consent:application_factory()")
     if tls_fds:
         index = args.index("--forwarded-allow-ips")
         args[index:index + 2] = [
@@ -124,11 +125,14 @@ def main(argv=None) -> int:
     mode.add_argument("--run", action="store_true", help="Launch after successful preflight.")
     parser.add_argument("--localhost-tls", action="store_true",
                         help="Serve HTTPS directly on loopback for the exact origin https://localhost.")
-    parser.add_argument("--first-enrollment", action="store_true",
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--first-enrollment", action="store_true",
                         help="Serve only supervised first-account enrollment over localhost TLS.")
+    profiles.add_argument("--calendar-consent", action="store_true",
+                          help="Serve operator login and calendar consent on the existing local HTTPS origin.")
     args = parser.parse_args(argv)
-    if args.first_enrollment and not args.localhost_tls:
-        parser.error("First enrollment requires --localhost-tls")
+    if (args.first_enrollment or args.calendar_consent) and not args.localhost_tls:
+        parser.error("Selected profile requires --localhost-tls")
     with ExitStack() as stack:
         return _execute(args, stack)
 
@@ -137,7 +141,7 @@ def _execute(args, stack):
     try:
         private = load_private_environment(args.config)
         result = check_environment(private, localhost_tls=args.localhost_tls,
-                                   first_enrollment=args.first_enrollment)
+                                   first_enrollment=args.first_enrollment, calendar_consent=args.calendar_consent)
         env = child_environment(private)
     except (PrivateEnvironmentError, OSError, ValueError):
         _emit({"ok": False, "error": "private_configuration_unavailable",
@@ -155,7 +159,7 @@ def _execute(args, stack):
             _emit({"ok": False, "error": "localhost_tls_files_rejected", "process_started": False})
             return 2
 
-    command = build_command(tls_fds, first_enrollment=args.first_enrollment)
+    command = build_command(tls_fds, first_enrollment=args.first_enrollment, calendar_consent=args.calendar_consent)
     # The preflight contract returns only fixed check IDs and setting names.
     # Replace sys.executable with a generic label in the reviewable command:
     # the actual interpreter path may itself contain private information.

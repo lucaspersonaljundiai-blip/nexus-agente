@@ -33,6 +33,18 @@ class ReadConsentTests(unittest.TestCase):
         response['body']=body
         return response
 
+    def test_consent_only_hides_manual_read_and_keeps_session_and_start(self):
+        self.ui=ReadConsentUI(self.app, manual_read_check=False)
+        page=self.ui_call(PAGE,'GET')
+        self.assertEqual(page['status'],200)
+        self.assertNotIn(b'id="read-check"',page['body'])
+        self.assertIn(b'id="read-consent"',page['body'])
+        self.assertEqual(self.ui_call(PAGE+'/check')['status'],404)
+        self.assertEqual(self.ui_call()['status'],200)
+        started=self.ui_call(PAGE+'/start')
+        self.assertEqual(started['status'],200)
+        self.assertEqual(urlsplit(json.loads(started['body'])['redirect']).hostname,'accounts.google.com')
+
     def test_ui_happy_session_start_and_google_target(self):
         page=self.ui_call(PAGE,'GET');self.assertEqual(page['status'],200)
         self.assertIn(b'nao comprova',page['body'].replace('ã'.encode(),b'a'))

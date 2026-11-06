@@ -104,6 +104,14 @@ A página gera o pareamento do navegador. A identificação seguinte requer as t
 
 Só depois configure esses quatro valores em `NEXUS_GOOGLE_BINDINGS_JSON` no perfil operacional, selecione o serviço aprovado e obtenha os consentimentos e políticas de Agenda exigidos para cada operação. Mantenha o primeiro cadastro e o supervisor em processos separados. No ensaio de laboratório, use exclusivamente o banco descartável.
 
+### Consentimento de Agenda após o cadastro
+
+Para preparar apenas a ligação da Agenda, confira o perfil com `scripts/run_local_pilot.py --localhost-tls --calendar-consent --config /caminho/privado/agenda.json --check`. Use `--run` somente na transição planejada, após encerrar o processo de cadastro que ocupa a mesma porta. O perfil reutiliza o cliente Google, a origem `https://localhost`, as duas chaves estáveis e a conexão restrita com o mesmo banco e cluster que guardaram o cadastro. Exige `NEXUS_GOOGLE_OAUTH_ENABLED=1` e exatamente um vínculo aprovado em `NEXUS_GOOGLE_BINDINGS_JSON`. Preserve a sessão do navegador. O login normal só é necessário se a sessão tiver expirado.
+
+Abra `https://localhost/operator/calendar/read` para solicitar o consentimento de leitura. Esse perfil não consulta eventos. Para oferecer também `https://localhost/operator/calendar/write`, inclua `NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED=1` e uma inscrição correspondente em `NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON`. Antes de solicitar o consentimento Google de escrita, confirme a política administrativa desse operador, clínica, calendário, profissional e unidade, a referência de credencial prevista, o consentimento da clínica e a validade da política. Durante a inscrição, a autorização para criar eventos deve estar desligada. O perfil não publica rotas de reserva, supervisor, Meta, aprovação administrativa ou cadastro inicial.
+
+A verificação `--check` valida a configuração local. A autorização efetiva da sessão e das políticas depende dos registros existentes no banco. Os seeds de `scripts/local_db/synthetic_calendar_authority.py` usam identidades fictícias em bancos descartáveis e não conferem autorização a pessoas reais.
+
 ## Validação desta mudança
 
 Os testes de `test_local_pilot_preflight.py` e `test_run_local_pilot.py` verificam os limites do carregamento de configuração e da inicialização. Executar na raiz do checkout com o ambiente virtual ativo:

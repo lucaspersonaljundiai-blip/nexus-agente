@@ -45,6 +45,22 @@ def write_mapping():
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_separate_calendar_consent_requires_exact_local_settings(self):
+        env = {key:value for key,value in google_environment().items()
+               if key in p.GOOGLE_REQUIRED or key == "NEXUS_GOOGLE_OAUTH_ENABLED"}
+        env["NEXUS_GOOGLE_ORIGIN"] = "https://localhost"
+        options = dict(calendar_consent=True, localhost_tls=True, runtime=runtime())
+        self.assertTrue(p.check_environment(env, **options)["ok"])
+        env.update(NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED="1",
+                   NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON=json.dumps([write_mapping()]))
+        self.assertTrue(p.check_environment(env, **options)["ok"])
+        self.assertFalse(p.check_environment(env, **(options | {"localhost_tls":False}))["ok"])
+        for unsafe in ({"NEXUS_OPERATOR_SUPERVISOR_ENABLED":"1"}, {"NEXUS_META_PROBE_ENABLED":"0"},
+                       {"NEXUS_GOOGLE_ENROLLMENT_ENABLED":"1"}, {"NEXUS_GOOGLE_ORIGIN":"https://remote.invalid"},
+                       {"NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON":"[]"},
+                       {p.RUNTIME_DSN:DSN.replace("127.0.0.1","remote.invalid")}):
+            self.assertFalse(p.check_environment(env | unsafe, **options)["ok"])
+
     def test_first_enrollment_requires_separate_local_tls_and_minimal_custody(self):
         env = {k: v for k, v in google_environment().items() if k in p.FIRST_ENROLLMENT_SETTINGS}
         env.update(NEXUS_GOOGLE_ORIGIN="https://localhost", NEXUS_GOOGLE_ENROLLMENT_ENABLED="1")

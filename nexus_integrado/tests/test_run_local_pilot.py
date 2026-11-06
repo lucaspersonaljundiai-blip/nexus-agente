@@ -186,6 +186,14 @@ class LocalhostTLSTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 os.fstat(fd)
 
+    def test_explicit_calendar_consent_requires_tls_and_separate_profile(self):
+        expected = "nexus_adaptacao.local_calendar_consent:application_factory()"
+        self.assertEqual(launcher.build_command((5, 6), calendar_consent=True)[-1], expected)
+        with self.assertRaises(ValueError):
+            launcher.build_command(calendar_consent=True)
+        with self.assertRaises(ValueError):
+            launcher.build_command((5, 6), first_enrollment=True, calendar_consent=True)
+
     def test_explicit_first_enrollment_selects_only_the_ceremony(self):
         import base64
         self.config.write_text(json.dumps({

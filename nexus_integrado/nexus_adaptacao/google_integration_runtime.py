@@ -280,12 +280,13 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
 
 
 class GoogleIntegrationRuntime:
-    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN", write_connect=None, config_approval_factory=None):
+    def __init__(self, env, *, cert_fetch=fetch_google_certificates, builder=build_runtime, read_reader_factory=None, dsn_setting="NEXUS_META_POSTGRES_DSN", write_connect=None, config_approval_factory=None, manual_read_check=True):
         if read_reader_factory is not None and not callable(read_reader_factory):
             raise ValueError('Explicit READ reader factory required')
         self.env, self.cert_fetch, self.builder = env, cert_fetch, builder
         self._dsn_setting = dsn_setting
         self._read_reader_factory = read_reader_factory
+        self._manual_read_check = manual_read_check
         self._lock = Lock()
         self._apps = None
         self._expires = None
@@ -396,7 +397,8 @@ class GoogleIntegrationRuntime:
                 return _response(start_response, '400 Bad Request', {'error': 'invalid_origin'})
             oauth, login = self._backend_apps(environ)
             if path in READ_UI_ROUTES:
-                return ReadConsentUI(oauth, reader_factory=self._read_reader_factory)(environ, start_response)
+                return ReadConsentUI(oauth, reader_factory=self._read_reader_factory,
+                                     manual_read_check=self._manual_read_check)(environ, start_response)
             if path == '/oauth/google/callback' and 'text/html' in environ.get('HTTP_ACCEPT', ''):
                 return ReadConsentUI(oauth).callback(environ, start_response)
             if (path in LOGIN_UI_ROUTES or

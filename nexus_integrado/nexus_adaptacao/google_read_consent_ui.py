@@ -29,7 +29,7 @@ if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v
 window.location.assign(target.href);
 }catch(e){out.textContent='Solicitação indisponível. Não repita automaticamente; peça revisão privada.';}
 };
-check.onclick=async()=>{
+if(check)check.onclick=async()=>{
 if(busy)return;busy=true;button.disabled=true;check.disabled=true;
 try{
 const s=await fetch('/operator/calendar/read/session',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-Nexus-Read-UI':'1'},redirect:'error'});
@@ -46,13 +46,17 @@ finally{busy=false;button.disabled=false;check.disabled=false;}
 HTML = '''<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Agenda — consentimento de leitura</title><h1>Consentimento para leitura da Agenda</h1><p>Esta etapa solicita consentimento Google de leitura. Uma confirmação de armazenamento da credencial não comprova que a Agenda foi lida ou está conectada.</p><button id="read-consent">Solicitar consentimento de leitura</button><button id="read-check">Verificar leitura da agenda</button><p id="read-status">Nenhuma agenda foi consultada nesta página.</p><script src="/operator/calendar/read/script" defer></script></html>'''
 
 
+_CHECK_BUTTON = '<button id="read-check">Verificar leitura da agenda</button>'
+
+
 class ReadConsentUI:
-    def __init__(self, oauth, reader=None, reader_factory=None):
+    def __init__(self, oauth, reader=None, reader_factory=None, *, manual_read_check=True):
         if not oauth.enabled or not oauth.identity_profile_enabled or oauth.identity_verifier is None:
             raise ValueError('OIDC READ backend required')
         self.oauth = oauth
         self.reader = reader
         self.reader_factory = reader_factory
+        self.manual_read_check = manual_read_check
 
     def __call__(self, e, start):
         prepared=[]
@@ -95,7 +99,11 @@ class ReadConsentUI:
                 or e.get('HTTP_TRANSFER_ENCODING') or e.get('CONTENT_LENGTH','0') not in ('','0')
                 or e.get('QUERY_STRING','')):
             return _reply(start,'400 Bad Request',{'error':'invalid_request'})
-        if path==PAGE: return _reply(start,'200 OK',HTML,'text/html; charset=utf-8')
+        if path==PAGE:
+            page = HTML if self.manual_read_check else HTML.replace(_CHECK_BUTTON, '')
+            return _reply(start,'200 OK',page,'text/html; charset=utf-8')
+        if path==PAGE+'/check' and not self.manual_read_check:
+            return _reply(start,'404 Not Found',{'error':'not_found'})
         if path==PAGE+'/script': return _reply(start,'200 OK',SCRIPT,'application/javascript')
         if e.get('HTTP_ORIGIN')!=origin:
             return _reply(start,'403 Forbidden',{'error':'origin_required'})
