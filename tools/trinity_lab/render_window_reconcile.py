@@ -67,7 +67,10 @@ def _request(row: object):
         return None
     if labels.get('method') not in _METHODS or not _STATUS.fullmatch(labels.get('statusCode', '')):
         raise ValueError('invalid_request_metadata')
-    path = labels.get('path', '')
+    # A request without a nonempty path is malformed, not an unknown route.
+    path = labels.get('path')
+    if not path:
+        raise ValueError('missing_request_path')
     if (not path.startswith('/') or path.startswith('//')
             or '#' in path
             or any(ord(ch) < 32 or ord(ch) == 127 for ch in path)):
