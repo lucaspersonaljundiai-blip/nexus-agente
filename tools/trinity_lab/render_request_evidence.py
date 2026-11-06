@@ -122,6 +122,10 @@ def main() -> int:
             # also contains a syntactically empty logs array.
             if 'error' in source or 'errors' in source:
                 raise ValueError('invalid_render_error_envelope')
+            # A multi-page wrapper must not be mixed into a single-page
+            # response: otherwise logs=[] can conceal unread request pages.
+            if 'pages' in source:
+                raise ValueError('ambiguous_render_page_envelope')
             rows = source.get('logs')
             # Render can return only the first page of a larger log window.
             # A partial page must not be reported as a complete/empty result.
