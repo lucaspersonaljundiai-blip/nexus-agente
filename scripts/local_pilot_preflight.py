@@ -57,6 +57,10 @@ GOOGLE_REQUIRED = (
     "NEXUS_GOOGLE_ORIGIN", "NEXUS_GOOGLE_BINDINGS_JSON",
     "NEXUS_GOOGLE_ENCRYPTION_KEY_B64", "NEXUS_GOOGLE_INDEX_KEY_B64", RUNTIME_DSN,
 )
+WRITE_ENROLLMENTS = "NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON"
+_WRITE_BINDING = ("operator_id", "clinic_id", "calendar_id", "google_account")
+_WRITE_FIELDS = frozenset((*_WRITE_BINDING, "professional_id", "unit_id", "enrollment_reference"))
+_WRITE_VALUE = re.compile(r"[!-~]{1,250}")
 META_REQUIRED = (
     "NEXUS_META_VERIFY_TOKEN", "NEXUS_META_APP_SECRET",
     "NEXUS_META_TEST_CLINIC_ID", "NEXUS_META_CLINIC_PHONE_IDS_JSON",
@@ -216,6 +220,29 @@ def _bindings(value):
         return False
 
 
+def _write_enrollments(value, read_bindings):
+    """Check the local launcher's WRITE mappings without loading providers or custody."""
+    try:
+        rows = json.loads(value, object_pairs_hook=_unique_object)
+        allowed = {tuple(row) for row in json.loads(read_bindings, object_pairs_hook=_unique_object)}
+        if type(rows) is not list or not 1 <= len(rows) <= 100:
+            return False
+        mapped, references = set(), set()
+        for row in rows:
+            if (type(row) is not dict or row.keys() != _WRITE_FIELDS or
+                    not all(type(v) is str and _WRITE_VALUE.fullmatch(v) for v in row.values())):
+                return False
+            binding = tuple(row[name] for name in _WRITE_BINDING)
+            reference = row["enrollment_reference"]
+            if binding not in allowed or binding in mapped or reference in references:
+                return False
+            mapped.add(binding)
+            references.add(reference)
+        return True
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
 def _keys(env):
     try:
         keys = [base64.b64decode(env[name], validate=True) for name in
@@ -263,9 +290,15 @@ def check_environment(env, *, runtime=None):
                                            env.get(META_DSN) == env.get(RUNTIME_DSN))
     supervisor = enabled("NEXUS_OPERATOR_SUPERVISOR_ENABLED")
     oauth = enabled("NEXUS_GOOGLE_OAUTH_ENABLED")
-    required = list(GOOGLE_REQUIRED) if supervisor or oauth else []
-    if supervisor:
+    write_enrollment = enabled("NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED")
+    required = list(GOOGLE_REQUIRED) if supervisor or oauth or write_enrollment else []
+    if supervisor or write_enrollment:
         required.append("NEXUS_OPERATOR_SUPERVISOR_SERVICE_ID")
+    if write_enrollment:
+        required.append(WRITE_ENROLLMENTS)
+        checks["write_requires_supervisor_and_oauth"] = supervisor and oauth
+        checks["write_enrollment_bindings"] = _write_enrollments(
+            env.get(WRITE_ENROLLMENTS), env.get("NEXUS_GOOGLE_BINDINGS_JSON"))
     checks["supervisor_requires_oauth"] = not supervisor or oauth
     for name, label, predicate in (
         ("NEXUS_GOOGLE_ORIGIN", "https_origin", _public_https_origin),

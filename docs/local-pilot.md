@@ -42,6 +42,8 @@ O comando padrão também é `--check`: não abre conexões, não acessa o banco
 
 Para o piloto integrado, preencher as configurações exigidas pelo runtime existente. Os perfis `NEXUS_GOOGLE_READ_REFRESH_ENABLED` e `NEXUS_OPERATOR_PILOT_REFRESH_ENABLED` são mutuamente exclusivos. A leitura contínua da agenda não habilita escrita. Cancelamento e remarcação exigem o perfil finito `two-hour-v1`, um novo identificador de execução e as permissões/políticas correspondentes; não reutilizar uma execução encerrada.
 
+Neste lançador, `NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED=1` exige supervisor e OAuth habilitados. Cada item de `NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON` deve corresponder a um vínculo de `NEXUS_GOOGLE_BINDINGS_JSON` (operador, clínica, calendário e conta Google) e incluir `professional_id`, `unit_id` e uma `enrollment_reference` única. A política de escrita e o consentimento Google são verificados separadamente pelo runtime.
+
 Se necessário para o Meta, `NEXUS_META_POSTGRES_DSN` deve coincidir com a DSN local restrita de execução. A presença das duas configurações não comprova schema ou grants. As credenciais administrativas e de aprovação são rejeitadas pelo processo servidor.
 
 ## 4. Iniciar o host protegido

@@ -38,6 +38,12 @@ def google_environment():
             p.RUNTIME_DSN: DSN}
 
 
+def write_mapping():
+    return dict(operator_id="operator", clinic_id="clinic", calendar_id="calendar",
+                google_account="subject", professional_id="professional", unit_id="unit",
+                enrollment_reference="fixture-private-reference")
+
+
 class EnvironmentTests(unittest.TestCase):
     def check(self, env):
         return p.check_environment(env, runtime=runtime())
@@ -53,8 +59,39 @@ class EnvironmentTests(unittest.TestCase):
     def test_normal_supervisor_and_write_enrollment_are_not_admin_bootstrap(self):
         env = google_environment()
         env["NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED"] = "1"
+        missing = self.check(env)
+        self.assertFalse(missing["ok"])
+        self.assertEqual(missing["missing_settings"], [p.WRITE_ENROLLMENTS])
+        env[p.WRITE_ENROLLMENTS] = json.dumps([write_mapping()])
         self.assertTrue(self.check(env)["ok"])
-        self.assertEqual(self.check(env)["missing_settings"], [])
+        for flag in ("NEXUS_OPERATOR_SUPERVISOR_ENABLED", "NEXUS_GOOGLE_OAUTH_ENABLED"):
+            with self.subTest(flag=flag):
+                result = self.check(env | {flag: "0"})
+                self.assertFalse(result["ok"])
+                self.assertFalse(result["checks"]["write_requires_supervisor_and_oauth"])
+
+    def test_write_mapping_must_match_read_binding_and_be_unique(self):
+        row = write_mapping()
+        other = row | {"operator_id": "other", "enrollment_reference": "other-reference"}
+        env = google_environment() | {"NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED": "1",
+            "NEXUS_GOOGLE_BINDINGS_JSON": json.dumps([["operator", "clinic", "calendar", "subject"],
+                                                       ["other", "clinic", "calendar", "subject"]])}
+        for rows in ([row], [row, other]):
+            self.assertTrue(self.check(env | {p.WRITE_ENROLLMENTS: json.dumps(rows)})["ok"])
+        invalid = ([], [row | {"calendar_id": "foreign"}],
+                   [row, row | {"enrollment_reference": "duplicate-binding"}],
+                   [row, other | {"enrollment_reference": row["enrollment_reference"]}],
+                   [row | {"professional_id": "contains space"}], [row | {"unit_id": "x" * 251}],
+                   [row | {"extra": "unknown"}], [{k:v for k,v in row.items() if k != "unit_id"}])
+        for index, rows in enumerate(invalid):
+            with self.subTest(index=index):
+                result = self.check(env | {p.WRITE_ENROLLMENTS: json.dumps(rows)})
+                self.assertFalse(result["ok"])
+                self.assertFalse(result["checks"]["write_enrollment_bindings"])
+                self.assertNotIn(row["enrollment_reference"], json.dumps(result))
+        disabled = env | {"NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED": "0",
+                          p.WRITE_ENROLLMENTS: "inactive-placeholder"}
+        self.assertTrue(self.check(disabled)["ok"])
 
     def test_missing_known_fields_without_values(self):
         result = self.check({"NEXUS_OPERATOR_SUPERVISOR_ENABLED": "1"})
@@ -156,6 +193,8 @@ class EnvironmentTests(unittest.TestCase):
         env = google_environment() | {"NEXUS_GOOGLE_CLIENT_SECRET": secret,
             "NEXUS_GOOGLE_ORIGIN": "https://" + secret + ".invalid",
             "NEXUS_GOOGLE_ENROLLMENT_ENABLED": secret}
+        env.update(NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED="1",
+                   NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON=json.dumps([write_mapping() | {"enrollment_reference": secret}]))
         stdout, stderr = io.StringIO(), io.StringIO()
         with ExitStack() as stack:
             forbidden = [stack.enter_context(patch(name, side_effect=AssertionError("Unexpected I/O")))
