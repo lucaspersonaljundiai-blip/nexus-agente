@@ -1,0 +1,46 @@
+{
+  "tested_runtime_commit": "b837b882b2a33a7af08eb7cfb31c249280349672",
+  "first_enrollment_patch_base": "7cc9e32",
+  "first_enrollment_patch_sha256": "363c2fb4b6eee13e24f3fdcc1ed19b680544b4a55b5055ced2c8bd73961e1c71",
+  "tested_runner_sha256": "341c3016c84ce32e98bad90005cd1b0a8e874c86d2af545fd129c84ba581e37f",
+  "focused_tests": {
+    "source": "7cc9e32 plus first enrollment patch",
+    "ran": 69,
+    "failures": 0
+  },
+  "tls_http_probe": {
+    "consent_or_approval": false,
+    "database_role": "nexus_pilot_runtime_v1",
+    "exclusive_database_removed": true,
+    "host_user": "lucas",
+    "pairing_page_http": 200,
+    "pass": true,
+    "private_web_client_loaded": true,
+    "real_google_or_meta_calls": 0,
+    "supervisor_read_meta_http": 404,
+    "tls_trust": "specific_local_issuer_and_hostname_verified",
+    "unpaired_identify_http": 403,
+    "source": "7cc9e32 plus first enrollment patch"
+  },
+  "isolated_postgres_signed_callback": {
+    "candidate_count": 1,
+    "candidate_insert_revoked": 403,
+    "client_and_subject": "synthetic_fixtures",
+    "cluster_owner_unprivileged": true,
+    "ephemeral_cluster_removed": true,
+    "exclusive_database_removed": true,
+    "identify_get": 200,
+    "principals_sessions_approvals": 0,
+    "real_google_http": 0,
+    "redirect_prepared_not_followed": true,
+    "replayed_callbacks": 403,
+    "scope": "openid",
+    "signed_fixture_callback": 200,
+    "start_after_test_pairing": 200,
+    "start_before_private_pairing": 403,
+    "success": true,
+    "transaction_rollback_verified": true,
+    "wrong_nonce": 403,
+    "wrong_signature": 403
+  }
+}
