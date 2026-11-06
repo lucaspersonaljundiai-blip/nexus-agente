@@ -17,6 +17,12 @@ from urllib.parse import urlsplit
 # /healthz is liveness only; its HTTP 200 never establishes supervisor/M0 readiness.
 PUBLIC_PATHS = frozenset({
     '/', '/healthz', '/webhooks/whatsapp',
+    # Static localhost first-operator ceremony routes; never retain callback queries.
+    '/operator/enroll', '/operator/enroll/script',
+    '/operator/enroll/identify-start', '/operator/enroll/login-start',
+    '/operator/enroll/reset',
+    '/operator/identify', '/operator/identify/start', '/operator/identify/callback',
+    '/operator/login/start',
     '/operator/login', '/operator/login/script',
     '/operator/login/ui-start', '/operator/login/callback',
     '/oauth/google/callback',
