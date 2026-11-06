@@ -119,7 +119,10 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
     excluded = 0
     duplicates = 0
     for index, page in enumerate(pages):
+        # Reject a nested page wrapper inside a nominally complete page:
+        # logs=[] and hasMore=False cannot conceal additional unread pages.
         if (not isinstance(page, dict) or 'error' in page or 'errors' in page
+                or 'pages' in page
                 or type(page.get('hasMore')) is not bool
                 or page['hasMore'] != (index < len(pages) - 1)
                 or not isinstance(page.get('logs'), list)):
