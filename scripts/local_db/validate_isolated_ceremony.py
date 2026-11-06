@@ -220,7 +220,7 @@ def journey(db,port,owner_conn,runtime_password,pairer_password):
         for outcome in ('bad_nonce','bad_signature','valid','revoked_insert'):
             cookies={}
             response,body=dispatch(app,'/operator/enroll',cookies)
-            match=re.search(rb'<code>([0-9a-f]{64})</code>',body)
+            match=re.search(rb'<textarea id="pairing-id" [^>]*>([0-9a-f]{64})</textarea>',body)
             require(response['status']==200 and match,'pairing')
             if outcome=='bad_nonce':
                 require(begin_attempt(cookies)[0]['status']==403,'unapproved_browser')

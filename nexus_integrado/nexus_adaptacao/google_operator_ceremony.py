@@ -59,6 +59,18 @@ def _reply(start,status,body,kind='application/json',headers=()):
 SCRIPT="""'use strict';
 if(document.getElementById('completed')){history.replaceState(null,'','/operator/enroll');}else{
 const out=document.getElementById('status');
+const pairing=document.getElementById('pairing-id');
+const copyStatus=document.getElementById('copy-status');
+document.getElementById('copy-pairing').onclick=async()=>{
+  try {
+    await navigator.clipboard.writeText(pairing.value);
+    copyStatus.textContent='Identificador copiado.';
+  } catch (_) {
+    pairing.focus();
+    pairing.select();
+    copyStatus.textContent='Identificador selecionado. Use o comando Copiar do dispositivo ou pressione Ctrl+C.';
+  }
+};
 async function begin(kind){try{out.textContent='Preparando…';
 const pre=await fetch('/operator/'+(kind==='identify'?'identify':'login'),{credentials:'same-origin',cache:'no-store'});
 if(!pre.ok)throw Error();const data=await pre.json();
@@ -119,7 +131,19 @@ class CeremonyApplication:
         if path==PAGE:
             if raw is None:raw=secrets.token_urlsafe(32)
             pair_id=_digest(b'identification-browser',raw).hex()
-            page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Cadastro supervisionado NEXUS</title><h1>Cadastro supervisionado</h1><p>Este pareamento não concede acesso. Informe ao operador o identificador:</p><code>'+pair_id+'</code><p>Após autorização privada, identifique sua conta. Após aprovação, conclua o login.</p><button id="identify">1. Identificar com Google</button><button id="login">2. Concluir login aprovado</button><p id="status"></p><button id="reset">Novo pareamento (requer nova autorização)</button><script src="/operator/enroll/script" defer></script></html>'
+            page=('''<!doctype html><html lang="pt-BR"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width"><title>Cadastro supervisionado NEXUS</title>
+<h1>Cadastro supervisionado</h1>
+<label for="pairing-id">Identificador público de pareamento</label>
+<p id="pairing-help">Copie os 64 caracteres e informe o identificador ao operador responsável pelo cadastro.</p>
+<textarea id="pairing-id" readonly rows="3" cols="30" spellcheck="false" aria-describedby="pairing-help">'''
+                  + pair_id + '''</textarea>
+<button type="button" id="copy-pairing">Copiar identificador</button>
+<p id="copy-status" role="status"></p>
+<p>Após autorização privada, identifique sua conta. Após aprovação, conclua o login.</p>
+<button id="identify">1. Identificar com Google</button><button id="login">2. Concluir login aprovado</button>
+<p id="status" role="status"></p><button id="reset">Novo pareamento (requer nova autorização)</button>
+<script src="/operator/enroll/script" defer></script></html>''')
             return _reply(start,'200 OK',page,'text/html; charset=utf-8',[
                 ('Set-Cookie',BROWSER_COOKIE+'='+raw+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=900')])
         if raw is None:return _reply(start,'403 Forbidden',{'error':'pairing_required'})

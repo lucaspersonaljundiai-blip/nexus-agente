@@ -4,6 +4,7 @@ No live Google, SQL durability, administrative session or deployed browser proof
 from dataclasses import asdict,replace
 from datetime import timedelta
 import json
+import subprocess
 import unittest
 from unittest.mock import Mock,patch
 from urllib.parse import urlsplit,parse_qs,urlencode
@@ -109,6 +110,50 @@ class ConnectedCeremonyTests(unittest.TestCase):
         self.assertEqual(400,self.request(PAGE,query='subject=never-reflect')['status'])
         self.assertEqual(405,self.request(PAGE,'POST')['status'])
         self.assertEqual([],self.components_calls);self.assertEqual(0,self.a.f.calls)
+    def test_pairing_is_labelled_selectable_and_contains_only_the_public_identifier(self):
+        self.jar[BROWSER_COOKIE]=self.raw
+        response=self.request(PAGE)
+        self.assertEqual(response['status'],200)
+        html=response['raw'].decode()
+        self.assertIn('<label for="pairing-id">Identificador público de pareamento</label>',html)
+        self.assertRegex(html,r'<textarea id="pairing-id" readonly [^>]*>'+self.pair+r'</textarea>')
+        self.assertIn('<button type="button" id="copy-pairing">Copiar identificador</button>',html)
+        self.assertIn('<p id="copy-status" role="status"></p>',html)
+        self.assertNotIn(self.raw, html)
+        self.assertNotIn(self.context[4], html)
+        self.assertNotIn('unsafe-inline', dict(response['headers'])['Content-Security-Policy'])
+        self.assertEqual([],self.components_calls)
+
+    def test_copy_requires_click_and_selects_for_manual_copy_when_unavailable(self):
+        from nexus_adaptacao.google_operator_ceremony import SCRIPT
+        code = r"""
+const assert=require('node:assert/strict'),vm=require('node:vm');
+async function verify(mode){
+  const id='d'.repeat(64),copied=[],nodes={};
+  const field={value:id,focus(){this.focused=true;},select(){this.selected=true;}};
+  nodes['pairing-id']=field;
+  const navigator=mode==='missing'?{}:{clipboard:{async writeText(value){
+    if(mode==='denied')throw Error();copied.push(value);
+  }}};
+  vm.runInNewContext(SCRIPT,{document:{getElementById(key){
+    return key==='completed'?null:(nodes[key]??={});
+  }},navigator,fetch(){throw Error('network forbidden');}});
+  assert.deepEqual(copied,[]);
+  assert.equal(field.selected,undefined);
+  await nodes['copy-pairing'].onclick();
+  if(mode==='success'){
+    assert.deepEqual(copied,[id]);assert.match(nodes['copy-status'].textContent,/copiado/);
+  }else{
+    assert.deepEqual(copied,[]);assert.ok(field.focused&&field.selected);
+    assert.match(nodes['copy-status'].textContent,/Ctrl\+C/);
+  }
+}
+Promise.all(['success','denied','missing'].map(verify)).catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        result=subprocess.run(['node','-e','const SCRIPT='+json.dumps(SCRIPT)+';'+code],
+                              capture_output=True,text=True,timeout=10)
+        self.assertEqual(0,result.returncode,result.stderr)
+
     def test_public_pairing_never_approves_or_loads_admin_store(self):
         self.request(PAGE);self.assertEqual(0,self.a.f.calls);self.assertEqual([],self.components_calls)
         self.assertEqual(403,self.request(PAGE+'/login-start','POST')['status'])
