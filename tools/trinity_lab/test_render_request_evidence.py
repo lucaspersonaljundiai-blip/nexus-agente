@@ -111,13 +111,25 @@ class RenderRequestEvidenceTests(unittest.TestCase):
     def test_supervisor_status_route_visible_without_sensitive_query(self):
         # The protected supervisor page's 403 is useful for the M0 START audit.
         # Only the exact static route is public; never export its query or metadata.
-        row = request('/operator/pilot/supervisor?code=PRIVATE_SYNTHETIC#PRIVATE_SYNTHETIC',
+        # A normal query on the exact route is safe to classify, but its
+        # value must never appear in the exported evidence.
+        row = request('/operator/pilot/supervisor?code=PRIVATE_SYNTHETIC',
                       method='GET', statusCode='403')
         actual = safe_request_row(row)
         self.assertEqual(actual, {'method': 'GET', 'path': '/operator/pilot/supervisor',
                                   'status': 403, 'timestamp_utc': row['timestamp']})
         self.assertNotIn('PRIVATE_SYNTHETIC', repr(actual))
         self.assertNotIn('192.0.2.1', repr(actual))
+
+        # A literal '#' cannot attest that this precise route was requested.
+        # Match the fail-closed exporter and the dedicated fragment regressions.
+        fragment = request('/operator/pilot/supervisor?code=PRIVATE_SYNTHETIC#PRIVATE_SYNTHETIC',
+                           method='GET', statusCode='403')
+        fragment_safe = safe_request_row(fragment)
+        self.assertEqual(fragment_safe, {'method': 'GET', 'path': '[redacted-path]',
+                                         'status': 403, 'timestamp_utc': fragment['timestamp']})
+        self.assertNotIn('query_present', fragment_safe)
+        self.assertNotIn('PRIVATE_SYNTHETIC', repr(fragment_safe))
         for path in ('/operator/pilot/supervisor/private-patient',
                      '/operator/pilot/supervisorExtra?code=PRIVATE_SYNTHETIC',
                      '/operator/pilot/PRIVATE_SYNTHETIC',
