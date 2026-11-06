@@ -5,7 +5,6 @@ ChatGPT agent, use an LLM API, or execute commands contained in messages.
 """
 import asyncio
 import hashlib
-import inspect
 import json
 import sqlite3
 from collections import deque
@@ -15,6 +14,7 @@ from pathlib import Path
 from websockets.asyncio.client import connect
 from link_local.server import MAX_FRAME_BYTES
 from link_local.server import DATA_DIR, COORDINATOR
+from link_local.lifecycle import invoke_callback, reconnect
 
 
 def prepare(db):
@@ -52,7 +52,8 @@ async def run_executor(agent, token, handler, *, port=8765, checkpoint=None):
     prepare(db)
     pending = deque()
 
-    async with connect(f'ws://127.0.0.1:{port}', max_size=MAX_FRAME_BYTES) as ws:
+    async with connect(f'ws://127.0.0.1:{port}', max_size=MAX_FRAME_BYTES,
+                       open_timeout=5, close_timeout=1) as ws:
         await ws.send(json.dumps({'agent': agent, 'token':token}))
         ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
         if ready.get('type') != 'ready' or ready.get('agent') != agent:
@@ -78,9 +79,7 @@ async def run_executor(agent, token, handler, *, port=8765, checkpoint=None):
             mid = message['id']
             record = checkpoint_get(db, mid)
             if record is None:
-                result = handler(message)
-                if inspect.isawaitable(result):
-                    result = await result
+                result = await invoke_callback(handler, message)
                 if result is not None and (not isinstance(result, str) or not 1 <= len(result) <= 4096):
                     raise ValueError('Executor must return a bounded string or None')
                 record = {'body': result}
@@ -102,25 +101,10 @@ async def run_executor(agent, token, handler, *, port=8765, checkpoint=None):
 
 
 async def run_forever(agent, token, handler, *, port=8765, checkpoint=None, stop=None):
-    """Reconnect after transient transport failures without repeating checkpointed work.
+    """Reconnect only after transport loss; stop cooperatively while connected.
 
-    Authentication/configuration/handler failures are NOT silently retried.
+    Callback failures are terminal for this adapter run and leave work pending.
+    A cancelled callback can have external effects; enforce idempotency there.
     """
-    from websockets.exceptions import ConnectionClosed
-
-    delay = 1.0
-    while stop is None or not stop.is_set():
-        try:
-            await run_executor(agent, token, handler, port=port, checkpoint=checkpoint)
-        except asyncio.CancelledError:
-            raise
-        except (OSError, ConnectionClosed, asyncio.TimeoutError):
-            pass
-        delay = min(30.0, delay * 2.0)
-        if stop is not None:
-            try:
-                await asyncio.wait_for(stop.wait(), timeout=delay)
-            except asyncio.TimeoutError:
-                pass
-        else:
-            await asyncio.sleep(delay)
+    await reconnect(lambda: run_executor(agent, token, handler, port=port,
+                                         checkpoint=checkpoint), stop=stop)

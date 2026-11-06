@@ -7,7 +7,6 @@ module never interprets incoming text as commands or loads arbitrary plugins.
 """
 import asyncio
 import hashlib
-import inspect
 import json
 import sqlite3
 from collections import deque
@@ -16,9 +15,9 @@ from pathlib import Path
 
 from websockets.asyncio.client import connect
 from link_local.server import MAX_FRAME_BYTES
-from websockets.exceptions import ConnectionClosed
 
 from link_local.server import DATA_DIR, COORDINATOR
+from link_local.lifecycle import invoke_callback, reconnect
 
 
 def route_id(tag, message_id):
@@ -69,7 +68,8 @@ async def run_coordinator(token, decision, *, port=8765, checkpoint=None):
     init_checkpoint(db_path)
     pending = deque()
 
-    async with connect(f'ws://127.0.0.1:{port}', max_size=MAX_FRAME_BYTES) as ws:
+    async with connect(f'ws://127.0.0.1:{port}', max_size=MAX_FRAME_BYTES,
+                       open_timeout=5, close_timeout=1) as ws:
         await ws.send(json.dumps({'agent': COORDINATOR, 'token': token}))
         ready = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
         if ready != {'type': 'ready', 'agent': COORDINATOR}:
@@ -101,9 +101,7 @@ async def run_coordinator(token, decision, *, port=8765, checkpoint=None):
             if msg['kind'] == 'task':
                 row = checkpoint_get(db_path, mid)
                 if row is None:
-                    answer = decision(msg)
-                    if inspect.isawaitable(answer):
-                        answer = await answer
+                    answer = await invoke_callback(decision, msg)
                     if isinstance(answer, str):
                         destination, body = None, answer
                         outgoing = route_id('analista-answer', mid)
@@ -145,19 +143,6 @@ async def run_coordinator(token, decision, *, port=8765, checkpoint=None):
 
 
 async def run_forever_coordinator(token, decision, *, port=8765, checkpoint=None, stop=None):
-    delay = 1.0
-    while stop is None or not stop.is_set():
-        try:
-            await run_coordinator(token, decision, port=port, checkpoint=checkpoint)
-        except asyncio.CancelledError:
-            raise
-        except (OSError, ConnectionClosed, asyncio.TimeoutError):
-            pass
-        delay = min(30.0, delay * 2.0)
-        if stop is None:
-            await asyncio.sleep(delay)
-        else:
-            try:
-                await asyncio.wait_for(stop.wait(), delay)
-            except asyncio.TimeoutError:
-                pass
+    """Honor cooperative stop and never retry authorization/decision failures."""
+    await reconnect(lambda: run_coordinator(token, decision, port=port,
+                                            checkpoint=checkpoint), stop=stop)
