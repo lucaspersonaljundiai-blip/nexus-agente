@@ -133,21 +133,22 @@ class OperatorSplitMountTests(unittest.TestCase):
         self.assertEqual(b"inbox_not_ready", result["body"])
         self.no_io.assert_not_called()
 
-    def test_mixed_and_batched_receipts_are_not_consumed_by_operator_sender(self):
+    def test_foreign_recipient_envelopes_are_not_consumed_by_operator_sender(self):
         self.env["NEXUS_OPERATOR_WHATSAPP_ENABLED"] = "1"
         config = {"clinic": "fictional-test", "phone": sender.TEST_PHONE_ID,
-                  "recipient": "5511900000001"}
+                  "recipient": "5511900000001", "key": b"synthetic-key-for-receipt-tests"}
         for variant in ("entries", "changes", "statuses", "messages"):
             payload = json.loads(self.raw)
             entry = payload["entry"][0]
             change = entry["changes"][0]
             value = change["value"]
+            value["statuses"][0]["recipient_id"] = "5511900000002"
             if variant == "entries":
                 payload["entry"].append(entry.copy())
             elif variant == "changes":
                 entry["changes"].append(change.copy())
             elif variant == "statuses":
-                value["statuses"].append({**value["statuses"][0], "id": "wamid.pilot"})
+                value["statuses"].append({**value["statuses"][0], "recipient_id": "5511900000002"})
             else:
                 value["messages"] = [{"id": "wamid.pilot", "type": "text",
                                       "text": {"body": "synthetic pilot"}}]

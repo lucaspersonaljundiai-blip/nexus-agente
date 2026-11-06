@@ -1,0 +1,70 @@
+{
+  "recorded_at_utc": "2026-11-06T01:33:45.840526+00:00",
+  "postgresql": "18.6",
+  "worker_os_account": "unprivileged",
+  "maintenance": "separate local PostgreSQL peer psql only",
+  "runtime_role": "nexus_pilot_runtime_v1",
+  "exclusive_database_removed": true,
+  "persistent_database_written": false,
+  "real_provider_calls": 0,
+  "checks": {
+    "authenticated_runtime_tls": true,
+    "unauthorized_and_foreign_recipient_no_write_or_send": true,
+    "accepted_is_not_delivered": true,
+    "invalid_signature_no_receipt": true,
+    "signed_delivery_correlated_durable_before_ack": true,
+    "replay_and_payload_conflict_no_resend": true,
+    "concurrent_same_request_one_provider_attempt": true,
+    "unknown_result_never_retried": true,
+    "disabled_no_send": true,
+    "receipts_make_zero_provider_calls": true,
+    "foreign_clinic_read_hidden_write_denied": true
+  },
+  "signed_receipt_batches": {
+    "known_and_unbound_zero_partial_rows": true,
+    "patient_bound_id_zero_professional_rows": true,
+    "insert_failure_rolls_back_without_alternate_ack": true,
+    "replay_1000_duplicates_one_new_row": true,
+    "signed_1001_rejected": true,
+    "opposite_order_concurrent_1000_distinct": true,
+    "multi_entry_multi_change_same_line_all_persisted": true,
+    "unbound_uncertain_attempt_blocks_technical_ack": true,
+    "invalid_configuration_blocks_technical_ack": true,
+    "separate_connection_observes_all_rows_at_every_batch_ack": true,
+    "distinct_ids": 1000,
+    "concurrent_max_batch_total_ms": 227
+  },
+  "provider_http": "SIMULATED",
+  "automatic_booking_notification": false,
+  "professional_real_receipt": false,
+  "complete_integrated_journey": false,
+  "base_commit": "b03f43546414998644bd30c0873ade18c00109de",
+  "github_issue": "https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/166#issuecomment-6663798279",
+  "test_environment": "Local Windows PC, Ubuntu WSL, signed WSGI requests. The existing exclusive fixture generated its database name, checked owner/OID, and dropped it without FORCE.",
+  "baseline_reproduction": "Before this change, four signed statuses on one bound fictional operator ID returned 503 instead of persisting three distinct states and acknowledging the batch.",
+  "offline_unittests": {
+    "passed": 64,
+    "modules": [
+      "test_professional_status_batch",
+      "test_operator_whatsapp_send",
+      "test_operator_whatsapp_split_mount",
+      "test_family_professional_notice",
+      "test_family_professional_notice_handoff",
+      "test_family_professional_notice_recovery"
+    ]
+  },
+  "semantics": [
+    "The database owner and application runtime used different OS identities. Test traffic used the runtime SQL role with TLS. No credential or payload appears in this record.",
+    "The 1000-ID concurrency case seeded accepted synthetic bindings directly, then posted two signed envelopes with their order reversed. The duration is a local observation.",
+    "The professional receipt key remains clinic, provider digest, destination digest and delivery state. Repeated failures with different provider codes retain the first committed code.",
+    "Known professional receipts mixed with other traffic remain retryable. An unbound attempted/unknown professional send can leave ambiguous batches needing reconciliation.",
+    "The existing single-status early-receipt behavior is retained. No outbound capability, provider integration or approval is established by this rehearsal."
+  ],
+  "tested_file_sha256": {
+    "nexus_integrado/nexus_adaptacao/operator_whatsapp_send.py": "bb422c036b54e64b93c8fe1bfa6b2d6be3af42c56b5d6017d7a7c0fa4e6ed323",
+    "nexus_integrado/nexus_adaptacao/meta_webhook_application.py": "740c8bdbe4dd5f204754ac5655a6ce91d4ffa6e2c97d575a09051a5ffe839f60",
+    "nexus_integrado/tests/test_operator_whatsapp_split_mount.py": "69720fb3354e1db70cff7c863fdeefdbcf120745834aa6dd9b43e0fd06ac06f1",
+    "nexus_integrado/tests/test_professional_status_batch.py": "7679dc9472116f13295f9383e35845d46914b18a0b74d708b438a6b95f31cdac",
+    "scripts/local_db/validate_operator_channel.py": "de987a7d5ed97c91ecb626e29da51edb7e50d4a33afdeed2881184e6ee9bff04"
+  }
+}

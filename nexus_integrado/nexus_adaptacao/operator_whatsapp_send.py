@@ -49,6 +49,10 @@ class SendError(Exception):
         self.code, self.status = code, status
 
 
+class ReceiptBatchUnavailable(Exception):
+    """A professional batch could not be classified or committed."""
+
+
 def _pairs(pairs):
     result = {}
     for key, value in pairs:
@@ -269,58 +273,115 @@ def send_once(config, document, *, pre_http_check=None):
     return result
 
 
-def record_verified_statuses(raw, clinic_id, env):
-    """Caller MUST validate Meta's signature and clinic route first.
-
-    Preserve early receipts before the provider response is committed. Consume
-    only receipts already bound to this operator sender; other pilot receipts
-    continue through the existing receiver.
-    """
-    if env.get("NEXUS_OPERATOR_WHATSAPP_ENABLED") != "1":
-        return False
-    config = _config(env)
-    if clinic_id != config["clinic"]:
-        return False
-    payload = json.loads(raw, object_pairs_hook=_pairs)
-    entries = payload.get("entry", [])
-    if type(entries) is not list or len(entries) != 1:
-        return False
-    changes = entries[0].get("changes", [])
-    if type(changes) is not list or len(changes) != 1:
-        return False
-    value = changes[0].get("value", {})
-    receipts = value.get("statuses", [])
-    if (value.get("metadata", {}).get("phone_number_id") != config["phone"]
-            or value.get("messages") or type(receipts) is not list or len(receipts) != 1):
-        return False
-    receipt = receipts[0]
+def _operator_receipt(receipt, config, recipient_digest):
     if (type(receipt) is not dict or receipt.get("recipient_id") != config["recipient"]
             or receipt.get("status") not in ("sent", "delivered", "read", "failed")
             or type(receipt.get("id")) is not str or not _PROVIDER.fullmatch(receipt["id"])):
+        return None
+    provider_digest = _digest(config, "operator-provider", config["clinic"], config["phone"],
+                              recipient_digest, receipt["id"])
+    errors = receipt.get("errors", [])
+    error_code = _numeric_error({"error": errors[0]}) if type(errors) is list and errors else None
+    return provider_digest, receipt["status"], error_code
+
+
+def record_verified_statuses(raw, clinic_id, env):
+    """Observe signed and routed operator receipts before the pilot receiver.
+
+    A batch is consumed only if every status belongs to an already bound
+    attempt. A single early receipt can still be correlated after the provider
+    response is committed, as in the original single-receipt path.
+    """
+    if env.get("NEXUS_OPERATOR_WHATSAPP_ENABLED") != "1":
+        return False
+    payload = json.loads(raw, object_pairs_hook=_pairs)
+    receipts = []
+    other_items = False
+    for entry in payload["entry"]:
+        for change in entry["changes"]:
+            value = change["value"]
+            if value["metadata"]["phone_number_id"] != TEST_PHONE_ID:
+                return False
+            other_items |= bool(value.get("messages"))
+            receipts.extend(value.get("statuses", []))
+    if not 1 <= len(receipts) <= 1000:
+        return False
+    batch = len(receipts) > 1 or other_items
+    try:
+        config = _config(env)
+    except SendError as exc:
+        # With no valid destination, any status on this pinned line could
+        # belong to the professional. Inputs without statuses still pass.
+        recipient = env.get("NEXUS_OPERATOR_WHATSAPP_ALLOWED_TO", "")
+        if batch and (not _PHONE.fullmatch(recipient) or
+                      any(type(row) is dict and row.get("recipient_id") == recipient for row in receipts)):
+            raise ReceiptBatchUnavailable() from exc
+        raise
+    if clinic_id != config["clinic"]:
         return False
     recipient_digest = _digest(config, "operator-recipient", clinic_id, config["recipient"])
-    provider_digest = _digest(config, "operator-provider", clinic_id, config["phone"],
-                               recipient_digest, receipt["id"])
-    error_code = None
-    errors = receipt.get("errors", [])
-    if type(errors) is list and errors:
-        error_code = _numeric_error({"error": errors[0]})
+    records = [_operator_receipt(receipt, config, recipient_digest) for receipt in receipts]
+    if None in records:
+        other_items = True
+        records = [record for record in records if record is not None]
+    if not records:
+        return False
+    try:
+        return _store_operator_receipts(config, recipient_digest, records, batch=batch, other_items=other_items)
+    except Exception as exc:
+        if batch and not isinstance(exc, ReceiptBatchUnavailable):
+            raise ReceiptBatchUnavailable() from exc
+        raise
+
+
+def _store_operator_receipts(config, recipient_digest, records, *, batch, other_items):
+    clinic_id = config["clinic"]
+    provider_ids = {record[0] for record in records}
     with _connect(config) as conn:
         with conn.cursor() as cur:
-            cur.execute("""SELECT 1 FROM nexus_operator_whatsapp_attempts
-                WHERE clinic_id=%s AND recipient_digest=%s LIMIT 1""", (clinic_id, recipient_digest))
-            if not cur.fetchone():
-                return False
-            cur.execute("""INSERT INTO nexus_operator_whatsapp_receipts
+            if not batch:
+                cur.execute("""SELECT 1 FROM nexus_operator_whatsapp_attempts
+                    WHERE clinic_id=%s AND recipient_digest=%s LIMIT 1""", (clinic_id, recipient_digest))
+                if not cur.fetchone():
+                    return False
+            else:
+                # Resolve known and still-unbound attempts using one DB
+                # snapshot. The technical inbox cannot ACK ambiguous traffic.
+                bound_params = tuple(sorted(provider_ids))
+                placeholders = ",".join("%s" for _ in bound_params)
+                cur.execute(f"""SELECT provider_digest FROM nexus_operator_whatsapp_attempts
+                    WHERE clinic_id=%s AND recipient_digest=%s AND provider_digest IN ({placeholders})
+                    UNION ALL SELECT NULL WHERE EXISTS (
+                        SELECT 1 FROM nexus_operator_whatsapp_attempts
+                        WHERE clinic_id=%s AND recipient_digest=%s AND provider_digest IS NULL
+                        AND state IN ('attempted','unknown'))""",
+                            (clinic_id, recipient_digest, *bound_params, clinic_id, recipient_digest))
+                known = {row[0] for row in cur.fetchall()}
+                if not known:
+                    return False
+                known.discard(None)
+                if known != provider_ids or other_items:
+                    raise ReceiptBatchUnavailable()
+            # Use one bounded INSERT. Competing deliveries acquire conflict
+            # keys in the same order even when Meta reverses the statuses.
+            unique = {}
+            for provider_digest, state, error_code in records:
+                unique.setdefault((provider_digest, state), error_code)
+            observed_at = int(time.time())
+            values = ",".join("(%s,%s,%s,%s,%s,%s)" for _ in unique)
+            params = []
+            for (provider_digest, state), error_code in sorted(unique.items()):
+                params.extend((clinic_id, provider_digest, recipient_digest, state, observed_at, error_code))
+            cur.execute(f"""INSERT INTO nexus_operator_whatsapp_receipts
                 (clinic_id,provider_digest,recipient_digest,provider_state,observed_at,error_code)
-                VALUES(%s,%s,%s,%s,%s,%s)
-                ON CONFLICT(clinic_id,provider_digest,recipient_digest,provider_state) DO NOTHING""",
-                (clinic_id, provider_digest, recipient_digest, receipt["status"], int(time.time()), error_code))
-            cur.execute("""SELECT 1 FROM nexus_operator_whatsapp_attempts
-                WHERE clinic_id=%s AND provider_digest=%s AND recipient_digest=%s""",
-                (clinic_id, provider_digest, recipient_digest))
-            matched = cur.fetchone() is not None
-    return matched
+                VALUES {values}
+                ON CONFLICT(clinic_id,provider_digest,recipient_digest,provider_state) DO NOTHING""", params)
+            if not batch:
+                cur.execute("""SELECT 1 FROM nexus_operator_whatsapp_attempts
+                    WHERE clinic_id=%s AND provider_digest=%s AND recipient_digest=%s""",
+                            (clinic_id, records[0][0], recipient_digest))
+                return cur.fetchone() is not None
+    return True
 
 
 def application(environ, start_response, env):

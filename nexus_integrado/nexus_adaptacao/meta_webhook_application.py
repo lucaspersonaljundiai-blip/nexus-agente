@@ -205,6 +205,11 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
     try:
         if _operator_whatsapp.record_verified_statuses(raw, inspected["clinic_id"], os.environ):
             return _answer(start_response, "200 OK", b"ok")
+    except _operator_whatsapp.ReceiptBatchUnavailable:
+        logging.getLogger("nexus.operator.whatsapp").warning(
+            "NEXUS_OPERATOR_WHATSAPP receipt=batch_unavailable")
+        return _answer(start_response, "503 Service Unavailable", b"receipt_batch_unavailable",
+                       extra=(("Retry-After", "300"),))
     except Exception:
         logging.getLogger("nexus.operator.whatsapp").warning(
             "NEXUS_OPERATOR_WHATSAPP receipt=storage_or_runtime_unavailable")
