@@ -10,7 +10,17 @@ Em 5 de novembro de 2026, com autorização do responsável, foi criado no Conso
 | Primeiro acesso | O modo `--localhost-tls --first-enrollment` serviu `/operator/enroll` em Gunicorn com o cliente web local e banco exclusivo. A página respondeu 200 com cookie Secure/HttpOnly/SameSite=Lax. A identificação sem o pareamento respondeu 403. O supervisor, o painel da agenda e o webhook ficaram fora desta aplicação. |
 | Retorno de identificação em laboratório | Um PostgreSQL 18 descartável recebeu um candidato de teste criptografado após validação de um token RS256 emitido pela fixture, do `nonce`, da audiência e do `at_hash`. Assinatura inválida, `nonce` incorreto, repetição e revogação do privilégio de gravar candidato foram recusados. Nenhum candidato foi promovido. Banco, instância e chaves do ensaio foram removidos. |
 
-O navegador do operador ainda precisa confiar no certificado local e o operador precisa concluir a identificação e os consentimentos. A autorização oficial será verificada no NEXUS com o vínculo de operador, clínica e agenda de teste, as políticas e a resposta do provedor. O laboratório não criou um evento. Para uma entrega real da Meta, os servidores da Meta precisam alcançar um webhook HTTPS autorizado.
+## Identificação com uma conta Google no Chrome
+
+Em 5 de novembro, às 23h26 (Brasília), o próprio NEXUS recebeu o retorno da identificação iniciada pelo operador no Chrome do Windows, após o pareamento da aba. O Chrome aceitou o certificado de `https://localhost`. O pedido ao Google usou apenas `openid`. A página de retorno mostrou “Identificação verificada. Aguardando aprovação humana privada.”
+
+O PostgreSQL 18.6 exclusivo registrou um candidato criptografado. As contagens de aprovações, operadores cadastrados e sessões administrativas eram todas zero. O terminal de revisão privada terminou com código 1. Não foi possível confirmar que o operador conferiu o identificador antes do vencimento. Às 23h29, o controlador encerrou, o banco, a instância e o diretório temporários foram removidos e as portas usadas pelo teste foram liberadas.
+
+Em **outro banco**, com uma identidade Google fictícia e um token assinado pela fixture, a aprovação privada com o sujeito ou a clínica incorretos foi recusada. O primeiro login com a conta aprovada consumiu a autorização de uso único e criou um operador e uma sessão. Tanto o login de uma conta diferente como uma repetição do retorno receberam HTTP 403.
+
+Para usar a Agenda ainda são necessários o vínculo administrativo com a clínica e a agenda de teste, login do operador, consentimentos READ e WRITE e as políticas de operação. A escrita real será verificada por uma operação correlacionada na agenda de teste. O recebimento de mensagens reais da Meta continua dependente de um destino HTTPS acessível ao provedor e de participantes de teste autorizados.
+
+[Registro da identificação real e encerramento](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/205#issuecomment-6675258219) · [Contagens sanitizadas dos dois ensaios](first-enrollment-local-20261105/identification-outcomes.json)
 
 [Registro no GitHub](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/205#issuecomment-6674153472) · [Fluxo Google OAuth para aplicações web](https://developers.google.com/identity/protocols/oauth2/web-server)
 

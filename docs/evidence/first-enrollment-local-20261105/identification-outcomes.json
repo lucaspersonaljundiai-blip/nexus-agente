@@ -1,0 +1,40 @@
+{
+  "recorded_local": "2026-11-05 23:29 America/Sao_Paulo",
+  "real_identification": {
+    "ready": false,
+    "paired": true,
+    "candidate_count": 1,
+    "session_count": 0,
+    "approval_count": 0,
+    "principal_count": 0,
+    "private_review_ready": false,
+    "exclusive_database_removed": true,
+    "ephemeral_cluster_removed": true,
+    "controller_exit_code": 0,
+    "control_directory_removed": true,
+    "port_8765_released": true,
+    "private_terminal_exit_code": 1,
+    "private_subject_inspection_confirmed": false,
+    "google_calendar_consent_obtained": false
+  },
+  "separate_synthetic_promotion_and_login": {
+    "bootstrap_consumed": 1,
+    "calendar_grants": 0,
+    "cluster_owner_unprivileged": true,
+    "ephemeral_cluster_removed": true,
+    "exclusive_database_removed": true,
+    "google_calls": 0,
+    "identification_candidate": 1,
+    "private_approval_recorded": 1,
+    "protected_session_readback": true,
+    "real_data": false,
+    "replay": 403,
+    "scope": "openid",
+    "session_and_principal": 1,
+    "signed_login_authorized": 200,
+    "signed_login_wrong_subject": 403,
+    "transaction_rollback_verified": true,
+    "wrong_approval_scope_refused": true,
+    "wrong_approval_subject_refused": true
+  }
+}
