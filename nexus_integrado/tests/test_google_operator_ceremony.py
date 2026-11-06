@@ -74,6 +74,11 @@ class ConnectedCeremonyTests(unittest.TestCase):
         self.assertEqual(200,result['status']);self.assertIn('Aguardando aprovação humana'.encode(),result['raw']);self.assertEqual(1,len(self.h.candidates))
         candidate=self.h.candidates[0];self.assertFalse(candidate.administrator_authorized)
         self.assertEqual({},self.l.repo.sessions);self.assertNotIn(login.SUBJECT.encode(),result['raw'])
+        # The candidate is still live when the browser tries to log in before approval.
+        self.assertGreater(candidate.expires_at,self.l.now)
+        self.a.f.use([('FROM nexus_operator_v1.bootstrap',None)])
+        self.assertEqual(503,self.request('/operator/login')['status'])
+        self.assertEqual({},self.l.repo.sessions)
         # The private review consumes the very candidate produced above.
         self.a.candidate=candidate
         self.a.use(self.a.review_steps());self.assertEqual(candidate,self.a.operator.review(self.pair,confirmation=REVIEW))
@@ -149,6 +154,38 @@ async function verify(mode){
   }
 }
 Promise.all(['success','denied','missing'].map(verify)).catch(e=>{console.error(e);process.exitCode=1;});
+"""
+        result=subprocess.run(['node','-e','const SCRIPT='+json.dumps(SCRIPT)+';'+code],
+                              capture_output=True,text=True,timeout=10)
+        self.assertEqual(0,result.returncode,result.stderr)
+
+    def test_unavailable_login_guides_private_approval_without_claiming_expiry(self):
+        from nexus_adaptacao.google_operator_ceremony import SCRIPT
+        code = r"""
+const assert=require('node:assert/strict'),vm=require('node:vm');
+async function verify(kind,status,failAt){
+  const nodes={},calls=[];
+  vm.runInNewContext(SCRIPT,{
+    document:{getElementById(id){return id==='completed'?null:(nodes[id]??={});}},
+    fetch:async(path)=>{
+      calls.push(path);
+      if(calls.length===failAt)return {ok:false,status};
+      return {ok:true,json:async()=>({csrf_token:'fixture'})};
+    }
+  });
+  await nodes[kind].onclick();
+  assert.equal(calls.length,failAt);
+  const message=nodes.status.textContent;
+  if(kind==='login' && status===503){
+    assert.match(message,/terminal privado/);
+    assert.match(message,/Aprovação registrada/);
+    assert.doesNotMatch(message,/etapa indisponível ou expirada/i);
+  }else{
+    assert.match(message,/Etapa indisponível ou expirada/);
+  }
+}
+Promise.all([verify('login',503,1),verify('login',503,2),verify('identify',503,1),
+             verify('login',403,2)]).catch(e=>{console.error(e);process.exitCode=1;});
 """
         result=subprocess.run(['node','-e','const SCRIPT='+json.dumps(SCRIPT)+';'+code],
                               capture_output=True,text=True,timeout=10)

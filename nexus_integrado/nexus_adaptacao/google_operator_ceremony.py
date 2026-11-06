@@ -73,11 +73,17 @@ document.getElementById('copy-pairing').onclick=async()=>{
 };
 async function begin(kind){try{out.textContent='Preparando…';
 const pre=await fetch('/operator/'+(kind==='identify'?'identify':'login'),{credentials:'same-origin',cache:'no-store'});
-if(!pre.ok)throw Error();const data=await pre.json();
+if(!pre.ok)throw pre;const data=await pre.json();
 const res=await fetch('/operator/enroll/'+kind+'-start',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':data.csrf_token},redirect:'error'});
-if(!res.ok)throw Error();const next=await res.json();
+if(!res.ok)throw res;const next=await res.json();
 const url=new URL(next.redirect);if(url.origin!=='https://accounts.google.com')throw Error();window.location.assign(url.href);
-}catch(e){out.textContent='Etapa indisponível ou expirada. Solicite revisão ao operador.';}}
+}catch(e){
+  if(kind==='login' && e && e.status===503){
+    out.textContent='Login indisponível. Confira a aprovação no terminal privado. Aguarde a mensagem “Aprovação registrada” antes de tentar novamente nesta aba. Se o prazo tiver vencido, solicite novo pareamento ao operador.';
+  }else{
+    out.textContent='Etapa indisponível ou expirada. Solicite revisão ao operador.';
+  }
+}}
 document.getElementById('identify').onclick=()=>begin('identify');
 document.getElementById('login').onclick=()=>begin('login');
 document.getElementById('reset').onclick=async()=>{try{const r=await fetch('/operator/enroll/reset',{method:'POST',credentials:'same-origin',headers:{'X-Nexus-Pairing-Reset':'1'}});if(!r.ok)throw Error();window.location.assign('/operator/enroll');}catch(e){out.textContent='Não foi possível iniciar novo pareamento.';}};
