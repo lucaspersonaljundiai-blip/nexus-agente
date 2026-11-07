@@ -62,6 +62,16 @@ class NIAAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NIAOpenAI(enabled=True, allow_network="true")
 
+    def test_live_transport_requires_synthetic_attestation(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "synthetic-test-only"}):
+            with patch("nia_openai_adapter.urlopen", side_effect=AssertionError("network attempted")):
+                with self.assertRaisesRegex(RuntimeError, "synthetic input"):
+                    NIAOpenAI(enabled=True, allow_network=True).reply("Oi")
+
+    def test_real_patient_mode_rejected(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(enabled=True, synthetic_only=False)
+
     def test_reject_invalid_instructions(self):
         with self.assertRaises(ValueError):
             NIAOpenAI(enabled=True, transport=lambda _: fake_response()).reply(
