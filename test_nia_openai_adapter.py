@@ -47,26 +47,22 @@ class NIAAdapterTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             NIAOpenAI(transport=should_not_run).reply("Oi")
 
-    def test_missing_key_prevents_network(self):
-        with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
-            with self.assertRaisesRegex(RuntimeError, "Missing OPENAI_API_KEY"):
+    def test_paid_transport_blocked_even_with_key_and_permission(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "synthetic-test-only"}):
+            with self.assertRaisesRegex(RuntimeError, "Paid transport blocked"):
                 NIAOpenAI(enabled=True, allow_network=True).reply("Oi", synthetic=True)
 
-    def test_network_requires_separate_permission(self):
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "synthetic-test-only"}):
-            with patch("nia_openai_adapter.urlopen", side_effect=AssertionError("network attempted")):
-                with self.assertRaisesRegex(RuntimeError, "Network disabled"):
-                    NIAOpenAI(enabled=True).reply("Oi", synthetic=True)
+    def test_paid_transport_blocked_without_permission(self):
+        with self.assertRaisesRegex(RuntimeError, "Paid transport blocked"):
+            NIAOpenAI(enabled=True).reply("Oi", synthetic=True)
 
     def test_network_permission_must_be_boolean(self):
         with self.assertRaises(ValueError):
             NIAOpenAI(enabled=True, allow_network="true")
 
-    def test_live_transport_requires_synthetic_attestation(self):
-        with patch.dict("os.environ", {"OPENAI_API_KEY": "synthetic-test-only"}):
-            with patch("nia_openai_adapter.urlopen", side_effect=AssertionError("network attempted")):
-                with self.assertRaisesRegex(RuntimeError, "synthetic input"):
-                    NIAOpenAI(enabled=True, allow_network=True).reply("Oi")
+    def test_paid_transport_blocked_without_synthetic_attestation(self):
+        with self.assertRaisesRegex(RuntimeError, "Paid transport blocked"):
+            NIAOpenAI(enabled=True, allow_network=True).reply("Oi")
 
     def test_real_patient_mode_rejected(self):
         with self.assertRaises(ValueError):
