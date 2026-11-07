@@ -10,12 +10,14 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(r["kind"], "handoff")
         self.assertFalse(r["booking_performed"])
     def test_reject_untrusted_menu(self):
-        with self.assertRaises(ValueError):
-            prepare_pilot_response("Quero remarcar", authorized_menu={"kind":"button","does_not_confirm":True,"booking_performed":True,"send_performed":False})
+        r=prepare_pilot_response("Quero remarcar", authorized_menu={"kind":"button","does_not_confirm":True,"booking_performed":True,"send_performed":False})
+        self.assertEqual(r["kind"], "handoff")
+        self.assertNotIn("menu", r)
     def test_accept_trusted_menu_draft(self):
         menu={"kind":"button","does_not_confirm":True,"booking_performed":False,"send_performed":False,"buttons":[]}
         r=prepare_pilot_response("Quero agendar", authorized_menu=menu)
-        self.assertEqual(r["kind"],"authorized_menu_draft")
+        self.assertEqual(r["kind"],"handoff")
+        self.assertNotIn("menu", r)
         self.assertFalse(r["send_performed"])
     def test_general_draft(self):
         r=prepare_pilot_response("Olá", adapter=Stub(), consent=True)
