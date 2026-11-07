@@ -150,6 +150,10 @@ def main() -> int:
         if any(not isinstance(row, dict) or not isinstance(row.get('labels'), list)
                for row in rows):
             raise ValueError('invalid_render_log_record')
+        # De-duplicate only requests with the same private log ID and facts.
+        # Never export IDs, raw paths, or messages; reject contradictory IDs.
+        seen_requests: dict[str, tuple[str, ...]] = {}
+        request_facts: list[dict[str, object]] = []
         # Never turn a rejected request row into a misleading 'zero requests'.
         # App/build rows remain eligible for intentional omission.
         for row in rows:
@@ -183,9 +187,25 @@ def main() -> int:
                         or not TIMESTAMP.fullmatch(stamp)):
                     raise ValueError('invalid_render_request_identity_or_timestamp')
                 datetime.fromisoformat(stamp[:-1] + '+00:00')
-                if safe_request_row(row) is None:
+                safe = safe_request_row(row)
+                if safe is None:
                     raise ValueError('invalid_render_request')
-        print(json.dumps({'requests': safe_request_rows(rows)}, sort_keys=True))
+                # The reconciler compares exact instants (up to 9 fractional
+                # digits) and the original raw path, not sanitized path text.
+                base, separator, fraction = stamp[:-1].partition('.')
+                key_stamp = (base, fraction.ljust(9, '0') if separator else '000000000')
+                critical = {label['name']: label['value'] for label in row['labels']
+                            if label['name'] in {'method', 'path', 'statusCode'}}
+                signature = (*key_stamp, critical['method'], critical['path'],
+                             critical['statusCode'])
+                previous = seen_requests.get(identity)
+                if previous is not None:
+                    if previous != signature:
+                        raise ValueError('contradictory_duplicate_request_log')
+                    continue
+                seen_requests[identity] = signature
+                request_facts.append(safe)
+        print(json.dumps({'requests': request_facts}, sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError):
         print(json.dumps({'requests': [], 'error': 'invalid_input'}, sort_keys=True))
