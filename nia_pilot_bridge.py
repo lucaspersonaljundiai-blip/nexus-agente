@@ -11,10 +11,10 @@ def prepare_pilot_response(message, *, adapter=None, consent=False, synthetic_on
             return {"kind": "handoff", "status": result.status,
                     "text": result.text, "send_performed": False,
                     "booking_performed": False}
-        if not isinstance(authorized_menu, dict) or authorized_menu.get("does_not_confirm") is not True or authorized_menu.get("booking_performed") is not False or authorized_menu.get("send_performed") is not False or authorized_menu.get("kind") not in ("button", "list"):
-            raise ValueError("Untrusted menu contract")
-        return {"kind": "authorized_menu_draft", "status": result.status,
-                "menu": dict(authorized_menu), "send_performed": False,
+        # A dict's flags are self-asserted and do not prove trusted provenance.
+        # Never forward a caller-supplied menu across the AI boundary.
+        return {"kind": "handoff", "status": result.status,
+                "text": result.text, "send_performed": False,
                 "booking_performed": False}
     return {"kind": "text_draft", "status": result.status, "text": result.text,
             "send_performed": False, "booking_performed": False}
