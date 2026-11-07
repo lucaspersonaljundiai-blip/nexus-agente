@@ -8,6 +8,7 @@ import json
 import os
 from urllib.request import Request, urlopen
 from nia_openai_adapter import DEFAULT_INSTRUCTIONS
+from nia_fixed_pilot_fixture import require_fixed_pilot_input
 
 ENDPOINT = "https://api.openai.com/v1/responses"
 
@@ -30,8 +31,9 @@ class OneShotResponsesTransport:
             raise ValueError("Unexpected API payload")
         if payload["model"] != "gpt-4.1-mini" or payload["store"] is not False or payload["max_output_tokens"] != 250:
             raise ValueError("Model or output limits not approved")
-        if not isinstance(payload["input"], str) or not payload["input"].strip() or len(payload["input"]) > 2000:
-            raise ValueError("Only short synthetic input is supported")
+        # Validate exact content before reading credentials or making a request.
+        # A caller-controlled synthetic flag is not a privacy boundary.
+        require_fixed_pilot_input(payload["input"])
         if payload["instructions"] != DEFAULT_INSTRUCTIONS:
             raise ValueError("Only fixed reviewed instructions allowed")
         key = os.environ.get("OPENAI_API_KEY", "")
@@ -57,3 +59,4 @@ class OneShotResponsesTransport:
             return json.loads(raw)
         except (UnicodeError, ValueError):
             raise RuntimeError("Invalid OpenAI response") from None
+

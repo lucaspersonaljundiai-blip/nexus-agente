@@ -21,6 +21,8 @@ on:
       - 'nia_approved_rate_policy.py'
       - 'nia_synthetic_pipeline.py'
       - 'nia_paid_pilot_approval.py'
+      - 'nia_fixed_pilot_fixture.py'
+      - 'test_nia_fixed_pilot_fixture.py'
       - 'nia_one_shot_transport.py'
       - 'nia_paid_transport_assembly.py'
       - '.github/workflows/nia-openai-offline.yml'
@@ -39,7 +41,7 @@ jobs:
       - name: Run isolated tests without secrets
         env:
           OPENAI_API_KEY: ''
-        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot test_nia_pilot_budget test_nia_postgres_budget_contract test_nia_postgres_draft_gate test_nia_cost_ceiling
+        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot test_nia_pilot_budget test_nia_postgres_budget_contract test_nia_postgres_draft_gate test_nia_cost_ceiling test_nia_fixed_pilot_fixture
 
   postgres-disposable:
     runs-on: ubuntu-latest
@@ -70,3 +72,4 @@ jobs:
           OPENAI_API_KEY: ''
           NIA_TEST_POSTGRES_DSN: postgresql://nia_test:disposable_only@localhost:5432/nia_budget_test
         run: python -m unittest -v test_nia_postgres_budget_integration
+
