@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from unittest.mock import patch
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -208,6 +209,22 @@ class BudgetTests(unittest.TestCase):
         os.symlink(target,self.path)
         with self.assertRaises(ValueError):
             PilotBudget(self.path,limit_micro_usd=100)
+
+    def test_path_swap_during_connect_fails_closed(self):
+        budget=PilotBudget(self.path,limit_micro_usd=100)
+        real_connect=sqlite3.connect
+        swapped=[False]
+        def swapping_connect(*args,**kwargs):
+            connection=real_connect(*args,**kwargs)
+            if not swapped[0]:
+                swapped[0]=True
+                os.rename(self.path,self.path+".old")
+                PilotBudget.provision_new(self.path,limit_micro_usd=100)
+            return connection
+        with patch("nia_pilot_budget.sqlite3.connect",side_effect=swapping_connect):
+            with self.assertRaisesRegex(RuntimeError,"changed during connect"):
+                budget.reserve(10,operation_id="swap")
+        self.assertTrue(swapped[0])
 
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
