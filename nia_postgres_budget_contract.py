@@ -214,3 +214,37 @@ def record_verified_cost(connection_factory, *, operation_id, amount_micro_usd, 
         raise
     finally:
         connection.close()
+
+def budget_reconciliation_report(connection_factory, *, limit_micro_usd):
+    """Read-only conservative summary; not a provider billing statement."""
+    if type(limit_micro_usd) is not int or limit_micro_usd <= 0:
+        raise ValueError("Invalid limit")
+    connection=connection_factory()
+    try:
+        if getattr(connection,"autocommit",None) is not False:
+            raise ValueError("Explicit transaction required")
+        with connection.cursor() as cur:
+            cur.execute("SELECT limit_micro FROM nia_budget_config WHERE id=1")
+            config=cur.fetchone()
+            if config is None or config[0] != limit_micro_usd:
+                raise ValueError("Global budget mismatch")
+            cur.execute(
+                "SELECT COALESCE(SUM(r.amount_micro),0), "
+                "COALESCE(SUM(c.amount_micro),0), "
+                "COUNT(*) FILTER (WHERE c.operation_id IS NULL) "
+                "FROM nia_budget_reservations r "
+                "LEFT JOIN nia_budget_confirmations c ON c.operation_id=r.operation_id"
+            )
+            reserved, confirmed, pending=cur.fetchone()
+        connection.rollback()
+        if reserved > limit_micro_usd or confirmed > reserved:
+            raise ValueError("Inconsistent budget evidence")
+        return {
+            "reserved_micro_usd":reserved,
+            "confirmed_micro_usd":confirmed,
+            "unreconciled_operations":pending,
+            "remaining_capacity_micro_usd":limit_micro_usd-reserved,
+            "provider_billing_verified":False,
+        }
+    finally:
+        connection.close()
