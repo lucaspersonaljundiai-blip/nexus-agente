@@ -194,6 +194,21 @@ class BudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"schema missing"):
             PilotBudget(self.path,limit_micro_usd=100)
 
+    def test_file_replacement_blocks_existing_instance(self):
+        budget=PilotBudget(self.path,limit_micro_usd=100)
+        old=self.path+".old"
+        os.rename(self.path,old)
+        PilotBudget.provision_new(self.path,limit_micro_usd=100)
+        with self.assertRaisesRegex(RuntimeError,"replaced"):
+            budget.reserve(10,operation_id="after-replace")
+
+    def test_symlink_ledger_rejected(self):
+        target=self.path+".real"
+        os.rename(self.path,target)
+        os.symlink(target,self.path)
+        with self.assertRaises(ValueError):
+            PilotBudget(self.path,limit_micro_usd=100)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
