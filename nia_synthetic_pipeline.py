@@ -11,6 +11,8 @@ def prepare_budgeted_synthetic_draft(message, *, adapter, connection_factory,
                                      policy, operation_id,
                                      max_input_tokens, limit_micro_usd=5_000_000):
     """Single entrypoint for an offline, synthetic, budgeted draft."""
+    if not isinstance(message, str) or not message.strip() or len(message)>2000:
+        raise ValueError("Invalid synthetic message")
     if not isinstance(policy, ApprovedRatePolicy):
         raise ValueError("Reviewed rate policy required")
     if not isinstance(operation_id, str) or not operation_id or len(operation_id)>128:
