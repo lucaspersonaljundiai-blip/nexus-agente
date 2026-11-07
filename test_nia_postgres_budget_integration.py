@@ -8,6 +8,7 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
+from nia_postgres_draft_gate import NIABudgetedDraft
 from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, reconcile_commit_outcome, reserve_postgres_atomic, CommitOutcomeUnknown, BudgetExceeded
 
 DSN = os.environ.get("NIA_TEST_POSTGRES_DSN")
@@ -131,6 +132,26 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             ).fetchone()[0],1)
         with self.assertRaises(BudgetExceeded):
             self._reserve("would-exceed",31)
+
+    def test_draft_gate_real_database_reserves_first(self):
+        class Adapter:
+            def __init__(self): self.calls=0
+            def reply(self,message,*,synthetic=False):
+                self.calls+=1
+                return "rascunho"
+        adapter=Adapter()
+        gate=NIABudgetedDraft(adapter=adapter,connection_factory=lambda:psycopg.connect(DSN),
+                              limit_micro_usd=100)
+        self.assertEqual(gate.reply("olá",operation_id="draft-1",
+                                    reserve_micro_usd=70,synthetic=True),"rascunho")
+        self.assertEqual(adapter.calls,1)
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT amount_micro FROM nia_budget_reservations WHERE operation_id='draft-1'"
+            ).fetchone()[0],70)
+        with self.assertRaises(BudgetExceeded):
+            gate.reply("outra",operation_id="draft-2",reserve_micro_usd=31,synthetic=True)
+        self.assertEqual(adapter.calls,1)
 
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
