@@ -28,3 +28,23 @@ def prepare_one_shot_for_review(*, connection_factory, limit_micro_usd=5_000_000
         "paid_transport_enabled":False,
         "requires_independent_review":True,
     }
+
+def build_one_shot_review_candidate(*, connection_factory, technical_approval=False,
+                                    limit_micro_usd=5_000_000):
+    """Wire transport to PostgreSQL gate; never enable without technical review.
+
+    This prepares an executable candidate but does not invoke the API.
+    Independent review must verify the exact SHA and authorized test environment.
+    """
+    if technical_approval is not True:
+        raise RuntimeError("Independent technical approval required")
+    if not callable(connection_factory):
+        raise ValueError("Test PostgreSQL connection factory required")
+    if type(limit_micro_usd) is not int or not 0 < limit_micro_usd <= 5_000_000:
+        raise ValueError("Authorized budget cap exceeded")
+    transport=OneShotResponsesTransport(explicitly_authorized=True)
+    adapter=NIAOpenAI(enabled=True,transport=transport,allow_network=False,
+                      synthetic_only=True)
+    gate=NIABudgetedDraft(adapter=adapter,connection_factory=connection_factory,
+                          limit_micro_usd=limit_micro_usd)
+    return gate, official_gpt41_mini_text_policy()
