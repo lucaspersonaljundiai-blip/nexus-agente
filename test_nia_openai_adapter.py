@@ -1,6 +1,10 @@
 import unittest
 from nia_openai_adapter import NIAOpenAI
 
+def fake_response(text="Olá, posso ajudar com horários.", status="completed"):
+    return {"status": status, "output": [{"type": "message", "content": [
+        {"type": "output_text", "text": text}]}]}
+
 class NIAAdapterTests(unittest.TestCase):
     def test_disabled(self):
         with self.assertRaises(RuntimeError):
@@ -10,14 +14,41 @@ class NIAAdapterTests(unittest.TestCase):
         calls = []
         def fake(payload):
             calls.append(payload)
-            return {"output": [{"type": "message", "content": [{"type": "output_text", "text": "Olá, posso ajudar com horários."}]}]}
+            return fake_response()
         result = NIAOpenAI(enabled=True, transport=fake).reply("Quero agendar")
         self.assertIn("horários", result)
         self.assertFalse(calls[0]["store"])
+        self.assertEqual(calls[0]["max_output_tokens"], 250)
 
     def test_reject_oversized_input(self):
         with self.assertRaises(ValueError):
             NIAOpenAI(enabled=True, transport=lambda _: {}).reply("x" * 4001)
+
+    def test_reject_empty_input(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(enabled=True, transport=lambda _: {}).reply("   ")
+
+    def test_fail_closed_on_incomplete_response(self):
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(enabled=True, transport=lambda _: fake_response(status="incomplete")).reply("Oi")
+
+    def test_fail_closed_on_empty_output(self):
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(enabled=True, transport=lambda _: {"output": []}).reply("Oi")
+
+    def test_fail_closed_on_invalid_response(self):
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(enabled=True, transport=lambda _: None).reply("Oi")
+
+    def test_disabled_never_calls_transport(self):
+        def should_not_run(_):
+            raise AssertionError("transport called")
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(transport=should_not_run).reply("Oi")
+
+    def test_invalid_enabled(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(enabled="true")
 
 if __name__ == "__main__":
     unittest.main()
