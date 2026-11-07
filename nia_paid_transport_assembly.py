@@ -15,15 +15,27 @@ from nia_fixed_pilot_fixture import FIXED_PILOT_INPUT, require_fixed_pilot_input
 class FixedFixtureDraftGate(NIABudgetedDraft):
     """First-call gate: reject arbitrary text before reserving or dispatching."""
 
-    def reply(self, message, *, operation_id, reserve_micro_usd, synthetic=False):
+    def reply(self, message, *, operation_id, synthetic=False):
         require_fixed_pilot_input(message)
+        # No caller-controlled reserve, rate policy or token ceilings. Use the
+        # full reviewed input allowance (including fixed instruction overhead).
+        policy = official_gpt41_mini_text_policy()
+        from nia_openai_adapter import DEFAULT_INSTRUCTIONS
+        input_bytes = len(message.encode("utf-8")) + len(DEFAULT_INSTRUCTIONS.encode("utf-8"))
+        if input_bytes > 8000 or policy.max_input_tokens != 8000 or policy.max_output_tokens != 250:
+            raise ValueError("Fixed pilot bounds require renewed review")
+        reserve = policy.ceiling(model="gpt-4.1-mini", max_input_tokens=8000,
+                                 max_output_tokens=250)
         return super().reply(message, operation_id=operation_id,
-                             reserve_micro_usd=reserve_micro_usd,
-                             synthetic=synthetic)
+                             reserve_micro_usd=reserve, synthetic=synthetic)
 
-    def reply_fixed_fixture(self, *, operation_id, reserve_micro_usd):
-        return self.reply(FIXED_PILOT_INPUT, operation_id=operation_id,
-                          reserve_micro_usd=reserve_micro_usd, synthetic=True)
+    def reply_fixed_fixture(self, *, operation_id):
+        return self.reply(FIXED_PILOT_INPUT, operation_id=operation_id, synthetic=True)
+
+    def reply_with_policy(self, *args, **kwargs):
+        # The generic offline gate still supports this API; this paid candidate
+        # deliberately does not accept externally supplied budget policies.
+        raise ValueError("First-call policy and bounds are internal and fixed")
 
 def prepare_one_shot_for_review(*, connection_factory, limit_micro_usd=5_000_000):
     """Validate assembly without enabling network traffic."""

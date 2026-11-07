@@ -6,11 +6,17 @@ No patient data. No automatic retry. No deployment in this change.
 """
 import json
 import os
-from urllib.request import Request, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
 from nia_openai_adapter import DEFAULT_INSTRUCTIONS
 from nia_fixed_pilot_fixture import require_fixed_pilot_input
 
 ENDPOINT = "https://api.openai.com/v1/responses"
+
+class NoRedirects(HTTPRedirectHandler):
+    """Never create a second request, even to the same origin."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
 
 class OneShotResponsesTransport:
     def __init__(self, *, explicitly_authorized=False, timeout_seconds=15):
@@ -47,7 +53,7 @@ class OneShotResponsesTransport:
         )
         # Never log request, response, credential, or exception body.
         try:
-            with urlopen(request, timeout=self.timeout_seconds) as response:
+            with build_opener(NoRedirects()).open(request, timeout=self.timeout_seconds) as response:
                 if response.status != 200:
                     raise RuntimeError("OpenAI transport returned non-success status")
                 raw = response.read(131073)
