@@ -60,6 +60,28 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         with psycopg.connect(DSN) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_reservations").fetchone()[0],1)
 
+    def test_uncommitted_reservation_rolls_back_after_disconnect(self):
+        connection=psycopg.connect(DSN)
+        try:
+            reserve_postgres(connection,operation_id="interrupted",amount_micro_usd=80,limit_micro_usd=100)
+            # Simulate worker ending before COMMIT: closing transaction rolls it back.
+        finally:
+            connection.close()
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_reservations WHERE operation_id='interrupted'"
+            ).fetchone()[0],0)
+        self.assertEqual(self._reserve("recovered",80),"recovered")
+
+    def test_committed_reservation_survives_reconnect(self):
+        self.assertEqual(self._reserve("durable",80),"durable")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT amount_micro FROM nia_budget_reservations WHERE operation_id='durable'"
+            ).fetchone()[0],80)
+        with self.assertRaises(BudgetExceeded):
+            self._reserve("over-cap-after-reconnect",21)
+
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
             self._reserve("too-large",101)
