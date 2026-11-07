@@ -18,6 +18,7 @@ on:
       - 'test_nia_postgres_draft_gate.py'
       - 'nia_cost_ceiling.py'
       - 'test_nia_cost_ceiling.py'
+      - 'nia_approved_rate_policy.py'
       - '.github/workflows/nia-openai-offline.yml'
   workflow_dispatch:
 permissions:
