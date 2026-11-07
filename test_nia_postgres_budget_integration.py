@@ -9,7 +9,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 from nia_postgres_draft_gate import NIABudgetedDraft
-from nia_postgres_budget_contract import claim_draft_once
+from nia_postgres_budget_contract import claim_draft_once, record_verified_cost
 from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, reconcile_commit_outcome, reserve_postgres_atomic, CommitOutcomeUnknown, BudgetExceeded
 
 DSN = os.environ.get("NIA_TEST_POSTGRES_DSN")
@@ -210,6 +210,31 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             self.assertEqual(db.execute(
                 "SELECT COUNT(*) FROM nia_budget_dispatches WHERE operation_id='claim-ack-lost'"
             ).fetchone()[0],1)
+
+    def test_verified_cost_evidence_is_idempotent_and_never_refunds(self):
+        self._reserve("cost-1",80)
+        factory=lambda:psycopg.connect(DSN)
+        self.assertEqual(record_verified_cost(factory,operation_id="cost-1",
+                         amount_micro_usd=35,evidence_ref="manual-billing-check"),"cost-1")
+        self.assertEqual(record_verified_cost(factory,operation_id="cost-1",
+                         amount_micro_usd=35,evidence_ref="manual-billing-check"),"cost-1")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_confirmations WHERE operation_id='cost-1'"
+            ).fetchone()[0],1)
+            self.assertEqual(db.execute(
+                "SELECT amount_micro FROM nia_budget_reservations WHERE operation_id='cost-1'"
+            ).fetchone()[0],80)
+        with self.assertRaises(BudgetExceeded):
+            self._reserve("cost-2",21)
+
+    def test_cost_over_reservation_rejected(self):
+        self._reserve("cost-over",50)
+        with self.assertRaises(ValueError):
+            record_verified_cost(lambda:psycopg.connect(DSN),operation_id="cost-over",
+                                 amount_micro_usd=51,evidence_ref="manual-billing-check")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_confirmations").fetchone()[0],0)
 
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
