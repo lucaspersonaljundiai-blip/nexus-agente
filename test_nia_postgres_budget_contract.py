@@ -1,5 +1,5 @@
 import unittest
-from nia_postgres_budget_contract import reserve_postgres, reserve_postgres_atomic, BudgetExceeded
+from nia_postgres_budget_contract import reserve_postgres, reserve_postgres_atomic, inspect_reservation, CommitOutcomeUnknown, BudgetExceeded
 
 class Cursor:
     def __init__(self, rows):
@@ -52,6 +52,26 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(db.rolled_back)
         self.assertTrue(db.closed)
         self.assertFalse(hasattr(db,"committed"))
+
+    def test_ambiguous_commit_never_auto_retries(self):
+        db=Connection([(100,),None,(40,)])
+        db.commit=lambda: (_ for _ in ()).throw(ConnectionError("lost ack"))
+        db.rollback=lambda: setattr(db,"rolled_back",True)
+        db.close=lambda: setattr(db,"closed",True)
+        with self.assertRaises(CommitOutcomeUnknown):
+            reserve_postgres_atomic(lambda:db,operation_id="one",amount_micro_usd=30,limit_micro_usd=100)
+        self.assertTrue(db.closed)
+        self.assertFalse(hasattr(db,"rolled_back"))
+        self.assertEqual(sum("INSERT INTO" in sql for sql,_ in db.cur.calls),1)
+
+    def test_reconciliation_reads_without_writing(self):
+        db=Connection([(30,)])
+        db.rollback=lambda: setattr(db,"rolled_back",True)
+        db.close=lambda: setattr(db,"closed",True)
+        self.assertEqual(inspect_reservation(lambda:db,operation_id="one"),30)
+        self.assertTrue(db.closed)
+        self.assertTrue(db.rolled_back)
+        self.assertFalse(any("INSERT" in sql for sql,_ in db.cur.calls))
 
     def test_autocommit_forbidden(self):
         db=Connection([])
