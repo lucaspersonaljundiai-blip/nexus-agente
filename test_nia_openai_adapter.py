@@ -77,6 +77,22 @@ class NIAAdapterTests(unittest.TestCase):
             NIAOpenAI(enabled=True, transport=lambda _: fake_response()).reply(
                 "Oi", system_instruction="")
 
+    def test_missing_status_rejected(self):
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(enabled=True, transport=lambda _: {"output": [{"type":"message","content":[{"type":"output_text","text":"Olá"}]}]}).reply("Oi")
+
+    def test_incomplete_message_rejected(self):
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(enabled=True, transport=lambda _: {"status":"completed","output":[{"type":"message","status":"incomplete","content":[{"type":"output_text","text":"Olá"}]}]}).reply("Oi")
+
+    def test_malformed_message_content_rejected(self):
+        with self.assertRaises(RuntimeError):
+            NIAOpenAI(enabled=True, transport=lambda _: {"status":"completed","output":[{"type":"message","content":"Olá"}]}).reply("Oi")
+
+    def test_invalid_model_rejected(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(model=" ")
+
     def test_invalid_enabled(self):
         with self.assertRaises(ValueError):
             NIAOpenAI(enabled="true")
