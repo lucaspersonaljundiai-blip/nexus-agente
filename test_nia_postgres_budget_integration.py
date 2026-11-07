@@ -265,6 +265,16 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"integrity failed"):
             audit_budget_integrity(lambda:psycopg.connect(DSN),limit_micro_usd=100)
 
+    def test_integrity_audit_rejects_cost_above_reservation(self):
+        self._reserve("audit-cost",40)
+        with psycopg.connect(DSN) as db:
+            db.execute(
+                "INSERT INTO nia_budget_confirmations (operation_id,amount_micro,evidence_ref) "
+                "VALUES ('audit-cost',41,'tampered')"
+            )
+        with self.assertRaisesRegex(ValueError,"integrity failed"):
+            audit_budget_integrity(lambda:psycopg.connect(DSN),limit_micro_usd=100)
+
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
             self._reserve("too-large",101)
