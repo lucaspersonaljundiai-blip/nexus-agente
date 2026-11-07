@@ -23,6 +23,7 @@ class PilotBudget:
             raise ValueError("Invalid budget limit")
         self.path = path
         self.limit = limit_micro_usd
+        self._file_identity = None
         if not os.path.isfile(path):
             raise FileNotFoundError("Budget ledger missing; automatic recreation forbidden")
         with self._connect() as db:
@@ -39,6 +40,10 @@ class PilotBudget:
             stored = row[0]
             if stored != self.limit:
                 raise ValueError("Budget mismatch; refuse silent reset")
+        stat = os.stat(self.path, follow_symlinks=False)
+        if not os.path.isfile(self.path) or os.path.islink(self.path):
+            raise ValueError("Budget ledger must be a regular file, not a symlink")
+        self._file_identity = (stat.st_dev, stat.st_ino)
 
     @classmethod
     def provision_new(cls, path, *, limit_micro_usd=5 * MICRO_USD):
@@ -64,6 +69,11 @@ class PilotBudget:
     def _connect(self):
         if not os.path.isfile(self.path):
             raise FileNotFoundError("Budget ledger missing; automatic recreation forbidden")
+        if os.path.islink(self.path):
+            raise ValueError("Symlink ledger forbidden")
+        stat = os.stat(self.path, follow_symlinks=False)
+        if self._file_identity is not None and (stat.st_dev, stat.st_ino) != self._file_identity:
+            raise RuntimeError("Budget ledger file replaced; fail closed")
         from urllib.parse import quote
         uri = "file:" + quote(os.path.abspath(self.path), safe="/") + "?mode=rw"
         db = sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
