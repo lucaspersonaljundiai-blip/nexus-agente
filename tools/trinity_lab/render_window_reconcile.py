@@ -62,6 +62,9 @@ def _request(row: object):
         if not isinstance(label, dict):
             raise ValueError('invalid_log_label')
         key = label.get('name')
+        if not isinstance(key, str):
+            # Reject non-string names (including unhashable JSON arrays/objects).
+            raise ValueError('invalid_log_label_name')
         if key in _CRITICAL:
             value = label.get('value')
             if key in labels or not isinstance(value, str):
