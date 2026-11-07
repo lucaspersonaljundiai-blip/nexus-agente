@@ -109,3 +109,19 @@ def reserve_postgres_atomic(connection_factory, *, operation_id, amount_micro_us
         raise
     finally:
         connection.close()
+
+def reconcile_commit_outcome(connection_factory, *, operation_id, amount_micro_usd):
+    """Classify ambiguous COMMIT using a fresh committed-state read.
+
+    'committed': exact reservation exists. 'absent': not visible *at read time*;
+    never auto-retry because a delayed COMMIT may still finish. 'conflict':
+    another amount is stored. Errors propagate and remain fail-closed.
+    """
+    if type(amount_micro_usd) is not int or amount_micro_usd <= 0:
+        raise ValueError("Invalid amount")
+    recorded = inspect_reservation(connection_factory, operation_id=operation_id)
+    if recorded is None:
+        return "absent"
+    if recorded != amount_micro_usd:
+        return "conflict"
+    return "committed"
