@@ -275,6 +275,39 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"integrity failed"):
             audit_budget_integrity(lambda:psycopg.connect(DSN),limit_micro_usd=100)
 
+    def test_two_draft_instances_never_dispatch_same_operation_twice(self):
+        from threading import Lock
+        class Adapter:
+            def __init__(self):
+                self.calls=0
+                self.lock=Lock()
+            def reply(self,message,*,synthetic=False):
+                with self.lock:
+                    self.calls+=1
+                return "rascunho"
+        adapter=Adapter()
+        def attempt(_):
+            gate=NIABudgetedDraft(adapter=adapter,
+                connection_factory=lambda:psycopg.connect(DSN),
+                limit_micro_usd=100)
+            try:
+                return gate.reply("olá",operation_id="shared-operation",
+                                  reserve_micro_usd=60,synthetic=True)
+            except RuntimeError:
+                return "blocked"
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results=list(pool.map(attempt,range(10)))
+        self.assertEqual(results.count("rascunho"),1)
+        self.assertEqual(results.count("blocked"),9)
+        self.assertEqual(adapter.calls,1)
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_reservations WHERE operation_id='shared-operation'"
+            ).fetchone()[0],1)
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_dispatches WHERE operation_id='shared-operation'"
+            ).fetchone()[0],1)
+
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
             self._reserve("too-large",101)
