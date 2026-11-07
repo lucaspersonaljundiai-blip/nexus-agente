@@ -43,7 +43,7 @@ class RequestIdentityContractTests(unittest.TestCase):
     def assert_rejected_both(self, entry):
         for reconciler in (False, True):
             with self.subTest(reconciler=reconciler):
-                code, parsed, raw = run_cli(entry, reconciler=reconciler)
+                code, parsed, raw = run_cli(entry, reconcile=reconciler)
                 self.assertEqual(code, 2)
                 self.assertEqual(parsed, {'error': 'invalid_input', 'requests': []})
                 self.assertNotIn(SECRET, raw)
