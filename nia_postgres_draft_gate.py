@@ -29,6 +29,14 @@ class NIABudgetedDraft:
         # A different ceiling would under-reserve or misrepresent the request.
         if max_output_tokens != 250:
             raise ValueError("Approved output ceiling must match adapter payload")
+        # Offline upper bound for UTF-8 input; includes system instructions.
+        # This is deliberately conservative, not a provider token count.
+        from nia_openai_adapter import DEFAULT_INSTRUCTIONS
+        if not isinstance(message, str) or not message.strip() or len(message)>4000:
+            raise ValueError("Invalid message")
+        input_bytes = len(message.encode("utf-8")) + len(DEFAULT_INSTRUCTIONS.encode("utf-8"))
+        if max_input_tokens < input_bytes:
+            raise ValueError("Input ceiling smaller than conservative UTF-8 bound")
         reserve = policy.ceiling(model=policy.model,
                                  max_input_tokens=max_input_tokens,
                                  max_output_tokens=max_output_tokens)
