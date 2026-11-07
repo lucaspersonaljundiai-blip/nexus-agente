@@ -159,6 +159,16 @@ def main() -> int:
             # cannot be silently excluded as a trustworthy empty request page.
             if any(not isinstance(label.get('name'), str) for label in row['labels']):
                 raise ValueError('invalid_render_log_label_name')
+            # Even app/build records may carry malformed critical metadata.
+            # Reject duplicates/non-string values instead of falsely reporting
+            # an empty request page; keep the same rules as the reconciler.
+            seen_critical = set()
+            for label in row['labels']:
+                name = label['name']
+                if name in {'type', 'method', 'statusCode', 'path'}:
+                    if name in seen_critical or not isinstance(label.get('value'), str):
+                        raise ValueError('ambiguous_render_critical_label')
+                    seen_critical.add(name)
             types = [label.get('value') for label in row['labels']
                      if label.get('name') == 'type']
             if len(types) != 1 or not isinstance(types[0], str):
