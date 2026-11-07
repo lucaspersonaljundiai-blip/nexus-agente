@@ -3,6 +3,8 @@ import json
 import os
 from urllib.request import Request, urlopen
 
+ALLOWED_MODELS = frozenset({"gpt-4.1-mini"})
+
 DEFAULT_INSTRUCTIONS = (
     "Você é a NIA, assistente de atendimento. Responda dúvidas gerais de forma breve. "
     "Nunca afirme que uma consulta foi marcada, remarcada ou cancelada. "
@@ -22,8 +24,8 @@ class NIAOpenAI:
         self.allow_network = allow_network
         self.enabled = enabled
         self.transport = transport
-        if not isinstance(model, str) or not model.strip() or len(model) > 100:
-            raise ValueError("Invalid model")
+        if model not in ALLOWED_MODELS:
+            raise ValueError("Model not approved for pilot")
         self.model = model
 
     def reply(self, message, *, system_instruction=DEFAULT_INSTRUCTIONS, synthetic=False):
