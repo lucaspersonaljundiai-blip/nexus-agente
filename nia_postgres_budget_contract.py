@@ -57,3 +57,25 @@ def reserve_postgres(connection, *, operation_id, amount_micro_usd, limit_micro_
         cur.execute("INSERT INTO nia_budget_reservations (operation_id,amount_micro) VALUES (%s,%s)",
                     (operation_id,amount_micro_usd))
     return operation_id
+
+def reserve_postgres_atomic(connection_factory, *, operation_id, amount_micro_usd, limit_micro_usd):
+    """Own the transaction lifecycle: commit success, rollback errors, close.
+
+    The factory must return a dedicated connection with autocommit=False.
+    Do not retry an ambiguous COMMIT blindly; reconcile by operation_id first.
+    """
+    connection = connection_factory()
+    try:
+        result = reserve_postgres(connection, operation_id=operation_id,
+                                  amount_micro_usd=amount_micro_usd,
+                                  limit_micro_usd=limit_micro_usd)
+        connection.commit()
+        return result
+    except BaseException:
+        try:
+            connection.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        connection.close()
