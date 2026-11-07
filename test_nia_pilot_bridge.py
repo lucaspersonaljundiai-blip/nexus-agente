@@ -29,8 +29,13 @@ class BridgeTests(unittest.TestCase):
         r=prepare_pilot_response("Olá", adapter=Stub(), consent=True)
         self.assertEqual(r["status"],"draft_only")
         self.assertFalse(r["send_performed"])
+    def test_medical_information_is_handoff(self):
+        r=prepare_pilot_response("Meu exame está alterado", adapter=Stub(), consent=True)
+        self.assertEqual(r["kind"], "handoff")
+        self.assertFalse(r["send_performed"])
     def test_no_consent_fallback(self):
         r=prepare_pilot_response("Olá", adapter=Stub())
         self.assertEqual(r["status"],"human_required")
+        self.assertEqual(r["kind"],"handoff")
 
 if __name__=="__main__": unittest.main()
