@@ -9,6 +9,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 from nia_postgres_draft_gate import NIABudgetedDraft
+from nia_postgres_budget_contract import claim_draft_once
 from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, reconcile_commit_outcome, reserve_postgres_atomic, CommitOutcomeUnknown, BudgetExceeded
 
 DSN = os.environ.get("NIA_TEST_POSTGRES_DSN")
@@ -25,7 +26,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             return
         with psycopg.connect(DSN) as db:
             with db.cursor() as cur:
-                for table in ("nia_budget_confirmations","nia_budget_reservations","nia_budget_config"):
+                for table in ("nia_budget_confirmations","nia_budget_dispatches","nia_budget_reservations","nia_budget_config"):
                     cur.execute("DROP TABLE IF EXISTS " + table)
                 cur.execute(SCHEMA)
                 cur.execute("INSERT INTO nia_budget_config (id,limit_micro) VALUES (1,100)")
@@ -33,6 +34,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
     def setUp(self):
         with psycopg.connect(DSN) as db:
             db.execute("DELETE FROM nia_budget_confirmations")
+            db.execute("DELETE FROM nia_budget_dispatches")
             db.execute("DELETE FROM nia_budget_reservations")
 
     def _reserve(self, operation_id, amount):
@@ -152,6 +154,17 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         with self.assertRaises(BudgetExceeded):
             gate.reply("outra",operation_id="draft-2",reserve_micro_usd=31,synthetic=True)
         self.assertEqual(adapter.calls,1)
+
+    def test_durable_claim_survives_new_instance(self):
+        self._reserve("single-use",50)
+        self.assertEqual(claim_draft_once(lambda:psycopg.connect(DSN),
+                                          operation_id="single-use"),"single-use")
+        with self.assertRaises(RuntimeError):
+            claim_draft_once(lambda:psycopg.connect(DSN),operation_id="single-use")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_dispatches WHERE operation_id='single-use'"
+            ).fetchone()[0],1)
 
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
