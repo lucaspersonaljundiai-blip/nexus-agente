@@ -9,7 +9,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 from nia_postgres_draft_gate import NIABudgetedDraft
-from nia_postgres_budget_contract import claim_draft_once, record_verified_cost
+from nia_postgres_budget_contract import claim_draft_once, record_verified_cost, budget_reconciliation_report
 from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, reconcile_commit_outcome, reserve_postgres_atomic, CommitOutcomeUnknown, BudgetExceeded
 
 DSN = os.environ.get("NIA_TEST_POSTGRES_DSN")
@@ -235,6 +235,18 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                                  amount_micro_usd=51,evidence_ref="manual-billing-check")
         with psycopg.connect(DSN) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_confirmations").fetchone()[0],0)
+
+    def test_global_reconciliation_report_keeps_reserved_budget(self):
+        self._reserve("report-a",60)
+        self._reserve("report-b",20)
+        record_verified_cost(lambda:psycopg.connect(DSN),operation_id="report-a",
+                             amount_micro_usd=15,evidence_ref="manual-billing-check")
+        report=budget_reconciliation_report(lambda:psycopg.connect(DSN),limit_micro_usd=100)
+        self.assertEqual(report["reserved_micro_usd"],80)
+        self.assertEqual(report["confirmed_micro_usd"],15)
+        self.assertEqual(report["unreconciled_operations"],1)
+        self.assertEqual(report["remaining_capacity_micro_usd"],20)
+        self.assertFalse(report["provider_billing_verified"])
 
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
