@@ -131,13 +131,14 @@ def reconcile_commit_outcome(connection_factory, *, operation_id, amount_micro_u
     return "committed"
 
 def claim_draft_once(connection_factory, *, operation_id):
-    """Durable at-most-once claim, committed before invoking the draft adapter.
+    """Durable at-most-once claim, committed before invoking draft adapter.
 
-    A crash after claim can lose the draft; no automatic retries or refunds.
+    On ambiguous COMMIT, never invoke adapter or retry the claim.
     """
     if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
         raise ValueError("Invalid operation ID")
     connection = connection_factory()
+    commit_started = False
     try:
         if getattr(connection, "autocommit", None) is not False:
             raise ValueError("Explicit transaction required")
@@ -148,11 +149,16 @@ def claim_draft_once(connection_factory, *, operation_id):
                 "ON CONFLICT (operation_id) DO NOTHING RETURNING operation_id",
                 (operation_id,))
             claimed = cur.fetchone()
-        connection.commit()
         if claimed is None:
             raise RuntimeError("Draft already claimed or reservation missing")
+        commit_started = True
+        connection.commit()
         return operation_id
-    except BaseException:
+    except BaseException as error:
+        if commit_started:
+            raise CommitOutcomeUnknown(
+                "Draft claim COMMIT outcome unknown; never dispatch automatically"
+            ) from error
         try:
             connection.rollback()
         except Exception:
