@@ -50,7 +50,10 @@ def safe_request_row(row: object) -> dict[str, object] | None:
             # Reject malformed entries rather than silently accepting a partial row.
             return None
         name, value = item.get('name'), item.get('value')
-        if isinstance(name, str) and name in {'type', 'method', 'statusCode', 'path'}:
+        if not isinstance(name, str):
+            # Malformed label names must not be silently ignored as valid evidence.
+            return None
+        if name in {'type', 'method', 'statusCode', 'path'}:
             # Contradictory/duplicated labels would make this audit ambiguous.
             # Do not silently accept the last claimed status or path.
             if name in labels or not isinstance(value, str):
