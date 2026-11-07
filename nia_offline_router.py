@@ -1,8 +1,13 @@
 """Transport-free NIA suggestion router. Never invokes booking or WhatsApp."""
 from dataclasses import dataclass
 import re
+import unicodedata
 
-_ACTION = re.compile(r"\b(agendar|marcar|remarcar|reagendar|cancelar|desmarcar|confirmar|consulta|hor[aá]rio|vaga)\b", re.I)
+_ACTION = re.compile(r"\\b(agend\\w*|marc\\w*|remarc\\w*|reagend\\w*|cancel\\w*|desmarc\\w*|confirm\\w*|consult\\w*|horari\\w*|vag\\w*|disponib\\w*)\\b", re.I)
+_SENSITIVE = re.compile(r"\\b(?:[0-9]{3}[-. ]?[0-9]{3}[-. ]?[0-9]{3}[-. ]?[0-9]{2}|[0-9]{2}\\s?9?[0-9]{4}[- ]?[0-9]{4}|exame\\w*|diagnostic\\w*|sintoma\\w*|medicamento\\w*)\\b", re.I)
+
+def _normalize(text):
+    return "".join(ch for ch in unicodedata.normalize("NFKD", text.casefold()) if not unicodedata.combining(ch))
 
 @dataclass(frozen=True)
 class NIAResult:
@@ -16,11 +21,12 @@ def route_text(message, *, adapter=None, consent=False, synthetic_only=True):
     """Only synthetic non-scheduling requests may reach a model in this pilot."""
     if not isinstance(message, str) or not message.strip() or len(message) > 2000:
         raise ValueError("Invalid message")
-    if _ACTION.search(message):
+    normalized = _normalize(message)
+    if _ACTION.search(normalized):
         return NIAResult("authorized_workflow_required",
                          "Vou encaminhar sua solicitação de agenda para o atendimento autorizado.",
                          True)
-    if not synthetic_only or consent is not True or adapter is None:
+    if _SENSITIVE.search(normalized) or not synthetic_only or consent is not True or adapter is None:
         return NIAResult("human_required", "Vou encaminhar você para a recepção.")
     try:
         answer = adapter.reply(message)
