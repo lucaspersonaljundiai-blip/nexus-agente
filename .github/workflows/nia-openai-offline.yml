@@ -13,6 +13,7 @@ on:
       - 'test_nia_pilot_budget.py'
       - 'nia_postgres_budget_contract.py'
       - 'test_nia_postgres_budget_contract.py'
+      - 'test_nia_postgres_budget_integration.py'
       - '.github/workflows/nia-openai-offline.yml'
   workflow_dispatch:
 permissions:
@@ -30,3 +31,33 @@ jobs:
         env:
           OPENAI_API_KEY: ''
         run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot test_nia_pilot_budget test_nia_postgres_budget_contract
+
+  postgres-disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nia_test
+          POSTGRES_PASSWORD: disposable_only
+          POSTGRES_DB: nia_budget_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nia_test -d nia_budget_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install isolated test driver
+        run: python -m pip install 'psycopg[binary]>=3.1,<4'
+      - name: Run disposable PostgreSQL integration tests
+        env:
+          OPENAI_API_KEY: ''
+          NIA_TEST_POSTGRES_DSN: postgresql://nia_test:disposable_only@localhost:5432/nia_budget_test
+        run: python -m unittest -v test_nia_postgres_budget_integration
