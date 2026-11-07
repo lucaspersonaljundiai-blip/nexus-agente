@@ -73,6 +73,22 @@ class BudgetTests(unittest.TestCase):
             budget.reserve(10,operation_id="x"*129)
         self.assertEqual(budget.reserved_micro_usd(),0)
 
+    def test_pending_inventory_is_read_only(self):
+        budget=PilotBudget(self.path,limit_micro_usd=100)
+        budget.reserve(60,operation_id="uncertain")
+        pending=budget.pending_reservations()
+        self.assertEqual(len(pending),1)
+        self.assertEqual(pending[0]["operation_id"],"uncertain")
+        self.assertEqual(pending[0]["status"],"unreconciled")
+        pending.clear()
+        self.assertEqual(budget.reserved_micro_usd(),60)
+
+    def test_pending_inventory_survives_reopen(self):
+        PilotBudget(self.path,limit_micro_usd=100).reserve(40,operation_id="uncertain")
+        recovered=PilotBudget(self.path,limit_micro_usd=100)
+        self.assertEqual(recovered.pending_reservations()[0]["reserved_micro_usd"],40)
+        self.assertEqual(recovered.reserved_micro_usd(),40)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
