@@ -26,6 +26,13 @@ class PilotBudget:
         if not os.path.isfile(path):
             raise FileNotFoundError("Budget ledger missing; automatic recreation forbidden")
         with self._connect() as db:
+            integrity = db.execute("PRAGMA quick_check").fetchone()
+            if integrity is None or integrity[0] != "ok":
+                raise ValueError("Budget ledger integrity check failed")
+            required = {"budget_config", "reservations", "confirmed_costs"}
+            existing = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not required.issubset(existing):
+                raise ValueError("Budget ledger schema missing")
             row = db.execute("SELECT limit_micro FROM budget_config WHERE id=1").fetchone()
             if row is None:
                 raise ValueError("Budget ledger not initialized")
