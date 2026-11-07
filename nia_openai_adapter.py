@@ -1,7 +1,5 @@
 """Optional NIA text suggestion adapter; never grants booking authority."""
 import json
-import os
-from urllib.request import Request, urlopen
 
 ALLOWED_MODELS = frozenset({"gpt-4.1-mini"})
 
@@ -40,22 +38,8 @@ class NIAOpenAI:
         if self.transport is not None:
             response = self.transport(payload)
         else:
-            # Until a persistent, atomic budget ledger is implemented and verified,
-            # no direct paid transport is allowed, even with opt-in flags.
+            # No paid calls until an atomic, persistent budget ledger is validated.
             raise RuntimeError("Paid transport blocked pending durable budget gate")
-            if synthetic is not True:
-                raise RuntimeError("Explicit synthetic input attestation required")
-            if not self.allow_network:
-                raise RuntimeError("Network disabled: explicit allow_network required")
-            key = os.environ.get("OPENAI_API_KEY")
-            if not key:
-                raise RuntimeError("Missing OPENAI_API_KEY")
-            request = Request("https://api.openai.com/v1/responses",
-                              data=json.dumps(payload).encode("utf-8"),
-                              headers={"Authorization": "Bearer " + key,
-                                       "Content-Type": "application/json"}, method="POST")
-            with urlopen(request, timeout=15) as stream:
-                response = json.load(stream)
         if not isinstance(response, dict):
             raise RuntimeError("Invalid model response")
         if response.get("status") != "completed":
