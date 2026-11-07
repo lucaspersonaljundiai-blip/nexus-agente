@@ -36,7 +36,7 @@ def route_text(message, *, adapter=None, consent=False, synthetic_only=True):
         return NIAResult("human_required", "Vou encaminhar você para a recepção.")
     # A model may contradict its instructions. Never surface booking claims as a draft.
     normalized_answer = _normalize(answer)
-    if re.search(r"\\b(agendad\\w*|marcad\\w*|remarcad\\w*|cancelad\\w*|confirmad\\w*|reservad\\w*)\\b", normalized_answer):
+    if re.search(r"\b(agendad\w*|marcad\w*|remarcad\w*|cancelad\w*|confirmad\w*|reservad\w*)\b", normalized_answer):
         return NIAResult("human_required", "Vou encaminhar você para a recepção.")
     # This output is an untrusted draft, never an outbound message.
     return NIAResult("draft_only", answer)
