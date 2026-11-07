@@ -3,7 +3,7 @@
 No paid network transport. Reservations are conservative and never refunded.
 This module does not enable real patient traffic or OpenAI calls.
 """
-from nia_postgres_budget_contract import reserve_postgres_atomic
+from nia_postgres_budget_contract import reserve_postgres_atomic, claim_draft_once
 
 class NIABudgetedDraft:
     def __init__(self, *, adapter, connection_factory, limit_micro_usd=5_000_000):
@@ -39,5 +39,6 @@ class NIABudgetedDraft:
             self.connection_factory, operation_id=operation_id,
             amount_micro_usd=reserve_micro_usd,
             limit_micro_usd=self.limit_micro_usd)
-        # Only after durable reservation; any adapter failure keeps reservation.
+        claim_draft_once(self.connection_factory, operation_id=operation_id)
+        # Only after durable reservation and single-use claim; failures retain both.
         return self.adapter.reply(message, synthetic=True)
