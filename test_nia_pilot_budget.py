@@ -89,6 +89,42 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(recovered.pending_reservations()[0]["reserved_micro_usd"],40)
         self.assertEqual(recovered.reserved_micro_usd(),40)
 
+    def test_confirmed_cost_keeps_full_reservation(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(80,operation_id="one")
+        b.confirm_cost("one",25,evidence_ref="synthetic-invoice-1")
+        self.assertEqual(b.cost_summary()["confirmed_micro_usd"],25)
+        self.assertEqual(b.reserved_micro_usd(),80)
+        with self.assertRaises(BudgetExceeded): b.reserve(21,operation_id="two")
+
+    def test_cost_evidence_idempotent_and_immutable(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(60,operation_id="one")
+        b.confirm_cost("one",30,evidence_ref="synthetic-1")
+        b.confirm_cost("one",30,evidence_ref="synthetic-1")
+        with self.assertRaises(ValueError):
+            b.confirm_cost("one",31,evidence_ref="synthetic-1")
+
+    def test_cost_above_reservation_rejected(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(60,operation_id="one")
+        with self.assertRaises(ValueError):
+            b.confirm_cost("one",61,evidence_ref="synthetic-1")
+        self.assertEqual(b.cost_summary()["unreconciled_operations"],1)
+
+    def test_unknown_reservation_rejected(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        with self.assertRaises(ValueError):
+            b.confirm_cost("missing",0,evidence_ref="synthetic-1")
+
+    def test_confirmed_cost_persists(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(60,operation_id="one")
+        b.confirm_cost("one",20,evidence_ref="synthetic-1")
+        reopened=PilotBudget(self.path,limit_micro_usd=100)
+        self.assertEqual(reopened.cost_summary()["confirmed_micro_usd"],20)
+        self.assertEqual(reopened.cost_summary()["unreconciled_operations"],0)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
