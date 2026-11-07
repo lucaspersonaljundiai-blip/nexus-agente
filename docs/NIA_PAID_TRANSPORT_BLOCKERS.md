@@ -4,10 +4,12 @@ Current status: synthetic-only adapter; no paid network transport. A green CI
 run validates isolated tests, **not** production readiness or OpenAI billing.
 
 ## Blocking issues
-1. Rates are currently caller-supplied. Bind an independently reviewed,
-   versioned rate table to the allowed model and exact API request shape.
-   Reject stale or unknown rates; enforce maximum input/output tokens at the
-   transport boundary, including retries and provider-specific charges.
+1. Official GPT-4.1 mini standard text rates were checked on 2026-11-07:
+   USD 0.40 input / 1M tokens and USD 1.60 output / 1M tokens.
+   Source: https://developers.openai.com/api/docs/models/gpt-4.1-mini
+   A versioned policy factory now exists, but no paid transport uses it yet.
+   Recheck current pricing and bind the policy to the exact request shape,
+   including token ceilings and retry/other charges, before enabling it.
 2. Budget ceilings reserve worst-case micro-USD and never refund capacity.
    Verify billing against official provider usage/cost evidence; an operator
    supplied evidence_ref is not verification.
