@@ -11,9 +11,12 @@ DEFAULT_INSTRUCTIONS = (
 )
 
 class NIAOpenAI:
-    def __init__(self, *, enabled=False, transport=None, model="gpt-4.1-mini"):
+    def __init__(self, *, enabled=False, transport=None, model="gpt-4.1-mini", allow_network=False):
         if type(enabled) is not bool:
             raise ValueError("enabled must be boolean")
+        if type(allow_network) is not bool:
+            raise ValueError("allow_network must be boolean")
+        self.allow_network = allow_network
         self.enabled = enabled
         self.transport = transport
         self.model = model
@@ -30,6 +33,8 @@ class NIAOpenAI:
         if self.transport is not None:
             response = self.transport(payload)
         else:
+            if not self.allow_network:
+                raise RuntimeError("Network disabled: explicit allow_network required")
             key = os.environ.get("OPENAI_API_KEY")
             if not key:
                 raise RuntimeError("Missing OPENAI_API_KEY")
