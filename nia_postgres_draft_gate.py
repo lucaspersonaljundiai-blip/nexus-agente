@@ -4,7 +4,7 @@ No paid network transport. Reservations are conservative and never refunded.
 This module does not enable real patient traffic or OpenAI calls.
 """
 from nia_postgres_budget_contract import reserve_postgres_atomic, claim_draft_once
-from nia_cost_ceiling import worst_case_micro_usd
+from nia_approved_rate_policy import ApprovedRatePolicy
 
 class NIABudgetedDraft:
     def __init__(self, *, adapter, connection_factory, limit_micro_usd=5_000_000):
@@ -19,14 +19,15 @@ class NIABudgetedDraft:
         self.limit_micro_usd = limit_micro_usd
         self._used_operations = set()
 
-    def reply_with_approved_rates(self, message, *, operation_id, synthetic=False,
-                                  max_input_tokens, max_output_tokens,
-                                  input_rate_micro_per_million,
-                                  output_rate_micro_per_million):
-        reserve = worst_case_micro_usd(
-            max_input_tokens=max_input_tokens, max_output_tokens=max_output_tokens,
-            input_rate_micro_per_million=input_rate_micro_per_million,
-            output_rate_micro_per_million=output_rate_micro_per_million)
+    def reply_with_policy(self, message, *, operation_id, policy, synthetic=False,
+                          max_input_tokens, max_output_tokens):
+        if not isinstance(policy, ApprovedRatePolicy):
+            raise ValueError("Reviewed rate policy object required")
+        if getattr(self.adapter, "model", None) != policy.model:
+            raise ValueError("Adapter model differs from approved policy")
+        reserve = policy.ceiling(model=policy.model,
+                                 max_input_tokens=max_input_tokens,
+                                 max_output_tokens=max_output_tokens)
         return self.reply(message, operation_id=operation_id,
                           reserve_micro_usd=reserve, synthetic=synthetic)
 
