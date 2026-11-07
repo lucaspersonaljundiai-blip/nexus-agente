@@ -31,6 +31,16 @@ class RouterTests(unittest.TestCase):
         class Broken:
             def reply(self, message): raise TimeoutError()
         self.assertEqual(route_text("Olá", adapter=Broken(), consent=True).status, "human_required")
+    def test_accented_scheduling_request(self):
+        stub=Stub()
+        result=route_text("Você tem horários disponíveis?", adapter=stub, consent=True)
+        self.assertTrue(result.requires_authorized_workflow)
+        self.assertEqual(stub.calls, 0)
+    def test_sensitive_medical_request_never_calls_model(self):
+        stub=Stub()
+        result=route_text("Meu exame deu alterado", adapter=stub, consent=True)
+        self.assertEqual(result.status, "human_required")
+        self.assertEqual(stub.calls, 0)
     def test_invalid_message(self):
         with self.assertRaises(ValueError): route_text(" ")
 if __name__ == "__main__": unittest.main()
