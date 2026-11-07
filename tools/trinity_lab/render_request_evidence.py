@@ -173,8 +173,18 @@ def main() -> int:
                      if label.get('name') == 'type']
             if len(types) != 1 or not isinstance(types[0], str):
                 raise ValueError('invalid_render_log_type')
-            if types[0] == 'request' and safe_request_row(row) is None:
-                raise ValueError('invalid_render_request')
+            if types[0] == 'request':
+                # CLI evidence must have a stable identity and a real UTC instant
+                # for audit correlation. The direct safe_request_row API remains
+                # best-effort and may omit an invalid timestamp without leakage.
+                identity, stamp = row.get('id'), row.get('timestamp')
+                if (not isinstance(identity, str) or not identity
+                        or not isinstance(stamp, str)
+                        or not TIMESTAMP.fullmatch(stamp)):
+                    raise ValueError('invalid_render_request_identity_or_timestamp')
+                datetime.fromisoformat(stamp[:-1] + '+00:00')
+                if safe_request_row(row) is None:
+                    raise ValueError('invalid_render_request')
         print(json.dumps({'requests': safe_request_rows(rows)}, sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError):
