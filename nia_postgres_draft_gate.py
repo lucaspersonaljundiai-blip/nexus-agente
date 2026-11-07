@@ -4,6 +4,7 @@ No paid network transport. Reservations are conservative and never refunded.
 This module does not enable real patient traffic or OpenAI calls.
 """
 from nia_postgres_budget_contract import reserve_postgres_atomic, claim_draft_once
+from nia_cost_ceiling import worst_case_micro_usd
 
 class NIABudgetedDraft:
     def __init__(self, *, adapter, connection_factory, limit_micro_usd=5_000_000):
@@ -17,6 +18,17 @@ class NIABudgetedDraft:
         self.connection_factory = connection_factory
         self.limit_micro_usd = limit_micro_usd
         self._used_operations = set()
+
+    def reply_with_approved_rates(self, message, *, operation_id, synthetic=False,
+                                  max_input_tokens, max_output_tokens,
+                                  input_rate_micro_per_million,
+                                  output_rate_micro_per_million):
+        reserve = worst_case_micro_usd(
+            max_input_tokens=max_input_tokens, max_output_tokens=max_output_tokens,
+            input_rate_micro_per_million=input_rate_micro_per_million,
+            output_rate_micro_per_million=output_rate_micro_per_million)
+        return self.reply(message, operation_id=operation_id,
+                          reserve_micro_usd=reserve, synthetic=synthetic)
 
     def reply(self, message, *, operation_id, reserve_micro_usd, synthetic=False):
         if synthetic is not True:
