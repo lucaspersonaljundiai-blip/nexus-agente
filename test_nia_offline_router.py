@@ -41,6 +41,16 @@ class RouterTests(unittest.TestCase):
         result=route_text("Meu exame deu alterado", adapter=stub, consent=True)
         self.assertEqual(result.status, "human_required")
         self.assertEqual(stub.calls, 0)
+    def test_model_cannot_claim_booking(self):
+        stub=Stub("Sua consulta está confirmada.")
+        result=route_text("Olá", adapter=stub, consent=True)
+        self.assertEqual(result.status, "human_required")
+        self.assertFalse(result.booking_performed)
+        self.assertFalse(result.sent)
+    def test_model_cannot_claim_cancellation(self):
+        stub=Stub("Seu horário foi cancelado.")
+        result=route_text("Olá", adapter=stub, consent=True)
+        self.assertEqual(result.status, "human_required")
     def test_invalid_message(self):
         with self.assertRaises(ValueError): route_text(" ")
 if __name__ == "__main__": unittest.main()
