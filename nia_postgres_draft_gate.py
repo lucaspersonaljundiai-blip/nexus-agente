@@ -57,6 +57,9 @@ class NIABudgetedDraft:
         # Durable dispatch state is needed before any paid transport is enabled.
         if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
             raise ValueError("Unique operation ID required")
+        if operation_id in self._used_operations:
+            raise RuntimeError("Duplicate draft operation blocked")
+        self._used_operations.add(operation_id)
         reserve_postgres_atomic(
             self.connection_factory, operation_id=operation_id,
             amount_micro_usd=reserve_micro_usd,
