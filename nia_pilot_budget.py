@@ -6,6 +6,7 @@ Not yet connected to any paid transport. No multi-host guarantees.
 """
 from __future__ import annotations
 import sqlite3
+import os
 import time
 import uuid
 
@@ -22,6 +23,8 @@ class PilotBudget:
             raise ValueError("Invalid budget limit")
         self.path = path
         self.limit = limit_micro_usd
+        if not os.path.isfile(path):
+            raise FileNotFoundError("Budget ledger missing; automatic recreation forbidden")
         with self._connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS budget_config (id INTEGER PRIMARY KEY CHECK(id=1), limit_micro INTEGER NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, amount_micro INTEGER NOT NULL CHECK(amount_micro>0), created_at INTEGER NOT NULL)")
@@ -31,8 +34,33 @@ class PilotBudget:
             if stored != self.limit:
                 raise ValueError("Budget mismatch; refuse silent reset")
 
+    @classmethod
+    def provision_new(cls, path, *, limit_micro_usd=5 * MICRO_USD):
+        """Explicit one-time OFFLINE provisioning; never called by runtime startup."""
+        if not isinstance(path, str) or not path or path == ":memory:":
+            raise ValueError("A durable SQLite file path is required")
+        if type(limit_micro_usd) is not int or limit_micro_usd <= 0:
+            raise ValueError("Invalid budget limit")
+        # Exclusive creation: refuse an existing file, including an old ledger.
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR, 0o600)
+        os.close(fd)
+        try:
+            with sqlite3.connect(path) as db:
+                db.execute("CREATE TABLE budget_config (id INTEGER PRIMARY KEY CHECK(id=1), limit_micro INTEGER NOT NULL)")
+                db.execute("CREATE TABLE reservations (id TEXT PRIMARY KEY, amount_micro INTEGER NOT NULL CHECK(amount_micro>0), created_at INTEGER NOT NULL)")
+                db.execute("CREATE TABLE confirmed_costs (id TEXT PRIMARY KEY REFERENCES reservations(id), amount_micro INTEGER NOT NULL CHECK(amount_micro>=0), evidence_ref TEXT NOT NULL, confirmed_at INTEGER NOT NULL)")
+                db.execute("INSERT INTO budget_config VALUES (1, ?)", (limit_micro_usd,))
+            return cls(path, limit_micro_usd=limit_micro_usd)
+        except BaseException:
+            # Keep the file for manual investigation instead of silently retrying.
+            raise
+
     def _connect(self):
-        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        if not os.path.isfile(self.path):
+            raise FileNotFoundError("Budget ledger missing; automatic recreation forbidden")
+        from urllib.parse import quote
+        uri = "file:" + quote(os.path.abspath(self.path), safe="/") + "?mode=rw"
+        db = sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
         db.execute("PRAGMA busy_timeout=5000")
         db.execute("PRAGMA synchronous=FULL")
         return db
