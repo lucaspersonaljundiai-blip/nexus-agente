@@ -82,6 +82,24 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         with self.assertRaises(BudgetExceeded):
             self._reserve("over-cap-after-reconnect",21)
 
+    def test_uncertain_ack_reconciles_before_retry(self):
+        # Simulate a commit that succeeded but whose acknowledgement was lost.
+        self.assertEqual(self._reserve("ack-lost",70),"ack-lost")
+        with psycopg.connect(DSN) as db:
+            recorded=db.execute(
+                "SELECT amount_micro FROM nia_budget_reservations WHERE operation_id=%s",
+                ("ack-lost",)
+            ).fetchone()
+        self.assertEqual(recorded,(70,))
+        self.assertEqual(self._reserve("ack-lost",70),"ack-lost")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_reservations WHERE operation_id=%s",
+                ("ack-lost",)
+            ).fetchone()[0],1)
+        with self.assertRaises(BudgetExceeded):
+            self._reserve("separate-request",31)
+
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
             self._reserve("too-large",101)
