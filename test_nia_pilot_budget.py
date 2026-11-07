@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -180,6 +181,18 @@ class BudgetTests(unittest.TestCase):
     def test_explicit_provision_refuses_existing_file(self):
         with self.assertRaises(FileExistsError):
             PilotBudget.provision_new(self.path,limit_micro_usd=100)
+
+    def test_corrupted_ledger_fails_closed(self):
+        with open(self.path,"wb") as stream:
+            stream.write(b"not a sqlite database")
+        with self.assertRaises((ValueError,sqlite3.DatabaseError)):
+            PilotBudget(self.path,limit_micro_usd=100)
+
+    def test_missing_required_table_fails_closed(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("DROP TABLE confirmed_costs")
+        with self.assertRaisesRegex(ValueError,"schema missing"):
+            PilotBudget(self.path,limit_micro_usd=100)
 
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
