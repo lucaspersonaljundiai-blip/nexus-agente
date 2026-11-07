@@ -138,6 +138,31 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(b.cost_summary()["reserved_micro_usd"],70)
         self.assertEqual(b.cost_summary()["unreconciled_operations"],1)
 
+    def test_concurrent_confirmation_is_idempotent(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(80,operation_id="one")
+        def confirm(_):
+            b.confirm_cost("one",25,evidence_ref="synthetic-evidence")
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(confirm,range(12)))
+        self.assertEqual(b.cost_summary()["confirmed_micro_usd"],25)
+        self.assertEqual(b.reserved_micro_usd(),80)
+
+    def test_conflicting_concurrent_confirmations_do_not_overwrite(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(80,operation_id="one")
+        def confirm(amount):
+            try:
+                b.confirm_cost("one",amount,evidence_ref=f"synthetic-{amount}")
+                return True
+            except ValueError:
+                return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(confirm,[20,30]))
+        self.assertEqual(sum(results),1)
+        self.assertIn(b.cost_summary()["confirmed_micro_usd"],(20,30))
+        self.assertEqual(b.reserved_micro_usd(),80)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
