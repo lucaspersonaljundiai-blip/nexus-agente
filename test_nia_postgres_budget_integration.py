@@ -8,7 +8,7 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from nia_postgres_budget_contract import SCHEMA, reserve_postgres, BudgetExceeded
+from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, BudgetExceeded
 
 DSN = os.environ.get("NIA_TEST_POSTGRES_DSN")
 try:
@@ -99,6 +99,13 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             ).fetchone()[0],1)
         with self.assertRaises(BudgetExceeded):
             self._reserve("separate-request",31)
+
+    def test_read_only_reconciliation_on_fresh_connection(self):
+        self.assertEqual(inspect_reservation(lambda:psycopg.connect(DSN),operation_id="not-there"),None)
+        self._reserve("committed",55)
+        self.assertEqual(inspect_reservation(lambda:psycopg.connect(DSN),operation_id="committed"),55)
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_reservations").fetchone()[0],1)
 
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
