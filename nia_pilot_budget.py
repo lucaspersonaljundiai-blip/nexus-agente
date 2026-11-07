@@ -41,11 +41,12 @@ class PilotBudget:
         """Read-only list for manual reconciliation; never releases money."""
         with self._connect() as db:
             rows = db.execute(
-                "SELECT id, amount_micro, created_at FROM reservations ORDER BY created_at, id"
+                "SELECT r.id, r.amount_micro, r.created_at, c.amount_micro FROM reservations r LEFT JOIN confirmed_costs c ON c.id=r.id ORDER BY r.created_at, r.id"
             ).fetchall()
         return [{"operation_id": operation_id, "reserved_micro_usd": amount,
-                 "created_at": created_at, "status": "unreconciled"}
-                for operation_id, amount, created_at in rows]
+                 "created_at": created_at, "status": "unreconciled" if confirmed is None else "cost_recorded",
+                 "recorded_cost_micro_usd": confirmed}
+                for operation_id, amount, created_at, confirmed in rows]
 
     def confirm_cost(self, operation_id, amount_micro_usd, *, evidence_ref):
         """Record externally verified cost without releasing reservation capacity.
@@ -84,8 +85,9 @@ class PilotBudget:
         with self._connect() as db:
             confirmed = db.execute("SELECT COALESCE(SUM(amount_micro),0) FROM confirmed_costs").fetchone()[0]
             pending = db.execute("SELECT COUNT(*) FROM reservations WHERE id NOT IN (SELECT id FROM confirmed_costs)").fetchone()[0]
+            reserved = db.execute("SELECT COALESCE(SUM(amount_micro),0) FROM reservations").fetchone()[0]
         return {"confirmed_micro_usd": confirmed,
-                "reserved_micro_usd": self.reserved_micro_usd(),
+                "reserved_micro_usd": reserved,
                 "unreconciled_operations": pending}
 
     def reserved_micro_usd(self):
