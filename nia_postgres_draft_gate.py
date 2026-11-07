@@ -25,6 +25,10 @@ class NIABudgetedDraft:
             raise ValueError("Reviewed rate policy object required")
         if getattr(self.adapter, "model", None) != policy.model:
             raise ValueError("Adapter model differs from approved policy")
+        # The current adapter hardcodes max_output_tokens=250.
+        # A different ceiling would under-reserve or misrepresent the request.
+        if max_output_tokens != 250:
+            raise ValueError("Approved output ceiling must match adapter payload")
         reserve = policy.ceiling(model=policy.model,
                                  max_input_tokens=max_input_tokens,
                                  max_output_tokens=max_output_tokens)
