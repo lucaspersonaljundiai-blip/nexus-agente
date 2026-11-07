@@ -248,3 +248,24 @@ def budget_reconciliation_report(connection_factory, *, limit_micro_usd):
         }
     finally:
         connection.close()
+
+def list_unreconciled_operations(connection_factory, *, limit=100):
+    """Read-only queue for manual evidence verification; no provider access."""
+    if type(limit) is not int or limit < 1 or limit > 1000:
+        raise ValueError("Invalid page limit")
+    connection=connection_factory()
+    try:
+        if getattr(connection,"autocommit",None) is not False:
+            raise ValueError("Explicit transaction required")
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT r.operation_id,r.amount_micro "
+                "FROM nia_budget_reservations r "
+                "LEFT JOIN nia_budget_confirmations c ON c.operation_id=r.operation_id "
+                "WHERE c.operation_id IS NULL "
+                "ORDER BY r.created_at,r.operation_id LIMIT %s", (limit,))
+            rows=cur.fetchall()
+        connection.rollback()
+        return [{"operation_id":op,"reserved_micro_usd":amount} for op,amount in rows]
+    finally:
+        connection.close()
