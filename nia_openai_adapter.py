@@ -31,7 +31,7 @@ class NIAOpenAI:
             raise RuntimeError("NIA OpenAI disabled")
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
             raise ValueError("Invalid message")
-        if not isinstance(system_instruction, str) or not system_instruction.strip():
+        if not isinstance(system_instruction, str) or not system_instruction.strip() or len(system_instruction) > 4000:
             raise ValueError("Invalid instructions")
         payload = {"model": self.model, "instructions": system_instruction,
                    "input": message, "store": False, "max_output_tokens": 250}
@@ -78,4 +78,6 @@ class NIAOpenAI:
         result = "".join(texts).strip()
         if not result:
             raise RuntimeError("No model text returned")
+        if len(result) > 2000:
+            raise RuntimeError("Model text exceeds draft limit")
         return result
