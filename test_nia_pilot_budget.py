@@ -228,6 +228,22 @@ class BudgetTests(unittest.TestCase):
                 budget.reserve(10,operation_id="swap")
         self.assertTrue(swapped[0])
 
+    def test_over_limit_persisted_ledger_rejected(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(80,operation_id="one")
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO reservations VALUES ('tampered', 30, 0)")
+        with self.assertRaisesRegex(ValueError,"over limit"):
+            PilotBudget(self.path,limit_micro_usd=100)
+
+    def test_cost_evidence_above_reservation_rejected_on_reopen(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(50,operation_id="one")
+        with sqlite3.connect(self.path) as db:
+            db.execute("INSERT INTO confirmed_costs VALUES ('one', 60, 'tampered', 0)")
+        with self.assertRaisesRegex(ValueError,"inconsistent"):
+            PilotBudget(self.path,limit_micro_usd=100)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
