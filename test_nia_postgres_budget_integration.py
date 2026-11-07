@@ -188,6 +188,29 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         with psycopg.connect(DSN) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_dispatches").fetchone()[0],0)
 
+    def test_dispatch_claim_commit_ack_lost_does_not_allow_second_claim(self):
+        class LostAckConnection:
+            def __init__(self, real):
+                self.real=real
+                self.autocommit=real.autocommit
+            def cursor(self): return self.real.cursor()
+            def commit(self):
+                self.real.commit()
+                raise ConnectionError("lost claim acknowledgement")
+            def rollback(self): return self.real.rollback()
+            def close(self): return self.real.close()
+        self._reserve("claim-ack-lost",50)
+        with self.assertRaises(CommitOutcomeUnknown):
+            claim_draft_once(lambda:LostAckConnection(psycopg.connect(DSN)),
+                             operation_id="claim-ack-lost")
+        with self.assertRaises(RuntimeError):
+            claim_draft_once(lambda:psycopg.connect(DSN),
+                             operation_id="claim-ack-lost")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_dispatches WHERE operation_id='claim-ack-lost'"
+            ).fetchone()[0],1)
+
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
             self._reserve("too-large",101)
