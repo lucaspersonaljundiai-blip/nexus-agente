@@ -1,5 +1,5 @@
 import unittest
-from nia_postgres_budget_contract import reserve_postgres, BudgetExceeded
+from nia_postgres_budget_contract import reserve_postgres, reserve_postgres_atomic, BudgetExceeded
 
 class Cursor:
     def __init__(self, rows):
@@ -33,6 +33,26 @@ class ContractTests(unittest.TestCase):
         db=Connection([None])
         with self.assertRaises(ValueError):
             reserve_postgres(db,operation_id="one",amount_micro_usd=30,limit_micro_usd=100)
+    def test_atomic_wrapper_commits_and_closes(self):
+        db=Connection([(100,),None,(40,)])
+        db.commit=lambda: setattr(db,"committed",True)
+        db.rollback=lambda: setattr(db,"rolled_back",True)
+        db.close=lambda: setattr(db,"closed",True)
+        self.assertEqual(reserve_postgres_atomic(lambda:db,operation_id="one",amount_micro_usd=30,limit_micro_usd=100),"one")
+        self.assertTrue(db.committed)
+        self.assertTrue(db.closed)
+
+    def test_atomic_wrapper_rolls_back_and_closes(self):
+        db=Connection([(100,),None,(90,)])
+        db.commit=lambda: setattr(db,"committed",True)
+        db.rollback=lambda: setattr(db,"rolled_back",True)
+        db.close=lambda: setattr(db,"closed",True)
+        with self.assertRaises(BudgetExceeded):
+            reserve_postgres_atomic(lambda:db,operation_id="one",amount_micro_usd=30,limit_micro_usd=100)
+        self.assertTrue(db.rolled_back)
+        self.assertTrue(db.closed)
+        self.assertFalse(hasattr(db,"committed"))
+
     def test_autocommit_forbidden(self):
         db=Connection([])
         db.autocommit=True
