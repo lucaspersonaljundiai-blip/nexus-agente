@@ -29,8 +29,6 @@ class NIAOpenAI:
     def reply(self, message, *, system_instruction=DEFAULT_INSTRUCTIONS, synthetic=False):
         if not self.enabled:
             raise RuntimeError("NIA OpenAI disabled")
-        if synthetic is not True:
-            raise ValueError("Synthetic requests only")
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
             raise ValueError("Invalid message")
         if not isinstance(system_instruction, str) or not system_instruction.strip() or len(system_instruction) > 4000:
