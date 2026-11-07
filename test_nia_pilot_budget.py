@@ -125,6 +125,19 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(reopened.cost_summary()["confirmed_micro_usd"],20)
         self.assertEqual(reopened.cost_summary()["unreconciled_operations"],0)
 
+    def test_inventory_distinguishes_recorded_and_unresolved(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(40,operation_id="recorded")
+        b.reserve(30,operation_id="unknown")
+        b.confirm_cost("recorded",15,evidence_ref="synthetic-receipt")
+        inventory={row["operation_id"]:row for row in b.pending_reservations()}
+        self.assertEqual(inventory["recorded"]["status"],"cost_recorded")
+        self.assertEqual(inventory["recorded"]["recorded_cost_micro_usd"],15)
+        self.assertEqual(inventory["unknown"]["status"],"unreconciled")
+        self.assertIsNone(inventory["unknown"]["recorded_cost_micro_usd"])
+        self.assertEqual(b.cost_summary()["reserved_micro_usd"],70)
+        self.assertEqual(b.cost_summary()["unreconciled_operations"],1)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
