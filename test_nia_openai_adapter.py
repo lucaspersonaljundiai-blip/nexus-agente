@@ -50,7 +50,17 @@ class NIAAdapterTests(unittest.TestCase):
     def test_missing_key_prevents_network(self):
         with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
             with self.assertRaisesRegex(RuntimeError, "Missing OPENAI_API_KEY"):
-                NIAOpenAI(enabled=True).reply("Oi")
+                NIAOpenAI(enabled=True, allow_network=True).reply("Oi")
+
+    def test_network_requires_separate_permission(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "synthetic-test-only"}):
+            with patch("nia_openai_adapter.urlopen", side_effect=AssertionError("network attempted")):
+                with self.assertRaisesRegex(RuntimeError, "Network disabled"):
+                    NIAOpenAI(enabled=True).reply("Oi")
+
+    def test_network_permission_must_be_boolean(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(enabled=True, allow_network="true")
 
     def test_reject_invalid_instructions(self):
         with self.assertRaises(ValueError):
