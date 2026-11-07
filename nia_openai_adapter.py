@@ -27,8 +27,6 @@ class NIAOpenAI:
     def reply(self, message, *, system_instruction=DEFAULT_INSTRUCTIONS, synthetic=False):
         if not self.enabled:
             raise RuntimeError("NIA OpenAI disabled")
-        if synthetic is not True:
-            raise RuntimeError("Explicit synthetic input attestation required")
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
             raise ValueError("Invalid message")
         if not isinstance(system_instruction, str) or not system_instruction.strip():
@@ -38,6 +36,8 @@ class NIAOpenAI:
         if self.transport is not None:
             response = self.transport(payload)
         else:
+            if synthetic is not True:
+                raise RuntimeError("Explicit synthetic input attestation required")
             if not self.allow_network:
                 raise RuntimeError("Network disabled: explicit allow_network required")
             key = os.environ.get("OPENAI_API_KEY")
