@@ -11,19 +11,24 @@ DEFAULT_INSTRUCTIONS = (
 )
 
 class NIAOpenAI:
-    def __init__(self, *, enabled=False, transport=None, model="gpt-4.1-mini", allow_network=False):
+    def __init__(self, *, enabled=False, transport=None, model="gpt-4.1-mini", allow_network=False, synthetic_only=True):
         if type(enabled) is not bool:
             raise ValueError("enabled must be boolean")
         if type(allow_network) is not bool:
             raise ValueError("allow_network must be boolean")
+        if synthetic_only is not True:
+            raise ValueError("Real patient data is not supported")
+        self.synthetic_only = True
         self.allow_network = allow_network
         self.enabled = enabled
         self.transport = transport
         self.model = model
 
-    def reply(self, message, *, system_instruction=DEFAULT_INSTRUCTIONS):
+    def reply(self, message, *, system_instruction=DEFAULT_INSTRUCTIONS, synthetic=False):
         if not self.enabled:
             raise RuntimeError("NIA OpenAI disabled")
+        if synthetic is not True:
+            raise RuntimeError("Explicit synthetic input attestation required")
         if not isinstance(message, str) or not message.strip() or len(message) > 4000:
             raise ValueError("Invalid message")
         if not isinstance(system_instruction, str) or not system_instruction.strip():
