@@ -22,6 +22,8 @@ class NIAOpenAI:
         self.allow_network = allow_network
         self.enabled = enabled
         self.transport = transport
+        if not isinstance(model, str) or not model.strip() or len(model) > 100:
+            raise ValueError("Invalid model")
         self.model = model
 
     def reply(self, message, *, system_instruction=DEFAULT_INSTRUCTIONS, synthetic=False):
@@ -51,15 +53,28 @@ class NIAOpenAI:
                 response = json.load(stream)
         if not isinstance(response, dict):
             raise RuntimeError("Invalid model response")
-        if response.get("status") not in (None, "completed"):
+        if response.get("status") != "completed":
             raise RuntimeError("Incomplete model response")
         output = response.get("output", [])
         if not isinstance(output, list):
             raise RuntimeError("Invalid output")
-        texts = [part.get("text", "") for item in output if isinstance(item, dict)
-                 and item.get("type") == "message"
-                 for part in item.get("content", []) if isinstance(part, dict)
-                 and part.get("type") == "output_text" and isinstance(part.get("text"), str)]
+        texts = []
+        for item in output:
+            if not isinstance(item, dict) or item.get("type") != "message":
+                continue
+            if item.get("status") not in (None, "completed"):
+                raise RuntimeError("Incomplete message")
+            parts = item.get("content")
+            if not isinstance(parts, list):
+                raise RuntimeError("Invalid message content")
+            for part in parts:
+                if not isinstance(part, dict):
+                    raise RuntimeError("Invalid output part")
+                if part.get("type") == "output_text":
+                    value = part.get("text")
+                    if not isinstance(value, str):
+                        raise RuntimeError("Invalid output text")
+                    texts.append(value)
         result = "".join(texts).strip()
         if not result:
             raise RuntimeError("No model text returned")
