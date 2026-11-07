@@ -1,0 +1,34 @@
+"""Offline-only NIA draft budget gate backed by the PostgreSQL contract.
+
+No paid network transport. Reservations are conservative and never refunded.
+This module does not enable real patient traffic or OpenAI calls.
+"""
+from nia_postgres_budget_contract import reserve_postgres_atomic
+
+class NIABudgetedDraft:
+    def __init__(self, *, adapter, connection_factory, limit_micro_usd=5_000_000):
+        if adapter is None or not callable(getattr(adapter, "reply", None)):
+            raise ValueError("Draft adapter required")
+        if not callable(connection_factory):
+            raise ValueError("PostgreSQL connection factory required")
+        if type(limit_micro_usd) is not int or limit_micro_usd <= 0:
+            raise ValueError("Invalid budget limit")
+        self.adapter = adapter
+        self.connection_factory = connection_factory
+        self.limit_micro_usd = limit_micro_usd
+
+    def reply(self, message, *, operation_id, reserve_micro_usd, synthetic=False):
+        if synthetic is not True:
+            raise ValueError("Synthetic pilot only")
+        if not isinstance(message, str) or not message.strip() or len(message)>4000:
+            raise ValueError("Invalid message")
+        if type(reserve_micro_usd) is not int or reserve_micro_usd <= 0:
+            raise ValueError("Positive worst-case reservation required")
+        # The caller must supply a conservative worst-case amount calculated
+        # independently. No pricing estimate is invented by this gate.
+        reserve_postgres_atomic(
+            self.connection_factory, operation_id=operation_id,
+            amount_micro_usd=reserve_micro_usd,
+            limit_micro_usd=self.limit_micro_usd)
+        # Only after durable reservation; any adapter failure keeps reservation.
+        return self.adapter.reply(message, synthetic=True)
