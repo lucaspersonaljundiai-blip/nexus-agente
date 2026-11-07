@@ -304,3 +304,19 @@ def audit_budget_integrity(connection_factory, *, limit_micro_usd):
                 "remaining_capacity_micro_usd":limit_micro_usd-reserved}
     finally:
         connection.close()
+
+def preview_budget_stop(connection_factory, *, next_reservation_micro_usd,
+                        limit_micro_usd=5_000_000):
+    """Read-only preflight for operator notice; never authorizes a paid call.
+
+    Authoritative enforcement remains reserve_postgres_atomic under FOR UPDATE.
+    """
+    if type(next_reservation_micro_usd) is not int or next_reservation_micro_usd <= 0:
+        raise ValueError("Invalid next reservation")
+    summary = budget_reconciliation_report(
+        connection_factory, limit_micro_usd=limit_micro_usd)
+    summary["next_reservation_micro_usd"] = next_reservation_micro_usd
+    summary["stop_new_paid_calls"] = (
+        next_reservation_micro_usd > summary["remaining_capacity_micro_usd"])
+    summary["additional_authorization_required"] = summary["stop_new_paid_calls"]
+    return summary
