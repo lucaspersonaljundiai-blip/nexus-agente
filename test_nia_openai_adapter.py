@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from nia_openai_adapter import NIAOpenAI
 
 def fake_response(text="Olá, posso ajudar com horários.", status="completed"):
@@ -45,6 +46,16 @@ class NIAAdapterTests(unittest.TestCase):
             raise AssertionError("transport called")
         with self.assertRaises(RuntimeError):
             NIAOpenAI(transport=should_not_run).reply("Oi")
+
+    def test_missing_key_prevents_network(self):
+        with patch.dict("os.environ", {"OPENAI_API_KEY": ""}):
+            with self.assertRaisesRegex(RuntimeError, "Missing OPENAI_API_KEY"):
+                NIAOpenAI(enabled=True).reply("Oi")
+
+    def test_reject_invalid_instructions(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(enabled=True, transport=lambda _: fake_response()).reply(
+                "Oi", system_instruction="")
 
     def test_invalid_enabled(self):
         with self.assertRaises(ValueError):
