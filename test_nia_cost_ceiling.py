@@ -1,0 +1,33 @@
+import unittest
+from unittest.mock import patch
+from nia_cost_ceiling import worst_case_micro_usd
+from nia_postgres_draft_gate import NIABudgetedDraft
+
+class CeilingTests(unittest.TestCase):
+    def test_rounds_up(self):
+        self.assertEqual(worst_case_micro_usd(
+            max_input_tokens=1,max_output_tokens=1,
+            input_rate_micro_per_million=1,output_rate_micro_per_million=1),1)
+    def test_exact_integer_ceiling(self):
+        self.assertEqual(worst_case_micro_usd(
+            max_input_tokens=1000,max_output_tokens=250,
+            input_rate_micro_per_million=1_000_000,
+            output_rate_micro_per_million=4_000_000),2000)
+    def test_invalid_rates_fail_closed(self):
+        for value in (0,-1,1.5,True,None):
+            with self.assertRaises(ValueError):
+                worst_case_micro_usd(max_input_tokens=100,max_output_tokens=250,
+                    input_rate_micro_per_million=value,output_rate_micro_per_million=4_000_000)
+    def test_ceiling_reserved_before_draft(self):
+        class Adapter:
+            def reply(self,*args,**kwargs): return "draft"
+        with patch("nia_postgres_draft_gate.reserve_postgres_atomic") as reserve, patch(
+                "nia_postgres_draft_gate.claim_draft_once"):
+            gate=NIABudgetedDraft(adapter=Adapter(),connection_factory=lambda:None)
+            result=gate.reply_with_approved_rates("olá",operation_id="test",synthetic=True,
+                max_input_tokens=1000,max_output_tokens=250,
+                input_rate_micro_per_million=1_000_000,
+                output_rate_micro_per_million=4_000_000)
+            self.assertEqual(result,"draft")
+            self.assertEqual(reserve.call_args.kwargs["amount_micro_usd"],2000)
+if __name__=="__main__": unittest.main()
