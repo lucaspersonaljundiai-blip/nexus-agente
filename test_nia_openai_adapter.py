@@ -97,6 +97,10 @@ class NIAAdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             NIAOpenAI(enabled=True, transport=lambda _: fake_response()).reply("Oi", system_instruction="a" * 4001)
 
+    def test_unapproved_model_rejected(self):
+        with self.assertRaisesRegex(ValueError, "not approved"):
+            NIAOpenAI(enabled=True, model="gpt-4.1")
+
     def test_invalid_model_rejected(self):
         with self.assertRaises(ValueError):
             NIAOpenAI(model=" ")
