@@ -89,6 +89,14 @@ class NIAAdapterTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             NIAOpenAI(enabled=True, transport=lambda _: {"status":"completed","output":[{"type":"message","content":"Olá"}]}).reply("Oi")
 
+    def test_oversized_model_output_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, "draft limit"):
+            NIAOpenAI(enabled=True, transport=lambda _: fake_response("a" * 2001)).reply("Oi")
+
+    def test_oversized_instructions_rejected(self):
+        with self.assertRaises(ValueError):
+            NIAOpenAI(enabled=True, transport=lambda _: fake_response()).reply("Oi", system_instruction="a" * 4001)
+
     def test_invalid_model_rejected(self):
         with self.assertRaises(ValueError):
             NIAOpenAI(model=" ")
