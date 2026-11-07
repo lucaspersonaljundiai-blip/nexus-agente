@@ -12,6 +12,11 @@ class Adapter:
         return "draft"
 
 class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.claim_patch=patch("nia_postgres_draft_gate.claim_draft_once")
+        self.claim_patch.start()
+        self.addCleanup(self.claim_patch.stop)
+
     def test_reservation_precedes_draft(self):
         adapter=Adapter()
         events=[]
