@@ -35,6 +35,19 @@ class CeilingTests(unittest.TestCase):
             self.assertEqual(result,"draft")
             self.assertEqual(reserve.call_args.kwargs["amount_micro_usd"],2000)
 
+    def test_output_ceiling_must_match_actual_adapter(self):
+        class Adapter:
+            model="gpt-4.1-mini"
+            def reply(self,*args,**kwargs): return "draft"
+        policy=ApprovedRatePolicy(model="gpt-4.1-mini",version="test",
+            max_input_tokens=1000,max_output_tokens=500,
+            input_rate_micro_per_million=1_000_000,
+            output_rate_micro_per_million=4_000_000)
+        gate=NIABudgetedDraft(adapter=Adapter(),connection_factory=lambda:None)
+        with self.assertRaisesRegex(ValueError,"match adapter"):
+            gate.reply_with_policy("olá",operation_id="test",synthetic=True,
+                policy=policy,max_input_tokens=1000,max_output_tokens=100)
+
     def test_model_mismatch_rejected(self):
         class Adapter:
             model="other"
