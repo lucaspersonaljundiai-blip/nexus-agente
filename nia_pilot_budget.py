@@ -79,6 +79,18 @@ class PilotBudget:
         db = sqlite3.connect(uri, uri=True, timeout=5, isolation_level=None)
         db.execute("PRAGMA busy_timeout=5000")
         db.execute("PRAGMA synchronous=FULL")
+        # Recheck after opening: detect a path swap during sqlite3.connect.
+        # This narrows, but does not eliminate, filesystem TOCTOU races.
+        try:
+            after = os.stat(self.path, follow_symlinks=False)
+            if os.path.islink(self.path) or (
+                self._file_identity is not None and
+                (after.st_dev, after.st_ino) != self._file_identity
+            ) or (after.st_dev, after.st_ino) != (stat.st_dev, stat.st_ino):
+                raise RuntimeError("Budget ledger changed during connect; fail closed")
+        except BaseException:
+            db.close()
+            raise
         return db
 
     def pending_reservations(self):
