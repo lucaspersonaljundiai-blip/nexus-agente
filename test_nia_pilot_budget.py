@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from nia_pilot_budget import PilotBudget, BudgetExceeded
 
 class BudgetTests(unittest.TestCase):
@@ -34,6 +35,28 @@ class BudgetTests(unittest.TestCase):
     def test_invalid_amount(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         with self.assertRaises(ValueError): b.reserve(0)
+    def test_concurrent_reservations_cannot_exceed_cap(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        def attempt(i):
+            try:
+                b.reserve(30,operation_id=f"job-{i}")
+                return True
+            except BudgetExceeded:
+                return False
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            accepted=list(pool.map(attempt,range(12)))
+        self.assertEqual(sum(accepted),3)
+        self.assertEqual(b.reserved_micro_usd(),90)
+
+    def test_concurrent_replay_is_idempotent(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        def attempt(_):
+            return b.reserve(60,operation_id="same")
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            results=list(pool.map(attempt,range(12)))
+        self.assertEqual(results,["same"]*12)
+        self.assertEqual(b.reserved_micro_usd(),60)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
