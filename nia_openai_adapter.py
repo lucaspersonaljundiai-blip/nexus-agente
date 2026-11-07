@@ -36,6 +36,8 @@ class NIAOpenAI:
         payload = {"model": self.model, "instructions": system_instruction,
                    "input": message, "store": False, "max_output_tokens": 250}
         if self.transport is not None:
+            if self.allow_network:
+                raise RuntimeError("Network transport blocked pending independent security review")
             response = self.transport(payload)
         else:
             # No paid calls until an atomic, persistent budget ledger is validated.
