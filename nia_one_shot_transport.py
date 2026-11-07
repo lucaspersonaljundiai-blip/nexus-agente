@@ -7,6 +7,7 @@ No patient data. No automatic retry. No deployment in this change.
 import json
 import os
 from urllib.request import Request, urlopen
+from nia_openai_adapter import DEFAULT_INSTRUCTIONS
 
 ENDPOINT = "https://api.openai.com/v1/responses"
 
@@ -31,8 +32,8 @@ class OneShotResponsesTransport:
             raise ValueError("Model or output limits not approved")
         if not isinstance(payload["input"], str) or not payload["input"].strip() or len(payload["input"]) > 2000:
             raise ValueError("Only short synthetic input is supported")
-        if not isinstance(payload["instructions"], str) or not payload["instructions"].strip():
-            raise ValueError("Instructions required")
+        if payload["instructions"] != DEFAULT_INSTRUCTIONS:
+            raise ValueError("Only fixed reviewed instructions allowed")
         key = os.environ.get("OPENAI_API_KEY", "")
         if not key or not key.startswith("sk-"):
             raise RuntimeError("Backend API credential unavailable")
