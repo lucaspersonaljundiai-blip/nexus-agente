@@ -8,6 +8,7 @@ class BudgetTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.path=os.path.join(self.tmp.name,"budget.sqlite")
+        PilotBudget.provision_new(self.path,limit_micro_usd=100)
     def tearDown(self):
         self.tmp.cleanup()
     def test_reservation_survives_reopen(self):
@@ -162,6 +163,23 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(sum(results),1)
         self.assertIn(b.cost_summary()["confirmed_micro_usd"],(20,30))
         self.assertEqual(b.reserved_micro_usd(),80)
+
+    def test_missing_ledger_never_recreated(self):
+        os.unlink(self.path)
+        with self.assertRaises(FileNotFoundError):
+            PilotBudget(self.path,limit_micro_usd=100)
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_missing_ledger_blocks_reserve(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        os.unlink(self.path)
+        with self.assertRaises(FileNotFoundError):
+            b.reserve(10,operation_id="after-loss")
+        self.assertFalse(os.path.exists(self.path))
+
+    def test_explicit_provision_refuses_existing_file(self):
+        with self.assertRaises(FileExistsError):
+            PilotBudget.provision_new(self.path,limit_micro_usd=100)
 
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
