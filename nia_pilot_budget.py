@@ -40,6 +40,16 @@ class PilotBudget:
             stored = row[0]
             if stored != self.limit:
                 raise ValueError("Budget mismatch; refuse silent reset")
+            total = db.execute("SELECT COALESCE(SUM(amount_micro), 0) FROM reservations").fetchone()[0]
+            if type(total) is not int or total < 0 or total > self.limit:
+                raise ValueError("Budget ledger over limit or invalid")
+            invalid_cost = db.execute(
+                "SELECT COUNT(*) FROM confirmed_costs c "
+                "LEFT JOIN reservations r ON r.id=c.id "
+                "WHERE r.id IS NULL OR c.amount_micro > r.amount_micro"
+            ).fetchone()[0]
+            if invalid_cost:
+                raise ValueError("Budget ledger cost evidence inconsistent")
         stat = os.stat(self.path, follow_symlinks=False)
         if not os.path.isfile(self.path) or os.path.islink(self.path):
             raise ValueError("Budget ledger must be a regular file, not a symlink")
