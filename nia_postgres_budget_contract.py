@@ -269,3 +269,38 @@ def list_unreconciled_operations(connection_factory, *, limit=100):
         return [{"operation_id":op,"reserved_micro_usd":amount} for op,amount in rows]
     finally:
         connection.close()
+
+def audit_budget_integrity(connection_factory, *, limit_micro_usd):
+    """Read-only integrity gate; any mismatch blocks external transport."""
+    if type(limit_micro_usd) is not int or limit_micro_usd <= 0:
+        raise ValueError("Invalid limit")
+    connection=connection_factory()
+    try:
+        if getattr(connection,"autocommit",None) is not False:
+            raise ValueError("Explicit transaction required")
+        with connection.cursor() as cur:
+            cur.execute("SELECT limit_micro FROM nia_budget_config WHERE id=1 FOR SHARE")
+            config=cur.fetchone()
+            if config is None or config[0] != limit_micro_usd:
+                raise ValueError("Global budget mismatch")
+            cur.execute("SELECT COALESCE(SUM(amount_micro),0) FROM nia_budget_reservations")
+            reserved=cur.fetchone()[0]
+            cur.execute(
+                "SELECT COUNT(*) FROM nia_budget_confirmations c "
+                "JOIN nia_budget_reservations r ON r.operation_id=c.operation_id "
+                "WHERE c.amount_micro>r.amount_micro"
+            )
+            invalid_costs=cur.fetchone()[0]
+            cur.execute(
+                "SELECT COUNT(*) FROM nia_budget_dispatches d "
+                "LEFT JOIN nia_budget_reservations r ON r.operation_id=d.operation_id "
+                "WHERE r.operation_id IS NULL"
+            )
+            orphan_dispatches=cur.fetchone()[0]
+        connection.rollback()
+        if reserved < 0 or reserved > limit_micro_usd or invalid_costs or orphan_dispatches:
+            raise ValueError("Budget ledger integrity failed")
+        return {"valid":True,"reserved_micro_usd":reserved,
+                "remaining_capacity_micro_usd":limit_micro_usd-reserved}
+    finally:
+        connection.close()
