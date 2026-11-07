@@ -57,6 +57,22 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(results,["same"]*12)
         self.assertEqual(b.reserved_micro_usd(),60)
 
+    def test_reopen_after_unfinished_operation_keeps_reservation(self):
+        first=PilotBudget(self.path,limit_micro_usd=100)
+        first.reserve(80,operation_id="pending-api-call")
+        del first
+        recovered=PilotBudget(self.path,limit_micro_usd=100)
+        self.assertEqual(recovered.reserved_micro_usd(),80)
+        with self.assertRaises(BudgetExceeded):
+            recovered.reserve(21,operation_id="new-call")
+        self.assertEqual(recovered.reserve(80,operation_id="pending-api-call"),"pending-api-call")
+
+    def test_invalid_operation_id_does_not_spend(self):
+        budget=PilotBudget(self.path,limit_micro_usd=100)
+        with self.assertRaises(ValueError):
+            budget.reserve(10,operation_id="x"*129)
+        self.assertEqual(budget.reserved_micro_usd(),0)
+
     def test_exact_limit(self):
         b=PilotBudget(self.path,limit_micro_usd=100)
         b.reserve(100,operation_id="one")
