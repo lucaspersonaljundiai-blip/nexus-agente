@@ -10,5 +10,8 @@ def prepare_pilot_response(message, *, adapter=None, consent=False, synthetic_on
         return {"kind": "handoff", "status": result.status,
                 "text": result.text, "send_performed": False,
                 "booking_performed": False}
+    if result.status != "draft_only":
+        return {"kind": "handoff", "status": result.status, "text": result.text,
+                "send_performed": False, "booking_performed": False}
     return {"kind": "text_draft", "status": result.status, "text": result.text,
             "send_performed": False, "booking_performed": False}
