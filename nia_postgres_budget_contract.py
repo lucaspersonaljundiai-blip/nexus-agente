@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS nia_budget_reservations (
     amount_micro BIGINT NOT NULL CHECK (amount_micro > 0),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+CREATE TABLE IF NOT EXISTS nia_budget_dispatches (
+    operation_id TEXT PRIMARY KEY REFERENCES nia_budget_reservations(operation_id),
+    claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
 CREATE TABLE IF NOT EXISTS nia_budget_confirmations (
     operation_id TEXT PRIMARY KEY REFERENCES nia_budget_reservations(operation_id),
     amount_micro BIGINT NOT NULL CHECK (amount_micro >= 0),
@@ -125,3 +129,34 @@ def reconcile_commit_outcome(connection_factory, *, operation_id, amount_micro_u
     if recorded != amount_micro_usd:
         return "conflict"
     return "committed"
+
+def claim_draft_once(connection_factory, *, operation_id):
+    """Durable at-most-once claim, committed before invoking the draft adapter.
+
+    A crash after claim can lose the draft; no automatic retries or refunds.
+    """
+    if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
+        raise ValueError("Invalid operation ID")
+    connection = connection_factory()
+    try:
+        if getattr(connection, "autocommit", None) is not False:
+            raise ValueError("Explicit transaction required")
+        with connection.cursor() as cur:
+            cur.execute(
+                "INSERT INTO nia_budget_dispatches (operation_id) "
+                "SELECT operation_id FROM nia_budget_reservations WHERE operation_id=%s "
+                "ON CONFLICT (operation_id) DO NOTHING RETURNING operation_id",
+                (operation_id,))
+            claimed = cur.fetchone()
+        connection.commit()
+        if claimed is None:
+            raise RuntimeError("Draft already claimed or reservation missing")
+        return operation_id
+    except BaseException:
+        try:
+            connection.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        connection.close()
