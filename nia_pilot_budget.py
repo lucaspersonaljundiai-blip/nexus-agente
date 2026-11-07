@@ -25,6 +25,7 @@ class PilotBudget:
         with self._connect() as db:
             db.execute("CREATE TABLE IF NOT EXISTS budget_config (id INTEGER PRIMARY KEY CHECK(id=1), limit_micro INTEGER NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, amount_micro INTEGER NOT NULL CHECK(amount_micro>0), created_at INTEGER NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS confirmed_costs (id TEXT PRIMARY KEY REFERENCES reservations(id), amount_micro INTEGER NOT NULL CHECK(amount_micro>=0), evidence_ref TEXT NOT NULL, confirmed_at INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO budget_config (id, limit_micro) VALUES (1, ?)", (self.limit,))
             stored = db.execute("SELECT limit_micro FROM budget_config WHERE id=1").fetchone()[0]
             if stored != self.limit:
@@ -45,6 +46,47 @@ class PilotBudget:
         return [{"operation_id": operation_id, "reserved_micro_usd": amount,
                  "created_at": created_at, "status": "unreconciled"}
                 for operation_id, amount, created_at in rows]
+
+    def confirm_cost(self, operation_id, amount_micro_usd, *, evidence_ref):
+        """Record externally verified cost without releasing reservation capacity.
+
+        Evidence is supplied by the operator; this method cannot verify provider
+        billing and deliberately never refunds or frees reserved budget.
+        """
+        if not isinstance(operation_id, str) or not operation_id:
+            raise ValueError("Invalid operation ID")
+        if type(amount_micro_usd) is not int or amount_micro_usd < 0:
+            raise ValueError("Invalid confirmed cost")
+        if not isinstance(evidence_ref, str) or not evidence_ref.strip() or len(evidence_ref) > 256:
+            raise ValueError("Evidence reference required")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                reservation = db.execute("SELECT amount_micro FROM reservations WHERE id=?", (operation_id,)).fetchone()
+                if reservation is None:
+                    raise ValueError("Unknown reservation")
+                if amount_micro_usd > reservation[0]:
+                    raise ValueError("Cost exceeds reservation; reconciliation required")
+                existing = db.execute("SELECT amount_micro, evidence_ref FROM confirmed_costs WHERE id=?", (operation_id,)).fetchone()
+                if existing is not None:
+                    if existing != (amount_micro_usd, evidence_ref):
+                        raise ValueError("Conflicting cost evidence")
+                else:
+                    db.execute("INSERT INTO confirmed_costs VALUES (?,?,?,?)",
+                               (operation_id, amount_micro_usd, evidence_ref, int(time.time())))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+
+    def cost_summary(self):
+        """Local evidence summary; not an OpenAI billing statement."""
+        with self._connect() as db:
+            confirmed = db.execute("SELECT COALESCE(SUM(amount_micro),0) FROM confirmed_costs").fetchone()[0]
+            pending = db.execute("SELECT COUNT(*) FROM reservations WHERE id NOT IN (SELECT id FROM confirmed_costs)").fetchone()[0]
+        return {"confirmed_micro_usd": confirmed,
+                "reserved_micro_usd": self.reserved_micro_usd(),
+                "unreconciled_operations": pending}
 
     def reserved_micro_usd(self):
         with self._connect() as db:
