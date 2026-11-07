@@ -20,6 +20,7 @@ on:
       - 'test_nia_cost_ceiling.py'
       - 'nia_approved_rate_policy.py'
       - 'nia_synthetic_pipeline.py'
+      - 'nia_paid_pilot_approval.py'
       - '.github/workflows/nia-openai-offline.yml'
   workflow_dispatch:
 permissions:
