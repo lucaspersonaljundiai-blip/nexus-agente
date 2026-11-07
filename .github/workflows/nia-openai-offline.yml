@@ -4,6 +4,8 @@ on:
     paths:
       - 'nia_openai_adapter.py'
       - 'test_nia_openai_adapter.py'
+      - 'nia_offline_router.py'
+      - 'test_nia_offline_router.py'
       - '.github/workflows/nia-openai-offline.yml'
   workflow_dispatch:
 permissions:
@@ -20,4 +22,4 @@ jobs:
       - name: Run isolated tests without secrets
         env:
           OPENAI_API_KEY: ''
-        run: python -m unittest -v test_nia_openai_adapter
+        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router
