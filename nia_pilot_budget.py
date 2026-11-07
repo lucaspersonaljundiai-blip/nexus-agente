@@ -26,11 +26,10 @@ class PilotBudget:
         if not os.path.isfile(path):
             raise FileNotFoundError("Budget ledger missing; automatic recreation forbidden")
         with self._connect() as db:
-            db.execute("CREATE TABLE IF NOT EXISTS budget_config (id INTEGER PRIMARY KEY CHECK(id=1), limit_micro INTEGER NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, amount_micro INTEGER NOT NULL CHECK(amount_micro>0), created_at INTEGER NOT NULL)")
-            db.execute("CREATE TABLE IF NOT EXISTS confirmed_costs (id TEXT PRIMARY KEY REFERENCES reservations(id), amount_micro INTEGER NOT NULL CHECK(amount_micro>=0), evidence_ref TEXT NOT NULL, confirmed_at INTEGER NOT NULL)")
-            db.execute("INSERT OR IGNORE INTO budget_config (id, limit_micro) VALUES (1, ?)", (self.limit,))
-            stored = db.execute("SELECT limit_micro FROM budget_config WHERE id=1").fetchone()[0]
+            row = db.execute("SELECT limit_micro FROM budget_config WHERE id=1").fetchone()
+            if row is None:
+                raise ValueError("Budget ledger not initialized")
+            stored = row[0]
             if stored != self.limit:
                 raise ValueError("Budget mismatch; refuse silent reset")
 
