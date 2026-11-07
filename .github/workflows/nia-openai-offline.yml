@@ -16,6 +16,8 @@ on:
       - 'test_nia_postgres_budget_integration.py'
       - 'nia_postgres_draft_gate.py'
       - 'test_nia_postgres_draft_gate.py'
+      - 'nia_cost_ceiling.py'
+      - 'test_nia_cost_ceiling.py'
       - '.github/workflows/nia-openai-offline.yml'
   workflow_dispatch:
 permissions:
@@ -32,7 +34,7 @@ jobs:
       - name: Run isolated tests without secrets
         env:
           OPENAI_API_KEY: ''
-        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot test_nia_pilot_budget test_nia_postgres_budget_contract test_nia_postgres_draft_gate
+        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot test_nia_pilot_budget test_nia_postgres_budget_contract test_nia_postgres_draft_gate test_nia_cost_ceiling
 
   postgres-disposable:
     runs-on: ubuntu-latest
