@@ -40,6 +40,16 @@ class GateTests(unittest.TestCase):
                 gate.reply("olá",operation_id="one",reserve_micro_usd=100,synthetic=True)
             reserve.assert_called_once()
 
+    def test_same_instance_replay_never_calls_adapter_twice(self):
+        adapter=Adapter()
+        with patch("nia_postgres_draft_gate.reserve_postgres_atomic") as reserve:
+            gate=NIABudgetedDraft(adapter=adapter,connection_factory=lambda:None)
+            gate.reply("olá",operation_id="one",reserve_micro_usd=100,synthetic=True)
+            with self.assertRaisesRegex(RuntimeError,"Duplicate"):
+                gate.reply("olá",operation_id="one",reserve_micro_usd=100,synthetic=True)
+            reserve.assert_called_once()
+        self.assertEqual(adapter.calls,1)
+
     def test_real_traffic_rejected(self):
         adapter=Adapter()
         gate=NIABudgetedDraft(adapter=adapter,connection_factory=lambda:None)
