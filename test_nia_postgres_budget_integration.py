@@ -8,7 +8,7 @@ import os
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
-from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, BudgetExceeded
+from nia_postgres_budget_contract import SCHEMA, reserve_postgres, inspect_reservation, reconcile_commit_outcome, reserve_postgres_atomic, CommitOutcomeUnknown, BudgetExceeded
 
 DSN = os.environ.get("NIA_TEST_POSTGRES_DSN")
 try:
@@ -106,6 +106,31 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         self.assertEqual(inspect_reservation(lambda:psycopg.connect(DSN),operation_id="committed"),55)
         with psycopg.connect(DSN) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_reservations").fetchone()[0],1)
+
+    def test_commit_succeeds_but_ack_lost(self):
+        class LostAckConnection:
+            def __init__(self, real):
+                self.real=real
+                self.autocommit=real.autocommit
+            def cursor(self): return self.real.cursor()
+            def commit(self):
+                self.real.commit()
+                raise ConnectionError("simulated lost COMMIT acknowledgement")
+            def rollback(self): return self.real.rollback()
+            def close(self): return self.real.close()
+        with self.assertRaises(CommitOutcomeUnknown):
+            reserve_postgres_atomic(
+                lambda: LostAckConnection(psycopg.connect(DSN)),
+                operation_id="lost-ack",amount_micro_usd=70,limit_micro_usd=100)
+        self.assertEqual(reconcile_commit_outcome(
+            lambda:psycopg.connect(DSN),operation_id="lost-ack",
+            amount_micro_usd=70),"committed")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_reservations WHERE operation_id='lost-ack'"
+            ).fetchone()[0],1)
+        with self.assertRaises(BudgetExceeded):
+            self._reserve("would-exceed",31)
 
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
