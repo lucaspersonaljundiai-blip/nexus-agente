@@ -17,6 +17,8 @@ def prepare_budgeted_synthetic_draft(message, *, adapter, connection_factory,
         raise ValueError("Reviewed rate policy required")
     if not isinstance(operation_id, str) or not operation_id or len(operation_id)>128:
         raise ValueError("Unique operation ID required")
+    if not callable(getattr(adapter, "reply", None)):
+        raise ValueError("Draft adapter required")
     gate = NIABudgetedDraft(adapter=adapter, connection_factory=connection_factory,
                             limit_micro_usd=limit_micro_usd)
     class BudgetedAdapter:
