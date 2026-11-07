@@ -16,6 +16,7 @@ class NIABudgetedDraft:
         self.adapter = adapter
         self.connection_factory = connection_factory
         self.limit_micro_usd = limit_micro_usd
+        self._used_operations = set()
 
     def reply(self, message, *, operation_id, reserve_micro_usd, synthetic=False):
         if synthetic is not True:
@@ -26,6 +27,14 @@ class NIABudgetedDraft:
             raise ValueError("Positive worst-case reservation required")
         # The caller must supply a conservative worst-case amount calculated
         # independently. No pricing estimate is invented by this gate.
+        # A replay of the same operation_id could otherwise generate a second
+        # draft against a single reservation. This gate is strictly single-use.
+        # Durable dispatch state is needed before any paid transport is enabled.
+        if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
+            raise ValueError("Unique operation ID required")
+        if operation_id in self._used_operations:
+            raise RuntimeError("Duplicate draft operation blocked")
+        self._used_operations.add(operation_id)
         reserve_postgres_atomic(
             self.connection_factory, operation_id=operation_id,
             amount_micro_usd=reserve_micro_usd,
