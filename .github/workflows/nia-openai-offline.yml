@@ -9,6 +9,8 @@ on:
       - 'nia_pilot_bridge.py'
       - 'test_nia_pilot_bridge.py'
       - 'test_nia_synthetic_pilot.py'
+      - 'nia_pilot_budget.py'
+      - 'test_nia_pilot_budget.py'
       - '.github/workflows/nia-openai-offline.yml'
   workflow_dispatch:
 permissions:
@@ -25,4 +27,4 @@ jobs:
       - name: Run isolated tests without secrets
         env:
           OPENAI_API_KEY: ''
-        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot
+        run: python -m unittest -v test_nia_openai_adapter test_nia_offline_router test_nia_pilot_bridge test_nia_synthetic_pilot test_nia_pilot_budget
