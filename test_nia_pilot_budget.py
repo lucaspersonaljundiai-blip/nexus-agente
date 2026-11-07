@@ -219,7 +219,9 @@ class BudgetTests(unittest.TestCase):
             if not swapped[0]:
                 swapped[0]=True
                 os.rename(self.path,self.path+".old")
-                PilotBudget.provision_new(self.path,limit_micro_usd=100)
+                with real_connect(self.path) as replacement:
+                    replacement.execute("CREATE TABLE budget_config (id INTEGER PRIMARY KEY, limit_micro INTEGER NOT NULL)")
+                    replacement.execute("INSERT INTO budget_config VALUES (1,100)")
             return connection
         with patch("nia_pilot_budget.sqlite3.connect",side_effect=swapping_connect):
             with self.assertRaisesRegex(RuntimeError,"changed during connect"):
