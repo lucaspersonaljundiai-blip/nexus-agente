@@ -1,0 +1,43 @@
+# Projeto NEXUS — cartão de triagem para Úrsula (sem envio)
+**Data da compilação:** 07/11/2026. **Estado:** roteiro INTERNO, sem autorização de abordar, sem conversa ou parceria comprovada. 
+**Fontes de verdade:** [issue #168 — pesquisa e histórico](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), especialmente [matriz R01–R10/A01–A10/C01–C10](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168#issuecomment-6444011258); [issue #169 — roteiro](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169). 
+Esta é **uma fila operacional de referências existentes**, não cadastro novo, nem evidência de revalidação integral de 30 canais hoje. Contato publicado/CTA institucional não comprova recebimento nem disponibilidade do setor de pesquisas; reabrir fonte no dia da eventual abordagem.
+
+## 1. Quadro enxuto: 3 fornecedores/representantes + 3 contadores + 3 consultores
+| Fila | Código histórico | Organização / região | WhatsApp comercial já documentado no histórico | Fonte / avaliação |
+|---|---|---|---|---|
+| R1 | **R05** | Dental Uniodonto, **Jundiaí** (distribuidora, não representante autônoma) | **(11) 94558-9882** | [Contato institucional](https://dentaluniodontojundiai.com.br/fale-conosco). Pedir responsável por relacionamento com clínicas, não assumir que o SAC é setor de parcerias. |
+| R2 | **R04** | Amanda Oliveira / Multdigital, Pirassununga (representação profissional) | **(19) 99817-2574** | [Fabricante / contatos oficiais](https://multblock.com.br/). É contato profissional de representante; confirmar atuação na região antes da entrevista. |
+| R3 | **R06** | World Odonto, Itu (distribuidora) | **(11) 97490-1446** | [Fale conosco](https://dentalworld.com.br/fale-conosco). **Nunca reutilizar número antigo (11) 92641-5939.** |
+| A1 | **A01** | Consultiva Contabilidade / APCD, **Jundiaí** | **(11) 93905-2840** | [APCD](https://www.apcd.org.br/beneficios/consultiva-contabilidade): atende odontologia, unidade Jundiaí; atendimento comercial, não decisor de parceria comprovado. |
+| A2 | **A02** | Planemp, **Jundiaí** | **(11) 96853-6468** | [Contato institucional](https://planemp.com.br/contato/). Atuação com serviços médicos/odontológicos declarada no site. |
+| A3 | **A03** | Insight Contábil, **Jundiaí** | **(11) 93211-0102** | [Site institucional](https://insightcontabil.com.br/). Serviço para dentistas descrito no histórico; não inferir cliente específico. |
+| C1 | **C11 RESERVA** | DO! Consultoria, São Paulo | **(11) 97452-0752** | [Consultoria para dentistas](https://doconsultoria.com.br/gestao-e-marketing-para-dentistas/), botão WhatsApp publicado. **Fora dos 30 originais**, sem duplicar C01–C10. |
+| C2 | **C13 RESERVA** | Consultoria para Dentistas, São Paulo | **(11) 2502-0806** | [Contato institucional](https://www.consultoriaparadentistas.com.br/contato/), página verificada em 07/11; **fora dos 30 originais**. |
+| C3 | **C06** | Grupo Tomaz, São Paulo | **(11) 99805-6748** | [Site institucional](https://www.tomazmkt.com.br/), botão WhatsApp. “Seja nosso parceiro” é formulário não submetido; “Parcerias 3G” é **curso pago**, NÃO oportunidade de parceria gratuita comprovada. |
+
+**Backup geográfico, sem acrescentar ao lote de nove:** **R22 Ferraz Web/Dental Ferraz, Jundiaí**, WhatsApp institucional **(11) 94581-7755**; [contato e alias](https://ferraz.ind.br/contato/) — um único prospect apesar dos domínios/identidades jurídicas associados. **R02 Sueli/Ultradent** cobre Jundiaí; CTA WhatsApp individual identificado no histórico em 29/10, mas reconfirmação atual do botão pendente. **C02 Gestão VPRO**, **C03 Zenith**, **C04 Telivra**, **C08 SucessOdonto**, **C09 GestorSaúde360** e **C10 MedConsulting** exigem prudência por potencial sobreposição tecnológica; **NÃO usar esta fila para apresentar detalhes do produto NEXUS**.
+
+## 2. Ordem recomendada para **preparar** a primeira abordagem
+**A01 (APCD/Jundiaí) → R05 (fornecedor local) → C11 (consultoria odontológica).** Alternativas por categoria: A02/A03, R22 (reserva Jundiaí) ou R04/R06, C13/C06. Esta ordem **não é autorização de contato** e não pressupõe telefone ou recepção ativos. Verificar conflito de interesse e se há canal próprio para pesquisas antes de enviar.
+
+## 3. Mensagens WhatsApp D0 — RASCUNHOS, NÃO ENVIAR SEM AUTORIZAÇÃO
+**Representante/fornecedor:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Estamos ouvindo profissionais que conhecem a rotina de clínicas odontológicas sobre faltas, horários vagos e agendamento. Vocês teriam alguém que converse com gestores de clínicas e possa responder duas perguntas rápidas? Não pedimos dados de pacientes nem contatos de clientes. Se não for o setor adequado, agradeço a orientação.”
+
+**Contabilidade odontológica:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS. Estamos preparando uma pesquisa breve sobre dificuldades administrativas de clínicas odontológicas. Como o escritório atua nesse mercado, quem seria a pessoa apropriada para uma conversa de cinco minutos, sem compromisso? Não pediremos informações de clientes ou pacientes.”
+
+**Consultoria de gestão:** “Olá! Sou Úrsula, da equipe do Projeto NEXUS. Estamos pesquisando como clínicas odontológicas lidam com cancelamentos, remarcações e recepção. Existe alguém que trabalhe com gestores de clínicas e possa conversar rapidamente sobre problemas gerais do setor? Não queremos dados de clientes nem oferecer produto nesta primeira conversa.”
+
+**Se a pessoa aceitar:** perguntar só (a) “Vocês têm contato profissional com responsáveis pela administração de clínicas?”; (b) “Em termos gerais, sem identificar ninguém, qual o maior problema hoje com agenda, faltas e horários vagos?”. Registrar a resposta **sem dados de pacientes nem listas de clientes**. Se surgir oportunidade de reunião, solicitar autorização para retorno. Nunca alegar que piloto, integrações, comissões, publicidade ou faturamento estão garantidos.
+
+## 4. Ligação humana — apenas depois de WhatsApp real e 2 dias úteis completos
+- **Bloqueios de D0:** linha comercial própria do NEXUS **ainda pendente**; autorização aplicável necessária. Não usar Meta/WhatsApp de testes e não usar contato pessoal não validado. **Não há envios executados**.
+- **D0:** WhatsApp individual realmente enviado; guardar data/hora, identificador do canal, a versão enviada e responsável pelo envio. Se não houve envio, **não iniciar contagem** e nunca dizer “mandei mensagem”.
+- **D1 e D2:** dois **dias úteis completos** após D0, sem resposta/recusa. Resposta ou oposição cancela ligação; respeitar feriados locais e preferência do destinatário.
+- **D3 (ou depois):** **uma** ligação humana **somente se aprovada**, em horário comercial: “Bom dia! Sou Úrsula, do Projeto NEXUS. Entramos em contato por WhatsApp há alguns dias para uma pesquisa breve sobre rotina de clínicas odontológicas. Posso falar por dois minutos com quem cuida do relacionamento com clínicas, ou prefere que não retornemos?”. Sem resposta, encerrar e não insistir automaticamente.
+- **Registro mínimo:** ID existente, organização, URL da fonte, categoria, canal/versão, D0 real (ou “não enviado”), resposta (positiva/pedido de informação/negativa/ambígua/sem resposta), autorização, D3 elegível (ou “não”), oposição, próximo passo. Não registrar nome de paciente, prontuário, WhatsApp pessoal de terceiro nem credenciais.
+
+## 5. Alerta C03 Zenith — novidade material em 07/11
+O domínio [ZenithApp](https://zenithapp.com.br/) apresenta **IA copiloto, atendimento WhatsApp, agenda integrada ao Clinicorp e confirmações automáticas** (alegações do site, **não testadas**). A [Zenith consultoria odontológica](https://www.zenithconsultoria.com/) permanece sem homepage acessível nesta rodada (HTTP 502), e os domínios [Zenith educação](https://zenith.sc/) e [MBA ZenithApp](https://zenithapp.com.br/lp/mba-online) vinculam profissionais nominalmente. **C03 continua nos 30 originais, mas está em HOLD por sobreposição anunciada e canal não validado, não é contato do lote inicial.** Não inscrever-se em cursos nem compartilhar tecnologia interna.
+
+**Campanha de patrocinadores é distinta:** 50 envios históricos da issue [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180) ≠ 50 entregas; pelo menos 2 bounces históricos, 1 resposta humana negativa da Cantina Jundiaiense já registrada, resposta automática RD Saúde não é interesse. Não confundir com convites a clínicas ou parceiros.
