@@ -1,0 +1,28 @@
+import unittest
+from nia_pilot_bridge import prepare_pilot_response
+
+class Stub:
+    def reply(self, message): return "Olá, como posso ajudar?"
+
+class BridgeTests(unittest.TestCase):
+    def test_scheduling_without_menu(self):
+        r=prepare_pilot_response("Quero agendar")
+        self.assertEqual(r["kind"], "handoff")
+        self.assertFalse(r["booking_performed"])
+    def test_reject_untrusted_menu(self):
+        with self.assertRaises(ValueError):
+            prepare_pilot_response("Quero remarcar", authorized_menu={"kind":"button","does_not_confirm":True,"booking_performed":True,"send_performed":False})
+    def test_accept_trusted_menu_draft(self):
+        menu={"kind":"button","does_not_confirm":True,"booking_performed":False,"send_performed":False,"buttons":[]}
+        r=prepare_pilot_response("Quero agendar", authorized_menu=menu)
+        self.assertEqual(r["kind"],"authorized_menu_draft")
+        self.assertFalse(r["send_performed"])
+    def test_general_draft(self):
+        r=prepare_pilot_response("Olá", adapter=Stub(), consent=True)
+        self.assertEqual(r["status"],"draft_only")
+        self.assertFalse(r["send_performed"])
+    def test_no_consent_fallback(self):
+        r=prepare_pilot_response("Olá", adapter=Stub())
+        self.assertEqual(r["status"],"human_required")
+
+if __name__=="__main__": unittest.main()
