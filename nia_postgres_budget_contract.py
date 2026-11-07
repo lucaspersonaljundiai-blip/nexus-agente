@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS nia_budget_confirmations (
 class BudgetExceeded(RuntimeError):
     pass
 
+class CommitOutcomeUnknown(RuntimeError):
+    """COMMIT failed without proof of rollback; reconcile on a fresh connection."""
+    pass
+
 def reserve_postgres(connection, *, operation_id, amount_micro_usd, limit_micro_usd):
     """DB-API cursor contract; caller owns transaction and must commit on success.
 
@@ -58,20 +62,46 @@ def reserve_postgres(connection, *, operation_id, amount_micro_usd, limit_micro_
                     (operation_id,amount_micro_usd))
     return operation_id
 
-def reserve_postgres_atomic(connection_factory, *, operation_id, amount_micro_usd, limit_micro_usd):
-    """Own the transaction lifecycle: commit success, rollback errors, close.
+def inspect_reservation(connection_factory, *, operation_id):
+    """Read committed state using a fresh connection; does not retry writes."""
+    if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
+        raise ValueError("Invalid operation ID")
+    connection = connection_factory()
+    try:
+        if getattr(connection, "autocommit", None) is not False:
+            raise ValueError("Explicit transaction required")
+        with connection.cursor() as cur:
+            cur.execute(
+                "SELECT amount_micro FROM nia_budget_reservations WHERE operation_id=%s",
+                (operation_id,))
+            row = cur.fetchone()
+        connection.rollback()  # Close the read transaction without changing data.
+        return None if row is None else row[0]
+    finally:
+        connection.close()
 
-    The factory must return a dedicated connection with autocommit=False.
-    Do not retry an ambiguous COMMIT blindly; reconcile by operation_id first.
+
+def reserve_postgres_atomic(connection_factory, *, operation_id, amount_micro_usd, limit_micro_usd):
+    """Commit on success; rollback on pre-commit failure.
+
+    Any exception *during* COMMIT is ambiguous: never retry the reservation
+    automatically. Reconcile via inspect_reservation using a fresh connection.
     """
     connection = connection_factory()
+    commit_started = False
     try:
         result = reserve_postgres(connection, operation_id=operation_id,
                                   amount_micro_usd=amount_micro_usd,
                                   limit_micro_usd=limit_micro_usd)
+        commit_started = True
         connection.commit()
         return result
-    except BaseException:
+    except BaseException as error:
+        if commit_started:
+            # Even a subsequent rollback cannot prove whether COMMIT succeeded.
+            raise CommitOutcomeUnknown(
+                "COMMIT outcome unknown; inspect reservation before retry"
+            ) from error
         try:
             connection.rollback()
         except Exception:
