@@ -28,3 +28,13 @@ def prepare_budgeted_synthetic_draft(message, *, adapter, connection_factory,
                 max_input_tokens=max_input_tokens, max_output_tokens=250)
     return prepare_pilot_response(message, adapter=BudgetedAdapter(),
                                   consent=True, synthetic_only=True)
+
+def prepare_official_rate_synthetic_draft(message, *, adapter, connection_factory,
+                                          operation_id, max_input_tokens,
+                                          limit_micro_usd=5_000_000):
+    """Convenience offline entrypoint with versioned GPT-4.1 mini text rates."""
+    from nia_approved_rate_policy import official_gpt41_mini_text_policy
+    return prepare_budgeted_synthetic_draft(
+        message, adapter=adapter, connection_factory=connection_factory,
+        policy=official_gpt41_mini_text_policy(), operation_id=operation_id,
+        max_input_tokens=max_input_tokens, limit_micro_usd=limit_micro_usd)
