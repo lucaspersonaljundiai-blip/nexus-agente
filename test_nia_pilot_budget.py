@@ -1,0 +1,42 @@
+import os
+import tempfile
+import unittest
+from nia_pilot_budget import PilotBudget, BudgetExceeded
+
+class BudgetTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory()
+        self.path=os.path.join(self.tmp.name,"budget.sqlite")
+    def tearDown(self):
+        self.tmp.cleanup()
+    def test_reservation_survives_reopen(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(70,operation_id="one")
+        self.assertEqual(PilotBudget(self.path,limit_micro_usd=100).reserved_micro_usd(),70)
+    def test_cap_enforced(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(70,operation_id="one")
+        with self.assertRaises(BudgetExceeded): b.reserve(31,operation_id="two")
+        self.assertEqual(b.reserved_micro_usd(),70)
+    def test_idempotent_replay(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        self.assertEqual(b.reserve(70,operation_id="one"),b.reserve(70,operation_id="one"))
+        self.assertEqual(b.reserved_micro_usd(),70)
+    def test_conflicting_replay(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(70,operation_id="one")
+        with self.assertRaises(ValueError): b.reserve(60,operation_id="one")
+    def test_limit_change_rejected(self):
+        PilotBudget(self.path,limit_micro_usd=100)
+        with self.assertRaises(ValueError): PilotBudget(self.path,limit_micro_usd=200)
+    def test_no_memory_ledger(self):
+        with self.assertRaises(ValueError): PilotBudget(":memory:")
+    def test_invalid_amount(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        with self.assertRaises(ValueError): b.reserve(0)
+    def test_exact_limit(self):
+        b=PilotBudget(self.path,limit_micro_usd=100)
+        b.reserve(100,operation_id="one")
+        self.assertEqual(b.reserved_micro_usd(),100)
+        with self.assertRaises(BudgetExceeded): b.reserve(1,operation_id="two")
+if __name__=="__main__": unittest.main()
