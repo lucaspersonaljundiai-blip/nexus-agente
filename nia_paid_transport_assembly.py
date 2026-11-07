@@ -4,6 +4,7 @@ This module deliberately refuses execution until an independent technical
 review approves the exact code and an authorized test environment is ready.
 It makes no HTTP calls, does not read credentials and does not deploy.
 """
+import os
 from nia_one_shot_transport import OneShotResponsesTransport
 from nia_openai_adapter import NIAOpenAI
 from nia_postgres_draft_gate import NIABudgetedDraft
@@ -36,8 +37,8 @@ def build_one_shot_review_candidate(*, connection_factory, technical_approval=Fa
     This prepares an executable candidate but does not invoke the API.
     Independent review must verify the exact SHA and authorized test environment.
     """
-    if technical_approval is not True:
-        raise RuntimeError("Independent technical approval required")
+    if technical_approval is not True or os.environ.get("NIA_PAID_PILOT_ENV") != "isolated-approved-test":
+        raise RuntimeError("Independent review and isolated test environment required")
     if not callable(connection_factory):
         raise ValueError("Test PostgreSQL connection factory required")
     if type(limit_micro_usd) is not int or not 0 < limit_micro_usd <= 5_000_000:
