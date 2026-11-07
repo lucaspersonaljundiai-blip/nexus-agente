@@ -36,6 +36,16 @@ class PilotBudget:
         db.execute("PRAGMA synchronous=FULL")
         return db
 
+    def pending_reservations(self):
+        """Read-only list for manual reconciliation; never releases money."""
+        with self._connect() as db:
+            rows = db.execute(
+                "SELECT id, amount_micro, created_at FROM reservations ORDER BY created_at, id"
+            ).fetchall()
+        return [{"operation_id": operation_id, "reserved_micro_usd": amount,
+                 "created_at": created_at, "status": "unreconciled"}
+                for operation_id, amount, created_at in rows]
+
     def reserved_micro_usd(self):
         with self._connect() as db:
             return db.execute("SELECT COALESCE(SUM(amount_micro),0) FROM reservations").fetchone()[0]
