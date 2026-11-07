@@ -40,6 +40,9 @@ class NIAOpenAI:
         if self.transport is not None:
             response = self.transport(payload)
         else:
+            # Until a persistent, atomic budget ledger is implemented and verified,
+            # no direct paid transport is allowed, even with opt-in flags.
+            raise RuntimeError("Paid transport blocked pending durable budget gate")
             if synthetic is not True:
                 raise RuntimeError("Explicit synthetic input attestation required")
             if not self.allow_network:
