@@ -166,3 +166,51 @@ def claim_draft_once(connection_factory, *, operation_id):
         raise
     finally:
         connection.close()
+
+def record_verified_cost(connection_factory, *, operation_id, amount_micro_usd, evidence_ref):
+    """Store operator-verified external billing evidence; never release budget.
+
+    Evidence authenticity is an operator responsibility; this does not query
+    OpenAI billing. All changes use a single PostgreSQL transaction.
+    """
+    if not isinstance(operation_id, str) or not operation_id or len(operation_id)>128:
+        raise ValueError("Invalid operation ID")
+    if type(amount_micro_usd) is not int or amount_micro_usd < 0:
+        raise ValueError("Invalid cost")
+    if not isinstance(evidence_ref, str) or not evidence_ref.strip() or len(evidence_ref)>256:
+        raise ValueError("External billing evidence reference required")
+    connection=connection_factory()
+    commit_started=False
+    try:
+        if getattr(connection,"autocommit",None) is not False:
+            raise ValueError("Explicit transaction required")
+        with connection.cursor() as cur:
+            cur.execute("SELECT amount_micro FROM nia_budget_reservations WHERE operation_id=%s FOR UPDATE",
+                        (operation_id,))
+            reservation=cur.fetchone()
+            if reservation is None:
+                raise ValueError("Unknown reservation")
+            if amount_micro_usd > reservation[0]:
+                raise ValueError("Actual cost exceeds reserved ceiling; halt and investigate")
+            cur.execute("SELECT amount_micro,evidence_ref FROM nia_budget_confirmations WHERE operation_id=%s",
+                        (operation_id,))
+            existing=cur.fetchone()
+            if existing is not None:
+                if existing != (amount_micro_usd,evidence_ref):
+                    raise ValueError("Conflicting billing evidence")
+            else:
+                cur.execute("INSERT INTO nia_budget_confirmations (operation_id,amount_micro,evidence_ref) VALUES (%s,%s,%s)",
+                            (operation_id,amount_micro_usd,evidence_ref))
+        commit_started=True
+        connection.commit()
+        return operation_id
+    except BaseException as error:
+        if commit_started:
+            raise CommitOutcomeUnknown("Billing evidence COMMIT uncertain; reconcile manually") from error
+        try:
+            connection.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
+        connection.close()
