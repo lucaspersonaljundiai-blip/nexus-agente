@@ -1,5 +1,5 @@
 import unittest
-from nia_postgres_budget_contract import reserve_postgres, reserve_postgres_atomic, inspect_reservation, CommitOutcomeUnknown, BudgetExceeded
+from nia_postgres_budget_contract import reserve_postgres, reserve_postgres_atomic, inspect_reservation, reconcile_commit_outcome, CommitOutcomeUnknown, BudgetExceeded
 
 class Cursor:
     def __init__(self, rows):
@@ -72,6 +72,14 @@ class ContractTests(unittest.TestCase):
         self.assertTrue(db.closed)
         self.assertTrue(db.rolled_back)
         self.assertFalse(any("INSERT" in sql for sql,_ in db.cur.calls))
+
+    def test_reconcile_commit_outcome_three_states(self):
+        for row, expected in [((30,), "committed"), (None, "absent"), ((40,), "conflict")]:
+            db=Connection([row])
+            db.rollback=lambda:None
+            db.close=lambda:None
+            self.assertEqual(reconcile_commit_outcome(lambda db=db:db,
+                operation_id="one",amount_micro_usd=30),expected)
 
     def test_autocommit_forbidden(self):
         db=Connection([])
