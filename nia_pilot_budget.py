@@ -1,0 +1,68 @@
+"""Offline SQLite budget reservations for future NIA pilot; no API transport.
+
+Amounts are integer micro-USD. The ledger reserves worst-case cost BEFORE an
+external call, so a crash leaves a conservative reservation, never a refund.
+Not yet connected to any paid transport. No multi-host guarantees.
+"""
+from __future__ import annotations
+import sqlite3
+import time
+import uuid
+
+MICRO_USD = 1_000_000
+
+class BudgetExceeded(RuntimeError):
+    pass
+
+class PilotBudget:
+    def __init__(self, path, *, limit_micro_usd=5 * MICRO_USD):
+        if not isinstance(path, str) or not path or path == ":memory:":
+            raise ValueError("A durable SQLite file path is required")
+        if type(limit_micro_usd) is not int or limit_micro_usd <= 0:
+            raise ValueError("Invalid budget limit")
+        self.path = path
+        self.limit = limit_micro_usd
+        with self._connect() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS budget_config (id INTEGER PRIMARY KEY CHECK(id=1), limit_micro INTEGER NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS reservations (id TEXT PRIMARY KEY, amount_micro INTEGER NOT NULL CHECK(amount_micro>0), created_at INTEGER NOT NULL)")
+            db.execute("INSERT OR IGNORE INTO budget_config (id, limit_micro) VALUES (1, ?)", (self.limit,))
+            stored = db.execute("SELECT limit_micro FROM budget_config WHERE id=1").fetchone()[0]
+            if stored != self.limit:
+                raise ValueError("Budget mismatch; refuse silent reset")
+
+    def _connect(self):
+        db = sqlite3.connect(self.path, timeout=5, isolation_level=None)
+        db.execute("PRAGMA busy_timeout=5000")
+        db.execute("PRAGMA synchronous=FULL")
+        return db
+
+    def reserved_micro_usd(self):
+        with self._connect() as db:
+            return db.execute("SELECT COALESCE(SUM(amount_micro),0) FROM reservations").fetchone()[0]
+
+    def reserve(self, amount_micro_usd, *, operation_id=None):
+        if type(amount_micro_usd) is not int or amount_micro_usd <= 0:
+            raise ValueError("Reservation must be positive integer micro-USD")
+        if amount_micro_usd > self.limit:
+            raise BudgetExceeded("Reservation exceeds budget")
+        operation_id = operation_id or str(uuid.uuid4())
+        if not isinstance(operation_id, str) or not operation_id or len(operation_id) > 128:
+            raise ValueError("Invalid operation ID")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                existing = db.execute("SELECT amount_micro FROM reservations WHERE id=?", (operation_id,)).fetchone()
+                if existing is not None:
+                    if existing[0] != amount_micro_usd:
+                        raise ValueError("Conflicting reservation ID")
+                    db.execute("COMMIT")
+                    return operation_id
+                spent = db.execute("SELECT COALESCE(SUM(amount_micro),0) FROM reservations").fetchone()[0]
+                if spent + amount_micro_usd > self.limit:
+                    raise BudgetExceeded("Budget exhausted")
+                db.execute("INSERT INTO reservations VALUES (?,?,?)", (operation_id, amount_micro_usd, int(time.time())))
+                db.execute("COMMIT")
+                return operation_id
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
