@@ -155,6 +155,10 @@ def main() -> int:
         for row in rows:
             if any(not isinstance(label, dict) for label in row['labels']):
                 raise ValueError('invalid_render_log_label')
+            # All log types must have valid names: a malformed app/build label
+            # cannot be silently excluded as a trustworthy empty request page.
+            if any(not isinstance(label.get('name'), str) for label in row['labels']):
+                raise ValueError('invalid_render_log_label_name')
             types = [label.get('value') for label in row['labels']
                      if label.get('name') == 'type']
             if len(types) != 1 or not isinstance(types[0], str):
