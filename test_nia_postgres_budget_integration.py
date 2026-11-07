@@ -166,6 +166,28 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 "SELECT COUNT(*) FROM nia_budget_dispatches WHERE operation_id='single-use'"
             ).fetchone()[0],1)
 
+    def test_concurrent_dispatch_claim_only_one_wins(self):
+        self._reserve("parallel-claim",50)
+        def attempt(_):
+            try:
+                claim_draft_once(lambda:psycopg.connect(DSN),operation_id="parallel-claim")
+                return True
+            except RuntimeError:
+                return False
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results=list(pool.map(attempt,range(12)))
+        self.assertEqual(sum(results),1)
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute(
+                "SELECT COUNT(*) FROM nia_budget_dispatches WHERE operation_id='parallel-claim'"
+            ).fetchone()[0],1)
+
+    def test_missing_reservation_cannot_claim_dispatch(self):
+        with self.assertRaises(RuntimeError):
+            claim_draft_once(lambda:psycopg.connect(DSN),operation_id="not-reserved")
+        with psycopg.connect(DSN) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM nia_budget_dispatches").fetchone()[0],0)
+
     def test_failed_transaction_rolls_back(self):
         with self.assertRaises(BudgetExceeded):
             self._reserve("too-large",101)
