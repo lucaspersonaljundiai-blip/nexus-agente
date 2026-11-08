@@ -14,6 +14,10 @@ import sys
 from datetime import datetime
 from urllib.parse import urlsplit
 
+# Cap offline evidence imports before parsing to avoid unbounded JSON input.
+# This is a character limit on UTF-8-decoded stdin, not a Render log quota.
+MAX_INPUT_CHARS = 32 * 1024 * 1024
+
 # Exact allowlist only: arbitrary URL path segments can contain patient data.
 # /healthz is liveness only; its HTTP 200 never establishes supervisor/M0 readiness.
 PUBLIC_PATHS = frozenset({
@@ -133,9 +137,12 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, ob
 def main() -> int:
     """Read Render logs JSON on stdin; print only sanitized request rows."""
     try:
-        source = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys,
-                        parse_constant=_reject_nonfinite_json_constant,
-                        parse_float=_parse_finite_json_float)
+        payload = sys.stdin.read(MAX_INPUT_CHARS + 1)
+        if len(payload) > MAX_INPUT_CHARS:
+            raise ValueError('oversized_render_json_input')
+        source = json.loads(payload, object_pairs_hook=_reject_duplicate_json_keys,
+                            parse_constant=_reject_nonfinite_json_constant,
+                            parse_float=_parse_finite_json_float)
         if isinstance(source, dict):
             # An upstream error cannot prove zero requests, even when a response
             # also contains a syntactically empty logs array.
@@ -245,7 +252,7 @@ def main() -> int:
         request_facts.sort(key=evidence_order)
         print(json.dumps({'requests': request_facts}, sort_keys=True))
         return 0
-    except (ValueError, UnicodeError, OSError):
+    except (ValueError, UnicodeError, OSError, RecursionError):
         print(json.dumps({'requests': [], 'error': 'invalid_input'}, sort_keys=True))
         return 2
 
