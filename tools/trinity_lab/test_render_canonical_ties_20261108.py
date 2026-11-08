@@ -76,9 +76,7 @@ class CanonicalEqualTimeOrderTests(unittest.TestCase):
     def test_duplicate_id_distinct_instant_still_fails_closed(self):
         a = request('SYNTHETIC_PRIVATE_ID', '2026-11-08T08:01:02.1Z')
         b = request('SYNTHETIC_PRIVATE_ID', '2026-11-08T08:01:02.2Z')
-        with self.assertRaisesRegex(ValueError, '^contradictory_duplicate_log
-    unittest.main(verbosity=2)
-):
+        with self.assertRaisesRegex(ValueError, '^contradictory_duplicate_log$'):
             tool.reconcile([page(a, b)], START, END)
 
     def test_unique_id_keeps_original_timestamp_representation(self):
