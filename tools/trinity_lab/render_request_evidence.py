@@ -8,6 +8,7 @@ It does not prove login, Google Calendar access, or M0/E2E completion.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from datetime import datetime
@@ -111,6 +112,14 @@ def _reject_nonfinite_json_constant(value: str) -> None:
     raise ValueError('nonfinite_json_constant')
 
 
+def _parse_finite_json_float(value: str) -> float:
+    """Reject valid JSON numeric exponents that overflow Python float to inf."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('nonfinite_json_number')
+    return number
+
+
 def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Reject ambiguous JSON objects before interpreting Render log pagination."""
     unique: dict[str, object] = {}
@@ -125,7 +134,8 @@ def main() -> int:
     """Read Render logs JSON on stdin; print only sanitized request rows."""
     try:
         source = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys,
-                        parse_constant=_reject_nonfinite_json_constant)
+                        parse_constant=_reject_nonfinite_json_constant,
+                        parse_float=_parse_finite_json_float)
         if isinstance(source, dict):
             # An upstream error cannot prove zero requests, even when a response
             # also contains a syntactically empty logs array.
