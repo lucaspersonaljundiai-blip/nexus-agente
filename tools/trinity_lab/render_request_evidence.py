@@ -215,6 +215,18 @@ def main() -> int:
                 seen_requests[identity] = signature
                 accepted_indexes[identity] = len(request_facts)
                 request_facts.append(safe)
+        # Render may emit rows in either order. Export a canonical,
+        # chronological order so two equivalent, complete pages yield the
+        # same sanitized evidence without using private IDs/raw paths.
+        # All accepted CLI requests have strict UTC stamps of up to 9 digits.
+        def evidence_order(row: dict[str, object]) -> tuple:
+            stamp = row['timestamp_utc']
+            base, separator, fraction = stamp[:-1].partition('.')
+            return (base, fraction.ljust(9, '0') if separator else '000000000',
+                    row['method'], row['path'], row['status'],
+                    row.get('query_present', False), stamp)
+
+        request_facts.sort(key=evidence_order)
         print(json.dumps({'requests': request_facts}, sort_keys=True))
         return 0
     except (ValueError, UnicodeError, OSError):
