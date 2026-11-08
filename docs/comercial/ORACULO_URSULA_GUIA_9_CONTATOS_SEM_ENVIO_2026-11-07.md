@@ -265,3 +265,18 @@ Fichas para preparo **sem alterar os nove contatos do primeiro lote**; nenhum en
 
 **Situação:** zero WhatsApp/e-mails/telefonemas enviados, zero gasto, zero parceria ou disponibilidade do interlocutor comprovada; não promover à fila de nove por enquanto. Ver também #168 e [matriz canônica](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md).
 <!-- ORACULO-DOCTOR-PARTNER-20261108-0355 -->
+
+
+## Nota operacional para Úrsula: conferir território e canal antes de usar telefone — 08/11/2026 <!-- ORACULO-R03-C01-A09-20261108-0753 -->
+**NÃO ENVIADO; não muda os nove cartões, as três prioridades nem os 30 registros.** Checagem documental de R03, A09, C01:
+
+- **R03 Reliance Dental:** [fabricante](https://www.reliancedentalbrasil.com.br/representantes.html) indica João Tadeu (11 99635-9088, `reprevieirademello@terra.com.br`) para **capital/ABC**; **Antonio Carlos** (16 98122-0022) e **Tales** (16 99783-1066, `tales.mac9@gmail.com`) para **interior/litoral SP**. **Jundiaí não é explicitamente atribuída a pessoa específica** na página: confirmar responsável antes de eventual abordagem. Pessoas da mesma fabricante não são três organizações nem três cadastros. **TODOS os números são TEL, sem WhatsApp confirmado.**
+- **A09 TR Contabilidade/Jundiaí:** [site oficial](https://www.trcontabilidadesp.com.br/saude/) atende área da saúde com dentistas; **TEL fixos 11 3379-0621/0622, 4521-5567**, sem WA oficial comprovado na fonte. Não enviar WhatsApp para esses números nem preencher formulário de serviço contábil.
+- **C01 Odonto Consultoria/SP:** [site oficial](https://odontoconsultoria.com.br/) identifica **Leonardo Kanzawa**, consultoria para donos de clínicas odontológicas, **TEL 11 99504-5140** e `leonardo@odontoconsultoria.com.br`; **telefone celular publicado ≠ WhatsApp validado**. Não solicitar carteira de clientes, prontuários ou arquitetura interna.
+
+**Três abordagens para o futuro, apenas se um WhatsApp profissional genuíno for confirmado e houver linha NEXUS + autorização individual:**
+- **R03 / equipe Reliance:** “Olá, equipe Reliance! Sou Úrsula, do Projeto NEXUS. Estamos ouvindo profissionais que trabalham com clínicas odontológicas sobre dificuldades gerais de recepção e agenda. Poderiam informar quem atende a região de Jundiaí e se essa pessoa aceitaria duas perguntas rápidas, sem dados de clientes ou pacientes? Sem compromisso.”
+- **A09 / equipe TR:** “Olá, equipe TR Contabilidade! Sou Úrsula, do Projeto NEXUS. Vimos que vocês atendem profissionais da saúde, inclusive dentistas, em Jundiaí. Existe alguém com experiência na rotina administrativa de consultórios que possa responder duas perguntas gerais sobre faltas e agendamento? Não pedimos dados dos clientes.”
+- **C01 / equipe Odonto Consultoria:** “Olá, equipe Odonto Consultoria! Sou Úrsula, da equipe do Projeto NEXUS. Estamos pesquisando desafios de agenda e atendimento em clínicas odontológicas. Há alguém de relacionamento institucional que possa responder duas perguntas curtas sobre dificuldades comuns do setor? Não solicitamos informações de clientes nem serviços pagos.”
+
+**Roteiro para ligação, se e somente se houver D0 verdadeiro e autorizado + dois dias úteis completos sem resposta/recusa + aprovação específica para uma ligação:** “Bom dia! Sou Úrsula, do Projeto NEXUS. Escrevemos no WhatsApp em [DATA REAL] sobre uma pesquisa breve com profissionais da odontologia. Há alguém que possa conversar por dois minutos ou preferem que não retornemos?”. Nunca alegar WhatsApp prévio quando não ocorreu. Sem resposta/oposição: não insistir. **Status: zero envios, zero ligações, zero custos; nenhum material entregue diretamente à Úrsula.**
