@@ -56,5 +56,36 @@ class CanonicalEqualTimeOrderTests(unittest.TestCase):
         self.assertNotIn('SYNTHETIC_SECRET', json.dumps(first))
 
 
+    def test_duplicate_id_equivalent_utc_spellings_page_permutation(self):
+        # One Render ID, two syntactically different timestamps for one UTC instant.
+        # Private raw paths/ids must not affect the exported JSON.
+        a = request('SYNTHETIC_PRIVATE_ID', '2026-11-08T08:01:02.1Z',
+                    method='GET', path='/healthz?token=SYNTHETIC_SECRET', status='200')
+        b = request('SYNTHETIC_PRIVATE_ID', '2026-11-08T08:01:02.100000000Z',
+                    method='GET', path='/healthz?token=SYNTHETIC_SECRET', status='200')
+        first = tool.reconcile([page(a, more=True), page(b)], START, END)
+        second = tool.reconcile([page(b, more=True), page(a)], START, END)
+        self.assertEqual(first, second)
+        self.assertEqual(first['unique_requests_in_window'], 1)
+        self.assertEqual(first['duplicates_discarded'], 1)
+        self.assertEqual(first['requests'][0]['path'], '/healthz')
+        self.assertFalse(first['m0_proven'])
+        self.assertNotIn('SYNTHETIC_PRIVATE_ID', json.dumps(first))
+        self.assertNotIn('SYNTHETIC_SECRET', json.dumps(first))
+
+    def test_duplicate_id_distinct_instant_still_fails_closed(self):
+        a = request('SYNTHETIC_PRIVATE_ID', '2026-11-08T08:01:02.1Z')
+        b = request('SYNTHETIC_PRIVATE_ID', '2026-11-08T08:01:02.2Z')
+        with self.assertRaisesRegex(ValueError, '^contradictory_duplicate_log
+    unittest.main(verbosity=2)
+):
+            tool.reconcile([page(a, b)], START, END)
+
+    def test_unique_id_keeps_original_timestamp_representation(self):
+        stamp = '2026-11-08T08:01:02.1Z'
+        result = tool.reconcile([page(request('SYNTHETIC_PRIVATE_ID', stamp))], START, END)
+        self.assertEqual(result['requests'][0]['timestamp_utc'], stamp)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
