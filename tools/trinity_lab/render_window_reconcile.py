@@ -8,6 +8,7 @@ It does not prove service readiness, signature validity, or M0 acceptance.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from datetime import datetime, timezone
@@ -176,6 +177,14 @@ def _reject_nonfinite_json_constant(value: str) -> None:
     raise ValueError('nonfinite_json_constant')
 
 
+def _parse_finite_json_float(value: str) -> float:
+    """Reject valid JSON numeric exponents that overflow Python float to inf."""
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('nonfinite_json_number')
+    return number
+
+
 def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Reject ambiguous JSON objects at every depth, including pagination metadata."""
     unique: dict[str, object] = {}
@@ -192,7 +201,8 @@ def main(argv=None) -> int:
         if len(args) != 2:
             raise ValueError('expected_start_end_utc')
         obj = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys,
-                        parse_constant=_reject_nonfinite_json_constant)
+                        parse_constant=_reject_nonfinite_json_constant,
+                        parse_float=_parse_finite_json_float)
         if isinstance(obj, dict) and 'pages' in obj:
             # A mixed outer envelope can hide an upstream error or partial page.
             # Do not report zero requests just because nested pages look complete.
