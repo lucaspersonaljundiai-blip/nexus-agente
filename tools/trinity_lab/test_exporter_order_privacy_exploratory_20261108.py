@@ -1,4 +1,4 @@
-"""Exploratory synthetic QA for the exact GitHub SHA ef5f15d exporter (not committed)."""
+"""Versioned synthetic QA for the Render exporter; no provider calls or real data."""
 import contextlib, io, json, random, unittest
 from unittest.mock import patch
 import render_request_evidence as tool
