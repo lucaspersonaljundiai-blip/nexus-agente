@@ -121,5 +121,34 @@ class RequestIdCollisionContract(unittest.TestCase):
                 self.assertNotIn(PRIVATE_QUERY, json.dumps(first[1]))
 
 
+    def test_distinct_ids_page_order_does_not_change_sanitized_json(self):
+        # Separate request identities need deterministic evidence even when
+        # Render returns the same complete page in the reverse order.
+        # Exact UTC nanoseconds matter: whole seconds precede .1 seconds,
+        # while .1Z and .100000000Z are the same instant.
+        rows = [
+            request(identity='SYNTHETIC_PRIVATE_ZERO',
+                    stamp='2026-11-07T12:04:05Z',
+                    path='/healthz', status='200'),
+            request(identity='SYNTHETIC_PRIVATE_LATE',
+                    stamp='2026-11-07T12:04:05.100000000Z',
+                    path='/webhooks/whatsapp?token=' + PRIVATE_QUERY,
+                    status='503'),
+            request(identity='SYNTHETIC_PRIVATE_TIE',
+                    stamp='2026-11-07T12:04:05.1Z',
+                    path='/healthz', status='200'),
+        ]
+        for reconcile in (False, True):
+            with self.subTest(reconciler=reconcile):
+                first = invoke(rows, reconciler=reconcile)
+                reversed_page = invoke(list(reversed(rows)), reconciler=reconcile)
+                self.assertEqual(first, reversed_page)
+                self.assertEqual(first[0], 0)
+                self.assertEqual([r['path'] for r in first[1]['requests']],
+                                 ['/healthz', '/healthz', '/webhooks/whatsapp'])
+                self.assertNotIn(PRIVATE_QUERY, json.dumps(first))
+                self.assertNotIn('SYNTHETIC_PRIVATE_', json.dumps(first))
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
