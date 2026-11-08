@@ -146,7 +146,13 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
                 excluded += 1
             else:
                 accepted.append(safe)
-    accepted.sort(key=lambda row: utc_nanos(row['timestamp_utc']))
+    # Equal instants can arrive in different page orders. Canonicalize ties
+    # using ONLY exported sanitized facts; raw path and private log ID must
+    # not influence output order or leak through evidence JSON.
+    accepted.sort(key=lambda row: (utc_nanos(row['timestamp_utc']),
+                                   row['method'], row['path'], row['status'],
+                                   row.get('query_present', False),
+                                   row['timestamp_utc']))
     return {'requests': accepted, 'unique_requests_in_window': len(accepted),
             'excluded_out_of_window': excluded, 'duplicates_discarded': duplicates,
             'coverage': 'not_attested_by_log_cursor', 'm0_proven': False}
