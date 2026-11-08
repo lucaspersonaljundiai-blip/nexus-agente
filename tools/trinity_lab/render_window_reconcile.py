@@ -171,6 +171,11 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
 
 
 
+def _reject_nonfinite_json_constant(value: str) -> None:
+    """Fail closed on NaN/Infinity, which Python JSON accepts by default."""
+    raise ValueError('nonfinite_json_constant')
+
+
 def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Reject ambiguous JSON objects at every depth, including pagination metadata."""
     unique: dict[str, object] = {}
@@ -186,7 +191,8 @@ def main(argv=None) -> int:
     try:
         if len(args) != 2:
             raise ValueError('expected_start_end_utc')
-        obj = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys)
+        obj = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys,
+                        parse_constant=_reject_nonfinite_json_constant)
         if isinstance(obj, dict) and 'pages' in obj:
             # A mixed outer envelope can hide an upstream error or partial page.
             # Do not report zero requests just because nested pages look complete.
