@@ -106,6 +106,11 @@ def safe_request_rows(rows: object) -> list[dict[str, object]]:
     return [safe for row in rows if (safe := safe_request_row(row)) is not None]
 
 
+def _reject_nonfinite_json_constant(value: str) -> None:
+    """Fail closed on NaN/Infinity, which Python JSON accepts by default."""
+    raise ValueError('nonfinite_json_constant')
+
+
 def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
     """Reject ambiguous JSON objects before interpreting Render log pagination."""
     unique: dict[str, object] = {}
@@ -119,7 +124,8 @@ def _reject_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, ob
 def main() -> int:
     """Read Render logs JSON on stdin; print only sanitized request rows."""
     try:
-        source = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys)
+        source = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys,
+                        parse_constant=_reject_nonfinite_json_constant)
         if isinstance(source, dict):
             # An upstream error cannot prove zero requests, even when a response
             # also contains a syntactically empty logs array.
