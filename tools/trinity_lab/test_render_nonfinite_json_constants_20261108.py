@@ -65,5 +65,19 @@ class NonFiniteJsonInput(unittest.TestCase):
                     '{"hasMore":false,"logs":[],"ignored":' + value + '}', 0)
 
 
+    def test_reject_valid_json_numeric_exponent_overflow(self):
+        # These are valid JSON numbers, unlike bare NaN/Infinity constants.
+        # Python float parsing can silently overflow them to infinity.
+        for token in ('1e9999', '-1e9999', '1E99999'):
+            with self.subTest(token=token):
+                self.assert_both(
+                    '{"hasMore":false,"logs":[],"ignored":' + token + '}', 2)
+
+    def test_accept_finite_json_numeric_extremes(self):
+        for token in ('1e308', '-1e308', '1e-9999'):
+            with self.subTest(token=token):
+                self.assert_both(
+                    '{"hasMore":false,"logs":[],"ignored":' + token + '}', 0)
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
