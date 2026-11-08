@@ -119,6 +119,9 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
         raise ValueError('invalid_pages')
     observed = {}
     accepted = []
+    # Private identity -> index of the accepted sanitized row (never exported).
+    # Needed to choose a deterministic UTC spelling for repeated equal instants.
+    accepted_indexes = {}
     excluded = 0
     duplicates = 0
     for index, page in enumerate(pages):
@@ -140,11 +143,20 @@ def reconcile(pages: object, start_utc: str, end_utc: str) -> dict:
                 if observed[identity] != signature:
                     raise ValueError('contradictory_duplicate_log')
                 duplicates += 1
+                # Equal IDs with equivalent UTC fractions (".1Z" and
+                # ".100000000Z") must produce the same JSON regardless of
+                # page order. Choose the lexical minimum of *sanitized*
+                # timestamps; do not change the spelling of singleton logs.
+                if identity in accepted_indexes:
+                    prior = accepted[accepted_indexes[identity]]
+                    if safe['timestamp_utc'] < prior['timestamp_utc']:
+                        prior['timestamp_utc'] = safe['timestamp_utc']
                 continue
             observed[identity] = signature
             if not lower <= stamp_ns < upper:
                 excluded += 1
             else:
+                accepted_indexes[identity] = len(accepted)
                 accepted.append(safe)
     # Equal instants can arrive in different page orders. Canonicalize ties
     # using ONLY exported sanitized facts; raw path and private log ID must
