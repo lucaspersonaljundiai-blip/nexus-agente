@@ -105,5 +105,21 @@ class RequestIdCollisionContract(unittest.TestCase):
                                  ['[redacted-path]', '[redacted-path]'])
 
 
+    def test_equivalent_fractional_utc_replay_is_order_invariant_for_both_clis(self):
+        # A single Render request ID in two equivalent UTC spellings must
+        # give identical sanitized JSON after deduplication in either order.
+        a = request(stamp='2026-11-07T12:04:05.1Z')
+        b = request(stamp='2026-11-07T12:04:05.100000000Z')
+        for reconcile in (False, True):
+            with self.subTest(reconciler=reconcile):
+                first = invoke([a, b], reconciler=reconcile)
+                second = invoke([b, a], reconciler=reconcile)
+                self.assertEqual(first, second)
+                self.assertEqual(first[0], 0)
+                self.assertEqual(len(first[1]['requests']), 1)
+                self.assertNotIn(PRIVATE_ID, json.dumps(first[1]))
+                self.assertNotIn(PRIVATE_QUERY, json.dumps(first[1]))
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)
