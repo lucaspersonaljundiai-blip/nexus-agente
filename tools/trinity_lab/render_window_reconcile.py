@@ -14,6 +14,9 @@ import sys
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
+# Fail closed before parsing excessive offline log envelopes; not a log quota.
+MAX_INPUT_CHARS = 32 * 1024 * 1024
+
 _STAMP = re.compile(r'\A([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{1,9}))?Z\Z')
 _STATUS = re.compile(r'\A[1-5][0-9]{2}\Z')
 _METHODS = frozenset({'GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'})
@@ -200,9 +203,12 @@ def main(argv=None) -> int:
     try:
         if len(args) != 2:
             raise ValueError('expected_start_end_utc')
-        obj = json.load(sys.stdin, object_pairs_hook=_reject_duplicate_json_keys,
-                        parse_constant=_reject_nonfinite_json_constant,
-                        parse_float=_parse_finite_json_float)
+        payload = sys.stdin.read(MAX_INPUT_CHARS + 1)
+        if len(payload) > MAX_INPUT_CHARS:
+            raise ValueError('oversized_render_json_input')
+        obj = json.loads(payload, object_pairs_hook=_reject_duplicate_json_keys,
+                         parse_constant=_reject_nonfinite_json_constant,
+                         parse_float=_parse_finite_json_float)
         if isinstance(obj, dict) and 'pages' in obj:
             # A mixed outer envelope can hide an upstream error or partial page.
             # Do not report zero requests just because nested pages look complete.
@@ -213,7 +219,7 @@ def main(argv=None) -> int:
             pages = [obj]
         print(json.dumps(reconcile(pages, args[0], args[1]), sort_keys=True))
         return 0
-    except (ValueError, UnicodeError, OSError, TypeError):
+    except (ValueError, UnicodeError, OSError, TypeError, RecursionError):
         print(json.dumps({'error': 'invalid_input', 'requests': []}, sort_keys=True))
         return 2
 
