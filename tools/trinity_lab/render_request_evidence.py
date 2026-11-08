@@ -154,6 +154,9 @@ def main() -> int:
         # Never export IDs, raw paths, or messages; reject contradictory IDs.
         seen_requests: dict[str, tuple[str, ...]] = {}
         request_facts: list[dict[str, object]] = []
+        # Private identity -> index of the corresponding sanitized output row.
+        # Used solely to choose a stable timestamp spelling on identical replays.
+        accepted_indexes: dict[str, int] = {}
         # Never turn a rejected request row into a misleading 'zero requests'.
         # App/build rows remain eligible for intentional omission.
         for row in rows:
@@ -202,8 +205,15 @@ def main() -> int:
                 if previous is not None:
                     if previous != signature:
                         raise ValueError('contradictory_duplicate_request_log')
+                    # UTC fractions like ".1Z" and ".100000000Z" are the same
+                    # instant. A duplicate ID must not preserve whichever
+                    # spelling happened to arrive first in the page.
+                    prior = request_facts[accepted_indexes[identity]]
+                    if safe['timestamp_utc'] < prior['timestamp_utc']:
+                        prior['timestamp_utc'] = safe['timestamp_utc']
                     continue
                 seen_requests[identity] = signature
+                accepted_indexes[identity] = len(request_facts)
                 request_facts.append(safe)
         print(json.dumps({'requests': request_facts}, sort_keys=True))
         return 0
