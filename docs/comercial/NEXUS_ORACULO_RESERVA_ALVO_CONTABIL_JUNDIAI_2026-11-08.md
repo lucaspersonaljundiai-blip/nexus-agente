@@ -1,0 +1,30 @@
+# NEXUS — Oráculo | reserva contábil: Alvo Gestão Contábil (Jundiaí)
+**Data de verificação:** 08/11/2026, ~21h50–22h10 BRT. **Material de pesquisa/Úrsula; NÃO ENVIADO.**
+
+Referências: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), [matriz canônica de 30](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md). Identificador de conciliação **ORACULO-RESERVA-ALVO-20261108-2150**.
+
+## Contato profissional público, fontes próprias
+- **Organização:** Alvo Gestão Contábil, **Jundiaí/SP**. CNPJ **59.269.566/0001-66**, CRC escritório **2SP052090**, **conforme declaração no site** (cadastro e registro profissional ainda NÃO verificados junto a órgãos oficiais).
+- **Profissional nomeado no site:** **Marcos Alberto Trovo**, contador responsável, CRC divulgado **SP-285717/O-7**. O site afirma atendimento direto, mas **não** que ele tenha aceitado a pesquisa, seja gestor de parcerias ou que o WhatsApp seja individual.
+- **WhatsApp profissional publicado:** **(11) 96592-7355**; e-mail institucional **contato@alvogestaocontabil.com.br**; horário divulgado **segunda a sexta 08h–18h**.
+- **Fonte 1 — [página para dentistas em Jundiaí](https://alvogestaocontabil.com.br/especialidades/contabilidade-para-dentistas-jundiai/)**: nicho odontológico explicitamente anunciado; contabilidade para PJ e clínica, planejamento tributário e rotinas de consultório. Conteúdo é autopublicado; não equivale a carteira de clientes comprovada, experiência independente verificada ou permissão de indicação. A página inclui trecho genérico sobre comércio/e-commerce mesmo sob título odontológico — razão adicional para não inferir experiência prática a partir de texto promocional.
+- **Fonte 2 — [homepage](https://alvogestaocontabil.com.br/)**: Jundiaí, Marcos como contador responsável e **WhatsApp direto** no número acima, sem confirmação de titularidade do perfil por conversa.
+- **Fonte 3 — [contato oficial](https://alvogestaocontabil.com.br/contato/)**: número explicitamente rotulado WhatsApp, e-mail e horário. O botão levou documentalmente a `wa.me/5511965927355?text=...` e redirecionou para `api.whatsapp.com/send/?phone=5511965927355...`, mas a visualização final deu erro de acesso; **canal publicado/CTA redireciona para número certo, conta ativa e recebimento NÃO testados**. **Não usar** a mensagem pré-preenchida de solicitação de serviço.
+
+## Antiduplicidade e prioridade
+Checadas as issues **#168 (307 comentários)** e **#169 (291 comentários)** por nome “Alvo Contábil”, “Alvo Gestão Contábil”, domínio, nome do contador e telefone; também pesquisado código indexado no repositório por esses termos: **sem correspondências na amostra pesquisável**. Sem auditoria de todos os anexos históricos; portanto a classificação é **RESERVA PROVISÓRIA**, não 11º A, sem novo identificador sequencial e sem mover/substituir A01–A10. Fonte oficial geograficamente aderente; **reserva local a considerar após a primeira fila canônica (R05 + A01 + C01)**, não contato realizado nem interesse confirmado.
+
+## Texto WhatsApp para Úrsula — RASCUNHO CONDICIONAL
+“Olá, equipe Alvo Gestão Contábil! Sou Úrsula, do Projeto NEXUS, aqui de Jundiaí. Encontramos no site de vocês o atendimento a dentistas e clínicas. Estamos ouvindo profissionais sobre dificuldades gerais de agenda, faltas e rotina de recepção, sem pedir dados de clientes ou pacientes. O Marcos ou alguém da equipe teria cinco minutos para compartilhar uma visão geral do setor, sem compromisso? Se este não for o canal adequado, agradeço a orientação.”
+
+Se houver aceite humano: (1) “Vocês atuam com gestores de clínicas odontológicas ou principalmente dentistas autônomos?”; (2) “Em termos gerais, quais desafios de agenda e recepção aparecem com mais frequência, sem identificar qualquer cliente?”. Não pedir nomes, números, dados de pacientes, carteira de clientes, faturamento ou detalhes de tecnologia. Não simular contratação de contabilidade.
+
+## Ligação breve, SOMENTE se autorizada e elegível
+“Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos uma mensagem ao WhatsApp profissional da Alvo em **[data efetiva registrada]** sobre uma pesquisa geral com profissionais que conhecem a gestão de consultórios odontológicos. Posso falar dois minutos com alguém da equipe sobre isso? Se não for apropriado, não voltaremos a incomodar.”
+- Se ocupado: agradecer e encerrar, sem pressão. Se não interessado: registrar recusa, não insistir. Se pedir explicação de origem: “Encontramos o contato no site oficial da Alvo.”
+- **D0** somente com WhatsApp realmente enviado por canal profissional NEXUS, autorização aplicável por destinatário e registro da data/hora, operador e versão final. **Sem D0, não marcar cronômetro**. Ligação somente **após dois dias úteis completos**, sem resposta/recusa, no horário comercial e com **autorização específica adicional**; no máximo uma tentativa humana. Feriados locais devem ser considerados.
+
+## Controle da execução
+**Realizado:** pesquisa em fontes primárias, conferência de duplicidade nos escopos declarados, ficha e roteiros preparados e versionados. **Não realizado:** mensagem, ligação, assinatura, contratação, gasto, autorização de parceria, entrega direta a Úrsula ou confirmação de operação de agente separado. A linha comercial NEXUS e autorizações de abordagem continuam pendentes. Preservados 10 R + 10 A + 10 C canônicos, nove cartões prévios e a segregação da campanha #180 de 50 e-mails de patrocinadores (SENT ≠ entregas; negativas e bounces não são interessados).
+
+**Gmail verificado nesta rodada:** conta conectada `nexusia69@gmail.com`, busca `in:anywhere after:2026/11/04 -in:sent -in:drafts` inclusive Spam: mensagens informativas/automáticas e a negativa humana **já registrada em 05/11** da Cantina Jundiaiense. Após 07/11 há apenas e-mail automático ChatGPT Plus. Pesquisa de DSN após 04/11 não retornou bounces novos. Não houve resposta humana comercial **nova** observada neste recorte; não repetir “zero” na #180. Bounces históricos Eccho/Madero mantidos isolados das campanhas de clínicas.
