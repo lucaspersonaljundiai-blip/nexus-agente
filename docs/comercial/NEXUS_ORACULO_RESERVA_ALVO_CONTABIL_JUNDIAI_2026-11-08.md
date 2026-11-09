@@ -1,5 +1,5 @@
 # NEXUS — Oráculo | reserva contábil: Alvo Gestão Contábil (Jundiaí)
-**Data de verificação:** 08/11/2026, ~21h50–22h10 BRT. **Material de pesquisa/Úrsula; NÃO ENVIADO.**
+**Data de verificação:** 08/11/2026 (turno da noite, BRT). **Material de pesquisa/Úrsula; NÃO ENVIADO.**
 
 Referências: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), [matriz canônica de 30](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md). Identificador de conciliação **ORACULO-RESERVA-ALVO-20261108-2150**.
 
@@ -12,7 +12,7 @@ Referências: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/i
 - **Fonte 3 — [contato oficial](https://alvogestaocontabil.com.br/contato/)**: número explicitamente rotulado WhatsApp, e-mail e horário. O botão levou documentalmente a `wa.me/5511965927355?text=...` e redirecionou para `api.whatsapp.com/send/?phone=5511965927355...`, mas a visualização final deu erro de acesso; **canal publicado/CTA redireciona para número certo, conta ativa e recebimento NÃO testados**. **Não usar** a mensagem pré-preenchida de solicitação de serviço.
 
 ## Antiduplicidade e prioridade
-Checadas as issues **#168 (307 comentários)** e **#169 (291 comentários)** por nome “Alvo Contábil”, “Alvo Gestão Contábil”, domínio, nome do contador e telefone; também pesquisado código indexado no repositório por esses termos: **sem correspondências na amostra pesquisável**. Sem auditoria de todos os anexos históricos; portanto a classificação é **RESERVA PROVISÓRIA**, não 11º A, sem novo identificador sequencial e sem mover/substituir A01–A10. Fonte oficial geograficamente aderente; **reserva local a considerar após a primeira fila canônica (R05 + A01 + C01)**, não contato realizado nem interesse confirmado.
+Checadas as issues **#168 (307 comentários)** e **#169 (291 comentários)** por nome “Alvo Contábil”, “Alvo Gestão Contábil”, domínio, nome do contador e telefone; também pesquisado código indexado no repositório por esses termos: **sem correspondências na amostra pesquisável**. Não confundir com homônimas “Grupo Alvo” ou “ALVO Gestão” de outros domínios/estados; deduplicação por **domínio + contato + cidade**, não apenas nome “Alvo”. Sem auditoria de todos os anexos históricos; portanto a classificação é **RESERVA PROVISÓRIA**, não 11º A, sem novo identificador sequencial e sem mover/substituir A01–A10. Fonte oficial geograficamente aderente; **reserva local a considerar após a primeira fila canônica (R05 + A01 + C01)**, não contato realizado nem interesse confirmado.
 
 ## Texto WhatsApp para Úrsula — RASCUNHO CONDICIONAL
 “Olá, equipe Alvo Gestão Contábil! Sou Úrsula, do Projeto NEXUS, aqui de Jundiaí. Encontramos no site de vocês o atendimento a dentistas e clínicas. Estamos ouvindo profissionais sobre dificuldades gerais de agenda, faltas e rotina de recepção, sem pedir dados de clientes ou pacientes. O Marcos ou alguém da equipe teria cinco minutos para compartilhar uma visão geral do setor, sem compromisso? Se este não for o canal adequado, agradeço a orientação.”
