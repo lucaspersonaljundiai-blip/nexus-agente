@@ -1,0 +1,24 @@
+# NEXUS — RESERVA-R-ARTLAB | Art & Lab Prótese Dentária — Indaiatuba/SP
+**Verificação:** 09/11/2026, tarde (BRT) · **Uso interno / NÃO ENVIAR** · Fonte de verdade: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), roteiro [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169).
+
+## Identificação e contato profissional público
+- **Organização:** Art & Lab Prótese Dentária — Reinaldo Bitteler; variação de nome **Art&Lab Prótese Dentária**.
+- **Região:** Rua Hércules Mazzoni, 264, Centro, **Indaiatuba/SP**. É *fora* de Jundiaí; eixo Campinas.
+- **Atividade declarada por guias:** laboratório de próteses dentárias; pode ter relações B2B com dentistas, **não** se demonstrou que atenda gestores/proprietários ou faça representação comercial de fabricantes. **Não** classificar como clínica de campanha, contador ou consultor de administração.
+- **Contato anunciado em duas fontes secundárias:** celular **(19) 99488-9728** e endereço comercial Rua Hércules Mazzoni, 264. [Solutudo — ficha nominal](https://www.solutudo.com.br/empresas/sp/indaiatuba/odontologia/art-lab-protese-dentaria-reinaldo-bitteler-21644851) rotula o telefone como **WhatsApp**; [Encontra Indaiatuba — diretório](https://www.encontraindaiatuba.com.br/d/dentistas-em-indaiatuba.shtml) publica o mesmo número e descreve trabalhos protéticos (placas, reabilitações). Contato adicional **(19) 3329-3586** e perfil Instagram `@artelabprotesedentaria` somente no segundo diretório.
+- **E-mail exibido em ficha Solutudo:** `artelabprotesedentaria@gmail.com` (canal institucional *atribuído por diretório*, não validado em domínio próprio).
+- **Lacunas:** não foi encontrada página própria atualmente acessível que confirme esses canais, CPF/CNPJ ou cargo do titular; duas fichas públicas concordarem **não prova WhatsApp ativo nem o interlocutor correto para pesquisa**. Um CNPJ homônimo de **Nova Mutum/MT** foi localizado em pesquisa e **NÃO** pode ser associado a este laboratório de Indaiatuba. **Status HOLD para D0; não usar o número para testar.**
+
+## QA: antiduplicidade e campanhas
+Pesquisa textual de organização, variações `Art & Lab`, `artelabprotesedentaria`, `Reinaldo Bitteler`, `99488-9728` e endereço nos **325 comentários de #168**, **312 comentários de #169** e **4 comentários de #180** consultados neste ciclo: **nenhuma ocorrência**. Busca no Gmail conectado `in:anywhere` por e-mail/número: **nenhuma conversa retornada**. Não cobre anexos não indexados, todos os canais externos nem provas de inexistência. **Reserva documental única** `RESERVA-R-ARTLAB` **fora** dos IDs originais **R01–R10, A01–A10, C01–C10**. Não somar como contato realizado, parceria, dentista gestor, WhatsApp confirmado por empresa ou interesse.
+
+## Cartão operacional para Úrsula — SÓ RASCUNHO
+**Quando** a fonte institucional própria/canal legítimo for revalidado, houver linha comercial **NEXUS** e autorização aplicável para contato individual, **WhatsApp D0 (não enviar agora):**
+> Olá, equipe Art & Lab! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Vi que o laboratório trabalha com próteses dentárias na região de Indaiatuba. Estamos ouvindo profissionais do setor sobre dificuldades administrativas que clínicas relatam, sem solicitar dados de pacientes nem nomes de clientes. Existe alguém da equipe que conheça essa rotina e possa responder duas perguntas rápidas, sem compromisso?
+
+**Se houver aceitação:** (1) “A equipe costuma conversar diretamente com quem administra consultórios ou clínicas?”; (2) “Sem citar clientes ou pacientes, que dificuldades administrativas os profissionais costumam relatar, se alguma?” Registrar resposta espontânea, inclusive “nenhuma” e “não sei”; não sugerir uma resposta antes.
+
+**Ligação condicional:** somente depois de D0 **realmente enviado** e documentado, **dois dias úteis completos sem resposta ou recusa**, e autorização específica. Abertura até 25 s: “Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos uma mensagem ao canal profissional da Art & Lab sobre pesquisa com quem conhece a rotina de clínicas odontológicas. Há alguém indicado para conversarmos por dois minutos, sem compromisso?”. No máximo uma tentativa humana autorizada, em horário comercial; registrar resultado e encerrar em caso de não interesse. **Sem mensagens, ligações, e-mails, custos, promessas de comissão, acordos ou envio de proposta.**
+
+## Separação do monitoramento Gmail
+Em 09/11, confirmou-se `nexusia69@gmail.com`. Consulta de e-mails recebidos desde 04/11 e Spam encontrou **somente notificações de serviço e a recusa da Cantina Jundiaiense (05/11) já documentada em #180**; **nenhuma nova resposta humana comercial ou bounce** no conjunto examinado. **50 SENT de patrocinadores ≠ interessados ou entregas**; dois bounces históricos Eccho/Madero separados; clínica não é patrocinador. Não registrar “zero interessados” como fato novo em #180.
