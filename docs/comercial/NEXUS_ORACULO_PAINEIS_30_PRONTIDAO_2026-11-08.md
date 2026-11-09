@@ -1,0 +1,65 @@
+# NEXUS — painel de prontidão comercial dos 30 IDs (sem disparos)
+**Auditoria:** 08/11/2026, noite BRT. **Uso interno / NÃO AUTORIZA ENVIO.** Fonte de verdade: [matriz original](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md), [pesquisa #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [roteiros #169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169). Identificador desta consolidação: `ORACULO-PAINEL30-PRONTIDAO-20261108-2351`.
+
+## Como ler
+**DOCUMENTADO ≠ ELEGÍVEL ≠ ABORDADO.** Os 30 códigos abaixo são **30 oportunidades documentadas**, não 30 profissionais qualificados, parceiros, conversas ou interesses. **WA fonte** = WhatsApp público informado em fonte da organização/associação (alguns apenas históricos; conferir fonte antes de usar); **TEL** = contato telefônico sem comprovação de WhatsApp; **HOLD** = não incluir na primeira abordagem por dados conflitantes, nicho incerto ou concorrência. Nenhum responsável de parcerias/pesquisa confirmou aceite. **D0 reais desta frente: zero comprovado nesta auditoria.**
+
+## R — dez registros canônicos (representantes e fornecedores)
+| ID | Organização ou interlocutor | Canal público documentado | Filtro para Úrsula |
+|---|---|---|---|
+| R01 | Sônia Lopes/Pronew, SP | TEL (11) 99199-0029 | **HOLD**: linha de ensino odontológico; WhatsApp e vínculo com gestores de clínica não comprovados. |
+| R02 | Sueli Santos/Ultradent, interior SP inclusive Jundiaí | TEL (61) 98165-5786; e-mail profissional em fonte oficial | **HOLD WA**: gerente regional confirmada, mas CTA WhatsApp individual não comprovado atualmente. |
+| R03 | João Tadeu/Reliance Dental, capital/ABC | TEL (11) 99635-9088; e-mail na lista do fabricante | **HOLD WA/região**: NÃO é o representante listado para interior paulista. Antonio Carlos e Tales, também no fabricante para interior/litoral, já são contatos históricos R14/R15; não criar duas novas empresas. |
+| R04 | Amanda Oliveira/Multdigital, Pirassununga | WA (19) 99817-2574 publicado pela fabricante | **PESQUISA CONDICIONAL**: representante de varejo; atender Jundiaí ou parceria não comprovado. |
+| R05 | Dental Uniodonto Jundiaí | WA institucional (11) 94558-9882 | **1º lote recomendado**, canal de loja, NÃO representante individual e NÃO consentimento. |
+| R06 | World Odonto, Itu | CTAs oficiais diferentes: (11) 97490-1446 no menu e (11) 92641-5939 no rodapé | **HOLD conflito de dois canais**, sem escolher por tentativa nem abordar ambos. |
+| R07 | Mazone/Jundiaí | (11) 96428-2451 em guia | **HOLD nicho**: atividade odontológica clínica em cadastro econômico; não tratá-la como fornecedor sem comprovação. |
+| R08 | Prótech Assistência, Jundiaí | Telefones (11) 4413-0618 e (11) 95872-0570 em fabricante | **HOLD**: assistência técnica, WhatsApp apenas em diretório, representante comercial não comprovado. |
+| R09 | Ética Produtos Médicos e Odontológicos, Jundiaí | (11) 99364-8331 em diretórios | **HOLD**: contradição de classificação fornecedor vs dentista; WA e fonte institucional ausentes. |
+| R10 | Supradente, SP | WA (11) 98600-3688 em fonte própria | **ALTERNATIVA**: fornecedor; parcerias e relacionamento com donos de clínicas não comprovados. |
+
+## A — dez registros canônicos (contabilidade)
+| ID | Organização e base | Canal público documentado | Filtro para Úrsula |
+|---|---|---|---|
+| A01 | Consultiva/APCD, Jundiaí | WA (11) 93905-2840, fonte APCD | **1º lote recomendado**; parceira da APCD, NÃO do NEXUS. |
+| A02 | Planemp, Jundiaí | WA (11) 96853-6468 | **2ª onda local**; serviços médico-odontológicos declarados; não usar número antigo 4648. |
+| A03 | Insight Contábil, Jundiaí | WA (11) 93211-0102 | **2ª onda local**; segmento dentistas anunciado, sem carteira verificada. |
+| A04 | HGA Digital, SP | WA (11) 99740-8446 (histórico) | **ALTERNATIVA**; recertificar fonte no dia da eventual abordagem. |
+| A05 | ContCare, SP | WA institucional (11) 97465-9213 | **ALTERNATIVA**; botão direciona à contratação, não usar texto automático. |
+| A06 | Sorria Contabilidade, São José do Rio Preto | WA (17) 99647-8651 (histórico) | **ALTERNATIVA distante**; conferir localização/contato. |
+| A07 | Vision Tax/Gerencie Odonto, SP | WA com divergência histórica | **HOLD concorrência**: oferta funcional sobreposta com NEXUS. |
+| A08 | Bellato & Araujo, SP | WA comercial (11) 91330-1328 | **ALTERNATIVA**; não usar número 99780-4971 da ficha antiga. |
+| A09 | TR Contabilidade, Jundiaí | TEL (11) 3379-0621/0622; 4521-5567 | **HOLD WA**: atende dentistas segundo site, mas não publica WhatsApp comprovado. |
+| A10 | Advanced Contábil Saúde, SP | WA (11) 94483-2868 | **ALTERNATIVA**; planos para consultórios e clínicas no site, sem comprovar carteira/aceite. |
+
+## C — dez registros canônicos (consultoria de gestão)
+| ID | Organização e base | Canal público documentado | Filtro para Úrsula |
+|---|---|---|---|
+| C01 | Odonto Consultoria/Leonardo Kanzawa, SP | WA (11) 99504-5140 | **1º lote recomendado**; consultoria odontológica, possível sobreposição em sistemas. |
+| C02 | Gestão VPRO/Leandro Harada, SP | WA (11) 96577-6388 | **ALTERNATIVA COM CAUTELA**: formulário e CTA são para compra de mentoria, não para pesquisa. |
+| C03 | Zenith/ZenithApp | Canal de pesquisa não confirmado | **HOLD concorrência**: WhatsApp/agenda anunciados. |
+| C04 | Telivra | WA (12) 98856-2570 histórico | **HOLD concorrência**: confirmações e lista de espera anunciadas. |
+| C05 | Consulthree, SP | WA (11) 95068-3000 | **HOLD escopo/identidade**: foco médicos; perfil CTA exibido não coincide com a marca. |
+| C06 | Grupo Tomaz, SP | WA (11) 99805-6748 | **ALTERNATIVA**: venda de mentoria/curso; pesquisa SLICE paga, não inscrever nem contratar. |
+| C07 | HelpDoc, SP | WA (11) 94140-1470 | **ALTERNATIVA COM CAUTELA**: atuação com clínicas; vínculo público a Dental Office, não revelar detalhes internos. |
+| C08 | SucessOdonto/SELECT, SP | TEL (11) 2953-7252 (histórico); canal SELECT distinto | **HOLD**: não equiparar SELECT à SucessOdonto sem validação institucional. |
+| C09 | GestorSaúde360, SP | TEL (11) 91748-5082 (histórico) | **HOLD concorrência**: serviço de secretária remota/agenda. |
+| C10 | MedConsulting, SP | WA (11) 99644-0080 (histórico) | **HOLD concorrência**: IA/automação de atendimento. |
+
+## Três verificações próprias desta rodada (08/11/2026)
+1. **R06**: na [página oficial World Odonto](https://dentalworld.com.br/fale-conosco), reabri os dois CTAs **sem enviar**. Cabeçalho vai para `phone=5511974901446` (sem nome de perfil no HTML acessado); rodapé vai para `phone=5511926415939`, exibindo **Dental World Odonto**. A corroboração parcial do perfil do rodapé **não resolve** qual canal é apropriado para pesquisa; **HOLD D0 continua**. Em ambos aparece **mensagem automática de compra/ajuda, NÃO enviar**.
+2. **R03**: a [lista oficial Reliance Dental](https://www.reliancedentalbrasil.com.br/representantes.html) reconfirma João para **capital/ABC** e Antonio Carlos B. Machado/Tales Augusto de Machado para **interior/litoral de SP** (já catalogados no histórico da #168). Não afirmar que João atende Jundiaí, nem que os números celulares são WhatsApp.
+3. **A09**: [área Saúde TR Contabilidade](https://www.trcontabilidadesp.com.br/saude/) reconfirma **dentistas** e endereço em Jundiaí, mas mostra apenas **telefones** e formulário de captação de clientes. **HOLD WA permanece**.
+
+**Conciliação:** nenhum item rechecado constitui novo lead, resposta, parceria ou D0. Não elevar um WhatsApp comercial a autorização para pesquisa; não prospectar C03/C04/C09/C10 nem A07 sob a primeira rodada.
+
+## Cartão operacional curto de Úrsula (somente rascunho)
+Prioridade D0 *futura* e individual, se houver linha profissional própria e autorização aplicável: **R05, A01, C01**. Materiais personalizados existentes: [lote de três](NEXUS_ORACULO_LOTE_CANONICO_3_R05_A01_C01_2026-11-08.md); [guia original de nove](ORACULO_URSULA_GUIA_9_CONTATOS_SEM_ENVIO_2026-11-07.md). **Não comprovar entrega presencial/digital à Úrsula só por publicar no GitHub.**
+
+**Abertura WA:** “Olá, sou Úrsula, da equipe do Projeto NEXUS. Vimos que vocês trabalham com o setor odontológico. Estamos fazendo uma pesquisa curta sobre desafios gerais de agenda, faltas e recepção, sem pedir nomes ou dados de pacientes/clientes e sem contratar serviços. Este canal poderia encaminhar a quem conheça a rotina administrativa de clínicas e possa responder duas perguntas, sem compromisso?” **Perguntas só com aceite:** (1) “Sua equipe costuma falar com quem administra clínicas?” (2) “Sem identificar clientes, o desafio mais frequente é confirmação, falta ou remarcação?”
+
+**Ligação condicional de até 30 segundos:** “Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos uma mensagem em [data e hora do envio **realmente comprovado**] sobre uma pesquisa breve de rotina administrativa em clínicas. Posso falar dois minutos com a pessoa responsável? Se preferirem, não voltaremos a procurar.” **Nunca dizer que houve WhatsApp se D0 não aconteceu.** Objeções: **não interessado** → registrar recusa sem novo contato; **ocupado** → agradecer e perguntar se prefere encerrar; **como conseguiu** → citar site/associação/fabricante público real; **quer contratar** → “Não, somente pesquisa, sem pedido de orçamento”.
+
+**Controle D0:** somente marcar ENVIADO após prova do WhatsApp com ID, empresa única, horário em BRT, número de saída profissional, autorização, texto e responsável. **Dois dias úteis COMPLETOS de espera após D0 confirmado**, sem resposta/recusa, antes de **uma ligação em horário comercial com aprovação específica**, respeitando feriados. Sem início de D0, **taxa de resposta N/A**. Não usar conta Meta de testes, não enviar em massa, não fazer gastos, compromissos nem compartilhar detalhes internos de integração.
+
+**Campanhas independentes:** [patrocinadores #180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180): 50 e-mails históricos SENT, não entregas/aceites; 2 bounces antigos (Eccho/Madero); 1 resposta humana negativa já registrada (Cantina Jundiaiense, 05/11); autoresposta RD Saúde não é interesse. **Gmail consultado no recorte recente após 07/11** (incluindo Spam, excluindo enviados/rascunhos): apenas boletim promocional, sem resposta humana comercial nova ou bounce novo identificado; preservar a #180 sem comentário repetitivo. Patrocínio, clínica e parceiro têm contagens separadas. Sem envios, ligações, compra, proposta vinculante ou atuação de agentes separados confirmada nesta auditoria.
