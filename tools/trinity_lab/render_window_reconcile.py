@@ -77,7 +77,8 @@ def _request(row: object):
     if 'type' not in labels:
         raise ValueError('missing_log_type')
     # Blank or whitespace-only log types cannot attest an empty request page.
-    if not labels['type'].strip() or labels['type'] != labels['type'].strip():
+    if (not labels['type'].strip() or labels['type'] != labels['type'].strip()
+            or not labels['type'].isprintable()):
         raise ValueError('invalid_log_type')
     if labels['type'] != 'request':
         return None
