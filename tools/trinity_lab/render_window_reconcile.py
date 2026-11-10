@@ -76,6 +76,10 @@ def _request(row: object):
             labels[key] = value
     if 'type' not in labels:
         raise ValueError('missing_log_type')
+    # Blank or whitespace-only log types cannot attest an empty request page.
+    if (not labels['type'].strip() or labels['type'] != labels['type'].strip()
+            or not labels['type'].isprintable()):
+        raise ValueError('invalid_log_type')
     if labels['type'] != 'request':
         return None
     if labels.get('method') not in _METHODS or not _STATUS.fullmatch(labels.get('statusCode', '')):

@@ -201,7 +201,10 @@ def main() -> int:
                     seen_critical.add(name)
             types = [label.get('value') for label in row['labels']
                      if label.get('name') == 'type']
-            if len(types) != 1 or not isinstance(types[0], str):
+            if (len(types) != 1 or not isinstance(types[0], str)
+                    or not types[0].strip()
+                    or types[0] != types[0].strip()
+                    or not types[0].isprintable()):
                 raise ValueError('invalid_render_log_type')
             if types[0] == 'request':
                 # CLI evidence must have a stable identity and a real UTC instant
