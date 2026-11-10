@@ -65,7 +65,7 @@ class RenderEmptyLogTypeContract(unittest.TestCase):
     def test_padded_types_rejected_in_both_clis(self):
         # Noncanonical request labels must never produce a false zero-request page.
         # Valid non-request/unknown labels without padding remain ignorable.
-        for label_value in ('request ', ' request', '\\trequest', 'app ', ' build',
+        for label_value in ('request ', ' request', '\trequest', 'app ', ' build',
                             'future-provider-type '):
             self.check_both(label_value, 2)
 
