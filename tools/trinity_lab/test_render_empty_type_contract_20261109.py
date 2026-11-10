@@ -69,6 +69,13 @@ class RenderEmptyLogTypeContract(unittest.TestCase):
                             'future-provider-type '):
             self.check_both(label_value, 2)
 
+    def test_invisible_or_control_types_rejected_in_both_clis(self):
+        # Unicode format controls and ASCII control characters may visually
+        # impersonate `request` and must not silently become a zero-request page.
+        for label_value in ('request\u200b', 'request\u200d', 'request\u2060',
+                            'request\ufeff', 're\x00quest', 're\x1bquest'):
+            self.check_both(label_value, 2)
+
     def test_known_nonrequest_types_remain_ignored(self):
         for label_value in ('app', 'build'):
             self.check_both(label_value, 0)
