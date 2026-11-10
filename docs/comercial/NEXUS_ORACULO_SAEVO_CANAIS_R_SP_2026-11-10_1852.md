@@ -16,6 +16,8 @@
 
 **Importante:** não criar contato por variação de razão social/e-mail. Nenhuma ficha está liberada para contato WhatsApp. As três atuam no estado de São Paulo, mas **não há evidência de atendimento a Jundiaí**. Prioridade abaixo de opções comprovadamente locais.
 
+**Cuidado com homônimos nas buscas externas:** “Prest Odonto” também identifica operadora de plano/serviço odontológico em **Bragança Paulista/SP** (empresa distinta da unidade **Prest Odonto Ltda – Patrícia Souza Guaita** listada pela Saevo em **São Paulo/SP**). “Falconi” isoladamente identifica ainda a consultoria de gestão empresarial de grande porte; **não** é a “Falconi Comércio e Representações” do diretório da Saevo em **São Bernardo do Campo/SP**. Pesquisas por “Edilson Representações” também retornam negócios homônimos em outros estados. **Nunca fundir seus CNPJs, avaliações, endereços, contatos nem atribuir WhatsApps de homônimos a estas fichas.**
+
 ## Material para Úrsula — 1º WhatsApp condicionado (RASCUNHOS NÃO ENVIADOS)
 
 **Edilson Representações:** “Olá, equipe Edilson Representações! Sou Úrsula, do Projeto NEXUS, criado pelo Lucas. Encontrei a empresa entre os pontos de venda de equipamentos odontológicos indicados pela Saevo. Estamos ouvindo profissionais do setor sobre desafios gerais de atendimento e agenda em clínicas, sem solicitar dados de pacientes nem listas de clientes. A pessoa que conversa com responsáveis por clínicas poderia responder duas perguntas rápidas e voluntárias? Se não for o canal apropriado, agradeço e não insistirei.”
