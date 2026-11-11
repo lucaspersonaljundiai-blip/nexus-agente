@@ -1,0 +1,47 @@
+# NEXUS | ORÁCULO — Qualificação incremental: representação odontológica e educação setorial
+**Data:** 11/11/2026, sessão iniciada ~12h47 BRT. **Somente pesquisa e preparação interna; nenhuma mensagem/ligação/contratação.** Marcador `ORACULO-PRADO-PROASSIST-20261111-1247`.
+
+Referências de continuidade: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180), [matriz canônica de 30](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md) e [lote R05/A01/C01](NEXUS_ORACULO_LOTE_CANONICO_3_R05_A01_C01_2026-11-08.md).
+
+## Resultado novo — preservar qualificações e limites
+
+### 1. Prado Odonto Representações Ltda. — São Paulo/SP | R-RESERVA-HOLD
+- **Fonte:** [Casa dos Dados — CNPJ 63.355.534/0001-50](https://casadosdados.com.br/solucao/cnpj/prado-odonto-representacoes-ltda-63355534000150), consultada nesta rodada (espelho cadastral com atualização própria exibida em 09/05/2026). Indica situação **ATIVA** na consulta histórica, abertura 24/10/2025, município **São Paulo/SP**, CNAE **4618-4/02: representantes comerciais de instrumentos e materiais odonto-médico-hospitalares**, sócio-administrador **José Carlos do Prado**. O dado cadastral comprova **atividade registrada**, não trabalho atual com consultórios, carteira de clientes, relação com gestores nem função de representante comercial exercida pessoalmente pelo sócio.
+- **Contato de cadastro público:** telefone **(11) 4085-3958**; o portal anexa rótulo genérico “Whatsapp”, mas **não foi encontrada confirmação do canal no site próprio ou no perfil corporativo, nem verificado destino WhatsApp**. Portanto classificar como **TEL / WA HOLD**; não liberar D0.
+- **Não usar** `meritum.contabilidade@gmail.com`: é um e-mail associado à contabilidade no cadastro, não foi comprovado como caixa comercial da Prado.
+- **Ação qualificadora pendente:** localizar canal reivindicado pela própria Prado, verificar representante/território de atuação e se há contato profissional direto com proprietários de clínicas; a praça SP por si só não comprova Jundiaí. **Sem mensagem e sem promoção a representante individual verificado.**
+
+### 2. ProAssist Odontologia — Santana, São Paulo/SP | ADJ-EDU (fora das 3 cotas)
+- **Fonte própria:** [página de contato](https://proassistodontologia.com.br/contato) e [apresentação](https://proassistodontologia.com.br/), consultadas nesta rodada. A organização **declara** formação de Auxiliar/Técnico de Saúde Bucal e treinamento de equipes de dentistas/clínicas, em endereço indicado como **Rua Duarte de Azevedo, 191 — ABO-SP Santana, São Paulo/SP**. O vínculo, certificação e resultados anunciados pela escola **não foram confirmados independentemente** com a ABO/CRO/CFO.
+- **Canal profissional anunciado como WhatsApp:** **(11) 99955-3690**; e-mail **contato@proassistodontologia.com.br**. O próprio rodapé associa o primeiro nome **Valéria** ao contato, mas **não se presume que ela seja gestora de parcerias, proprietária ou representante comercial**; trata-se aparentemente de atendimento/matrículas. Não foi realizada conversa nem validação de recebimento.
+- **Possível contribuição:** formação de pessoal que trabalha em clínicas; pesquisar se alguém da coordenação pode responder perguntas **gerais** de rotina administrativa, sem solicitar lista de alunos, consultórios, pacientes ou empregadores. Relacionamento direto com donos de clínicas **não provado**.
+- **Classificação correta:** **uma oportunidade adjacente de educação odontológica**, **não** um dos 10 representantes, **não** contabilidade e **não** consultor de gestão; **zero alterações** às 30 oportunidades canônicas.
+
+### Triagem rejeitada — não inflar contagem
+**Scav Medical / MLA Suprimentos Médicos SA, Jundiaí:** [Portal da Transparência](https://portaldatransparencia.gov.br/busca/pessoa-juridica/22315538000128), [catálogo institucional 2025](https://scavmedical.com.br/wp-content/uploads/2025/09/CatalogoScavMedical_2025_BR_DIGITAL.pdf). CNPJ 22.315.538/0001-28, sede Jundiaí e atividades secundárias relativas a materiais odontológicos, mas **portfólio principal é médico-hospitalar**, sem representante odontológico identificado ou canal de parcerias para consultórios. **Não cadastrar como um dos 10 representantes.**
+
+## Antiduplicidade e campanhas
+- Antes da criação, confronto textual de **370 comentários integrais da #168** e **361 da #169**: zero correspondência para `Prado Odonto`, `63.355.534/0001-50`, `ProAssist` e `proassistodontologia.com.br`. Busca indexada GitHub por `proassistodontologia` sem resultados. Pesquisa Gmail `in:anywhere` por marca/domínio/telefone ProAssist e marca Prado: nenhuma ocorrência. **Esses escopos não equivalem a busca universal nem provam ausência de homônimos.**
+- A matriz mantém **10 R + 10 A + 10 C = 30 oportunidades históricas**, algumas com canais em HOLD; este relatório cria **somente reservas adicionais**, sem inventar indivíduos, parceiros ou abordagens. **Primeiro trio R05/A01/C01 inalterado.**
+- Conta conectada Gmail confirmada como `nexusia69@gmail.com`. Pesquisas `in:anywhere` após 10/11 (excluindo SENT/Trash), recorte temático após 09/11, e recebidos desde 04/11 com Spam: **nenhuma NOVA resposta humana comercial ou novo bounce de patrocinadores/prospecção identificado**. A mensagem da **Cantina Jundiaiense de 05/11** em Spam é **negativa humana antiga já registrada**, não novidade. Demais recebidos são notificações de provedores, não interesses comerciais. Preservar em [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180) o histórico **50 SENT**, **2 bounces antigos (Agência Eccho e Grupo Madero)** e **1 negativa antiga Cantina**; nenhuma republicação de “zero” na #180. Campanhas de clínicas ≠ patrocinadores.
+
+## Cartões internos de Úrsula — RASCUNHOS, NÃO ENVIAR SEM AUTORIZAÇÃO
+
+**Prado (aguardar comprovação de canal profissional WhatsApp e autorização individual):**
+> Olá, equipe Prado Odonto Representações! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Identificamos atuação registrada no comércio de materiais odontológicos e estamos ouvindo profissionais do setor sobre a rotina administrativa de clínicas. Não pedimos dados de clientes, pacientes ou listas de contatos. Vocês têm um canal institucional apropriado para encaminhar duas perguntas gerais, sem compromisso? Se não for a pessoa ou canal indicado, agradeço apenas a orientação.
+
+**ProAssist (WhatsApp oficial de matrícula é atendimento, não parceria; perguntar apenas roteamento após autorização por organização):**
+> Olá, equipe ProAssist! Sou Úrsula, da equipe do Projeto NEXUS, criado pelo Lucas. Vimos no site de vocês os cursos para auxiliares de saúde bucal e equipes odontológicas. Estamos realizando uma pesquisa breve sobre experiências gerais da rotina administrativa de clínicas, sem pedir informações de alunos, clínicas ou pacientes. Haveria alguém da coordenação disposto a responder duas perguntas voluntárias? Se esse WhatsApp é somente de matrículas, agradeço a indicação de um canal público apropriado. Obrigada!
+
+**Duas perguntas somente após aceite explícito:** (1) “Pelo trabalho de vocês, chegam a ouvir pessoas responsáveis por administrar clínicas odontológicas?” (2) “Sem citar empresas ou pacientes, quais dificuldades administrativas elas costumam comentar, **se alguma**?” Não sugerir agenda/ausências antes de escuta espontânea. “Não sei”, “nenhuma” e silêncio não são conversão.
+
+**Ligação — D+2 dias úteis completos de silêncio, se e somente se D0 WhatsApp real com horário, texto e remetente foi documentado E houver autorização específica para UMA ligação em expediente comercial:**
+> Bom dia! Sou Úrsula, do Projeto NEXUS. Enviei uma mensagem ao WhatsApp profissional de vocês em [DATA REAL E DOCUMENTADA] sobre uma pesquisa rápida com profissionais do setor odontológico. Este é um bom momento para dois minutos? Se não for adequado, não insistiremos.
+
+**Objeções:** “Quem passou meu contato?” → “Vi o contato profissional na página pública da empresa [nome da fonte real].”; “Quer comprar curso ou serviço?” → “Não, é uma pesquisa voluntária; não estamos solicitando orçamento.”; “Não tenho interesse” → “Obrigado por informar. Não retornaremos.” **Nunca afirmar WhatsApp enviado se D0 não aconteceu.**
+
+## Separação execução × próximo passo
+**EXECUTADO:** pesquisa web, confronto com 731 comentários históricos, GitHub index/Gmail, identificação de uma **empresa formal de representação odontológica em HOLD** e **organização de educação com WhatsApp corporativo anunciado**, preparação de cartões.
+**PENDENTE / BLOQUEIO:** Prado sem WhatsApp apropriado confirmado; ProAssist canal de matrículas sem responsável por parcerias; não há prova de vínculo com proprietários de clínicas; linha WhatsApp comercial própria do NEXUS e autorização por organização continuam não demonstradas; entrega direta do cartão à Úrsula não comprovada.
+**PLANEJADO:** revalidar fontes no dia, qualificar interlocutor/cobertura; se houver autorização e linha NEXUS, mensagem WhatsApp individual D0, documentar resposta/recusa; ligação somente na cadência descrita e aprovada. Priorizar R05/A01/C01 antes dessas reservas.
+**NÃO EXECUTADO:** mensagens, ligações, testes de envio, gastos, novas propostas vinculantes, treinamento/entrega pessoal ou atuação comprovada de agentes separados.
