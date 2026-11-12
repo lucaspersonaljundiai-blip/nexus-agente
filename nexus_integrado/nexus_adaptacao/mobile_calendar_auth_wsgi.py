@@ -24,9 +24,20 @@ def configure_private_pilot_connection():
     host = os.environ.get("NEXUS_GOOGLE_ENROLLMENT_HOST")
     password = os.environ.get("NEXUS_GOOGLE_ENROLLMENT_PASSWORD")
     if not host or not password:
+        logging.getLogger(__name__).warning(
+            "Enrollment connection inputs: host_present=%s password_present=%s",
+            bool(host), bool(password))
         return
-    from urllib.parse import quote
-    if not all(character.isalnum() or character in ".-" for character in host):
+    from urllib.parse import quote, urlsplit
+    try:
+        address = urlsplit("//" + host)
+        if (not address.hostname or address.username is not None or address.password is not None
+                or address.path or address.query or address.fragment
+                or address.port not in (None, 5432)
+                or not all(character.isalnum() or character in ".-" for character in address.hostname)):
+            raise ValueError()
+    except ValueError:
+        logging.getLogger(__name__).warning("Enrollment connection host format invalid")
         return
     os.environ[DSN] = (
         "postgresql://nexus_pilot_runtime_v1:" + quote(password, safe="")
