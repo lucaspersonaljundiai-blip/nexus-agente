@@ -1,0 +1,29 @@
+-- Run with psql -X -f from an administrative terminal after schema installation.
+-- The interactive password prompt is handled by psql; no cleartext SQL literal.
+\set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL search_path = pg_catalog;
+SET LOCAL password_encryption = 'scram-sha-256';
+DO $$
+BEGIN
+    IF current_database() <> 'nexus_whatsapp_inbox_teste'
+       OR NOT EXISTS (
+           SELECT 1 FROM pg_roles
+           WHERE rolname = 'nexus_pilot_runtime_v1'
+             AND NOT rolcanlogin AND NOT rolsuper AND NOT rolinherit
+             AND NOT rolcreatedb AND NOT rolcreaterole
+             AND NOT rolreplication AND NOT rolbypassrls)
+       OR EXISTS (
+           SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.member
+           WHERE r.rolname = 'nexus_pilot_runtime_v1')
+       OR to_regclass('nexus_operator_v1.login_intents') IS NULL
+       OR to_regclass('nexus_identification_v1.candidates') IS NULL
+       OR to_regclass('nexus_oauth_v1.tokens') IS NULL
+    THEN
+        RAISE EXCEPTION 'Unexpected pilot database, schema or role state';
+    END IF;
+END;
+$$;
+\password nexus_pilot_runtime_v1
+ALTER ROLE nexus_pilot_runtime_v1 LOGIN;
+COMMIT;
