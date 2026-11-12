@@ -3,7 +3,9 @@
 No authentication server, migrations, roles or automatic grants. The caller must
 already be operating an explicitly authorized, authenticated private terminal
 with a separately restricted administrative database connection. A confirmation
-string is an accident guard, not proof of authority. Never run at build/startup.
+string is an accident guard, not proof of authority. The interactive CLI remains
+terminal-only. The separately authorized private Render job may invoke authorize()
+for one explicitly supplied browser. Review and approval remain terminal-only.
 """
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
@@ -38,7 +40,14 @@ def wait_for_preparation(*, read, monotonic, utcnow):
             or not 0 <= elapsed < PREPARATION_SECONDS
             or not 0 <= (final-wall).total_seconds() < PREPARATION_SECONDS):
         raise ValueError('Preparation expired or cancelled')
-    return True
+    return started, wall
+
+def preparation_still_valid(window, *, monotonic, utcnow):
+    started, wall = window
+    final = utcnow()
+    if (not _aware(final) or not 0 <= monotonic()-started < PREPARATION_SECONDS
+            or not 0 <= (final-wall).total_seconds() < PREPARATION_SECONDS):
+        raise ValueError('Preparation expired before authorization')
 
 class PrivateCeremonyOperator:
     def __init__(self, *, administrative_store, clock=lambda:datetime.now(timezone.utc)):
@@ -134,16 +143,16 @@ def main(argv=None):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print('Authenticated interactive private terminal required',file=sys.stderr);return 2
     try:
-        pair_id=input('Public pairing identifier from the intended browser: ').strip()
+        preparation=None
         if args.prepare:
-            # Validate pairing syntax before waiting, without loading keys or DSN.
-            import re,time
-            if not re.fullmatch('[0-9a-f]{64}',pair_id):raise ValueError()
-            print('Preparation only: no authorization yet. Keep the same browser pairing. '
-                  'The five-minute identification window starts ONLY after private authorization. '
-                  'Expired or changed pairing requires a fresh ceremony, never automatic renewal.')
-            wait_for_preparation(read=input,monotonic=time.monotonic,
+            import time
+            print('Preparation only: no authorization yet and no browser pairing retained. '
+                  'After readiness, create a NEW pairing in the intended browser and copy its identifier. '
+                  'The five-minute identification window starts only after private authorization.')
+            preparation=wait_for_preparation(read=input,monotonic=time.monotonic,
                                  utcnow=lambda:datetime.now(timezone.utc))
+            print('Now open /operator/enroll and use New pairing. Copy the NEW identifier, not an earlier one.')
+        pair_id=input('Public pairing identifier from the intended browser: ').strip()
         required={'authorize':AUTHORIZE,'review':REVIEW,'approve':APPROVE}[args.action]
         context={}
         if args.action=='approve':
@@ -168,6 +177,9 @@ def main(argv=None):
         def connect():
             return psycopg.connect(dsn,sslmode='require',connect_timeout=5,autocommit=False,
                 options='-c statement_timeout=5000 -c lock_timeout=2000')
+        if preparation is not None:
+            preparation_still_valid(preparation,monotonic=time.monotonic,
+                                    utcnow=lambda:datetime.now(timezone.utc))
         operator=PrivateCeremonyOperator(administrative_store=PostgresOperatorIdentificationStore(
             connect,EnvelopeCipher(KeyProvider()),index_key=index))
         if args.action=='review':
