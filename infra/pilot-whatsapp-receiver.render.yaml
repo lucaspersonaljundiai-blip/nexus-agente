@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: nexus-whatsapp-entrada-teste
+    runtime: python
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: pilot/whatsapp-inbound-only-20261111
+    region: virginia
+    plan: free
+    autoDeployTrigger: 'off'
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt
+    startCommand: gunicorn --chdir nexus_integrado nexus_adaptacao.test_inbound_public_wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2
+    envVars:
+      - key: NEXUS_META_POSTGRES_DSN
+        fromDatabase:
+          name: nexus-whatsapp-inbox-teste-2xft
+          property: connectionString
+      - key: NEXUS_META_EVENT_DIGEST_KEY
+        generateValue: true
+      - key: NEXUS_META_SANDBOX_ACK
+        value: "1"
