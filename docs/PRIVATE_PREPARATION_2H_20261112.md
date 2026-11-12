@@ -1,57 +1,58 @@
 # Inert two-hour preparation (draft, not deployed)
 
-This change does not supply a private terminal, network access, Google consent,
-or administrator authority. It is compatible with an authorized private cloud
-terminal; it does not require a personal computer. Never use a public HTTP
-terminal, build/startup hooks, or fake TTY to satisfy the private ceremony.
+This CLI feature does not supply a private terminal, network access, Google
+consent or administrator authority. An authorized private cloud terminal can
+use it; it does not require a personal computer. Never fake a TTY or expose a
+public administrative console.
 
 ## Flow
 
-In a real authenticated private terminal with the existing restricted context:
-
     python -m nexus_adaptacao.google_operator_ceremony_admin authorize --prepare
 
-1. Copy the intended browser's public pairing identifier (existing copy button).
-2. Prepare dependencies, connection and human availability before declaring ready.
-   No DSN is read, no database call occurs and no authority exists during this wait.
-3. Enter the readiness phrase within two hours. Both monotonic and UTC elapsed
-   time must be nonnegative and strictly less than 7200 seconds.
-4. The ORIGINAL authorization confirmation and hidden DSN prompt still follow.
-5. Authorization creates the ORIGINAL five-minute challenge. Review and final
-   subject/context approval remain separate, protected, human operations.
+1. Preparation waits for readiness BEFORE collecting any pairing identifier,
+   keys or DSN, and without database access.
+2. Enter the exact readiness phrase within two hours.
+3. Only NOW open /operator/enroll, select New pairing and copy that fresh
+   browser identifier. Do not reuse the pairing from before preparation.
+4. Original private authorization confirmation and hidden DSN input follow.
+5. Both monotonic and UTC deadlines are checked again just before constructing
+   the private operator and calling authorize. Expiry fails closed.
+6. The existing five-minute identification, private review and exact-subject
+   approval remain unchanged.
 
-Cancellation, a missed deadline or a changed/reset browser pairing requires a
-fresh preparation. No retry, renewal, overwrite, auto-approval or expiry extension
-is performed. EOF aborts. A stalled terminal prompt may stay visible after two
-hours, but cannot authorize after the deadline. The preparation countdown is not
-an authentication lifetime.
+No preparation state is saved in the browser or database. The cookie remains
+900 seconds, with unchanged entropy, HttpOnly/Secure/SameSite flags and reset.
+The challenge/candidate/bootstrap/session TTLs and single-use guards are NOT
+changed. This is preparation before pairing, not a two-hour approval.
 
-## Security review required
+The preparation clock is not reset by READY. If gathering the fresh pairing and
+DSN crosses the deadline, restart preparation; there is no automatic authorization.
+A stalled prompt may remain visible after timeout but cannot authorize.
+No claim is made that CLI can prove the pasted identifier is freshly generated:
+the fresh-browser step remains an explicit operator prerequisite. The runtime
+still enforces browser binding and all database expirations.
 
-The inert HttpOnly/Secure/SameSite=Lax possession cookie is retained for 7200
-seconds rather than 900. The server continues revalidating DB challenge, candidate,
-bootstrap and session lifetimes independently; none are changed. This increases
-the retention/exposure window for a browser-binding secret. Entropy, HMAC context
-binding, reset rotation, single-use checks and final consent are unchanged.
-Cookie Max-Age is client retention and is refreshed by page visits, NOT an
-absolute server-enforced authorization lifetime or proof of identity. Even a
-client retaining the cookie longer gains no bypass of the DB guards.
+## Threat analysis and limitations
 
-Do not present this feature as a two-hour admin approval. It only delays starting
-the short sensitive ceremony until people are ready. It cannot rescue an already
-expired candidate. Independent security review and normal deployment authorization
-are required before live use.
+An earlier draft extended cookie retention and started the CLI timer after
+pairing. Independent review correctly identified timer misalignment. That design
+was removed: no public runtime or cookie modification remains.
+Preparation consumes no authority and records no secrets. Both elapsed and wall
+clock checks reject suspension/time rollback. Readiness is not final consent.
+The original private confirmation and human subject/context review remain mandatory.
+No retry, overwrite, auto-approval or expired-candidate rescue is provided.
+
+Existing inability to obtain an authorized private terminal is NOT solved.
+Independent review and normal deployment authorization remain necessary.
 
 ## Validation
 
-Offline Python tests exercise readiness boundaries, suspension/wall-clock drift,
-cancelled/malformed input, terminal requirement, original confirmation after
-readiness, prohibition on prepare for review/approve, and inert-cookie attributes
-with zero dependency calls. Existing private adapter tests still validate the
-five-minute bound, replay rejection and exact-subject final approval.
+18 targeted offline tests pass (preparation + private adapter).
+Tests cover boundary/cancellation, wall-clock movement, TTY requirement, readiness
+without original authorization, prohibition of prepare for review/approve,
+rechecking the deadline after READY, and unchanged inert-cookie attributes.
 
-In the local assembled LIVE dependency fixture, the connected ceremony test
-test_browser_private_identification_approval_then_first_login returns 403 instead
-of 200 at identification callback. The SAME failure occurs with unmodified LIVE
-ceremony and admin modules. This is unresolved baseline/fixture evidence, not a
-successful end-to-end test. No real DB, Google login or deployment was exercised.
+The broader assembled LIVE fixture has an existing connected-ceremony callback
+failure (403 versus expected200), reproduced with unmodified LIVE modules.
+It is unresolved fixture/baseline evidence, not a successful integration test.
+No live DB, Google login, network change, credentials or deployment was involved.
