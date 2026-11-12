@@ -4,7 +4,7 @@ import io
 import unittest
 from unittest.mock import patch
 from nexus_adaptacao.google_operator_ceremony_admin import (
-    wait_for_preparation,READY,PREPARATION_SECONDS,main)
+    wait_for_preparation,preparation_still_valid,READY,PREPARATION_SECONDS,main)
 from nexus_adaptacao.google_operator_ceremony import CeremonyApplication,PAGE,RESET
 from nexus_adaptacao.google_operator_identification_http import BROWSER_COOKIE
 
@@ -17,6 +17,13 @@ class PreparationTests(unittest.TestCase):
         self.assertTrue(self.gate(0,0));self.assertTrue(self.gate())
         for elapsed,wall in ((7200,7199),(7199,7200),(-1,0),(0,-1),(7201,7201)):
             with self.subTest(elapsed=elapsed,wall=wall),self.assertRaises(ValueError):self.gate(elapsed,wall)
+    def test_deadline_rechecked_after_ready_before_authorization(self):
+        for elapsed,wall in ((7200,7199),(7199,7200),(-1,0),(0,-1)):
+            with self.subTest(elapsed=elapsed,wall=wall),self.assertRaises(ValueError):
+                preparation_still_valid((0,NOW),monotonic=lambda:elapsed,
+                    utcnow=lambda:NOW+timedelta(seconds=wall))
+        preparation_still_valid((0,NOW),monotonic=lambda:7199,
+            utcnow=lambda:NOW+timedelta(seconds=7199))
     def test_no_implicit_readiness(self):
         for answer in ('', 'yes', 'ready', READY+' '):
             with self.subTest(answer=answer),self.assertRaises(ValueError):self.gate(answer=answer)
@@ -35,13 +42,13 @@ class PreparationTests(unittest.TestCase):
             secret.assert_not_called();operator.assert_not_called()
             return code,out.getvalue()
     def test_cli_cancelled_preparation_before_secrets_and_db(self):
-        code,output=self.run_cli(['a'*64,'no'],['authorize','--prepare'])
+        code,output=self.run_cli(['no'],['authorize','--prepare'])
         self.assertEqual(1,code);self.assertIn('no authorization yet',output)
     def test_ready_still_requires_original_private_confirmation(self):
-        code,_=self.run_cli(['a'*64,READY,'no'],['authorize','--prepare'])
+        code,_=self.run_cli([READY,'a'*64,'no'],['authorize','--prepare'])
         self.assertEqual(1,code)
     def test_bad_pair_fails_before_wait_or_secrets(self):
-        self.assertEqual(1,self.run_cli(['invalid'],['authorize','--prepare'])[0])
+        self.assertEqual(1,self.run_cli([READY,'invalid','no'],['authorize','--prepare'])[0])
     def test_non_tty_denied(self):
         with patch('sys.stdin',io.StringIO()),patch('sys.stdout',io.StringIO()),             patch('sys.stderr',io.StringIO()),patch('getpass.getpass') as secret:
             self.assertEqual(2,main(['authorize','--prepare']));secret.assert_not_called()
@@ -62,7 +69,7 @@ class PreparationTests(unittest.TestCase):
             cookies=[v for k,v in captured[0][1] if k=='Set-Cookie']
             pair=[c for c in cookies if c.startswith(BROWSER_COOKIE+'=')]
             self.assertEqual(1,len(pair))
-            for flag in ('Secure','HttpOnly','SameSite=Lax','Path=/','Max-Age=7200'):self.assertIn(flag,pair[0])
+            for flag in ('Secure','HttpOnly','SameSite=Lax','Path=/','Max-Age=900'):self.assertIn(flag,pair[0])
             self.assertFalse(any(c.startswith('__Host-nexus_operator_session=') for c in cookies))
             self.assertNotIn(b'APPROVE_THIS_SUBJECT',result)
 if __name__=='__main__':unittest.main()
