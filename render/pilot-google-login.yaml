@@ -24,3 +24,30 @@ services:
         generateValue: true
       - key: NEXUS_GOOGLE_INDEX_KEY_B64
         generateValue: true
+      - key: NEXUS_GOOGLE_ENROLLMENT_HOST
+        fromDatabase:
+          name: nexus-whatsapp-inbox-teste-2xft
+          property: host
+      - key: NEXUS_GOOGLE_ENROLLMENT_PASSWORD
+        fromService:
+          name: nexus-pilot-private-setup
+          type: web
+          envVarKey: PILOT_LOGIN_PASSWORD
+  - name: nexus-pilot-private-setup
+    type: web
+    runtime: python
+    plan: free
+    region: virginia
+    renderSubdomainPolicy: disabled
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: pilot/mobile-calendar-auth-20261111
+    autoDeployTrigger: off
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/activate_private_pilot_role.py
+    startCommand: env -u PILOT_DATABASE_ADMIN_DSN -u PILOT_LOGIN_PASSWORD python -m http.server $PORT --bind 0.0.0.0 --directory render/private-maintenance
+    envVars:
+      - key: PILOT_DATABASE_ADMIN_DSN
+        fromDatabase:
+          name: nexus-whatsapp-inbox-teste-2xft
+          property: connectionString
+      - key: PILOT_LOGIN_PASSWORD
+        generateValue: true
