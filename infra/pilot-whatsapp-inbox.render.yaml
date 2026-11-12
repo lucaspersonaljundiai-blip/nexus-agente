@@ -1,0 +1,7 @@
+databases:
+  - name: nexus-whatsapp-inbox-teste
+    databaseName: nexus_whatsapp_inbox_teste
+    user: nexus_inbox_teste
+    plan: free
+    region: virginia
+    ipAllowList: []
