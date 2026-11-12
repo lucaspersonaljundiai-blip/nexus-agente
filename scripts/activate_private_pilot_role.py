@@ -128,4 +128,3 @@ if __name__ == "__main__":
     except (ValueError, KeyError, psycopg.Error):
         print("PILOT_ROLE activation_or_verification_failed", flush=True)
         sys.exit(1)
-
