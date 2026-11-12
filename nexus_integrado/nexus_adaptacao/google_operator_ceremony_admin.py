@@ -3,7 +3,9 @@
 No authentication server, migrations, roles or automatic grants. The caller must
 already be operating an explicitly authorized, authenticated private terminal
 with a separately restricted administrative database connection. A confirmation
-string is an accident guard, not proof of authority. Never run at build/startup.
+string is an accident guard, not proof of authority. The interactive CLI remains
+terminal-only. The separately authorized private Render job may invoke authorize()
+for one explicitly supplied browser. Review and approval remain terminal-only.
 """
 from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
