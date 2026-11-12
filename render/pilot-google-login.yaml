@@ -38,7 +38,6 @@ services:
     runtime: python
     plan: free
     region: virginia
-    renderSubdomainPolicy: disabled
     repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
     branch: pilot/mobile-calendar-auth-20261111
     autoDeployTrigger: off
