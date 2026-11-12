@@ -20,4 +20,3 @@ CREATE INDEX candidate_approvals_supervisor ON nexus_identification_v1.candidate
 
 REVOKE ALL ON nexus_identification_v1.candidate_approvals FROM PUBLIC, nexus_pilot_runtime_v1;
 COMMIT;
-
