@@ -15,6 +15,12 @@ _MAX_COMMAND = 8192
 _FIELDS = frozenset({"expected_build_command", "effective_build_command",
                      "expected_auto_deploy", "effective_auto_deploy"})
 _TEMPORARY_AUTH = re.compile(r"authorize_private_pilot_browser(?:\.py)?")
+# Literal reviewed baseline for the one private test service. Any future build
+# change must be re-reviewed; a matching dynamic shell command is not safe.
+_APPROVED_BUILD_COMMAND = (
+    "pip install -r nexus_integrado/requirements-hosted-demo.txt "
+    "&& python scripts/activate_private_pilot_role.py"
+)
 
 
 class InvalidSnapshot(ValueError):
@@ -51,11 +57,15 @@ def evaluate(snapshot: object) -> dict[str, object]:
     temporary_authorization = any(_TEMPORARY_AUTH.search(
         cmd.replace("'", "").replace('"', "").replace("\\", ""))
         for cmd in (expected, effective))
-    divergent = not commands_match or not auto_deploy_off or temporary_authorization
+    approved_build_command = (expected == _APPROVED_BUILD_COMMAND
+                              and effective == _APPROVED_BUILD_COMMAND)
+    divergent = (not commands_match or not auto_deploy_off
+                 or temporary_authorization or not approved_build_command)
     return {
         "schema_version": 1,
         "status": "configuration_drift" if divergent else "configuration_consistent",
         "commands_match_exactly": commands_match,
+        "approved_private_build_command": approved_build_command,
         "effective_auto_deploy_off": auto_deploy_off,
         "temporary_browser_authorization_detected": temporary_authorization,
         "block_build_or_sync_recommended": divergent,
