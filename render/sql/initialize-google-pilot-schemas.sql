@@ -118,4 +118,53 @@ CREATE TABLE nexus_oauth_v1.tokens (
 
 REVOKE ALL ON SCHEMA nexus_operator_v1, nexus_identification_v1, nexus_oauth_v1 FROM PUBLIC;
 REVOKE ALL ON ALL TABLES IN SCHEMA nexus_operator_v1, nexus_identification_v1, nexus_oauth_v1 FROM PUBLIC;
+
+-- Dedicated runtime identity. A conflicting role aborts the entire transaction.
+-- A private administrator sets its SCRAM credential before enabling LOGIN.
+CREATE ROLE nexus_pilot_runtime_v1 NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+    NOINHERIT NOREPLICATION NOBYPASSRLS;
+GRANT CONNECT ON DATABASE nexus_whatsapp_inbox_teste TO nexus_pilot_runtime_v1;
+GRANT USAGE ON SCHEMA nexus_identification_v1, nexus_operator_v1 TO nexus_pilot_runtime_v1;
+
+-- PostgreSQL requires an UPDATE privilege to lock a row FOR UPDATE.
+-- The marker cannot be used to change the identity or approval state.
+ALTER TABLE nexus_operator_v1.principals
+    ADD COLUMN lock_marker boolean NOT NULL DEFAULT false CHECK (lock_marker IS FALSE);
+
+GRANT SELECT, UPDATE (lock_marker) ON nexus_identification_v1.supervisors TO nexus_pilot_runtime_v1;
+GRANT SELECT, UPDATE (claimed_at) ON nexus_identification_v1.challenges TO nexus_pilot_runtime_v1;
+GRANT SELECT, INSERT, UPDATE (claimed_at) ON nexus_identification_v1.intents TO nexus_pilot_runtime_v1;
+GRANT INSERT ON nexus_identification_v1.candidates TO nexus_pilot_runtime_v1;
+
+GRANT SELECT, INSERT, UPDATE (claimed_at, completed_at) ON nexus_operator_v1.login_intents TO nexus_pilot_runtime_v1;
+GRANT SELECT, UPDATE (consumed_at) ON nexus_operator_v1.bootstrap TO nexus_pilot_runtime_v1;
+GRANT SELECT, INSERT, UPDATE (lock_marker) ON nexus_operator_v1.principals TO nexus_pilot_runtime_v1;
+GRANT SELECT, INSERT, UPDATE (revoked) ON nexus_operator_v1.sessions TO nexus_pilot_runtime_v1;
+GRANT SELECT, INSERT, DELETE ON nexus_operator_v1.browser_starts TO nexus_pilot_runtime_v1;
+GRANT SELECT, INSERT ON nexus_operator_v1.browser_callbacks TO nexus_pilot_runtime_v1;
+
+-- Abort if inherited PUBLIC grants expose unrelated application tables or
+-- allow the runtime to create permanent objects.
+DO $
+DECLARE
+    runtime_name constant text := 'nexus_pilot_runtime_v1';
+BEGIN
+    IF has_database_privilege(runtime_name, current_database(), 'CREATE')
+       OR EXISTS (SELECT 1 FROM pg_namespace n
+                  WHERE has_schema_privilege(runtime_name, n.oid, 'CREATE'))
+       OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                  WHERE c.relkind IN ('r','p','v','m','f','S')
+                    AND n.nspname NOT LIKE 'pg\_%' ESCAPE '\'
+                    AND n.nspname NOT IN ('information_schema','nexus_operator_v1','nexus_identification_v1')
+                    AND CASE WHEN c.relkind = 'S'
+                             THEN has_sequence_privilege(runtime_name, c.oid, 'SELECT,USAGE,UPDATE')
+                             ELSE has_any_column_privilege(runtime_name, c.oid, 'SELECT,INSERT,UPDATE,REFERENCES')
+                               OR has_table_privilege(runtime_name, c.oid, 'DELETE,TRUNCATE,TRIGGER')
+                        END)
+    THEN
+        RAISE EXCEPTION 'Runtime privileges exceed pilot login scope';
+    END IF;
+END;
+$;
+
 COMMIT;
