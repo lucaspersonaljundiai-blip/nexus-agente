@@ -47,7 +47,7 @@ Independent review and normal deployment authorization remain necessary.
 
 ## Validation
 
-18 targeted offline tests pass (preparation + private adapter).
+20 targeted offline tests pass (preparation + private adapter + browser reset).
 Tests cover boundary/cancellation, wall-clock movement, TTY requirement, readiness
 without original authorization, prohibition of prepare for review/approve,
 rechecking the deadline after READY, and unchanged inert-cookie attributes.
