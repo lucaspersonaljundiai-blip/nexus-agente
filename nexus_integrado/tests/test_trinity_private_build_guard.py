@@ -60,6 +60,29 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(result["commands_match_exactly"])
         self.assertTrue(result["temporary_browser_authorization_detected"])
 
+    def test_quoted_helper_name_detected_even_when_commands_match(self):
+        command = SAFE + ' && python scripts/authori"ze_private_pilot_browser.py"'
+        code, result, printed = invoke(json.dumps(sample(
+            expected_build_command=command, effective_build_command=command)))
+        self.assertEqual(code, 1)
+        self.assertTrue(result["commands_match_exactly"])
+        self.assertTrue(result["temporary_browser_authorization_detected"])
+        self.assertFalse(result["build_or_sync_authorized"])
+        self.assertNotIn(command, printed)
+
+    def test_quoted_or_escaped_helper_name_in_effective_command_is_redacted(self):
+        for helper in ('authorize_private_pilot_bro"w"ser.py',
+                       'authorize_private_pilot_bro\\wser.py'):
+            with self.subTest(helper=helper):
+                command = SAFE + " && python scripts/" + helper + " --pair-id " + SECRET
+                code, result, printed = invoke(json.dumps(sample(
+                    effective_build_command=command)))
+                self.assertEqual(code, 1)
+                self.assertTrue(result["temporary_browser_authorization_detected"])
+                self.assertFalse(result["commands_match_exactly"])
+                self.assertNotIn(SECRET, printed)
+                self.assertNotIn(helper, printed)
+
     def test_whitespace_difference_fails_closed(self):
         code, result, _ = invoke(json.dumps(sample(effective_build_command=SAFE + " ")))
         self.assertEqual(code, 1)
