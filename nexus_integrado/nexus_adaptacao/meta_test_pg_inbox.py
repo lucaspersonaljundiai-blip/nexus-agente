@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import re
 import time
 
@@ -183,4 +184,9 @@ def ingest_test_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
     rows = parse_test_events(raw, clinic_id=clinic_id, digest_key=digest_key,
                              test_phone_number_id=test_phone_number_id,
                              allowed_test_sender=allowed_test_sender)
-    return persist_test_events(dsn, rows)
+    result = persist_test_events(dsn, rows)
+    messages = sum(row[2] == "message" for row in rows)
+    logging.getLogger("nexus.meta.lab").info(
+        "NEXUS_TEST_INBOX committed messages=%d statuses=%d inserted=%d duplicates=%d",
+        messages, len(rows) - messages, result["stored"], result["duplicates"])
+    return result
