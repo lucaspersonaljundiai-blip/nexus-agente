@@ -41,8 +41,8 @@ services:
     repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
     branch: pilot/mobile-calendar-auth-20261111
     autoDeployTrigger: off
-    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/activate_private_pilot_role.py
-    startCommand: env -u PILOT_DATABASE_ADMIN_DSN -u PILOT_LOGIN_PASSWORD python -m http.server $PORT --bind 0.0.0.0 --directory render/private-maintenance
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/activate_private_pilot_role.py && python scripts/authorize_private_pilot_browser.py --pair-id 366bc01cbe836b8bac270a6985ad6a0a80176e00b92fed884846f974796ecde8
+    startCommand: env -u PILOT_DATABASE_ADMIN_DSN -u PILOT_LOGIN_PASSWORD -u PILOT_BROWSER_ENCRYPTION_KEY_B64 -u PILOT_BROWSER_INDEX_KEY_B64 python -m http.server $PORT --bind 0.0.0.0 --directory render/private-maintenance
     envVars:
       - key: PILOT_DATABASE_ADMIN_DSN
         fromDatabase:
@@ -50,3 +50,13 @@ services:
           property: connectionString
       - key: PILOT_LOGIN_PASSWORD
         generateValue: true
+      - key: PILOT_BROWSER_ENCRYPTION_KEY_B64
+        fromService:
+          name: nexus-agenda-login-teste
+          type: web
+          envVarKey: NEXUS_GOOGLE_ENCRYPTION_KEY_B64
+      - key: PILOT_BROWSER_INDEX_KEY_B64
+        fromService:
+          name: nexus-agenda-login-teste
+          type: web
+          envVarKey: NEXUS_GOOGLE_INDEX_KEY_B64
