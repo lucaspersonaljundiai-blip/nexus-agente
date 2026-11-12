@@ -7,7 +7,7 @@ services:
     region: virginia
     plan: free
     autoDeployTrigger: 'off'
-    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/check_pilot_build_database.py
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt
     startCommand: gunicorn --chdir nexus_integrado nexus_adaptacao.test_inbound_public_wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2
     envVars:
       - key: NEXUS_META_POSTGRES_DSN
