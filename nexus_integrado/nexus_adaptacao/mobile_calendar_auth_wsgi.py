@@ -1,5 +1,6 @@
 """Dedicated mobile entry point for supervised enrollment and test calendar consent."""
 import json
+import logging
 import os
 
 from psycopg import ProgrammingError
@@ -36,6 +37,29 @@ def scoped_database():
             and config.get("dbname") == "nexus_whatsapp_inbox_teste"
             and config.get("require_auth") == "scram-sha-256"
             and config.get("sslmode") in {"require", "verify-ca", "verify-full"})
+
+
+def log_enrollment_configuration():
+    required = (
+        DSN, "NEXUS_GOOGLE_CLIENT_ID", "NEXUS_GOOGLE_CLIENT_SECRET",
+        "NEXUS_GOOGLE_ORIGIN", "NEXUS_GOOGLE_ENCRYPTION_KEY_B64",
+        "NEXUS_GOOGLE_INDEX_KEY_B64",
+    )
+    missing = [name for name in required if not os.environ.get(name)]
+    if os.environ.get("NEXUS_GOOGLE_ENROLLMENT_ENABLED") != "1":
+        missing.append("NEXUS_GOOGLE_ENROLLMENT_ENABLED")
+    if missing:
+        logging.getLogger(__name__).warning("Enrollment configuration pending: %s", ", ".join(missing))
+    elif not scoped_database():
+        logging.getLogger(__name__).warning("Enrollment configuration pending: invalid scoped database settings")
+    else:
+        try:
+            build_ceremony(os.environ)
+        except (ValueError, KeyError):
+            logging.getLogger(__name__).warning("Enrollment configuration pending: invalid ceremony settings")
+
+
+log_enrollment_configuration()
 
 
 def application(environ, start_response):
