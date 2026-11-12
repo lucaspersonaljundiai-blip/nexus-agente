@@ -18,6 +18,25 @@ DSN = "NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN"
 PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | {
     "/oauth/google/status", "/oauth/google/start",
 }
+def configure_private_pilot_connection():
+    if os.environ.get(DSN):
+        return
+    host = os.environ.get("NEXUS_GOOGLE_ENROLLMENT_HOST")
+    password = os.environ.get("NEXUS_GOOGLE_ENROLLMENT_PASSWORD")
+    if not host or not password:
+        return
+    from urllib.parse import quote
+    if not all(character.isalnum() or character in ".-" for character in host):
+        return
+    os.environ[DSN] = (
+        "postgresql://nexus_pilot_runtime_v1:" + quote(password, safe="")
+        + "@" + host + "/nexus_whatsapp_inbox_teste"
+        + "?sslmode=require&require_auth=scram-sha-256"
+    )
+
+
+configure_private_pilot_connection()
+
 runtime = GoogleIntegrationRuntime(os.environ, dsn_setting=DSN, manual_read_check=False)
 
 PENDING = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
