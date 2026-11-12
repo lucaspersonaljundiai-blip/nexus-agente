@@ -214,7 +214,10 @@ class OperatorPGTests(unittest.TestCase):
         db=self.use([('FROM nexus_operator_v1.login_intents',self.intent_row(intent)),self.clock(),
             ('FROM nexus_operator_v1.principals',self.principal_row()),self.clock(),
             ('FROM nexus_operator_v1.sessions',tuple(row)),self.clock()])
-        self.denied(lambda:self.store.commit_login(**self.arguments(intent)))
+        with self.assertLogs('nexus_adaptacao.google_operator_login_pg', level='WARNING') as captured:
+            self.denied(lambda:self.store.commit_login(**self.arguments(intent)))
+        self.assertEqual([record.getMessage() for record in captured.records],
+                         ['NEXUS_LOGIN previous_session_invalid'])
         self.assertFalse(any('UPDATE nexus_operator_v1.sessions' in sql for sql,_ in db.queries))
         self.assertEqual(1,db.rollbacks)
 
@@ -223,7 +226,10 @@ class OperatorPGTests(unittest.TestCase):
         for row in (None,self.principal_row(active=False)):
             db=self.use([('FROM nexus_operator_v1.login_intents',self.intent_row(intent)),self.clock(),
                 ('FROM nexus_operator_v1.principals',row),self.clock()])
-            self.denied(lambda:self.store.commit_login(**self.arguments(intent)))
+            with self.assertLogs('nexus_adaptacao.google_operator_login_pg', level='WARNING') as captured:
+                self.denied(lambda:self.store.commit_login(**self.arguments(intent)))
+            self.assertEqual([record.getMessage() for record in captured.records],
+                             ['NEXUS_LOGIN principal_not_active_or_absent'])
             self.assertEqual(1,db.rollbacks)
 
     def test_session_lookup_with_current_principal_permission(self):

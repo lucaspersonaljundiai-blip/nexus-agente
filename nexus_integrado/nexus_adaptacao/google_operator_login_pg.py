@@ -19,6 +19,7 @@ from datetime import datetime
 import hashlib
 import hmac
 import json
+import logging
 
 from .google_oauth_backend_http import OperatorContext
 from .google_oauth_pg_storage import EnvelopeCipher
@@ -261,7 +262,9 @@ class PostgresOperatorLoginStore:
                 cur.execute('SELECT clinic_hash,active,key_id,nonce,ciphertext '
                     'FROM nexus_operator_v1.principals WHERE subject_hash=%s FOR UPDATE',(subject_hash,))
                 row=cur.fetchone();current=self._now(cur,current,deadline)
-                if row is None or row[1] is not True:raise ValueError()
+                if row is None or row[1] is not True:
+                    logging.getLogger(__name__).warning('NEXUS_LOGIN principal_not_active_or_absent')
+                    raise ValueError()
                 principal=self._open('operator-principal',subject_hash,row[2:])
                 if self._index('clinic',[principal['clinic_id']])!=bytes(row[0]):raise ValueError()
             if (type(principal) is not dict or set(principal)!={'issuer','subject','operator_id','clinic_id','calendar_id','google_link_authorized'}
@@ -272,7 +275,9 @@ class PostgresOperatorLoginStore:
                 cur.execute('SELECT subject_hash,expires_at,revoked,key_id,nonce,ciphertext '
                     'FROM nexus_operator_v1.sessions WHERE session_hash=%s FOR UPDATE',(old,))
                 row=cur.fetchone();current=self._now(cur,current,deadline)
-                if row is None or bytes(row[0])!=subject_hash or row[2] is not False or current>=row[1]:raise ValueError()
+                if row is None or bytes(row[0])!=subject_hash or row[2] is not False or current>=row[1]:
+                    logging.getLogger(__name__).warning('NEXUS_LOGIN previous_session_invalid')
+                    raise ValueError()
                 previous=_session(self._open('operator-session',old,row[3:]))
                 if (previous.revoked or previous.context.expected_google_account!=subject
                         or previous.context.operator_id!=principal['operator_id']
