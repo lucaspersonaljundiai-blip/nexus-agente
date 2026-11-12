@@ -20,6 +20,35 @@ AUTHORIZE='AUTHORIZE_THIS_BROWSER_FOR_IDENTIFICATION'
 REVIEW='REVIEW_VERIFIED_IDENTITY_PRIVATELY'
 APPROVE='APPROVE_THIS_SUBJECT_AS_ADMIN_AND_ALLOW_CALENDAR_LINK'
 
+PREPARATION_SECONDS = 2 * 60 * 60
+READY = 'READY_FOR_FIVE_MINUTE_IDENTIFICATION'
+
+def wait_for_preparation(*, read, monotonic, utcnow):
+    """Inert readiness gate, not authority. No database, secrets, grants or retries.
+
+    Both elapsed and wall clocks are checked to fail closed across suspension,
+    backward wall-clock movement or a stalled prompt. Cancellation does no I/O.
+    """
+    started = monotonic()
+    wall = utcnow()
+    if not _aware(wall):
+        raise ValueError('Preparation unavailable')
+    answer = read('When the SAME browser and private operator are ready, type '+READY+': ')
+    elapsed = monotonic() - started
+    final = utcnow()
+    if (not _aware(final) or answer != READY
+            or not 0 <= elapsed < PREPARATION_SECONDS
+            or not 0 <= (final-wall).total_seconds() < PREPARATION_SECONDS):
+        raise ValueError('Preparation expired or cancelled')
+    return started, wall
+
+def preparation_still_valid(window, *, monotonic, utcnow):
+    started, wall = window
+    final = utcnow()
+    if (not _aware(final) or not 0 <= monotonic()-started < PREPARATION_SECONDS
+            or not 0 <= (final-wall).total_seconds() < PREPARATION_SECONDS):
+        raise ValueError('Preparation expired before authorization')
+
 class PrivateCeremonyOperator:
     def __init__(self, *, administrative_store, clock=lambda:datetime.now(timezone.utc)):
         if type(administrative_store) is not PostgresOperatorIdentificationStore or not callable(clock):
@@ -107,10 +136,22 @@ def main(argv=None):
     import argparse,base64,getpass,os,sys
     parser=argparse.ArgumentParser(description='Private supervised ceremony; never public/server startup')
     parser.add_argument('action',choices=('authorize','review','approve'))
+    parser.add_argument('--prepare', action='store_true', help='Inert readiness wait up to two hours, authorize only; never extends approval')
     args=parser.parse_args(argv)
+    if args.prepare and args.action!='authorize':
+        parser.error('--prepare is available only for authorize')
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print('Authenticated interactive private terminal required',file=sys.stderr);return 2
     try:
+        preparation=None
+        if args.prepare:
+            import time
+            print('Preparation only: no authorization yet and no browser pairing retained. '
+                  'After readiness, create a NEW pairing in the intended browser and copy its identifier. '
+                  'The five-minute identification window starts only after private authorization.')
+            preparation=wait_for_preparation(read=input,monotonic=time.monotonic,
+                                 utcnow=lambda:datetime.now(timezone.utc))
+            print('Now open /operator/enroll and use New pairing. Copy the NEW identifier, not an earlier one.')
         pair_id=input('Public pairing identifier from the intended browser: ').strip()
         required={'authorize':AUTHORIZE,'review':REVIEW,'approve':APPROVE}[args.action]
         context={}
@@ -136,6 +177,9 @@ def main(argv=None):
         def connect():
             return psycopg.connect(dsn,sslmode='require',connect_timeout=5,autocommit=False,
                 options='-c statement_timeout=5000 -c lock_timeout=2000')
+        if preparation is not None:
+            preparation_still_valid(preparation,monotonic=time.monotonic,
+                                    utcnow=lambda:datetime.now(timezone.utc))
         operator=PrivateCeremonyOperator(administrative_store=PostgresOperatorIdentificationStore(
             connect,EnvelopeCipher(KeyProvider()),index_key=index))
         if args.action=='review':
