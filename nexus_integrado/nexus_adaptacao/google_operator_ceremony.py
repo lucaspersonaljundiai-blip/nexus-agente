@@ -21,8 +21,6 @@ from .google_operator_login_pg import _approval, OperatorStorageRejected
 PAGE='/operator/enroll'
 STARTS={PAGE+'/identify-start':'/operator/identify/start',PAGE+'/login-start':'/operator/login/start'}
 RESET=PAGE+'/reset'
-# Inert possession cookie only. DB challenge/candidate/approval TTLs stay unchanged.
-PAIRING_COOKIE_SECONDS=7200
 ROUTES=frozenset((PAGE,PAGE+'/script',RESET,*STARTS))
 
 def pairing_context(index_key,pair_id):
@@ -132,7 +130,7 @@ class CeremonyApplication:
             renewed=secrets.token_urlsafe(32)
             # Inert browser/preauth cookies only. Never alter authenticated session,
             # old DB rows, supervisor state or existing grants.
-            headers=[('Set-Cookie',BROWSER_COOKIE+'='+renewed+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age='+str(PAIRING_COOKIE_SECONDS))]
+            headers=[('Set-Cookie',BROWSER_COOKIE+'='+renewed+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=900')]
             headers += [('Set-Cookie',name+'=; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=0')
                         for name in (IDENT_START,IDENT_PREAUTH,LOGIN_START,LOGIN_PREAUTH)]
             return _reply(start,'200 OK',{'state':'new_pairing_requires_private_authorization'},headers=headers)
@@ -148,12 +146,12 @@ class CeremonyApplication:
                   + pair_id + '''</textarea>
 <button type="button" id="copy-pairing">Copiar identificador</button>
 <p id="copy-status" role="status"></p>
-<p>Você pode preparar este pareamento por até duas horas, sem receber acesso. Não use Novo pareamento durante a preparação. Após autorização privada, a identificação tem prazo curto próprio. Identifique sua conta. Após aprovação, conclua o login.</p>
+<p>Após autorização privada, identifique sua conta. Após aprovação, conclua o login.</p>
 <button id="identify">1. Identificar com Google</button><button id="login">2. Concluir login aprovado</button>
 <p id="status" role="status"></p><button id="reset">Novo pareamento (requer nova autorização)</button>
 <script src="/operator/enroll/script" defer></script></html>''')
             return _reply(start,'200 OK',page,'text/html; charset=utf-8',[
-                ('Set-Cookie',BROWSER_COOKIE+'='+raw+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age='+str(PAIRING_COOKIE_SECONDS))])
+                ('Set-Cookie',BROWSER_COOKIE+'='+raw+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=900')])
         if raw is None:return _reply(start,'403 Forbidden',{'error':'pairing_required'})
         pair_id=_digest(b'identification-browser',raw).hex();context=pairing_context(self.key,pair_id)
         target=STARTS.get(path,path)
