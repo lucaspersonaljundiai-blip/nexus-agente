@@ -129,7 +129,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(result["error"], "invalid_snapshot")
 
-
     def test_identical_dynamic_shell_commands_are_rejected(self):
         for changed in (SAFE + ' && python scripts/authorize_${HELPER}.py',
                         SAFE + ' && python scripts/authorize_private_pilot_bro*ser.py',
