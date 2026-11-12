@@ -186,7 +186,7 @@ def ingest_test_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                              allowed_test_sender=allowed_test_sender)
     result = persist_test_events(dsn, rows)
     messages = sum(row[2] == "message" for row in rows)
-    logging.getLogger("nexus.meta.lab").info(
+    logging.getLogger("gunicorn.error").info(
         "NEXUS_TEST_INBOX committed messages=%d statuses=%d inserted=%d duplicates=%d",
         messages, len(rows) - messages, result["stored"], result["duplicates"])
     return result
