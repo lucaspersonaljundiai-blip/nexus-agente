@@ -3,7 +3,7 @@ import importlib.util
 import io
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 import urllib.error
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +72,38 @@ class PreparationTests(unittest.TestCase):
 
     def test_reset_sanitized(self):
         self._probe(error=ConnectionResetError('PRIVATE'), expected=1, marker='failure_kind=transport')
+
+    def test_private_approval_privilege_aborts_before_activation(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [(module.DATABASE,), (False, False, False, False, False, False, False), (0,), (True,)]
+        cursor.fetchall.return_value = list(module.EXPECTED_TABLES | {module.APPROVAL_TABLE})
+        connection = MagicMock()
+        connection.cursor.return_value.__enter__.return_value = cursor
+        with patch.dict(module.os.environ, {'PILOT_LOGIN_PASSWORD': 'x'*32, 'PILOT_DATABASE_ADMIN_DSN': 'unused'}):
+            with patch.object(module.psycopg, 'connect') as connect:
+                connect.return_value.__enter__.return_value = connection
+                with self.assertRaises(ValueError):
+                    module.main()
+                self.assertEqual(connect.call_count, 1)
+        self.assertFalse(any('ALTER ROLE' in str(call) for call in cursor.execute.call_args_list))
+
+    def test_private_approval_without_runtime_privilege_continues(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [(module.DATABASE,), (True, False, False, False, False, False, False), (0,), (False,)]
+        cursor.fetchall.return_value = list(module.EXPECTED_TABLES | {module.APPROVAL_TABLE})
+        admin = MagicMock()
+        admin.cursor.return_value.__enter__.return_value = cursor
+        scoped = MagicMock()
+        scoped.cursor.return_value.__enter__.return_value.fetchone.return_value = (True, True, True, True)
+        contexts = [MagicMock(), MagicMock()]
+        contexts[0].__enter__.return_value = admin
+        contexts[1].__enter__.return_value = scoped
+        with patch.dict(module.os.environ, {'PILOT_LOGIN_PASSWORD': 'x'*32, 'PILOT_DATABASE_ADMIN_DSN': 'unused'}):
+            with patch.object(module.psycopg, 'connect', side_effect=contexts) as connect:
+                with patch.object(module, 'conninfo_to_dict', return_value={}), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(module.main(), 0)
+                    self.assertEqual(connect.call_count, 2)
+        self.assertFalse(any('ALTER ROLE' in str(call) for call in cursor.execute.call_args_list))
 
     def test_activation_has_no_http_probe(self):
         import inspect
