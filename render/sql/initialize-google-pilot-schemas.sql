@@ -145,7 +145,7 @@ GRANT SELECT, INSERT ON nexus_operator_v1.browser_callbacks TO nexus_pilot_runti
 
 -- Abort if inherited PUBLIC grants expose unrelated application tables or
 -- allow the runtime to create permanent objects.
-DO $
+DO $$
 DECLARE
     runtime_name constant text := 'nexus_pilot_runtime_v1';
 BEGIN
@@ -165,6 +165,6 @@ BEGIN
         RAISE EXCEPTION 'Runtime privileges exceed pilot login scope';
     END IF;
 END;
-$;
+$$;
 
 COMMIT;
