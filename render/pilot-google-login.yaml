@@ -1,0 +1,22 @@
+services:
+  - name: nexus-agenda-login-teste
+    type: web
+    runtime: python
+    plan: free
+    region: virginia
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: pilot/mobile-calendar-auth-20261111
+    autoDeployTrigger: off
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt
+    startCommand: gunicorn --chdir nexus_integrado --workers 1 --threads 2 --bind 0.0.0.0:$PORT --access-logfile /dev/null nexus_adaptacao.mobile_calendar_auth_wsgi:application
+    envVars:
+      - key: NEXUS_GOOGLE_CLIENT_ID
+        fromService:
+          name: nexus-whatsapp-webhook-probe
+          type: web
+          envVarKey: NEXUS_GOOGLE_CLIENT_ID
+      - key: NEXUS_GOOGLE_CLIENT_SECRET
+        fromService:
+          name: nexus-whatsapp-webhook-probe
+          type: web
+          envVarKey: NEXUS_GOOGLE_CLIENT_SECRET
