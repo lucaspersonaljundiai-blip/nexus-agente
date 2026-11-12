@@ -39,6 +39,7 @@ class GuardTests(unittest.TestCase):
         code, result, _ = invoke(json.dumps(sample()))
         self.assertEqual(code, 0)
         self.assertEqual(result["status"], "configuration_consistent")
+        self.assertTrue(result["approved_private_build_command"])
         self.assertFalse(result["build_or_sync_authorized"])
         self.assertTrue(result["manual_review_and_separate_authorization_required"])
 
@@ -127,6 +128,36 @@ class GuardTests(unittest.TestCase):
         code, result, _ = invoke(raw)
         self.assertEqual(code, 2)
         self.assertEqual(result["error"], "invalid_snapshot")
+
+
+    def test_identical_dynamic_shell_commands_are_rejected(self):
+        for changed in (SAFE + ' && python scripts/authorize_${HELPER}.py',
+                        SAFE + ' && python scripts/authorize_private_pilot_bro*ser.py',
+                        SAFE + ' && python "$SYNTHETIC_COMMAND"',
+                        SAFE.replace('activate_private_pilot_role.py', 'activate_private_pilot_ro?e.py')):
+            with self.subTest(changed=changed):
+                code, result, printed = invoke(json.dumps(sample(
+                    expected_build_command=changed, effective_build_command=changed)))
+                self.assertEqual(code, 1)
+                self.assertTrue(result['commands_match_exactly'])
+                self.assertFalse(result['approved_private_build_command'])
+                self.assertFalse(result['build_or_sync_authorized'])
+                self.assertNotIn(changed, printed)
+
+    def test_identical_unreviewed_benign_command_is_rejected(self):
+        new_command = SAFE + ' && echo done'
+        code, result, _ = invoke(json.dumps(sample(
+            expected_build_command=new_command, effective_build_command=new_command)))
+        self.assertEqual(code, 1)
+        self.assertFalse(result['approved_private_build_command'])
+
+    def test_literal_approved_template_can_only_pass_with_off(self):
+        code, result, _ = invoke(json.dumps(sample(
+            expected_build_command=SAFE, effective_build_command=SAFE,
+            effective_auto_deploy='on')))
+        self.assertEqual(code, 1)
+        self.assertTrue(result['approved_private_build_command'])
+        self.assertFalse(result['effective_auto_deploy_off'])
 
 
 if __name__ == "__main__":
