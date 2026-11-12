@@ -4,9 +4,12 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sys
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import trinity_private_build_guard as guard
 
 SAFE = "pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/activate_private_pilot_role.py"
