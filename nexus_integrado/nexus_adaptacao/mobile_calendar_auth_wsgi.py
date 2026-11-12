@@ -1,0 +1,80 @@
+"""Dedicated mobile entry point for supervised enrollment and test calendar consent."""
+import json
+import os
+
+from psycopg import ProgrammingError
+from psycopg.conninfo import conninfo_to_dict
+
+from .google_integration_runtime import (
+    CEREMONY_ROUTES, IDENTIFICATION_ROUTES, GoogleIntegrationRuntime, build_ceremony,
+)
+from .google_operator_ceremony import PAGE, _reply
+from .google_write_enrollment_runtime import _configuration
+from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
+from .local_calendar_consent import ROUTES as CONSENT_ROUTES
+
+DSN = "NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN"
+PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | {
+    "/oauth/google/status", "/oauth/google/start",
+}
+runtime = GoogleIntegrationRuntime(os.environ, dsn_setting=DSN, manual_read_check=False)
+
+PENDING = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google Agenda · NEXUS Saúde</title></head><body><main>
+<h1>Conectar a agenda de testes</h1><p>O login com o Google aguarda a configuração do piloto.
+Você poderá autorizar o acesso por este endereço quando a configuração estiver concluída.</p>
+</main></body></html>"""
+
+
+def scoped_database():
+    try:
+        config = conninfo_to_dict(os.environ.get(DSN, ""))
+    except (ValueError, ProgrammingError):
+        return False
+    return (config.get("user") == "nexus_pilot_runtime_v1"
+            and config.get("dbname") == "nexus_whatsapp_inbox_teste"
+            and config.get("require_auth") == "scram-sha-256"
+            and config.get("sslmode") in {"require", "verify-ca", "verify-full"})
+
+
+def application(environ, start_response):
+    path = environ.get("PATH_INFO")
+    method = environ.get("REQUEST_METHOD")
+    if path == "/healthz" and method == "GET":
+        return _reply(start_response, "200 OK", {"alive": True})
+    if path not in PUBLIC_ROUTES and path != "/":
+        return _reply(start_response, "404 Not Found", {"error": "not_found"})
+    host = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+    if (not host or environ.get("HTTP_HOST") != host
+            or environ.get("wsgi.url_scheme") != "https"
+            or os.environ.get("NEXUS_GOOGLE_ORIGIN") != "https://" + host):
+        return _reply(start_response, "400 Bad Request", {"error": "invalid_origin"})
+    if path == "/" or path == PAGE:
+        if method != "GET":
+            return _reply(start_response, "405 Method Not Allowed", {"error": "method_not_allowed"})
+        if not scoped_database():
+            return _reply(start_response, "200 OK" if path == "/" else "503 Service Unavailable", PENDING, "text/html; charset=utf-8")
+        try:
+            ceremony = build_ceremony(os.environ)
+        except (ValueError, KeyError):
+            return _reply(start_response, "200 OK" if path == "/" else "503 Service Unavailable", PENDING, "text/html; charset=utf-8")
+        return ceremony(dict(environ, PATH_INFO=PAGE), start_response)
+    if not scoped_database():
+        return _reply(start_response, "503 Service Unavailable", {"error": "configuration_pending"})
+    if path in CONSENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start"}:
+        if path not in {"/operator/login", "/operator/login/start", "/operator/login/callback"}:
+            try:
+                bindings = json.loads(os.environ.get("NEXUS_GOOGLE_BINDINGS_JSON", "[]"))
+                expected = os.environ["NEXUS_GOOGLE_TEST_CALENDAR_ID"]
+                if not (expected and isinstance(bindings, list) and len(bindings) == 1
+                        and isinstance(bindings[0], list) and len(bindings[0]) == 4
+                        and bindings[0][2] == expected):
+                    raise ValueError()
+                if path in WRITE_ENROLLMENT_ROUTES:
+                    mappings, _, _, _ = _configuration(os.environ, DSN)
+                    if set(mappings) != {tuple(bindings[0])}:
+                        raise ValueError()
+            except (ValueError, KeyError, TypeError):
+                return _reply(start_response, "503 Service Unavailable", {"error": "calendar_binding_pending"})
+    return runtime(environ, start_response)
