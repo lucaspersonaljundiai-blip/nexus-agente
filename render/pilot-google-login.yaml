@@ -20,3 +20,7 @@ services:
           name: nexus-whatsapp-webhook-probe
           type: web
           envVarKey: NEXUS_GOOGLE_CLIENT_SECRET
+      - key: NEXUS_GOOGLE_ENCRYPTION_KEY_B64
+        generateValue: true
+      - key: NEXUS_GOOGLE_INDEX_KEY_B64
+        generateValue: true
