@@ -18,6 +18,28 @@ AUTHORIZE='AUTHORIZE_THIS_BROWSER_FOR_IDENTIFICATION'
 REVIEW='REVIEW_VERIFIED_IDENTITY_PRIVATELY'
 APPROVE='APPROVE_THIS_SUBJECT_AS_ADMIN_AND_ALLOW_CALENDAR_LINK'
 
+PREPARATION_SECONDS = 2 * 60 * 60
+READY = 'READY_FOR_FIVE_MINUTE_IDENTIFICATION'
+
+def wait_for_preparation(*, read, monotonic, utcnow):
+    """Inert readiness gate, not authority. No database, secrets, grants or retries.
+
+    Both elapsed and wall clocks are checked to fail closed across suspension,
+    backward wall-clock movement or a stalled prompt. Cancellation does no I/O.
+    """
+    started = monotonic()
+    wall = utcnow()
+    if not _aware(wall):
+        raise ValueError('Preparation unavailable')
+    answer = read('When the SAME browser and private operator are ready, type '+READY+': ')
+    elapsed = monotonic() - started
+    final = utcnow()
+    if (not _aware(final) or answer != READY
+            or not 0 <= elapsed < PREPARATION_SECONDS
+            or not 0 <= (final-wall).total_seconds() < PREPARATION_SECONDS):
+        raise ValueError('Preparation expired or cancelled')
+    return True
+
 class PrivateCeremonyOperator:
     def __init__(self, *, administrative_store, clock=lambda:datetime.now(timezone.utc)):
         if type(administrative_store) is not PostgresOperatorIdentificationStore or not callable(clock):
@@ -105,11 +127,23 @@ def main(argv=None):
     import argparse,base64,getpass,os,sys
     parser=argparse.ArgumentParser(description='Private supervised ceremony; never public/server startup')
     parser.add_argument('action',choices=('authorize','review','approve'))
+    parser.add_argument('--prepare', action='store_true', help='Inert readiness wait up to two hours, authorize only; never extends approval')
     args=parser.parse_args(argv)
+    if args.prepare and args.action!='authorize':
+        parser.error('--prepare is available only for authorize')
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print('Authenticated interactive private terminal required',file=sys.stderr);return 2
     try:
         pair_id=input('Public pairing identifier from the intended browser: ').strip()
+        if args.prepare:
+            # Validate pairing syntax before waiting, without loading keys or DSN.
+            import re,time
+            if not re.fullmatch('[0-9a-f]{64}',pair_id):raise ValueError()
+            print('Preparation only: no authorization yet. Keep the same browser pairing. '
+                  'The five-minute identification window starts ONLY after private authorization. '
+                  'Expired or changed pairing requires a fresh ceremony, never automatic renewal.')
+            wait_for_preparation(read=input,monotonic=time.monotonic,
+                                 utcnow=lambda:datetime.now(timezone.utc))
         required={'authorize':AUTHORIZE,'review':REVIEW,'approve':APPROVE}[args.action]
         context={}
         if args.action=='approve':
