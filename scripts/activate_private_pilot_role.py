@@ -63,6 +63,21 @@ def main():
                 raise ValueError()
         scoped.rollback()
     print("PILOT_ROLE activated=True scram_connection=True", flush=True)
+    import urllib.request
+    import urllib.error
+    try:
+        with urllib.request.urlopen(
+            "https://nexus-agenda-login-teste.onrender.com/operator/enroll",
+            timeout=20,
+        ) as response:
+            page = response.read(65536)
+            ready = response.status == 200 and b'id="identify"' in page and b'id="login"' in page
+        print("PILOT_PAGE identification_buttons=%s" % ready, flush=True)
+        if not ready:
+            return 1
+    except (urllib.error.URLError, TimeoutError):
+        print("PILOT_PAGE unavailable", flush=True)
+        return 1
     return 0
 
 
