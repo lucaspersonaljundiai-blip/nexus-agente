@@ -1,6 +1,7 @@
 """Offline tests: no real browser, provider, DB or terminal authority."""
 from datetime import datetime,timedelta,timezone
 import io
+import base64
 import unittest
 from unittest.mock import patch
 from nexus_adaptacao.google_operator_ceremony_admin import (
@@ -49,6 +50,21 @@ class PreparationTests(unittest.TestCase):
         self.assertEqual(1,code)
     def test_bad_pair_fails_before_wait_or_secrets(self):
         self.assertEqual(1,self.run_cli([READY,'invalid','no'],['authorize','--prepare'])[0])
+    def test_cli_expiry_during_pair_confirmation_or_dsn_never_calls_operator(self):
+        from nexus_adaptacao.google_operator_ceremony_admin import AUTHORIZE
+        import nexus_adaptacao.google_operator_ceremony_admin as module
+        env={'NEXUS_GOOGLE_ENCRYPTION_KEY_B64':base64.b64encode(b'a'*32).decode(),
+             'NEXUS_GOOGLE_INDEX_KEY_B64':base64.b64encode(b'b'*32).decode()}
+        with patch('sys.stdin.isatty',return_value=True),patch('sys.stdout',new_callable=io.StringIO) as out,\
+             patch('sys.stderr',io.StringIO()),patch('builtins.input',side_effect=[READY,'a'*64,AUTHORIZE]),\
+             patch('getpass.getpass',return_value='postgresql://synthetic.invalid/test'),\
+             patch.dict('os.environ',env),patch('time.monotonic',side_effect=[0,1,7200]),\
+             patch.object(module,'datetime') as dates,patch.object(module,'PrivateCeremonyOperator') as operator:
+            out.isatty=lambda:True
+            dates.now.side_effect=[NOW,NOW+timedelta(seconds=1),NOW+timedelta(seconds=7200)]
+            self.assertEqual(1,main(['authorize','--prepare']))
+            operator.assert_not_called()
+            self.assertNotIn('synthetic.invalid',out.getvalue())
     def test_non_tty_denied(self):
         with patch('sys.stdin',io.StringIO()),patch('sys.stdout',io.StringIO()),             patch('sys.stderr',io.StringIO()),patch('getpass.getpass') as secret:
             self.assertEqual(2,main(['authorize','--prepare']));secret.assert_not_called()
