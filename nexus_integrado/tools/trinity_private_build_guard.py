@@ -46,8 +46,11 @@ def evaluate(snapshot: object) -> dict[str, object]:
 
     commands_match = expected == effective
     auto_deploy_off = snapshot["effective_auto_deploy"] == "off"
-    temporary_authorization = any(_TEMPORARY_AUTH.search(cmd)
-                                  for cmd in (expected, effective))
+    # Reject literal shell-quoted/escaped spellings of the temporary helper too.
+    # This is deliberately conservative, not a full shell interpreter.
+    temporary_authorization = any(_TEMPORARY_AUTH.search(
+        cmd.replace("'", "").replace('"', "").replace("\\", ""))
+        for cmd in (expected, effective))
     divergent = not commands_match or not auto_deploy_off or temporary_authorization
     return {
         "schema_version": 1,
