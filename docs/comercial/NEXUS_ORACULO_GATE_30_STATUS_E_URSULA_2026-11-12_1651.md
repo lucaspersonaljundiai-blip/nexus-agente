@@ -2,6 +2,8 @@
 
 **Escopo:** pesquisa interna sem contato. **NÃO AUTORIZA WHATSAPP, LIGAÇÃO, FORMULÁRIO, GASTOS OU PROPOSTA.** Chave única `ORACULO-GATE30-20261112-1651`. Fontes de verdade: [matriz 30](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md), [painel operacional](NEXUS_ORACULO_PAINEIS_30_PRONTIDAO_2026-11-08.md), [pesquisa #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [roteiros #169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169). **Este arquivo não cria candidatos ou reserva; preserva integralmente os 10 R + 10 A + 10 C originais.**
 
+> **Retificação de 13/11/2026 (00h50 BRT):** o parágrafo e a anotação do gate original de 12/11, que tratavam **C01 — Odonto Consultoria** como telefone sem WhatsApp comprovado, estavam desatualizados. O [site oficial](https://odontoconsultoria.com.br/google-ads-para-dentistas/) tem botão **“Fale com nossa equipe pelo WhatsApp”** apontando para `https://api.whatsapp.com/send?phone=5511995045140` (destino conferido nesta rodada). **WhatsApp institucional publicado: (11) 99504-5140**; é contato de contratação com texto de venda pré-preenchido, **não** autorização de pesquisa/parceria. O status **HOLD PARA D0** continua por falta de linha NEXUS própria, interlocutor adequado e aprovação individual. A contagem original de oito status C/HOLD do painel não muda. A correção já havia sido registrada em [#168 em 12/11](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168#issuecomment-6840431942) e na [matriz canônica](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md). Isto é saneamento documental, **não lead, conversa ou contato novo**. <!-- ORACULO-RETIFICACAO-C01-20261113-0050 -->
+
 ## Resultado de auditoria de gargalos (dos status JÁ documentados no painel de 08/11)
 
 | Família | 10 IDs históricos | Em HOLD explícito no painel | Outros em prioridade/alternativa condicionais | Leitura correta |
@@ -10,7 +12,7 @@
 | A, contabilidade para saúde | A01–A10 | **A07, A09 = 2** | A01–A06, A08, A10 = 8 | Especialização / atendimento divulgado não comprova carteira nem gestor parceiro. A06 é distante de Jundiaí. |
 | C, gestão de clínicas | C01–C10 | **C01, C02, C03, C04, C05, C08, C09, C10 = 8** | **C06, C07 = 2** | **Gargalo operacional prioritário: apenas 2/10 C canônicos fora de HOLD; não significa que dois aceitem pesquisa.** |
 
-A classificação acima é uma **contagem dos rótulos do painel histórico**, NÃO certificação jurídica/técnica atual de 30 negócios e NÃO mudança de situação neste documento. Para triagem via WhatsApp, a reserva antiga **C11 DO! Consultoria** é opção adicional **sem substituir C01**. C01 permanece **telefone** apenas, sem WhatsApp comprovado. Não buscar novos distribuidores genéricos como substituto do gargalo de consultores.
+A classificação acima é uma **contagem dos rótulos do painel histórico**, NÃO certificação jurídica/técnica atual de 30 negócios e NÃO mudança de situação neste documento. Para triagem via WhatsApp, a reserva antiga **C11 DO! Consultoria** é opção adicional **sem substituir C01**. C01 tem **WhatsApp institucional publicado (11) 99504-5140**, revalidado em 13/11/2026 pelo CTA do site oficial (ver retificação acima), porém segue **HOLD para D0** por linha comercial, interlocutor adequado e autorização individual. Não buscar novos distribuidores genéricos como substituto do gargalo de consultores.
 
 ## Três canais públicos reabertos em 12/11/2026
 
