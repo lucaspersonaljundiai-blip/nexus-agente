@@ -53,12 +53,15 @@ class SafetyTests(unittest.TestCase):
             self.assertEqual(result["status"], expected)
 
     def test_aggregate_does_not_claim_exact_binding_or_decryption(self):
-        result, queries = self.check_result([("on",), (True, True), (True,), (True,)] + [(True,)] * len(diag.COLUMNS) + [(True, False, True, True, False, False, False, False, False)])
+        result, queries = self.check_result([("on",), (True, True), (True,), (True,)] + [(True,)] * len(diag.COLUMNS) + [(True, False, True, True, False, False, False, False, False), (False, False, True)])
         self.assertEqual(result["status"], "POLICY_METADATA_READ")
         self.assertFalse(result["binding_verified"])
         self.assertFalse(result["decryption_verified"])
         self.assertTrue(result["any_enabled_flags"])
         self.assertFalse(result["any_unexpired_policy"])
+        self.assertFalse(result["latest_login_claimed"])
+        self.assertFalse(result["latest_login_completed"])
+        self.assertTrue(result["latest_login_unexpired"])
         self.assertNotIn("ciphertext", queries[-1])
         self.assertNotIn("binding_hash", queries[-1])
 
