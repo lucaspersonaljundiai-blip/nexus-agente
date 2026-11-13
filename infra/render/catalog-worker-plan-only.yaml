@@ -1,0 +1,19 @@
+# PLAN ONLY: adopts the single existing inert worker, not any database.
+services:
+  - type: worker
+    name: nexus-admin-terminal-temporario
+    runtime: python
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: main
+    region: virginia
+    plan: 0.5c-512mb
+    numInstances: 1
+    autoDeployTrigger: off
+    buildCommand: python --version
+    startCommand: >-
+      python -u -c 'import time; print("NEXUS isolated terminal ready", flush=True); time.sleep(86400)'
+    envVars:
+      - key: NEXUS_CATALOG_DATABASE_URL
+        fromDatabase:
+          name: nexus-whatsapp-inbox-teste-2xft
+          property: connectionString
