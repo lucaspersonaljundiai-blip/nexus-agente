@@ -36,7 +36,7 @@ def build_mobile_reader(oauth):
         return _http_get_json(url, headers)
     return build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
 
-PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | {
+PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | WRITE_ENROLLMENT_ROUTES.keys() | {
     "/oauth/google/status", "/oauth/google/start", READ_CHECK,
 }
 def configure_private_pilot_connection():
@@ -117,6 +117,8 @@ log_enrollment_configuration()
 def application(environ, start_response):
     path = environ.get("PATH_INFO")
     method = environ.get("REQUEST_METHOD")
+    if path in WRITE_ENROLLMENT_ROUTES and os.environ.get('NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED') != '1':
+        return _reply(start_response, '404 Not Found', {'error': 'not_found'})
     if path == READ_CHECK and not read_enabled():
         return _reply(start_response, "404 Not Found", {"error": "not_found"})
     if path == "/healthz" and method == "GET":
@@ -140,7 +142,7 @@ def application(environ, start_response):
         return ceremony(dict(environ, PATH_INFO=PAGE), start_response)
     if not scoped_database():
         return _reply(start_response, "503 Service Unavailable", {"error": "configuration_pending"})
-    if path in CONSENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start", READ_CHECK}:
+    if path in CONSENT_ROUTES or path in WRITE_ENROLLMENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start", READ_CHECK}:
         if path not in {"/operator/login", "/operator/login/start", "/operator/login/callback"}:
             try:
                 bindings = json.loads(os.environ.get("NEXUS_GOOGLE_BINDINGS_JSON", "[]"))

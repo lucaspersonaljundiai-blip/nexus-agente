@@ -1,0 +1,18 @@
+test_enabled_dispatches_only_guarded_route (test_mobile_read_host.Tests.test_enabled_dispatches_only_guarded_route) ... ok
+test_factory_reuses_existing_host_no_refresh_and_gate_before_page (test_mobile_read_host.Tests.test_factory_reuses_existing_host_no_refresh_and_gate_before_page) ... ok
+test_foreign_host_and_http_rejected (test_mobile_read_host.Tests.test_foreign_host_and_http_rejected) ... ok
+test_missing_binding_rejected (test_mobile_read_host.Tests.test_missing_binding_rejected) ... ok
+test_off_and_invalid_gates (test_mobile_read_host.Tests.test_off_and_invalid_gates) ... ok
+test_route_and_runtime_wiring_static (test_mobile_read_host.Tests.test_route_and_runtime_wiring_static) ... ok
+test_runtime_dsn_guard (test_mobile_read_host.Tests.test_runtime_dsn_guard) ... ok
+test_wrong_calendar_rejected (test_mobile_read_host.Tests.test_wrong_calendar_rejected) ... ok
+test_all_real_routes_default_off (test_mobile_write_host.WriteWiring.test_all_real_routes_default_off) ... ok
+test_all_routes_dispatch_with_exact_mapping (test_mobile_write_host.WriteWiring.test_all_routes_dispatch_with_exact_mapping) ... ok
+test_binding_mismatch_and_invalid_config_fail (test_mobile_write_host.WriteWiring.test_binding_mismatch_and_invalid_config_fail) ... ok
+test_calendar_binding_and_dsn_rejected (test_mobile_write_host.WriteWiring.test_calendar_binding_and_dsn_rejected) ... ok
+test_external_origin_and_unrelated_routes (test_mobile_write_host.WriteWiring.test_external_origin_and_unrelated_routes) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.003s
+
+OK

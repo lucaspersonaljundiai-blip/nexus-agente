@@ -1,0 +1,12 @@
+test_approval_cannot_be_loaded_from_environment (test_admin_wrapper_pending.Tests.test_approval_cannot_be_loaded_from_environment) ... ok
+test_existing_provider_rejects_other_key_id (test_admin_wrapper_pending.Tests.test_existing_provider_rejects_other_key_id) ... ok
+test_pending_rejects_without_prompt_or_connection (test_admin_wrapper_pending.Tests.test_pending_rejects_without_prompt_or_connection) ... ok
+test_create_enabled_or_expired_rejected (test_admin_wrapper_postcheck.Tests.test_create_enabled_or_expired_rejected) ... ok
+test_exact_encrypted_binding_passes (test_admin_wrapper_postcheck.Tests.test_exact_encrypted_binding_passes) ... ok
+test_foreign_plaintext_rejected (test_admin_wrapper_postcheck.Tests.test_foreign_plaintext_rejected) ... ok
+test_wrong_target_rejected (test_admin_wrapper_postcheck.Tests.test_wrong_target_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.008s
+
+OK

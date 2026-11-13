@@ -1,0 +1,17 @@
+waiting for server to start.... done
+server started
+PASS adverse ACL rejected: intentselect
+PASS adverse ACL rejected: credupdate
+PASS adverse ACL rejected: creddelete
+PASS adverse ACL rejected: policyinsert
+PASS adverse ACL rejected: grantoption
+PASS adverse ACL rejected: sequsage
+PASS adverse ACL rejected: schema
+PASS adverse ACL rejected: rls
+PASS pinned approval rejects changed approved_binding
+PASS pinned approval rejects changed enrollment_reference
+PASS pinned approval rejects changed approval_reference
+PASS pinned approval rejects changed valid_until
+PASS reference exactly matches real vault algorithm, context used only in test
+waiting for server to shut down.... done
+server stopped

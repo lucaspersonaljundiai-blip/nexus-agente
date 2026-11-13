@@ -1,0 +1,23 @@
+waiting for server to start.... done
+server started
+PASS enrollment guard confirmed
+PASS enrollment guard prerequisites_ready
+PASS enrollment guard expected_owner
+PASS enrollment guard expected_database
+PASS enrollment guard expected_server
+PASS enrollment guard expected_port
+PASS enrollment guard valid_until
+PASS enrollment guard valid_until
+PASS enrollment guard enrollment_reference
+PASS enrollment guard expected_approval_digest
+PASS commit fault propagated
+PASS policy INSERT and new ACL rolled back together
+PASS enrollment committed {'committed': True, 'enrollment_only': True, 'create': False, 'refresh': False, 'external_calls': False}
+PASS replay rejected
+PASS actual runtime encrypted policy load; enrollment only, CREATE/refresh false
+PASS runtime enrollment lock operations
+PASS forbidden enrollment mutation denied
+PASS forbidden enrollment mutation denied
+PASS forbidden enrollment mutation denied
+waiting for server to shut down.... done
+server stopped
