@@ -20,14 +20,21 @@ const button=document.getElementById('read-consent'),check=document.getElementBy
 let busy=false;
 button.onclick=async()=>{
 if(busy)return;busy=true;button.disabled=true;
+let phase='SESSION',failure='NETWORK';
+const responseFailure=r=>[400,401,403,404,405,409,429,500,502,503,504].includes(r.status)?'HTTP_'+r.status:'HTTP_OTHER';
 try{
 const s=await fetch('/operator/calendar/read/session',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-Nexus-Read-UI':'1'},redirect:'error'});
-if(!s.ok)throw Error();const proof=await s.json();
+if(!s.ok){failure=responseFailure(s);throw Error();}
+failure='INVALID_RESPONSE';const proof=await s.json();
+if(typeof proof.csrf_token!=='string'||!proof.csrf_token||proof.csrf_token.length>512)throw Error();
+phase='START';failure='NETWORK';
 const r=await fetch('/operator/calendar/read/start',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':proof.csrf_token},redirect:'error'});
-if(!r.ok)throw Error();const data=await r.json();const target=new URL(data.redirect);
+if(!r.ok){failure=responseFailure(r);throw Error();}
+failure='INVALID_RESPONSE';const data=await r.json();
+if(typeof data.redirect!=='string')throw Error();const target=new URL(data.redirect);
 if(target.origin!=='https://accounts.google.com'||target.pathname!=='/o/oauth2/v2/auth')throw Error();
 window.location.assign(target.href);
-}catch(e){out.textContent='Solicitação indisponível. Não repita automaticamente; peça revisão privada.';}
+}catch(e){out.textContent='Solicitação indisponível ('+phase+'_'+failure+'). Não repita automaticamente; peça revisão privada.';}
 };
 if(check)check.onclick=async()=>{
 if(busy)return;busy=true;button.disabled=true;check.disabled=true;
@@ -152,3 +159,4 @@ class ReadConsentUI:
         target=urlsplit(locations[0])
         if target.scheme!='https' or target.netloc!='accounts.google.com' or target.path!='/o/oauth2/v2/auth': raise ValueError()
         return _reply(start,'200 OK',{'redirect':locations[0]})
+
