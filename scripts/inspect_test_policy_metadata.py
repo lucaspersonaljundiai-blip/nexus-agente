@@ -62,12 +62,25 @@ def inspect(connection):
             row = cur.fetchone()
             if type(row) is not tuple or len(row) != 9 or any(type(x) is not bool for x in row):
                 raise ValueError()
+            stage = "latest_login_state"
+            cur.execute("SELECT claimed_at IS NOT NULL,completed_at IS NOT NULL,"
+                        "expires_at>clock_timestamp() FROM nexus_operator_v1.login_intents "
+                        "WHERE expires_at>clock_timestamp()-interval '15 minutes' "
+                        "ORDER BY expires_at DESC LIMIT 1")
+            login = cur.fetchone()
+            if login is not None and (type(login) is not tuple or len(login) != 3
+                                      or any(type(x) is not bool for x in login)):
+                raise ValueError()
             return {"status": "POLICY_METADATA_READ", "any_policy": row[0],
                     "any_current_enabled_policy": row[1],
                     "single_policy": row[2], "any_enabled_flags": row[3],
                     "any_unexpired_policy": row[4], "any_unauthorized_policy": row[5],
                     "any_unconsented_policy": row[6], "any_paused_policy": row[7],
                     "any_revoked_policy": row[8],
+                    "recent_login_intent_found": login is not None,
+                    "latest_login_claimed": login[0] if login is not None else None,
+                    "latest_login_completed": login[1] if login is not None else None,
+                    "latest_login_unexpired": login[2] if login is not None else None,
                     "binding_verified": False, "decryption_verified": False,
                     "read_performed": False}
     except Exception:
