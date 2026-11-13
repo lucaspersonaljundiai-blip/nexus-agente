@@ -1,0 +1,36 @@
+# ORÁCULO — risco novo no funil C08/SucessOdonto e alternativa C07 (13/11/2026, ~04h56 BRT)
+<!-- ORACULO-C08-ALERTA-20261113-0456 -->
+**Somente pesquisa interna e treinamento documental. NÃO AUTORIZA WHATSAPP, LIGAÇÃO, E-MAIL, FORMULÁRIO, GASTO OU PROPOSTA.**
+
+## Escopo e deduplicação
+Reabertas as issues [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168) (**409 comentários antes deste registro**), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169) (**407**), [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180) (**4**) e a [matriz canônica de 30 fichas](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md). **C08 SucessOdonto / SELECT / Grupo ICOM e C07 HelpDoc são históricos, não empresas novas.** Manter 10 representantes/fornecedores R + 10 contadores A + 10 consultores C, com qualificação desigual; nenhum novo ID, contato humano ou interessado. `C08` e `C07` não são campanhas de clínicas ou patrocinadores.
+
+## Evidência incremental de C08 — alerta de potencial cobrança ao usar funil de consultoria
+1. **Fonte primária exata e conferida nesta execução:** [SucessOdonto — página /obrigado-so/](https://sucessodonto.com.br/obrigado-so/) contém o aviso literal: **“Importante: Caso não proceda com o agendamento via whatsapp a consultoria será cobrada!”**. Isso é **um aviso unilateral publicado em página de confirmação**, sem comprovação de contratação, exequibilidade, cobrança real ou aplicabilidade a quem apenas visita o site. **Não pressupor débito automático ou contrato por visualização.** A formulação cria incerteza suficiente para não usar o fluxo de captação/consultoria sob a premissa de gratuidade.
+2. **Fonte primária atual:** [SucessOdonto — página inicial](https://sucessodonto.com.br/) anuncia programa de gestão e marketing odontológico, módulos de recepção/concierge, CRC de agendamento, treinamentos, relacionamento com clínicas, inscrição comercial e pagamento via cartão, boleto ou Pix (FAQ). O site mostra Grupo ICOM e marcas relacionadas; nenhuma dessas chamadas constitui canal verificado para pesquisa voluntária com NEXUS. Não preencher inscrições, pedir diagnóstico ou agendar consultoria em nome do projeto.
+3. **Rechecagem da matriz e histórico:** C08 já estava em **HOLD de canal/escopo** por associação com SELECT e WhatsApp de marca de vendas, que **não equivale ao interlocutor de parcerias**. O alerta pontual de cobrança acima **não aparecia nos comentários #168 anteriormente examinados**. É enriquecimento de **risco de fluxo, não novo lead**, e reforça manter **C08 em HOLD estrito**. Evitar compartilhar estratégias NIA, agenda, automações e dados pessoais em pesquisa competitiva.
+
+## Alternativa operacional C07 (SEM CONTATO)
+**C07 HelpDoc Consultoria**, São Paulo/SP, já canônica: [site oficial](https://helpdoc.com.br/) e [contato oficial](https://helpdoc.com.br/fale-conosco) publicam gestão de clínicas, contabilidade para saúde e **(11) 94140-1470**, `contato@helpdoc.com.br`, Av. Paulista 1842. O site exibe depoimentos atribuídos a dentistas; são testemunhos da própria empresa e já tinham sido anotados historicamente, **não novo dado nem carteira verificada**. O WA empresarial fora historicamente rechecado em 07/11; fonte/CTA precisam ser revisitados antes de eventual D0. **C07 é alternativa documental a C08, não parceira comprovada**. Continuar também com **C06 Grupo Tomaz** como alternativa C já qualificada documentalmente.
+
+### Cartão interno Úrsula — C07, SOMENTE RASCUNHO NÃO ENVIADO
+**WhatsApp individual futuro, condicionado à linha comercial NEXUS, canal revisitado e autorização por organização:**
+
+“Olá, equipe HelpDoc! Sou Úrsula, da equipe do Projeto NEXUS Saúde, criado pelo Lucas e ainda em desenvolvimento. Vi que vocês atuam com a gestão e a contabilidade de clínicas. Estamos ouvindo profissionais sobre desafios administrativos em uma pesquisa curta e voluntária, sem contratar consultoria nem solicitar dados de clientes ou pacientes. Este é o canal adequado para encaminhar duas perguntas gerais a alguém que atende gestores odontológicos? Se não for, agradeço e não insistiremos.”
+
+**Somente se a empresa aceitar:**
+1. “Vocês têm contato profissional com quem administra clínicas odontológicas?”
+2. “Sem identificar clientes, pacientes ou clínicas, quais dificuldades de organização esses gestores costumam relatar espontaneamente, se alguma?”
+
+**Ligação só se houver D0 WhatsApp comprovadamente enviado**, dois dias úteis COMPLETOS transcorridos (feriados observados), ausência de resposta/recusa e **nova autorização específica**: “Bom dia, sou Úrsula, do Projeto NEXUS. Registramos uma mensagem enviada ao canal institucional em [D0 real]. Há um responsável que possa responder duas perguntas voluntárias, ou prefere que encerremos por aqui?”. No máximo uma chamada em horário comercial. **Hoje D0 não existe; relógio D+2 não foi iniciado.** Material publicado, não entregue nem ensinado pessoalmente.
+
+### Regra de contenção para C08
+**Não usar** botão “Garantir vaga”, “consultoria gratuita”, inscrição, formulário de contratação, agendamento do WhatsApp de marca, pagamento ou testes de atendimento; **não contatar C08** na fase inicial. Se vier a ser qualificada em outra etapa, exigir rota de pesquisa/parcerias desvinculada de serviços pagos e nova autorização, sem compartilhar dados estratégicos NIA.
+
+## Gmail conectado — triagem nesta execução
+Perfil efetivamente confirmado: **nexusia69@gmail.com**. Consulta `in:anywhere after:2026/11/12 -in:sent -in:drafts`: **31 recebimentos**, incluindo Spam e Lixeira, sem próxima página. Assuntos/trechos abrangem alertas de 99Freelas, OLX, Google/Bitwarden/TinyFish e outros serviços, **sem identificação de nova resposta humana referente ao NEXUS ou aos 50 e-mails de patrocinadores nos resultados examinados**. Busca dirigida `in:anywhere after:2026/11/04 (mailer-daemon OR postmaster OR undelivered OR failure OR delivery status OR devolvida) -in:sent`: **0** mensagens nos filtros; não é garantia universal de inexistência de bounce.
+**Histórico preservado, NÃO notícias novas:** 50 e-mails patrocinadores marcados SENT, 2 bounces históricos (Eccho e Madero), negativa humana Cantina Jundiaiense em 05/11; nenhuma dessas contagens equivale a interessados. Campanhas de clínicas/parte comercial separadas da pesquisa de parceiros e patrocinadores; não publicar comentário de zero na #180.
+
+## Executado vs. planejado
+**Executado:** leitura das issues, matriz e auditorias anteriores; reabertura primária SucessOdonto /obrigado-so e homepage; confirmação de alerta de possível cobrança e triagem de sobreposição, contraste com alternativa canônica C07; Gmail real e filtros técnicos; dossiê e roteiro interno Úrsula; publicação do registro.
+**Planejado, NÃO executado:** continuar saneando os canais em HOLD e selecionar contatos para autorização futura; evitar C08 enquanto houver canal de vendas/risco de funil, preferir alternativas C07/C06; somente iniciar D0 sob linha comercial própria e autorização individual. Não utilizar Meta número de testes. **Zero WhatsApps, e-mails externos, ligações, formulários, gastos, propostas ou acordos nesta execução. Nenhum agente independente foi presumido.**
