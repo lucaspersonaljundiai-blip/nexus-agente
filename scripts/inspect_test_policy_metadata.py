@@ -1,0 +1,102 @@
+"""One bounded read-only test DB inspection; HTTP exposes health only.
+
+No OAuth, keys, encrypted fields, identities, grants or policy writes.
+Results go only to the owner's Render logs. Not evidence of Calendar READ.
+"""
+import json
+import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+ROLE = "nexus_pilot_runtime_v1"
+DATABASE = "nexus_whatsapp_inbox_teste"
+TABLE = "nexus_calendar_policy_v1.policies"
+COLUMNS = ("binding_hash", "revision", "valid_until", "read_authorized",
+           "clinic_consented", "paused", "revoked", "key_id", "nonce", "ciphertext")
+
+
+def inspect(connection):
+    """Caller must already open a read-only transaction; always rolls back."""
+    stage = "connection_guard"
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SHOW transaction_read_only")
+            if cur.fetchone() != ("on",):
+                raise ValueError()
+            cur.execute("SET LOCAL statement_timeout='5s'")
+            cur.execute("SET LOCAL lock_timeout='1s'")
+            cur.execute("SELECT current_database()=%s, current_user=%s", (DATABASE, ROLE))
+            if cur.fetchone() != (True, True):
+                raise ValueError()
+            stage = "schema_lookup"
+            cur.execute("SELECT to_regclass(%s) IS NOT NULL", (TABLE,))
+            exists = cur.fetchone()
+            if exists == (False,):
+                return {"status": "POLICY_TABLE_MISSING", "read_performed": False}
+            if exists != (True,):
+                raise ValueError()
+            stage = "privilege_lookup"
+            cur.execute("SELECT has_schema_privilege(current_user,%s,'USAGE')",
+                        ("nexus_calendar_policy_v1",))
+            if cur.fetchone() != (True,):
+                return {"status": "POLICY_SCHEMA_USAGE_DENIED", "read_performed": False}
+            for column in COLUMNS:
+                cur.execute("SELECT has_column_privilege(current_user,%s,%s,'SELECT')",
+                            (TABLE, column))
+                if cur.fetchone() != (True,):
+                    return {"status": "POLICY_SELECT_DENIED", "read_performed": False}
+            stage = "aggregate_lookup"
+            # All-row aggregate, NOT a claim about the operator's exact binding.
+            # Never fetch binding_hash, ciphertext, identities or timestamps.
+            cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_calendar_policy_v1.policies), "
+                        "EXISTS(SELECT 1 FROM nexus_calendar_policy_v1.policies "
+                        "WHERE read_authorized IS TRUE AND clinic_consented IS TRUE "
+                        "AND paused IS FALSE AND revoked IS FALSE "
+                        "AND valid_until>clock_timestamp())")
+            row = cur.fetchone()
+            if type(row) is not tuple or len(row) != 2 or any(type(x) is not bool for x in row):
+                raise ValueError()
+            return {"status": "POLICY_METADATA_READ", "any_policy": row[0],
+                    "any_current_enabled_policy": row[1],
+                    "binding_verified": False, "decryption_verified": False,
+                    "read_performed": False}
+    except Exception:
+        return {"status": "NOT_VERIFIED", "stage": stage, "read_performed": False}
+    finally:
+        connection.rollback()
+
+
+def run_once():
+    host = os.environ.pop("POLICY_DIAG_HOST", "")
+    password = os.environ.pop("POLICY_DIAG_PASSWORD", "")
+    try:
+        import psycopg
+        if not host or not password:
+            raise ValueError()
+        with psycopg.connect(host=host, port=5432, user=ROLE, password=password,
+                              dbname=DATABASE, sslmode="require",
+                              require_auth="scram-sha-256", connect_timeout=5,
+                              options="-c default_transaction_read_only=on "
+                                      "-c statement_timeout=5000 -c lock_timeout=1000 "
+                                      "-c idle_in_transaction_session_timeout=10000",
+                              autocommit=False) as connection:
+            return inspect(connection)
+    except Exception:
+        return {"status": "CONNECTION_NOT_VERIFIED", "read_performed": False}
+
+
+class HealthOnly(BaseHTTPRequestHandler):
+    def do_GET(self):
+        ok = self.path == "/healthz"
+        self.send_response(200 if ok else 404)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(b'{"alive":true}' if ok else b'{"error":"not_found"}')
+
+    def log_message(self, *_args):
+        pass
+
+
+if __name__ == "__main__":
+    print("POLICY_METADATA_DIAGNOSTIC " + json.dumps(run_once(), sort_keys=True), flush=True)
+    HTTPServer(("0.0.0.0", int(os.environ.get("PORT", "10000"))), HealthOnly).serve_forever()
