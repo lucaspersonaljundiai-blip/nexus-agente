@@ -79,6 +79,12 @@ def inspect(connection):
             acl = cur.fetchone()
             if type(acl) is not tuple or len(acl) != 4 or any(type(x) is not bool for x in acl):
                 raise ValueError()
+            stage = "calendar_enrollment_state"
+            cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_oauth_v1.tokens),"
+                        "EXISTS(SELECT 1 FROM nexus_oauth_v1.enrollment_locks)")
+            enrollment = cur.fetchone()
+            if type(enrollment) is not tuple or len(enrollment) != 2 or any(type(x) is not bool for x in enrollment):
+                raise ValueError()
             return {"status": "POLICY_METADATA_READ", "any_policy": row[0],
                     "any_current_enabled_policy": row[1],
                     "single_policy": row[2], "any_enabled_flags": row[3],
@@ -91,6 +97,8 @@ def inspect(connection):
                     "latest_login_unexpired": login[2] if login is not None else None,
                     "principal_row_lock_privilege": acl[0], "intent_update_privilege": acl[1],
                     "session_insert_privilege": acl[2], "session_update_privilege": acl[3],
+                    "calendar_credential_present": enrollment[0],
+                    "calendar_enrollment_lock_present": enrollment[1],
                     "binding_verified": False, "decryption_verified": False,
                     "read_performed": False}
     except Exception:
