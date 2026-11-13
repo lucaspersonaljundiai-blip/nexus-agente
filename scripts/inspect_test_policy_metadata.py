@@ -71,6 +71,14 @@ def inspect(connection):
             if login is not None and (type(login) is not tuple or len(login) != 3
                                       or any(type(x) is not bool for x in login)):
                 raise ValueError()
+            stage = "login_acl"
+            cur.execute("SELECT has_any_column_privilege(current_user,'nexus_operator_v1.principals','UPDATE'),"
+                        "has_any_column_privilege(current_user,'nexus_operator_v1.login_intents','UPDATE'),"
+                        "has_any_column_privilege(current_user,'nexus_operator_v1.sessions','INSERT'),"
+                        "has_any_column_privilege(current_user,'nexus_operator_v1.sessions','UPDATE')")
+            acl = cur.fetchone()
+            if type(acl) is not tuple or len(acl) != 4 or any(type(x) is not bool for x in acl):
+                raise ValueError()
             return {"status": "POLICY_METADATA_READ", "any_policy": row[0],
                     "any_current_enabled_policy": row[1],
                     "single_policy": row[2], "any_enabled_flags": row[3],
@@ -81,6 +89,8 @@ def inspect(connection):
                     "latest_login_claimed": login[0] if login is not None else None,
                     "latest_login_completed": login[1] if login is not None else None,
                     "latest_login_unexpired": login[2] if login is not None else None,
+                    "principal_row_lock_privilege": acl[0], "intent_update_privilege": acl[1],
+                    "session_insert_privilege": acl[2], "session_update_privilege": acl[3],
                     "binding_verified": False, "decryption_verified": False,
                     "read_performed": False}
     except Exception:
