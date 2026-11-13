@@ -47,16 +47,27 @@ def inspect(connection):
             stage = "aggregate_lookup"
             # All-row aggregate, NOT a claim about the operator's exact binding.
             # Never fetch binding_hash, ciphertext, identities or timestamps.
-            cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_calendar_policy_v1.policies), "
-                        "EXISTS(SELECT 1 FROM nexus_calendar_policy_v1.policies "
-                        "WHERE read_authorized IS TRUE AND clinic_consented IS TRUE "
-                        "AND paused IS FALSE AND revoked IS FALSE "
-                        "AND valid_until>clock_timestamp())")
+            cur.execute("SELECT count(*)>0, "
+                        "count(*) FILTER (WHERE read_authorized IS TRUE AND clinic_consented IS TRUE "
+                        "AND paused IS FALSE AND revoked IS FALSE AND valid_until>clock_timestamp())>0, "
+                        "count(*)=1, "
+                        "count(*) FILTER (WHERE read_authorized IS TRUE AND clinic_consented IS TRUE "
+                        "AND paused IS FALSE AND revoked IS FALSE)>0, "
+                        "count(*) FILTER (WHERE valid_until>clock_timestamp())>0, "
+                        "count(*) FILTER (WHERE read_authorized IS NOT TRUE)>0, "
+                        "count(*) FILTER (WHERE clinic_consented IS NOT TRUE)>0, "
+                        "count(*) FILTER (WHERE paused IS NOT FALSE)>0, "
+                        "count(*) FILTER (WHERE revoked IS NOT FALSE)>0 "
+                        "FROM nexus_calendar_policy_v1.policies")
             row = cur.fetchone()
-            if type(row) is not tuple or len(row) != 2 or any(type(x) is not bool for x in row):
+            if type(row) is not tuple or len(row) != 9 or any(type(x) is not bool for x in row):
                 raise ValueError()
             return {"status": "POLICY_METADATA_READ", "any_policy": row[0],
                     "any_current_enabled_policy": row[1],
+                    "single_policy": row[2], "any_enabled_flags": row[3],
+                    "any_unexpired_policy": row[4], "any_unauthorized_policy": row[5],
+                    "any_unconsented_policy": row[6], "any_paused_policy": row[7],
+                    "any_revoked_policy": row[8],
                     "binding_verified": False, "decryption_verified": False,
                     "read_performed": False}
     except Exception:
