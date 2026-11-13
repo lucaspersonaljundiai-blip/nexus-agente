@@ -1,0 +1,24 @@
+{
+  "package": "NEXUS-WRITE-PREP",
+  "version": "1.0.0-review",
+  "source_commit": "1ec1bebc7a2e92b0e68334ccc9339c63f75b0e05",
+  "remote_applied": false,
+  "status": "locally-tested-awaiting-explicit-approval-and-target-audit",
+  "author": "Skynet",
+  "new_reviewed_hardening": [
+    "strict_empty_migration.py",
+    "controlled_create_bundle.py",
+    "06_window_immutable_lock_REVIEW_ONLY.sql"
+  ],
+  "source_extraction": "04 contains only two unchanged Morpheus ALTER blocks from LIVE family_cancel_integration_v3.sql; preserving ROLLBACK default",
+  "independent_review": "revisar_write",
+  "postgres_validation": "postgres_descartavel PostgreSQL18.7 local isolated",
+  "offline_tests": 99,
+  "scope": "test database only, CREATE-only, no Google/Meta calls, no activation, no policy/participant rows",
+  "existing_prerequisites": [
+    "restricted runtime role",
+    "READ/operator session schemas and ACL",
+    "exact target ownership and server audit",
+    "protected admin approval process"
+  ]
+}

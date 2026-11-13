@@ -1,0 +1,10 @@
+waiting for server to start.... done
+server started
+PASS incompatible existing table rejected before changes
+PASS no partial DDL after rejection
+{'schemas': 5, 'relations': 29, 'functions': 6, 'committed': True}
+PASS repeated migration rejected without replay
+PASS wrong database rejected
+PASS temporary namespace rejected
+waiting for server to shut down.... done
+server stopped

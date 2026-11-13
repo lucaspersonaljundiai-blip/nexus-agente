@@ -1,0 +1,15 @@
+waiting for server to start.... done
+server started
+PASS adverse defaults rejected allow_public_update Effective column privilege differs from reviewed ACL
+PASS complete rollback allow_public_update
+PASS adverse defaults rejected allow_public_select Effective column privilege differs from reviewed ACL
+PASS complete rollback allow_public_select
+NOTE schema defaults removed with DROP SCHEMA, not a valid adversarial test
+PASS adverse defaults rejected allow_sequence Unexpected sequence authority
+PASS complete rollback allow_sequence
+PASS adverse defaults rejected allow_grantoption Unexpected column grant option
+PASS complete rollback allow_grantoption
+PASS clean/external search_path allow_clean {'schemas': 5, 'relations': 29, 'functions': 6, 'committed': True, 'operational_acl': True, 'immutable_window_lock': True}
+PASS clean/external search_path allow_searchpath {'schemas': 5, 'relations': 29, 'functions': 6, 'committed': True, 'operational_acl': True, 'immutable_window_lock': True}
+waiting for server to shut down.... done
+server stopped

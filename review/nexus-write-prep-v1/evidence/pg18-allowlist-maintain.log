@@ -1,0 +1,7 @@
+waiting for server to start.... done
+server started
+PASS maintain grant option rejected Unexpected table authority
+PASS caller open transaction rejected Explicit reviewed bundle required
+PASS final clean bundle {'schemas': 5, 'relations': 29, 'functions': 6, 'committed': True, 'operational_acl': True, 'immutable_window_lock': True}
+waiting for server to shut down.... done
+server stopped

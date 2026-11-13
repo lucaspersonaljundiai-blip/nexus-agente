@@ -1,0 +1,15 @@
+waiting for server to start.... done
+server started
+PASS full rollback after 06 incl schemas and ACL
+PASS full rollback after 05 incl schemas and ACL
+PASS auth guard Explicit reviewed bundle required
+PASS auth guard Unreviewed server or migration owner
+PASS elevated runtime rejected Untrusted runtime attributes
+PASS runtime membership rejected Runtime has role memberships
+PASS broad default privileges detected post-DDL Unexpected protected mutation privilege
+PASS complete controlled bundle {'schemas': 5, 'relations': 29, 'functions': 6, 'committed': True, 'operational_acl': True, 'immutable_window_lock': True}
+PASS runtime read/lock nexus_google_write_oauth_v1.credentials
+PASS runtime read/lock nexus_family_pilot_window FOR SHARE
+PASS runtime read/lock nexus_family_pilot_bookings FOR UPDATE
+waiting for server to shut down.... done
+server stopped

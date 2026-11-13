@@ -1,0 +1,14 @@
+waiting for server to start.... done
+server started
+runtime prepare: JournalProgress(state='staged', persisted=True, confirmation_queued=False)
+runtime process: JournalProgress(state='applied', persisted=True, confirmation_queued=True)
+PASS repeated process no duplicate synthetic POST ['GET', 'POST']
+PASS real journal runtime queued confirmation after synthetic provider success
+PASS runtime denied UPDATE
+PASS runtime denied DELETE
+PASS runtime denied TRUNCATE
+PASS runtime denied ALTER
+PASS immutable-column grant supports row lock and no-op only
+PASS created_at mutation denied ACL
+waiting for server to shut down.... done
+server stopped

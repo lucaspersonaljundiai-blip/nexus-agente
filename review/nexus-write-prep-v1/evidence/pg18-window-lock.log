@@ -1,0 +1,45 @@
+waiting for server to start.... done
+server started
+BEGIN
+SET
+SET
+SET
+CREATE FUNCTION
+CREATE TRIGGER
+REVOKE
+GRANT
+COMMIT
+PASS actual window method/FOR SHARE and identical-value no-op
+PASS rejected ['UPDATE', 'nexus_family_pilot_window', 'SET'] P0001
+PASS rejected ['UPDATE', 'nexus_family_pilot_window', 'SET'] 42501
+PASS rejected ['INSERT', 'INTO', 'nexus_family_pilot_window(clinic_id,opens_at,closes_at)'] 42501
+PASS rejected ['DELETE', 'FROM', 'nexus_family_pilot_window'] 42501
+PASS rejected ['TRUNCATE', 'nexus_family_pilot_window'] 42501
+PASS rejected ['ALTER', 'TABLE', 'nexus_family_pilot_window'] 42501
+PASS owner can revise window timing preserving created_at
+PASS runtime query plan operator_pilot_scope_pg nexus_operator_pilot_scope_v1.scopes
+PASS runtime query plan operator_pilot_scope_pg nexus_approved_service_config_v1.heads
+PASS runtime query plan google_oauth_write_vault_pg nexus_google_write_oauth_v1.credential_locks
+PASS runtime query plan family_calendar_provider_pg nexus_family_calendar_configurations
+PASS runtime query plan family_calendar_provider_pg nexus_family_calendar_evidence
+PASS runtime query plan family_calendar_provider_pg nexus_family_pilot_sessions
+PASS runtime query plan family_calendar_provider_pg nexus_family_calendar_evidence
+PASS runtime query plan family_calendar_provider_pg nexus_family_calendar_selections
+PASS runtime query plan family_calendar_provider_pg nexus_family_calendar_configurations
+PASS runtime query plan family_calendar_provider_pg nexus_family_calendar_revalidations
+PASS runtime query plan family_pilot_pg nexus_family_pilot_bookings
+PASS runtime query plan family_pilot_pg nexus_family_pilot_window
+PASS runtime query plan family_pilot_pg nexus_family_pilot_bookings
+PASS runtime query plan family_pilot_pg nexus_family_pilot_sessions
+PASS runtime query plan family_pilot_pg nexus_family_pilot_window
+PASS runtime query plan family_pilot_pg nexus_family_pilot_contacts
+PASS runtime query plan family_pilot_pg nexus_family_pilot_events
+query checks passed: 17
+PASS privilege denied ['UPDATE', 'nexus_operator_pilot_scope_v1.scopes', 'SET']
+PASS privilege denied ['UPDATE', 'nexus_approved_service_config_v1.heads', 'SET']
+PASS privilege denied ['UPDATE', 'nexus_google_write_policy_v1.policies', 'SET']
+PASS privilege denied ['DELETE', 'FROM', 'nexus_google_write_oauth_v1.credentials']
+PASS privilege denied ['UPDATE', 'morpheus_changes_v1.bookings', 'SET']
+PASS privilege denied ['CREATE', 'TABLE', 'public.forbidden(a']
+waiting for server to shut down.... done
+server stopped

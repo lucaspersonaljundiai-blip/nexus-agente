@@ -1,0 +1,12 @@
+waiting for server to start.... done
+server started
+BEGIN
+ALTER TABLE
+ALTER TABLE
+COMMIT
+PASS real PG projection retains origin + unknown reschedule destination
+PASS uncertain destination blocks overlap
+PASS buffers exact boundary free; one-second overlap blocked across calendar/unit
+PASS default-disabled fails closed
+waiting for server to shut down.... done
+server stopped

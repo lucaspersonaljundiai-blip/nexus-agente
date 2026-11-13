@@ -1,0 +1,10 @@
+waiting for server to start.... done
+server started
+PASS blocked  fingerprint=repeat('a',64) WHERE clinic_id='lab-journal'
+PASS blocked  state='staged',revision=0,attempted_at=NULL WHERE clinic_id
+PASS blocked  state='attempted',revision=3 WHERE clinic_id='lab-journal'
+PASS blocked  state='unknown',revision=4 WHERE clinic_id='lab-journal'
+PASS blocked  etag='other' WHERE clinic_id='lab-journal'
+PASS immutable intent and terminal state; unknown cannot retry attempted
+waiting for server to shut down.... done
+server stopped

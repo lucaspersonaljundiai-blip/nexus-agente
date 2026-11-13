@@ -1,0 +1,16 @@
+waiting for server to start.... done
+server started
+PASS denied ['SELECT', 'ciphertext', 'FROM']
+PASS denied ['UPDATE', 'nexus_google_write_policy_v1.policies', 'SET']
+PASS denied ['DELETE', 'FROM', 'nexus_google_write_oauth_v1.credentials']
+PASS denied ['TRUNCATE', 'nexus_family_calendar_writes']
+PASS denied ['ALTER', 'TABLE', 'nexus_family_calendar_writes']
+PASS permitted binding-only read
+PASS concurrent intent single winner [1, 0]
+PASS deferred INSERT before COMMIT
+PASS missing provenance rejected at COMMIT
+PASS rejected transaction rolled back booking
+REPRODUCED BUG: base migration reports success with incompatible existing contacts shape
+DONE: local PostgreSQL only, no Google/Meta/remote database
+waiting for server to shut down.... done
+server stopped

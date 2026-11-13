@@ -1,0 +1,7 @@
+waiting for server to start.... done
+server started
+PASS COMMIT durable although initiating client never consumed ACK
+PASS uncertain outcome keeps lock; duplicate acquisition rejected
+PASS reconciliation finds original owner, no overwrite
+waiting for server to shut down.... done
+server stopped

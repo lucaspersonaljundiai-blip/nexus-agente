@@ -1,0 +1,6 @@
+waiting for server to start.... done
+server started
+PASS isolated vault overgrant detected Unexpected table authority
+PASS entire package rollback after injected vault DELETE grant
+waiting for server to shut down.... done
+server stopped

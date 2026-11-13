@@ -1,0 +1,17 @@
+{
+  "01_enrollment_schema_REVIEW_ONLY.sql": "4af93ef464d77fcba602d59cf3f0d5bd71685af38f1d3f4be027cddd12bd7c3b",
+  "03_family_base_REVIEW_ONLY.sql": "aac1daa4d5b3cdf913cb136043842df4c6acd803a47ae3d9b45f6b238d2f2dcd",
+  "family_confirmation_provenance_v1.sql": "8d35ce4d64e85083d834a770e0740400a9669a3cc39953f0c25630034e21a6ec",
+  "family_calendar_audit_outcomes_v1.sql": "e7fc61ca78abe25bb26682bdb39e892da9f03bfc49a552d6e5401bdb3cca0290",
+  "family_calendar_availability_v1.sql": "37bd6644c1020494d4013f8b5a8a47f6cc2891e04c3a11c4611bf571e1eeaa3d",
+  "family_calendar_write_v1.sql": "4af1609e8c01fc61fdb8b8346afbff4f7751e5ebe2c9dd27105ebfda68aba4dc",
+  "google_approved_service_config_v1.sql": "67210e26ee4e76b9cd19926a07de9e157571924bc547b4954d46fc1accd68727",
+  "operator_pilot_scope_v1.sql": "728afd0030fafa1f28cc366ea8f6f9a259566d84de7095f12672e488e7581b76",
+  "trinity_test_booking_claim.sql": "030e8bc35053d97b30bb1867ead7a4dfeebc842d93df0866ff009b864a72d7c5",
+  "trinity_test_booking_claim_confirmed_v2.sql": "43fdec296995716541554b81babe85d1ed17d1e9253ea9b26a19da7ad66d5e85",
+  "trinity_test_booking_claim_origin_release_v1.sql": "6d99efb373c6536cb9b4f9e891821a09153cc0a2dd9331166975e758a6023310",
+  "pilot_shared_create_occupancy_v3.sql": "67608e6a772dd4dbf84c6308f109e9ba232f7fbbd3b7324c7f26621cbfcbd039",
+  "morpheus_changes_base_extracted.sql": "46122500b5587996bdb42649139aca6ecf9a75c143d00fbb34ad10dbdbd09a99",
+  "morpheus_changes_occupancy_v2.sql": "352cb85f72b789bf5026ad5356e73b446b3a217bcdd88ead7f6efaac665c70ef",
+  "04_morpheus_v3_shapes_REVIEW_ONLY.sql": "a5c7ad216ac542ff512fc207d4758a6dfbc04c4dc484db16c131ef1705969fd6"
+}

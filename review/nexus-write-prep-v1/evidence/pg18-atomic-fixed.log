@@ -1,0 +1,15 @@
+waiting for server to start.... done
+server started
+PASS guard: Unreviewed server or migration owner
+PASS guard: Wrong database server
+PASS guard: Wrong database server
+PASS guard: PUBLIC can create objects
+PASS guard: Unreviewed role can create in public
+PASS guard: Untrusted public schema owner
+PASS guard: Target relation already exists; explicit shape review required
+PASS injected last-step failure rolls back all 15 sources
+PASS atomic 14+04: {'schemas': 5, 'relations': 29, 'functions': 6, 'committed': True}
+PASS both Morpheus v3 CHECK constraints present after commit
+PASS replay rejected
+waiting for server to shut down.... done
+server stopped

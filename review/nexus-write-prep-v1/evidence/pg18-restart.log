@@ -1,0 +1,13 @@
+waiting for server to start.... done
+server started
+BEGIN
+INSERT 0 1
+COMMIT
+waiting for server to shut down.... done
+server stopped
+waiting for server to start.... done
+server started
+NOTICE:  PASS committed lock and terminal journal survive immediate shutdown + recovery
+DO
+waiting for server to shut down.... done
+server stopped
