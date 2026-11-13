@@ -15,8 +15,29 @@ from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
 from .local_calendar_consent import ROUTES as CONSENT_ROUTES
 
 DSN = "NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN"
+READ_CHECK = "/operator/calendar/read/check"
+READ_SETTING = "NEXUS_GOOGLE_MOBILE_READ_CHECK_ENABLED"
+
+
+def read_enabled():
+    return os.environ.get(READ_SETTING) == "1"
+
+
+def build_mobile_reader(oauth):
+    # Reuse the existing authenticated reader and authoritative protected policy.
+    # Enabling this host does not provision a policy, grant, or credential.
+    from .google_host_read_reader import build_host_reader
+    from .google_readonly import _http_get_json
+    if not read_enabled():
+        raise PermissionError("Mobile READ disabled")
+    def page_loader(url, headers):
+        if not read_enabled():
+            raise PermissionError("Mobile READ disabled")
+        return _http_get_json(url, headers)
+    return build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
+
 PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | {
-    "/oauth/google/status", "/oauth/google/start",
+    "/oauth/google/status", "/oauth/google/start", READ_CHECK,
 }
 def configure_private_pilot_connection():
     if os.environ.get(DSN):
@@ -48,7 +69,8 @@ def configure_private_pilot_connection():
 
 configure_private_pilot_connection()
 
-runtime = GoogleIntegrationRuntime(os.environ, dsn_setting=DSN, manual_read_check=False)
+runtime = GoogleIntegrationRuntime(os.environ, dsn_setting=DSN,
+    read_reader_factory=build_mobile_reader, manual_read_check=read_enabled())
 
 PENDING = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -95,6 +117,8 @@ log_enrollment_configuration()
 def application(environ, start_response):
     path = environ.get("PATH_INFO")
     method = environ.get("REQUEST_METHOD")
+    if path == READ_CHECK and not read_enabled():
+        return _reply(start_response, "404 Not Found", {"error": "not_found"})
     if path == "/healthz" and method == "GET":
         return _reply(start_response, "200 OK", {"alive": True})
     if path not in PUBLIC_ROUTES and path != "/":
@@ -116,7 +140,7 @@ def application(environ, start_response):
         return ceremony(dict(environ, PATH_INFO=PAGE), start_response)
     if not scoped_database():
         return _reply(start_response, "503 Service Unavailable", {"error": "configuration_pending"})
-    if path in CONSENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start"}:
+    if path in CONSENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start", READ_CHECK}:
         if path not in {"/operator/login", "/operator/login/start", "/operator/login/callback"}:
             try:
                 bindings = json.loads(os.environ.get("NEXUS_GOOGLE_BINDINGS_JSON", "[]"))
@@ -132,3 +156,4 @@ def application(environ, start_response):
             except (ValueError, KeyError, TypeError):
                 return _reply(start_response, "503 Service Unavailable", {"error": "calendar_binding_pending"})
     return runtime(environ, start_response)
+
