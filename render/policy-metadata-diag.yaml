@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     region: virginia
-    autoDeployTrigger: off
+    autoDeployTrigger: 'off'
     buildCommand: pip install "psycopg[binary]==3.2.13"
     startCommand: python -u scripts/inspect_test_policy_metadata.py
     healthCheckPath: /healthz
