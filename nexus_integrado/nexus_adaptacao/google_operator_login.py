@@ -17,6 +17,7 @@ from typing import Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit
 import re
 import secrets
+import logging
 
 from .google_oauth_backend_http import OperatorContext
 from .google_oauth_operator_session import AuthenticatedOperatorSession, COOKIE_NAME
@@ -252,6 +253,7 @@ class GoogleOperatorLogin:
             raise LoginRejected('Operator login unavailable') from None
 
     def complete(self, *, raw_query, preauth_cookie, csrf_token):
+        stage = 'callback_input'
         try:
             if self.enabled is not True:raise ValueError()
             now=self.clock()
@@ -269,6 +271,7 @@ class GoogleOperatorLogin:
                     or ('iss' in params and params['iss']!='https://accounts.google.com')
                     or ('scope' in params and params['scope']!='openid')):
                 raise ValueError()
+            stage = 'claim_intent'
             intent=self.repository.take_intent(_digest(b'login-state',params.get('state')),
                 _digest(b'login-preauth',preauth_cookie),_digest(b'login-csrf',csrf_token),now)
             if (type(intent) is not LoginIntent or intent.profile!='nexus-google-operator-login-v1'
@@ -284,6 +287,7 @@ class GoogleOperatorLogin:
                 raise ValueError()
             # Store locks/commit can consume the whole login window. Do not
             # contact the provider using request-start time after that I/O.
+            stage = 'intent_validity'
             claimed_now=self.clock()
             if (not _aware(claimed_now) or not now<=claimed_now<intent.expires_at
                     or claimed_now>=self.verifier.certificates_valid_until
@@ -299,13 +303,16 @@ class GoogleOperatorLogin:
                     or before_fetch>=self.verifier.certificates_valid_until
                     or (intent.bootstrap and before_fetch>=intent.bootstrap.expires_at)):raise ValueError()
             now=before_fetch
+            stage = 'token_exchange'
             flow.fetch_token(code=params['code'],code_verifier=intent.verifier)
             credentials=flow.credentials
             # No Calendar scopes, even if previous app consent had broader grants.
+            stage = 'login_scope_contract'
             if (set(credentials.granted_scopes or ())!={'openid'}
                     or getattr(credentials,'refresh_token',None) is not None):raise ValueError()
             after=self.clock()
             if not _aware(after) or not now<=after<intent.expires_at:raise ValueError()
+            stage = 'identity_verification'
             issuer,subject,token_expiry=self.verifier.verify(id_token=credentials.id_token,
                 access_token=credentials.token,nonce=intent.nonce,now=after)
             if intent.bootstrap and (subject!=intent.bootstrap.expected_subject
@@ -323,9 +330,11 @@ class GoogleOperatorLogin:
                     or commit_requested_at>=self.verifier.certificates_valid_until):raise ValueError()
             # Repository must enforce deadline using its own fresh transactional
             # clock, not this timestamp. Unknown outcome is never retried here.
+            stage = 'session_commit'
             record=self.repository.commit_login(intent=intent,issuer=issuer,subject=subject,
                 session_digest=session_digest(token),session_id=session_id,csrf_token=csrf,
                 now=commit_requested_at,expires_at=expiry,deadline=deadline)
+            stage = 'session_readback'
             committed_now=self.clock()
             if (not _aware(committed_now)
                     or not commit_requested_at<=committed_now<deadline):raise ValueError()
@@ -342,5 +351,16 @@ class GoogleOperatorLogin:
             return LoginCompletion(COOKIE_NAME+'='+token+'; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age='+str(int((expiry-committed_now).total_seconds())),
                 PREAUTH_COOKIE+'=; Secure; HttpOnly; Path=/; SameSite=Lax; Max-Age=0',csrf,record)
         except Exception:
+            # Only a finite literal stage leaves the boundary. Never log the
+            # exception, callback, identity, cookies, claims or credential values.
+            allowed = {'callback_input', 'claim_intent', 'intent_validity',
+                       'token_exchange', 'login_scope_contract', 'identity_verification',
+                       'session_commit', 'session_readback'}
+            try:
+                safe_stage = stage if type(stage) is str and stage in allowed else 'unknown'
+                logging.getLogger(__name__).warning('operator_login_failed stage=%s', safe_stage)
+            except Exception:
+                pass
             raise LoginRejected('Operator login rejected; restart or reconcile') from None
+
 
