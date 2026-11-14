@@ -56,7 +56,8 @@
     "notifications": false,
     "google_scope_expansion": false,
     "cleanup": "Remove temporary credential configuration after the approved maintenance; leave CREATE/refresh gates closed when the finite test finishes",
-    "status": "PENDING_EXPLICIT_CREDENTIAL_CUSTODY_AND_FINITE_WRITE_APPROVAL",
-    "implementation_note": "Existing provider candidate and guarded private maintenance components are available; the final bounded execution/custody integration still needs completion before any live write. Do not treat metadata or a plan as live authorization."
-  }
+    "status": "COMPLETED_OWNER_APPROVED_SINGLE_EVENT_PROBE",
+    "implementation_note": "Implemented isolated private one-event authority and durable no-retry journal; real WRITE refresh, one CREATE, independent GET reconciliation and separate read-only PostgreSQL verification succeeded. General CREATE/refresh policy stayed disabled. Temporary credential custody removed afterward."
+  },
+  "completed_evidence": "docs/evidence/neo-write-probe-20261114.json"
 }
