@@ -3,6 +3,7 @@
 No Calendar, sender, worker, registration or supervisor capability.
 """
 import os
+from . import test_signed_webhook_relay as relay
 from urllib.parse import quote
 from .meta_webhook_application import HEALTH_PATH, PATH, _answer, application as receive
 from . import family_consent_only as consent
@@ -11,7 +12,7 @@ _INBOX_SETTINGS=frozenset({
  'NEXUS_META_CLINIC_PHONE_IDS_JSON','NEXUS_META_TEST_PHONE_NUMBER_ID',
  'NEXUS_META_ALLOWED_TEST_SENDER','NEXUS_META_EVENT_DIGEST_KEY',
  'NEXUS_META_POSTGRES_DSN','NEXUS_META_SANDBOX_ACK',
- consent.ENABLE,consent.OPEN,consent.CLOSE,'NEXUS_FAMILY_CONSENT_PROFILE','NEXUS_META_RUNTIME_PASSWORD'})
+ consent.ENABLE,consent.OPEN,consent.CLOSE,'NEXUS_FAMILY_CONSENT_PROFILE','NEXUS_META_RUNTIME_PASSWORD',relay.ENABLE,'NEXUS_SOLO_TEST_RECIPIENT'})
 
 def runtime_environment(source):
     env=dict(source)
@@ -28,6 +29,12 @@ def application(environ,start_response):
         return _answer(start_response,'503 Service Unavailable',b'configuration_unavailable')
     mode=os.environ.get(consent.ENABLE)
     if mode not in (None,'','0','1'):return _answer(start_response,'503 Service Unavailable',b'configuration_unavailable')
+    relay_mode=os.environ.get(relay.ENABLE)
+    if relay_mode not in (None,'','0','1'):return _answer(start_response,'503 Service Unavailable',b'configuration_unavailable')
+    if relay_mode=='1':
+        if mode=='1':return _answer(start_response,'503 Service Unavailable',b'configuration_unavailable')
+        if path==PATH and environ.get('REQUEST_METHOD')=='POST':
+            return relay.application(environ,start_response,os.environ)
     if mode=='1' and path==PATH and environ.get('REQUEST_METHOD')=='POST':
         if os.environ.get('NEXUS_FAMILY_CONSENT_PROFILE')!='solo-current-v1':
             return _answer(start_response,'503 Service Unavailable',b'configuration_unavailable')
