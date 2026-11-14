@@ -1,4 +1,4 @@
-"""Run unchanged ACL cases using sanitized observed privileges in a new local cluster.
+"""Run pinned ACL cases using sanitized observed privileges in a new local cluster.
 
 No connected database URI is accepted. Only fixed fictitious identities are used.
 Provider requests remain the existing suite's simulated HTTP implementation.
@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / 'tools/twohour_pg_validation/test_activation_acl_pg.py'
-SUITE_HASH = '67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0'
+SUITE_HASH = '1a09f9a25decf43c60f73f3ef139aac5df4abc48f5181f62502e4aef41ec88f0'
 
 def replay(acl, relations, supplement):
     from psycopg import sql
@@ -40,7 +40,7 @@ def replay(acl, relations, supplement):
 
 def child(supplement, proposal=None):
     if hashlib.sha256(SUITE.read_bytes()).hexdigest() != SUITE_HASH:
-        raise PermissionError('Pinned unchanged suite required')
+        raise PermissionError('Pinned current suite required')
     directory = SUITE.parent
     sys.path[:0] = [str(directory), str(ROOT/'nexus_integrado'), str(directory/'fullflow_fixture'), str(ROOT/'private_maintenance'), str(ROOT/'private_maintenance/supplied')]
     acl = importlib.import_module('test_activation_acl_pg')
