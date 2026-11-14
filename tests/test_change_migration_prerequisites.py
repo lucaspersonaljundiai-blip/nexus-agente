@@ -89,5 +89,22 @@ class CompareTests(unittest.TestCase):
         self.assertFalse(any(sql==m.CATALOG_SQL for sql,args in con.c.calls))
         con.rollback.assert_called_once_with()
 
+    def test_pg18_redundant_notnull_is_distinguished_from_raw_change(self):
+        current=deepcopy(self.expected['snapshots']['before_changes'])
+        rel='public.nexus_family_pilot_events'
+        name=next(c['name'] for c in current[rel]['columns'] if c['notnull'])
+        current[rel]['constraints'].append(dict(name='synthetic_not_null',type='n',
+            validated=True,enforced=True,columns=[name],deferred=False,deferrable=False,definition='NOT NULL '+name))
+        result=m.compare_catalog(current,self.expected)
+        self.assertEqual(result['globally_matching_phases'],[])
+        self.assertEqual(result['globally_logical_matching_phases'],['before_changes'])
+        self.assertFalse(result['migration_authorized'])
+        for field in ('validated','enforced'):
+            bad=deepcopy(current);bad[rel]['constraints'][-1][field]=False
+            self.assertEqual(m.compare_catalog(bad,self.expected)['globally_logical_matching_phases'],[])
+        bad=deepcopy(current)
+        next(c for c in bad[rel]['columns'] if c['name']==name)['notnull']=False
+        self.assertEqual(m.compare_catalog(bad,self.expected)['globally_logical_matching_phases'],[])
+
 
 if __name__=='__main__':unittest.main()
