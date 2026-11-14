@@ -10,6 +10,7 @@ from .google_integration_runtime import (
     CEREMONY_ROUTES, IDENTIFICATION_ROUTES, GoogleIntegrationRuntime, build_ceremony,
 )
 from .google_operator_ceremony import PAGE, _reply
+from .google_operator_login_ui import LOGIN_UI_ROUTES
 from .google_write_enrollment_runtime import _configuration
 from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
 from .local_calendar_consent import ROUTES as CONSENT_ROUTES
@@ -39,7 +40,7 @@ def build_mobile_reader(oauth):
         return _http_get_json(url, headers)
     return build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
 
-PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | WRITE_ENROLLMENT_ROUTES.keys() | {
+PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | WRITE_ENROLLMENT_ROUTES.keys() | LOGIN_UI_ROUTES.keys() | {
     "/oauth/google/status", "/oauth/google/start", READ_CHECK,
 }
 def configure_private_pilot_connection():
