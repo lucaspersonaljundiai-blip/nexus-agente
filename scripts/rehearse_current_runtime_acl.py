@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / 'tools/twohour_pg_validation/test_activation_acl_pg.py'
-SUITE_HASH = 'ff318de1a3f08e5521ff91ffa30346c60c5a6c04b2058164517f4b99623b3985'
+SUITE_HASH = '30d5c8d4d9c302ad9abacda7bc2d2407c25847afffaaa5736303e70c632084df'
 
 def replay(acl, relations, supplement):
     from psycopg import sql
@@ -48,7 +48,7 @@ def child(supplement, proposal=None):
         source = proposal.read_text()
         def render(commit):
             text = source
-            replacements = {"'nexus_whatsapp_inbox_teste'":"'nexus_test'", "'nexus_inbox_teste'":"'fixture_private_owner'", "AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())":"AND current_setting('server_version_num')::int=160015", "AND :'approved_clinic_id'='nexus-piloto'":"AND :'approved_clinic_id'='clinic'"}
+            replacements = {"'nexus_whatsapp_inbox_teste'":"'nexus_test'", "'nexus_inbox_teste'":"'fixture_private_owner'", "AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())":f"AND current_setting('server_version_num')::int={acl.FIXTURE_VERSION}", "AND :'approved_clinic_id'='nexus-piloto'":"AND :'approved_clinic_id'='clinic'"}
             for old, new in replacements.items():
                 if old not in text:
                     raise PermissionError('Missing exact fixture target guard')
@@ -116,6 +116,7 @@ def child(supplement, proposal=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pg-bin', type=Path)
+    parser.add_argument('--postgres-version', choices=('16.15','18.7'), default='16.15')
     parser.add_argument('--supplement', type=Path)
     parser.add_argument('--proposal', type=Path)
     parser.add_argument('--private-structure', action='store_true')
@@ -130,10 +131,10 @@ def main():
     if args.pg_bin is None:
         parser.error('--pg-bin is required')
     pg = args.pg_bin.resolve()
-    env = {'PATH':str(pg)+os.pathsep+os.defpath,'HOME':os.environ.get('HOME','/tmp'),'LANG':'C.UTF-8','NEXUS_ALLOW_DISPOSABLE_PG':'fictitious-local-service-only'}
+    env = {'PATH':str(pg)+os.pathsep+os.defpath,'HOME':os.environ.get('HOME','/tmp'),'LANG':'C.UTF-8','NEXUS_ALLOW_DISPOSABLE_PG':'fictitious-local-service-only','NEXUS_DISPOSABLE_PG_VERSION':args.postgres_version}
     version = subprocess.check_output([str(pg/'postgres'),'--version'],env=env,text=True,timeout=10).strip()
-    if version != 'postgres (PostgreSQL) 16.15':
-        raise PermissionError('Exact PostgreSQL16.15 required')
+    if version != 'postgres (PostgreSQL) '+args.postgres_version:
+        raise PermissionError('Exact selected disposable PostgreSQL version required')
     with tempfile.TemporaryDirectory(prefix='nexus-acl-disposable-') as name:
         directory = Path(name)
         password = directory/'password'
