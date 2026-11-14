@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import inspect_integrated_pilot_schema as base
-from change_schema_catalog import CATALOG_SQL, RELATIONS, fingerprint
+from change_schema_catalog import CATALOG_SQL, RELATIONS, fingerprint, logical_catalog
 
 EXPECTED = Path(__file__).resolve().parents[1]/'docs/evidence/change-schema-expected-catalog-20261114.json'
 COMMIT = 'c6f62460b74880c54cea356b0260f12434167c21'
@@ -23,15 +23,26 @@ def compare_catalog(current, expected):
         actual = current[name]
         # Raw default/constraint/function bodies are never emitted.
         source = expected['snapshots']['before_changes'][name]
+        actual_constraints={k['name']:k for k in (actual or {}).get('constraints',[])}
+        source_constraints={k['name']:k for k in (source or {}).get('constraints',[])}
         comparison[name] = dict(exists=actual is not None,
             matching_phases=[phase for phase in phases if actual == expected['snapshots'][phase][name]],
             current_catalog_sha256=fingerprint(actual),
+            logical_matching_phases=[phase for phase in phases if logical_catalog(actual)==logical_catalog(expected['snapshots'][phase][name])],
+            columns_match_prechange=(actual or {}).get('columns')==(source or {}).get('columns'),
+            triggers_match_prechange=(actual or {}).get('triggers')==(source or {}).get('triggers'),
+            extra_prechange_constraints=[dict(name=k['name'],type=k['type'],validated=k['validated'],enforced=k['enforced'])
+                for k in actual_constraints.values() if k['name'] not in source_constraints],
+            missing_prechange_constraints=sorted(set(source_constraints)-set(actual_constraints)),
+            changed_prechange_constraints=sorted(k for k in source_constraints if k in actual_constraints and source_constraints[k]!=actual_constraints[k]),
             missing_prechange_columns=sorted({v['name'] for v in (source or {}).get('columns',[])}-
                 {v['name'] for v in (actual or {}).get('columns',[])}),
             extra_prechange_columns=sorted({v['name'] for v in (actual or {}).get('columns',[])}-
                 {v['name'] for v in (source or {}).get('columns',[])}))
     return dict(status='CHANGE_PREREQUISITES_INSPECTED', relations=comparison,
         globally_matching_phases=[phase for phase in phases if current==expected['snapshots'][phase]],
+        globally_logical_matching_phases=[phase for phase in phases if all(
+            logical_catalog(current[name])==logical_catalog(expected['snapshots'][phase][name]) for name in RELATIONS)],
         source_commit=COMMIT, database_written=False, application_rows_read=False,
         provider_called=False, operational_readiness_proven=False,
         migration_authorized=False, runtime_write_acl_verified=False)
