@@ -14,7 +14,7 @@ scope=security.scope
 
 def renew(cur,*,cipher,index,fields,owner=scope.OWNER):
     cur.execute("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='1s'; SET LOCAL transaction_timeout='30s'")
-    cur.execute('LOCK TABLE nexus_operator_v1.principals,nexus_operator_v1.sessions,nexus_service_config_admin_v1.grants,nexus_approved_service_config_v1.heads IN SHARE ROW EXCLUSIVE MODE NOWAIT')
+    cur.execute('LOCK TABLE nexus_operator_v1.principals,nexus_operator_v1.sessions,nexus_service_config_admin_v1.grants,nexus_approved_service_config_v1.heads,public.nexus_family_pilot_window IN SHARE ROW EXCLUSIVE MODE NOWAIT')
     store=scope.PostgresOperatorLoginStore(scope.forbidden_connect,cipher,index_key=index)
     subject=store._index('subject',['https://accounts.google.com',fields['google_account']])
     cur.execute('SELECT active,key_id,nonce,ciphertext FROM nexus_operator_v1.principals WHERE subject_hash=%s FOR SHARE',(subject,))
