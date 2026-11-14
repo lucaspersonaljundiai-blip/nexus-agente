@@ -128,10 +128,14 @@ def main():
     parser.add_argument('--write-scope-integrated', action='store_true')
     parser.add_argument('--solo-consent', action='store_true')
     parser.add_argument('--short-custody-structure', action='store_true')
+    parser.add_argument('--short-gate-process', action='store_true')
     parser.add_argument('--child', action='store_true')
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.short_gate_process:
+            from rehearse_short_gate_process import run
+            return run()
         if args.short_custody_structure:
             from rehearse_short_custody_structure import run
             return run()
@@ -200,6 +204,8 @@ def main():
                 command += ['--solo-consent']
             if args.short_custody_structure:
                 command += ['--short-custody-structure']
+            if args.short_gate_process:
+                command += ['--short-gate-process']
             result = subprocess.run(command,env=env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
