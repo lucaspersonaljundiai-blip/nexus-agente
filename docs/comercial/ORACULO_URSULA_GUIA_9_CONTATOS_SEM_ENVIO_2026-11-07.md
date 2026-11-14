@@ -1,5 +1,17 @@
 # Projeto NEXUS — cartão de triagem para Úrsula (sem envio)
 
+## Cartão Úrsula — 14/11/2026, ~07h48 BRT, R04 / A06 / C06 (NÃO ENVIAR) <!-- ORACULO-REVALIDACAO-R04-A06-C06-20261114-0748 -->
+Três contatos **já existentes**, alternativos aos parceiros prioritários de Jundiaí. [Evidência, canal e alertas no painel](NEXUS_ORACULO_PAINEIS_30_PRONTIDAO_2026-11-08.md). Não usar número de teste da Meta nem número pessoal desconhecido.
+- **R04 Amanda Oliveira / Multdigital, Pirassununga — WA profissional (19) 99817-2574:** “Olá, Amanda! Sou Úrsula, do Projeto NEXUS. Seu contato profissional aparece no site da Multdigital. Estamos ouvindo profissionais do setor para entender desafios administrativos de clínicas odontológicas. Você atende consultórios da região de Jundiaí ou poderia indicar alguém da própria equipe que responda duas perguntas gerais? Não pedimos dados de clientes ou pacientes.”
+- **A06 Sorria Contabilidade, São José do Rio Preto — WA institucional (17) 99647-8651:** “Olá, equipe Sorria! Sou Úrsula, do Projeto NEXUS. Vimos que vocês trabalham especialmente com dentistas. Estamos fazendo uma pesquisa breve sobre rotina administrativa de clínicas, sem contratação de serviços. Há alguém da equipe que possa responder duas perguntas gerais, sem compartilhar dados de clientes?”
+- **C06 Grupo Tomaz, São Paulo — WA (11) 99805-6748 (perfil oficial: Tomaz Comercial):** “Olá, equipe Tomaz! Sou Úrsula, do Projeto NEXUS. Conhecemos a atuação de vocês em gestão de consultórios. Estamos realizando uma pesquisa breve sobre desafios administrativos do setor. Alguém da própria equipe poderia responder duas perguntas gerais? Não precisamos de dados de pacientes.”
+
+**Se aceitarem:** 1) “Vocês têm contato profissional com responsáveis pela administração de clínicas odontológicas?” 2) “Sem identificar clientes, quais desafios administrativos aparecem com maior frequência?”. **Se perguntarem sobre NEXUS:** pesquisa sobre atendimento/agendamento, sem prometer funcionalidades não comprovadas, comissões ou contratação. **Se houver recusa:** agradecer, registrar não recontatar e não ligar.
+
+**Antes de D0:** validar linha comercial NEXUS e autorização por organização. Registrar ID, fonte, destinatário, data/hora do WhatsApp realmente enviado e evidência de envio, reação, classe de resposta, eventual oposição e responsável. **D+2 só após dois dias úteis completos de WhatsApp real e sem resposta/recusa; ligação ainda exige autorização separada e horário comercial.** Sábado 14/11 não conta como dia útil. Não preencher formulário de parceria do Grupo Tomaz, adquirir curso/SLICE ou solicitar contatos de clientes. **Nenhum envio ou ligação comprovado nesta diligência.**
+
+
+
 ## Cartão pronto para Úrsula — 14/11/2026 ~06h48 BRT (A04/A05/C07; **NÃO ENVIAR**) <!-- ORACULO-SCRIPTS-A04-A05-C07-20261114-0648 -->
 Três **IDs originais já existentes**, não três novos parceiros. Confirmações documentais e fontes: [painel de prontidão](NEXUS_ORACULO_PAINEIS_30_PRONTIDAO_2026-11-08.md). O sábado 14/11 não é horário recomendado para contato empresarial; linha NEXUS e autorização individual permanecem exigidas.
 
