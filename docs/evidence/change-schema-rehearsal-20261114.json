@@ -12,9 +12,12 @@
     "confirmation_can_precede_matching_sender_event_in_same_transaction",
     "missing_source_commit_fails_and_leaves_no_orphan",
     "confirmed_evidence_rejects_mutation_and_deletion",
-    "explicit_transaction_rollback_removes_fixture_data"
+    "explicit_transaction_rollback_removes_fixture_data",
+    "observed_mixed_schema_reproduced_exactly",
+    "minimal_delta_review_preserves_entire_mixed_schema",
+    "minimal_delta_matches_full_chain_without_replacing_two_existing_constraints"
   ],
-  "checks_count": 10,
+  "checks_count": 13,
   "mode": "new disposable cluster; single-user backend; no listening sockets",
   "temporary_cluster_removed": true,
   "connected_database_modified": false,
