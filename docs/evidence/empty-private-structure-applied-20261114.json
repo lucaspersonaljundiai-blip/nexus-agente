@@ -1,0 +1,53 @@
+{
+  "recorded_at": "2026-11-14T14:18:17.262Z",
+  "authorization": "User explicitly approved permanent empty private test structure in this conversation, separately from earlier rollback-only rehearsal.",
+  "target": {
+    "database": "nexus_whatsapp_inbox_teste",
+    "postgres_id": "dpg-dbqggalbedkc73dhkn30-a",
+    "private_principal": "nexus_inbox_teste",
+    "private_service": "srv-dbqjc0ec6qcc73fh2mag"
+  },
+  "execution": {
+    "commit": "01866526e6215d317e7721db4dd043136133307a",
+    "deploy": "dep-dbs6ppon74is739152b0",
+    "sql_sha256": "ecca776129e33e5b2d414e8797488f8494f189ba1ddebb0fdb17e6f18aa4b728",
+    "verified_at": "2026-11-14T14:15:24.050300785Z",
+    "client_packages_sha256_verified": 29,
+    "result": {
+      "acl_migration_applied": false,
+      "approval_rows_created": false,
+      "pilot_started": false,
+      "provider_called": false,
+      "retry_allowed": false,
+      "stage": "one_commit_attempt_and_readonly_verification",
+      "status": "EMPTY_PRIVATE_STRUCTURE_COMMITTED_VERIFIED"
+    },
+    "attempt_count": 1
+  },
+  "verification": {
+    "method": "Successful psql exit and unique marker after COMMIT plus a new READ ONLY verification transaction, using the pinned SQL.",
+    "approval_rows": 0,
+    "owner_is_private_principal": true,
+    "runtime_table_and_column_privileges_denied": true,
+    "claim_retention_triggers_enabled": 2,
+    "agenda_acl_migration_applied": false,
+    "provider_called": false,
+    "pilot_started": false
+  },
+  "limits": [
+    "Only empty private structure committed; no real custody authorization inserted.",
+    "Post-COMMIT verification was a separate read-only transaction, not claimed as a separately deployed connection.",
+    "Agenda ACL/RLS and real run/READ-binding group remain separate later actions.",
+    "No production change, WhatsApp message, Calendar request or pilot activation."
+  ],
+  "restoration": {
+    "deploy": "dep-dbs6qs61egvs73d0dvl0",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "status": "live",
+    "finished_at": "2026-11-14T14:18:00.191643Z",
+    "plan": "free",
+    "auto_deploy": "off",
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "original_inert_start_retained": true
+  }
+}
