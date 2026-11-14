@@ -1,5 +1,13 @@
 # Prepared real-binding test ACL application
 
+## Current status: applied and verified
+
+The owner explicitly authorized the exact persistent test ACL application and restoration. At `2026-11-14T15:32:59.380801466Z`, deploy `dep-dbs7u83l550s73fnj8ug` emitted **REAL_TEST_ACL_COMMITTED_VERIFIED**. The locked protected binding matched the real plan fingerprint; all14 relation catalog postimages matched in a new READ ONLY transaction after the sole COMMIT, and10 reviewed RLS tables were verified. The earlier approval-review block below is historical and superseded by this explicit authorization and completed execution.
+
+The original inert setup service was restored: `dep-dbs7v2t6e07s7393onsg`, original b3c20085 commit, LIVE at `2026-11-14T15:35:17.683777Z`. Original build/start, FREE plan and auto-deploy OFF preserved. No provider, token renewal, custody approval or pilot activation occurred. Operational freshness/readiness remain false. Receipt: `docs/evidence/real-test-acl-applied-20261114.json`.
+
+## Historical preparation
+
 ## Decision and current status
 
 The owner requested immediate focused work toward the next complete test after being shown the remaining ACL, OAuth, configuration and operational validation work. The real-binding ACL executor has now been implemented and validated locally. Automatic approval review nevertheless rejected saving its build command because it judged the explicit permission on record to cover only the preceding read-only inspection. No connected ACL execution or new deployment occurred; no alternate execution route was attempted.
