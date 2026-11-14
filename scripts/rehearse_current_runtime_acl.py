@@ -127,6 +127,7 @@ def main():
     parser.add_argument('--config-approver-renewal', action='store_true')
     parser.add_argument('--write-scope-renewal', action='store_true')
     parser.add_argument('--write-scope-integrated', action='store_true')
+    parser.add_argument('--write-scope-reconciliation', action='store_true')
     parser.add_argument('--solo-consent', action='store_true')
     parser.add_argument('--short-custody-structure', action='store_true')
     parser.add_argument('--short-gate-process', action='store_true')
@@ -134,6 +135,9 @@ def main():
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.write_scope_reconciliation:
+            from rehearse_test_write_reconciliation import run
+            return run()
         if args.config_approver_renewal:
             from rehearse_test_config_renewal import run
             return run()
@@ -206,6 +210,8 @@ def main():
                 command += ['--write-scope-renewal']
             if args.write_scope_integrated:
                 command += ['--write-scope-integrated']
+            if args.write_scope_reconciliation:
+                command += ['--write-scope-reconciliation']
             if args.solo_consent:
                 command += ['--solo-consent']
             if args.short_custody_structure:
