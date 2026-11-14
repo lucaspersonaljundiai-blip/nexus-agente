@@ -1,0 +1,88 @@
+# ORÁCULO — auditoria da carteira 10R + 10A + 10C e fila de pesquisa (14/11/2026, ~20h48 BRT)
+<!-- ORACULO-CARTEIRA-30-QA-20261114-2048 -->
+**Status:** pesquisa/QA e rascunhos internos; **NENHUM contato realizado nesta rodada**. Registro incremental às issues [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168) e [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), **não é um segundo cadastro nem uma revalidação externa de todos os 30 hoje**. Fonte primária da lista: [painel canônico de 30](NEXUS_ORACULO_PAINEIS_30_PRONTIDAO_2026-11-08.md); cotejo com 448 comentários da #168 e 446 da #169 na leitura desta rodada.
+
+## 1. Inventário e portões de decisão
+| Grupo | Total **canônico existente** | HOLD explícito no painel | Elegível apenas à **rechecagem documental/triagem**, NÃO a envio |
+|---|---:|---:|---:|
+| R — representantes/fornecedores | 10 | 6 (R01/R03/R05/R07/R08/R09) | 4 (R02/R04/R06/R10) |
+| A — contadores | 10 | 3 (A07/A09/A10) | 7 (A01/A02/A03/A04/A05/A06/A08) |
+| C — consultores | 10 | 7 (C02/C03/C04/C05/C08/C09/C10) | 3 (C01/C06/C07) |
+| **TOTAL** | **30** | **16** | **14** |
+
+**Definição:** “HOLD” aqui é filtro documental, conflito potencial de interesses, especialidade, canal ou sobreposição entre campanhas conforme o painel — **não é recusa expressa da empresa nem culpa/irregularidade**. “Rechecagem” **não** significa resposta, interesse, autorização, canal atualmente atendido ou promessa de que a organização aceitará participar; nenhum D0 autorizado foi identificado.
+
+### Estado individual — cada entidade canônica aparece UMA vez
+| ID | Nome abreviado | Classificação operacional |
+|---|---|---|
+| R01 | Sônia/Pronew | HOLD: foco educação/simuladores; acesso a clínicas não comprovado |
+| R02 | Sueli/Ultradent | RECHECAR: atuação em Jundiaí indicada; CTA histórico precisa ser revisto |
+| R03 | João/Reliance | HOLD: território capital/ABC, não interior; outros reps já catalogados |
+| R04 | Amanda/Multdigital | RECHECAR: contato profissional do fabricante, cobertura Jundiaí incerta |
+| R05 | Dental Uniodonto | HOLD CRUZADO: e-mail de patrocínio à mesma instituição já enviado em 14/11; não duplicar |
+| R06 | World Odonto/Itu | RECHECAR: dois WA no mesmo site, preferir canal geral (11) 92641-5939; não usar ambos |
+| R07 | Mazone | HOLD: possível clínica/serviço, não fornecedor demonstrado |
+| R08 | Prótech | HOLD: assistência técnica, WA de diretório, não canal próprio verificado |
+| R09 | Ética Produtos | HOLD: identidade/escopo e WA não confirmados em site próprio |
+| R10 | Supradente | RECHECAR: WhatsApp do site e visitas a dentistas, foco capital |
+| A01 | Consultiva/APCD | RECHECAR — prioridade local: especialização e WA divulgados por APCD |
+| A02 | Planemp | RECHECAR — prioridade local: WA institucional e segmento médico-odontológico |
+| A03 | Insight Contábil | RECHECAR — prioridade local: segmento dentistas e CTA próprio |
+| A04 | HGA Digital | RECHECAR canal e aderência antes de eventual D0 |
+| A05 | ContCare | RECHECAR canal SP, cuidado com página voltada à contratação |
+| A06 | Sorria Contabilidade | RECHECAR canal, região São José do Rio Preto |
+| A07 | Vision Tax / Gerencie Odonto | HOLD: sobreposição funcional concorrencial |
+| A08 | Bellato & Araujo | RECHECAR canal atualizado antes de D0 |
+| A09 | TR Contabilidade | HOLD: telefones próprios, mas CTA WA só de terceiro |
+| A10 | Advanced Contábil Saúde | HOLD: divergência documental de identidade/CNPJ |
+| C01 | Odonto Consultoria | RECHECAR: WA de venda documentado; não simular compra |
+| C02 | Gestão VPRO | HOLD: potencial conflito com produto IA |
+| C03 | Zenith | HOLD: agenda e WA sobrepostos |
+| C04 | Telivra | HOLD: confirmações/lista de espera sobrepostas |
+| C05 | Consulthree | HOLD: foco/identidade de perfil WA não conciliados |
+| C06 | Grupo Tomaz | RECHECAR: canal comercial; cursos e mentoria pagos não autorizados |
+| C07 | HelpDoc | RECHECAR: consultoria para clínicas também contábil, **não criar A11** |
+| C08 | SucessOdonto / SELECT | HOLD: canal de pesquisa não comprovado |
+| C09 | GestorSaúde360 | HOLD: secretária remota/agenda sobrepostas |
+| C10 | MedConsulting | HOLD: IA e automação sobrepostas |
+
+Os 30 acima são **o cadastro antigo**, não 30 descobertas ou 30 WhatsApps validados hoje. Reservas não são somadas aos 30. Marcas, aliases, filiais, pessoas e campanhas devem ser conciliados por organização/CNPJ/domínio antes de qualquer mudança na ficha.
+
+## 2. Fontes primárias rechecadas nesta rodada
+- **A01 Consultiva/APCD (Jundiaí):** [APCD](https://www.apcd.org.br/beneficios/consultiva-contabilidade) descreve contabilidade voltada a cirurgiões-dentistas, parceria da Consultiva com APCD/ABCD, unidade de Jundiaí **TEL (11) 2923-7850** e **WhatsApp (11) 93905-2840**; parceria com APCD **não** é parceria NEXUS.
+- **A02 Planemp (Jundiaí):** [contato oficial](https://planemp.com.br/contato/) informa WhatsApp **(11) 96853-6468**, fixo (11) 4521-6648 e contato@planemp.com.br. [Institucional](https://planemp.com.br/) reitera apoio a gestores e BPO; especialidade médico-odontológica aparece em registros anteriores do projeto. Endereço no site: Rua Abílio Figueiredo 92, Jundiaí. **Não confundir fixo e WhatsApp.**
+- **C07 HelpDoc (São Paulo):** [site](https://helpdoc.com.br/) e [contato](https://helpdoc.com.br/fale-conosco) publicam **(11) 94140-1470**, contato@helpdoc.com.br, consultoria de gestão de clínicas e serviços contábeis. Depoimentos no próprio site são *declarações da empresa*, não prova externa de clientes, interesse ou aceitação. **Uma única ficha C07.**
+- **R06 World Odonto (Itu):** [contato da própria empresa](https://dentalworld.com.br/fale-conosco) lista **(11) 92641-5939 como “Chame no WhatsApp”**, (11) 4025-1446 como atendimento, e marketing@dentalworld.com.br. O segundo CTA WA (11) 97490-1446 foi documentado anteriormente no mesmo domínio; não mandar a ambos.
+- **R22 Ferraz/Dental Ferraz (Jundiaí, RESERVA ANTIGA):** [contato da distribuidora](https://ferraz.ind.br/contato/) identifica **Ferraz Distribuidora de Produtos de Biossegurança Ltda**, CNPJ 10.966.146/0001-40, endereço de Jundiaí e celular comercial **(11) 94581-7755**, com WhatsApp institucional já verificado no histórico [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168). **Não criar R11 ou duplicar “Dental Ferraz/Ferraz Web”.**
+- **C11 DO! Consultoria (São Paulo, RESERVA ANTIGA):** [site](https://doconsultoria.com.br/) documenta gestão/marketing e treinamento de equipe odontológica; [contato](https://doconsultoria.com.br/contato/) informa **(11) 97452-0752**. Outro artigo antigo cita final **0852**: usar o canal do contato/CTA atual se algum dia autorizado, sem presumir que a consultoria deseja pesquisa.
+- **C13 Consultoria Para Dentistas / Prof. Marcos Rocha (São Paulo, RESERVA ANTIGA):** [contato próprio](https://www.consultoriaparadentistas.com.br/contato/) publica WhatsApp +55 **11 2502-0806** e oferta sessão comercial de 45 minutos; não agendar, contratar nem se passar por comprador. **Não criar segundo C13.**
+
+**Limite da nova verificação:** as fontes listadas foram consultadas para corroborar dados; demais 23 posições dependem das evidências históricas do painel. Abrir um site ou botão não prova a existência de conversa.
+
+## 3. Fila de NOVE para pesquisa futura — sem liberação comercial
+**Representantes/fornecedores:** R22 Ferraz (reserva local Jundiaí), R04 Amanda/Multdigital (contato profissional, região a verificar), R10 Supradente (SP capital). **Contadores:** A01 Consultiva, A02 Planemp, A03 Insight, todos Jundiaí. **Consultores:** C11 DO! e C13 Marcos Rocha (ambos reservas SP), C06 Grupo Tomaz (SP, cuidado com cursos pagos). São **6 IDs canônicos + 3 reservas preexistentes**; não alteram os 30. C07 HelpDoc e C01 Odonto Consultoria seguem como alternativas condicionais, não multiplicar abordagens.
+
+**Roteiro de Úrsula — WhatsApp, três modelos editados por grupo, APENAS RASCUNHO**:
+- **R22 Ferraz:** “Olá, equipe Ferraz! Sou Úrsula, do Projeto NEXUS Saúde, em Jundiaí. Estamos ouvindo fornecedores que convivem com consultórios odontológicos sobre dificuldades administrativas de agenda e atendimento. Alguém da própria equipe poderia responder duas perguntas gerais, sem compartilhar dados de clientes? É uma pesquisa voluntária, sem pedido de orçamento.”
+- **A01 Consultiva:** “Olá, equipe Consultiva! Sou Úrsula, do Projeto NEXUS Saúde. Vimos no site da APCD que vocês atendem profissionais de odontologia também em Jundiaí. Queremos compreender dificuldades administrativas frequentes dos consultórios. Alguém de sua equipe poderia responder duas perguntas breves, sem nomes de clínicas ou pacientes?”
+- **C11 DO!:** “Olá, equipe DO! Consultoria! Sou Úrsula, do Projeto NEXUS Saúde. Conhecemos os serviços de gestão e treinamento para equipes odontológicas. Estamos realizando duas perguntas gerais sobre rotina de recepção e agenda, sem solicitar consultoria paga ou informações de clientes. Existe alguém da equipe disposto a colaborar?”
+
+**Se houver aceitação voluntária, perguntar:** (1) “Pela experiência profissional da sua equipe, qual dificuldade administrativa é mais comum em consultórios, sem identificar pessoas ou clientes?” (2) “Agendamentos, faltas ou remarcações costumam ser uma prioridade ou há outras dificuldades mais urgentes?”. **Na recusa**: agradecer e não recontatar. **Em pedido comercial/preço**: não negociar nem prometer comissão, integrações, número de clientes, implantação ou uso de dados de terceiros; encaminhar ao fundador. Objeção “Como conseguiram o número?” → “Usamos apenas o contato profissional publicado no site institucional; se preferirem, não voltamos a procurar vocês.”
+
+**Ligação de até 30 s — SOMENTE FUTURA, não disparada:** “Bom dia, sou Úrsula, do Projeto NEXUS Saúde. Enviamos anteriormente uma mensagem autorizada sobre duas perguntas de pesquisa para profissionais que atendem clínicas odontológicas. Seria possível falar com a pessoa que cuida desse assunto? Se não for adequado, agradeço e não retornaremos.”
+
+**Portões não atendidos:** primeiro confirmar linha comercial NEXUS (nunca linha de teste Meta); obter autorização individual da organização; revalidar o contato na data; registrar D0 WhatsApp REALMENTE enviado, responsável, horário e evidência; aguardar **dois dias úteis completos posteriores ao envio** sem resposta/recusa; obter **autorização própria para UMA ligação** em expediente; registrar e parar após oposição. Até lá todos seguem **D0 = não comprovado**, telefonema = não realizado.
+
+## 4. Gmail conectado — triagem desta execução, sem confundir campanhas
+Conta efetivamente confirmada pelo perfil Gmail: **nexusia69@gmail.com**. Buscas:
+- `in:anywhere after:2026/11/13 -in:sent -in:drafts`: **28 mensagens** (notificações Google, 99Freelas, OLX, Render, etc.), sem resposta humana comercial NEXUS;
+- `in:anywhere after:2026/11/05 -in:sent (patrocínio OR patrocinio OR NEXUS OR clínica OR clinica OR parceria OR marketing)`: **6 mensagens**, cinco automáticas Google e uma **recusa humana ANTIGA** da Cantina Jundiaiense em 05/11/2026, já registrada na [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180#issuecomment-6665141697), sem nova classificação;
+- `in:spam after:2026/11/05 -in:sent`: **1 mensagem**, a mesma Cantina, sem recontagem;
+- pesquisa por devoluções posteriores a 05/11: **0 resultados no filtro**, sem prova de auditoria completa das 50 conversas.
+
+**Resultado do recorte:** nenhuma NOVA resposta humana de patrocinador ou parceiro e nenhum novo bounce identificado. **Histórico mantido, sem incremento**: 50 **SENT** da #180 ≠ 50 entregues; **2 bounces antigos** Eccho/Madero (tipos de falha distintos), **1 negativa humana antiga** Cantina, autoresposta RD Saúde não é interesse. Respostas de clínicas e mensagens enviadas fora do lote dos 50 não contam como patrocínios dessa campanha. Não inserir comentário de “zero” na #180.
+
+## 5. Resultados e próximos passos
+**Executado:** leitura das 3 issues, 448 comentários #168 e 446 #169, matriz 30, guia Úrsula; pesquisa primária seletiva e triagem Gmail; reconciliação e classificação dos 30 **sem duplicar cadastros**; elaboração deste documento operacional. **Ainda não executado:** WhatsApp, telefonema, treinamento presencial da Úrsula, validação direta de interesse de decisor, gastos, comissões ou propostas vinculantes.
+
+**Próximo passo quando houver autorização aplicável:** priorizar A01/A02/A03 em Jundiaí e R22 como fornecedor local não relacionado ao conflito Uniodonto; qualificar C11/C13/C06 sem divulgar tecnologia interna. Rever fonte de cada contato na data do D0, não iniciar a contagem D+2 em sábado nem sem envio comprovado. A pesquisa não deve interferir no piloto técnico P0 do NEXUS.
