@@ -8,8 +8,10 @@ from nexus_adaptacao.google_oauth_pg_storage import _digest, _json
 from nexus_adaptacao.google_operator_login_pg import PostgresOperatorLoginStore
 
 
-def stage_renewal(cur, *, cipher, index, fields, policy, approved, credential_ref, now, session_expires_at):
-    plan=plan_renewal(fields=fields,policy=policy,approved=approved,credential_ref=credential_ref,now=now,session_expires_at=session_expires_at)
+def stage_renewal(cur, *, cipher, index, fields, policy, approved, credential_ref, now, session_expires_at,
+        authorization_profile='two-hour-v1'):
+    plan=plan_renewal(fields=fields,policy=policy,approved=approved,credential_ref=credential_ref,now=now,session_expires_at=session_expires_at,
+        authorization_profile=authorization_profile)
     store=PostgresOperatorLoginStore(lambda: (_ for _ in ()).throw(PermissionError()),cipher,index_key=index)
     ph=_digest(index,'google-write-policy-binding-v1',[fields[k] for k in ('operator_id','clinic_id','calendar_id','google_account','professional_id','unit_id')])
     binding=dict(clinic_id=fields['clinic_id'],calendar_id=fields['calendar_id'],service_id='consulta-piloto',professional_id=fields['professional_id'],unit_id=fields['unit_id'])
@@ -41,3 +43,4 @@ def stage_renewal(cur, *, cipher, index, fields, policy, approved, credential_re
     inserted=cur.fetchone()
     if inserted is None or type(inserted[0]) is not int or inserted[0]<1:raise PermissionError('Scope revision missing')
     return dict(policy_revision=changed[0],scope_revision=inserted[0],expires_at=plan['expires_at'])
+
