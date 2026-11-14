@@ -1,7 +1,6 @@
-"""Owner-authorized 30-minute, exact-scope test configuration approval access.
+"""Finite owner-authorized WRITE-policy renewal and encrypted test scope.
 
-Requires a separately staged generated password in the private secret manager.
-No secret output, provider call, WRITE-policy change, service content or START.
+Explicit read-only inspection is separate from mutation. No provider or START.
 """
 import base64
 import hmac
@@ -14,13 +13,14 @@ import apply_real_test_runtime_acl as common
 import run_test_write_scope_once as runner
 scope=common.scope
 FLAG='--owner-authorized-twohour-test-write-scope'
+INSPECT='--inspect-test-write-scope-only'
 
 
 def main():
     con=None;actor=None;commit_attempted=False;stage='authorization_and_inputs'
     result=dict(status='NOT_ATTEMPTED',retry_allowed=False,provider_called=False,pilot_started=False)
     try:
-        if sys.argv[1:]!=[FLAG] or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
+        if sys.argv[1:] not in ([FLAG],[INSPECT]) or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
         fields=scope.load_binding()
         dsn=os.environ.pop('PILOT_DATABASE_ADMIN_DSN')
         key=base64.b64decode(os.environ.pop('PILOT_BROWSER_ENCRYPTION_KEY_B64'),validate=True)
@@ -48,7 +48,20 @@ def main():
             cur.execute("SELECT current_database()=%s AND current_user=%s AND session_user=current_user AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(scope.DATABASE,scope.OWNER))
             if cur.fetchone()!=(True,):raise PermissionError()
         con.rollback()
-        result=runner.execute_once(con,cipher=cipher,index=index,fields=fields)
+        if sys.argv[1:]==[INSPECT]:
+            with con.cursor() as cur:
+                cur.execute('SET TRANSACTION READ ONLY')
+                data=runner.authenticated_inputs(cur,cipher=cipher,index=index,fields=fields,lock=False)
+                content=data['approved'].content
+                result=dict(status='AUTHENTICATED_WRITE_SCOPE_INPUTS_INSPECTED',read_only=True,
+                    configuration_effective_from=content.effective_from.isoformat(),
+                    configuration_valid_until=content.valid_until.isoformat(),
+                    configuration_current=content.effective_from<=data['now']<content.valid_until,
+                    session_has_15min_margin=(data['session_expires_at']-data['now']).total_seconds()>900,
+                    write_policy_current=data['policy'].valid_until>data['now'],
+                    retry_allowed=False,provider_called=False,pilot_started=False)
+            con.rollback()
+        else:result=runner.execute_once(con,cipher=cipher,index=index,fields=fields)
     except Exception:
         result=dict(status='REFUSED_BEFORE_COMMIT',retry_allowed=False,provider_called=False,pilot_started=False)
     finally:
@@ -56,7 +69,7 @@ def main():
             try:con.rollback();con.close()
             except Exception:result['status']='STATE_UNCONFIRMED_DO_NOT_RETRY'
     print('TEST_WRITE_SCOPE_RENEWAL '+json.dumps(result,sort_keys=True),flush=True)
-    return 0 if result['status']=='WRITE_SCOPE_RENEWED_POSTCOMMIT_VERIFIED' else 1
+    return 0 if result['status'] in ('WRITE_SCOPE_RENEWED_POSTCOMMIT_VERIFIED','AUTHENTICATED_WRITE_SCOPE_INPUTS_INSPECTED') else 1
 
 
 if __name__=='__main__':raise SystemExit(main())
