@@ -92,23 +92,23 @@ GRANT INSERT (group_id,operation_id,generation,kind,started_at)
 -- Deliberately NO runtime GRANT of any kind on private_approvals;
 -- no UPDATE or DELETE on applied_events; no policy/vault/authority grants.
 ALTER TABLE morpheus_changes_v1.bookings ENABLE ROW LEVEL SECURITY;
-CREATE POLICY pilot_runtime_existing_read ON morpheus_changes_v1.bookings FOR SELECT TO nexus_pilot_runtime_v1 USING (true);
+CREATE POLICY pilot_runtime_clinic_read ON morpheus_changes_v1.bookings FOR SELECT TO nexus_pilot_runtime_v1 USING (clinic=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_insert ON morpheus_changes_v1.bookings FOR INSERT TO nexus_pilot_runtime_v1
  WITH CHECK (clinic=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_update ON morpheus_changes_v1.bookings FOR UPDATE TO nexus_pilot_runtime_v1
  USING (clinic=:'approved_clinic_id') WITH CHECK (clinic=:'approved_clinic_id');
 ALTER TABLE morpheus_changes_v1.operations ENABLE ROW LEVEL SECURITY;
-CREATE POLICY pilot_runtime_existing_read ON morpheus_changes_v1.operations FOR SELECT TO nexus_pilot_runtime_v1 USING (true);
+CREATE POLICY pilot_runtime_clinic_read ON morpheus_changes_v1.operations FOR SELECT TO nexus_pilot_runtime_v1 USING (clinic=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_insert ON morpheus_changes_v1.operations FOR INSERT TO nexus_pilot_runtime_v1
  WITH CHECK (clinic=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_update ON morpheus_changes_v1.operations FOR UPDATE TO nexus_pilot_runtime_v1
  USING (clinic=:'approved_clinic_id') WITH CHECK (clinic=:'approved_clinic_id');
 ALTER TABLE morpheus_changes_v1.applied_events ENABLE ROW LEVEL SECURITY;
-CREATE POLICY pilot_runtime_existing_read ON morpheus_changes_v1.applied_events FOR SELECT TO nexus_pilot_runtime_v1 USING (true);
+CREATE POLICY pilot_runtime_clinic_read ON morpheus_changes_v1.applied_events FOR SELECT TO nexus_pilot_runtime_v1 USING (clinic=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_insert ON morpheus_changes_v1.applied_events FOR INSERT TO nexus_pilot_runtime_v1
  WITH CHECK (clinic=:'approved_clinic_id');
 ALTER TABLE public.trinity_test_booking_claim ENABLE ROW LEVEL SECURITY;
-CREATE POLICY pilot_runtime_existing_read ON public.trinity_test_booking_claim FOR SELECT TO nexus_pilot_runtime_v1 USING (true);
+CREATE POLICY pilot_runtime_clinic_read ON public.trinity_test_booking_claim FOR SELECT TO nexus_pilot_runtime_v1 USING (clinic_id=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_insert ON public.trinity_test_booking_claim FOR INSERT TO nexus_pilot_runtime_v1
  WITH CHECK (clinic_id=:'approved_clinic_id');
 CREATE POLICY pilot_runtime_clinic_update ON public.trinity_test_booking_claim FOR UPDATE TO nexus_pilot_runtime_v1
