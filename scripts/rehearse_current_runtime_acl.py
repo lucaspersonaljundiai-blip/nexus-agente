@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SUITE = ROOT / 'tools/twohour_pg_validation/test_activation_acl_pg.py'
-SUITE_HASH = '1a09f9a25decf43c60f73f3ef139aac5df4abc48f5181f62502e4aef41ec88f0'
+SUITE_HASH = 'ff318de1a3f08e5521ff91ffa30346c60c5a6c04b2058164517f4b99623b3985'
 
 def replay(acl, relations, supplement):
     from psycopg import sql
@@ -91,6 +91,22 @@ def child(supplement, proposal=None):
                 self.check_table('public.nexus_family_pilot_meta_statuses',dict(event_digest='event',provider_state='sent'))
             def test_10_new_audit_reads_and_inserts_are_clinic_scoped(self):
                 self.check_table('public.nexus_family_pilot_audit',dict(event_digest='event',role='patient',event_kind='patient',outcome='prompt'))
+            def reject_final_mutation(self, mutation):
+                acl.reset()
+                before = acl.catalog()
+                rendered = acl.rendered_acl(True)
+                marker = '-- FINAL_CATALOG_GUARD:'
+                self.assertEqual(rendered.count(marker),1)
+                rendered = rendered.replace(marker,mutation+'\n'+marker,1)
+                with patch.object(acl,'rendered_acl',return_value=rendered):
+                    result = acl.apply_acl()
+                self.assertNotEqual(result.returncode,0)
+                self.assertIn('FINAL_CATALOG_GUARD_FAILED',result.stdout)
+                self.assertEqual(acl.catalog(),before)
+            def test_11_final_guard_rejects_supplementary_rls_disabled(self):
+                self.reject_final_mutation('ALTER TABLE public.nexus_family_pilot_audit DISABLE ROW LEVEL SECURITY;')
+            def test_12_final_guard_rejects_extra_column_grant(self):
+                self.reject_final_mutation('GRANT UPDATE(event_digest) ON public.nexus_family_pilot_meta_statuses TO nexus_pilot_runtime_v1;')
         suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(AdditionalClinicIsolation))
     with patch.object(acl, 'baseline', lambda: replay(acl, relations, supplement)):
         result = unittest.TextTestRunner(verbosity=2).run(suite)
