@@ -120,10 +120,14 @@ def main():
     parser.add_argument('--supplement', type=Path)
     parser.add_argument('--proposal', type=Path)
     parser.add_argument('--private-structure', action='store_true')
+    parser.add_argument('--connected-rehearsal-bundle', action='store_true')
     parser.add_argument('--child', action='store_true')
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.connected_rehearsal_bundle:
+            from rehearse_connected_rollback_bundle import run
+            return run()
         if args.private_structure:
             from rehearse_private_approval_structure import run
             return run()
@@ -152,6 +156,8 @@ def main():
                 command += ['--proposal',str(args.proposal.resolve())]
             if args.private_structure:
                 command += ['--private-structure']
+            if args.connected_rehearsal_bundle:
+                command += ['--connected-rehearsal-bundle']
             result = subprocess.run(command,env=env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
