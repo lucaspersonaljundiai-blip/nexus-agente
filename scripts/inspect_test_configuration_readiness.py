@@ -54,12 +54,20 @@ def main():
             grant=dict(issuer='https://accounts.google.com',subject=fields['google_account'],operator_id=fields['operator_id'],
                 clinic_id=fields['clinic_id'],calendar_id=fields['calendar_id'],service_id='consulta-piloto',professional_id='profissional-piloto',unit_id='unidade-piloto')
             locator=store._index('service-config-administrator-v1',list(grant.values()))
-            cur.execute('SELECT permission_enabled,paused,revoked,valid_until>clock_timestamp() FROM nexus_service_config_admin_v1.grants WHERE binding_hash=%s',(locator,))
-            row=cur.fetchone()
+            cur.execute("SELECT to_regnamespace('nexus_service_config_admin_v1') IS NOT NULL,to_regclass('nexus_service_config_admin_v1.grants') IS NOT NULL")
+            namespace_exists,table_exists=cur.fetchone()
+            result['config_grant_schema_exists']=namespace_exists
+            result['config_grant_table_exists']=table_exists
+            row=None
+            if table_exists:
+                cur.execute('SELECT permission_enabled,paused,revoked,valid_until>clock_timestamp() FROM nexus_service_config_admin_v1.grants WHERE binding_hash=%s',(locator,))
+                row=cur.fetchone()
             result['scoped_config_grant_exists']=row is not None
             result['scoped_config_grant_current_enabled']=row==(True,False,False,True)
-            cur.execute("SELECT NOT has_table_privilege('nexus_pilot_runtime_v1','nexus_service_config_admin_v1.grants','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AND NOT has_any_column_privilege('nexus_pilot_runtime_v1','nexus_service_config_admin_v1.grants','INSERT,UPDATE,REFERENCES')")
-            result['ordinary_runtime_cannot_issue_config_grants']=cur.fetchone()==(True,)
+            result['ordinary_runtime_cannot_issue_config_grants']=None
+            if table_exists:
+                cur.execute("SELECT NOT has_table_privilege('nexus_pilot_runtime_v1','nexus_service_config_admin_v1.grants','INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AND NOT has_any_column_privilege('nexus_pilot_runtime_v1','nexus_service_config_admin_v1.grants','INSERT,UPDATE,REFERENCES')")
+                result['ordinary_runtime_cannot_issue_config_grants']=cur.fetchone()==(True,)
             ph=scope._digest(index,'google-write-policy-binding-v1',list(dict(fields,professional_id='profissional-piloto',unit_id='unidade-piloto').values()))
             cur.execute('SELECT write_enrollment_authorized,clinic_write_consented,paused,revoked,valid_until>clock_timestamp(),create_authorized,refresh_authorized,cancel_authorized,reschedule_authorized FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s',(ph,))
             row=cur.fetchone()
