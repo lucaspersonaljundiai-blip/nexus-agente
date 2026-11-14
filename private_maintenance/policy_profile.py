@@ -18,14 +18,16 @@ class PrivatePolicyProfile:
     source_ref: str
     config_revision: int
     config_digest: str
+    duration_seconds: int = 7200
     def validate(self):
         if (type(self.approval_reference) is not str or not self.approval_reference
                 or type(self.source_ref) is not str or not self.source_ref
                 or type(self.config_revision) is not int or self.config_revision<1
                 or any(type(v) is not str or len(v)!=64 or any(c not in '0123456789abcdef' for c in v)
                        for v in (self.code_hash,self.config_digest))
+                or type(self.duration_seconds) is not int or self.duration_seconds not in (300,7200)
                 or not aware(self.execution_until)+timedelta(seconds=60)<aware(self.authority_until)<=self.execution_until+timedelta(seconds=120)
-                or not self.execution_until-timedelta(hours=2,minutes=15)<=aware(self.valid_from)<self.execution_until):
+                or not self.execution_until-timedelta(seconds=self.duration_seconds,minutes=15)<=aware(self.valid_from)<self.execution_until):
             raise PermissionError('Exact finite approved policy profile required')
     def check_time(self,now):
         self.validate()
