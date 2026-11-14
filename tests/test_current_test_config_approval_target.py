@@ -1,4 +1,6 @@
 from datetime import datetime,timedelta,timezone
+import base64
+from urllib.parse import urlsplit, unquote
 import json
 import os
 from pathlib import Path
@@ -31,6 +33,25 @@ class CurrentTestConfigTarget(unittest.TestCase):
     def test_legacy_default_stays_legacy(self):
         env=self.env('legacy-test-v1');del env[ui.TARGET_SETTING]
         self.assertIn('/nexus_whatsapp_test_inbox?',ui.configuration(env)[0])
+
+    def test_provider_secret_constructs_only_current_dedicated_dsn(self):
+        env=self.env();del env[ui.DSN_SETTING]
+        password=base64.b64encode(bytes(range(224,256))).decode()
+        env[ui.PASSWORD_SETTING]=password
+        dsn=ui.configuration(env)[0];parsed=urlsplit(dsn)
+        self.assertEqual(parsed.username,ui.ROLE)
+        self.assertEqual(unquote(parsed.password),password)
+        self.assertEqual(parsed.hostname,ui.TARGETS['current-test-v1'][0])
+        self.assertEqual(parsed.path,'/nexus_whatsapp_inbox_teste')
+        env[ui.DSN_SETTING]=dsn
+        with self.assertRaises(ValueError):ui.configuration(env)
+        del env[ui.DSN_SETTING];env[ui.TARGET_SETTING]='legacy-test-v1'
+        with self.assertRaises(ValueError):ui.configuration(env)
+
+    def test_malformed_or_missing_provider_secret_never_falls_back(self):
+        for value in ('',None,'fixture',base64.b64encode(b'x'*31).decode(),'x'*44):
+            env=self.env();del env[ui.DSN_SETTING];env[ui.PASSWORD_SETTING]=value
+            with self.subTest(value=value),self.assertRaises((ValueError,TypeError)):ui.configuration(env)
 
     def test_foreign_host_database_owner_or_runtime_dsn_refused(self):
         for old,new in ((ui.TARGETS['current-test-v1'][0],'foreign.example'),('nexus_whatsapp_inbox_teste','production'),
