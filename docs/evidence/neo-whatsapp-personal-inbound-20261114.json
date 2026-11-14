@@ -1,0 +1,40 @@
+{
+  "phase": "Personal WhatsApp technical inbound acceptance",
+  "date_local": "2026-11-14",
+  "timezone": "America/Sao_Paulo",
+  "source": "Owner-initiated NEXUS TESTE message shown at 00:12 in the supplied screenshot",
+  "service": "nexus-whatsapp-entrada-teste",
+  "deployed_commit": "bf5dcfcb9af32a3a4aa742ac5d5cd58b8c0384c9",
+  "deployment": "dep-dbqj9nsfi03s73d2osug",
+  "configuration_verified": {
+    "probe_enabled": true,
+    "sandbox_ack": true,
+    "pinned_test_phone_id": true,
+    "inbound_only": true
+  },
+  "receipts": [
+    {
+      "timestamp_utc": "2026-11-14T03:12:45.051313653Z",
+      "message": "NEXUS_TEST_INBOX committed messages=1 statuses=0 inserted=1 duplicates=0"
+    },
+    {
+      "timestamp_utc": "2026-11-14T03:12:45.055293732Z",
+      "message": "NEXUS_TEST_INBOX committed messages=1 statuses=0 inserted=0 duplicates=1"
+    }
+  ],
+  "result": {
+    "new_events_inserted": 1,
+    "duplicate_deliveries_ignored": 1,
+    "http_acknowledgments": 200,
+    "database_commit_evidence": "Deployed source logs committed only after the psycopg connection context exits successfully",
+    "independent_database_query_performed": false,
+    "personal_phone_in_repository": false,
+    "automatic_reply_sent": false,
+    "calendar_event_created_by_whatsapp": false,
+    "full_booking_flow_verified": false
+  },
+  "limits": [
+    "This proves signed single-sender inbound persistence and an actual duplicate webhook handled without a second insertion.",
+    "It does not prove automated NIA replies, WhatsApp-to-Calendar booking, remapping or cancellation."
+  ]
+}
