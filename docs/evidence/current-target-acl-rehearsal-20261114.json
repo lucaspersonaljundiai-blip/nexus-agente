@@ -1,0 +1,107 @@
+{
+  "recorded_at": "2026-11-14T12:08:46.007217+00:00",
+  "observed_catalog_source_commit": "cbdb86cffb169d19da3af901597f1a3d801359ac",
+  "unchanged_suite_commit": "9a70f61838853d3a09fdebb3ad3109defe2daf87",
+  "target": {
+    "database": "nexus_whatsapp_inbox_teste",
+    "owner": "nexus_inbox_teste",
+    "postgres": "18"
+  },
+  "execution": {
+    "postgres": "16.15",
+    "database": "nexus_test",
+    "principal": "agent",
+    "owner": "fixture_private_owner",
+    "host": "127.0.0.1",
+    "port": 55449,
+    "tests": 10,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 11.406,
+    "cluster_stopped_and_removed": true
+  },
+  "proposal": {
+    "additional_select_columns": {
+      "public.nexus_family_pilot_meta_statuses": [
+        "clinic_id",
+        "event_digest",
+        "provider_state"
+      ],
+      "public.nexus_family_pilot_audit": [
+        "clinic_id",
+        "event_digest",
+        "role",
+        "event_kind",
+        "outcome"
+      ],
+      "public.nexus_family_pilot_window": [
+        "active_run_id",
+        "duration_seconds"
+      ],
+      "public.nexus_family_calendar_writes": [
+        "contact_digest",
+        "slot_id"
+      ],
+      "public.nexus_family_pilot_events": [
+        "recorded_at"
+      ],
+      "morpheus_changes_v1.operations": [
+        "fingerprint"
+      ],
+      "nexus_google_write_policy_v1.policies": [
+        "cancel_authorized",
+        "reschedule_authorized"
+      ],
+      "morpheus_changes_v1.applied_events": [
+        "xmin"
+      ]
+    },
+    "column_count": 17,
+    "rls_tables": 10,
+    "defaults_to": "ROLLBACK",
+    "applied_to_connected_database": false,
+    "approval_rows_created": false,
+    "policy_flags_enabled": false,
+    "start_or_provider_calls": false
+  },
+  "sha256": {
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_ACL_RLS_REVIEW_ONLY.sql": "d8e2e0260f634d5be7392d1b9e1ca54de414f7c2039d99e3f4d7c0fea065177b",
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_SELECT_SUPPLEMENT_REVIEW_ONLY.json": "efd2622aa68e54dce92d24f6c5ad0738da10616e32fbb84485df4df9e23d1c94",
+    "scripts/rehearse_current_runtime_acl.py": "dd7c7b3524c391e59c2453f2024d05d1699d364d44022bb1f7fd73c9c935f7b5"
+  },
+  "baseline_reproduction": {
+    "historical_eight_case_suite_passed": true,
+    "observed_privileges_with_original_acl_recipe": {
+      "tests": 8,
+      "errors": 6,
+      "failures": 0
+    },
+    "observed_privileges_with_17_select_columns_and_original_recipe": {
+      "tests": 8,
+      "errors": 0,
+      "failures": 0
+    },
+    "current_proposal_with_10_rls_tables": {
+      "tests": 10,
+      "errors": 0,
+      "failures": 0
+    }
+  },
+  "method": [
+    "Fresh disposable cluster; fresh allowlisted child environment and fixed fictitious credentials.",
+    "Replay catalog table/column grants only for relations present in structural fixture; this is not a full clone of connected database.",
+    "Existing eight test methods unchanged; helper renders current proposal instead of old recipe using four explicit fixture-only identity/TLS/clinic substitutions. Expected RLS relation count changed from eight to ten.",
+    "Two additional tests prove new audit/status SELECT filtering and foreign-clinic INSERT rejection.",
+    "Current-source provider transport remains simulated, owner/runtime are separately authenticated PostgreSQL roles.",
+    "Default rollback case uses whole current proposal and compares full fixture catalog.",
+    "Policy authorization-column SELECT is source-traced; this suite does not prove real OAuth/policy enrollment or actual provider consent."
+  ],
+  "remaining": [
+    "Connected PostgreSQL18 execution is not proven.",
+    "Private approval journal missing in connected database; current ACL guard must continue to fail until separately reviewed structure exists.",
+    "No run_id/group approval, actual custody record, scope activation, real send or real Calendar change authorized by this report.",
+    "Independent review remains necessary before applying connected privileges or enabling integrated flow."
+  ],
+  "test_log": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_six_structural_ddl_and_actual_acl_cancel_reschedule (test_activation_acl_pg.ActivationACLPG.test_01_six_structural_ddl_and_actual_acl_cancel_reschedule) ... ok\ntest_02_cross_clinic_writes_denied_existing_reads_preserved (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_writes_denied_existing_reads_preserved) ... ok\ntest_03_cross_run_group_history_confirmation_and_leases (test_activation_acl_pg.ActivationACLPG.test_03_cross_run_group_history_confirmation_and_leases) ... ok\ntest_04_real_non_super_owner_bypass_private_custody_receipt_no_update (test_activation_acl_pg.ActivationACLPG.test_04_real_non_super_owner_bypass_private_custody_receipt_no_update) ... ok\ntest_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke (test_activation_acl_pg.ActivationACLPG.test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke) ... ok\ntest_06_preparation_15_minute_boundary_actual_clock (test_activation_acl_pg.ActivationACLPG.test_06_preparation_15_minute_boundary_actual_clock) ... ok\ntest_07_close_blocks_insert_but_private_drain_completion_can_delete (test_activation_acl_pg.ActivationACLPG.test_07_close_blocks_insert_but_private_drain_completion_can_delete) ... ok\ntest_08_review_default_rollback_retains_exact_catalog (test_activation_acl_pg.ActivationACLPG.test_08_review_default_rollback_retains_exact_catalog) ... ok\ntest_09_new_status_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_09_new_status_reads_and_inserts_are_clinic_scoped) ... ok\ntest_10_new_audit_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_10_new_audit_reads_and_inserts_are_clinic_scoped) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 11.406s\n\nOK\nCURRENT_ACL_REHEARSAL_RESULT {\"tests\": 10, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"supplement\": {}, \"connected_database_changed\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n"
+}
