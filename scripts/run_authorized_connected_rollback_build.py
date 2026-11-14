@@ -21,7 +21,7 @@ MAMBA_SHA='9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b'
 def main():
     stage='authorization'
     try:
-        if sys.argv[1:] not in ([FLAG],['--inspect-client-transport-only']) or os.environ.get('RENDER_SERVICE_ID')!=SERVICE:
+        if sys.argv[1:] not in ([FLAG],['--inspect-client-transport-only'],['--owner-authorized-empty-private-structure']) or os.environ.get('RENDER_SERVICE_ID')!=SERVICE:
             raise PermissionError()
         raw=LOCK.read_bytes()
         if hashlib.sha256(raw).hexdigest()!=LOCK_SHA:raise PermissionError()
@@ -58,6 +58,9 @@ def main():
             diagnostic=sys.argv[1:] == ['--inspect-client-transport-only']
             stage='read_only_client_probe' if diagnostic else 'authorized_rehearsal_once'
             script='inspect_connected_psql_transport.py' if diagnostic else 'rehearse_connected_test_acl_rollback.py'
+            if sys.argv[1:] == ['--owner-authorized-empty-private-structure']:
+                script='install_empty_private_test_structure.py'
+                stage='owner_authorized_empty_private_structure'
             result=subprocess.run([sys.executable,'-I',str(ROOT/'scripts'/script),sys.argv[1]],env=child,timeout=60)
             return result.returncode
     except Exception:
