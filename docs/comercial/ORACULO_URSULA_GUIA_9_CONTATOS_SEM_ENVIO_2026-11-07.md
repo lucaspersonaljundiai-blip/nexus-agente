@@ -1,3 +1,12 @@
+## Cartão A09 — TR Contabilidade/Jundiaí — 14/11/2026 ~10h51 BRT (**NÃO ENVIAR**) <!-- ORACULO-A09-WA-TERCEIRO-20261114-1051 -->
+**Cadastro canônico:** A09 da matriz 10R+10A+10C; **não cadastrar A25 novamente** (alias histórico). O [site institucional Saúde](https://www.trcontabilidadesp.com.br/saude/) lista dentistas; [contato](https://www.trcontabilidadesp.com.br/contato/) confirma os telefones (11) 3379-0621/0622 e (11) 4521-5567, mas **não declara WhatsApp**. [Ficha de terceiro](https://casadosdados.com.br/solucao/cnpj/tr-contabilidade-ltda-15253104000185) fornece CTAs WhatsApp para os dois primeiros; abrir o destino não confirmou titularidade, atendimento ou autorização: **A09 permanece HOLD para D0**.
+
+**Mensagem WhatsApp apenas condicional, se um canal institucional for confirmado pela TR, linha NEXUS aprovada e houver autorização individual:** “Olá, equipe TR Contabilidade! Sou Úrsula, do Projeto NEXUS Saúde, criado pelo Lucas, aqui de Jundiaí. Vi no site de vocês que atendem profissionais da saúde, incluindo dentistas. Estamos ouvindo empresas desse setor sobre dificuldades administrativas comuns em consultórios, sem solicitar nomes de clientes nem dados de pacientes. A pessoa responsável pelo atendimento a clínicas poderia responder duas perguntas gerais, sem compromisso?”
+
+**Se aceitarem:** (1) “Pela experiência de vocês com consultórios odontológicos, quais dificuldades administrativas são mais comuns, sem identificar clientes?” (2) “Agendamento, faltas e remarcações costumam impactar a rotina das clínicas ou há problemas mais urgentes?” Se perguntarem se é venda, esclarecer que é **pesquisa exploratória**, sem oferta de software pronto, comissão ou parceria garantida. Se recusarem, registrar oposição e encerrar.
+
+**Ligação somente futura e com aprovação separada, após D0 WhatsApp realmente enviado, dois dias úteis completos sem resposta/recusa e horário comercial:** “Bom dia, sou Úrsula, da equipe do Projeto NEXUS de Jundiaí. Enviamos uma mensagem autorizada sobre uma pesquisa rápida com profissionais que atendem consultórios odontológicos. Seria possível encaminhar ao responsável pelo tema? Se não for oportuno, não incomodaremos novamente.” Não simular contratação nem usar os dois números em paralelo. **Nesta rodada: D0 inexistente, ligação inexistente, Úrsula não contatada diretamente.**
+
 # Projeto NEXUS — cartão de triagem para Úrsula (sem envio)
 
 ## Cartão Úrsula — 14/11/2026, ~07h48 BRT, R04 / A06 / C06 (NÃO ENVIAR) <!-- ORACULO-REVALIDACAO-R04-A06-C06-20261114-0748 -->
