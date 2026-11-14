@@ -53,7 +53,7 @@ class SafetyTests(unittest.TestCase):
             self.assertEqual(result["status"], expected)
 
     def test_aggregate_does_not_claim_exact_binding_or_decryption(self):
-        result, queries = self.check_result([("on",), (True, True), (True,), (True,)] + [(True,)] * len(diag.COLUMNS) + [(True, False, True, True, False, False, False, False, False), (False, False, True), (False, True, True, True), (True, True)])
+        result, queries = self.check_result([("on",), (True, True), (True,), (True,)] + [(True,)] * len(diag.COLUMNS) + [(True, False, True, True, False, False, False, False, False), (False, False, True), (False, True, True, True), (True, True), (True, False)])
         self.assertEqual(result["status"], "POLICY_METADATA_READ")
         self.assertFalse(result["binding_verified"])
         self.assertFalse(result["decryption_verified"])
@@ -65,6 +65,8 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(result["principal_row_lock_privilege"])
         self.assertTrue(result["calendar_credential_present"])
         self.assertTrue(result["calendar_enrollment_lock_present"])
+        self.assertTrue(result["operator_session_present"])
+        self.assertFalse(result["any_unexpired_operator_session"])
         self.assertNotIn("ciphertext", queries[-1])
         self.assertNotIn("binding_hash", queries[-1])
 
