@@ -28,6 +28,13 @@ def inspect(connect):
                 result = {'outcome': 'SCHEMA_METADATA_VERIFIED',
                           'test_database_verified': True, 'database_written': False,
                           'read_performed': False}
+                cur.execute("SELECT count(*)=1,coalesce(bool_and(valid_until<=clock_timestamp()),FALSE),"
+                            "coalesce(bool_and(valid_until='infinity'::timestamptz),FALSE) "
+                            "FROM nexus_calendar_policy_v1.policies")
+                policy = cur.fetchone()
+                result['single_test_policy_verified'] = policy[0] is True
+                result['read_policy_expired'] = policy[1] is True
+                result['read_policy_until_revoked'] = policy[2] is True
                 for key, table in TABLES.items():
                     cur.execute('SELECT to_regclass(%s) IS NOT NULL', (table,))
                     row = cur.fetchone()
@@ -37,6 +44,8 @@ def inspect(connect):
                 cur.execute('SELECT to_regrole(%s) IS NOT NULL', (ROLE,))
                 result['runtime_role_present'] = cur.fetchone() == (True,)
                 if result['runtime_role_present']:
+                    cur.execute('SELECT rolcanlogin FROM pg_roles WHERE rolname=%s', (ROLE,))
+                    result['runtime_login_enabled'] = cur.fetchone() == (True,)
                     cur.execute("SELECT NOT rolsuper AND NOT rolbypassrls "
                                 "AND NOT rolcreaterole AND NOT rolcreatedb "
                                 "AND NOT EXISTS(SELECT 1 FROM pg_auth_members WHERE member=r.oid) "
