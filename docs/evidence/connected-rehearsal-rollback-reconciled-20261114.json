@@ -1,0 +1,85 @@
+{
+  "recorded_at": "2026-11-14T13:57:22.221903+00:00",
+  "authorization": "User explicitly approved rollback-only connected rehearsal in this conversation. No permanent application authorized.",
+  "connected_attempt": {
+    "count": 1,
+    "commit": "1f54475cc9d3708c8162db55d950ed76400fb34a",
+    "deploy": "dep-dbs6a7qfngtc73brdem0",
+    "bundle_sha256": "7702d98d067942e90d7a5407e99c74375fb24fd3b435b7aae3f14a161d980939",
+    "client_packages_sha256_verified": 29,
+    "original_cli_status": "NOT_VERIFIED_NO_RETRY",
+    "build_status": "build_failed",
+    "database_error_timestamp": "2026-11-14T13:42:08.25383809Z",
+    "sanitized_failing_statement": "SELECT 1/0 AS rehearsal_rollback_catalog_mismatch;",
+    "sqlstate": "22012",
+    "source_control_flow": "This statement is after the mandatory ROLLBACK. Reaching it establishes that private structure guards and final ACL/RLS postimage guard completed, followed by rollback.",
+    "original_status_not_rewritten_to_pass": true
+  },
+  "read_only_reconciliation": {
+    "first_preflight_deploy": "dep-dbs6bu6c6qcc738a0cig",
+    "psql_transport_probe_deploy": "dep-dbs6dc49v7es73bqqalg",
+    "catalog_comparison_deploy": "dep-dbs6embbc2fs73an1sa0",
+    "14_relation_catalog_drift_vs_prior_snapshot": {},
+    "private_table_absent": true,
+    "two_private_functions_absent": true,
+    "runtime_extra_maintain_privileges": [],
+    "private_default_acl_safe": true,
+    "all_windows_closed": true,
+    "all_write_flags_disabled": true,
+    "tls_identity_role_schema_checks_passed": true,
+    "psql_read_only_transport_and_catalog_probe_returncode": 0,
+    "rehearsal_retried": false,
+    "interpretation": "Changes within the two proposed migrations reverted, confirmed by a separate read-only connection. This is not a second migration attempt or independent-person approval."
+  },
+  "comparator_bug": {
+    "cause": "Before fingerprint ran with SET LOCAL search_path=pg_catalog,public. After ROLLBACK the wrapper PGOPTIONS search_path=pg_catalog resumed. pg_get_constraintdef rendered schema-qualified REFERENCES differently despite unchanged catalog.",
+    "meaningful_author_error": "Fixture initially omitted the wrapper search_path, so it missed this context-sensitive comparison.",
+    "regression_before": {
+      "tests": 4,
+      "failures": 1,
+      "errors": 0
+    },
+    "regression_after": {
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 1.006
+    },
+    "correction": "Canonical pg_catalog search_path at both fingerprints. Metadata/permission safety guards retained.",
+    "corrected_bundle_sha256": "0d188ca7ae5d36218d67ff9e172d64bace0e0e314231881a36fd5c1c4c8798ef",
+    "corrected_bundle_connected_execution": false,
+    "execution_boundary_unit_tests": {
+      "tests": 6,
+      "result": "PASS",
+      "seconds": 0.075
+    }
+  },
+  "restoration": {
+    "deploy": "dep-dbs6gjlg1s2s73eaho00",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "status": "live",
+    "finished_at": "2026-11-14T13:56:14.471048Z",
+    "plan": "free",
+    "auto_deploy": "off",
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "start": "original inert http.server entrypoint with protected variables removed"
+  },
+  "sha256": {
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_CONNECTED_REHEARSAL_ROLLBACK_ONLY.sql": "0d188ca7ae5d36218d67ff9e172d64bace0e0e314231881a36fd5c1c4c8798ef",
+    "scripts/rehearse_connected_test_acl_rollback.py": "e2109461390788abae04057bd78898b9843bf0c11f3f7f23263e1ac7f94bc772",
+    "scripts/rehearse_connected_rollback_bundle.py": "8a6d553f15822bc7be3e64a77c9ea9a3323b413207c9d297938d2166c8adcec6",
+    "scripts/rehearse_private_approval_structure.py": "b0b7c91b707e1903a1e850edc5daf246dacfbf33a0eb9998a497027b1afab03c"
+  },
+  "limits": [
+    "Do not report original connected CLI rehearsal as an unqualified PASS: final catalog hash comparison was false and exited nonzero.",
+    "Separate read-only reconciliation covers the migration mutation scope; it does not claim all database data/activity remained globally unchanged.",
+    "No permanent migration, runtime custody row, provider request, clinical/patient row mutation, message or pilot activation.",
+    "Permanent application and actual frozen run/group custody remain unauthorized.",
+    "Corrected canonical bundle was tested locally on PostgreSQL18.7, not rerun on connected DB."
+  ],
+  "logs": {
+    "search_path_regression_before": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 180007)\ntest_01_complete_bundle_validates_then_rolls_back (rehearse_connected_rollback_bundle.RollbackBundleCases.test_01_complete_bundle_validates_then_rolls_back) ... ok\ntest_02_active_window_refused_before_structure_creation (rehearse_connected_rollback_bundle.RollbackBundleCases.test_02_active_window_refused_before_structure_creation) ... ok\ntest_03_final_guard_failure_rolls_back_both_parts (rehearse_connected_rollback_bundle.RollbackBundleCases.test_03_final_guard_failure_rolls_back_both_parts) ... ok\ntest_04_catalog_only_wrapper_search_path_preserves_fingerprint (rehearse_connected_rollback_bundle.RollbackBundleCases.test_04_catalog_only_wrapper_search_path_preserves_fingerprint) ... FAIL\n\n======================================================================\nFAIL: test_04_catalog_only_wrapper_search_path_preserves_fingerprint (rehearse_connected_rollback_bundle.RollbackBundleCases.test_04_catalog_only_wrapper_search_path_preserves_fingerprint)\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/workspace/scratch/215c46763933/nexus-agente/scripts/rehearse_connected_rollback_bundle.py\", line 62, in test_04_catalog_only_wrapper_search_path_preserves_fingerprint\n    self.assertEqual(result.returncode,0,result.stderr)\nAssertionError: 3 != 0 : ERROR:  division by zero\n\n\n----------------------------------------------------------------------\nRan 4 tests in 1.022s\n\nFAILED (failures=1)\nROLLBACK_BUNDLE_FIXTURE_RESULT {\"tests\": 4, \"failures\": 1, \"errors\": 0, \"skips\": 0, \"bundle_sha256\": \"7702d98d067942e90d7a5407e99c74375fb24fd3b435b7aae3f14a161d980939\", \"connected_execution\": false, \"approval_requested_only\": true}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "search_path_regression_after": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 180007)\ntest_01_complete_bundle_validates_then_rolls_back (rehearse_connected_rollback_bundle.RollbackBundleCases.test_01_complete_bundle_validates_then_rolls_back) ... ok\ntest_02_active_window_refused_before_structure_creation (rehearse_connected_rollback_bundle.RollbackBundleCases.test_02_active_window_refused_before_structure_creation) ... ok\ntest_03_final_guard_failure_rolls_back_both_parts (rehearse_connected_rollback_bundle.RollbackBundleCases.test_03_final_guard_failure_rolls_back_both_parts) ... ok\ntest_04_catalog_only_wrapper_search_path_preserves_fingerprint (rehearse_connected_rollback_bundle.RollbackBundleCases.test_04_catalog_only_wrapper_search_path_preserves_fingerprint) ... ok\n\n----------------------------------------------------------------------\nRan 4 tests in 1.006s\n\nOK\nROLLBACK_BUNDLE_FIXTURE_RESULT {\"tests\": 4, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"bundle_sha256\": \"0d188ca7ae5d36218d67ff9e172d64bace0e0e314231881a36fd5c1c4c8798ef\", \"connected_execution\": false, \"approval_requested_only\": true}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n"
+  }
+}
