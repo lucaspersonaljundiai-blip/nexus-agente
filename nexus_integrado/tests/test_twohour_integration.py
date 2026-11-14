@@ -143,6 +143,7 @@ class ControlCoverageTests(unittest.TestCase):
         import test_operator_supervisor_control as fixture
         self.f=fixture.Tests('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.f.control._two_hour_profile=True
+        self.f.control._builder.duration_seconds=7200
     def test_coverage_failure_stops_unpublished_host(self):
         self.f.control._builder.two_hour_deadline=Mock(side_effect=PermissionError('short credential'))
         self.assertEqual('503 Service Unavailable',self.f.call()['status'])
