@@ -197,4 +197,46 @@ class ExistingSenderTests(unittest.TestCase):
         self.assertFalse(any("SET delivery_state='attempted'" in str(call) for call in cur.execute.call_args_list))
 
 
+class PendingCalendarNavigationTests(unittest.TestCase):
+    def fixture(self):
+        import test_family_pilot_calendar_gate as calendar_fixture
+        g=calendar_fixture.CalendarGateTests();g.setUp()
+        self.addCleanup(g.doCleanups)
+        return g
+
+    def test_confirm_menu_preserves_selected_snapshot_and_old_confirmation_stages_once(self):
+        for command in ('MENU','NEXUS PILOTO','REINICIAR'):
+            with self.subTest(command=command):
+                g=self.fixture();offer=g.select()
+                before=copy.deepcopy(g.cur.sessions[g.key])
+                result=g.ingest(g.raw(command),home_menu_enabled=True)
+                self.assertEqual(result['reply'],home.PENDING)
+                self.assertEqual(g.cur.sessions[g.key],before)
+                self.assertFalse(g.cur.journal);self.assertFalse(g.cur.bookings)
+                raw=g.raw(pilot._offer_code(offer,g.template.slot_id,'confirm',KEY),'button_reply')
+                confirmed=g.ingest(raw,home_menu_enabled=True)
+                self.assertIsNone(confirmed['reply']);self.assertEqual(len(g.cur.journal),1)
+                self.assertFalse(g.ingest(raw,home_menu_enabled=True)['new'])
+                self.assertEqual(len(g.cur.journal),1)
+
+    def test_menu_does_not_extend_confirmation_ttl_or_apply_an_expired_choice(self):
+        from datetime import timedelta
+        g=self.fixture();offer=g.select()
+        before=copy.deepcopy(g.cur.sessions[g.key])
+        g.ingest(g.raw('MENU'),home_menu_enabled=True)
+        self.assertEqual(g.cur.sessions[g.key],before)
+        g.cur.now+=timedelta(seconds=TTL+1)
+        result=g.ingest(g.raw(pilot._offer_code(offer,g.template.slot_id,'confirm',KEY),'button_reply'),home_menu_enabled=True)
+        self.assertIn('venceu',result['reply']);self.assertFalse(g.cur.journal)
+        self.assertFalse(g.cur.bookings);self.assertEqual(g.cur.sessions[g.key]['stage'],'slots')
+
+    def test_slot_offer_is_preserved_when_menu_opens_before_selection(self):
+        g=self.fixture();g.ingest(g.raw('2'))
+        before=copy.deepcopy(g.cur.sessions[g.key])
+        self.assertEqual(before['stage'],'slots');self.assertIsNotNone(before['offer_snapshot'])
+        result=g.ingest(g.raw('MENU'),home_menu_enabled=True)
+        self.assertEqual(result['reply'],home.PENDING);self.assertEqual(g.cur.sessions[g.key],before)
+        self.assertFalse(g.cur.journal);self.assertFalse(g.cur.bookings)
+
+
 if __name__=='__main__':unittest.main()

@@ -460,9 +460,14 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return body
         if input_kind == 'text' and text in ('MENU','NEXUS PILOTO','REINICIAR'):
             # Existing booked/pending state is never replaced by navigation.
-            if phase != 'booked':
+            pending = phase == 'confirm' or session['selected_slot'] is not None or session['offer_snapshot'] is not None
+            if phase != 'booked' and not pending:
                 session.update(stage='main_menu',selected_slot=None,offer_snapshot=None)
                 _save_session(cur,clinic,digest,session)
+            if phase == 'booked':
+                return show_home(home.CURRENT_MENU)
+            if pending:
+                return show_home(home.PENDING)
             return show_home(home.WELCOME if text != 'MENU' else home.CURRENT_MENU)
         if text.startswith(home.PREFIX) or action is not None:
             if action is None or phase not in ('main_menu','booked'):

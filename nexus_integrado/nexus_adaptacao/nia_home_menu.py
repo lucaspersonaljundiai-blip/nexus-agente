@@ -18,7 +18,9 @@ INFORMATION = ('Este é o atendimento de teste da NIA. Você pode solicitar agen
 BOOKING_REQUIRED = ('Para remarcar ou cancelar, precisamos localizar um agendamento '
     'confirmado neste teste. Nenhuma alteração foi feita. Escolha outra opção no menu.')
 CURRENT_MENU = 'Escolha uma opção no menu. Nenhum agendamento foi alterado.'
-_BODIES = frozenset((WELCOME, INFORMATION, BOOKING_REQUIRED, CURRENT_MENU))
+PENDING = ('Há uma etapa de agendamento em andamento. Abrir o menu não a cancela. '
+    'Para continuar, use as opções da mensagem anterior. Nenhuma nova consulta foi confirmada.')
+_BODIES = frozenset((WELCOME, INFORMATION, BOOKING_REQUIRED, CURRENT_MENU, PENDING))
 _TEXT_ACTIONS = {'AGENDAR':'agendar','AGENDAR CONSULTA':'agendar',
     'REMARCAR':'remarcar','REMARCAR CONSULTA':'remarcar',
     'CANCELAR':'cancelar','CANCELAR CONSULTA':'cancelar',
