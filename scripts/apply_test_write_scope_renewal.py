@@ -60,6 +60,12 @@ def main():
                     session_has_15min_margin=(data['session_expires_at']-data['now']).total_seconds()>900,
                     write_policy_current=data['policy'].valid_until>data['now'],
                     retry_allowed=False,provider_called=False,pilot_started=False)
+                cur.execute('SELECT role,count(*),count(*) FILTER (WHERE consent_confirmed IS TRUE) FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s GROUP BY role ORDER BY role',(fields['clinic_id'],))
+                roles={}
+                for role,total,consented in cur.fetchall():
+                    if role not in ('MEDICO','PAI','ESPOSA','MAE','IRMA'):raise PermissionError('Unexpected test roster role')
+                    roles[role]=dict(total=total,consented=consented)
+                result['test_participant_roles']=roles
             con.rollback()
         else:result=runner.execute_once(con,cipher=cipher,index=index,fields=fields)
     except Exception:
