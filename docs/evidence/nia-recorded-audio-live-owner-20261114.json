@@ -1,0 +1,326 @@
+{
+  "recorded_at_utc": "2026-11-14T05:18:24.051Z",
+  "scope": "Owner-approved private test: 30 original MP3 uploads, one companion text and one welcome audio to the sole owner",
+  "repository": "lucaspersonaljundiai-blip/nexus-agente",
+  "pull_request": 235,
+  "execution_commit": "3c31c9c533ba41ccef0298dd5336a9d8ef411b0e",
+  "run_id": "nia-audio-owner-20261114-v1",
+  "approval": {
+    "specific_custody_and_send_approved_in_chat": true,
+    "window_minutes": 20,
+    "committed_at_utc": "2026-11-14T05:14:46.760347905Z"
+  },
+  "archive_sha256": "d425a60f0341145636dc5a0b4ad4b3895b78b5bfc00203d8b37bc8dfd082157f",
+  "catalog_sha256": "c12bc61fb3655ea36552fe0180227f409cb61f0246d1bb17b4b6b26597fbdc5f",
+  "upload": {
+    "assets_ready": 30,
+    "one_attempt_per_asset": true,
+    "media_ids_committed": true
+  },
+  "companion_text": {
+    "provider_accepted": true,
+    "result_persisted": true,
+    "external_attempts": 1,
+    "delivery_not_independently_correlated": true
+  },
+  "welcome_audio": {
+    "provider_accepted": true,
+    "result_persisted": true,
+    "external_attempts": 1,
+    "delivery_confirmed": true,
+    "read_confirmed": false,
+    "matching_signed_statuses": 2,
+    "correlated_at_utc": "2026-11-14T05:16:23.460956914Z"
+  },
+  "initial_prepare_failure": {
+    "sqlstate": "42501",
+    "stage": "operator_ddl",
+    "provider_called": false,
+    "transaction_rolled_back": true,
+    "independent_checks": {
+      "audio_tables_absent": [
+        true,
+        true
+      ],
+      "recent_exact_owner_inbound_count": 1
+    },
+    "fix": "Explicit public schema for existing operator DDL under search_path=pg_catalog,public",
+    "regression": "Real disposable PostgreSQL with same restricted search path"
+  },
+  "validation": {
+    "focused_tests_passed": 33,
+    "new_audio_tests": 20,
+    "existing_sender_regressions": 13,
+    "actual_postgres_tests": 3,
+    "full_suite": false,
+    "independent_review": false
+  },
+  "deploys": {
+    "execution": "dep-dbruselg1s2s73dmpk8g",
+    "receipt": "dep-dbrut530pb7s739i2hkg",
+    "cleanup": {
+      "commit": {
+        "createdAt": "2026-11-14T05:14:11Z",
+        "id": "3c31c9c533ba41ccef0298dd5336a9d8ef411b0e",
+        "message": "test: reproduce private DDL with pg_catalog first [skip ci]"
+      },
+      "createdAt": "2026-11-14T05:17:02.343755Z",
+      "finishedAt": "2026-11-14T05:17:34.454256Z",
+      "id": "dep-dbrutjjl550s73evfru0",
+      "startedAt": "2026-11-14T05:17:02.318534Z",
+      "status": "live",
+      "trigger": "manual",
+      "updatedAt": "2026-11-14T05:17:34.454426Z"
+    }
+  },
+  "cleanup": {
+    "all_seven_temporary_meta_keys_removed": true,
+    "only_original_four_private_keys_remain": true,
+    "inert_build_restored": true,
+    "static_start_strips_all_protected_values": true,
+    "source_still_suspended": true,
+    "inbound_service_unchanged": true,
+    "plan": "free",
+    "auto_deploy": "no",
+    "configured_branch_unchanged": true
+  },
+  "boundaries": {
+    "google_called": false,
+    "other_participants_contacted": false,
+    "new_paid_service": false,
+    "general_booking_dialogue_wired": false,
+    "speech_input_transcription": false,
+    "production_ready": false
+  },
+  "sanitized_logs": [
+    {
+      "timestamp": "2026-11-14T05:14:46.760347905Z",
+      "google_called": false,
+      "phase": "finite_private_approval_committed",
+      "window_minutes": 20
+    },
+    {
+      "timestamp": "2026-11-14T05:14:49.362678788Z",
+      "clip_number": 1,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:14:51.064268734Z",
+      "clip_number": 2,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:14:52.451860631Z",
+      "clip_number": 3,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:14:54.252659997Z",
+      "clip_number": 4,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:14:55.863535884Z",
+      "clip_number": 5,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:14:57.46224662Z",
+      "clip_number": 6,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:14:59.15475085Z",
+      "clip_number": 7,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:00.563799736Z",
+      "clip_number": 8,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:02.263492037Z",
+      "clip_number": 9,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:05.250466455Z",
+      "clip_number": 10,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:06.564377981Z",
+      "clip_number": 11,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:08.062741961Z",
+      "clip_number": 12,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:10.067193919Z",
+      "clip_number": 13,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:12.563333626Z",
+      "clip_number": 14,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:14.362603556Z",
+      "clip_number": 15,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:15.750697473Z",
+      "clip_number": 16,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:17.567148883Z",
+      "clip_number": 17,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:18.963256637Z",
+      "clip_number": 18,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:20.651666522Z",
+      "clip_number": 19,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:22.367880556Z",
+      "clip_number": 20,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:23.859109203Z",
+      "clip_number": 21,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:25.264149779Z",
+      "clip_number": 22,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:26.660395112Z",
+      "clip_number": 23,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:28.165685546Z",
+      "clip_number": 24,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:29.7633214Z",
+      "clip_number": 25,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:31.265943844Z",
+      "clip_number": 26,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:32.667383193Z",
+      "clip_number": 27,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:33.863375102Z",
+      "clip_number": 28,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:35.949353192Z",
+      "clip_number": 29,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:37.463566598Z",
+      "clip_number": 30,
+      "external_attempts": 1,
+      "phase": "media_ready"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:37.568870888Z",
+      "messages_sent": 0,
+      "phase": "all_30_media_ids_committed"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:40.265191738Z",
+      "delivery_confirmed": false,
+      "external_attempts_this_call": 1,
+      "phase": "companion_text_result",
+      "provider_accepted": true,
+      "provider_error_code": null,
+      "read_confirmed": false,
+      "request_id": "nia-audio-owner-20261114-v1-text",
+      "result_persisted": true,
+      "retry_allowed": false,
+      "state": "accepted"
+    },
+    {
+      "timestamp": "2026-11-14T05:15:42.752511809Z",
+      "delivery_confirmed": false,
+      "external_attempts_this_call": 1,
+      "phase": "welcome_audio_result",
+      "provider_accepted": true,
+      "provider_error_code": null,
+      "read_confirmed": false,
+      "request_id": "nia-audio-owner-20261114-v1-audio",
+      "result_persisted": true,
+      "retry_allowed": false,
+      "state": "accepted"
+    },
+    {
+      "timestamp": "2026-11-14T05:16:23.460956914Z",
+      "delivery_confirmed": true,
+      "matching_statuses": 2,
+      "phase": "correlated_signed_audio_receipt",
+      "provider_accepted": true,
+      "provider_error_code": null,
+      "read_confirmed": false,
+      "request_id": "nia-audio-owner-20261114-v1-audio",
+      "retry_allowed": false,
+      "state": "delivered"
+    }
+  ]
+}
