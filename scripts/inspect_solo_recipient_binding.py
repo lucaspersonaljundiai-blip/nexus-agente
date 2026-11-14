@@ -15,9 +15,11 @@ def assessment(rows,target_digest,owner_equals_target):
 
 def main():
     result=dict(status='SOLO_RECIPIENT_NOT_VERIFIED',read_only=True,provider_called=False,pilot_started=False)
+    stage='private_inputs'
     try:
         if sys.argv[1:]!=['--inspect-solo-recipient-only'] or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
         fields=scope.load_binding()
+        result['input_presence']={name:bool(os.environ.get(name)) for name in ('NEXUS_SOLO_TEST_RECIPIENT','NEXUS_META_ALLOWED_TEST_SENDER','NEXUS_META_EVENT_DIGEST_KEY','PILOT_DATABASE_ADMIN_DSN')}
         target=os.environ.pop('NEXUS_SOLO_TEST_RECIPIENT')
         owner=os.environ.pop('NEXUS_META_ALLOWED_TEST_SENDER')
         key=os.environ.pop('NEXUS_META_EVENT_DIGEST_KEY').encode()
@@ -28,12 +30,14 @@ def main():
         import psycopg
         from psycopg.conninfo import conninfo_to_dict
         cfg=conninfo_to_dict(dsn)
+        stage='exact_database_target'
         if (cfg.get('dbname')!=scope.DATABASE or cfg.get('user')!=scope.OWNER or
             cfg.get('host') not in ('dpg-dbqggalbedkc73dhkn30-a','dpg-dbqggalbedkc73dhkn30-a.virginia-postgres.render.com') or
             set(cfg)-{'dbname','user','host','port','password','sslmode'} or cfg.get('port','5432')!='5432'):raise PermissionError()
         with psycopg.connect(dsn,sslmode='require',require_auth='scram-sha-256',connect_timeout=5,autocommit=False,
             options='-c default_transaction_read_only=on -c search_path=pg_catalog -c statement_timeout=5000 -c lock_timeout=1000') as con:
             con.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+            stage='readonly_identity_and_contact_binding'
             identity=con.execute("SELECT current_database()=%s AND current_user=%s AND session_user=current_user AND current_setting('transaction_read_only')='on' AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(scope.DATABASE,scope.OWNER)).fetchone()
             if identity!=(True,):raise PermissionError()
             digest=hmac.new(key,('family_contact\0'+fields['clinic_id']+'\0'+target).encode(),hashlib.sha256).hexdigest()
@@ -41,7 +45,7 @@ def main():
             result.update(assessment(rows,digest,hmac.compare_digest(owner,target)))
             result['status']='SOLO_RECIPIENT_BINDING_INSPECTED'
             con.rollback()
-    except Exception:pass
+    except Exception:result['stage']=stage
     print('SOLO_RECIPIENT_BINDING '+json.dumps(result,sort_keys=True),flush=True)
     return 0 if result['status']=='SOLO_RECIPIENT_BINDING_INSPECTED' else 1
 
