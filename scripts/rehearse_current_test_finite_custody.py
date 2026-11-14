@@ -77,6 +77,21 @@ class Custody(unittest.TestCase):
         with acl.owner() as con:
             self.assertEqual(con.execute('SELECT read_authorized,write_authorized,execution_claim_nonce IS NOT NULL FROM '+APPROVAL).fetchone(),(True,True,True))
             self.assertEqual(con.execute('SELECT duration_seconds FROM public.nexus_family_pilot_window_history WHERE run_id=%s',(job.run_id,)).fetchone(),(300,))
+    def test_genuinely_empty_target_creates_one_retained_initial_window(self):
+        with acl.owner() as con:con.execute('DELETE FROM public.nexus_family_pilot_window')
+        job=self.job();self.prepare(job);job.heartbeat()
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM public.nexus_family_pilot_window_history WHERE clinic_id=%s',(self.case.fields['clinic_id'],)).fetchone(),(1,))
+            self.assertEqual(con.execute('SELECT previous_run_id,duration_seconds FROM public.nexus_family_pilot_window_history WHERE run_id=%s',(job.run_id,)).fetchone(),(None,300))
+        with self.assertRaises(PermissionError):self.prepare(self.job())
+    def test_missing_projection_with_history_is_not_reinitialized(self):
+        with acl.owner() as con:
+            con.execute('DELETE FROM public.nexus_family_pilot_window')
+            acl.insert(con,'public.nexus_family_pilot_window_history',dict(run_id='fixture-prior-history-0001',clinic_id=self.case.fields['clinic_id'],opens_at=self.now-timedelta(minutes=20),closes_at=self.now-timedelta(minutes=15),duration_seconds=300,source_created_at=self.now-timedelta(minutes=30),previous_run_id=None,actor_id='fixture',approval_id='fixture',reason='retained fixture',recorded_at=self.now))
+        with self.assertRaisesRegex(PermissionError,'retained history'):self.prepare(self.job())
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM public.nexus_family_pilot_window').fetchone(),(0,))
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(0,))
     def test_same_process_and_new_process_cannot_repeat(self):
         job=self.job();self.prepare(job)
         with self.assertRaises(PermissionError):self.prepare(job)
