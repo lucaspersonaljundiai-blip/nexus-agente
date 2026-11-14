@@ -1,0 +1,70 @@
+{
+  "date_local": "2026-11-13",
+  "scope": "NEXUS free test services only",
+  "runtime_commit": "510c9078ec83f3343be855993296e491f508de18",
+  "tests": {
+    "selected": 139,
+    "result": "PASS",
+    "python": "3.12",
+    "new_affinity": 7,
+    "new_policy_executor_synthetic": 6,
+    "real_postgres_ddl_acl": 4,
+    "postgres": "18.6 single-user (socketless), disposable synthetic cluster",
+    "full_suite": false,
+    "independent_review": false
+  },
+  "database": {
+    "exact_test_target_verified": true,
+    "controls_commit_receipt_utc": "2026-11-14T02:13:55.487659160Z",
+    "controls_outcome": "CONTROLS_COMMITTED_AND_READ_BACK",
+    "history_table_created": true,
+    "fences_table_created": true,
+    "operations_table_created": true,
+    "empty_controls_verified": true,
+    "runtime_select_only_verified": true,
+    "policy_rehearsal_outcome": "POLICY_REHEARSAL_ROLLED_BACK",
+    "final_inventory_utc": "2026-11-14T02:18:24.450741670Z",
+    "runtime_role_restricted": true,
+    "runtime_login_enabled": true,
+    "policy_expired": true,
+    "policy_until_revoked": false,
+    "calendar_read_performed": false
+  },
+  "deployments": {
+    "private_rehearsal": "dep-dbrs66uk1f9s73fhqcog",
+    "private_controls_apply_and_policy_rehearsal": "dep-dbrs7lmi0phs73bc8n7g",
+    "private_final_inventory": "dep-dbrs9nu1egvs73c491c0",
+    "agenda_corrected_live": "dep-dbrs9tbrjlhs73ce15p0",
+    "agenda_corrected_live_utc": "2026-11-14T02:19:05.996904Z",
+    "agenda_refresh_flag": "0",
+    "agenda_autodeploy": "no",
+    "private_build_after_cleanup": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "new_paid_resources_created": false
+  },
+  "verification": {
+    "login_page_rendered": true,
+    "title": "Login NEXUS",
+    "operator_session": "NOT_VERIFIED",
+    "google_refresh": "NOT_PERFORMED",
+    "google_events_list": "NOT_PERFORMED"
+  },
+  "approval_block": {
+    "action": "Persist Calendar READ consent for the existing single test binding until explicit revocation",
+    "outcome": "AUTOMATIC_REVIEW_REJECTED",
+    "reason": "The exact persistent duration and blast radius lacked explicit user approval.",
+    "executed": false,
+    "needed": "Explicit approval of until-revoked READ for the existing test calendar, unchanged Google scopes and unchanged operator session deadlines, plus enable guarded refresh."
+  },
+  "execution_audit": [
+    {
+      "deploy": "dep-dbrs8l56e07s73833ghg",
+      "outcome": "CANCELED_BEFORE_LIVE",
+      "detail": "Setting the refresh flag to 0 through the connector also triggered a deploy of the service's older linked branch. Canceled it; then manually selected the corrected exact commit."
+    },
+    {
+      "deploy": "dep-dbrs8v6k1f9s73fi3c9g",
+      "outcome": "BUILD_FAILED",
+      "detail": "A browser helper targeted private maintenance instead of Agenda after its binding was reassigned. Original role-activation build command ran and reported activation_or_verification_failed. No activation success is claimed; the generic failure alone cannot establish whether a conditional role update happened. Later metadata verified login enabled and restricted runtime, policy still expired, and controls intact. Replaced the maintenance build command with dependency installation only; deployed final read-only inventory and corrected the explicit tab targeting."
+    }
+  ]
+}
