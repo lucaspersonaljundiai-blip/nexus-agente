@@ -1,0 +1,71 @@
+{
+  "authorization": {
+    "source": "Owner explicitly replied Sim to the minimal structural correction in PR #240, test database only",
+    "scope": "Create protected confirmation table, two default-disabled policy columns and one origin constraint; no grants, activation, messages or Calendar"
+  },
+  "execution": {
+    "commit": "6bdf345826db8dafa48fee9f9f8556e371bf54f6",
+    "deploy": "dep-dbs4dkl6e07s738q0jn0",
+    "status": "live",
+    "service": "srv-dbqjc0ec6qcc73fh2mag",
+    "delta_sha256": "3a7e3e53d1f7b8fd810e6f66bd5f818094cef36f7198bd799a446b751adb2ee8",
+    "baseline_sha256": "6f16cd5cfb5abe4c9fed2f8d0cb01856dce5c2c39eb43f8f4b084b02b3e300d9"
+  },
+  "receipts": [
+    {
+      "timestamp": "2026-11-14T11:32:46.461091907Z",
+      "kind": "CHANGE_SCHEMA_DELTA_APPLY",
+      "result": {
+        "change_policies_enabled": false,
+        "database_written": true,
+        "existing_change_constraints_preserved": true,
+        "provider_called": false,
+        "retry_allowed": false,
+        "status": "SCHEMA_DELTA_COMMITTED"
+      }
+    },
+    {
+      "timestamp": "2026-11-14T11:32:46.757565782Z",
+      "kind": "CHANGE_SCHEMA_DELTA_VERIFY",
+      "result": {
+        "change_policies_enabled": false,
+        "database_written": false,
+        "operational_readiness_proven": false,
+        "provider_called": false,
+        "status": "SCHEMA_DELTA_VERIFIED"
+      }
+    }
+  ],
+  "guards": {
+    "exact_target_and_principal": true,
+    "source_hashes_verified": true,
+    "exclusive_nowait_locks": true,
+    "no_current_open_pilot_window": true,
+    "existing_create_and_refresh_policies_disabled": true,
+    "current_mixed_catalog_rechecked_under_locks": true,
+    "post_catalog_matches_reviewed_final_state": true,
+    "two_existing_change_constraints_preserved": true,
+    "new_change_policy_flags_false": true,
+    "separate_readonly_connection_verified": true
+  },
+  "cleanup": {
+    "deploy": "dep-dbs4emifngtc73bmni3g",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "status": "live",
+    "finished_at": "2026-11-14T11:35:29.404245Z",
+    "build": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "start_unchanged": true,
+    "branch": "pilot/mobile-calendar-auth-20261111",
+    "auto_deploy": "no",
+    "plan": "free",
+    "environment_variables_modified": false,
+    "new_cost": false
+  },
+  "verification_limits": [
+    "Connected structural repair only; not integrated WhatsApp booking/reschedule/cancel acceptance",
+    "No runtime grants added and no supervisor START",
+    "No patient/event/outbox DML, backfill, consent change, Google/Meta call or message",
+    "Thirteen executor unit tests use scripted DBAPI; thirteen earlier structural cases used standalone PostgreSQL 16.2",
+    "Connected commit and readback are real PostgreSQL 18 evidence; no full suite or independent security certification claimed"
+  ]
+}

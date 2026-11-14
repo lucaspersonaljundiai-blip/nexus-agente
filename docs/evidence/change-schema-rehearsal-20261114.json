@@ -1,0 +1,31 @@
+{
+  "source_commit": "c6f62460b74880c54cea356b0260f12434167c21",
+  "postgres_version": "postgres (PostgreSQL) 16.2",
+  "source_blobs_verified": 19,
+  "checks_passed": [
+    "cancel_review_rolls_back_table_and_policy_column",
+    "reschedule_review_rolls_back_policy_column",
+    "complete_ordered_dependency_chain_applies_in_disposable_cluster",
+    "cancel_and_reschedule_default_false_not_null",
+    "two_sender_scoped_foreign_keys_are_initially_deferred",
+    "three_occupancy_constraints_preserved",
+    "confirmation_can_precede_matching_sender_event_in_same_transaction",
+    "missing_source_commit_fails_and_leaves_no_orphan",
+    "confirmed_evidence_rejects_mutation_and_deletion",
+    "explicit_transaction_rollback_removes_fixture_data",
+    "observed_mixed_schema_reproduced_exactly",
+    "minimal_delta_review_preserves_entire_mixed_schema",
+    "minimal_delta_matches_full_chain_without_replacing_two_existing_constraints"
+  ],
+  "checks_count": 13,
+  "mode": "new disposable cluster; single-user backend; no listening sockets",
+  "temporary_cluster_removed": true,
+  "connected_database_modified": false,
+  "provider_called": false,
+  "fullflow_tests_executed": false,
+  "limitations": [
+    "No runtime ACL enforcement, concurrency, network/SCRAM or live integration proof",
+    "Not the historical PG16.15 fullflow suite; its identity/version guards were not changed",
+    "Connected schema columns/constraints and exact ACLs still require read-only comparison"
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "source_commit": "c6f62460b74880c54cea356b0260f12434167c21",
+  "files": [
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_contacts_pg.py",
+      "git_blob": "7d1fc29373310ec8356a96e876e8dc9c9ac7f0eb"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_pg.py",
+      "git_blob": "16d7025c4384944f78bc9980ba5d259ecdf5f6ab"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_receipts.py",
+      "git_blob": "98b5c452a3fe1a206198a8d3793419b552410938"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/family_pilot_window.py",
+      "git_blob": "dabacd759118bc62c45453809d305dcf7fdf2d80"
+    },
+    {
+      "path": "nexus_integrado/nexus_adaptacao/google_write_policy_pg.py",
+      "git_blob": "2681a06c41a86d7ca49dece88e4ec302d927930f"
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql",
+      "git_blob": "d85f15c8ed8f27d572f237bb5b844a6f3f2a23d1"
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_availability_v1.sql",
+      "git_blob": "d9f6ce8ae155e63a00ce9fb7373845a517e0d6e0"
+    },
+    {
+      "path": "nexus_integrado/sql/family_calendar_write_v1.sql",
+      "git_blob": "ed9fd0ca117370dc4a627dfc1a4aa4d85ed8fbfc"
+    },
+    {
+      "path": "nexus_integrado/sql/family_cancel_integration_v3.sql",
+      "git_blob": "bc3e62c20d39f67f72dc222ed50f81c701f9afb0"
+    },
+    {
+      "path": "nexus_integrado/sql/family_confirmation_provenance_v1.sql",
+      "git_blob": "7d7712d430ca73fe0c1653b0745f87c8e34d2b4d"
+    },
+    {
+      "path": "nexus_integrado/sql/family_pilot_window_twohour_REVIEW_ONLY.sql",
+      "git_blob": "6b487f3e3b6b7d825afa7c7c55cb861aef464485"
+    },
+    {
+      "path": "nexus_integrado/sql/family_reschedule_integration_v3.sql",
+      "git_blob": "47aa15fbc46f11af4537635167ee0233f2dce97c"
+    },
+    {
+      "path": "nexus_integrado/sql/morpheus_changes_base_extracted.sql",
+      "git_blob": "28a0d3dc3ff966ec2cf52f0e34d8b36648bfc0bc"
+    },
+    {
+      "path": "nexus_integrado/sql/morpheus_changes_occupancy_v2.sql",
+      "git_blob": "ce963dd3bb7aa7d5c849f506d342260579c0642b"
+    },
+    {
+      "path": "nexus_integrado/sql/pilot_refresh_fence_REVIEW_ONLY.sql",
+      "git_blob": "673e68fd98d105aa00d2db7e5c4592812937dc25"
+    },
+    {
+      "path": "nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql",
+      "git_blob": "67a8cdfcfaf244551422ddc47af53e289c9755cb"
+    },
+    {
+      "path": "nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql",
+      "git_blob": "30f8dbea940518f9b22b6dd2e4fca639289e6ceb"
+    },
+    {
+      "path": "nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql",
+      "git_blob": "e017b7d7d689bb0279e90a5a171238d546bd5220"
+    },
+    {
+      "path": "sql/trinity_test_booking_claim.sql",
+      "git_blob": "516f874529971d28452f82538156d0ce18bbe010"
+    }
+  ]
+}

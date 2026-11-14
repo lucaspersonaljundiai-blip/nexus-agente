@@ -1,0 +1,664 @@
+{
+  "scope": "Continuing authorized read-only diagnosis; no connected schema writes",
+  "first_strict_comparison": {
+    "deploy": "dep-dbs461u1egvs73cphhs0",
+    "commit": "3c0d8545b5175f7cea8c39d356c727a0caf02556",
+    "notes": "Raw PG16/PG18 differences retained; no schema mismatch acceptance inferred"
+  },
+  "refined_comparison": {
+    "deploy": "dep-dbs47n3bc2fs73ah5vu0",
+    "commit": "e40b584bec96a24e7d55934d3ae17414a7f7e8e8",
+    "receipt": {
+      "timestamp": "2026-11-14T11:20:08.161168946Z",
+      "data": {
+        "application_rows_read": false,
+        "database_written": false,
+        "globally_logical_matching_phases": [],
+        "globally_matching_phases": [],
+        "migration_authorized": false,
+        "operational_readiness_proven": false,
+        "provider_called": false,
+        "relations": {
+          "morpheus_changes_v1.applied_events": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "38ae1b41760ffb6c7890a34f0078c6b35644ba7ddd00c3aec09f92763f6eedce",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "applied_events_booking_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "applied_events_clinic_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "applied_events_event_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "applied_events_operation_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "applied_events_revision_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "before_changes",
+              "after_cancel",
+              "after_reschedule"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "morpheus_changes_v1.bookings": {
+            "changed_prechange_constraints": [
+              "bookings_occupancy_v2_shape"
+            ],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "29e8b22fa8758643db56c4d441bb1d3896e0ad3c2afa18d6178db8eeb3e941a6",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "bookings_active_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_booking_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_calendar_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_clinic_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_ends_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_etag_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_event_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_professional_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_revision_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_starts_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "bookings_unit_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "after_cancel",
+              "after_reschedule"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "morpheus_changes_v1.operations": {
+            "changed_prechange_constraints": [
+              "operations_occupancy_v2_shape"
+            ],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "d0d5fd63ff289e62d59830955c9a900cb3cfca39b24176c7938f62588979a0b5",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "operations_booking_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_calendar_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_clinic_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_ends_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_fingerprint_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_operation_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_operation_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_professional_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_starts_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_state_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "operations_unit_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "after_cancel",
+              "after_reschedule"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "nexus_google_write_policy_v1.policies": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "56496f9f40fbeb66186f8edd044958eff8afb02f5e29abcea5372dab9991a641",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "policies_binding_hash_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_ciphertext_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_clinic_write_consented_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_create_authorized_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_key_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_nonce_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_paused_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_refresh_authorized_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_revision_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_revoked_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_valid_until_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "policies_write_enrollment_authorized_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "before_changes"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "public.nexus_family_calendar_writes": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "b3f0f69e4a4ff7b796871416ca974f47fa83f0d850399a24321bfd9a0dc1e7de",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_binding_json_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_booking_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_clinic_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_contact_digest_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_fingerprint_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_operation_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_revision_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_slot_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_source_event_digest_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_state_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_calendar_writes_updated_at_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "before_changes",
+              "after_cancel",
+              "after_reschedule"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "public.nexus_family_cancel_confirmations": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "exists": false,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [],
+            "logical_matching_phases": [
+              "before_changes"
+            ],
+            "matching_phases": [
+              "before_changes"
+            ],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "public.nexus_family_pilot_bookings": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "7729561e4f211dea2b43191c6da307555be62efbfe156064253648f167ead4cb",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_clinic_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_contact_digest_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_created_at_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_exams_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_motive_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_role_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_slot_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_bookings_visit_kind_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "before_changes",
+              "after_cancel",
+              "after_reschedule"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "public.nexus_family_pilot_events": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "e6520356fec3c45ce893bf10c49c0cf574939379cffc4245bc4f91c31f96b84b",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_events_clinic_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_events_delivery_state_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_events_event_digest_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_events_recorded_at_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_events_reply_text_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "nexus_family_pilot_events_sender_digest_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "before_changes",
+              "after_cancel",
+              "after_reschedule"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          },
+          "public.trinity_test_booking_claim": {
+            "changed_prechange_constraints": [],
+            "columns_match_prechange": true,
+            "current_catalog_sha256": "3cfcb2fe404121276c40c3fb3c258fe1a22874f47f9539fc29fe6d6c6ef2b367",
+            "exists": true,
+            "extra_prechange_columns": [],
+            "extra_prechange_constraints": [
+              {
+                "enforced": true,
+                "name": "trinity_test_booking_claim_booking_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "trinity_test_booking_claim_clinic_id_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "trinity_test_booking_claim_created_at_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "trinity_test_booking_claim_slot_key_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "trinity_test_booking_claim_state_not_null",
+                "type": "n",
+                "validated": true
+              },
+              {
+                "enforced": true,
+                "name": "trinity_test_booking_claim_updated_at_not_null",
+                "type": "n",
+                "validated": true
+              }
+            ],
+            "logical_matching_phases": [
+              "before_changes"
+            ],
+            "matching_phases": [],
+            "missing_prechange_columns": [],
+            "missing_prechange_constraints": [],
+            "triggers_match_prechange": true
+          }
+        },
+        "runtime_write_acl_verified": false,
+        "source_commit": "c6f62460b74880c54cea356b0260f12434167c21",
+        "status": "CHANGE_PREREQUISITES_INSPECTED"
+      }
+    }
+  },
+  "classification": {
+    "connected_major_version": 18,
+    "disposable_major_version": 16,
+    "not_null_metadata_normalization": "Only redundant validated/enforced NOT NULL on the same attnotnull column; raw matches/hashes remain available",
+    "observed_phase_by_relation": {
+      "morpheus_changes_v1.applied_events": "before_changes",
+      "morpheus_changes_v1.bookings": "after_cancel",
+      "morpheus_changes_v1.operations": "after_cancel",
+      "nexus_google_write_policy_v1.policies": "before_changes",
+      "public.nexus_family_calendar_writes": "before_changes",
+      "public.nexus_family_cancel_confirmations": "before_changes",
+      "public.nexus_family_pilot_bookings": "before_changes",
+      "public.nexus_family_pilot_events": "before_changes",
+      "public.trinity_test_booking_claim": "before_changes"
+    },
+    "mixed_structure_verified": true
+  },
+  "proposed_delta": {
+    "file": "nexus_integrado/sql/change_test_schema_delta_REVIEW_ONLY.sql",
+    "creates_confirmation_table": true,
+    "policy_columns_added_default_false": [
+      "cancel_authorized",
+      "reschedule_authorized"
+    ],
+    "replaced_constraint": "public.trinity_test_booking_claim.create_origin_release_v1_shape",
+    "already_updated_constraints_preserved": [
+      "morpheus_changes_v1.bookings.bookings_occupancy_v2_shape",
+      "morpheus_changes_v1.operations.operations_occupancy_v2_shape"
+    ],
+    "default_transaction": "ROLLBACK",
+    "connected_execution_authorized": false
+  },
+  "cleanup": {
+    "deploy": "dep-dbs48r2fngtc73bm5i6g",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "status": "live",
+    "finished_at": "2026-11-14T11:22:58.467633Z",
+    "build_restored": true,
+    "start_unchanged": true,
+    "auto_deploy": "no",
+    "plan": "free",
+    "variables_modified": false
+  },
+  "limits": [
+    "No live application rows or patient/credential data read",
+    "No migration, grant, policy activation, START, provider call or new cost",
+    "Structural rehearsal is PG16.2 standalone; not PG18 runtime/concurrency/SCRAM/ACL certification",
+    "Exact current logical catalog and writer state must be rechecked under locks immediately before any separately approved schema commit",
+    "This delta does not grant runtime access or enable live booking/change/cancel"
+  ],
+  "unit_tests": {
+    "comparator": 11,
+    "existing_readonly_guards": 8,
+    "all_passed": true
+  },
+  "structural_cases": 13
+}
