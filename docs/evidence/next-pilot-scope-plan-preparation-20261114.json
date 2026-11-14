@@ -1,0 +1,47 @@
+{
+  "status": "PREPARED_OFFLINE_CONNECTED_EXECUTION_BLOCKED",
+  "date": "2026-11-14",
+  "repository": "lucaspersonaljundiai-blip/nexus-agente",
+  "source_commit": "b6361d25413363867b97f77819f1e77a0fd60a94",
+  "service_id": "srv-dbqjc0ec6qcc73fh2mag",
+  "database": "nexus_whatsapp_inbox_teste",
+  "purpose": "Verify protected principal, READ and WRITE bindings for the next real ACL proposal without applying it",
+  "proposed_run_id": "nia-pilot-20261114-v1",
+  "proposed_run_scheduled": false,
+  "binding_source_sha256": "6792557b6f37151de85e41fedd470af20236caa3ff58cc64ca76bf106ae3a3f2",
+  "acl_review_source_sha256": "07ce1c89048279a31fceb07f31416e6faa3a58ff5615bdab4e476b9586f9758c",
+  "binding_source_remote_matches_local": true,
+  "plan_fingerprint": null,
+  "connected_binding_verified": false,
+  "connected_inspection_executed": false,
+  "database_writes_executed": false,
+  "permanent_acl_applied": false,
+  "provider_called": false,
+  "tokens_refreshed": false,
+  "custody_approved": false,
+  "pilot_started": false,
+  "offline_validation": {
+    "scope_identity_expiry_redaction_read_only_tests": {"passed": 11, "failed": 0},
+    "existing_connected_execution_boundary_tests": {"passed": 9, "failed": 0}
+  },
+  "automatic_review": {
+    "action": "Submit specific-commit Render deploy to execute the read-only protected database inspector during build",
+    "decision": "REJECTED",
+    "reason": "Specific connected deploy needs explicit authorization; available authorization was judged to cover workspace inspection",
+    "retried": false,
+    "workaround_attempted": false
+  },
+  "restoration": {
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "original_inert_start_command_unchanged": true,
+    "plan": "free",
+    "auto_deploy": "no",
+    "verified_by_render_api": true,
+    "latest_deploy_id": "dep-dbs6qs61egvs73d0dvl0",
+    "latest_deploy_commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "latest_deploy_status": "live",
+    "latest_deploy_finished_at": "2026-11-14T14:18:00.191643Z",
+    "new_deploy_created": false
+  },
+  "next_action_requires_specific_authorization": "Run the fixed read-only inspector once in the existing private setup service, then restore original build and inert b3c20085 deployment; no ACL/RLS application or pilot activation"
+}
