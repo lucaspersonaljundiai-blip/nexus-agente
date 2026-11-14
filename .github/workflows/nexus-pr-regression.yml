@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'nexus_integrado/**'
+      - 'scripts/*write*scope*.py'
+      - 'scripts/rehearse_test_write_reconciliation.py'
       - 'scripts/*config*approv*.py'
       - 'scripts/*config*authorit*.py'
       - 'scripts/rehearse_test_config_renewal.py'

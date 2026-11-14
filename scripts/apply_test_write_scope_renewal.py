@@ -14,6 +14,7 @@ import run_test_write_scope_once as runner
 scope=common.scope
 FLAG='--owner-authorized-twohour-test-write-scope'
 DAY_FLAG='--owner-authorized-24hour-test-write-scope'
+RECONCILE='--owner-authorized-24hour-test-write-reconciliation'
 INSPECT='--inspect-test-write-scope-only'
 
 
@@ -21,7 +22,7 @@ def main():
     con=None;actor=None;commit_attempted=False;stage='authorization_and_inputs'
     result=dict(status='NOT_ATTEMPTED',retry_allowed=False,provider_called=False,pilot_started=False)
     try:
-        if sys.argv[1:] not in ([FLAG],[DAY_FLAG],[INSPECT]) or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
+        if sys.argv[1:] not in ([FLAG],[DAY_FLAG],[RECONCILE],[INSPECT]) or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
         fields=scope.load_binding()
         dsn=os.environ.pop('PILOT_DATABASE_ADMIN_DSN')
         key=base64.b64decode(os.environ.pop('PILOT_BROWSER_ENCRYPTION_KEY_B64'),validate=True)
@@ -69,7 +70,8 @@ def main():
                 result['test_participant_roles']=roles
             con.rollback()
         else:result=runner.execute_once(con,cipher=cipher,index=index,fields=fields,
-            authorization_profile='twenty-four-hour-v1' if sys.argv[1:]==[DAY_FLAG] else 'two-hour-v1')
+            authorization_profile='twenty-four-hour-v1' if sys.argv[1:] in ([DAY_FLAG],[RECONCILE]) else 'two-hour-v1',
+            reconcile_existing=sys.argv[1:]==[RECONCILE])
     except Exception:
         result=dict(status='REFUSED_BEFORE_COMMIT',retry_allowed=False,provider_called=False,pilot_started=False)
     finally:
@@ -77,7 +79,7 @@ def main():
             try:con.rollback();con.close()
             except Exception:result['status']='STATE_UNCONFIRMED_DO_NOT_RETRY'
     print('TEST_WRITE_SCOPE_RENEWAL '+json.dumps(result,sort_keys=True),flush=True)
-    return 0 if result['status'] in ('WRITE_SCOPE_RENEWED_POSTCOMMIT_VERIFIED','AUTHENTICATED_WRITE_SCOPE_INPUTS_INSPECTED') else 1
+    return 0 if result['status'] in ('WRITE_SCOPE_RECONCILED_POSTCOMMIT_VERIFIED','WRITE_SCOPE_RENEWED_POSTCOMMIT_VERIFIED','AUTHENTICATED_WRITE_SCOPE_INPUTS_INSPECTED') else 1
 
 
 if __name__=='__main__':raise SystemExit(main())

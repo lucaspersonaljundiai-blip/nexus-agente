@@ -28,17 +28,20 @@ def verify_result(cur,*,cipher,index,fields,before,receipt):
     if cur.fetchone()!=(1,):raise PermissionError('Unexpected scope count')
 
 
-def execute_once(connection,*,cipher,index,fields,authorization_profile='two-hour-v1'):
+def execute_once(connection,*,cipher,index,fields,authorization_profile='two-hour-v1',reconcile_existing=False):
     attempted=False
     result=dict(status='REFUSED_BEFORE_COMMIT',retry_allowed=False,provider_called=False,pilot_started=False)
     try:
-        if getattr(connection,'autocommit',None) is not False:raise PermissionError('Explicit transaction required')
+        if type(reconcile_existing) is not bool or getattr(connection,'autocommit',None) is not False:raise PermissionError('Explicit transaction required')
         relations=acl.targets((acl.scope.ROOT/acl.scope.ACL_PATH).read_text())
         with connection.cursor() as cur:
             cur.execute("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='1s'; SET LOCAL transaction_timeout='30s'; SET LOCAL search_path=pg_catalog")
             before=authenticated_inputs(cur,cipher=cipher,index=index,fields=fields,lock=True)
             baseline=acl.metadata(cur,relations)
-            receipt=stage_renewal(cur,cipher=cipher,index=index,authorization_profile=authorization_profile,**before)
+            if reconcile_existing:
+                from reconcile_test_write_scope import stage_reconciliation
+                receipt=stage_reconciliation(cur,cipher=cipher,index=index,authorization_profile=authorization_profile,**before)
+            else:receipt=stage_renewal(cur,cipher=cipher,index=index,authorization_profile=authorization_profile,**before)
             verify_result(cur,cipher=cipher,index=index,fields=fields,before=before,receipt=receipt)
             if acl.metadata(cur,relations)!=baseline:raise PermissionError('Runtime ACL changed')
         attempted=True
@@ -48,7 +51,7 @@ def execute_once(connection,*,cipher,index,fields,authorization_profile='two-hou
             verify_result(cur,cipher=cipher,index=index,fields=fields,before=before,receipt=receipt)
             if acl.metadata(cur,relations)!=baseline:raise PermissionError('Postcommit runtime ACL changed')
         connection.rollback()
-        result.update(status='WRITE_SCOPE_RENEWED_POSTCOMMIT_VERIFIED',expires_at=receipt['expires_at'].isoformat())
+        result.update(status='WRITE_SCOPE_RECONCILED_POSTCOMMIT_VERIFIED' if reconcile_existing else 'WRITE_SCOPE_RENEWED_POSTCOMMIT_VERIFIED',expires_at=receipt['expires_at'].isoformat())
     except Exception:
         result['status']='STATE_UNCONFIRMED_DO_NOT_RETRY' if attempted else 'REFUSED_BEFORE_COMMIT'
         try:connection.rollback()
