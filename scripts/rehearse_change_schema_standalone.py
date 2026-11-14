@@ -13,6 +13,7 @@ import re
 import subprocess
 import tempfile
 from change_schema_catalog import CATALOG_SQL
+from build_change_schema_delta import build as build_delta
 
 SQL_NAMES = [
     'sql/trinity_test_booking_claim.sql',
@@ -80,12 +81,14 @@ def rehearse(root, bindir, manifest):
                 raise RuntimeError(label+': '+str(errors))
             return output
 
-        def snapshot(label):
+        def snapshot(label, *, retain=True):
             query = "SELECT encode(convert_to(catalog::text,'UTF8'),'hex') AS catalog_hex FROM ("+CATALOG_SQL+") q(catalog);"
             output = run('SET search_path=pg_catalog;'+query, 'catalog-'+label)
             match = re.search(r'catalog_hex = "([0-9a-f]+)"', output)
             if match is None: raise RuntimeError('Missing exact catalog response')
-            snapshots[label] = json.loads(bytes.fromhex(match.group(1)))
+            value=json.loads(bytes.fromhex(match.group(1)))
+            if retain:snapshots[label]=value
+            return value
 
         definitions = [literal(root,'family_contacts_pg.py','_SCHEMA')]
         definitions += [literal(root,'family_pilot_pg.py',name) for name in
@@ -134,6 +137,32 @@ def rehearse(root, bindir, manifest):
         run("BEGIN; INSERT INTO public.nexus_family_pilot_events(clinic_id,event_digest,sender_digest,reply_text) VALUES('rollback',repeat('1',64),repeat('2',64),''); ROLLBACK;", 'explicit-data-rollback')
         run(assert_sql("NOT EXISTS(SELECT FROM public.nexus_family_pilot_events WHERE clinic_id='rollback')"), 'no-data-after-rollback')
         checks.append('explicit_transaction_rollback_removes_fixture_data')
+        # Recreate the live-observed mixed schema in this OWN disposable cluster.
+        # No arbitrary target, DSN or schema parameter is accepted.
+        run('DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA morpheus_changes_v1 CASCADE; DROP SCHEMA nexus_google_write_policy_v1 CASCADE; DROP SCHEMA nexus_pilot_refresh_v1 CASCADE;', 'reset-owned-disposable-fixture')
+        for i,sql in enumerate(definitions):run(sql+';','mixed-definition-'+str(i))
+        for name in SQL_NAMES:
+            if name.endswith('family_cancel_integration_v3.sql'):break
+            run(re.sub(r'ROLLBACK;\s*$','COMMIT;',(root/name).read_text()),'mixed-base-'+name)
+        cancel=(root/'nexus_integrado/sql/family_cancel_integration_v3.sql').read_text()
+        updated=cancel.split('ALTER TABLE morpheus_changes_v1.bookings',1)[1]
+        updated='ALTER TABLE morpheus_changes_v1.bookings'+updated.split('ALTER TABLE trinity_test_booking_claim',1)[0]
+        run('BEGIN;'+updated+'COMMIT;','mixed-already-updated-two-constraints')
+        mixed=snapshot('observed-mixed-state',retain=False)
+        expected_mixed=dict(snapshots['before_changes'])
+        for name in ('morpheus_changes_v1.bookings','morpheus_changes_v1.operations'):
+            expected_mixed[name]=snapshots['after_cancel'][name]
+        if mixed!=expected_mixed:raise RuntimeError('Could not reproduce observed mixed structure')
+        checks.append('observed_mixed_schema_reproduced_exactly')
+        delta=build_delta(root)
+        run(delta,'minimal-delta-review-rollback')
+        if snapshot('delta-rollback-state',retain=False)!=mixed:
+            raise RuntimeError('Minimal delta review did not fully roll back')
+        checks.append('minimal_delta_review_preserves_entire_mixed_schema')
+        run(re.sub(r'ROLLBACK;\s*$','COMMIT;',delta),'minimal-delta-owned-fixture-commit')
+        if snapshot('minimal-delta-result',retain=False)!=snapshots['after_reschedule']:
+            raise RuntimeError('Minimal delta result differs from full reviewed chain')
+        checks.append('minimal_delta_matches_full_chain_without_replacing_two_existing_constraints')
     return dict(source_commit=manifest['source_commit'], postgres_version=version,
         source_blobs_verified=19, checks_passed=checks, checks_count=len(checks),
         mode='new disposable cluster; single-user backend; no listening sockets',
