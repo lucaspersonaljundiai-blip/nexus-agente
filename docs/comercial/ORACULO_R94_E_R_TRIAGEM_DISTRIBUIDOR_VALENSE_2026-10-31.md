@@ -1,3 +1,16 @@
+## Atualização documental 14/11/2026, ~17h BRT — R94 E&R: vínculo do site ao CNPJ declarado (SEM CONTATO) <!-- ORACULO-R94-SITE-CNPJ-20261114-1701 -->
+
+**EXECUTADO:** a [loja institucional ER Produtos de Saúde](https://www.erprodutosdesaude.com.br/) e a [página de contato](https://www.erprodutosdesaude.com.br/contato/) foram reabertas: o rodapé de ambas mostra expressamente `Copyright ER Produtos de Saúde - 38142684000139 - 2026`. O **CNPJ 38.142.684/0001-39 agora é autodeclarado no próprio site** e coincide com a [ficha registral secundária já constante desta pesquisa](https://cnpj.biz/38142684000139). Resolve parcialmente a dúvida de **ligação entre domínio e CNPJ**, mas não é validação da Receita Federal, nem comprovação de que o ponto comercial de terceiro e a loja são o mesmo estabelecimento jurídico.
+
+**NÃO RESOLVIDO:** o telefone (11) 98954-6844 e o endereço Rua Vigário João José Rodrigues, 709 (Jundiaí) provêm apenas de [mapa de terceiros/Waze](https://www.waze.com/live-map/directions/br/sp/eandr-produtos-de-saude-atacado?to=place.ChIJkX-wQKv4zIURFFZfY2fT8Po), enquanto a ficha cadastral aponta Rua Elizia Machado Benassi, 185. Não há número rotulado como **WhatsApp oficial** na página institucional de contato consultada; o e-mail aparece mascarado no texto extraído e o formulário é de atendimento comercial, não convite autorizado para pesquisa. **Não usar o telefone do mapa como WhatsApp nem preencher o formulário** sem revisão e autorização.
+
+**Qualificação:** o catálogo institucional anuncia fornecimento geral de saúde para hospitais, clínicas e consultórios; não prova clientes odontológicos ativos, representante nominal, influência sobre donos de clínicas, interesse no NEXUS ou disponibilidade de um canal de pesquisa. **R94 mantém-se RESERVA LOCAL EM HOLD**, fora da matriz canônica 10R + 10A + 10C; sem novo código, sem duplicação e sem alterar R07 em HOLD.
+
+**Cartão Úrsula — plano, NÃO ENVIADO:** se no futuro a organização publicar WhatsApp próprio, se a linha comercial do NEXUS estiver válida e houver autorização individual, adaptar o rascunho R94 abaixo solicitando encaminhamento à equipe competente, sem dados de clientes ou pacientes. Registrar o D0 só após envio real comprovado. Eventual ligação somente após **dois dias úteis completos subsequentes** sem resposta ou recusa, com autorização distinta. Nenhum D0, telefonema, e-mail, compra, formulário, agendamento ou compromisso ocorreu nesta diligência.
+
+**Conferência Gmail:** conta conectada `nexusia69@gmail.com`; busca `in:anywhere after:2026/11/05 -in:sent` retornou 62 itens, sendo a única resposta comercial humana identificada nesse universo a **negativa já conhecida da Cantina Jundiaiense (05/11)**; verificação desde 14/11 encontrou apenas avisos automáticos não comerciais. Busca de falhas recentes por `mailer-daemon`/DSN não detectou bounce adicional. Os 50 SENT históricos dos patrocinadores #180, duas falhas anteriores (Eccho/Madero), negativa da Cantina e autoresposta RD Saúde permanecem separados da pesquisa de parceiros/clínicas; ausência de resposta nova **não justifica novo comentário na #180**. Triagem por recorte, não auditoria individual dos 50 diálogos. Nenhuma atuação autônoma de terceiro foi presumida.
+
+---
 # Oráculo R94 — triagem incremental de fornecedores e consultoria (31/10/2026)
 
 ## Propósito e antiduplicidade
