@@ -21,7 +21,7 @@ MAMBA_SHA='9a97976244929bbae28fb1fae504e74a3e7e6d1932870e3a03321f01b7fbd07b'
 def main():
     stage='authorization'
     try:
-        if sys.argv[1:]!=[FLAG] or os.environ.get('RENDER_SERVICE_ID')!=SERVICE:
+        if sys.argv[1:] not in ([FLAG],['--inspect-client-transport-only']) or os.environ.get('RENDER_SERVICE_ID')!=SERVICE:
             raise PermissionError()
         raw=LOCK.read_bytes()
         if hashlib.sha256(raw).hexdigest()!=LOCK_SHA:raise PermissionError()
@@ -55,8 +55,10 @@ def main():
             print('CONNECTED_ROLLBACK_CLIENT '+json.dumps({'status':'VERIFIED_PG18_CLIENT_READY','packages_sha256_verified':29}),flush=True)
             child={'PATH':str(prefix/'bin')+os.pathsep+os.environ.get('PATH',os.defpath),'LANG':'C.UTF-8',
               'RENDER_SERVICE_ID':SERVICE,'PILOT_DATABASE_ADMIN_DSN':os.environ['PILOT_DATABASE_ADMIN_DSN']}
-            stage='authorized_rehearsal_once'
-            result=subprocess.run([sys.executable,'-I',str(ROOT/'scripts/rehearse_connected_test_acl_rollback.py'),FLAG],env=child,timeout=60)
+            diagnostic=sys.argv[1:] == ['--inspect-client-transport-only']
+            stage='read_only_client_probe' if diagnostic else 'authorized_rehearsal_once'
+            script='inspect_connected_psql_transport.py' if diagnostic else 'rehearse_connected_test_acl_rollback.py'
+            result=subprocess.run([sys.executable,'-I',str(ROOT/'scripts'/script),sys.argv[1]],env=child,timeout=60)
             return result.returncode
     except Exception:
         print('CONNECTED_ROLLBACK_PREPARATION '+json.dumps({'status':'NOT_VERIFIED_NO_RETRY','stage':stage,'provider_called':False,'retry_allowed':False}),flush=True)
