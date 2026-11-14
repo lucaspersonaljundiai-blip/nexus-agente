@@ -1,0 +1,31 @@
+{
+  "source_commit": "f52741b5da2ccad64a373a130a7861c2f3837f5f",
+  "execution_time_utc": "2026-11-14T10:55:17.323776+00:00",
+  "python": "3.12.14",
+  "source_blob_hashes_verified": 126,
+  "modules": [
+    "test_family_reschedule_integration_v3",
+    "test_family_cancel_integration_pg",
+    "test_booking_bridge",
+    "test_local_pilot_preflight"
+  ],
+  "tests_run": 105,
+  "exit_code": 0,
+  "result": "PASS",
+  "scope": "Offline tests; scripted DBAPI/HTTP and temporary local SQLite fixtures; no real PostgreSQL or provider execution. Not full suite, independent security certification, M0 or production readiness.",
+  "render_observation": {
+    "workspace_confirmed_by_user": true,
+    "whatsapp_inbound_commit": "bf5dcfcb9af32a3a4aa742ac5d5cd58b8c0384c9",
+    "inbound_only": true,
+    "ordinary_sender_or_calendar_denied_by_entrypoint": true,
+    "test_database_readonly_query": "Blocked: empty external IP allowlist. No allowlist changed.",
+    "runtime_settings_or_deploys_changed": false
+  },
+  "next_requirements": [
+    "Use existing operator_supervisor_wsgi supervised composition, not inbound-only entrypoint",
+    "Normal CREATE booking and signed patient confirmation provenance before testing normal changes; private probe event is insufficient",
+    "Finite pilot admission and separate cancel/reschedule policies, with normal READ-refresh and finite refresh profiles kept mutually exclusive",
+    "Verify test DB schema and ACLs from an existing internal authorized path",
+    "Run live test participants only, correlate provider and DB receipts, then full suite and exact-head security review"
+  ]
+}
