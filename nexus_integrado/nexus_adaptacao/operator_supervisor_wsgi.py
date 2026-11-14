@@ -208,7 +208,7 @@ class OperatorSupervisorApplication:
         refresh=env.get(REFRESH_SETTING)
         if refresh not in (None,'','0','1'):raise ValueError('Invalid refresh profile')
         if refresh=='1':
-            if pilot_session_seconds(runtime_env)!=8100:raise ValueError('Finite pilot profile required')
+            if pilot_session_seconds(runtime_env) not in (8100,86400):raise ValueError('Finite pilot profile required')
             rows=json.loads(runtime_env['NEXUS_GOOGLE_BINDINGS_JSON'])
             if len(rows)!=1:raise ValueError('Single audited shared credential group required')
             operator,clinic,calendar,subject=rows[0]
@@ -304,5 +304,6 @@ class OperatorSupervisorApplication:
 
 
 application = OperatorSupervisorApplication(os.environ)
+
 
 
