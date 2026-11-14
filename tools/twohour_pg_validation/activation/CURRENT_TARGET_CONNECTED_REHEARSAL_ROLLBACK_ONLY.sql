@@ -33,6 +33,19 @@ SELECT 1/0 AS review_guard_failed;
 \endif
 
 SET LOCAL transaction_timeout='30s';
+-- Protect the entire remaining transaction lifetime, before acquiring table locks.
+SELECT clock_timestamp()+INTERVAL '30 seconds' AS rehearsal_lock_deadline \gset
+SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window
+ WHERE opens_at<:'rehearsal_lock_deadline'::timestamptz AND closes_at>clock_timestamp())
+ AND COALESCE((SELECT bool_and(create_authorized IS FALSE AND refresh_authorized IS FALSE AND cancel_authorized IS FALSE AND reschedule_authorized IS FALSE) FROM nexus_google_write_policy_v1.policies),true)
+ AS rehearsal_prelock_quiet_guard \gset
+\if :rehearsal_prelock_quiet_guard
+\else
+\echo CONNECTED_REHEARSAL_REQUIRES_INACTIVE_TEST
+\echo CONNECTED_REHEARSAL_PRELOCK_WINDOW_REFUSED
+ROLLBACK;
+SELECT 1/0 AS rehearsal_prelock_window_overlap;
+\endif
 SELECT pg_try_advisory_xact_lock(hashtextextended('nexus-connected-acl-rehearsal-20261114',0)) AS rehearsal_lock_ok \gset
 \if :rehearsal_lock_ok
 \else
@@ -56,7 +69,7 @@ WITH tables AS (
  'defaults',(SELECT jsonb_agg(jsonb_build_array(d.defaclrole,d.defaclnamespace,d.defaclobjtype,d.defaclacl::text) ORDER BY d.defaclrole,d.defaclnamespace,d.defaclobjtype) FROM pg_default_acl d JOIN pg_namespace n ON n.oid=d.defaclnamespace WHERE n.nspname IN ('public','morpheus_changes_v1','nexus_pilot_refresh_v1','nexus_google_write_policy_v1'))
  ) AS value
 ) SELECT md5(value::text) AS before_catalog_hash FROM summary \gset
-SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE opens_at<=clock_timestamp() AND closes_at>clock_timestamp())
+SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE opens_at<:'rehearsal_lock_deadline'::timestamptz AND closes_at>clock_timestamp())
  AND COALESCE((SELECT bool_and(create_authorized IS FALSE AND refresh_authorized IS FALSE AND cancel_authorized IS FALSE AND reschedule_authorized IS FALSE) FROM nexus_google_write_policy_v1.policies),true)
  AS rehearsal_quiet_guard \gset
 \if :rehearsal_quiet_guard
