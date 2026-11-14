@@ -6,7 +6,7 @@ The default text search configuration will be set to "english".
 
 Data page checksums are disabled.
 
-creating directory /tmp/nexus-change-schema-j90snvc7/data ... ok
+creating directory /tmp/nexus-change-schema-4pl_z1sn/data ... ok
 creating subdirectories ... ok
 selecting dynamic shared memory implementation ... posix
 selecting default max_connections ... 100
@@ -19,162 +19,162 @@ syncing data to disk ... ok
 
 Success. You can now start the database server using:
 
-    /workspace/scratch/215c46763933/pgtools/pgserver/pginstall/bin/pg_ctl -D /tmp/nexus-change-schema-j90snvc7/data -l logfile start
+    /workspace/scratch/215c46763933/pgtools/pgserver/pginstall/bin/pg_ctl -D /tmp/nexus-change-schema-4pl_z1sn/data -l logfile start
 
 
 
 CASE definition-0
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:04.930 -03 [19] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:04.931 -03 [19] LOG:  checkpoint complete: wrote 50 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=41, longest=0.001 s, average=0.000 s; distance=175 kB, estimate=175 kB; lsn=0/14C2920, redo lsn=0/14C2920
+backend> backend> 2026-11-14 08:18:14.072 -03 [19] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.072 -03 [19] LOG:  checkpoint complete: wrote 50 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=41, longest=0.001 s, average=0.000 s; distance=175 kB, estimate=175 kB; lsn=0/14C2920, redo lsn=0/14C2920
 
 
 CASE definition-1
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:04.972 -03 [20] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:04.972 -03 [20] LOG:  checkpoint complete: wrote 39 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=31, longest=0.001 s, average=0.000 s; distance=160 kB, estimate=160 kB; lsn=0/14EACC0, redo lsn=0/14EACC0
+backend> backend> 2026-11-14 08:18:14.089 -03 [20] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.090 -03 [20] LOG:  checkpoint complete: wrote 39 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=31, longest=0.001 s, average=0.000 s; distance=160 kB, estimate=160 kB; lsn=0/14EACC0, redo lsn=0/14EACC0
 
 
 CASE definition-2
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:04.984 -03 [21] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:04.984 -03 [21] LOG:  checkpoint complete: wrote 41 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=33, longest=0.001 s, average=0.000 s; distance=162 kB, estimate=162 kB; lsn=0/1513758, redo lsn=0/1513758
+backend> backend> 2026-11-14 08:18:14.129 -03 [21] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.130 -03 [21] LOG:  checkpoint complete: wrote 41 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=33, longest=0.001 s, average=0.000 s; distance=162 kB, estimate=162 kB; lsn=0/1513758, redo lsn=0/1513758
 
 
 CASE definition-3
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.033 -03 [22] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.033 -03 [22] LOG:  checkpoint complete: wrote 34 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=31, longest=0.001 s, average=0.000 s; distance=145 kB, estimate=145 kB; lsn=0/1537DB0, redo lsn=0/1537DB0
+backend> backend> 2026-11-14 08:18:14.172 -03 [22] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.172 -03 [22] LOG:  checkpoint complete: wrote 34 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=31, longest=0.001 s, average=0.000 s; distance=145 kB, estimate=145 kB; lsn=0/1537DB0, redo lsn=0/1537DB0
 
 
 CASE definition-4
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.049 -03 [23] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.050 -03 [23] LOG:  checkpoint complete: wrote 36 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=32, longest=0.001 s, average=0.000 s; distance=163 kB, estimate=163 kB; lsn=0/1560A60, redo lsn=0/1560A60
+backend> backend> 2026-11-14 08:18:14.186 -03 [23] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.186 -03 [23] LOG:  checkpoint complete: wrote 36 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=32, longest=0.001 s, average=0.000 s; distance=163 kB, estimate=163 kB; lsn=0/1560A60, redo lsn=0/1560A60
 
 
 CASE definition-5
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.062 -03 [24] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.062 -03 [24] LOG:  checkpoint complete: wrote 40 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=33, longest=0.001 s, average=0.000 s; distance=149 kB, estimate=149 kB; lsn=0/1585FD8, redo lsn=0/1585FD8
+backend> backend> 2026-11-14 08:18:14.257 -03 [24] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.260 -03 [24] LOG:  checkpoint complete: wrote 40 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.003 s, sync=0.001 s, total=0.004 s; sync files=33, longest=0.001 s, average=0.000 s; distance=149 kB, estimate=149 kB; lsn=0/1585FD8, redo lsn=0/1585FD8
 
 
 CASE definition-6
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.095 -03 [25] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.095 -03 [25] LOG:  checkpoint complete: wrote 33 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=31, longest=0.001 s, average=0.000 s; distance=154 kB, estimate=154 kB; lsn=0/15AC7E8, redo lsn=0/15AC7E8
+backend> backend> 2026-11-14 08:18:14.288 -03 [25] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.289 -03 [25] LOG:  checkpoint complete: wrote 33 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=31, longest=0.001 s, average=0.000 s; distance=154 kB, estimate=154 kB; lsn=0/15AC7E8, redo lsn=0/15AC7E8
 
 
 CASE definition-7
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.141 -03 [26] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.141 -03 [26] LOG:  checkpoint complete: wrote 46 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=35, longest=0.001 s, average=0.000 s; distance=165 kB, estimate=165 kB; lsn=0/15D5FB8, redo lsn=0/15D5FB8
+backend> backend> 2026-11-14 08:18:14.304 -03 [26] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.304 -03 [26] LOG:  checkpoint complete: wrote 46 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=35, longest=0.001 s, average=0.000 s; distance=165 kB, estimate=165 kB; lsn=0/15D5FB8, redo lsn=0/15D5FB8
 
 
 CASE definition-8
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.155 -03 [27] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.155 -03 [27] LOG:  checkpoint complete: wrote 30 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=28, longest=0.001 s, average=0.000 s; distance=148 kB, estimate=148 kB; lsn=0/15FB358, redo lsn=0/15FB358
+backend> backend> 2026-11-14 08:18:14.316 -03 [27] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.317 -03 [27] LOG:  checkpoint complete: wrote 30 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=28, longest=0.001 s, average=0.000 s; distance=148 kB, estimate=148 kB; lsn=0/15FB358, redo lsn=0/15FB358
 
 
 CASE definition-9
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.171 -03 [28] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.171 -03 [28] LOG:  checkpoint complete: wrote 59 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=49, longest=0.001 s, average=0.000 s; distance=203 kB, estimate=203 kB; lsn=0/162E2E0, redo lsn=0/162E2E0
+backend> backend> 2026-11-14 08:18:14.330 -03 [28] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.331 -03 [28] LOG:  checkpoint complete: wrote 59 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=49, longest=0.001 s, average=0.000 s; distance=203 kB, estimate=203 kB; lsn=0/162E2E0, redo lsn=0/162E2E0
 
 
 CASE fixture-migration-sql/trinity_test_booking_claim.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.193 -03 [29] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.193 -03 [29] LOG:  checkpoint complete: wrote 39 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=34, longest=0.001 s, average=0.000 s; distance=173 kB, estimate=173 kB; lsn=0/16596F0, redo lsn=0/16596F0
+backend> backend> 2026-11-14 08:18:14.343 -03 [29] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.343 -03 [29] LOG:  checkpoint complete: wrote 39 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=34, longest=0.001 s, average=0.000 s; distance=173 kB, estimate=173 kB; lsn=0/16596F0, redo lsn=0/16596F0
 
 
 CASE fixture-migration-nexus_integrado/sql/trinity_test_booking_claim_confirmed_v2.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.206 -03 [30] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.207 -03 [30] LOG:  checkpoint complete: wrote 31 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=21, longest=0.001 s, average=0.000 s; distance=113 kB, estimate=113 kB; lsn=0/1675E78, redo lsn=0/1675E78
+backend> backend> 2026-11-14 08:18:14.356 -03 [30] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.356 -03 [30] LOG:  checkpoint complete: wrote 31 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=21, longest=0.001 s, average=0.000 s; distance=113 kB, estimate=113 kB; lsn=0/1675E78, redo lsn=0/1675E78
 
 
 CASE fixture-migration-nexus_integrado/sql/trinity_test_booking_claim_origin_release_v1.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.221 -03 [31] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.221 -03 [31] LOG:  checkpoint complete: wrote 21 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=17, longest=0.001 s, average=0.000 s; distance=76 kB, estimate=76 kB; lsn=0/1688FC0, redo lsn=0/1688FC0
+backend> backend> 2026-11-14 08:18:14.368 -03 [31] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.368 -03 [31] LOG:  checkpoint complete: wrote 21 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=17, longest=0.001 s, average=0.000 s; distance=76 kB, estimate=76 kB; lsn=0/1688FC0, redo lsn=0/1688FC0
 
 
 CASE fixture-migration-nexus_integrado/sql/pilot_shared_create_occupancy_v3.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.233 -03 [32] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.233 -03 [32] LOG:  checkpoint complete: wrote 15 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=13, longest=0.001 s, average=0.000 s; distance=59 kB, estimate=59 kB; lsn=0/1697F48, redo lsn=0/1697F48
+backend> backend> 2026-11-14 08:18:14.396 -03 [32] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.397 -03 [32] LOG:  checkpoint complete: wrote 15 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=13, longest=0.001 s, average=0.000 s; distance=59 kB, estimate=59 kB; lsn=0/1697F48, redo lsn=0/1697F48
 
 
 CASE fixture-migration-nexus_integrado/sql/morpheus_changes_base_extracted.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.248 -03 [33] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.249 -03 [33] LOG:  checkpoint complete: wrote 45 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=48, longest=0.001 s, average=0.000 s; distance=219 kB, estimate=219 kB; lsn=0/16CEE28, redo lsn=0/16CEE28
+backend> backend> 2026-11-14 08:18:14.414 -03 [33] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.415 -03 [33] LOG:  checkpoint complete: wrote 45 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=48, longest=0.001 s, average=0.000 s; distance=219 kB, estimate=219 kB; lsn=0/16CEE28, redo lsn=0/16CEE28
 
 
 CASE fixture-migration-nexus_integrado/sql/morpheus_changes_occupancy_v2.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.263 -03 [34] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.263 -03 [34] LOG:  checkpoint complete: wrote 38 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=25, longest=0.001 s, average=0.000 s; distance=158 kB, estimate=158 kB; lsn=0/16F6788, redo lsn=0/16F6788
+backend> backend> 2026-11-14 08:18:14.435 -03 [34] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.436 -03 [34] LOG:  checkpoint complete: wrote 38 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=25, longest=0.001 s, average=0.000 s; distance=158 kB, estimate=158 kB; lsn=0/16F6788, redo lsn=0/16F6788
 
 
 CASE fixture-migration-nexus_integrado/sql/family_confirmation_provenance_v1.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.280 -03 [35] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.280 -03 [35] LOG:  checkpoint complete: wrote 44 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=32, longest=0.001 s, average=0.000 s; distance=209 kB, estimate=209 kB; lsn=0/172AD70, redo lsn=0/172AD70
+backend> backend> 2026-11-14 08:18:14.453 -03 [35] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.453 -03 [35] LOG:  checkpoint complete: wrote 44 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=32, longest=0.001 s, average=0.000 s; distance=209 kB, estimate=209 kB; lsn=0/172AD70, redo lsn=0/172AD70
 
 
 CASE fixture-migration-nexus_integrado/sql/family_calendar_write_v1.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.299 -03 [36] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.300 -03 [36] LOG:  checkpoint complete: wrote 56 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=43, longest=0.001 s, average=0.000 s; distance=266 kB, estimate=266 kB; lsn=0/176D7B8, redo lsn=0/176D7B8
+backend> backend> 2026-11-14 08:18:14.469 -03 [36] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.470 -03 [36] LOG:  checkpoint complete: wrote 56 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=43, longest=0.001 s, average=0.000 s; distance=266 kB, estimate=266 kB; lsn=0/176D7B8, redo lsn=0/176D7B8
 
 
 CASE fixture-migration-nexus_integrado/sql/family_calendar_availability_v1.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.341 -03 [37] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.341 -03 [37] LOG:  checkpoint complete: wrote 57 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=55, longest=0.001 s, average=0.001 s; distance=306 kB, estimate=306 kB; lsn=0/17BA218, redo lsn=0/17BA218
+backend> backend> 2026-11-14 08:18:14.497 -03 [37] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.497 -03 [37] LOG:  checkpoint complete: wrote 57 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=55, longest=0.001 s, average=0.000 s; distance=306 kB, estimate=306 kB; lsn=0/17BA218, redo lsn=0/17BA218
 
 
 CASE fixture-migration-nexus_integrado/sql/family_calendar_audit_outcomes_v1.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.353 -03 [38] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.354 -03 [38] LOG:  checkpoint complete: wrote 19 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=14, longest=0.001 s, average=0.000 s; distance=85 kB, estimate=85 kB; lsn=0/17CF988, redo lsn=0/17CF988
+backend> backend> 2026-11-14 08:18:14.509 -03 [38] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.509 -03 [38] LOG:  checkpoint complete: wrote 19 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=14, longest=0.001 s, average=0.000 s; distance=85 kB, estimate=85 kB; lsn=0/17CF988, redo lsn=0/17CF988
 
 
 CASE fixture-migration-nexus_integrado/sql/family_pilot_window_twohour_REVIEW_ONLY.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.404 -03 [39] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.404 -03 [39] LOG:  checkpoint complete: wrote 61 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=40, longest=0.001 s, average=0.000 s; distance=294 kB, estimate=294 kB; lsn=0/1819260, redo lsn=0/1819260
+backend> backend> 2026-11-14 08:18:14.525 -03 [39] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.525 -03 [39] LOG:  checkpoint complete: wrote 61 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=40, longest=0.001 s, average=0.000 s; distance=294 kB, estimate=294 kB; lsn=0/1819260, redo lsn=0/1819260
 
 
 CASE fixture-migration-nexus_integrado/sql/pilot_refresh_fence_REVIEW_ONLY.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.418 -03 [40] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.418 -03 [40] LOG:  checkpoint complete: wrote 52 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=44, longest=0.001 s, average=0.000 s; distance=235 kB, estimate=235 kB; lsn=0/1853F68, redo lsn=0/1853F68
+backend> backend> 2026-11-14 08:18:14.541 -03 [40] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.541 -03 [40] LOG:  checkpoint complete: wrote 52 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=44, longest=0.001 s, average=0.000 s; distance=235 kB, estimate=235 kB; lsn=0/1853F68, redo lsn=0/1853F68
 
 
 CASE catalog-before_changes
@@ -182,31 +182,31 @@ CASE catalog-before_changes
 PostgreSQL stand-alone backend 16.2
 backend> 	 1: catalog_hex	(typeid = 25, len = -1, typmod = -1, byval = f)
 	----
-	 1: catalog_hex = "[snapshot retained in change-schema-expected-catalog-20261114.json]"	(typeid = 25, len = -1, typmod = -1, byval = f)
+	 1: catalog_hex = "[snapshot retained separately]"	(typeid = 25, len = -1, typmod = -1, byval = f)
 	----
-backend> 2026-11-14 08:13:05.440 -03 [41] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.440 -03 [41] LOG:  checkpoint complete: wrote 25 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=14, longest=0.001 s, average=0.000 s; distance=30 kB, estimate=30 kB; lsn=0/185B950, redo lsn=0/185B950
+backend> 2026-11-14 08:18:14.563 -03 [41] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.563 -03 [41] LOG:  checkpoint complete: wrote 27 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=15, longest=0.001 s, average=0.000 s; distance=30 kB, estimate=30 kB; lsn=0/185B950, redo lsn=0/185B950
 
 
 CASE cancel-review-wrapper
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.458 -03 [42] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.459 -03 [42] LOG:  checkpoint complete: wrote 65 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=46, longest=0.001 s, average=0.000 s; distance=341 kB, estimate=341 kB; lsn=0/18B1120, redo lsn=0/18B1120
+backend> backend> 2026-11-14 08:18:14.583 -03 [42] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.584 -03 [42] LOG:  checkpoint complete: wrote 65 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=46, longest=0.001 s, average=0.000 s; distance=341 kB, estimate=341 kB; lsn=0/18B1120, redo lsn=0/18B1120
 
 
 CASE cancel-review-rolled-back
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.474 -03 [43] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.475 -03 [43] LOG:  checkpoint complete: wrote 12 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=9, longest=0.001 s, average=0.000 s; distance=13 kB, estimate=13 kB; lsn=0/18B4888, redo lsn=0/18B4888
+backend> backend> 2026-11-14 08:18:14.639 -03 [43] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.639 -03 [43] LOG:  checkpoint complete: wrote 12 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=9, longest=0.001 s, average=0.000 s; distance=13 kB, estimate=13 kB; lsn=0/18B4888, redo lsn=0/18B4888
 
 
 CASE fixture-migration-nexus_integrado/sql/family_cancel_integration_v3.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.494 -03 [44] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.495 -03 [44] LOG:  checkpoint complete: wrote 60 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=44, longest=0.001 s, average=0.000 s; distance=334 kB, estimate=334 kB; lsn=0/19081A8, redo lsn=0/19081A8
+backend> backend> 2026-11-14 08:18:14.658 -03 [44] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.658 -03 [44] LOG:  checkpoint complete: wrote 60 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=44, longest=0.001 s, average=0.000 s; distance=334 kB, estimate=334 kB; lsn=0/19081A8, redo lsn=0/19081A8
 
 
 CASE catalog-after_cancel
@@ -214,31 +214,31 @@ CASE catalog-after_cancel
 PostgreSQL stand-alone backend 16.2
 backend> 	 1: catalog_hex	(typeid = 25, len = -1, typmod = -1, byval = f)
 	----
-	 1: catalog_hex = "[snapshot retained in change-schema-expected-catalog-20261114.json]"	(typeid = 25, len = -1, typmod = -1, byval = f)
+	 1: catalog_hex = "[snapshot retained separately]"	(typeid = 25, len = -1, typmod = -1, byval = f)
 	----
-backend> 2026-11-14 08:13:05.513 -03 [45] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.513 -03 [45] LOG:  checkpoint complete: wrote 17 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=11, longest=0.001 s, average=0.000 s; distance=32 kB, estimate=32 kB; lsn=0/19104E0, redo lsn=0/19104E0
+backend> 2026-11-14 08:18:14.676 -03 [45] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.676 -03 [45] LOG:  checkpoint complete: wrote 18 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=11, longest=0.001 s, average=0.000 s; distance=32 kB, estimate=32 kB; lsn=0/19104E0, redo lsn=0/19104E0
 
 
 CASE reschedule-review-wrapper
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.526 -03 [46] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.526 -03 [46] LOG:  checkpoint complete: wrote 24 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=20, longest=0.001 s, average=0.000 s; distance=121 kB, estimate=121 kB; lsn=0/192EA98, redo lsn=0/192EA98
+backend> backend> 2026-11-14 08:18:14.689 -03 [46] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.689 -03 [46] LOG:  checkpoint complete: wrote 24 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=20, longest=0.001 s, average=0.000 s; distance=121 kB, estimate=121 kB; lsn=0/192EA98, redo lsn=0/192EA98
 
 
 CASE reschedule-review-rolled-back
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.541 -03 [47] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.542 -03 [47] LOG:  checkpoint complete: wrote 7 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=5, longest=0.001 s, average=0.000 s; distance=7 kB, estimate=7 kB; lsn=0/1930958, redo lsn=0/1930958
+backend> backend> 2026-11-14 08:18:14.703 -03 [47] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.704 -03 [47] LOG:  checkpoint complete: wrote 7 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=5, longest=0.001 s, average=0.000 s; distance=7 kB, estimate=7 kB; lsn=0/1930958, redo lsn=0/1930958
 
 
 CASE fixture-migration-nexus_integrado/sql/family_reschedule_integration_v3.sql
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.556 -03 [48] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.556 -03 [48] LOG:  checkpoint complete: wrote 27 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=21, longest=0.001 s, average=0.000 s; distance=125 kB, estimate=125 kB; lsn=0/19500D8, redo lsn=0/19500D8
+backend> backend> 2026-11-14 08:18:14.717 -03 [48] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.718 -03 [48] LOG:  checkpoint complete: wrote 27 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=21, longest=0.001 s, average=0.000 s; distance=125 kB, estimate=125 kB; lsn=0/19500D8, redo lsn=0/19500D8
 
 
 CASE catalog-after_reschedule
@@ -246,96 +246,96 @@ CASE catalog-after_reschedule
 PostgreSQL stand-alone backend 16.2
 backend> 	 1: catalog_hex	(typeid = 25, len = -1, typmod = -1, byval = f)
 	----
-	 1: catalog_hex = "[snapshot retained in change-schema-expected-catalog-20261114.json]"	(typeid = 25, len = -1, typmod = -1, byval = f)
+	 1: catalog_hex = "[snapshot retained separately]"	(typeid = 25, len = -1, typmod = -1, byval = f)
 	----
-backend> 2026-11-14 08:13:05.572 -03 [49] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.572 -03 [49] LOG:  checkpoint complete: wrote 10 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=7, longest=0.001 s, average=0.000 s; distance=7 kB, estimate=7 kB; lsn=0/1951F80, redo lsn=0/1951F80
+backend> 2026-11-14 08:18:14.736 -03 [49] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.736 -03 [49] LOG:  checkpoint complete: wrote 10 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=7, longest=0.001 s, average=0.000 s; distance=7 kB, estimate=7 kB; lsn=0/1951F80, redo lsn=0/1951F80
 
 
 CASE default-disabled-policy-columns
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.587 -03 [50] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.587 -03 [50] LOG:  checkpoint complete: wrote 6 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=6 kB, estimate=6 kB; lsn=0/1953830, redo lsn=0/1953830
+backend> backend> 2026-11-14 08:18:14.759 -03 [50] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.759 -03 [50] LOG:  checkpoint complete: wrote 6 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=6 kB, estimate=6 kB; lsn=0/1953830, redo lsn=0/1953830
 
 
 CASE deferred-source-foreign-keys
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.599 -03 [51] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.599 -03 [51] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=2, longest=0.001 s, average=0.001 s; distance=0 kB, estimate=0 kB; lsn=0/19538A8, redo lsn=0/19538A8
+backend> backend> 2026-11-14 08:18:14.771 -03 [51] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.771 -03 [51] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=2, longest=0.001 s, average=0.001 s; distance=0 kB, estimate=0 kB; lsn=0/19538A8, redo lsn=0/19538A8
 
 
 CASE occupancy-constraints
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.623 -03 [52] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.623 -03 [52] LOG:  checkpoint complete: wrote 9 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/1953920, redo lsn=0/1953920
+backend> backend> 2026-11-14 08:18:14.782 -03 [52] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.782 -03 [52] LOG:  checkpoint complete: wrote 9 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/1953920, redo lsn=0/1953920
 
 
 CASE confirmation-before-source-same-transaction
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.635 -03 [53] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.635 -03 [53] LOG:  checkpoint complete: wrote 16 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=10, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1954020, redo lsn=0/1954020
+backend> backend> 2026-11-14 08:18:14.795 -03 [53] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.795 -03 [53] LOG:  checkpoint complete: wrote 16 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=10, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1954020, redo lsn=0/1954020
 
 
 CASE missing-source-rejected
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.645 -03 [54] ERROR:  insert or update on table "nexus_family_cancel_confirmations" violates foreign key constraint "nexus_family_cancel_confirmat_clinic_id_requested_event_co_fkey"
-2026-11-14 08:13:05.645 -03 [54] DETAIL:  Key (clinic_id, requested_event, contact_digest)=(wrong-sender, cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) is not present in table "nexus_family_pilot_events".
-2026-11-14 08:13:05.645 -03 [54] STATEMENT:  BEGIN;INSERT INTO public.nexus_family_cancel_confirmations(clinic_id,contact_digest,challenge,snapshot_json,requested_event,expires_at) VALUES('wrong-sender',repeat('a',64),repeat('b',32),'{}',repeat('c',64),clock_timestamp()+interval '5 minutes');COMMIT;
+backend> backend> 2026-11-14 08:18:14.806 -03 [54] ERROR:  insert or update on table "nexus_family_cancel_confirmations" violates foreign key constraint "nexus_family_cancel_confirmat_clinic_id_requested_event_co_fkey"
+2026-11-14 08:18:14.806 -03 [54] DETAIL:  Key (clinic_id, requested_event, contact_digest)=(wrong-sender, cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc, aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa) is not present in table "nexus_family_pilot_events".
+2026-11-14 08:18:14.806 -03 [54] STATEMENT:  BEGIN;INSERT INTO public.nexus_family_cancel_confirmations(clinic_id,contact_digest,challenge,snapshot_json,requested_event,expires_at) VALUES('wrong-sender',repeat('a',64),repeat('b',32),'{}',repeat('c',64),clock_timestamp()+interval '5 minutes');COMMIT;
 	
-2026-11-14 08:13:05.645 -03 [54] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.645 -03 [54] LOG:  checkpoint complete: wrote 7 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=6, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1954528, redo lsn=0/1954528
+2026-11-14 08:18:14.806 -03 [54] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.806 -03 [54] LOG:  checkpoint complete: wrote 7 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=6, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1954528, redo lsn=0/1954528
 
 
 CASE failed-commit-retains-no-orphan
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.656 -03 [55] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.656 -03 [55] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=4, longest=0.001 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/19545A0, redo lsn=0/19545A0
+backend> backend> 2026-11-14 08:18:14.817 -03 [55] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.817 -03 [55] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=4, longest=0.001 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/19545A0, redo lsn=0/19545A0
 
 
 CASE record-confirmation
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.667 -03 [56] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.668 -03 [56] LOG:  checkpoint complete: wrote 9 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=8, longest=0.001 s, average=0.000 s; distance=2 kB, estimate=2 kB; lsn=0/1954DE0, redo lsn=0/1954DE0
+backend> backend> 2026-11-14 08:18:14.831 -03 [56] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.831 -03 [56] LOG:  checkpoint complete: wrote 9 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=8, longest=0.001 s, average=0.001 s; distance=2 kB, estimate=2 kB; lsn=0/1954DE0, redo lsn=0/1954DE0
 
 
 CASE confirmed-update-rejected
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.682 -03 [57] ERROR:  Confirmed cancellation is immutable
-2026-11-14 08:13:05.682 -03 [57] CONTEXT:  PL/pgSQL function nexus_family_cancel_immutable_v3() line 5 at RAISE
-2026-11-14 08:13:05.682 -03 [57] STATEMENT:  UPDATE public.nexus_family_cancel_confirmations SET confirmation_digest=repeat('f',64) WHERE clinic_id='fixture';
+backend> backend> 2026-11-14 08:18:14.843 -03 [57] ERROR:  Confirmed cancellation is immutable
+2026-11-14 08:18:14.843 -03 [57] CONTEXT:  PL/pgSQL function nexus_family_cancel_immutable_v3() line 5 at RAISE
+2026-11-14 08:18:14.843 -03 [57] STATEMENT:  UPDATE public.nexus_family_cancel_confirmations SET confirmation_digest=repeat('f',64) WHERE clinic_id='fixture';
 	
-2026-11-14 08:13:05.682 -03 [57] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.682 -03 [57] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1955230, redo lsn=0/1955230
+2026-11-14 08:18:14.843 -03 [57] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.843 -03 [57] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1955230, redo lsn=0/1955230
 
 
 CASE confirmed-delete-rejected
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.693 -03 [58] ERROR:  Confirmed cancellation is immutable
-2026-11-14 08:13:05.693 -03 [58] CONTEXT:  PL/pgSQL function nexus_family_cancel_immutable_v3() line 4 at RAISE
-2026-11-14 08:13:05.693 -03 [58] STATEMENT:  DELETE FROM public.nexus_family_cancel_confirmations WHERE clinic_id='fixture';
+backend> backend> 2026-11-14 08:18:14.854 -03 [58] ERROR:  Confirmed cancellation is immutable
+2026-11-14 08:18:14.854 -03 [58] CONTEXT:  PL/pgSQL function nexus_family_cancel_immutable_v3() line 4 at RAISE
+2026-11-14 08:18:14.854 -03 [58] STATEMENT:  DELETE FROM public.nexus_family_cancel_confirmations WHERE clinic_id='fixture';
 	
-2026-11-14 08:13:05.693 -03 [58] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.693 -03 [58] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1955680, redo lsn=0/1955680
+2026-11-14 08:18:14.854 -03 [58] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.854 -03 [58] LOG:  checkpoint complete: wrote 4 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=3, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1955680, redo lsn=0/1955680
 
 
 CASE explicit-data-rollback
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.703 -03 [59] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.703 -03 [59] LOG:  checkpoint complete: wrote 6 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=5, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1955B90, redo lsn=0/1955B90
+backend> backend> 2026-11-14 08:18:14.866 -03 [59] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.866 -03 [59] LOG:  checkpoint complete: wrote 6 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=5, longest=0.001 s, average=0.000 s; distance=1 kB, estimate=1 kB; lsn=0/1955B90, redo lsn=0/1955B90
 
 
 CASE no-data-after-rollback
 
 PostgreSQL stand-alone backend 16.2
-backend> backend> 2026-11-14 08:13:05.713 -03 [60] LOG:  checkpoint starting: shutdown immediate
-2026-11-14 08:13:05.714 -03 [60] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=4, longest=0.001 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/1955C08, redo lsn=0/1955C08
+backend> backend> 2026-11-14 08:18:14.876 -03 [60] LOG:  checkpoint starting: shutdown immediate
+2026-11-14 08:18:14.876 -03 [60] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.001 s, sync=0.001 s, total=0.001 s; sync files=4, longest=0.001 s, average=0.000 s; distance=0 kB, estimate=0 kB; lsn=0/1955C08, redo lsn=0/1955C08
