@@ -15,7 +15,10 @@ FIELDS=('operator_id','clinic_id','calendar_id','google_account','professional_i
 SCOPE_FIELDS=('operator_id','clinic_id','calendar_id','google_account','service_id','professional_id','unit_id')
 
 
-def plan_renewal(*, fields, policy, approved, credential_ref, now, session_expires_at):
+def plan_renewal(*, fields, policy, approved, credential_ref, now, session_expires_at,
+        authorization_profile='two-hour-v1'):
+    if authorization_profile not in ('two-hour-v1','twenty-four-hour-v1'):
+        raise ValueError('Explicit bounded authorization profile required')
     if type(fields) is not dict or set(fields)!=set(FIELDS):raise ValueError('Exact binding required')
     if any(type(v) is not str or not v or len(v)>512 for v in fields.values()):raise ValueError('Invalid binding')
     if type(policy) is not CurrentWritePolicy or type(approved) is not ApprovedServiceConfig:raise ValueError('Verified records required')
@@ -37,7 +40,8 @@ def plan_renewal(*, fields, policy, approved, credential_ref, now, session_expir
         raise ValueError('Invalid revision or digest')
     for ref in (policy.policy_ref,policy.consent_ref,approved.source_ref):
         if type(ref) is not str or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}',ref):raise ValueError('Invalid provenance')
-    expiry=min(now+timedelta(hours=2),session_expires_at,c.valid_until)
+    duration=86400 if authorization_profile=='twenty-four-hour-v1' else 7200
+    expiry=min(now+timedelta(seconds=duration),session_expires_at,c.valid_until)
     if expiry-now<timedelta(minutes=15):raise ValueError('Insufficient coverage')
     payload={k:fields[k] for k in SCOPE_FIELDS if k!='service_id'}
     payload['service_id']='consulta-piloto'
@@ -45,3 +49,4 @@ def plan_renewal(*, fields, policy, approved, credential_ref, now, session_expir
     return dict(expected_policy_revision=policy.revision,expires_at=expiry,scope_payload=payload,
         preserved_policy_payload=dict(fields,policy_ref=policy.policy_ref,consent_ref=policy.consent_ref,credential_ref=policy.credential_ref),
         action_flags=dict(create_authorized=True,refresh_authorized=True,cancel_authorized=True,reschedule_authorized=True))
+
