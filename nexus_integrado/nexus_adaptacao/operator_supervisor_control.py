@@ -153,7 +153,7 @@ class OperatorSupervisorControl:
             now=self._clock()
             if (type(now) is not datetime or now.tzinfo is None or context.expires_at.tzinfo is None
                     or now>=deadline or deadline>context.expires_at
-                    or (self._two_hour_profile and now>=deadline-timedelta(seconds=7200))):raise ValueError()
+                    or (self._two_hour_profile and now>=deadline-timedelta(seconds=self._builder.duration_seconds))):raise ValueError()
             expiry=Timer((deadline-now).total_seconds(),self._retire,args=(host,));expiry.daemon=True
             with self._lock:
                 if self._closed or self._host is not None:raise ValueError()
