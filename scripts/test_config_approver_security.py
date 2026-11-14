@@ -26,7 +26,7 @@ RELATIONS={
  'nexus_approved_service_config_v1.revisions':{'INSERT':{'binding_hash','revision','source_ref','config_digest','valid_from','valid_until','approved_at','supersedes_revision','key_id','nonce','ciphertext'}}}
 
 
-def strict_audit(cur,*,owner=scope.OWNER,login=False,expiry=None):
+def strict_audit(cur,*,owner=scope.OWNER,login=False,expiry=None,head_timestamp_update=False):
     raw=SOURCE.read_bytes()
     if hashlib.sha256(raw).hexdigest()!=SOURCE_SHA:raise PermissionError('Pinned structure source required')
     expected_body=re.search(r'CREATE FUNCTION nexus_service_config_admin_v1.lock_grant_for_approval.*?AS \$\$(.*?)\$\$;',raw.decode(),re.S).group(1)
@@ -46,6 +46,8 @@ def strict_audit(cur,*,owner=scope.OWNER,login=False,expiry=None):
     cur.execute("SELECT EXISTS(SELECT 1 FROM pg_namespace n CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl,acldefault('n',n.nspowner))) a WHERE n.nspname='nexus_service_config_admin_v1' AND (a.grantee NOT IN (%s::regrole,%s::regrole) OR a.grantee=%s::regrole AND (a.privilege_type<>'USAGE' OR a.is_grantable)))",(owner,ROLE,ROLE))
     if cur.fetchone()!=(False,):raise PermissionError('Public or extra authority schema grant')
     for relation,allowed in RELATIONS.items():
+        if head_timestamp_update and relation=='nexus_approved_service_config_v1.heads':
+            allowed=dict(allowed,UPDATE={'revision','updated_at'})
         schema,table=relation.split('.')
         # The historical runtime auditor embeds its runtime role in the table
         # and column predicates. Bind that fixed literal to this reviewed role
@@ -123,8 +125,8 @@ def activate(cur,*,cipher,index,fields,password,owner=scope.OWNER):
     return dict(locator=locator,revision=revision,starts=starts,expiry=expiry,payload=payload)
 
 
-def verify_grant(cur,*,cipher,record,owner=scope.OWNER):
-    strict_audit(cur,owner=owner,login=True,expiry=record['expiry'])
+def verify_grant(cur,*,cipher,record,owner=scope.OWNER,head_timestamp_update=False):
+    strict_audit(cur,owner=owner,login=True,expiry=record['expiry'],head_timestamp_update=head_timestamp_update)
     cur.execute('SELECT revision,valid_from,valid_until,permission_enabled,paused,revoked,key_id,nonce,ciphertext FROM nexus_service_config_admin_v1.grants WHERE binding_hash=%s',(record['locator'],))
     row=cur.fetchone()
     if row is None or row[:6]!=(record['revision'],record['starts'],record['expiry'],True,False,False):
@@ -133,3 +135,4 @@ def verify_grant(cur,*,cipher,record,owner=scope.OWNER):
         raise PermissionError('Scoped authority envelope changed')
     cur.execute('SELECT count(*)=1 AND max(valid_until)>clock_timestamp() FROM nexus_service_config_admin_v1.grants')
     if cur.fetchone()!=(True,):raise PermissionError('Authority expiry or count changed')
+
