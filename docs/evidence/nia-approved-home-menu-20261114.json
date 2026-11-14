@@ -1,0 +1,51 @@
+{
+  "recorded_at_utc": "2026-11-14T05:58:10.112Z",
+  "issue": 236,
+  "base_commit": "00262b069348d2ceae37051c5ec281fae6d5b30d",
+  "state": "IMPLEMENTED_DEFAULT_OFF_NOT_DEPLOYED",
+  "flag": "NEXUS_NIA_HOME_MENU_ENABLED",
+  "actions": [
+    "Agendar consulta",
+    "Remarcar consulta",
+    "Cancelar consulta",
+    "Outras informações"
+  ],
+  "transport": "existing persisted interactive sender; native list",
+  "validation": {
+    "selected_run": 548,
+    "passed": 547,
+    "skipped": 1,
+    "new_menu_tests": 18,
+    "skipped_reason": "Existing concurrent PostgreSQL test: host forbids listening Unix sockets",
+    "external_meta": "mocked",
+    "actual_handset": false,
+    "full_repository_suite": false
+  },
+  "properties": [
+    "Signed ingress and existing consent/window checks retained",
+    "Exact native menu validation independent of slot validation",
+    "Questionnaire starts without booking",
+    "Changes delegate to existing protected prompt and separate confirmation",
+    "Menu opening preserves booked/pending state",
+    "Copied IDs and wrong-stage navigation cannot confirm a slot",
+    "Exact typed action labels supported",
+    "Disabled menu payload does not consume a send claim or become text",
+    "Existing durable sender commits before one mocked provider attempt",
+    "Navigation IDs confer no booking authority"
+  ],
+  "external_side_effects": {
+    "deployments": 0,
+    "messages": 0,
+    "credential_copies": 0,
+    "calendar_calls": 0,
+    "database_migrations": 0
+  },
+  "pending": [
+    "Authorized handset rendering and each response",
+    "Complete approved image plus text/audio/list welcome sequence",
+    "Authorized integrated owner path",
+    "Existing ACL/concurrency and slow-provider review",
+    "Professional approval and full live booking/change/cancel acceptance",
+    "Speech input/transcription"
+  ]
+}

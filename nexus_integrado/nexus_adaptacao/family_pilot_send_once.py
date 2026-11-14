@@ -99,7 +99,8 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             # Disabled/malformed slot messages never become text or leak IDs.
             from .family_pilot_buttons import build_prepared_reply_payload
             outbound = build_prepared_reply_payload(sender, reply, row[2],
-                interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1")
+                interactive=env.get("NEXUS_META_FAMILY_INTERACTIVE_BUTTONS_ENABLED") == "1",
+                home_menu_enabled=env.get('NEXUS_NIA_HOME_MENU_ENABLED') == '1')
             cur.execute("""UPDATE nexus_family_pilot_events
                 SET delivery_state='attempted'
                 WHERE clinic_id=%s AND event_digest=%s
