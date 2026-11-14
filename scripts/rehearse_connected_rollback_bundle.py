@@ -13,7 +13,7 @@ PROPOSAL = private.HERE/'activation/CURRENT_TARGET_CONNECTED_REHEARSAL_ROLLBACK_
 def fixture(source):
     if re.search(r'(?m)^COMMIT\s*;',source) or len(re.findall(r'(?m)^BEGIN;',source))!=1:
         raise PermissionError('One rollback-only transaction required')
-    if '\nROLLBACK;\nWITH tables AS (' not in source or not source.rstrip().endswith('\\endif'):
+    if not re.search(r'ROLLBACK;\n(?:--[^\n]*\n)*SET search_path=pg_catalog;\nWITH tables AS \(',source) or not source.rstrip().endswith('\\endif'):
         raise PermissionError('Required rollback followed by catalog verification')
     replacements={"'nexus_whatsapp_inbox_teste'":"'nexus_test'","'nexus_inbox_teste'":"'fixture_private_owner'","COALESCE((SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()),false)":f"(current_setting('server_version_num')::int={acl.FIXTURE_VERSION})",'AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())':f"AND current_setting('server_version_num')::int={acl.FIXTURE_VERSION}","'nexus-piloto'":"'clinic'"}
     for old,new in replacements.items():
@@ -55,6 +55,12 @@ class RollbackBundleCases(unittest.TestCase):
         self.assertNotEqual(result.returncode,0)
         self.assertIn('FINAL_CATALOG_GUARD_FAILED',result.stdout)
         self.assertNotIn('CONNECTED_REHEARSAL_ROLLBACK_VERIFIED',result.stdout)
+        self.check_unchanged(before)
+    def test_04_catalog_only_wrapper_search_path_preserves_fingerprint(self):
+        before=private.snapshot()
+        result=private.execute(fixture(self.source),client_options='-c search_path=pg_catalog')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertIn('CONNECTED_REHEARSAL_ROLLBACK_VERIFIED',result.stdout)
         self.check_unchanged(before)
 
 def run():
