@@ -2,6 +2,9 @@
 **Auditoria:** 08/11/2026, noite BRT. **Uso interno / NÃO AUTORIZA ENVIO.** Fonte de verdade: [matriz original](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md), [pesquisa #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [roteiros #169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169). Identificador desta consolidação: `ORACULO-PAINEL30-PRONTIDAO-20261108-2351`.
 
 ## Como ler
+
+> **Conciliação 14/11/2026, 01h50 BRT — `ORACULO-QA-PAINEL-20261114-0150`:** este painel recebeu correção de duas linhas desatualizadas. **C01** não deve continuar classificado como *WhatsApp nunca comprovado*: a [página própria](https://odontoconsultoria.com.br/google-ads-para-dentistas/) e seu CTA de WhatsApp (11) 99504-5140 foram reabertos sem enviar; entretanto o CTA é de contratação, e autorização/linha NEXUS e interlocutor de pesquisa seguem pendentes. **A10** não deve continuar na fila "alternativa" sem ressalva: a [auditoria de identidade/CNPJ](NEXUS_ORACULO_A10_ALERTA_DOCUMENTAL_CNPJ_2026-11-13_0952.md) impõe HOLD até conciliação documental. As evidências de **R01 Pronew** (foco em ensino; sem prova de gestor de clínica), **A08 Bellato & Araujo** (WA comercial 11 91330-1328) e **C13 Prof. Marcos Rocha** (WA de captação 11 2502-0806; reserva histórica) também foram confrontadas com fontes oficiais nesta rodada, **sem recadastro ou mudança de prioridade**. Preservados 10R+10A+10C, reservas e demais históricos. **0 D0/ligação/gasto**; dois dias úteis de espera não começaram.
+
 **DOCUMENTADO ≠ ELEGÍVEL ≠ ABORDADO.** Os 30 códigos abaixo são **30 oportunidades documentadas**, não 30 profissionais qualificados, parceiros, conversas ou interesses. **WA fonte** = WhatsApp público informado em fonte da organização/associação (alguns apenas históricos; conferir fonte antes de usar); **TEL** = contato telefônico sem comprovação de WhatsApp; **HOLD** = não incluir na primeira abordagem por dados conflitantes, nicho incerto ou concorrência. Nenhum responsável de parcerias/pesquisa confirmou aceite. **D0 reais desta frente: zero comprovado nesta auditoria.**
 
 ## R — dez registros canônicos (representantes e fornecedores)
@@ -30,12 +33,12 @@
 | A07 | Vision Tax/Gerencie Odonto, SP | WA com divergência histórica | **HOLD concorrência**: oferta funcional sobreposta com NEXUS. |
 | A08 | Bellato & Araujo, SP | WA comercial (11) 91330-1328 | **ALTERNATIVA**; não usar número 99780-4971 da ficha antiga. |
 | A09 | TR Contabilidade, Jundiaí | TEL (11) 3379-0621/0622; 4521-5567 | **HOLD WA**: atende dentistas segundo site, mas não publica WhatsApp comprovado. |
-| A10 | Advanced Contábil Saúde, SP | WA (11) 94483-2868 | **ALTERNATIVA**; planos para consultórios e clínicas no site, sem comprovar carteira/aceite. |
+| A10 | Advanced Contábil Saúde, SP | WA institucional (11) 94483-2868 (fonte histórica) | **HOLD IDENTIDADE/CNPJ — NÃO ABORDAR**: divergência entre identificação jurídica no domínio e cadastro de terceiros já registrada na [auditoria documental de 13/11](NEXUS_ORACULO_A10_ALERTA_DOCUMENTAL_CNPJ_2026-11-13_0952.md). Resolver vínculo cadastral por documentação confiável antes de D0; sem alegar fraude. |
 
 ## C — dez registros canônicos (consultoria de gestão)
 | ID | Organização e base | Canal público documentado | Filtro para Úrsula |
 |---|---|---|---|
-| C01 | Odonto Consultoria/Leonardo Kanzawa, SP | **TEL (11) 99504-5140; WhatsApp NÃO comprovado**; `leonardo@odontoconsultoria.com.br` | **HOLD para D0 WhatsApp**: site oficial divulga telefone/e-mail, mas não CTA WhatsApp verificado. Mantém-se como ID canônico de pesquisa, sem presumir canal; há possível sobreposição em sistemas. |
+| C01 | Odonto Consultoria/Leonardo Kanzawa, SP | **WA de venda/consultoria (11) 99504-5140** confirmado em CTA de artigo oficial; `leonardo@odontoconsultoria.com.br` | **CANAL DOCUMENTADO, D0 NÃO AUTORIZADO**: [artigo oficial com CTA](https://odontoconsultoria.com.br/google-ads-para-dentistas/) → WhatsApp `phone=5511995045140` reaberto em 14/11; o texto pré-preenchido é de contratação e NÃO deve ser enviado. Não demonstrado responsável por pesquisa/parcerias, aceite ou relação de colaboração. Cautela com implantação de sistemas: não compartilhar arquitetura NIA. |
 | C02 | Gestão VPRO/Leandro Harada, SP | WA (11) 96577-6388 | **HOLD — CONFLITO DE INTERESSES POTENCIAL E CANAL DE VENDAS**: vínculo societário histórico documentado com a Gestão VPRO.IA (software de gestão com IA); formulário e CTA são para contratação, não pesquisa. Não revelar escopo, roadmap ou arquitetura do NEXUS. C13 é reserva já existente, não substituição automática. |
 | C03 | Zenith/ZenithApp | Canal de pesquisa não confirmado | **HOLD concorrência**: WhatsApp/agenda anunciados. |
 | C04 | Telivra | WA (12) 98856-2570 histórico | **HOLD concorrência**: confirmações e lista de espera anunciadas. |
