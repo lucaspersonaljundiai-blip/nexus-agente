@@ -1,5 +1,15 @@
 # Projeto NEXUS — cartão de triagem para Úrsula (sem envio)
 
+## Cartão pronto para Úrsula — 14/11/2026 ~06h48 BRT (A04/A05/C07; **NÃO ENVIAR**) <!-- ORACULO-SCRIPTS-A04-A05-C07-20261114-0648 -->
+Três **IDs originais já existentes**, não três novos parceiros. Confirmações documentais e fontes: [painel de prontidão](NEXUS_ORACULO_PAINEIS_30_PRONTIDAO_2026-11-08.md). O sábado 14/11 não é horário recomendado para contato empresarial; linha NEXUS e autorização individual permanecem exigidas.
+
+- **A04 HGA Digital — WA (11) 99740-8446 (fonte oficial redireciona ao WhatsApp):** “Olá, equipe HGA! Sou Úrsula, da equipe do Projeto NEXUS. Vi que vocês atendem clínicas odontológicas. Estamos realizando uma pesquisa breve, sem fins de venda, sobre desafios administrativos de consultórios. Este canal pode indicar alguém da própria equipe para duas perguntas gerais, sem falar de clientes específicos?”
+- **A05 ContCare — WA São Paulo (11) 97465-9213 (não usar canal de Brasília):** “Olá, equipe ContCare! Sou Úrsula, do Projeto NEXUS. Vimos que vocês trabalham com contabilidade para dentistas e clínicas. Estamos ouvindo profissionais desse setor para uma pesquisa de dois minutos, sem compromisso. Há alguém da própria equipe que possa responder duas perguntas? Não solicitamos contatos de pacientes ou clientes.”
+- **C07 HelpDoc — contato institucional (11) 94140-1470; validar se o canal recebe WhatsApp no dia:** “Olá, equipe HelpDoc! Sou Úrsula, do Projeto NEXUS. Vi que vocês atuam com gestão de clínicas. Podemos encaminhar duas perguntas breves sobre desafios administrativos gerais, sem dados de clientes e sem proposta comercial? Qual pessoa da equipe seria adequada?”
+
+**Se aceitarem:** perguntar (1) “Vocês lidam frequentemente com gestores de clínicas odontológicas?” e (2) “Qual dificuldade administrativa aparece com maior frequência, sem identificar clínicas ou pessoas?”. **Se houver recusa**, encerrar e registrar; **se pedirem informação**, explicar apenas que NEXUS é pesquisa sobre agendamento e atendimento odontológico, sem alegar tecnologia pronta. **Se o canal for de vendas**, pedir indicação interna do responsável, sem simular compra, preencher formulário comercial ou adquirir serviço. Nenhum WhatsApp, ligação ou acordo foi feito. **D0=nenhum**; contar 2 dias úteis somente após WhatsApp efetivamente enviado com aprovação e comprovante, e exigir autorização adicional para uma ligação.
+
+
 ## Revalidação de canais e roteiro prático — 14/11/2026 ~05h47 BRT <!-- ORACULO-VALIDACAO-LOCAL-20261114-0547 -->
 **EXECUTADO: pesquisa em fontes próprias e verificação de Gmail, SEM envio.** Revalidação incremental de **três IDs canônicos R05/A02/A03** e da **reserva histórica C13**; nenhum novo lead, aceite, ligação, gasto ou pessoa para prospectar criada. As 30 posições originais permanecem, com HOLD e ressalvas do painel canônico. Fontes reabertas para consulta nesta rodada, sem comprovação de recepção do WhatsApp:
 
