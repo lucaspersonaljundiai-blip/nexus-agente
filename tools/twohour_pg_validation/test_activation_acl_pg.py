@@ -148,7 +148,7 @@ class ActivationACLPG(unittest.TestCase):
                 with runtime() as c:
                     self.assertEqual(c.execute('SELECT count(*) FROM morpheus_changes_v1.applied_events').fetchone(),(1,))
                     self.assertFalse(c.execute("SELECT has_table_privilege(current_user,'morpheus_changes_v1.applied_events','UPDATE') OR has_any_column_privilege(current_user,'morpheus_changes_v1.applied_events','UPDATE')").fetchone()[0])
-    def test_02_cross_clinic_writes_denied_existing_reads_preserved(self):
+    def test_02_cross_clinic_reads_and_writes_denied(self):
         self.activate();self.flow()
         with owner() as c:
             for table,cliniccol in [('morpheus_changes_v1.bookings','clinic'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.applied_events','clinic'),('public.trinity_test_booking_claim','clinic_id')]:
@@ -157,9 +157,16 @@ class ActivationACLPG(unittest.TestCase):
                 if 'booking_id' in row:row['booking_id']='foreign-booking'
                 if 'operation_id' in row:row['operation_id']='f'*64
                 insert(c,table,row)
-        with runtime() as c:
-            for table in ('morpheus_changes_v1.bookings','morpheus_changes_v1.operations','morpheus_changes_v1.applied_events','public.trinity_test_booking_claim'):
+        tables=[('morpheus_changes_v1.bookings','clinic'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.applied_events','clinic'),('public.trinity_test_booking_claim','clinic_id')]
+        with owner() as c:
+            for table,col in tables:
                 self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(2,))
+        with runtime() as c:
+            for table,col in tables:
+                with self.subTest(read_table=table):
+                    self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))
+                    self.assertEqual(c.execute('SELECT '+col+' FROM '+table+' WHERE '+col+"='foreign-clinic'").fetchall(),[])
+                    self.assertEqual(c.execute('SELECT DISTINCT '+col+' FROM '+table+' WHERE '+col+"='foreign-clinic' OR TRUE").fetchall(),[(CLINIC,)])
             for table,col,field in [('morpheus_changes_v1.bookings','clinic','active'),('morpheus_changes_v1.operations','clinic','state'),('public.trinity_test_booking_claim','clinic_id','occupancy_state')]:
                 self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+"='foreign-clinic'").rowcount,0)
         with owner() as c:foreign=dict(c.cursor(row_factory=dict_row).execute("SELECT * FROM morpheus_changes_v1.bookings WHERE clinic='foreign-clinic'").fetchone())
