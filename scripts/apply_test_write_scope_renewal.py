@@ -13,6 +13,7 @@ import apply_real_test_runtime_acl as common
 import run_test_write_scope_once as runner
 scope=common.scope
 FLAG='--owner-authorized-twohour-test-write-scope'
+DAY_FLAG='--owner-authorized-24hour-test-write-scope'
 INSPECT='--inspect-test-write-scope-only'
 
 
@@ -20,7 +21,7 @@ def main():
     con=None;actor=None;commit_attempted=False;stage='authorization_and_inputs'
     result=dict(status='NOT_ATTEMPTED',retry_allowed=False,provider_called=False,pilot_started=False)
     try:
-        if sys.argv[1:] not in ([FLAG],[INSPECT]) or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
+        if sys.argv[1:] not in ([FLAG],[DAY_FLAG],[INSPECT]) or os.environ.get('RENDER_SERVICE_ID')!=scope.SERVICE:raise PermissionError()
         fields=scope.load_binding()
         dsn=os.environ.pop('PILOT_DATABASE_ADMIN_DSN')
         key=base64.b64decode(os.environ.pop('PILOT_BROWSER_ENCRYPTION_KEY_B64'),validate=True)
@@ -67,7 +68,8 @@ def main():
                     roles[role]=dict(total=total,consented=consented)
                 result['test_participant_roles']=roles
             con.rollback()
-        else:result=runner.execute_once(con,cipher=cipher,index=index,fields=fields)
+        else:result=runner.execute_once(con,cipher=cipher,index=index,fields=fields,
+            authorization_profile='twenty-four-hour-v1' if sys.argv[1:]==[DAY_FLAG] else 'two-hour-v1')
     except Exception:
         result=dict(status='REFUSED_BEFORE_COMMIT',retry_allowed=False,provider_called=False,pilot_started=False)
     finally:
@@ -79,3 +81,4 @@ def main():
 
 
 if __name__=='__main__':raise SystemExit(main())
+
