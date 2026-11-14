@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 import rehearse_connected_test_acl_rollback as runner
+import install_empty_private_test_structure as install
 
 class ExecutionBoundary(unittest.TestCase):
     def config(self):
@@ -55,5 +56,22 @@ class ExecutionBoundary(unittest.TestCase):
         self.assertNotIn('\nCOMMIT;',text)
         self.assertEqual(text.count('\nBEGIN;'),1)
         self.assertIn('CONNECTED_REHEARSAL_ROLLBACK_VERIFIED',text)
+    def test_permanent_mode_requires_its_own_flag(self):
+        out=io.StringIO()
+        with patch.object(sys,'argv',['install',runner.FLAG]),patch.dict(os.environ,{'RENDER_SERVICE_ID':runner.SERVICE}),patch.object(runner,'execute') as child,contextlib.redirect_stdout(out):
+            self.assertEqual(install.main(),1)
+            child.assert_not_called()
+        self.assertIn('NOT_ATTEMPTED',out.getvalue())
+    def test_permanent_mode_wrong_service_does_not_connect(self):
+        with patch.object(sys,'argv',['install',install.FLAG]),patch.dict(os.environ,{'RENDER_SERVICE_ID':'wrong'}),patch.object(runner,'execute') as child,contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(install.main(),1)
+            child.assert_not_called()
+    def test_uncertain_permanent_commit_is_not_retried(self):
+        out=io.StringIO()
+        with patch.object(sys,'argv',['install',install.FLAG]),patch.dict(os.environ,{'RENDER_SERVICE_ID':runner.SERVICE,'PILOT_DATABASE_ADMIN_DSN':'fixture'}),patch.object(install.shutil,'which',return_value='/fixture/psql'),patch('psycopg.conninfo.conninfo_to_dict',return_value=self.config()),patch.object(runner,'execute',return_value=False) as child,contextlib.redirect_stdout(out):
+            self.assertEqual(install.main(),1)
+            self.assertEqual(child.call_count,1)
+        self.assertIn('STATE_UNCONFIRMED_DO_NOT_RETRY',out.getvalue())
+        self.assertNotIn('fixture-secret',out.getvalue())
 
 if __name__=='__main__':unittest.main()
