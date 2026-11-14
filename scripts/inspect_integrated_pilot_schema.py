@@ -98,7 +98,7 @@ def inspect(connection, *, expected_user):
     return result
 
 
-def main():
+def main(*, inspector=inspect):
     result = dict(status='NOT_VERIFIED', stage='inputs', database_written=False,
                   provider_called=False, operational_readiness_proven=False)
     try:
@@ -121,11 +121,11 @@ def main():
                 options='-c default_transaction_read_only=on '
                         '-c search_path=pg_catalog -c statement_timeout=5000 '
                         '-c lock_timeout=1000 -c idle_in_transaction_session_timeout=10000') as con:
-            result = inspect(con, expected_user=config['user'])
+            result = inspector(con, expected_user=config['user'])
     except Exception:
         pass
     print('INTEGRATED_PILOT_SCHEMA_INSPECTION ' + json.dumps(result, sort_keys=True), flush=True)
-    return 0 if result['status'] == 'CATALOG_INSPECTED' else 1
+    return 0 if result['status'] in ('CATALOG_INSPECTED','CHANGE_PREREQUISITES_INSPECTED') else 1
 
 
 if __name__ == '__main__':
