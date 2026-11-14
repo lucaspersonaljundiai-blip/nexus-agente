@@ -1,0 +1,224 @@
+{
+  "authorization": "Owner explicitly replied Sim to PR #239 diagnostic deploy and restoration; metadata-only test scope",
+  "source_commit": "c6f62460b74880c54cea356b0260f12434167c21",
+  "diagnostic_deploy": "dep-dbs3vnjrjlhs73d3j22g",
+  "diagnostic_status": "live",
+  "receipt": {
+    "timestamp": "2026-11-14T11:03:07.759949873Z",
+    "data": {
+      "application_rows_read": false,
+      "bindings_verified": false,
+      "database_written": false,
+      "operational_readiness_proven": false,
+      "policy_validity_verified": false,
+      "provider_called": false,
+      "relations": {
+        "morpheus_changes_v1.applied_events": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "morpheus_changes_v1.bookings": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "morpheus_changes_v1.operations": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_approved_service_config_v1.heads": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_approved_service_config_v1.revisions": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_google_write_oauth_v1.credential_locks": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": true,
+          "full_table_insert": true,
+          "full_table_select": true,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_google_write_oauth_v1.credentials": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": true,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_google_write_policy_v1.policies": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_operator_pilot_scope_v1.scopes": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_pilot_refresh_v1.fences": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_pilot_refresh_v1.operations": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "nexus_private_calendar_probe_v1.runs": {
+          "any_column_select": false,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": false
+        },
+        "public.nexus_family_cancel_confirmations": {
+          "exists": false
+        },
+        "public.nexus_family_pilot_bookings": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "public.nexus_family_pilot_contacts": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "public.nexus_family_pilot_events": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "public.nexus_family_pilot_meta_statuses": {
+          "any_column_select": false,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "public.nexus_family_pilot_sessions": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "public.nexus_family_pilot_window": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        },
+        "public.trinity_test_booking_claim": {
+          "any_column_select": true,
+          "exists": true,
+          "full_table_delete": false,
+          "full_table_insert": false,
+          "full_table_select": false,
+          "full_table_update": false,
+          "schema_usage": true
+        }
+      },
+      "status": "CATALOG_INSPECTED"
+    }
+  },
+  "findings": {
+    "relations_inspected": 20,
+    "relations_present": 19,
+    "missing_relations": [
+      "public.nexus_family_cancel_confirmations"
+    ],
+    "private_probe_journal_runtime_schema_usage": false,
+    "private_probe_journal_runtime_any_column_select": false,
+    "column_level_write_permissions_not_inventoried": true
+  },
+  "cleanup": {
+    "deploy": "dep-dbs40o0n74is738pn6fg",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "status": "live",
+    "finished_at": "2026-11-14T11:05:50.197811Z",
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "start_command_unchanged": true,
+    "branch": "pilot/mobile-calendar-auth-20261111",
+    "auto_deploy": "no",
+    "plan": "free",
+    "environment_variables_modified": false
+  },
+  "limits": [
+    "Catalog and ACL booleans only; no application rows, identities, tokens or ciphertext read",
+    "No Google/Meta call, provider message, event, schema migration, permission or network change",
+    "A false full-table privilege does not establish absence of column-level INSERT/UPDATE grants",
+    "Existing family_cancel_integration_v3.sql is REVIEW ONLY and ends in ROLLBACK; do not run blind or merely replace ROLLBACK with COMMIT",
+    "Before migration, verify prerequisites, policy columns, constraints, provenance, writer state and exact ACLs in isolated rehearsal",
+    "No integrated M0, full-suite completion, security certification or production readiness"
+  ]
+}
