@@ -48,6 +48,7 @@ def inspect(connect,cipher,index):
                     'access_credential_has_two_minutes':expiry>datetime.now(timezone.utc)+timedelta(minutes=2),
                     'refresh_credential_present':type(data['refresh_token']) is str and bool(data['refresh_token']),
                     'oauth_client_binding_present':'oauth_client_id' in data,
+                    'oauth_client_matches_test_host':data.get('oauth_client_id') == '515421462722-5bu4h1jlq1qpjs2uslqvggfao4q7pv19.apps.googleusercontent.com',
                     'write_performed':False,'database_written':False}
                 stage='policy'
                 cur.execute('SELECT revision,valid_until>clock_timestamp(),write_enrollment_authorized,'
