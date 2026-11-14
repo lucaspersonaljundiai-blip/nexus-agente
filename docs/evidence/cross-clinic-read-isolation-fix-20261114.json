@@ -1,0 +1,87 @@
+{
+  "recorded_at": "2026-11-14T12:23:15.462525+00:00",
+  "review_source": "https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/241#issuecomment-6877178611",
+  "provided_screenshot_comment_id": {
+    "id": 5904302111,
+    "lookup": "404; independent Engineer comment above was retrieved and confirms four-table design finding"
+  },
+  "finding": "Four permissive SELECT policies and prior acceptance test retained cross-clinic row visibility. Design defect confirmed; no operational leak established.",
+  "change": {
+    "recipes": [
+      "tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql",
+      "tools/twohour_pg_validation/activation/CURRENT_TARGET_ACL_RLS_REVIEW_ONLY.sql"
+    ],
+    "read_predicates": {
+      "morpheus_changes_v1.bookings": "clinic = approved_clinic_id",
+      "morpheus_changes_v1.operations": "clinic = approved_clinic_id",
+      "morpheus_changes_v1.applied_events": "clinic = approved_clinic_id",
+      "public.trinity_test_booking_claim": "clinic_id = approved_clinic_id"
+    },
+    "same_principal": "nexus_pilot_runtime_v1",
+    "no_extra_grants": true,
+    "default_rollback_preserved": true,
+    "pinned_source_digests_updated": true
+  },
+  "regression": {
+    "before": {
+      "cases": 10,
+      "subtest_failures": 4,
+      "errors": 0
+    },
+    "after": {
+      "cases": 10,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0,
+      "seconds": 11.466
+    },
+    "assertions": [
+      "Private owner independently verifies two clinics coexist in each of four relations.",
+      "Runtime count returns one approved-clinic row in each relation.",
+      "Explicit foreign clinic filter returns no rows.",
+      "Foreign predicate OR TRUE still returns only approved clinic.",
+      "Cross-clinic UPDATE affects zero rows and INSERT is denied.",
+      "Legitimate signed fixture CANCEL/REMARCAR remain functional with simulated provider HTTP."
+    ]
+  },
+  "composition": {
+    "private_structure_cases": 9,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 1.849
+  },
+  "unit_tests": {
+    "inspector": 9,
+    "result": "PASS",
+    "seconds": 0.006
+  },
+  "environment": {
+    "postgres": "16.15",
+    "database": "nexus_test",
+    "loopback_only": true,
+    "fresh_allowlisted_environment": true,
+    "fixed_fictitious_credentials": true,
+    "clusters_stopped_and_removed": true
+  },
+  "sha256": {
+    "tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql": "4dbeb6a87d30b530188b92fb5d926ff394f89b605bd0351f19a5fa3f5c6a63a4",
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_ACL_RLS_REVIEW_ONLY.sql": "2401b0d4553c260c66533f9fedd657ac269c9a483e47d1325054ea75dfd4df95",
+    "tools/twohour_pg_validation/test_activation_acl_pg.py": "1a09f9a25decf43c60f73f3ef139aac5df4abc48f5181f62502e4aef41ec88f0",
+    "scripts/rehearse_current_runtime_acl.py": "55745161011c790cb6bf51c32c3d9d06dfc14d32b3850ae7c9dfeface26381c9",
+    "scripts/inspect_integrated_pilot_acl.py": "0c5784031b55718616229617b1fef4642848b7c1bc2efb331f0f7769749f6f56",
+    "tools/twohour_pg_validation/ACTIVATION_ACL_PG.md": "4fe187eaef3e802c258335d17f728a9b949456be8f365b8eab832751334c5adf",
+    "tools/twohour_pg_validation/activation_acl_pg_manifest.json": "a350868458778632ae2f727ed625f9101f7c9a9965ca27a89cea45abcbfdbe3a"
+  },
+  "limits": [
+    "Proposals remain unapplied on connected PostgreSQL18; no pilot activation, provider request or real approval created.",
+    "Historical passing receipts are retained as history; they must not be interpreted as proof of tenant read isolation. This receipt supersedes their read-isolation interpretation.",
+    "Private owner retains deliberately privileged all-clinic visibility for custody/drain; runtime does not.",
+    "This is the author correction and its evidence, not independent re-approval. New independent review remains required."
+  ],
+  "logs": {
+    "before": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_six_structural_ddl_and_actual_acl_cancel_reschedule (test_activation_acl_pg.ActivationACLPG.test_01_six_structural_ddl_and_actual_acl_cancel_reschedule) ... ok\ntest_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) ... \n  test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='morpheus_changes_v1.bookings') ... FAIL\n  test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='morpheus_changes_v1.operations') ... FAIL\n  test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='morpheus_changes_v1.applied_events') ... FAIL\n  test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='public.trinity_test_booking_claim') ... FAIL\ntest_03_cross_run_group_history_confirmation_and_leases (test_activation_acl_pg.ActivationACLPG.test_03_cross_run_group_history_confirmation_and_leases) ... ok\ntest_04_real_non_super_owner_bypass_private_custody_receipt_no_update (test_activation_acl_pg.ActivationACLPG.test_04_real_non_super_owner_bypass_private_custody_receipt_no_update) ... ok\ntest_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke (test_activation_acl_pg.ActivationACLPG.test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke) ... ok\ntest_06_preparation_15_minute_boundary_actual_clock (test_activation_acl_pg.ActivationACLPG.test_06_preparation_15_minute_boundary_actual_clock) ... ok\ntest_07_close_blocks_insert_but_private_drain_completion_can_delete (test_activation_acl_pg.ActivationACLPG.test_07_close_blocks_insert_but_private_drain_completion_can_delete) ... ok\ntest_08_review_default_rollback_retains_exact_catalog (test_activation_acl_pg.ActivationACLPG.test_08_review_default_rollback_retains_exact_catalog) ... ok\ntest_09_new_status_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_09_new_status_reads_and_inserts_are_clinic_scoped) ... ok\ntest_10_new_audit_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_10_new_audit_reads_and_inserts_are_clinic_scoped) ... ok\n\n======================================================================\nFAIL: test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='morpheus_changes_v1.bookings')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/workspace/scratch/215c46763933/nexus-agente/tools/twohour_pg_validation/test_activation_acl_pg.py\", line 167, in test_02_cross_clinic_reads_and_writes_denied\n    self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))\nAssertionError: Tuples differ: (2,) != (1,)\n\nFirst differing element 0:\n2\n1\n\n- (2,)\n?  ^\n\n+ (1,)\n?  ^\n\n\n======================================================================\nFAIL: test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='morpheus_changes_v1.operations')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/workspace/scratch/215c46763933/nexus-agente/tools/twohour_pg_validation/test_activation_acl_pg.py\", line 167, in test_02_cross_clinic_reads_and_writes_denied\n    self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))\nAssertionError: Tuples differ: (2,) != (1,)\n\nFirst differing element 0:\n2\n1\n\n- (2,)\n?  ^\n\n+ (1,)\n?  ^\n\n\n======================================================================\nFAIL: test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='morpheus_changes_v1.applied_events')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/workspace/scratch/215c46763933/nexus-agente/tools/twohour_pg_validation/test_activation_acl_pg.py\", line 167, in test_02_cross_clinic_reads_and_writes_denied\n    self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))\nAssertionError: Tuples differ: (2,) != (1,)\n\nFirst differing element 0:\n2\n1\n\n- (2,)\n?  ^\n\n+ (1,)\n?  ^\n\n\n======================================================================\nFAIL: test_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) (read_table='public.trinity_test_booking_claim')\n----------------------------------------------------------------------\nTraceback (most recent call last):\n  File \"/workspace/scratch/215c46763933/nexus-agente/tools/twohour_pg_validation/test_activation_acl_pg.py\", line 167, in test_02_cross_clinic_reads_and_writes_denied\n    self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))\nAssertionError: Tuples differ: (2,) != (1,)\n\nFirst differing element 0:\n2\n1\n\n- (2,)\n?  ^\n\n+ (1,)\n?  ^\n\n\n----------------------------------------------------------------------\nRan 10 tests in 11.541s\n\nFAILED (failures=4)\nCURRENT_ACL_REHEARSAL_RESULT {\"tests\": 10, \"failures\": 4, \"errors\": 0, \"skips\": 0, \"supplement\": {}, \"connected_database_changed\": false}\nDISPOSABLE_PERMISSION_ERROR permission denied for table private_approvals\nDISPOSABLE_PERMISSION_ERROR permission denied for table applied_events\nDISPOSABLE_PERMISSION_ERROR permission denied for table applied_events\nDISPOSABLE_PERMISSION_ERROR permission denied for table fences\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "after": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_six_structural_ddl_and_actual_acl_cancel_reschedule (test_activation_acl_pg.ActivationACLPG.test_01_six_structural_ddl_and_actual_acl_cancel_reschedule) ... ok\ntest_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) ... ok\ntest_03_cross_run_group_history_confirmation_and_leases (test_activation_acl_pg.ActivationACLPG.test_03_cross_run_group_history_confirmation_and_leases) ... ok\ntest_04_real_non_super_owner_bypass_private_custody_receipt_no_update (test_activation_acl_pg.ActivationACLPG.test_04_real_non_super_owner_bypass_private_custody_receipt_no_update) ... ok\ntest_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke (test_activation_acl_pg.ActivationACLPG.test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke) ... ok\ntest_06_preparation_15_minute_boundary_actual_clock (test_activation_acl_pg.ActivationACLPG.test_06_preparation_15_minute_boundary_actual_clock) ... ok\ntest_07_close_blocks_insert_but_private_drain_completion_can_delete (test_activation_acl_pg.ActivationACLPG.test_07_close_blocks_insert_but_private_drain_completion_can_delete) ... ok\ntest_08_review_default_rollback_retains_exact_catalog (test_activation_acl_pg.ActivationACLPG.test_08_review_default_rollback_retains_exact_catalog) ... ok\ntest_09_new_status_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_09_new_status_reads_and_inserts_are_clinic_scoped) ... ok\ntest_10_new_audit_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_10_new_audit_reads_and_inserts_are_clinic_scoped) ... ok\n\n----------------------------------------------------------------------\nRan 10 tests in 11.466s\n\nOK\nCURRENT_ACL_REHEARSAL_RESULT {\"tests\": 10, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"supplement\": {}, \"connected_database_changed\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "private_structure_composition": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_default_rollback_retains_exact_catalog (rehearse_private_approval_structure.PrivateStructureCases.test_01_default_rollback_retains_exact_catalog) ... ok\ntest_02_empty_owner_table_and_no_runtime_access (rehearse_private_approval_structure.PrivateStructureCases.test_02_empty_owner_table_and_no_runtime_access) ... ok\ntest_03_claim_is_write_once_and_cannot_delete_or_truncate (rehearse_private_approval_structure.PrivateStructureCases.test_03_claim_is_write_once_and_cannot_delete_or_truncate) ... ok\ntest_04_wrong_principal_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_04_wrong_principal_cannot_create_structure) ... ok\ntest_05_wrong_target_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_05_wrong_target_cannot_create_structure) ... ok\ntest_06_existing_structure_is_not_replaced (rehearse_private_approval_structure.PrivateStructureCases.test_06_existing_structure_is_not_replaced) ... ok\ntest_07_unsafe_default_acl_rolls_back_without_revoke (rehearse_private_approval_structure.PrivateStructureCases.test_07_unsafe_default_acl_rolls_back_without_revoke) ... ok\ntest_08_bypass_runtime_aborts_without_role_mutation (rehearse_private_approval_structure.PrivateStructureCases.test_08_bypass_runtime_aborts_without_role_mutation) ... ok\ntest_09_private_structure_then_current_acl_creates_no_approval (rehearse_private_approval_structure.PrivateStructureCases.test_09_private_structure_then_current_acl_creates_no_approval) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.849s\n\nOK\nPRIVATE_STRUCTURE_REHEARSAL_RESULT {\"tests\": 9, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"proposal_sha256\": \"4d8572db8b5c4ac77ca4612f6f119fae9ad3aad206b0bb6e84dc6c267ca30ca4\", \"connected_database_changed\": false, \"real_approval_created\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n"
+  }
+}
