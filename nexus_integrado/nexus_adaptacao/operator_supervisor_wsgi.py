@@ -140,7 +140,8 @@ class OperatorSupervisorApplication:
         # Never expose legacy/admin connection configuration to child runtimes.
         runtime_env = {k: v for k, v in env.items() if k not in
             ('NEXUS_META_POSTGRES_DSN', 'NEXUS_GOOGLE_ENROLLMENT_ADMIN_DSN',
-             'NEXUS_GOOGLE_ENROLLMENT_ENABLED', 'NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN')}
+             'NEXUS_GOOGLE_ENROLLMENT_ENABLED', 'NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN',
+             'NEXUS_SERVICE_CONFIG_APPROVER_PASSWORD')}
         def guard():
             if (self._closed or os.getpid() != self._pid or
                     self._snapshot()[1] != fingerprint):
@@ -175,9 +176,10 @@ class OperatorSupervisorApplication:
             from .google_service_config_approval_ui import build_service_config_approval_application
             approval_env = {key: env.get(key) for key in (
                 'NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED','NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN',
+                'NEXUS_SERVICE_CONFIG_APPROVER_PASSWORD','NEXUS_SERVICE_CONFIG_APPROVAL_TARGET',
                 'NEXUS_SERVICE_CONFIG_PROPOSAL_JSON','NEXUS_SERVICE_CONFIG_EXPECTED_CURRENT_REVISION',
                 'NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_BINDINGS_JSON',
-                'NEXUS_GOOGLE_ENCRYPTION_KEY_B64','NEXUS_GOOGLE_INDEX_KEY_B64')}
+                'NEXUS_GOOGLE_ENCRYPTION_KEY_B64','NEXUS_GOOGLE_INDEX_KEY_B64') if env.get(key) is not None}
             return build_service_config_approval_application(approval_env, guard=guard)
         read_factory = lambda oauth: build_host_reader(oauth=oauth,page_loader=page_loader,enabled=True)
         read_refresh = env.get(READ_REFRESH_SETTING)
