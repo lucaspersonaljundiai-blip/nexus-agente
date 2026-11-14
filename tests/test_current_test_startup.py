@@ -8,9 +8,10 @@ from nexus_adaptacao.current_test_supervisor_wsgi import REQUIRED,SERVICE,HOST
 
 class Startup(unittest.TestCase):
     def test_private_cli_help_imports_without_harness_paths_or_credentials(self):
-        result=subprocess.run([sys.executable,str(ROOT/'scripts/run_current_test_finite_custody_once.py'),'--help'],cwd=ROOT,env={'PATH':os.defpath},capture_output=True,text=True,timeout=10)
-        self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn('--owner-authorized-current-test-five-minute-custody-once',result.stdout)
+        for script,flag in (('run_current_test_finite_custody_once.py','--owner-authorized-current-test-five-minute-custody-once'),('run_current_test_pair_refresh_once.py','--owner-authorized-current-test-pair-refresh-once')):
+            result=subprocess.run([sys.executable,str(ROOT/'scripts'/script),'--help'],cwd=ROOT,env={'PATH':os.defpath},capture_output=True,text=True,timeout=10)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertIn(flag,result.stdout)
     def test_real_pinned_gunicorn_starts_one_inert_worker(self):
         import gunicorn
         self.assertEqual(gunicorn.__version__,'26.2.0')
