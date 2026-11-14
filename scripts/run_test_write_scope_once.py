@@ -28,7 +28,7 @@ def verify_result(cur,*,cipher,index,fields,before,receipt):
     if cur.fetchone()!=(1,):raise PermissionError('Unexpected scope count')
 
 
-def execute_once(connection,*,cipher,index,fields):
+def execute_once(connection,*,cipher,index,fields,authorization_profile='two-hour-v1'):
     attempted=False
     result=dict(status='REFUSED_BEFORE_COMMIT',retry_allowed=False,provider_called=False,pilot_started=False)
     try:
@@ -38,7 +38,7 @@ def execute_once(connection,*,cipher,index,fields):
             cur.execute("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='1s'; SET LOCAL transaction_timeout='30s'; SET LOCAL search_path=pg_catalog")
             before=authenticated_inputs(cur,cipher=cipher,index=index,fields=fields,lock=True)
             baseline=acl.metadata(cur,relations)
-            receipt=stage_renewal(cur,cipher=cipher,index=index,**before)
+            receipt=stage_renewal(cur,cipher=cipher,index=index,authorization_profile=authorization_profile,**before)
             verify_result(cur,cipher=cipher,index=index,fields=fields,before=before,receipt=receipt)
             if acl.metadata(cur,relations)!=baseline:raise PermissionError('Runtime ACL changed')
         attempted=True
@@ -54,3 +54,4 @@ def execute_once(connection,*,cipher,index,fields):
         try:connection.rollback()
         except Exception:result['status']='STATE_UNCONFIRMED_DO_NOT_RETRY'
     return result
+
