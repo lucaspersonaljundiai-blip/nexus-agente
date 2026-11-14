@@ -11,6 +11,7 @@ import subprocess
 import sys
 import unittest
 from datetime import timedelta
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = ROOT/'tools/twohour_pg_validation'
@@ -147,6 +148,9 @@ def run():
     acl.acknowledge()
     with acl.conn() as connection:
         print('Disposable identity:',acl.validate(connection),flush=True)
-    result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(PrivateStructureCases))
+    from rehearse_current_runtime_acl import replay
+    receipt = json.loads((ROOT/'docs/evidence/integrated-runtime-acl-audit-20261114.json').read_text())
+    with patch.object(acl,'baseline',lambda: replay(acl,receipt['relations'],{})):
+        result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(PrivateStructureCases))
     print('PRIVATE_STRUCTURE_REHEARSAL_RESULT '+json.dumps({'tests':result.testsRun,'failures':len(result.failures),'errors':len(result.errors),'skips':len(result.skipped),'proposal_sha256':hashlib.sha256(PROPOSAL.read_bytes()).hexdigest(),'connected_database_changed':False,'real_approval_created':False}),flush=True)
     return 0 if result.wasSuccessful() else 1
