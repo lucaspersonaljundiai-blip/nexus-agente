@@ -42,6 +42,7 @@ class OperatorReadReaderFactory:
         self._lock = RLock()
         self._oauth = self._reader = None
         self._refresher = None
+        self._vault = self._clock = None
 
     def __repr__(self): return 'OperatorReadReaderFactory(<protected>)'
 
@@ -50,11 +51,15 @@ class OperatorReadReaderFactory:
         from .google_read_refresh_pg import PostgresReadRefreshSource
         self._guard()
         with self._lock:
+            if self._refresher is not None and (
+                    oauth.vault is not self._vault or oauth.clock is not self._clock):
+                raise PermissionError('READ refresh dependencies changed; restart required')
             if oauth is not self._oauth:
                 if self._refresher is None:
                     source = PostgresReadRefreshSource(oauth.vault)
                     self._refresher = MemoryReadRefresher(load_source=source,exchange=self._exchange,
                         clock=oauth.clock,enabled=True)
+                    self._vault,self._clock = oauth.vault,oauth.clock
                 reader = build_host_reader(oauth=oauth,page_loader=self._page,enabled=True,
                     read_refresher=self._refresher)
                 self._oauth,self._reader = oauth,reader

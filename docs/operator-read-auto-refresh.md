@@ -17,7 +17,10 @@ A fonte consulta somente o grant cifrado existente, usando a conta runtime
 restrita. Confere AEAD, binding, escopos exatos, ausencia de enrollment locks,
 fence encerrada/ausente e ausencia de operacoes de refresh. Confere que runtime
 nao e proprietario/membro do proprietario nem pode atualizar/apagar os tokens.
-Nenhum UPDATE, DDL, GRANT, senha administrativa ou novo segredo e necessario.
+Durante a leitura/renovacao nao executa UPDATE, DDL ou GRANT e nao usa senha
+administrativa. As tabelas de fence/operations e permissoes SELECT precisam
+existir previamente; se ausentes, a fonte falha fechada. Provisionamento e
+revisao de ACLs sao uma etapa administrativa separada.
 
 Sessao e policy atuais sao revalidadas antes/depois da leitura da fonte e do
 POST de renovacao. Cada pagina de Calendar repete sessao, policy e fonte/fence.
@@ -87,3 +90,24 @@ persistida nao foi modificada pela nova implementacao. Depois do vencimento do
 access token salvo, a versao anterior volta a precisar de manutencao privada.
 
 Referencia do protocolo: https://developers.google.com/identity/protocols/oauth2/web-server#offline
+
+## Correcao de afinidade de dependencias — 13/11/2026
+
+O host conserva StorageDependencies (vault e clock identicos) quando reconstrói
+o backend por vencimento dos certificados Google. O leitor recebe um resolver
+com certificados atuais e compartilha o mesmo refresher, cache e holds. A
+factory recusa qualquer troca de identidade do vault ou clock, inclusive em um
+objeto OAuth ja usado, antes de construir outro leitor ou chamar o provedor.
+Uma alteracao de configuracao continua exigindo reinicio controlado; nao se
+descarta um hold para aceitar dependencias novas.
+
+Validacao focal: 119 testes offline PASS em Python 3.12, incluindo 7 regressoes
+novas de afinidade, composicao real sem I/O, atualizacao de certificados,
+reconstrucao falha e preservacao de resultado incerto. Banco e Google simulados;
+criptografia real. Nao e suite geral, revisao independente ou READ real. A
+comparacao com a base imutavel 12e942ca reproduz as falhas dos novos testes.
+
+Esta correcao nao provisiona as duas tabelas ausentes, nao altera consentimento
+ou prazo da policy e nao comprova aceitacao do refresh token pelo Google. O
+teste conectado ainda precisa dessas precondicoes e da versao revisada no
+servico gratuito de teste; nenhuma ativacao e feita por este documento.

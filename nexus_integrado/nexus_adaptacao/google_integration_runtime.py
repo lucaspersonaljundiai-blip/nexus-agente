@@ -123,10 +123,15 @@ def bounded_flow(config, **kwargs):
 
 class StorageDependencies:
     """Existing connection/cipher/index custody; never serialize or log values."""
-    __slots__ = ('connect', 'cipher', 'index_key', 'clock')
+    __slots__ = ('connect', 'cipher', 'index_key', 'clock', '_vault')
 
     def __init__(self, connect, cipher, index_key, clock):
         self.connect, self.cipher, self.index_key, self.clock = connect, cipher, index_key, clock
+        self._vault = PostgresOAuthStorage(connect, cipher, clock=clock,
+            index_key=index_key, identity_profile_enabled=True)
+
+    def oauth_vault(self):
+        return self._vault
 
     def __repr__(self):
         return 'StorageDependencies(<redacted>)'
@@ -159,7 +164,8 @@ def build_storage_dependencies(env, *, connect=None, dsn=None):
 
 
 def build_runtime(env, *, now, certificates, certificates_valid_until,
-                  connect=None, flow_factory=bounded_flow, dsn_setting="NEXUS_META_POSTGRES_DSN"):
+                  connect=None, flow_factory=bounded_flow, dsn_setting="NEXUS_META_POSTGRES_DSN",
+                  storage_dependencies=None):
     """Compose the existing reviewed boundaries; no schema/bootstrap mutation.
 
     The first principal must be provisioned by the supervised enrollment path.
@@ -181,12 +187,15 @@ def build_runtime(env, *, now, certificates, certificates_valid_until,
            any(type(v) is not str or not v for v in row) for row in rows):
         raise ValueError('Invalid bindings')
     allowlist = frozenset(tuple(row) for row in rows)
-    storage_dependencies = build_storage_dependencies(env, connect=connect, dsn=env[dsn_setting])
+    if storage_dependencies is None:
+        storage_dependencies = build_storage_dependencies(env, connect=connect, dsn=env[dsn_setting])
+    elif type(storage_dependencies) is not StorageDependencies or connect is not None:
+        raise ValueError('Explicit stable storage dependencies required')
     connect, cipher, index_key, clock = (storage_dependencies.connect, storage_dependencies.cipher,
         storage_dependencies.index_key, storage_dependencies.clock)
     operator_store = PostgresOperatorLoginStore(connect, cipher, index_key=index_key)
-    storage = PostgresOAuthStorage(connect, cipher, clock=clock,
-        index_key=index_key, identity_profile_enabled=True)
+    # The READ refresher and every rebuilt reader must share this exact vault.
+    storage = storage_dependencies.oauth_vault()
     client_id, secret = env['NEXUS_GOOGLE_CLIENT_ID'], env['NEXUS_GOOGLE_CLIENT_SECRET']
     calendars = {}
     for operator, clinic, calendar, subject in allowlist:
@@ -291,6 +300,8 @@ class GoogleIntegrationRuntime:
         self._apps = None
         self._expires = None
         self._configuration_hash = None
+        self._storage_dependencies = None
+        self._storage_configuration_hash = None
         if write_connect is not None and not callable(write_connect): raise ValueError()
         self._write_connect = write_connect
         if config_approval_factory is not None and not callable(config_approval_factory): raise ValueError()
@@ -345,6 +356,16 @@ class GoogleIntegrationRuntime:
                 # Preserve existing custom builder signatures for the legacy host.
                 if self._dsn_setting != 'NEXUS_META_POSTGRES_DSN':
                     kwargs['dsn_setting'] = self._dsn_setting
+                if self.builder is build_runtime:
+                    # Certificate expiry rebuilds identity verifiers, not storage.
+                    # Configuration changes get new custody; the READ factory
+                    # rejects them without discarding its uncertainty holds.
+                    if self._storage_configuration_hash != snapshot:
+                        dependencies = build_storage_dependencies(
+                            self.env, dsn=self.env[self._dsn_setting])
+                        self._storage_dependencies = dependencies
+                        self._storage_configuration_hash = snapshot
+                    kwargs['storage_dependencies'] = self._storage_dependencies
                 apps = self.builder(self.env, **kwargs)
                 if snapshot != configuration_hash():
                     raise ValueError('Configuration changed during build')
