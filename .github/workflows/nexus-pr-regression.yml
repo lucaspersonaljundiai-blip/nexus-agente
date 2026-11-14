@@ -3,6 +3,10 @@ on:
   pull_request:
     paths:
       - 'nexus_integrado/**'
+      - 'scripts/*config*approv*.py'
+      - 'scripts/*config*authorit*.py'
+      - 'scripts/rehearse_test_config_renewal.py'
+      - 'scripts/rehearse_current_runtime_acl.py'
       - '.github/workflows/nexus-pr-regression.yml'
   workflow_dispatch:
 permissions:
