@@ -8,7 +8,7 @@ import unittest
 
 class OnceBoundary(unittest.TestCase):
     def exercise(self,*,uncertain=False,post=False,pre=False):
-        con=MagicMock()
+        con=MagicMock();con.autocommit=False
         if uncertain:con.commit.side_effect=RuntimeError('secret-do-not-output')
         checks=[None,RuntimeError('secret-do-not-output')] if post else [None,None]
         with patch.object(runner,'authenticated_inputs',side_effect=PermissionError() if pre else None,return_value={}),patch.object(runner,'stage_renewal',return_value={'expires_at':datetime.now(timezone.utc)}) as stage,patch.object(runner,'verify_result',side_effect=checks) as verify,patch.object(runner.acl,'metadata',return_value={}):
