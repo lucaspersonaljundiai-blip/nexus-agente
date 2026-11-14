@@ -45,6 +45,13 @@ PILOT_PROFILE_SETTING = 'NEXUS_OPERATOR_PILOT_PROFILE'
 def pilot_session_seconds(env):
     profile = env.get(PILOT_PROFILE_SETTING)
     if profile is None or profile == '': return None
+    if profile == 'twenty-four-hour-v1':
+        # Server configuration only, restricted to the current test services.
+        if env.get('NEXUS_GOOGLE_ORIGIN') not in (
+                'https://nexus-agenda-login-teste.onrender.com',
+                'https://nexus-whatsapp-entrada-teste.onrender.com'):
+            raise ValueError('24-hour authorization requires the fixed test origin')
+        return 86400  # Absolute lifetime; never sliding or an automatic pilot START.
     if profile != 'two-hour-v1': raise ValueError('Invalid finite pilot profile')
     return 8100  # 2h window plus at most 15min authenticated preparation; no renewal.
 
@@ -453,4 +460,5 @@ def local_first_enrollment():
 def audit_configuration(env):
     logging.getLogger('nexus.google.runtime').warning('NEXUS_GOOGLE_RUNTIME %s',
         json.dumps(configuration_status(env), sort_keys=True))
+
 
