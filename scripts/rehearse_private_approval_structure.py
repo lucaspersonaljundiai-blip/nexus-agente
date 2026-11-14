@@ -36,10 +36,10 @@ def fixture_sql(source, commit=False):
         source = source[:index]+'COMMIT;'+source[index+len('ROLLBACK;'):]
     return source
 
-def execute(source, user=acl.OWNER, variables=False):
+def execute(source, user=acl.OWNER, variables=False, client_options=''):
     with psycopg.connect(acl.DSN,user=user) as connection:
         acl.validate(connection,user)
-    dsn = psycopg.conninfo.make_conninfo(acl.DSN,user=user)
+    dsn = psycopg.conninfo.make_conninfo(acl.DSN,user=user,options=client_options)
     command = ['psql','-X','-q',dsn,'-v','ON_ERROR_STOP=1']
     if variables:
         command += ['-v','approved_clinic_id=clinic','-v','approved_run_id='+acl.RUN,'-v','approved_group_hex='+acl.GROUP.hex()]
