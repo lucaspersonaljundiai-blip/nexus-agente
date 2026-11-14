@@ -1,0 +1,22 @@
+{
+  "status": "CALENDAR_READ_CONFIRMED",
+  "date": "2026-11-14",
+  "verification_time_utc": "2026-11-14T15:49:30Z",
+  "explicit_owner_authorization": true,
+  "service": "srv-dbqgsqgn74is73c5hn40",
+  "deployed_commit": "8f6f3d841d6d8b8722c77a2e67583c7b57e9357d",
+  "route": "/operator/calendar/read",
+  "action": "Verificar leitura da agenda",
+  "period": "next24 hours",
+  "busy_count": 0,
+  "read_confirmed": true,
+  "availability_confirmed": false,
+  "event_titles_recorded": false,
+  "participants_recorded": false,
+  "clinical_content_recorded": false,
+  "events_created_or_modified": false,
+  "new_consent_requested": false,
+  "pilot_started": false,
+  "observed_message": "Leitura concluída para as próximas 24 horas: 0 bloqueio(s). Isso não confirma vagas.",
+  "retry_count": 0
+}
