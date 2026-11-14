@@ -59,7 +59,7 @@ def main():
         else:raise PermissionError('Finite process limit')
         result.update(status='CURRENT_TEST_CUSTODY_EXPIRED_NO_RESTART')
     except Exception:
-        result=dict(status='STATE_UNCONFIRMED_DO_NOT_RETRY' if job is not None and job.commit_attempted else 'REFUSED_BEFORE_COMMIT',stage=stage,provider_called=False,pilot_started=False,retry_allowed=False)
+        result=dict(status='STATE_UNCONFIRMED_DO_NOT_RETRY' if job is not None and job.commit_attempted else 'REFUSED_BEFORE_COMMIT',stage=job.stage if job is not None else stage,provider_called=False,pilot_started=False,retry_allowed=False)
     print('CURRENT_TEST_FINITE_CUSTODY '+json.dumps(result,sort_keys=True),flush=True)
     return 0 if result['status']=='CURRENT_TEST_CUSTODY_EXPIRED_NO_RESTART' else 1
 
