@@ -1,0 +1,64 @@
+{
+  "suite_source_commit": "9a70f61838853d3a09fdebb3ad3109defe2daf87",
+  "suite_sha256": "67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0",
+  "postgres_version": "16.15",
+  "python": "3.12.14",
+  "psycopg": "3.3.6",
+  "cryptography": "50.0.2",
+  "connection": {
+    "host": "127.0.0.1",
+    "port": 55449,
+    "database": "nexus_test",
+    "current_user": "agent",
+    "session_user": "agent",
+    "server_version_num": 160015,
+    "unix_sockets": false,
+    "credentials": "fixed fictitious fixture values only"
+  },
+  "environment": "fresh allowlist PATH/HOME/LANG plus fixed disposable acknowledgement; no application credentials",
+  "result": {
+    "tests": 8,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "elapsed_seconds": 11.981,
+    "returncode": 0
+  },
+  "structural_sources_verified": [
+    {
+      "path": "nexus_integrado/sql/family_pilot_window_twohour_REVIEW_ONLY.sql",
+      "sha256": "2cf496bd477022d73784a6ffd55800f6d464791a37e9269c491be60d3561f61d"
+    },
+    {
+      "path": "nexus_integrado/sql/pilot_refresh_fence_REVIEW_ONLY.sql",
+      "sha256": "07585e2c41eeb4d90943e0c5574526808ecf157862243b6202873a74125d8f15"
+    },
+    {
+      "path": "private_maintenance/private_approvals_REVIEW_ONLY.sql",
+      "sha256": "c2190b012dbbb4e9f52208d22c3b202912a15603377e85cfd3978a4054fd6cb7"
+    },
+    {
+      "path": "private_maintenance/private_execution_once_REVIEW_ONLY.sql",
+      "sha256": "19fd5ada7697a9bbff3e06cc6bfcfc7e717fd99bb83de11d14edcccfc7a20a3c"
+    },
+    {
+      "path": "nexus_integrado/sql/family_cancel_integration_v3.sql",
+      "sha256": "85b624583c24b764343e3c1fbe6b529b5e3c7958fed6652fa560d9855ac37b7d"
+    },
+    {
+      "path": "nexus_integrado/sql/family_reschedule_integration_v3.sql",
+      "sha256": "000b43a5a593806e4276658da451987b27809fde740cb99c31cd2a2975238b4c"
+    }
+  ],
+  "cluster_stopped": true,
+  "cluster_removed": true,
+  "recorded_at": "2026-11-14T12:00:35.354730+00:00",
+  "limits": [
+    "Disposable PostgreSQL16.15 only, not connected PostgreSQL18",
+    "Provider HTTP is simulated in unchanged fixture; no WhatsApp or Calendar calls",
+    "No grants or RLS changes applied to connected database",
+    "Earlier local setup attempts rejected an extra copied newline and mixed source files; sources restored to pinned commit before successful run",
+    "System Python and psycopg versions shown are actual execution dependencies; conda Python was not used"
+  ],
+  "test_log": "Disposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_six_structural_ddl_and_actual_acl_cancel_reschedule (__main__.ActivationACLPG.test_01_six_structural_ddl_and_actual_acl_cancel_reschedule) ... ok\ntest_02_cross_clinic_writes_denied_existing_reads_preserved (__main__.ActivationACLPG.test_02_cross_clinic_writes_denied_existing_reads_preserved) ... ok\ntest_03_cross_run_group_history_confirmation_and_leases (__main__.ActivationACLPG.test_03_cross_run_group_history_confirmation_and_leases) ... ok\ntest_04_real_non_super_owner_bypass_private_custody_receipt_no_update (__main__.ActivationACLPG.test_04_real_non_super_owner_bypass_private_custody_receipt_no_update) ... ok\ntest_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke (__main__.ActivationACLPG.test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke) ... ok\ntest_06_preparation_15_minute_boundary_actual_clock (__main__.ActivationACLPG.test_06_preparation_15_minute_boundary_actual_clock) ... ok\ntest_07_close_blocks_insert_but_private_drain_completion_can_delete (__main__.ActivationACLPG.test_07_close_blocks_insert_but_private_drain_completion_can_delete) ... ok\ntest_08_review_default_rollback_retains_exact_catalog (__main__.ActivationACLPG.test_08_review_default_rollback_retains_exact_catalog) ... ok\n\n----------------------------------------------------------------------\nRan 8 tests in 11.981s\n\nOK\n"
+}
