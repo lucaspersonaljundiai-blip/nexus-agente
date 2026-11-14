@@ -1,4 +1,4 @@
-"""Eight new activation ACL/RLS cases, disposable PostgreSQL16.15 only.
+"""Eight activation ACL/RLS cases, exact pinned disposable PostgreSQL only.
 No product edits, external services, deployment, or old test-suite invocation.
 """
 import os,sys,json,hashlib,subprocess,tempfile,time,unittest,re
@@ -17,6 +17,7 @@ import manual_reschedule_pg16 as move
 from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence,FenceUnavailable
 import concrete_wiring
 ROLE='nexus_pilot_runtime_v1';OWNER='fixture_private_owner'
+FIXTURE_VERSION={'16.15':160015,'18.7':180007}[os.environ.get('NEXUS_DISPOSABLE_PG_VERSION','16.15')]
 CLINIC='clinic';RUN='fullflow-run-0001';GROUP=b'x'*32
 DATA=HERE/'activation';ACL=DATA/'ACL_RLS_REVIEW_ONLY.sql'
 TARGETS=('morpheus_changes_v1.bookings','morpheus_changes_v1.operations','morpheus_changes_v1.applied_events','public.trinity_test_booking_claim','public.nexus_family_cancel_confirmations','public.nexus_family_pilot_window_history','nexus_pilot_refresh_v1.fences','nexus_pilot_refresh_v1.operations')
@@ -25,7 +26,7 @@ def acknowledge():
 def validate(c,user='agent'):
     acknowledge()
     row=c.execute("SELECT current_database(),current_user,session_user,current_setting('server_version_num')::int").fetchone()
-    if row!=('nexus_test',user,user,160015):raise PermissionError('Wrong disposable identity/version')
+    if row!=('nexus_test',user,user,FIXTURE_VERSION):raise PermissionError('Wrong disposable identity/version')
     return row
 def owner():return psycopg.connect(DSN,user=OWNER)
 def runtime():return psycopg.connect(DSN,user=ROLE)
@@ -77,7 +78,7 @@ def reset():
 
 def rendered_acl(commit):
     text=ACL.read_text()
-    substitutions={"'nexus_whatsapp_test_inbox'":"'nexus_test'","'nexus_whatsapp_test_inbox_user'":"'fixture_private_owner'","AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())":"AND current_setting('server_version_num')::int=160015","AND :'approved_clinic_id'='nexus-piloto'":"AND :'approved_clinic_id'='clinic'"}
+    substitutions={"'nexus_whatsapp_test_inbox'":"'nexus_test'","'nexus_whatsapp_test_inbox_user'":"'fixture_private_owner'","AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())":f"AND current_setting('server_version_num')::int={FIXTURE_VERSION}","AND :'approved_clinic_id'='nexus-piloto'":"AND :'approved_clinic_id'='clinic'"}
     for old,new in substitutions.items():
         assert old in text,old;text=text.replace(old,new)
     assert '\\quit' not in text
