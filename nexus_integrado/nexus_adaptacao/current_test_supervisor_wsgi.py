@@ -6,6 +6,7 @@ request, including direct target requests, is signed and recipient restricted.
 No token refresh, grants, schema, approval, START or network call on startup.
 """
 import io
+import logging
 import os
 import re
 from urllib.parse import quote
@@ -67,7 +68,15 @@ class CurrentTestSupervisor:
         for key in ('NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN','NEXUS_META_POSTGRES_DSN'):
             self._env[key]=configured[key]
         inner=OperatorSupervisorApplication(self._env)
-        inner.initialize_worker(worker);self._inner=inner
+        try:inner.initialize_worker(worker)
+        except PermissionError:
+            cfg=getattr(worker,'cfg',None)
+            logging.getLogger('nexus.current.test').warning(
+                'NEXUS_CURRENT_TEST_WORKER_REFUSED same_process=%s open=%s workers_one=%s threads_two=%s no_preload=%s',
+                os.getpid()==inner._pid,not inner._closed,getattr(cfg,'workers',None)==1,
+                getattr(cfg,'threads',None)==2,getattr(cfg,'preload_app',False) is False)
+            raise
+        self._inner=inner
     def close(self):
         if self._inner is not None:self._inner.close()
     def __call__(self,environ,start_response):
