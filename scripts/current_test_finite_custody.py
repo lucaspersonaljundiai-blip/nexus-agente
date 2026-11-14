@@ -1,7 +1,9 @@
 """One five-minute current-TEST custody; no provider calls or token refresh.
 
-Existing consent, credentials, policy, config, session and scope are immutable
-inputs. Tokens must cover the entire finite run plus three minutes. A private
+Existing consent, credentials, policy, config and session are immutable inputs.
+An existing scope may only adopt the immediate approved config replacement,
+without extending expiry or changing eligibility. Tokens must cover the entire
+finite run plus three minutes. A private
 single-use approval and the existing admission fence retain ambiguous state.
 No START is issued here. A stopped process cannot renew its 30-second heartbeat.
 """
@@ -27,7 +29,8 @@ APPROVAL='nexus_pilot_refresh_v1.private_approvals'
 def code_digest():
     sources={p:hashlib.sha256((common.scope.ROOT/p).read_bytes()).hexdigest() for p in (
         'scripts/current_test_finite_custody.py','scripts/load_test_write_scope_inputs.py',
-        'scripts/run_test_write_scope_once.py','scripts/inspect_next_pilot_scope_plan.py')}
+        'scripts/run_test_write_scope_once.py','scripts/inspect_next_pilot_scope_plan.py',
+        'scripts/rebind_current_test_scope.py')}
     sources['runtime_and_private']=implementation_digest()
     return hashlib.sha256(json.dumps(sources,sort_keys=True).encode()).hexdigest()
 
@@ -109,8 +112,8 @@ class CurrentTestCustody:
                 raise PermissionError('Explicit future finite opening required')
             p,a=before['policy'],before['approved']
             if any(getattr(p,k) is not True for k in ('create_authorized','refresh_authorized','cancel_authorized','reschedule_authorized')) or p.paused or p.revoked:raise PermissionError('Existing WRITE action authority required')
-            cur.execute('SELECT revision FROM nexus_operator_pilot_scope_v1.scopes')
-            scope_revision=cur.fetchone()[0]
+            from rebind_current_test_scope import rebind_current_configuration
+            scope_revision,self.scope_rebound=rebind_current_configuration(cur,cipher=self.cipher,index=self.index,before=before)
             coordinator.verify_result(cur,cipher=self.cipher,index=self.index,fields=self.fields,before=before,receipt=dict(policy_revision=p.revision,scope_revision=scope_revision,expires_at=p.valid_until))
             self.deadline=min(before['session_expires_at'],p.valid_until,a.content.valid_until)
             if self.deadline<=self.closes+timedelta(seconds=180):raise PermissionError('Authority must cover full finite run')
@@ -159,7 +162,7 @@ class CurrentTestCustody:
         # Any commit/readback ambiguity remains consumed; no restart/retry.
         with self.connect() as con,con.cursor() as cur:self.verify_current(cur)
         self.armed=True
-        return dict(status='CURRENT_TEST_FINITE_CUSTODY_PREPARED',opens_at=self.opens.isoformat(),closes_at=self.closes.isoformat(),run_id=self.run_id,provider_called=False,pilot_started=False,retry_allowed=False)
+        return dict(status='CURRENT_TEST_FINITE_CUSTODY_PREPARED',opens_at=self.opens.isoformat(),closes_at=self.closes.isoformat(),run_id=self.run_id,scope_config_pin_updated=self.scope_rebound,scope_expiry_unchanged=True,provider_called=False,pilot_started=False,retry_allowed=False)
 
     def verify_current(self,cur):
         self._identity(cur);self._private(cur)
