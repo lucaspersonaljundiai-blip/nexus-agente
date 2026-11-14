@@ -1,5 +1,33 @@
 # Protected binding inspection before the real ACL proposal
 
+## Current connected result after explicit owner authorization
+
+The owner answered **Sim** to the exact one-time read-only inspection and restoration request. Inspection ran once at commit `b6361d25413363867b97f77819f1e77a0fd60a94`, deploy `dep-dbs76c61egvs73d1drv0`. At `2026-11-14T14:42:03.953340514Z`, the backend emitted `READ_ONLY_SCOPE_PLAN_INSPECTED`. This supersedes the blocked preparation status below; the earlier rejection remains a historical event, not a current blocker.
+
+The protected active principal, READ credential, WRITE credential and both encrypted policy bindings match the previously approved account/calendar. Both enrollment locks are absent. The proposed run `nia-pilot-20261114-v1` was unused in current windows, history and private approvals at that snapshot; no run was created. The private approval table is still empty and there is no current or imminent window.
+
+Plan fingerprint: `e854966d13faf0ae06044c640589e4093a637c2c373a991753f97221dadf4bbe`.
+
+This fingerprint supports preparing the real ACL proposal. It does **not** approve or apply that proposal. Any executor must derive the protected READ group again, verify the fingerprint and current preconditions, and refuse drift. No raw group/account/calendar value is published.
+
+| Readiness item | Observed result |
+| --- | --- |
+| READ policy current and enabled | Yes |
+| READ access token current | No |
+| WRITE policy current | No |
+| WRITE access token current | No |
+| CREATE / REFRESH / CANCEL / RESCHEDULE flags | All disabled |
+| Operator pilot scope rows | None |
+| Approved service configuration heads | None |
+| Real custody approval | None |
+| Permanent agenda ACL/RLS | Not applied in this step |
+
+Expired access tokens do not by themselves invalidate the stored refresh tokens; no refresh or provider request was attempted. Scope/config absence is a separate concrete gap. Professional acceptance and the complete operational flow remain unproven. No pilot was started.
+
+Original build/start restored; original inert commit `b3c20085f03650fae2c16f3021f2c04783367196` is LIVE in deployment `dep-dbs77aqfngtc73bts9rg` as of `2026-11-14T14:44:34.573849Z`. FREE plan and automatic deployment OFF verified by Render API. Connected receipt and restoration: `docs/evidence/next-pilot-scope-plan-connected-20261114.json`.
+
+## Historical preparation packet
+
 The empty private approval structure was committed and verified in the preceding authorized step. This step prepares a read-only verification of the existing approved principal/account/calendar, READ credential, WRITE credential and encrypted policy bindings. It does not apply agenda permissions, create consent, renew tokens, open a window, or start the pilot.
 
 ## Exact prepared action
@@ -11,7 +39,7 @@ The empty private approval structure was committed and verified in the preceding
 - Keep the existing inert static start command, service plan and automatic deployment OFF.
 - After the single inspection, restore the original build command and the original inert `b3c20085f03650fae2c16f3021f2c04783367196` deployment.
 
-This action needs specific owner authorization after automatic approval review rejected its final submission. No new deployment was created. The original command has already been restored and the last original deployment remains LIVE. Do not submit again or use another route without that authorization.
+At preparation time, automatic approval review rejected the final submission pending specific owner authorization. No deployment was created by that rejected action, and the original command was restored. The subsequently received authorization and actual execution are recorded above.
 
 ## Data handling and verification
 
@@ -29,4 +57,4 @@ Scope/config inventory only reports whether rows exist. It does not validate the
 
 11 synthetic encrypted-record tests passed, covering legitimate binding, foreign account/scopes/envelope, inactive principal, locked enrollment, reused run, nonempty approvals, imminent window, enabled WRITE action, expired token/policies, secret redaction and forbidden secondary transactions. The 9 existing connected execution-boundary tests also passed. The source binding exactly matches the pinned remote commit.
 
-Connected execution is **not verified**. See `docs/evidence/next-pilot-scope-plan-preparation-20261114.json` for the explicit blocked status and verified restoration.
+The preparation receipt `docs/evidence/next-pilot-scope-plan-preparation-20261114.json` preserves the initial blocked status and restoration. Use the connected receipt above for the subsequent authorized execution.
