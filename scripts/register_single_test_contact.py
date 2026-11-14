@@ -20,3 +20,9 @@ def stage(cur,*,phone,key,clinic='nexus-piloto'):
     cur.execute('INSERT INTO public.nexus_family_pilot_contacts(clinic_id,role,contact_digest,consent_confirmed) VALUES(%s,%s,%s,false)',(clinic,'PAI',digest))
     if cur.rowcount!=1:raise PermissionError('Registration not confirmed')
     return {'status':'SINGLE_TEST_CONTACT_STAGED','consent_confirmed':False}
+
+
+def verify(cur,*,phone,key,clinic,consent):
+    digest=hmac.new(key,'\0'.join(('family_contact',clinic,phone)).encode(),hashlib.sha256).hexdigest()
+    cur.execute('SELECT role,contact_digest,consent_confirmed FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s',(clinic,))
+    if cur.fetchall()!=[('PAI',digest,consent)]:raise PermissionError('Registration postimage mismatch')
