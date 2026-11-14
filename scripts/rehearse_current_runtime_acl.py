@@ -129,6 +129,7 @@ def main():
     parser.add_argument('--write-scope-integrated', action='store_true')
     parser.add_argument('--write-scope-reconciliation', action='store_true')
     parser.add_argument('--existing-write-refresh', action='store_true')
+    parser.add_argument('--current-test-finite-custody', action='store_true')
     parser.add_argument('--solo-consent', action='store_true')
     parser.add_argument('--short-custody-structure', action='store_true')
     parser.add_argument('--short-gate-process', action='store_true')
@@ -136,6 +137,9 @@ def main():
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.current_test_finite_custody:
+            from rehearse_current_test_finite_custody import run
+            return run()
         if args.existing_write_refresh:
             from rehearse_existing_write_refresh import run
             return run()
@@ -216,6 +220,8 @@ def main():
                 command += ['--write-scope-integrated']
             if args.write_scope_reconciliation:
                 command += ['--write-scope-reconciliation']
+            if args.current_test_finite_custody:
+                command += ['--current-test-finite-custody']
             if args.existing_write_refresh:
                 command += ['--existing-write-refresh']
             if args.solo_consent:
