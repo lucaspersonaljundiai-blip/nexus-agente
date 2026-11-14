@@ -124,6 +124,7 @@ def main():
     parser.add_argument('--real-test-acl', action='store_true')
     parser.add_argument('--config-approver-structure', action='store_true')
     parser.add_argument('--config-approver-activation', action='store_true')
+    parser.add_argument('--config-approver-renewal', action='store_true')
     parser.add_argument('--write-scope-renewal', action='store_true')
     parser.add_argument('--write-scope-integrated', action='store_true')
     parser.add_argument('--solo-consent', action='store_true')
@@ -133,6 +134,9 @@ def main():
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.config_approver_renewal:
+            from rehearse_test_config_renewal import run
+            return run()
         if args.short_gate_process:
             from rehearse_short_gate_process import run
             return run()
@@ -196,6 +200,8 @@ def main():
                 command += ['--config-approver-structure']
             if args.config_approver_activation:
                 command += ['--config-approver-activation']
+            if args.config_approver_renewal:
+                command += ['--config-approver-renewal']
             if args.write_scope_renewal:
                 command += ['--write-scope-renewal']
             if args.write_scope_integrated:
