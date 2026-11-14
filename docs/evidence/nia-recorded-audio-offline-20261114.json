@@ -1,0 +1,58 @@
+{
+  "date": "2026-11-14",
+  "phase": "Recorded NIA outbound integration",
+  "status": "IMPLEMENTED_OFFLINE_NOT_DEPLOYED",
+  "source_base": "f52741b5da2ccad64a373a130a7861c2f3837f5f",
+  "asset_count": 30,
+  "archive_sha256": "d425a60f0341145636dc5a0b4ad4b3895b78b5bfc00203d8b37bc8dfd082157f",
+  "catalog_sha256": "c12bc61fb3655ea36552fe0180227f409cb61f0246d1bb17b4b6b26597fbdc5f",
+  "tests": {
+    "command": "PYTHONPATH=nexus_integrado:nexus_integrado/tests python -m unittest test_nia_audio test_operator_whatsapp_send -q",
+    "total": 32,
+    "new_audio_tests": 19,
+    "existing_operator_sender_tests": 13,
+    "real_postgresql_tests": 2,
+    "result": "PASS",
+    "full_suite": false,
+    "independent_review": false,
+    "provider_calls": "mocked only"
+  },
+  "implemented": [
+    "Pinned owner-supplied 30-clip catalog and exact archive integrity checks",
+    "Fixed Meta test-line MP3 upload and recorded-audio payload transport",
+    "Durable media claims and no automatic retry on ambiguous upload/send outcomes",
+    "Existing operator attempt/result/receipt ledger reused",
+    "Exact recipient/clip/source/deadline/state binding",
+    "Terminal success clips require their actual backend facts",
+    "Text-only/STOP suppress audio; unsupported spoken-input invitations blocked",
+    "Prepared 20-minute private upload and one-welcome-audio+text harness",
+    "Correlation against signed technical inbox status fingerprints"
+  ],
+  "live_state": {
+    "render_config_changed": false,
+    "credential_values_read_or_copied": false,
+    "meta_token_key_present_on_existing_suspended_probe": true,
+    "service_resumed": false,
+    "database_migrated": false,
+    "assets_uploaded_to_meta": false,
+    "audio_sent_to_owner": false
+  },
+  "prepared_live_scope": {
+    "service": "nexus-pilot-private-setup",
+    "approval_reference": "NIA-30-UPLOAD-ONE-WELCOME-20M-20261114",
+    "window_minutes": 20,
+    "uploads": 30,
+    "outbound_text_messages": 1,
+    "outbound_audio_messages": 1,
+    "recipient": "Existing single owner who sent NEXUS TESTE; raw number omitted",
+    "calendar_operations": 0,
+    "new_paid_service": 0,
+    "cleanup": "Remove temporary Meta config, retain inert static server and restore dependency-only build"
+  },
+  "pending": [
+    "Specific action-time permission to give the private setup service temporary Meta access-token/digest-key custody",
+    "Run bounded private upload/send and reconcile delivered/read receipts",
+    "Independent review before any general automatic activation",
+    "Actual dialogue/booking host integration and patient audio-input STT remain separate unfinished work"
+  ]
+}

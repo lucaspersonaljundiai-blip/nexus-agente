@@ -93,6 +93,7 @@ def _config(env):
     if routes != {config["clinic"]: config["phone"]}:
         raise SendError("test_line_mismatch", "503 Service Unavailable")
     config["key"] = config["key"].encode()
+    config["audio_enabled"] = env.get("NEXUS_OPERATOR_AUDIO_ENABLED") == "1"
     return config
 
 
@@ -253,6 +254,11 @@ def send_once(config, document, *, pre_http_check=None):
     if pre_http_check is not None and pre_http_check() is not True:
         raise SendError("authority_unavailable", "503 Service Unavailable")
     state, provider_id, error_code = _post_once(config, document)
+    return _complete_attempt(config, request_id, recipient_digest, state, provider_id, error_code)
+
+
+def _complete_attempt(config, request_id, recipient_digest, state, provider_id, error_code):
+    """Common durable result/receipt handling for an already claimed attempt."""
     provider_digest = (_digest(config, "operator-provider", config["clinic"],
                                config["phone"], recipient_digest, provider_id) if provider_id else None)
     try:
