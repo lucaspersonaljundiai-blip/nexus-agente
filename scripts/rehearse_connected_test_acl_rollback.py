@@ -11,7 +11,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 BUNDLE=ROOT/'tools/twohour_pg_validation/activation/CURRENT_TARGET_CONNECTED_REHEARSAL_ROLLBACK_ONLY.sql'
-BUNDLE_SHA='0d188ca7ae5d36218d67ff9e172d64bace0e0e314231881a36fd5c1c4c8798ef'
+BUNDLE_SHA='5ab177b41247c7bae0da26a86e5468bb45a5e121906f97473aa27053675d1c91'
 SERVICE='srv-dbqjc0ec6qcc73fh2mag'
 FLAG='--owner-authorized-test-acl-rollback-only'
 HOST='dpg-dbqggalbedkc73dhkn30-a'
@@ -26,7 +26,7 @@ def load_bundle():
         raise PermissionError('Only rollback rehearsal allowed')
     return text
 
-def execute(config,client,text,*,read_only_diagnostics=False):
+def execute(config,client,text,*,read_only_diagnostics=False,success_marker=SUCCESS):
     if (config.get('dbname')!='nexus_whatsapp_inbox_teste' or config.get('user')!='nexus_inbox_teste'
         or config.get('host') not in (HOST,HOST+'.virginia-postgres.render.com')
         or config.get('port','5432')!='5432' or not config.get('password')
@@ -57,7 +57,7 @@ def execute(config,client,text,*,read_only_diagnostics=False):
             state=re.search(r'(?:ERROR|FATAL):\s+([0-9A-Z]{5})(?:\s|$)',result.stderr)
             markers=[line for line in result.stdout.splitlines() if line in ('READONLY_PSQL_CONNECTED','READONLY_PSQL_CATALOG_FINGERPRINTED','READONLY_PSQL_FINISHED')]
             return {'returncode':result.returncode,'sqlstate':state.group(1) if state else None,'markers':markers}
-        return result.returncode==0 and result.stdout.splitlines().count(SUCCESS)==1
+        return result.returncode==0 and result.stdout.splitlines().count(success_marker)==1
 
 def main():
     stage='authorization_and_inputs'
