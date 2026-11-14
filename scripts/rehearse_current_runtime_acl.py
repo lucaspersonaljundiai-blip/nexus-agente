@@ -126,10 +126,14 @@ def main():
     parser.add_argument('--config-approver-activation', action='store_true')
     parser.add_argument('--write-scope-renewal', action='store_true')
     parser.add_argument('--write-scope-integrated', action='store_true')
+    parser.add_argument('--solo-consent', action='store_true')
     parser.add_argument('--child', action='store_true')
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.solo_consent:
+            from rehearse_solo_consent_pg import run
+            return run()
         if args.write_scope_integrated:
             from rehearse_test_write_scope_integrated import run
             return run()
@@ -188,6 +192,8 @@ def main():
                 command += ['--write-scope-renewal']
             if args.write_scope_integrated:
                 command += ['--write-scope-integrated']
+            if args.solo_consent:
+                command += ['--solo-consent']
             result = subprocess.run(command,env=env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
