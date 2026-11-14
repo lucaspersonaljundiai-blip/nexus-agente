@@ -14,7 +14,7 @@ TABLES = (
     'nexus_operator_pilot_scope_v1.scopes',
     'nexus_approved_service_config_v1.heads',
     'nexus_approved_service_config_v1.revisions',
-    'nexus_service_delegation_v1.delegations',
+    'nexus_google_service_delegation_v1.delegations',
 )
 SERVICE = 'srv-dbqjc0ec6qcc73fh2mag'
 
