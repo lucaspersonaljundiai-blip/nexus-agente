@@ -1,0 +1,497 @@
+{
+  "date": "2026-11-14",
+  "status": "30_ASSETS_ORGANIZED_NOT_INTEGRATED",
+  "count": 30,
+  "total_duration_seconds": 255.816,
+  "technical_decoding_verified": true,
+  "voice_listening_reviewed": false,
+  "transcripts_verified": false,
+  "whatsapp_audio_delivery_verified": false,
+  "patient_audio_transcription_enabled": false,
+  "binary_duplicate_groups": [],
+  "package_sha256": "d425a60f0341145636dc5a0b4ad4b3895b78b5bfc00203d8b37bc8dfd082157f",
+  "common_requirements_are_declarative_only": true,
+  "clips": [
+    {
+      "number": 1,
+      "clip_id": "nia_boas_vindas_v1",
+      "title": "Boas-vindas",
+      "original_filename": "Assistente virtual NIA.mp3",
+      "file": "audios/01_boas_vindas.mp3",
+      "sha256": "03ece5c6fc158abd2a23d14d5eff83fc654a8880ee6486f6a1facea0c7032bcd",
+      "size_bytes": 220020,
+      "duration_seconds": 13.644,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "new_conversation"
+      ]
+    },
+    {
+      "number": 2,
+      "clip_id": "nia_motivo_consulta_v1",
+      "title": "Motivo da consulta",
+      "original_filename": "Motivo da consulta.mp3",
+      "file": "audios/02_motivo_consulta.mp3",
+      "sha256": "92151638dcc9a65c47956468721550b4eec3d0ec1def935540a3dbe7af754652",
+      "size_bytes": 145140,
+      "duration_seconds": 8.964,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "awaiting_reason"
+      ]
+    },
+    {
+      "number": 3,
+      "clip_id": "nia_primeira_ou_retorno_v1",
+      "title": "Primeira consulta ou retorno",
+      "original_filename": "Primeira consulta ou retorno.mp3",
+      "file": "audios/03_primeira_ou_retorno.mp3",
+      "sha256": "ba30824e9b0249d041aa05b5967c30709a11dc9e2e91c59dffb4e0b6fd1a44b4",
+      "size_bytes": 90420,
+      "duration_seconds": 5.544,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "awaiting_visit_type"
+      ]
+    },
+    {
+      "number": 4,
+      "clip_id": "nia_exames_v1",
+      "title": "Exames para a consulta",
+      "original_filename": "Exames para a consulta.mp3",
+      "file": "audios/04_exames.mp3",
+      "sha256": "6c058f7ede504a87665f5a433713a566426a772efa9f6a3c3db497fe029973e7",
+      "size_bytes": 129012,
+      "duration_seconds": 7.956,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "awaiting_exam_information"
+      ]
+    },
+    {
+      "number": 5,
+      "clip_id": "nia_buscar_horarios_v1",
+      "title": "Busca de horários",
+      "original_filename": "Confirmação de horários disponíveis.mp3",
+      "file": "audios/05_buscar_horarios.mp3",
+      "sha256": "08e98c74961db7431f319f24e6a04b317c4f1be9c07954a966c29f579d1e88dd",
+      "size_bytes": 139956,
+      "duration_seconds": 8.64,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "availability_lookup_requested"
+      ]
+    },
+    {
+      "number": 6,
+      "clip_id": "nia_escolher_horario_v1",
+      "title": "Escolha do horário",
+      "original_filename": "Escolha o melhor horário.mp3",
+      "file": "audios/06_escolher_horario.mp3",
+      "sha256": "ddea4ee5a0ed02b50b8093b4a457da153fe311a9ca0bf52e3a5acb1e1b7feb2a",
+      "size_bytes": 169908,
+      "duration_seconds": 10.512,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "fresh_options_displayed"
+      ]
+    },
+    {
+      "number": 7,
+      "clip_id": "nia_conferir_dados_v1",
+      "title": "Conferência dos dados",
+      "original_filename": "Resumo da sua consulta.mp3",
+      "file": "audios/07_conferir_dados.mp3",
+      "sha256": "30af19891e04ce77fd82281e0707a391028756ba823e39d3535e97f87793409e",
+      "size_bytes": 165300,
+      "duration_seconds": 10.224,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "immutable_summary_displayed",
+        "awaiting_patient_confirmation"
+      ]
+    },
+    {
+      "number": 8,
+      "clip_id": "nia_aguardar_profissional_v1",
+      "title": "Aguardando aprovação do profissional",
+      "original_filename": "Confirmação e aprovação pendente.mp3",
+      "file": "audios/08_aguardar_profissional.mp3",
+      "sha256": "ce30e4bdb95ba5618cf620016e29e9804de840f330a0d139da7144bdfb07bec3",
+      "size_bytes": 147444,
+      "duration_seconds": 9.108,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "patient_confirmation_committed",
+        "professional_approval_pending"
+      ]
+    },
+    {
+      "number": 9,
+      "clip_id": "nia_agendamento_confirmado_v1",
+      "title": "Agendamento confirmado",
+      "original_filename": "Agendamento confirmado com sucesso.mp3",
+      "file": "audios/09_agendamento_confirmado.mp3",
+      "sha256": "07d8b884cdce4b78ae57d857089e72cb1adadbeac84eec9392b533c7cda60b0c",
+      "size_bytes": 157812,
+      "duration_seconds": 9.756,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "professional_approved",
+        "booking_committed",
+        "calendar_create_verified"
+      ]
+    },
+    {
+      "number": 10,
+      "clip_id": "nia_pedir_remarcacao_v1",
+      "title": "Pedido de remarcação",
+      "original_filename": "Remarcação de horário.mp3",
+      "file": "audios/10_pedir_remarcacao.mp3",
+      "sha256": "305fd8781fa78e10b47f3157f434c9c37852d9333946b2c6f162190087cae355",
+      "size_bytes": 151476,
+      "duration_seconds": 9.36,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "reschedule_requested",
+        "original_booking_active"
+      ]
+    },
+    {
+      "number": 11,
+      "clip_id": "nia_confirmar_mudanca_v1",
+      "title": "Confirmação da mudança",
+      "original_filename": "Confirmação de novo horário.mp3",
+      "file": "audios/11_confirmar_mudanca.mp3",
+      "sha256": "34ca878d77206e84d72cede45e45e0bd75f4a4d400f43687d6c3449202909fd6",
+      "size_bytes": 150324,
+      "duration_seconds": 9.288,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "original_and_new_slot_displayed",
+        "fresh_reschedule_offer"
+      ]
+    },
+    {
+      "number": 12,
+      "clip_id": "nia_remarcacao_concluida_v1",
+      "title": "Remarcação concluída",
+      "original_filename": "Confirmação de remarcação.mp3",
+      "file": "audios/12_remarcacao_concluida.mp3",
+      "sha256": "6839302e135778679b62a8b0db1f867414be6a9fdf94976466b199dad7ab1ac4",
+      "size_bytes": 203316,
+      "duration_seconds": 12.6,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "reschedule_committed",
+        "calendar_change_verified",
+        "original_slot_released"
+      ]
+    },
+    {
+      "number": 13,
+      "clip_id": "nia_confirmar_cancelamento_v1",
+      "title": "Confirmação de cancelamento",
+      "original_filename": "Cancelar consulta agendada.mp3",
+      "file": "audios/13_confirmar_cancelamento.mp3",
+      "sha256": "a980c128b510e7ce57295610f951c6e3f3fb243de9287127e2917749a6d124e8",
+      "size_bytes": 162996,
+      "duration_seconds": 10.08,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "cancel_requested",
+        "exact_active_booking_displayed"
+      ]
+    },
+    {
+      "number": 14,
+      "clip_id": "nia_cancelamento_concluido_v1",
+      "title": "Cancelamento concluído",
+      "original_filename": "Consulta cancelada reagende agora.mp3",
+      "file": "audios/14_cancelamento_concluido.mp3",
+      "sha256": "37290d2a9292ccf48bace29fc2eeaa6f44fc522ff5f3e5c06265f5d9da8257fa",
+      "size_bytes": 90420,
+      "duration_seconds": 5.544,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "cancel_committed",
+        "calendar_cancel_verified"
+      ]
+    },
+    {
+      "number": 15,
+      "clip_id": "nia_horario_indisponivel_v1",
+      "title": "Horário indisponível",
+      "original_filename": "Novo horário indisponível.mp3",
+      "file": "audios/15_horario_indisponivel.mp3",
+      "sha256": "a777c6d8496e73176aad94dff86071f92c5f11e674c1cd109f65c97c656c3e1c",
+      "size_bytes": 82356,
+      "duration_seconds": 5.04,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "specific_slot_conflict_verified"
+      ]
+    },
+    {
+      "number": 16,
+      "clip_id": "nia_esclarecer_v1",
+      "title": "Pedido de esclarecimento",
+      "original_filename": "Peça repetição clara.mp3",
+      "file": "audios/16_esclarecer.mp3",
+      "sha256": "5d56b9f0ef8afc15f023fa4b26816fb660153ffde75cc861ac2be8efda406af8",
+      "size_bytes": 134772,
+      "duration_seconds": 8.316,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "interpretation_uncertain"
+      ]
+    },
+    {
+      "number": 17,
+      "clip_id": "nia_atendimento_humano_v1",
+      "title": "Atendimento humano solicitado",
+      "original_filename": "Encaminhamento de solicitação.mp3",
+      "file": "audios/17_atendimento_humano.mp3",
+      "sha256": "73698c41160154ea8b66d944562dc15c3a6baa43808b86c32f4a02d4c09fa38b",
+      "size_bytes": 151476,
+      "duration_seconds": 9.36,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "human_handoff_committed"
+      ]
+    },
+    {
+      "number": 18,
+      "clip_id": "nia_pausar_mensagens_v1",
+      "title": "Pausa nas mensagens automáticas",
+      "original_filename": "Pausa nas mensagens automáticas.mp3",
+      "file": "audios/18_pausar_mensagens.mp3",
+      "sha256": "1f64ac3b15459685316609223f725b390580f5de5fee5f9c0d2a9a6cf1e58ac0",
+      "size_bytes": 103092,
+      "duration_seconds": 6.336,
+      "delivery_enabled": false,
+      "delivery_mode": "requires_explicit_final_ack_policy",
+      "required_state_conditions": [
+        "stop_request_committed",
+        "automatic_sends_blocked",
+        "explicit_final_ack_authorized"
+      ]
+    },
+    {
+      "number": 19,
+      "clip_id": "nia_agendamento_pendente_v1",
+      "title": "Agendamento pendente",
+      "original_filename": "Pendência de agendamento.mp3",
+      "file": "audios/19_agendamento_pendente.mp3",
+      "sha256": "3ff8e759c1e293fe3a51fd92df0da988e9853c669617091d6c682e684f4dd747",
+      "size_bytes": 157812,
+      "duration_seconds": 9.756,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "booking_pending_or_uncertain",
+        "resolution_tracking_available"
+      ]
+    },
+    {
+      "number": 20,
+      "clip_id": "nia_sem_horarios_v1",
+      "title": "Sem horários disponíveis",
+      "original_filename": "Agendamento sem horários disponíveis.mp3",
+      "file": "audios/20_sem_horarios.mp3",
+      "sha256": "991196957c3d9455236f2b66cd059e671c9739039695d8f0e3929ad63e092bcf",
+      "size_bytes": 108276,
+      "duration_seconds": 6.66,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "availability_lookup_complete",
+        "availability_lookup_successful",
+        "no_matching_slots"
+      ]
+    },
+    {
+      "number": 21,
+      "clip_id": "nia_oferecer_lista_espera_v1",
+      "title": "Convite para a lista de espera",
+      "original_filename": "Lista de espera disponível.mp3",
+      "file": "audios/21_oferecer_lista_espera.mp3",
+      "sha256": "eb84943a635dd6027e3e3e7d688c003e586116158ff302e6c02246efa025d6cd",
+      "size_bytes": 116340,
+      "duration_seconds": 7.164,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "waitlist_workflow_available",
+        "awaiting_waitlist_consent"
+      ]
+    },
+    {
+      "number": 22,
+      "clip_id": "nia_lista_espera_inclusao_v1",
+      "title": "Inclusão na lista de espera",
+      "original_filename": "Lista de espera ativada.mp3",
+      "file": "audios/22_lista_espera_inclusao.mp3",
+      "sha256": "580083bab2991a8cbb20b3de37b298bfef294d610c685a2b3a348f51458befa1",
+      "size_bytes": 148020,
+      "duration_seconds": 9.144,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "waitlist_consent_committed",
+        "waitlist_entry_committed"
+      ]
+    },
+    {
+      "number": 23,
+      "clip_id": "nia_nova_opcao_v1",
+      "title": "Nova opção de horário",
+      "original_filename": "Nova opção de horário.mp3",
+      "file": "audios/23_nova_opcao.mp3",
+      "sha256": "c0968c47be5171bc3ef62b9c293b812fd6408d19bf0b36af1b16a676c8cf74b6",
+      "size_bytes": 163572,
+      "duration_seconds": 10.116,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "fresh_vacancy_verified",
+        "waitlist_priority_checked",
+        "offer_not_expired"
+      ]
+    },
+    {
+      "number": 24,
+      "clip_id": "nia_lembrete_v1",
+      "title": "Lembrete da consulta",
+      "original_filename": "Lembrete de consulta.mp3",
+      "file": "audios/24_lembrete.mp3",
+      "sha256": "7096aef255318df41deca812633431a4e489237b25310dfa110fe6a00a2634c5",
+      "size_bytes": 151476,
+      "duration_seconds": 9.36,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "booking_confirmed_and_active",
+        "current_appointment_details_displayed",
+        "reminder_due"
+      ]
+    },
+    {
+      "number": 25,
+      "clip_id": "nia_prazo_expirado_v1",
+      "title": "Prazo da oferta expirado",
+      "original_filename": "Prazo expirou verificar horários.mp3",
+      "file": "audios/25_prazo_expirado.mp3",
+      "sha256": "f54d7ba5ec9051756f04114aaacbbaed671b3a6e215efa5710938572f2d6b271",
+      "size_bytes": 134772,
+      "duration_seconds": 8.316,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "offer_expired",
+        "no_booking_applied",
+        "no_uncertain_write"
+      ]
+    },
+    {
+      "number": 26,
+      "clip_id": "nia_profissional_recusou_v1",
+      "title": "Horário não aprovado pelo profissional",
+      "original_filename": "Horário não aprovado.mp3",
+      "file": "audios/26_profissional_recusou.mp3",
+      "sha256": "b155315844d7538ecd1c0fd10dff8c0421e312a4bc0ac2ba2d30d3599306a728",
+      "size_bytes": 88692,
+      "duration_seconds": 5.436,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "explicit_professional_refusal"
+      ]
+    },
+    {
+      "number": 27,
+      "clip_id": "nia_somente_texto_v1",
+      "title": "Preferência por texto",
+      "original_filename": "Mudança para mensagens de texto.mp3",
+      "file": "audios/27_somente_texto.mp3",
+      "sha256": "b1e360d65389300d2110dac61539d065775cd34551d0ada6ef6747a2d8d81b3c",
+      "size_bytes": 116916,
+      "duration_seconds": 7.2,
+      "delivery_enabled": false,
+      "delivery_mode": "text_only_reference",
+      "required_state_conditions": [
+        "text_only_preference_committed"
+      ]
+    },
+    {
+      "number": 28,
+      "clip_id": "nia_audio_e_texto_v1",
+      "title": "Modo áudio e texto",
+      "original_filename": "Modo áudio e texto.mp3",
+      "file": "audios/28_audio_e_texto.mp3",
+      "sha256": "c9c720604d495bfc80dc3263d6c6f1888524477f6064533fda082097bac25e4f",
+      "size_bytes": 123252,
+      "duration_seconds": 7.596,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "explicit_audio_opt_in_committed"
+      ]
+    },
+    {
+      "number": 29,
+      "clip_id": "nia_corrigir_informacoes_v1",
+      "title": "Correção de informações",
+      "original_filename": "Correção de informação.mp3",
+      "file": "audios/29_corrigir_informacoes.mp3",
+      "sha256": "805ce048ca56f0a2a4276f7c3340b782155dc6e6dcdbe2a8d049cf0cb4c1360c",
+      "size_bytes": 146292,
+      "duration_seconds": 9.036,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "correction_requested"
+      ]
+    },
+    {
+      "number": 30,
+      "clip_id": "nia_encerramento_v1",
+      "title": "Encerramento do atendimento",
+      "original_filename": "Agendamento facilitado na clínica.mp3",
+      "file": "audios/30_encerramento.mp3",
+      "sha256": "f0dce04010a91807c95f0df384d5a020bbb7a119ced47a06a078fb2a9f8dac68",
+      "size_bytes": 93876,
+      "duration_seconds": 5.76,
+      "delivery_enabled": false,
+      "delivery_mode": "audio_and_text_when_authorized",
+      "required_state_conditions": [
+        "conversation_complete"
+      ]
+    }
+  ],
+  "package_library_file_id": "libfile_fde3_f-93002855743c81918b9ecc508f523434_005d0a5ac2648191ada37ff130f99c02",
+  "notes": [
+    "Original bytes preserved; all 30 files decode as MP3.",
+    "The expected scripts in the package are not verified transcripts; the exact welcome script still needs checking.",
+    "Clip 27 is a text-only preference acknowledgement: do not send audio after the recipient opts for text only.",
+    "PARAR blocks automation; clip 18 cannot bypass that block without a separately reviewed one-time final-ack policy.",
+    "No service, WhatsApp sender, Calendar operation or paid provider was activated by packaging."
+  ]
+}
