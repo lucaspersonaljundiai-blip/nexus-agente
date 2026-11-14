@@ -10,10 +10,12 @@ Command after specific owner authorization, inside the existing private test ser
 
     python -I scripts/rehearse_connected_test_acl_rollback.py --owner-authorized-test-acl-rollback-only
 
-The executor pins SQL SHA256 0d188ca7ae5d36218d67ff9e172d64bace0e0e314231881a36fd5c1c4c8798ef, service, host, database and principal. It enforces TLS/SCRAM and passes the password only through a temporary0600 passfile. It prints a sanitized result; no raw client output, provider key, DSN, patient row or automatic retry. Missing client18 fails closed.
+The executor pins SQL SHA256 5ab177b41247c7bae0da26a86e5468bb45a5e121906f97473aa27053675d1c91, service, host, database and principal. It enforces TLS/SCRAM and passes the password only through a temporary0600 passfile. It prints a sanitized result; no raw client output, provider key, DSN, patient row or automatic retry. Missing client18 fails closed.
 
 Expected result: ROLLED_BACK_CATALOG_VERIFIED. Any other outcome is NOT_VERIFIED_NO_RETRY and must not be treated as success. This authorization would not authorize a permanent migration, real custody record, policy activation, Google/Meta request, message, pilot START or production change. Those remain separate later steps.
 
 Fixture evidence:3 real PostgreSQL18.7 cases PASS plus6 execution-boundary unit cases PASS; see docs/evidence/connected-rollback-rehearsal-ready-20261114.json. These tests do not replace the requested connected rehearsal or independent approval for permanent application.
 
 The executor now pins the corrected canonical fingerprint bundle above. This corrected version passed4 local PostgreSQL18.7 cases, including the actual wrapper pg_catalog-only initial search_path. It has NOT been rerun against the connected database; there was only one connected migration rehearsal. The prior original hash is retained in the immutable attempt receipt. Permanent migration remains a separate future action.
+
+A504 offline follow-up: before any table lock the rehearsal rejects windows overlapping the captured next30seconds, then rechecks the same deadline under lock. The corrected rehearsal has not been rerun connected. The new permanent EMPTY-structure proposal is a different, separately owner-authorized action; see empty-private-install-authorization-20261114.md.
