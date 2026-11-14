@@ -25,6 +25,8 @@ SERVICE = 'srv-dbqjc0ec6qcc73fh2mag'
 RUN = 'nia-audio-owner-20261114-v1'
 ARCHIVE_SHA = 'd425a60f0341145636dc5a0b4ad4b3895b78b5bfc00203d8b37bc8dfd082157f'
 APPROVAL = 'NIA-30-UPLOAD-ONE-WELCOME-20M-20261114'
+OPERATOR_SCHEMA = tuple(ddl.replace('CREATE TABLE IF NOT EXISTS nexus_operator_',
+    'CREATE TABLE IF NOT EXISTS public.nexus_operator_') for ddl in operator._SCHEMA)
 RUN_TABLE = 'public.nexus_nia_audio_private_runs_v1'
 RUN_DDL = '''CREATE TABLE public.nexus_nia_audio_private_runs_v1 (
  run_id TEXT PRIMARY KEY, approval TEXT NOT NULL,
@@ -143,7 +145,7 @@ class PrivateAudioPilot:
             source=cur.fetchone();audio.require(source is not None)
             cur.execute(audio.ASSET_SCHEMA_SQL)
             cur.execute(RUN_DDL)
-            for ddl in operator._SCHEMA:cur.execute(ddl)
+            for ddl in OPERATOR_SCHEMA:cur.execute(ddl)
             cur.execute('INSERT INTO '+RUN_TABLE+' (run_id,approval,recipient_digest,source_event,catalog_sha256,opens_at,closes_at,state) '
                 "VALUES(%s,%s,%s,%s,%s,%s,%s,'prepared')",(RUN,APPROVAL,
                     operator._digest(c,'operator-recipient',c['clinic'],c['recipient']),source[0],audio.CATALOG_SHA256,now,now+timedelta(minutes=20)))
