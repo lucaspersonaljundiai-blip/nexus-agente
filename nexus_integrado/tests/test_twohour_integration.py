@@ -81,6 +81,8 @@ class CoverageTests(unittest.TestCase):
         self.candidate=SimpleNamespace(_provider=self.provider,_authority=SimpleNamespace(_binding=('operator','clinic','calendar','subject','professional','unit')),check_ready=Mock(side_effect=lambda:(self.write_policy,self.write_token)))
         self.host=SimpleNamespace(_worker=SimpleNamespace(_composition=SimpleNamespace(_adapter=SimpleNamespace(_candidate=self.candidate))))
         self.builder=object.__new__(ScopedOperatorHostBuilder);self.builder._reader=self.reader
+        # Bypassing __init__ still requires its explicit finite-profile state.
+        self.builder.duration_seconds=7200
         self.builder._connect=lambda:DummyConnection();self.builder._clock=lambda:self.now
         self.window=dict(database_now=self.now,opens_at=self.opens,closes_at=self.end,duration_seconds=7200,run_id='approved-run-fixture')
         self.env={'HTTP_COOKIE':'__Host-nexus_operator_session='+'a'*43}
