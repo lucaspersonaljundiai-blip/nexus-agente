@@ -43,10 +43,11 @@
   },
   "verification": {
     "login_page_rendered": true,
-    "title": "Login NEXUS",
-    "operator_session": "NOT_VERIFIED",
-    "google_refresh": "NOT_PERFORMED",
-    "google_events_list": "NOT_PERFORMED"
+    "operator_session": "CONFIRMED_BY_SUCCESSFUL_LOGIN_AND_AUTHENTICATED_READ",
+    "google_events_list": "CONFIRMED_THROUGH_NEXUS_READ_UI",
+    "read_confirmed": true,
+    "availability_confirmed": false,
+    "google_refresh": "ENABLED; no separate exchange receipt captured"
   },
   "approval_block": {
     "action": "Persist Calendar READ consent for the existing single test binding until explicit revocation",
@@ -87,7 +88,29 @@
     "operator_login_attempt": "Standard interactive Google sign-in for the previously approved NEXUS account. Source inspection verified it creates a new finite session, revokes a replaced session when applicable, and does not extend an existing expires_at or change the duration configuration.",
     "authentication_blocker": "Google password form returned incorrect password after secure browserAuth submission; no credential value was returned to the agent.",
     "calendar_refresh": "NOT_VERIFIED",
-    "calendar_events_list": "NOT_VERIFIED",
-    "next_step": "User completes Google sign-in in the shared browser; verify the NEXUS callback and then the normal READ UI."
+    "calendar_events_list": "CONFIRMED_BY_NORMAL_NEXUS_READ_UI",
+    "next_step": "Operator login and authenticated Calendar READ are now confirmed. Next acceptance phase is fictitious-event WRITE and the integrated WhatsApp journey under their existing authorization boundaries.",
+    "latest_authentication_state": "USER_COMPLETED; NEXUS_LOGIN_CONFIRMED"
+  },
+  "read_acceptance": {
+    "recorded_at_utc": "2026-11-14T02:31:24Z",
+    "operator_login_ui": "Login concluído. Sua sessão foi renovada. A Agenda ainda não foi autorizada nesta etapa.",
+    "read_ui": "Leitura concluída para as próximas 24 horas: 0 bloqueio(s). Isso não confirma vagas.",
+    "source": "Fresh browser observations on the deployed NEXUS operator login callback and normal READ UI, after the user completed Google authentication.",
+    "read_confirmed": true,
+    "busy_count": 0,
+    "period_hours": 24,
+    "availability_confirmed": false,
+    "runtime_commit": "5d7cf7fe132d4bfad6c8a4021819a9224ffa044c",
+    "live_deploy": "dep-dbrsc5l6e07s7383fv70",
+    "calendar_write_performed": false,
+    "meta_message_sent": false,
+    "m0_established": false,
+    "refresh_note": "Guarded READ refresh is enabled and the earlier persisted source access token was verified expired. A successful READ is consistent with the guarded refresh path. No separate provider token-exchange receipt was captured, so do not report a separately instrumented refresh audit.",
+    "limits": [
+      "READ-only acceptance; no appointment/vacancy confirmation",
+      "No create/reschedule/cancel operational proof in this acceptance",
+      "No integrated WhatsApp journey acceptance"
+    ]
   }
 }
