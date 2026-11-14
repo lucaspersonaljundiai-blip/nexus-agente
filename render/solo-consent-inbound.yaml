@@ -1,0 +1,60 @@
+# Reviewed staging only. No SQL, activation, provider call or pilot START.
+# Existing unrelated environment values are preserved by Render.
+previews:
+  generation: 'off'
+services:
+  - name: nexus-pilot-private-setup
+    type: web
+    runtime: python
+    plan: free
+    region: virginia
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: work/integrated-runtime-acl-audit-20261114
+    autoDeployTrigger: 'off'
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt
+    startCommand: env -u PILOT_CONFIG_APPROVER_PASSWORD -u PILOT_DATABASE_ADMIN_DSN -u PILOT_LOGIN_PASSWORD -u PILOT_BROWSER_ENCRYPTION_KEY_B64 -u PILOT_BROWSER_INDEX_KEY_B64 -u NEXUS_GOOGLE_CLIENT_ID -u NEXUS_GOOGLE_CLIENT_SECRET -u NEXUS_META_ACCESS_TOKEN -u NEXUS_META_GRAPH_VERSION -u NEXUS_META_ALLOWED_TEST_SENDER -u NEXUS_META_EVENT_DIGEST_KEY -u NEXUS_META_CLINIC_PHONE_IDS_JSON -u NEXUS_META_TEST_PHONE_NUMBER_ID -u NEXUS_META_TEST_CLINIC_ID python -m http.server $PORT --bind 0.0.0.0 --directory render/private-maintenance
+    envVars:
+      - key: NEXUS_META_EVENT_DIGEST_KEY
+        fromService:
+          name: nexus-whatsapp-entrada-teste
+          type: web
+          envVarKey: NEXUS_META_EVENT_DIGEST_KEY
+      - key: PILOT_CONFIG_APPROVER_PASSWORD
+        generateValue: true
+  - name: nexus-agenda-login-teste
+    type: web
+    runtime: python
+    plan: free
+    region: virginia
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: work/integrated-runtime-acl-audit-20261114
+    autoDeployTrigger: 'off'
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt
+    startCommand: gunicorn --chdir nexus_integrado --workers 1 --threads 2 --bind 0.0.0.0:$PORT --access-logfile /dev/null nexus_adaptacao.mobile_calendar_auth_wsgi:application
+    envVars:
+      - key: NEXUS_SERVICE_CONFIG_APPROVER_PASSWORD
+        fromService:
+          name: nexus-pilot-private-setup
+          type: web
+          envVarKey: PILOT_CONFIG_APPROVER_PASSWORD
+      - key: NEXUS_SERVICE_CONFIG_APPROVAL_TARGET
+        value: current-test-v1
+  - name: nexus-whatsapp-entrada-teste
+    type: web
+    runtime: python
+    plan: free
+    region: virginia
+    repo: https://github.com/lucaspersonaljundiai-blip/nexus-agente
+    branch: work/integrated-runtime-acl-audit-20261114
+    autoDeployTrigger: 'off'
+    buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/inspect_solo_consent_inbound.py
+    startCommand: gunicorn --chdir nexus_integrado nexus_adaptacao.test_inbound_public_wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2
+    envVars:
+      - key: NEXUS_FAMILY_CONSENT_ONLY_ENABLED
+        value: '1'
+      - key: NEXUS_FAMILY_CONSENT_PROFILE
+        value: solo-current-v1
+      - key: NEXUS_FAMILY_CONSENT_ONLY_OPENS_AT
+        value: '2026-11-14T19:28:00+00:00'
+      - key: NEXUS_FAMILY_CONSENT_ONLY_CLOSES_AT
+        value: '2026-11-14T20:00:00+00:00'
