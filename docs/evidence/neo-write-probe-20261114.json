@@ -1,0 +1,125 @@
+{
+  "phase": "Owner-approved single fictional Calendar WRITE probe",
+  "authorization": {
+    "source": "Active conversation: explicit Sim to temporary OAuth-client-secret custody, WRITE refresh and one event within 20 minutes",
+    "scope": "Existing test binding only; no production, patients, new scopes or messaging"
+  },
+  "execution": {
+    "commit": "6c136765c9a72906108f47313c5e107f76b93d0f",
+    "service": "nexus-pilot-private-setup",
+    "deploy": "dep-dbrsudmi0phs73beku30",
+    "event_summary": "NEXUS - TESTE FICTICIO",
+    "start_local": "2026-11-14T10:00:00-03:00",
+    "end_local": "2026-11-14T10:05:00-03:00",
+    "calendar": "Existing bound test group calendar; identifier omitted",
+    "attendees": 0,
+    "notifications": false,
+    "stable_event_id": true
+  },
+  "provider_receipts": [
+    {
+      "timestamp": "2026-11-14T03:02:29.856044984Z",
+      "receipt": {
+        "approval": "neo-private-one-event-20261114",
+        "phase": "refresh_claim_committed",
+        "observed_at": "2026-11-14T03:02:29.855916+00:00"
+      }
+    },
+    {
+      "timestamp": "2026-11-14T03:02:30.180517039Z",
+      "receipt": {
+        "approval": "neo-private-one-event-20261114",
+        "phase": "encrypted_response_retained",
+        "observed_at": "2026-11-14T03:02:30.180424+00:00"
+      }
+    },
+    {
+      "timestamp": "2026-11-14T03:02:30.359057754Z",
+      "receipt": {
+        "approval": "neo-private-one-event-20261114",
+        "phase": "write_credential_refresh_committed",
+        "observed_at": "2026-11-14T03:02:30.358966+00:00"
+      }
+    },
+    {
+      "timestamp": "2026-11-14T03:02:30.565309187Z",
+      "receipt": {
+        "approval": "neo-private-one-event-20261114",
+        "phase": "single_event_claim_committed",
+        "observed_at": "2026-11-14T03:02:30.565158+00:00"
+      }
+    },
+    {
+      "timestamp": "2026-11-14T03:02:31.679943043Z",
+      "receipt": {
+        "event_verified": true,
+        "general_create_enabled": false,
+        "journal_committed": true,
+        "notifications": false,
+        "outcome": "applied",
+        "read_modified": false,
+        "reason": "reconciled",
+        "refresh_committed": true
+      }
+    }
+  ],
+  "independent_database_inspection": {
+    "commit": "aae9d423b5a4639a191d8101e4bd4f2022d2ae6c",
+    "deploy": "dep-dbrsvfei0phs73beonpg",
+    "timestamp": "2026-11-14T03:04:40.464084119Z",
+    "outcome": "PRIVATE_PROBE_PERSISTENCE_VERIFIED",
+    "single_run": true,
+    "immutable_intent_matches": true,
+    "state": "applied",
+    "provider_reason": "reconciled",
+    "credential_lock_absent": true,
+    "refreshed_credential_current": true,
+    "encrypted_response_retained": true,
+    "approval_opens_at": "2026-11-14T03:02:29.759559+00:00",
+    "approval_closes_at": "2026-11-14T03:22:29.759559+00:00",
+    "provider_called": false,
+    "database_written": false
+  },
+  "authority": {
+    "kind": "Admin-owned durable exact-event technical approval; no fabricated operator or patient context",
+    "general_create_enabled": false,
+    "general_refresh_enabled": false,
+    "existing_broad_write_policy": "unchanged and expired; no revision, expiry or scope modification",
+    "read_credential_modified": false,
+    "read_policy_modified": false,
+    "ordinary_booking_write_route_enabled": false,
+    "probe_consumed": true
+  },
+  "cleanup": {
+    "temporary_oauth_keys_removed_from_private_service": true,
+    "verified_via": "Render Environment UI contains the original four key names only",
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "static_start_unsets_all_private_credentials": true,
+    "clipboard_cleared": true,
+    "secrets_in_chat_logs_or_repository": false
+  },
+  "validation": {
+    "new_private_probe_tests": 11,
+    "existing_candidate_transport_tests": 46,
+    "total_this_phase": 57,
+    "result": "PASS",
+    "real_postgres_tests": 3,
+    "full_suite": false,
+    "independent_security_review": false
+  },
+  "unsuccessful_attempt": {
+    "deploy": "dep-dbrst7ei0phs73begdh0",
+    "timestamp": "2026-11-14T02:59:52.225423769Z",
+    "outcome": "UNCONFIRMED_DO_NOT_RETRY",
+    "stage": "inputs",
+    "consequence": "Exited before PrivateProbe construction/execute, any database connection or Google request",
+    "resolution": "Corrected temporary environment transfer; verified exact source/destination equality without exposing values before the first actual claim",
+    "blind_provider_retry": false
+  },
+  "remaining": [
+    "WhatsApp -> patient confirmation -> authorized normal CREATE flow acceptance",
+    "Reschedule/cancel and integrated duplicate checks",
+    "Full suite and independent security review",
+    "No M0 or production readiness claim"
+  ]
+}

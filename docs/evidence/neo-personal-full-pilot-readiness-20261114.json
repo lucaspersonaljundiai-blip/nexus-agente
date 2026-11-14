@@ -1,0 +1,54 @@
+{
+  "request": "Full fictional appointment simulation through the owner's personal WhatsApp, including agreed voice/text/buttons capabilities",
+  "state": "NOT_READY_FOR_FULL_LIVE_ACCEPTANCE",
+  "read_only_catalog_inspection": {
+    "commit": "0d9c8a84423b4896d276b7d7b99ecbc3b929bd9c",
+    "deploy": "dep-dbrt65dg1s2s73dhvlt0",
+    "receipts": [
+      {
+        "timestamp_utc": "2026-11-14T03:18:59.014064024Z",
+        "result": {
+          "database_written": false,
+          "outcome": "INTEGRATED_CATALOG_VERIFIED",
+          "provider_called": false,
+          "schema_presence_is_not_operational_readiness": true,
+          "tables": {
+            "nexus_approved_service_config_v1.heads": true,
+            "nexus_approved_service_config_v1.revisions": true,
+            "nexus_google_service_delegation_v1.delegations": false,
+            "nexus_operator_pilot_scope_v1.scopes": true,
+            "public.nexus_family_calendar_writes": true,
+            "public.nexus_family_cancel_confirmations": false,
+            "public.nexus_family_pilot_bookings": true,
+            "public.nexus_family_pilot_contacts": true,
+            "public.nexus_family_pilot_events": true,
+            "public.nexus_family_pilot_sessions": true,
+            "public.nexus_family_pilot_window": true,
+            "public.nexus_family_pilot_window_history": true
+          }
+        }
+      }
+    ]
+  },
+  "findings": {
+    "active_whatsapp_service": "Strict test-message receiver only, not the integrated supervised booking host",
+    "voice": "Issue #212 is an open specification; no operational implementation verified",
+    "cancel_confirmation_table_present": false,
+    "service_delegation_table_present": false,
+    "service_delegation_caveat": "Required for the separate service-delegation host path; this absence alone does not prove that the operator-supervised alternative cannot be configured",
+    "professional_acceptance": "PR #222's post-patient professional notice does not itself prove the agreed prior-professional-acceptance flow"
+  },
+  "prepared_runbook": "docs/personal-whatsapp-full-acceptance-20261114.md",
+  "actions_not_taken": {
+    "no_production_change": true,
+    "no_schema_or_policy_mutation": true,
+    "no_new_google_event": true,
+    "no_whatsapp_reply": true,
+    "no_paid_service_activation": true,
+    "no_voice_provider_credit_used": true
+  },
+  "cleanup": {
+    "private_build_restored_to_dependency_installation": true
+  },
+  "remaining": "Implement/configure and independently validate integrated test host, exact booking authority and channel response; complete missing migration and voice/provider integration before asking owner to send an audio booking request"
+}
