@@ -268,7 +268,7 @@ class AudioSchemaPostgresTests(unittest.TestCase):
 
     def test_private_operator_schema_uses_public_with_catalog_first_search_path(self):
         self.run_sql('SET SESSION AUTHORIZATION nexus_inbox_teste; SET search_path=pg_catalog,public;\n'+';\n'.join(ddl.replace('\n',' ') for ddl in pilot.OPERATOR_SCHEMA)+';\n')
-        self.run_sql("DO $ BEGIN IF to_regclass('public.nexus_operator_whatsapp_attempts') IS NULL OR to_regclass('public.nexus_operator_whatsapp_receipts') IS NULL OR to_regclass('pg_catalog.nexus_operator_whatsapp_attempts') IS NOT NULL THEN RAISE EXCEPTION 'Wrong schema'; END IF; END $;\n")
+        self.run_sql("DO $$ BEGIN IF to_regclass('public.nexus_operator_whatsapp_attempts') IS NULL OR to_regclass('public.nexus_operator_whatsapp_receipts') IS NULL OR to_regclass('pg_catalog.nexus_operator_whatsapp_attempts') IS NOT NULL THEN RAISE EXCEPTION 'Wrong schema'; END IF; END $$;\n")
 
 
 if __name__=='__main__':unittest.main()
