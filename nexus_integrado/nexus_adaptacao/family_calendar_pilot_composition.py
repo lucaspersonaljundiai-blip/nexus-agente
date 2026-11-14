@@ -22,7 +22,7 @@ class FamilyCalendarPilotComposition:
         self._offer_refresh=None  # Installed only by the active supervised host.
 
     def ingest(self, raw, *, clinic_id, digest_key, test_phone_number_id, dsn,
-               offer_ttl_seconds):
+               offer_ttl_seconds, audio_preferences_enabled=False):
         if self._enabled is not True:
             raise PermissionError('Calendar pilot unavailable')
         # This function MUST be invoked only after existing Meta signature/route
@@ -32,7 +32,8 @@ class FamilyCalendarPilotComposition:
             return ingest_pilot_message(raw,clinic_id=clinic_id,digest_key=digest_key,
                 test_phone_number_id=test_phone_number_id,dsn=dsn,
                 offer_ttl_seconds=offer_ttl_seconds,calendar_enabled=True,
-                calendar_provider=self._provider,calendar_adapter=self._adapter,cancel_adapter=self._cancel)
+                calendar_provider=self._provider,calendar_adapter=self._adapter,cancel_adapter=self._cancel,
+                audio_preferences_enabled=audio_preferences_enabled)
         try:return ingest()
         except OfferRefreshRequired:
             # The original ingest transaction and common lock have unwound.
@@ -49,4 +50,5 @@ class FamilyCalendarPilotComposition:
         # Only an authenticated worker supplies these IDs from a durable
         # journal lookup. process rechecks immutable provenance and authority.
         return self._adapter.process(clinic_id,operation_id)
+
 

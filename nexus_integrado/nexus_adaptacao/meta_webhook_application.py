@@ -214,6 +214,15 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
         logging.getLogger("nexus.operator.whatsapp").warning(
             "NEXUS_OPERATOR_WHATSAPP receipt=storage_or_runtime_unavailable")
 
+    if os.environ.get('NEXUS_FAMILY_RECORDED_AUDIO_ENABLED') == '1':
+        try:
+            from .family_recorded_audio import record_verified_audio_status
+            if record_verified_audio_status(raw,inspected['clinic_id'],os.environ):
+                return _answer(start_response,'200 OK',b'ok')
+        except Exception:
+            logging.getLogger('nexus.meta.family').warning('NEXUS_FAMILY_AUDIO receipt=unconfirmed')
+            return _answer(start_response,'503 Service Unavailable',b'audio_receipt_unconfirmed')
+
     # Operator-only registration of the five consenting participants for a
     # later fictional pilot. Distinct from the one-shot outbound permissions.
     # Runs ONLY after inspect_signed_webhook validates the Meta signature.
@@ -302,12 +311,14 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                 if type(calendar_pilot) is not FamilyCalendarPilotComposition:
                     raise PermissionError('Explicit calendar pilot composition required')
                 ingest = calendar_pilot.ingest
+            audio_options = ({'audio_preferences_enabled':True}
+                if os.environ.get('NEXUS_FAMILY_RECORDED_AUDIO_ENABLED') == '1' else {})
             turn = ingest(
                 raw, clinic_id=inspected["clinic_id"],
                 offer_ttl_seconds=300,
                 digest_key=os.environ.get("NEXUS_META_EVENT_DIGEST_KEY", "").encode("utf-8"),
                 test_phone_number_id=os.environ.get("NEXUS_META_TEST_PHONE_NUMBER_ID", ""),
-                dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""))
+                dsn=os.environ.get("NEXUS_META_POSTGRES_DSN", ""), **audio_options)
         except NotPilotMessage:
             if reservation is not None:pilot_queue.cancel(reservation)
             # Non-enrolled sender or legacy owner-status: fail closed via
@@ -551,4 +562,5 @@ def bind_integrated_pilot(*, google_runtime, calendar_pilot, recipient_handoff=N
         return application(environ, start_response, calendar_pilot=calendar_pilot,
                            google_runtime=google_runtime, recipient_handoff=recipient_handoff,pilot_queue=pilot_queue)
     return bound
+
 

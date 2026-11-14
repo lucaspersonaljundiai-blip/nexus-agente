@@ -161,10 +161,21 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
     except Exception:
         # Network outcome may already have succeeded. Never retry.
         pass
-    return {"meta_accepted":accepted,
+    result = {"meta_accepted":accepted,
             "receipt_link_persisted":persisted and accepted,
             "delivery_confirmed":bool(persisted and correlation and
                                       correlation["delivery_confirmed"]),
             "external_attempts":1,"automatic_patient_service":False,
             "retry_allowed":False}
+    if (accepted and persisted and env.get('NEXUS_FAMILY_RECORDED_AUDIO_ENABLED') == '1'):
+        try:
+            from .family_recorded_audio import send_after_text_once
+            result['recorded_audio'] = send_after_text_once(env,clinic_id=clinic_id,
+                sender=sender,event_digest=event_digest)
+        except Exception:
+            # The text has already been accepted. An optional audio error must
+            # not turn it into a new text attempt or trigger webhook redelivery.
+            result['recorded_audio'] = {'state':'audio_unconfirmed_text_preserved','retry_allowed':False}
+    return result
+
 

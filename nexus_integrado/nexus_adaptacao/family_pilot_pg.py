@@ -679,7 +679,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          test_phone_number_id: str, dsn: str,
                          offer_ttl_seconds=None, capture_confirmation: bool = False,
                          calendar_enabled: bool = False, calendar_provider=None,
-                         calendar_adapter=None, cancel_adapter=None) -> dict:
+                         calendar_adapter=None, cancel_adapter=None,
+                         audio_preferences_enabled: bool = False) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
@@ -701,6 +702,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         raise ValueError("Invalid confirmation capture mode")
     if type(calendar_enabled) is not bool:
         raise ValueError('Invalid Calendar mode')
+    if type(audio_preferences_enabled) is not bool:
+        raise ValueError('Invalid audio preference mode')
     if calendar_enabled:
         capture_confirmation = True
         if calendar_provider is not None:
@@ -718,6 +721,10 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 or cancel_adapter.provider is not calendar_provider):
             raise ValueError('Protected cancellation integration required')
     event = _parse(raw, phone_id=test_phone_number_id)
+    audio_preference = None
+    if audio_preferences_enabled and event['kind'] == 'message':
+        from .family_recorded_audio import preference_command
+        audio_preference = preference_command(event['body'],event.get('input_kind'))
     sender_digest = _digest(digest_key, "family_contact", clinic_id, event["sender"])
     event_digest = _digest(digest_key, "family_pilot_event", clinic_id,
                            event["kind"], event["provider_id"],
@@ -729,7 +736,7 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
             options="-c statement_timeout=5000 -c lock_timeout=2000") as conn:
         calendar = (gate_scope.enter_context(_calendar_scope(calendar_provider, clinic_id, sender_digest))
                     if calendar_enabled and calendar_provider is not None and event['kind'] == 'message'
-                    and event['body'] != 'PARAR' else None)
+                    and event['body'] != 'PARAR' and audio_preference is None else None)
         with conn.cursor() as cur:
             if calendar is not None:
                 calendar.begin(cur)
@@ -782,6 +789,10 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 # Consent revoked: no message may be queued or sent.
                 reply = ""
                 outcome = "opted_out"
+            elif consent and audio_preference is not None and role != 'MEDICO':
+                from .family_recorded_audio import preference_reply
+                reply = preference_reply(audio_preference)
+                outcome = 'prompt'
             elif calendar_enabled:
                 if not consent and event['body'] == 'ACEITO':
                     cur.execute('''UPDATE nexus_family_pilot_contacts SET consent_confirmed=TRUE
@@ -876,6 +887,12 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 (clinic_id,event_digest,sender_digest,reply,
                  json.dumps(reply_plan, separators=(",", ":")) if reply_plan else None,
                  "queued" if reply and not calendar_selected else "none"))
+            if (audio_preferences_enabled and event['kind'] == 'message' and consent
+                    and role != 'MEDICO' and event['body'] != 'PARAR'):
+                from .family_recorded_audio import observe_message,source_timestamp
+                observe_message(cur,clinic=clinic_id,contact=sender_digest,event=event_digest,
+                    timestamp=source_timestamp(raw),preference=audio_preference,
+                    reset=event['body'] == 'ACEITO')
             if calendar_pending:
                 # Event FK and journal are in THIS transaction. Any failure rolls
                 # back reservation, session, dedup and held event together.
@@ -896,4 +913,5 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         result['_private_selection']=(calendar_selected['clinic'],calendar_selected['contact'],
                                       calendar_selected['offer'],calendar_selected['event'])
     return result
+
 

@@ -1,0 +1,67 @@
+{
+  "recorded_at_utc": "2026-11-14T05:35:07.133Z",
+  "base_commit": "1fd5e572ba335f0d903bb8e28f8aa1c0093c8984",
+  "feature": "recorded questions after persisted text in existing family pilot",
+  "state": "IMPLEMENTED_DEFAULT_OFF_NOT_DEPLOYED",
+  "clips_selected": [
+    3,
+    4,
+    28
+  ],
+  "signed_text_preference_commands": [
+    "AUDIO E TEXTO",
+    "ÁUDIO E TEXTO",
+    "SO TEXTO",
+    "SÓ TEXTO"
+  ],
+  "validation": {
+    "selected_tests_run": 530,
+    "passed": 529,
+    "skipped": 1,
+    "new_tests": 20,
+    "new_real_socketless_postgres_tests": 2,
+    "concurrent_postgres_lease_test": "SKIPPED: host forbids listening Unix sockets",
+    "real_hmac_path_tested": true,
+    "existing_text_sender_continuation_tested": true,
+    "meta_http": "mocked",
+    "full_repository_suite": false,
+    "independent_security_review": false
+  },
+  "guarantees_tested": [
+    "Default-off without I/O",
+    "New preferences default false",
+    "Re-consent resets opt-in",
+    "Exact signed text preference only",
+    "Preference and event in same ingest transaction",
+    "Duplicate event does not repeat preference",
+    "STOP does not depend on new audio schema",
+    "Owner/role/phone gates preserved",
+    "Latest committed companion text and receipt link required",
+    "Signed source timestamp and finite window enforced",
+    "No terminal or voice-input-inviting recording selected",
+    "Durable audio claim prevents repeat attempt",
+    "Audio errors preserve accepted text",
+    "Signed audio receipt failure returns no successful ACK"
+  ],
+  "runtime_side_effects": {
+    "deployments": 0,
+    "live_meta_uploads": 0,
+    "live_meta_sends": 0,
+    "google_calls": 0,
+    "credential_transfers": 0,
+    "external_database_migrations": 0
+  },
+  "activation_pending": [
+    "Reviewed preference schema and runtime privileges",
+    "Operator ledger tenant isolation and minimum ACL review",
+    "Threaded-host slow-provider/lease concurrency validation",
+    "Authorized integrated owner test path"
+  ],
+  "full_flow_pending": [
+    "Speech input/transcription",
+    "Professional approval before patient confirmation",
+    "Live integrated create/reschedule/cancel and duplicate proofs",
+    "Waitlist and briefing acceptance"
+  ]
+}
+
