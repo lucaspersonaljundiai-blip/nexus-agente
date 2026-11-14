@@ -1,0 +1,62 @@
+{
+  "date_local": "2026-11-13",
+  "phase": "WRITE readiness after proven Calendar READ",
+  "diagnostic_commit": "870f6c13d359f7059ef5fda1ae1818b08b4d4268",
+  "diagnostic_service": "nexus-pilot-private-setup",
+  "diagnostic_deploy": "dep-dbrsmbm1egvs73c5hmv0",
+  "metadata_receipt_utc": "2026-11-14T02:45:19.679108280Z",
+  "metadata": {
+    "binding_verified": true,
+    "credential_scopes_exact": true,
+    "oauth_client_matches_test_host": true,
+    "access_credential_expired": true,
+    "refresh_credential_present": true,
+    "write_policy_binding_verified": true,
+    "write_policy_current": false,
+    "write_enrollment_authorized": true,
+    "clinic_write_consented": true,
+    "create_authorized": false,
+    "refresh_authorized": false,
+    "paused": false,
+    "revoked": false,
+    "database_written": false,
+    "write_performed": false
+  },
+  "private_environment_key_presence": {
+    "verified_in_render_environment_ui": true,
+    "google_client_id": false,
+    "google_client_secret": false,
+    "admin_dsn": true,
+    "encryption_key": true,
+    "secret_values_exposed": false
+  },
+  "read_preserved": {
+    "policy_until_revoked": true,
+    "policy_expired": false,
+    "read_runtime_redeployed_in_this_phase": false,
+    "read_tokens_modified": false
+  },
+  "tests": {
+    "enrollment_exchange_vault_modules": 63,
+    "candidate_http_transport_modules": 46,
+    "total_distinct": 109,
+    "result": "PASS",
+    "live_google_write": false
+  },
+  "proposed_next_scope": {
+    "purpose": "Renew existing WRITE access and create one clearly fictional test event",
+    "credential_source": "NEXUS_GOOGLE_CLIENT_SECRET on nexus-agenda-login-teste",
+    "credential_destination": "Existing isolated nexus-pilot-private-setup maintenance build",
+    "credential_exposure": "No value in chat, logs, files or repository; protected configuration transfer only if explicitly approved",
+    "app_authority_window_minutes": 20,
+    "calendar": "Existing exact test binding only",
+    "event_count": 1,
+    "event_summary": "NEXUS - TESTE FICTICIO",
+    "attendees": 0,
+    "notifications": false,
+    "google_scope_expansion": false,
+    "cleanup": "Remove temporary credential configuration after the approved maintenance; leave CREATE/refresh gates closed when the finite test finishes",
+    "status": "PENDING_EXPLICIT_CREDENTIAL_CUSTODY_AND_FINITE_WRITE_APPROVAL",
+    "implementation_note": "Existing provider candidate and guarded private maintenance components are available; the final bounded execution/custody integration still needs completion before any live write. Do not treat metadata or a plan as live authorization."
+  }
+}
