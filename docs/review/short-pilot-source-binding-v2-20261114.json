@@ -1,0 +1,860 @@
+{
+  "state": "REMOTE_BYTES_VERIFIED_NOT_DEPLOYMENT_APPROVAL",
+  "source_commit": "3989d3d77fd75eb5bf8d891bd9721b7b85d83bf2",
+  "verified_python_files": 212,
+  "files": {
+    "private_maintenance/transaction_guard.py": {
+      "git_blob": "216b5a91d8a20ba03295c8f2b13b1e2810e29cd7",
+      "sha256": "7b670819a5effcb644f98f9ffc95ecb781052d1e7526b3b14d4900b3239fd637"
+    },
+    "private_maintenance/finite_refresh.py": {
+      "git_blob": "f172168c4611c4b16f005a5ab2f843166b3d34bf",
+      "sha256": "f57498a91f8cdd463746e43b325d1610f6eba07c2f397ddccd174f5a1476b99f"
+    },
+    "private_maintenance/read_decoder.py": {
+      "git_blob": "fc2410ae86512c659535016e534e10d8ef4b3156",
+      "sha256": "9c864c7a4f5ede8a9896d876acd854f4ec71a2a0b974dfe36d633c1b1714bc42"
+    },
+    "private_maintenance/concrete_wiring.py": {
+      "git_blob": "d10a984593c35353edc578bb9fa46d215f9f63b9",
+      "sha256": "40d2007c11cbb0bd6f1c3e1930eabe8177a6193de7550795e238aa257b22df1a"
+    },
+    "private_maintenance/custodian_cli.py": {
+      "git_blob": "dfefa0f7a80d946fee19b6e4fb0baac55cfbfec1",
+      "sha256": "dbe0be289df2a8c60837d8237b5b69e9873fc5478eaf202b9afda84bfed3a1ae"
+    },
+    "private_maintenance/supervised_phases.py": {
+      "git_blob": "5974d0bedb2cd2ea78e1ad9db0a497fe24c687eb",
+      "sha256": "5c03732eda678d87c7dc0c6a8775f5f5149aa8b95b3415580e85a223ed5921a5"
+    },
+    "private_maintenance/private_ports.py": {
+      "git_blob": "cbc0d1df114e819f22c6ed840af727aa967f90db",
+      "sha256": "c7f90a3a8b66c2b08ca34527fb41baed70503213884427e306c346cb77b76601"
+    },
+    "private_maintenance/source_binding.py": {
+      "git_blob": "0007b1c7398549327fc1b72060d8373b6341b963",
+      "sha256": "18bd613b02c3671d9848fd0554d725c463b6dba62f2266d2a51add35dc8c531e"
+    },
+    "private_maintenance/package_delivery.py": {
+      "git_blob": "3d81040c2d1641e976f91e2401e52eaf2eb1be61",
+      "sha256": "c2869dd1630a94d4923a03895abdb5ce7ffaa470224dfa1f13792274d5f6a1f7"
+    },
+    "private_maintenance/supervised_cli.py": {
+      "git_blob": "cd3baffa2b89b72dcf80e3dc373372238c8491d7",
+      "sha256": "dd7524246d2ef20f5b31de1f421eacefb953c05dac0de3ae293a7cd49d35dfdb"
+    },
+    "private_maintenance/custodian_worker.py": {
+      "git_blob": "17042ed911121e1ae5acf072049917b777cb1f79",
+      "sha256": "c52594994c37fc9385291a20de6fbd9de07f0ae71005673695b75afc7900842f"
+    },
+    "private_maintenance/build_deployment_manifest.py": {
+      "git_blob": "9a51cdb8bafc38eea595bb86b523c86d2fc7d77f",
+      "sha256": "13a22d6d790c0fa1e905ab5ac4557a43a5e09eb5e08d14c541837dd49277a8ad"
+    },
+    "private_maintenance/check_worker_imports.py": {
+      "git_blob": "5198e0c7f938fd94964bd41e4720e2364bd376f8",
+      "sha256": "d24255a59da2db9a0c0330bbfb15b2a98101f70cd086f0392194194410b6195b"
+    },
+    "private_maintenance/check_prerequisites.py": {
+      "git_blob": "6c27158f5b92c7791f36c424be0b16d7b1064bfb",
+      "sha256": "ebcb91389e670cb6bfb68e5c70d3823e4d96abfa4d52673bdebf0ac9cbe3303b"
+    },
+    "private_maintenance/maintenance.py": {
+      "git_blob": "ebd15a48ef5e1c6973587bf62faff35fe5041df4",
+      "sha256": "9153253fcb30ec9756b0049a8c66f10e5a204756f41dc7d99c5389a1e4992fd9"
+    },
+    "private_maintenance/run_offline.py": {
+      "git_blob": "78afa428de1b1871b9d8cc95f5b32b4334b63c3a",
+      "sha256": "eb0700a407a26d8e120f5c567784b644d7c00fe32b76dad5be3e054a5992ccce"
+    },
+    "private_maintenance/policy_profile.py": {
+      "git_blob": "46b0966a3af065864486a08eda6ace950c77368d",
+      "sha256": "76103b7d2263fc54ab108785e732bfd8bd61b0f9aa18a725cdb052232c73b3eb"
+    },
+    "private_maintenance/policy_adapter.py": {
+      "git_blob": "4d218f8c1af8082a848acab827fed6ebeb9b6e81",
+      "sha256": "a8ad6a69153a0e713facbc0379e94a1436aa37abb5ba38d686eeaf159ba53e60"
+    },
+    "private_maintenance/read_adapter.py": {
+      "git_blob": "4c5af2018281ca418b83867e0edf8d4173d3cd8a",
+      "sha256": "d2f3c9d18c0e57373686670904c20ccb216a6864a837b7942e7300206b747e94"
+    },
+    "private_maintenance/supervised_local.py": {
+      "git_blob": "d545dec877bfc9379ec38525219c94e3f7e516cf",
+      "sha256": "5566b8a097369573e80820ca9b3712f6d0574ae62a22f6f58ab7d926241f67e2"
+    },
+    "private_maintenance/fenced_maintenance.py": {
+      "git_blob": "74d27ca0af5ee85b2f8b3cf2c287419e67149553",
+      "sha256": "71d506407be4d481a64b0994c1f9c442de423cb9409577e9dace89516658e150"
+    },
+    "private_maintenance/supplied/provision_read_policy.py": {
+      "git_blob": "345b6e6b475e0556caa5dd2fee034d928b275d80",
+      "sha256": "87d099caa39f664fc8344a1ec504e1b3830466bdbe32d3abd4d71c0cb18255f9"
+    },
+    "private_maintenance/supplied/renew_write_once.py": {
+      "git_blob": "e89ce2526404a18da4b8bb054c3be28c6b6213f1",
+      "sha256": "658e738ff318072c04cf82feebdc4b2db7dbcfddebd8cd1104785b05560e4c17"
+    },
+    "private_maintenance/supplied/check_write_expiry.py": {
+      "git_blob": "79b750c91ec6f5ecb370f62eb5205181d7586b16",
+      "sha256": "6e523bfe6da391d7a2f4c08dda6d1012412c50329906c682dd0bf1ab57817c68"
+    },
+    "private_maintenance/supplied/migrate.py": {
+      "git_blob": "0229da466abcd2eff0554033a5088a41b35337f6",
+      "sha256": "533fb1aba0200fe5334d9ba2b1e77de1ac226e46ed88c437c467d17ae46b63cc"
+    },
+    "private_maintenance/supplied/common.py": {
+      "git_blob": "84653729025de3effd63d4d2e8cc930b276a834d",
+      "sha256": "a226c806788a3259875e3951807bfa7308d41b9aaa29b3c243617482bb2d7f76"
+    },
+    "private_maintenance/supplied/renew_read_once.py": {
+      "git_blob": "a906f4e2ccb443d8d9c9a38bd66a0a95a064c531",
+      "sha256": "60b88813a11800caf46e11e8aa5d58366b6767df53c75783e0439846edebd242"
+    },
+    "private_maintenance/supplied/check_read_expiry.py": {
+      "git_blob": "1bae9648000e0a301e110d3db9e97af69b08d143",
+      "sha256": "f182a36f02890855f3b52a4c0b886cdef1eecb644e38b286a4607882b065cca5"
+    },
+    "nexus_integrado/nexus_adaptacao/cancel_bridge.py": {
+      "git_blob": "bb0bbc90a91e661c54628d4cb0d2de21e7ebbd5e",
+      "sha256": "571574fd9ef5ae9c2e0f737f355c8df7a0f9c9ff3c433d2081b4d755a8b28442"
+    },
+    "nexus_integrado/nexus_adaptacao/google_approved_scheduling_content.py": {
+      "git_blob": "fcae65bc84bc6a79832554a0c4394e3ecc190ad5",
+      "sha256": "7872013a0b4d2941c7b0cf1166f8922ea838a92a94281bdacf31aead39fe542b"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_login_pg.py": {
+      "git_blob": "45f29856f34d91a5f29e46e414b5d621ffe1e05d",
+      "sha256": "e330ca951e1ab210b3a4e5b50e8220564e67b023fdc5f7485786724ab5e68503"
+    },
+    "nexus_integrado/nexus_adaptacao/reconciliation.py": {
+      "git_blob": "06abb308ce61a1fea6715f8d08ea6e516b18c526",
+      "sha256": "a814261072dbbe60fa3bf641ad883e05c840cdd17b5ef1b2e6e3338eb2e83fcc"
+    },
+    "nexus_integrado/nexus_adaptacao/patient_history.py": {
+      "git_blob": "2c1fe215a603bee891f80ca6e3bee27c5f9bedec",
+      "sha256": "1663b4866c5e1cea08f1f6b69058bc8e4722a08cc8dd8f149e10a7a40e40393a"
+    },
+    "nexus_integrado/nexus_adaptacao/google_read_consent_ui.py": {
+      "git_blob": "ebe446ecddf278ae86d23544a3708711dc594149",
+      "sha256": "2333bcee1c86346236c7af5ee78c0c6b6685a365e0ac24983626e19761bd6cb1"
+    },
+    "nexus_integrado/nexus_adaptacao/google_write_enrollment_http.py": {
+      "git_blob": "9264442acf7e3a0b31efd55557d3d592b25b577c",
+      "sha256": "69f4b58d431c47932de001e67f576fd9fa68849b7d8c930997e1c91a943af1c3"
+    },
+    "nexus_integrado/nexus_adaptacao/calendar_write_candidate.py": {
+      "git_blob": "e8d44de309b67fc70134f9ffbcd5d61957e7e369",
+      "sha256": "1c8955a6de72a6cf9aa795daf7a82585c0fffb2c9475b55f8c352cfb5153e5dd"
+    },
+    "nexus_integrado/nexus_adaptacao/persistence.py": {
+      "git_blob": "4d1134d1a95cd4291f11c5f55a5546818e56c477",
+      "sha256": "ea957427c2500bdb5900a967c3f432f430397e7a0d8e4c78d64c0a954ac91b4f"
+    },
+    "nexus_integrado/nexus_adaptacao/clinic_economics.py": {
+      "git_blob": "5365fed527e1c330d3912ad2edf743d09e3a4696",
+      "sha256": "66ba6bcd615df96fbe7d1b992e723f8a4e847eaaa226a69ef0065a6f6bc53542"
+    },
+    "nexus_integrado/nexus_adaptacao/cost_receipt_sandbox.py": {
+      "git_blob": "536a1ae8f7e7e62870bd424acfa9e35e28da23e4",
+      "sha256": "9615f203e812ccb3a1d5a1d50cc3aa47335600ca99efdc357e35013cf17848ce"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_operator_session.py": {
+      "git_blob": "aacf35a5802e85189a81ddea2fdc8248623083b6",
+      "sha256": "94f9f837bf97abbe6e35656017a9e9866fde1d68f015f87bde573164ce32423d"
+    },
+    "nexus_integrado/nexus_adaptacao/google_create_booking.py": {
+      "git_blob": "a1e67e4ced0a8130a4bf6556cc85c49a8f9bf72c",
+      "sha256": "621ead1ff20aa118fc903ff46c34c17168f5991973e837762a4a8445facda610"
+    },
+    "nexus_integrado/nexus_adaptacao/medical_record_smoke.py": {
+      "git_blob": "b751646a48b472a3168c8e7e3a754770e7eba43e",
+      "sha256": "2c340b0cd337e4d011a45015ebeea633c47fe93538d49e04c0e8b2803f8d92dc"
+    },
+    "nexus_integrado/nexus_adaptacao/operator_whatsapp_send.py": {
+      "git_blob": "f0fbef9cd4e03261d5b54b4799855edd5a5b4880",
+      "sha256": "79f086b9c4515faaa2175441a00bd4049b49e81f8ed40bf3e74413d630fac79a"
+    },
+    "nexus_integrado/nexus_adaptacao/calendar_ics.py": {
+      "git_blob": "d60262ae68b94518b0b0d5104db03b4717d0fa22",
+      "sha256": "b083207eab8c3117e3c767a37af5a510c14daffbf271d6685644404a27fb99e2"
+    },
+    "nexus_integrado/nexus_adaptacao/integrated_google.py": {
+      "git_blob": "7aa35a8c6b2de51b8e6c15ba1da67c1b5dc20e93",
+      "sha256": "ee6adf8c0c35c4873ca9cf71baef9d99d0464d37f9d4a9ad6630fb4850125a3d"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_send_once.py": {
+      "git_blob": "07c4856db82a2d791102f083246842bd7ec3fd28",
+      "sha256": "4d8ff2401e3398acf0e8576e04c9223dd828ea6d7abf048b78a17940f1bdb580"
+    },
+    "nexus_integrado/nexus_adaptacao/whatsapp_sandbox.py": {
+      "git_blob": "40992e62e7e258914beaae5493aec2d0c1fb601c",
+      "sha256": "b0c504b5a098a4563b81ddd33054aa177218f0e23a4117ba432b4e74634a17d2"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_identity.py": {
+      "git_blob": "6d15bed9f8a3358fdb9962a9bc28be1a12b9a279",
+      "sha256": "7c5d720ba91bbf33c1c409ba5ece65a5cde80820ea72ce1023b432cd42ba7b36"
+    },
+    "nexus_integrado/nexus_adaptacao/durable_agenda.py": {
+      "git_blob": "b8407d421094c70301cd153219123ba47e235e4e",
+      "sha256": "2a2e264d9aec190a98c188e078aa02f3cd3847783b1441a21e20d5644dbf9bca"
+    },
+    "nexus_integrado/nexus_adaptacao/lead_pipeline.py": {
+      "git_blob": "a284e02803d90daa49e71691580bdf25e3f64a3d",
+      "sha256": "04de13fc72652322dfefb5e6b6281bb57cfda784d08b089061a556bd59c20976"
+    },
+    "nexus_integrado/nexus_adaptacao/six_fronts_demo_gate.py": {
+      "git_blob": "94f17e1c031a29032fbac1d037052106033f9016",
+      "sha256": "921ac433e2efb687e0f41376900ae2630308ff2cf878b6d21116e583d95d7afe"
+    },
+    "nexus_integrado/nexus_adaptacao/five_fronts_preflight.py": {
+      "git_blob": "c99c16a0a24fcbfff5cf371a914fe995bbb5f182",
+      "sha256": "ae139b826c8673c9a7a5cb5ad9fb74da8b7fcd2eaa5c5fc238ed13a536c8eb50"
+    },
+    "nexus_integrado/nexus_adaptacao/operational_safety.py": {
+      "git_blob": "e89838cac08ed32e90e6880fed7d511f59672ccf",
+      "sha256": "0066c2979cfef6a7da5f1412be4d458ab1be31beca9eeb07b71add07c5b434d6"
+    },
+    "nexus_integrado/nexus_adaptacao/family_calendar_write_pg.py": {
+      "git_blob": "51abb68c9309a355531022a5f5c8d4e083ce3845",
+      "sha256": "d4600fe0918728b8741b6d697ec8fefb7286d51e9dfa9b9ecc2d296eabf910ac"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_write_exchange.py": {
+      "git_blob": "5380a613d4e9809e6aaad818f06e327adfd46304",
+      "sha256": "54fe079cfcc4a13d245d8059f459cba9f52592fd25443158b39607caa87d8842"
+    },
+    "nexus_integrado/nexus_adaptacao/family_supervised_calendar_worker.py": {
+      "git_blob": "c200266c9afd7fcf72065244dab80ef53608ca2d",
+      "sha256": "982faaa88b7e375931eca4f2250fb975e40231eb9312c5f03544086c8a82982b"
+    },
+    "nexus_integrado/nexus_adaptacao/family_contacts_pg.py": {
+      "git_blob": "7d1fc29373310ec8356a96e876e8dc9c9ac7f0eb",
+      "sha256": "4b87c0c681c2f7631ed1288e8824d8d2fbdbcf7ab85cd93300e542c5f6e7174a"
+    },
+    "nexus_integrado/nexus_adaptacao/mobile_read_refresh.py": {
+      "git_blob": "5af26bad1f9f3d280274edf6384a9fceb64d35aa",
+      "sha256": "a3dbb2d68ecb79d817d26871d00e33a286f8fc5f39b636ec9455a00e40d5a6ac"
+    },
+    "nexus_integrado/nexus_adaptacao/availability_contract.py": {
+      "git_blob": "da88eee74a48404786921f314eb9b04f3e6a9c67",
+      "sha256": "69c7d3239922d032ad4e716cfc699833bc8960b5379a41bc9ba4d8be9aa36469"
+    },
+    "nexus_integrado/nexus_adaptacao/__init__.py": {
+      "git_blob": "3c869d387c84b861ea65e6f2ca1afeeb1b397f91",
+      "sha256": "1b7942d301bbe28173b031900da69d12b052e6278bbb10aadbca6cb54b4d2c66"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_lab.py": {
+      "git_blob": "f574255750f3a7f380ed7163a56287649d4a6f7f",
+      "sha256": "c7bf8f4686ae5b8e2883582799b45f01fe1f02bf8712bad837fdbe07a6631773"
+    },
+    "nexus_integrado/nexus_adaptacao/family_recorded_audio.py": {
+      "git_blob": "0b404347b93c486f01148650d03cc51b85c3382a",
+      "sha256": "20546c519e93d9b6f38e0a74b1ffc41bab1c3dfe3a59277e5625a8d056f47306"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_signed_pg_smoke.py": {
+      "git_blob": "fc4655a1562f7ca9df0460350750023d264487d0",
+      "sha256": "0652d149daa3635321bcc3e200a26433dad09d7dd40b44083237e2ac7cca2035"
+    },
+    "nexus_integrado/nexus_adaptacao/privacy_dashboard.py": {
+      "git_blob": "20059f5575f6fd73ea2cbf9ebdc9968131dbe987",
+      "sha256": "3931b54dde22b773fb3cd9a038a9319df68a231ecfe8dab6612977f3894e17f9"
+    },
+    "nexus_integrado/nexus_adaptacao/whatsapp_confirmation.py": {
+      "git_blob": "466d55d56a5d2b3576a5e2e2b24fb2068ad4afc5",
+      "sha256": "7be330cd4fba9fddf5ffa8c09db011c30569d7690d367de6de2d88b6a324b5ab"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_pg_smoke.py": {
+      "git_blob": "b4287090ad5cba2f9fab183f77443409b54c338e",
+      "sha256": "1b751187bfea3203328aa6ce87a0f276cf3f1ac9679134eca5aeb9669bc88da6"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_login_ui.py": {
+      "git_blob": "04fd7bd84c8b398136fd4e0a37c5d7c6a9525630",
+      "sha256": "35e0d944b2806a37d2d563416d9d466e194fcaf8f47dcc177bba559696d38a1b"
+    },
+    "nexus_integrado/nexus_adaptacao/lead_qualification.py": {
+      "git_blob": "5ac61146b160245068cb7ac17d0308b0c1fa8575",
+      "sha256": "293f75a78ccf8871b15f9edc85814574e1478bbf01d529fe5339c70190e34654"
+    },
+    "nexus_integrado/nexus_adaptacao/operator_supervisor_control.py": {
+      "git_blob": "650b49a3d2491e4c74e58e8336b66158c10eac56",
+      "sha256": "b81d44e96def1427e92596d7e91e7bd57413b81a87c3355b039e223973ae00cc"
+    },
+    "nexus_integrado/nexus_adaptacao/message_cost_ledger.py": {
+      "git_blob": "d1b9f0304dbcac8bde212bab320b8fbb5f5d44d9",
+      "sha256": "1c4d4e6202df4f6f3cccfd9ee775bc284b5951d79f02913c604b276883ff1180"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_write_vault_pg.py": {
+      "git_blob": "f3cce90be6a5a20ac3eb7e14674d31d367e4bac8",
+      "sha256": "18735710a03128ad6f97985d7bb59c82cbcd6df380b89fa72e5dd64c8695bafe"
+    },
+    "nexus_integrado/nexus_adaptacao/channel_presentation.py": {
+      "git_blob": "ce9243d45356bef3429222b63d41bf381615774f",
+      "sha256": "c299c870c85c4510fd3067fdcc69c0e1618be413cf6b01311c23f976fd4f42ab"
+    },
+    "nexus_integrado/nexus_adaptacao/sponsor_prospect_agent.py": {
+      "git_blob": "8ae21d353c7272f28c6b9c12ed1d6ec9f40aa213",
+      "sha256": "7f150788fefff127a8cc3a68ec0ee7dd3a1d3330cbf68a493d45504e1b342e44"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_candidate_approval_pg.py": {
+      "git_blob": "6993cdb2145089235034e39980a975d03ce1ad0b",
+      "sha256": "696bbfa7b0711c63f25dfa817d858a82f1285b5825a4a85a8dbbec8e0717e235"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_worker_v3.py": {
+      "git_blob": "c4b040f95ec8eee57abd8701c3aadee1711d7176",
+      "sha256": "d6ac099bf82e1561e7796b45fd9c26230a3039cab406719069b45767f14ee88e"
+    },
+    "nexus_integrado/nexus_adaptacao/nia_home_menu.py": {
+      "git_blob": "0b985cfc81b944872d8b4b193333227e1aaeb29e",
+      "sha256": "f392bb9861dc8d89690630a1936b519e28faa0eaa49c92b8e8ccd40652ebbab5"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_window_smoke.py": {
+      "git_blob": "7f6ed8d302bbd364d72549474f42bba9fe2238c5",
+      "sha256": "19d8270399426aea2d748338748f662137943759f1b346f53f07c81fa7434c98"
+    },
+    "nexus_integrado/nexus_adaptacao/booking_bridge.py": {
+      "git_blob": "06204d8606231b556a4b7cac8434c910bf8a50b9",
+      "sha256": "a6d32162084ba533dd8fe82517236a2f1d045719e658b8fb857cf0273ddace4c"
+    },
+    "nexus_integrado/nexus_adaptacao/google_occupancy_identity.py": {
+      "git_blob": "675b170dc341081c516761deae3c9340837a2197",
+      "sha256": "ab80ba9948049e56659f0512716e22ba4a340c9769cca46cfa0f550a45b35b59"
+    },
+    "nexus_integrado/nexus_adaptacao/incident_review.py": {
+      "git_blob": "b56c76d7ee5836510d4e340d3f05eee43c3e7517",
+      "sha256": "bf8820f76f8ffa8728ed1b4b4668d4c022b4fe8ae103f15a5e53cf7ff59f628a"
+    },
+    "nexus_integrado/nexus_adaptacao/google_write_policy_pg.py": {
+      "git_blob": "2681a06c41a86d7ca49dece88e4ec302d927930f",
+      "sha256": "ecfadcdeb8f45cfe54afc4b53d8911beef4768cff88189164cbdfdc48fc9a1ac"
+    },
+    "nexus_integrado/nexus_adaptacao/tier_stress_recommendation.py": {
+      "git_blob": "1b5191896e9bb146c9d204d816ec93372650c06a",
+      "sha256": "83856b241b63f127d76fa99e75159eea60ddbe48f48c5175e64dfc62b89b87af"
+    },
+    "nexus_integrado/nexus_adaptacao/billing_close.py": {
+      "git_blob": "0dfdaf57ea2047ede2fcaf0311a460a03d51652b",
+      "sha256": "10e7721b045195a4c99139e334c5963de1aa1c3cfa15859e52ab53755ebcbf01"
+    },
+    "nexus_integrado/nexus_adaptacao/operator_home_menu.py": {
+      "git_blob": "665a07d4bba3aafd104e365718ab84db8791bfd7",
+      "sha256": "281515d06e058a62ed026ff87858eddc487d64bed1f5ea5385ccbb1cdee7a95d"
+    },
+    "nexus_integrado/nexus_adaptacao/integration_envelope.py": {
+      "git_blob": "fd8c642ea95e193be245499b7383330ad4504242",
+      "sha256": "c45d6d1dc6ab8835892deac92fafaf6dc1497b42f10c8cc294637f3726c6f149"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_config_startup_audit.py": {
+      "git_blob": "23fd7e536b796c599c34276562aa9c17fdda358b",
+      "sha256": "719ce1d8b83e76431afc7503b62b1c3557ed5911ded696215c8fbfcccb68985a"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_webhook_wsgi.py": {
+      "git_blob": "d0057651e2faa3e9144134e878faf00c62172a25",
+      "sha256": "b8924ef9fbfbcc90015c2f9747cbaf266420870695d1a0153766cb670dfd39f7"
+    },
+    "nexus_integrado/nexus_adaptacao/demo_menu_reply_ledger.py": {
+      "git_blob": "cb113860a60229f9a6fc297ffe68338eae0f1852",
+      "sha256": "02b4f78480660b7e7e366870e368acab6ddb5f61419149150f5b0a1902e41822"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_pg.py": {
+      "git_blob": "16d7025c4384944f78bc9980ba5d259ecdf5f6ab",
+      "sha256": "e55643a891d87afbafa121e6cc016ec134f789bff18ea5b7af00637c5a45e86a"
+    },
+    "nexus_integrado/nexus_adaptacao/capacity_value.py": {
+      "git_blob": "08897ba99f7e65e2cc38aed90110f51300c0cce5",
+      "sha256": "ad1b9e275cd5d9ee5bd30fc7c0bcb0e37b62495210686af56a4f6104a7693947"
+    },
+    "nexus_integrado/nexus_adaptacao/ten_fronts_release.py": {
+      "git_blob": "cb62cf3e81d4aec6c39bf9f1d5d3b5e388042814",
+      "sha256": "e15675f03c2f9d0400d7d5cb965d5e9003b0fc0e34e6a777f023ff05de4bb958"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_composition.py": {
+      "git_blob": "8642a3dbe16f0585099f2ecc561707e351351e2b",
+      "sha256": "d88b74ec2f760e27d74e3fbfdd35601aa50348810fd007462600b3cacaca9e3d"
+    },
+    "nexus_integrado/nexus_adaptacao/cost_stress.py": {
+      "git_blob": "32ba2a6b413fc50de3ec2192701063d22e8b983c",
+      "sha256": "99bb93caca23c1b44ec5484e7b93cb8f3ee742ab6ee9afce31cad1f36e783dfc"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_delegation_pg.py": {
+      "git_blob": "d43c0b0a8dee6222407096cfc36cc409f7a1622e",
+      "sha256": "1d3d1c16248af0e4b9abf2b36512c8b21e0dec1070b846bfb12b2d8c7b239e3e"
+    },
+    "nexus_integrado/nexus_adaptacao/two_tester_booking_demo.py": {
+      "git_blob": "6b5f5ad1a6e289ea8628160213fbcaea4e6947f7",
+      "sha256": "24ac23a34bd94432146e926a4073dec68f6ace0d17a9b2efc4b1f9c064cd7e7b"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_backend_http.py": {
+      "git_blob": "87d516aa27fb2f8f0b64841d53fcd554307519b2",
+      "sha256": "e08de8373449c43054a1273a498ae1ac467b08a4b4150e04d083b1f8f34cf31a"
+    },
+    "nexus_integrado/nexus_adaptacao/integrated_offline_dashboard.py": {
+      "git_blob": "73d3daaef79aa621e4f965cfee327098439ae9ca",
+      "sha256": "9e2d4f087471d4dc4a8fa39c9179174afdeb8513d1c6fb2275b5fd31feaace38"
+    },
+    "nexus_integrado/nexus_adaptacao/calendar_bound_selection.py": {
+      "git_blob": "1535ebf4b3328b78bb70921748d468a31e2ec360",
+      "sha256": "fab10f2df5e8895a6401d793592bd55792548f4e9db18200b7f1057a6770afa7"
+    },
+    "nexus_integrado/nexus_adaptacao/family_supervised_host.py": {
+      "git_blob": "04a90f9b6547109fc0db85101a41cd21b4989566",
+      "sha256": "109e6e92b30f02cfbd7b2ce4bf8c4fc73d0d54a19daa8f70453f09d08bf12899"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_buttons.py": {
+      "git_blob": "81fb6c443920653d6e09303e3e8ae19c3ccc3b66",
+      "sha256": "c98d008720f356f68458b9901adca35502c0fae1fa36bea26c78e2baaa07c84b"
+    },
+    "nexus_integrado/nexus_adaptacao/cascade.py": {
+      "git_blob": "c4d997f98f917f3b11ff226994fb87177abfd015",
+      "sha256": "0fba966d28247005a7d7d6474b1bce5b29c82be54123d32a32a8d6b81cc2fd33"
+    },
+    "nexus_integrado/nexus_adaptacao/advance_bridge.py": {
+      "git_blob": "237dee4c16052210ca809019e3e8899a19236a68",
+      "sha256": "69f0e2653b2946e28f0b60996317c9a61c77b843d08de5e57daf48ccc99766af"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_test_pg_inbox.py": {
+      "git_blob": "f252cf8a337fffb58ba46fa7ba4a8b0ef76e1103",
+      "sha256": "6e1d74e1277d12971970a75e5aeda9562eafbfcba0231ba17c38ecc29377e04d"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_smoke.py": {
+      "git_blob": "b12857b17909d378164500675a85eb6d9b73e388",
+      "sha256": "83ad128269f8d128d7d2968bbb61fc9b622520037b81c2fa09cba49b78c8f542"
+    },
+    "nexus_integrado/nexus_adaptacao/five_fronts_demo.py": {
+      "git_blob": "80fe9640a12125b9af39c562a967c374acf28a0c",
+      "sha256": "d03f96cf21370a39510c8ce0855fe96007bd41e71d583bc925c7ca48775d7817"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_write_credential.py": {
+      "git_blob": "2e578557106248d17e9bf014dd83567da13f519a",
+      "sha256": "004365a9438b2d2958edb39be876aa3d0e7d6168aa6914d4809e7d9c0c4b1cf8"
+    },
+    "nexus_integrado/nexus_adaptacao/mobile_calendar_auth_wsgi.py": {
+      "git_blob": "7694dce539fe87d8b247a19fb75dc73b0db4002c",
+      "sha256": "3c38974f1ec9f7a29150a4ddc1409e36564144b67f52d5d57a3d131e91968946"
+    },
+    "nexus_integrado/nexus_adaptacao/family_calendar_pilot_composition.py": {
+      "git_blob": "dfffff88ff84034429f178547becf16db69bce5c",
+      "sha256": "c5b995c553947355bb5f62495ca5b7314c2cbca5b071e1446b52a130bd783aae"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_test_operator_cli.py": {
+      "git_blob": "284ec76dbe3d212f08542ef090ca15402d550c74",
+      "sha256": "aaf299a482e478c53d4955b1f8b4c9c4882383d0a289d5ab601413cefec812d2"
+    },
+    "nexus_integrado/nexus_adaptacao/two_tester_booking_lab.py": {
+      "git_blob": "20268d3168382e0ed752c02f851a5ea308b01ae0",
+      "sha256": "6e0ab7499d1e28dc72e0fc98202c481cf08821708e5aac93a1b88e05da6f44a8"
+    },
+    "nexus_integrado/nexus_adaptacao/family_calendar_provider_pg.py": {
+      "git_blob": "86c57c98a0593cced661dc7f3d4c5330a3561f12",
+      "sha256": "b6140a9dd33583923500b499d0b2ad9a0139b603262872a17867aeffd3fb6375"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_ceremony_admin.py": {
+      "git_blob": "03f73d707481bc4741f568b0005b95ce140ccca9",
+      "sha256": "37c988492112e682f7674bb3bee1c410e4e377dc359ef516dd4a48d8fef8cd78"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_occupancy_evidence_v3.py": {
+      "git_blob": "02890f37758e45015ba7220704c82746f48a8007",
+      "sha256": "7798416520be679ac40ef2bb808526168e750dc991192b9cee1909ed8ea011e7"
+    },
+    "nexus_integrado/nexus_adaptacao/local_calendar_consent.py": {
+      "git_blob": "ade347122983ca1faaf0c9a9eb21f4ee4911fa00",
+      "sha256": "2b1b7143c1a66c79e1886ec7ab070abfbd77d763f5ee016d3b8b38d30b220a89"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_mock_activation.py": {
+      "git_blob": "d3d66779ab00941af871d7549c5dea248f875de9",
+      "sha256": "7b41c234a25196998636c46ea070339696e9dedcd10f64603a405475fa42372c"
+    },
+    "nexus_integrado/nexus_adaptacao/lead_tenant_binding.py": {
+      "git_blob": "819edcfab4030b52faee8ad220d8120d3f2845a3",
+      "sha256": "75fabac2e406017f1c6b5b74567766048da90541ea3e72ae6b4e56fe883d536a"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_invite_template_probe.py": {
+      "git_blob": "79c08c40ecef0e02c353414849818abf12fbef0c",
+      "sha256": "f501d7c35ff9c901083840c5ad89cfdfd0b47fb482003479848862e595eecec8"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_decision.py": {
+      "git_blob": "6804b61b242b71f037bd6b3a01c66e54b4cf52dc",
+      "sha256": "0ef32ce4aee04045dbe15b0d548e14289586f90d31a9bcce619d848f0f1fcfa1"
+    },
+    "nexus_integrado/nexus_adaptacao/google_write_enrollment.py": {
+      "git_blob": "2b790c387e63e7c985389c6bb1715e47c5876b75",
+      "sha256": "9fdb0ec0f74e5e5751bd3f1c1488d032fe3d88d49eeb0877be4acb857eec61f2"
+    },
+    "nexus_integrado/nexus_adaptacao/operator_pilot_scope_pg.py": {
+      "git_blob": "db62622636956eda1f98ff5cc0a10661947ee577",
+      "sha256": "e992a31707a431f3f0b1ada4420e4b391418bc2aa2ee9732c82c9158d7f949a4"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_read_credential.py": {
+      "git_blob": "9dbacba4f9a9e56497b68f19e7c9f37e907f3099",
+      "sha256": "2942d35abb570ff37a55b6907b9b06f53db94dec21ef5abff41310e32d0243a7"
+    },
+    "nexus_integrado/nexus_adaptacao/cascade_outbox.py": {
+      "git_blob": "74d9ff38f1cc3e6d49afc47853c3cf056e418248",
+      "sha256": "792504b682c222110509bbac48fc277160e578cd924f4251f487cb722c2c703b"
+    },
+    "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py": {
+      "git_blob": "ec44a4e21cb5f892c7b0bb4492513f775a0a5a98",
+      "sha256": "aecf4990a9f8a711f93ef3bc52c31fb7892aa6dabe0f886f2536bca2a6d77f64"
+    },
+    "nexus_integrado/nexus_adaptacao/six_fronts_integrated_flow.py": {
+      "git_blob": "e7a8d7661213bc02e35f9160237513ef5db47d01",
+      "sha256": "49e39421d55056ace6aa4ddb06eed8f633df4e8109ac194a11ecaa16f38fe95e"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_availability.py": {
+      "git_blob": "5a0176417e02d6122d572a7c36746d64c7d52d34",
+      "sha256": "7b616d36f54e61bb0d762073d9f09257e626ac8611efd0a98d812c3062c199d3"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_official_exchange.py": {
+      "git_blob": "670fd8164bdaa97de6e421be84fa46fb3e747eb0",
+      "sha256": "ab1332babc7fda229b3ab59b33f0ab050a02743d6d8b05ae51f4ea425cd89c87"
+    },
+    "nexus_integrado/nexus_adaptacao/published_integration_pg_smoke.py": {
+      "git_blob": "30797e10a8a5e1ae78ea137acdafa37dc848e89e",
+      "sha256": "87d0bff848587804ea73a2d32e8530def291e3224656e29647807dbb184a24e4"
+    },
+    "nexus_integrado/nexus_adaptacao/calendar_saga.py": {
+      "git_blob": "34ebf007140ea4362e2e009cc332fcfd57662e2d",
+      "sha256": "45787dba62938117fb75bb1dec67854274ee107bdad8268c09bb7ca2e0754d47"
+    },
+    "nexus_integrado/nexus_adaptacao/google_readonly.py": {
+      "git_blob": "4fa46db40624e10a196353037d8d82e7c0fabc88",
+      "sha256": "dc79f6c49d0171d39c6d2af1dfc5f30d47e20feaad257c54f554ebe8e85d1e50"
+    },
+    "nexus_integrado/nexus_adaptacao/nia_audio.py": {
+      "git_blob": "2a735df18ed7a8a1038b787c6db7f6265cb6fcc3",
+      "sha256": "febe1a17fdb4823abd756cbe5b54212f189c9920767e530e8f850107eba269d9"
+    },
+    "nexus_integrado/nexus_adaptacao/five_fronts_operational_gate.py": {
+      "git_blob": "dc6a5019f80953257d809eed5afdf8f805d422c2",
+      "sha256": "7cc1c83c3f06be97b182b328f28d980d3ad2069b7563dc13733581b64137c8a3"
+    },
+    "nexus_integrado/nexus_adaptacao/google_create_origin_release.py": {
+      "git_blob": "e9c041a4840d81316471a2d577e3af80c5426359",
+      "sha256": "0fee1e9a539d9d72a691ab92841de5f0527172fceba9c9fed25a1796161d506a"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_refresh_fence_pg.py": {
+      "git_blob": "85bd7b8b4f2f574e4aa43cff359930ce745cac35",
+      "sha256": "cacb9e3ed6f188a1547bb1bbf5fd7f97580e8b875739786ada11c29b04ffc226"
+    },
+    "nexus_integrado/nexus_adaptacao/aggregate_metrics.py": {
+      "git_blob": "00b7b60b5f7b82e2270f1b103382ec2dc86609ee",
+      "sha256": "398d12c99de9b09777fc4cf28e1c9ec5d3914a25928ee98679aec6ceb4586000"
+    },
+    "nexus_integrado/nexus_adaptacao/google_calendar_http_transport.py": {
+      "git_blob": "71b9c119fe3cece75b427210a16a2cf80bd0aff5",
+      "sha256": "8f82ff79c7d8aa3bde6e1494d8ace9c1f5af63995bc0dad85ca481537407a01c"
+    },
+    "nexus_integrado/nexus_adaptacao/financial_scenarios.py": {
+      "git_blob": "0915032caebc16848d42c04037f329a9bcb93a94",
+      "sha256": "4477c943c40d327cee56eaa6abcabb2bbc95d7e1660989dbaff4fa86f409536b"
+    },
+    "nexus_integrado/nexus_adaptacao/rules.py": {
+      "git_blob": "517c1a2921036c4b7bed60f30927a4eb2216e97e",
+      "sha256": "453cf3d433e376e4632eb166f22373b67085fc46179bfa0a7db75797bccd25ca"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_identification_http.py": {
+      "git_blob": "9489ee8ad41d41956767b566b2c09893f27d6069",
+      "sha256": "40b83c2e413858ed15dbb70953099a3b484106657c06b4bbcba85193ab75755c"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_migration.py": {
+      "git_blob": "1b31f72a611214b0735a6bd6611ffd22ebb2a0c6",
+      "sha256": "21d2846e3b9e97d2c51ca9ecd0fb0bede6e9d1bd185bf6bebd424a4df8c9efba"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_briefing_preview_bridge.py": {
+      "git_blob": "a12b5b5d463098cf82377cc05ec314a48f21d17a",
+      "sha256": "a8c8a2a87dc9cd8d9f4d2fcfde5b6e82142af243654f22a99da131824b990cab"
+    },
+    "nexus_integrado/nexus_adaptacao/clinic_access.py": {
+      "git_blob": "d88b802111a66648dbcfacb10997ee6624bb0e42",
+      "sha256": "64e86e69220dda28ec6087a30a16368a8269f20cca0fdfa13b6c7d7b1b823e08"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_report.py": {
+      "git_blob": "8383b16920e62e0c4c32112544a4dc3b4b659a20",
+      "sha256": "57fd6ee02559d32562e93fad74b3ab0ce650fea9ca00ff0e9dc87ba7a10578be"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_cancel_finalize_v3.py": {
+      "git_blob": "e110b6abbd9c74bd20fd9a157bfc73b61195fb50",
+      "sha256": "ebedff30d7f0335ad3045db33ca467da2f2c442ef7f441276c243a4443ea632f"
+    },
+    "nexus_integrado/nexus_adaptacao/whatsapp_briefing_lab.py": {
+      "git_blob": "730f8f1e42a4cf36756561efe31bc3d722bd1a22",
+      "sha256": "df74a153d7c03477dfa60dfd65b5492a4909a7b5a2ec8bfd81bad127584f88aa"
+    },
+    "nexus_integrado/nexus_adaptacao/family_reserved_queue.py": {
+      "git_blob": "3e91d9e6b146b1342c0bfe956ad7be8ae5dbe9be",
+      "sha256": "3e8bf42b1ea1be712d6d6aa47a11af1f77fe7643a5f412601972638532b95458"
+    },
+    "nexus_integrado/nexus_adaptacao/mock_calendar_writer.py": {
+      "git_blob": "3e64ffc80c37c4b19796f4f4841d87be3c6aab79",
+      "sha256": "b09e02613e1c659761f7b10be6098c79e02355c38846ab53a0d4a957b27a72f4"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_config_approval_ui.py": {
+      "git_blob": "5b19faa5097353f96004cf3ea277f20cee6e9ead",
+      "sha256": "24bb0ec65d86ed388ddb8bd17fa321d960e893421a0b0e683881d0be6f176f70"
+    },
+    "nexus_integrado/nexus_adaptacao/calendar_source_gate.py": {
+      "git_blob": "c629fd0b5ee103b650168542bddc6e7dced27f4a",
+      "sha256": "68abfdbece73b49bc91aa03f18fdb48b5d1cbcce01b7cec580a9536d044293bd"
+    },
+    "nexus_integrado/nexus_adaptacao/preference_polls.py": {
+      "git_blob": "118976d1144f3afc810dd6ff35260293f05174dd",
+      "sha256": "b12961c82ac275bb70af0d8c66d31d00a919120a097724705876cb7df0e17f27"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_identification.py": {
+      "git_blob": "b3770ebea7bd181ac7f1a83faf416034ee2f69e8",
+      "sha256": "edaa69c349f990bf2fe3e4f137e0baa4783ac8620221dcce3d450b870c4af053"
+    },
+    "nexus_integrado/nexus_adaptacao/whatsapp_replies.py": {
+      "git_blob": "2330688b21407040b2dca10967e5c36b39177d15",
+      "sha256": "98538ad4c3c619035e286098d8be778fbc6a21489f5182ec24f8768edd8533ab"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_pg_storage.py": {
+      "git_blob": "4db28a530daa3f5e40cd458898eb6d45e24b37fb",
+      "sha256": "c44fd5616b9d2a80ea6e1211776a21b5d5e8d0bbd67acab39dd536ffb2faaba4"
+    },
+    "nexus_integrado/nexus_adaptacao/google_shared_occupancy_projection.py": {
+      "git_blob": "4ddabf867d054f704226fd330c4b74f3ba712e55",
+      "sha256": "4856c2e05c278489c1f1f05bc436f5c5c27fca113be6deb4a6ea70a439aed8d0"
+    },
+    "nexus_integrado/nexus_adaptacao/founder_offer.py": {
+      "git_blob": "af72dcc7147cffe2bd232b87b7a25ee0a496ea1f",
+      "sha256": "80aa83302bc0250096f7818e54b73c011a7f52dba8b728b1ddaafd4559e2349b"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_webhook_application.py": {
+      "git_blob": "15057c7794d2d4837e6e6ec33473d37d94ba1f6b",
+      "sha256": "472c77db2bf5882d83cf9282c3cd89b7a942193adc7b7b914d01ee44059d68fc"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_callback_offline.py": {
+      "git_blob": "aee6e8b4eaf099ee8281bac09567159d517aeea2",
+      "sha256": "f823afcfed9743f83c089d6c7a05b000e4d73dbff8e6cbc47007acf0863e102d"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_test_reply_once.py": {
+      "git_blob": "8052147a4823b6c346636153b487e5a204aabe4a",
+      "sha256": "d34b75633ed80f44038d87819d3de3a28b90a321985145fbad26c4f77a8ed32b"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_webhook_handshake.py": {
+      "git_blob": "9337f7da6521c74c1d494a62cb533ef9773c8f95",
+      "sha256": "001208028c2cd24a1191da4711bce8dde810b03e96773dbc9cc2b1ebbd863f1e"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_calendar_reader.py": {
+      "git_blob": "ff1584c5135c8a0b6b5273861369f6f50d03d2f9",
+      "sha256": "1072a1282b9f4536c1901755aa6319ccc9e3a68b8ffe5021dad4609fc736ecad"
+    },
+    "nexus_integrado/nexus_adaptacao/family_operator_write_factory.py": {
+      "git_blob": "3bcb22bcb4803432ff04800d4e928677578d5778",
+      "sha256": "362448549c99bba902106b8e784175176d1df402b5e82bc7bb26e090ed622da5"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_readiness.py": {
+      "git_blob": "9e578a8651d4535bc25301d0878da4e80899dee3",
+      "sha256": "834cd58803751d08544df92370ef8202d15995f1d484e9c5f3afcacef13e1e01"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_window.py": {
+      "git_blob": "ba41124f8eefc382eb8038d8b0efecfd8fdf1387",
+      "sha256": "b1a2ecf9725e5d667f52aa1d05a5a52769c4bf8c2393764b4eb1908cd0e365d1"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_login.py": {
+      "git_blob": "0fef1863ad461e601bd97f1567dee305bccc2853",
+      "sha256": "b85127baf8f74fb1db2a46d8555528712ddeb6939b5483ed8101c59c16da0051"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_write_intents_pg.py": {
+      "git_blob": "02374a48da1740ae2e92884a8e0c2a3d91024d0d",
+      "sha256": "26a15191abdac5ca5598dd45cf9a18f1efef588f1116c6c75969a3e0e7dc86e8"
+    },
+    "nexus_integrado/nexus_adaptacao/integrity.py": {
+      "git_blob": "56d66bca49354e221b765e5ff38a2ca944b20365",
+      "sha256": "a4f88766c5366b5e3a5a0434475b9e6cc453ebe0ca7f2765ba836f61e30f7a68"
+    },
+    "nexus_integrado/nexus_adaptacao/provider_receipts.py": {
+      "git_blob": "0b0e2755a8dc404fe830bda772a00d3a51be709c",
+      "sha256": "35c235df1b810e51ff5998e8609b8879bbd1b682e29768075cc8d2f4e98b04fd"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_config_admin_pg.py": {
+      "git_blob": "1c61510a58ccc57fa0086b429aca3ec14731d2b3",
+      "sha256": "298626a6baf30f401f9ec5b91eb714a5e33ca7182264bffce47cd70629a08b5a"
+    },
+    "nexus_integrado/nexus_adaptacao/billing.py": {
+      "git_blob": "dac61e98b8e7eb563b8da407dbf13d2e2a266de5",
+      "sha256": "4b80370eadf2f6d9480f4211315df25450be324a89eb2a0efe2372d8dc630484"
+    },
+    "nexus_integrado/nexus_adaptacao/google_confirmed_create_owner_pg.py": {
+      "git_blob": "f26c26366cebc7731cc082c0048346235f729140",
+      "sha256": "268856abf7b92953768a0b035b7ac00e746dc3a6729b8850a5d2c42390d3db46"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_login_http.py": {
+      "git_blob": "68ed2eb2afcb371509f2ba8fcebc4ce89662165d",
+      "sha256": "bd20e5b50b4896c3d76dfac616521f8a9bc31cfbb1682a7a8cdb37c9960c6c13"
+    },
+    "nexus_integrado/nexus_adaptacao/family_cancel_integration_pg.py": {
+      "git_blob": "d310e18b0c6f278d176adb5372dec757505877c0",
+      "sha256": "ffd506acce766da04783aa55bcd68eb2829aa37284e4b98ca17ee441d6bf8a24"
+    },
+    "nexus_integrado/nexus_adaptacao/test_inbound_public_wsgi.py": {
+      "git_blob": "7dc14b56ea4313736186aabddcd8a761bc3b76c0",
+      "sha256": "a1dd771ecb2a28bea3db98300e177adac9fd8ff0a9ea9b3019ceece1fb0eed96"
+    },
+    "nexus_integrado/nexus_adaptacao/google_oauth_readonly_preflight.py": {
+      "git_blob": "6c8777d749814cc972168c9665498b01b477ba2e",
+      "sha256": "37ceffcd609fbc02c5aee738bc7803e2ca2fc47f98dce73418da9d851c9c9e7d"
+    },
+    "nexus_integrado/nexus_adaptacao/google_write_enrollment_runtime.py": {
+      "git_blob": "4fef0ae1af6c17dca1f30b237a7ae15bfba131e7",
+      "sha256": "de65f3b0ddb590dff58af434b736c3b55ef74d51a429defea7e01ab341c0af16"
+    },
+    "nexus_integrado/nexus_adaptacao/google_gate.py": {
+      "git_blob": "03917c75018da87a036aa5d5e19f1171df248d35",
+      "sha256": "880eb708b675a905715d438395e6fb26fc1235ed9dc98190f769ff2b78bd484c"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_shared_create_authority_pg.py": {
+      "git_blob": "258cbe842ca7ea330b5a94152d771ebf45fcb935",
+      "sha256": "054886080df25ad37adbb91193ca93fd3a161309e2294792b7dd0e4aed4f39f2"
+    },
+    "nexus_integrado/nexus_adaptacao/briefing_contract.py": {
+      "git_blob": "9c0ed3d27ae30a32a66bdd09f46ae3cbe81ec836",
+      "sha256": "fe426d4c85eb72dbed0c716014c3b8a60b89b12afcb226b3095d90fcc7280911"
+    },
+    "nexus_integrado/nexus_adaptacao/pilot_occupancy_projection_v3.py": {
+      "git_blob": "b20261bf5cb1deae132741323936a31a0d164b9b",
+      "sha256": "178180cb84119ac0e9f9bf6bc873a50d036f89d666285462cc2f9aa6a7e86874"
+    },
+    "nexus_integrado/nexus_adaptacao/google_clinic_reader.py": {
+      "git_blob": "655786c9e9e2280849e16989ce3e4591ab60c250",
+      "sha256": "110f372cf9a6b08ef24c1a4989982dba42c580ee4950e623e70b45e6feee3622"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_scram_pg.py": {
+      "git_blob": "5765a358a7b65b8bab862bce10328847674a8bbc",
+      "sha256": "19e688ffa6bee2f26ff752eef5d80f18c3147111024b83b6f77dbc09696ecff5"
+    },
+    "nexus_integrado/nexus_adaptacao/family_cancel_notice_pg.py": {
+      "git_blob": "54608c56c097e0ef3868fad291d3aed617dbd650",
+      "sha256": "87c9205e5f0cba17982334c1e9dde57c375b5ae267c465494fa16dce09a58740"
+    },
+    "nexus_integrado/nexus_adaptacao/family_ephemeral_recipient.py": {
+      "git_blob": "4ffc224bb35957da4e480bce4c032b72f87ebc1b",
+      "sha256": "87a4b87cf0bb4915f33a2620b0fb249ed66f44c5ea5bbb7fc0c20fcff7c8fc15"
+    },
+    "nexus_integrado/nexus_adaptacao/meta_authenticated_ingress_pg.py": {
+      "git_blob": "34b87b6768ab3860d54d99fecaf2893b5fa8cd1e",
+      "sha256": "e6523835d4857bb34bd439fe1dd7ef3fe2586c19a137ec7f222bf68c9bf76bd9"
+    },
+    "nexus_integrado/nexus_adaptacao/google_read_refresh_pg.py": {
+      "git_blob": "2a9b904a422bf75a15327eef5b1db227ef24ec2a",
+      "sha256": "890a71ba489212a5e5aba3e157c959c48925d553ec8f3cdfdbb63c4269ddc2e5"
+    },
+    "nexus_integrado/nexus_adaptacao/admin_agent_cli.py": {
+      "git_blob": "1df13a641a83c4f4a6e37ddc7af2307a93098f50",
+      "sha256": "38656fe04612588deb1f0c129d9dc02077e0627ee40e9a2286d2539a2d8602f6"
+    },
+    "nexus_integrado/nexus_adaptacao/scheduling_service.py": {
+      "git_blob": "106c555877cb1779678eab09db731294e0d2b006",
+      "sha256": "b1370c4613ab8ec5166daed4e962e8ada5bd39dd887980e7762d9a418808b07a"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_receipts.py": {
+      "git_blob": "98b5c452a3fe1a206198a8d3793419b552410938",
+      "sha256": "652c98b4d085318df8569f2ff157b0e344fde2d618837d4684d26e711e200f52"
+    },
+    "nexus_integrado/nexus_adaptacao/briefing_view.py": {
+      "git_blob": "bb36fd78957dbabdccda38edc76a3c490a13854b",
+      "sha256": "480fab3e2fa903e4cb22fbbac50deeed90b6eda6e8db838f6a5e00b18bc8ab7a"
+    },
+    "nexus_integrado/nexus_adaptacao/family_consent_only.py": {
+      "git_blob": "4b36a053df235f32253496ad8ffb7cd082d29eed",
+      "sha256": "f5eabc162a4c3a7f4f85d6e7bb2cbbea372e9ca22e489d4979a1233dd79b9a31"
+    },
+    "nexus_integrado/nexus_adaptacao/google_approved_service_config_pg.py": {
+      "git_blob": "eab8d7d0e9a999538a699fa1892cf2a191391fda",
+      "sha256": "926af581fc80d185d6001d652d62d2ed10d48bb78d287a11730a4972fc547f16"
+    },
+    "nexus_integrado/nexus_adaptacao/dashboard.py": {
+      "git_blob": "6601f76ea6f9bc225b4bb4e4efd00182f21a0652",
+      "sha256": "5d6319c64ee132d6fb0c99c1168390ba07e06b72eb1e6833f362c603f3dd3ebb"
+    },
+    "nexus_integrado/nexus_adaptacao/admin_agent.py": {
+      "git_blob": "18fdd68055576b25d747bc262309cea6d6349c3f",
+      "sha256": "fb767894b1325faad22a22f3867dbfd3d25acdba20f7797caf2e6587df5dd66a"
+    },
+    "nexus_integrado/nexus_adaptacao/google_read_refresh_memory.py": {
+      "git_blob": "1b2a80414270fead595763dbf9493e07cc7e5e49",
+      "sha256": "a09a218155774d3744500e78774cb409a4dce0f8a6c4d359922958b7f70d9097"
+    },
+    "nexus_integrado/nexus_adaptacao/google_integration_runtime.py": {
+      "git_blob": "cfd1f805af617b51ff2f2433f1de2d4b380d2408",
+      "sha256": "e20185908e81430decc51a2bb3340ba347808f9b5532ee0502fd800214bbfeb8"
+    },
+    "nexus_integrado/nexus_adaptacao/family_role_policy.py": {
+      "git_blob": "6f5023771f963ff407661734af2d1a25043cc548",
+      "sha256": "c93d3914a916cd72b28d302f35258ce78428199d3a6a9922f553d1de4bfd8146"
+    },
+    "nexus_integrado/nexus_adaptacao/interactive_menu_context.py": {
+      "git_blob": "7a568d12a92a057cfc9783ad72fd8b2cc694a7ba",
+      "sha256": "a62dc1b922238e60b77ec7e41a64430c54f777cffc30d93d8a54b3a9960e5dc9"
+    },
+    "nexus_integrado/nexus_adaptacao/family_pilot_schema.py": {
+      "git_blob": "f10df43a5c7c661c4f80c08611d81f8691767f29",
+      "sha256": "fdab854f53ab5b597291103510a09ac75c7d9dee257627f108006ba5fef47f42"
+    },
+    "nexus_integrado/nexus_adaptacao/family_professional_notice.py": {
+      "git_blob": "b61e5820e9aa2093fea31a057f1fa2552f29da38",
+      "sha256": "77a0bbebb637b22f3939ce68f293c3cfeff4d4c3c620d5b2bcf0ab1489ddedc4"
+    },
+    "nexus_integrado/nexus_adaptacao/cost_guardrails.py": {
+      "git_blob": "4385985bd7ce6f63a48e5aa25b38633535654c7a",
+      "sha256": "9721849e0801a503eb8a12eb3f545f08317385e19d691a53c1b455990946eac4"
+    },
+    "nexus_integrado/nexus_adaptacao/family_current_read_authority_pg.py": {
+      "git_blob": "3664aa8850043ebc12356e52125f2ea945674328",
+      "sha256": "8beac76f45555779a69f1883ec619546e5ac911757fe29bf53d9ab65bd28173c"
+    },
+    "nexus_integrado/nexus_adaptacao/family_reschedule_target_pg.py": {
+      "git_blob": "5ac562c9edb887482142903f96d59bc10b3b77fd",
+      "sha256": "848da0c506095046b3f8f5f6b2e85cc955060bcd9a8f737021287b96e59c0fab"
+    },
+    "nexus_integrado/nexus_adaptacao/access.py": {
+      "git_blob": "00ce2b8b70ed80960507c822d12a059e877f55f9",
+      "sha256": "2362cad018182010477c122f71fb9b051a7e820d0d6e0d322b31feb579c3ad88"
+    },
+    "nexus_integrado/nexus_adaptacao/workflow.py": {
+      "git_blob": "3cbe5c38d8a64a4e082f580795f09cbab383d9ae",
+      "sha256": "61675553756e898d04609de16853db99260ac87fdc80890059bbc3bb6bf450fc"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_ceremony.py": {
+      "git_blob": "736c57fd18c01400450b6a70e97da79fdb2cef30",
+      "sha256": "300f24d7cc91583a747b0b915d8891fe1cba157548d49d6de5595ed9d055f204"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_identification_pg.py": {
+      "git_blob": "d0b35ff0775ba49cf2334cf864dedb5dd6656c8c",
+      "sha256": "d92ae14b9cc78f61cf63935ef36304de4942354716a82374f72d183bf143910a"
+    },
+    "nexus_integrado/nexus_adaptacao/conversations.py": {
+      "git_blob": "618cb8ead89c79db12e9a21fb5e09d15d6343302",
+      "sha256": "07bfada5901b6f3a53b8e0e2b967ce2c571d3ef8ed3105fc75797690e65013c2"
+    },
+    "nexus_integrado/nexus_adaptacao/google_operator_candidate_pg.py": {
+      "git_blob": "f3a67b2fff86e044cdd1f668ca753bb814d5b902",
+      "sha256": "7e7bd0d5507dba64b85c5013b89d2507cc6052b491c614407662dae55fc0c4e4"
+    },
+    "nexus_integrado/nexus_adaptacao/family_calendar_read_composition.py": {
+      "git_blob": "7b20b34e9b7785c29a27e0a674e224fc90f2f6dc",
+      "sha256": "d1ac6e6e8e9192b70ec157a87d8d9389b5acb6135c67418336881e1f244c601e"
+    },
+    "nexus_integrado/nexus_adaptacao/google_calendar_read_policy_pg.py": {
+      "git_blob": "ada1913aa47432737181a05857e00440d3f94a60",
+      "sha256": "b7b7498358631567ebcae787991c74b8b236c6823ae04cc23400752ef8c36df5"
+    },
+    "nexus_integrado/nexus_adaptacao/google_host_read_reader.py": {
+      "git_blob": "f9841721183b44579b78288a07982313ddb41161",
+      "sha256": "4a5792688e47377aec114ffa94d521e1e1eb1f3fceb8099c31a5bdb6e25439b9"
+    },
+    "nexus_integrado/nexus_adaptacao/operator_demo_access.py": {
+      "git_blob": "38a5e5d7799c9408e114c7aca7dfb20279cee2ea",
+      "sha256": "60264e7d07d81b7a03fe0592d72e2f73f9bbe6055ed1a8ba4127b406fd76fb72"
+    },
+    "nexus_integrado/nexus_adaptacao/google_service_approved_config_pg.py": {
+      "git_blob": "634146ef13d44d3aea1d8687475edd00c4cd2af3",
+      "sha256": "83d1d5bb417ef767a6c8f48681bab3c117d5e9369683b46eaacf5061256bd9d0"
+    }
+  },
+  "limitations": [
+    "Not run approval or remote deployment attestation.",
+    "Selected inventory scope is reconciled from previous verified source set and a four-file complete comparison delta; full-repository inventory completeness is not claimed.",
+    "All 212 selected source files individually fetched at the pinned commit and matched by Git blob SHA."
+  ]
+}
