@@ -1,0 +1,32 @@
+{
+  "status": "REAL_TEST_ACL_COMMITTED_VERIFIED",
+  "source_commit": "ac509f452690de37ce8943dd5834eb3c7e931251",
+  "executor_sha256": "0c4a7f5d3d41ceec8fbe5f32a07f1d00993a6277d1944cae2a5884932b2383de",
+  "reviewed_sql_sha256": "07ce1c89048279a31fceb07f31416e6faa3a58ff5615bdab4e476b9586f9758c",
+  "date": "2026-11-14",
+  "explicit_owner_authorization": true,
+  "database": "nexus_whatsapp_inbox_teste",
+  "service": "srv-dbqjc0ec6qcc73fh2mag",
+  "execution_deploy": "dep-dbs7u83l550s73fnj8ug",
+  "log_timestamp": "2026-11-14T15:32:59.380801466Z",
+  "relations_verified": 14,
+  "rls_tables": 10,
+  "proposal_binding_integrity_verified": true,
+  "plan_fingerprint": "e854966d13faf0ae06044c640589e4093a637c2c373a991753f97221dadf4bbe",
+  "operational_freshness_verified": false,
+  "operational_ready": false,
+  "custody_approved": false,
+  "provider_called": false,
+  "pilot_started": false,
+  "retry_allowed": false,
+  "restoration": {
+    "status": "VERIFIED_LIVE",
+    "deploy_id": "dep-dbs7v2t6e07s7393onsg",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "live_log_timestamp": "2026-11-14T15:35:17.836604351Z",
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "original_inert_start_command_unchanged": true,
+    "plan": "free",
+    "auto_deploy": "no"
+  }
+}
