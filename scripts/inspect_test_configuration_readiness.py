@@ -75,7 +75,7 @@ def main():
             result['write_policy']={name:bool(row and row[i] is True) for i,name in enumerate(names)}
             sh=store._index('subject',['https://accounts.google.com',fields['google_account']])
             cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_operator_v1.sessions WHERE subject_hash=%s AND revoked IS FALSE AND expires_at>clock_timestamp()+interval '15 minutes')",(sh,))
-            result['approved_operator_has_current_session']=cur.fetchone()==(True,)
+            result['approved_operator_session_has_15min_margin']=cur.fetchone()==(True,)
             result['operator_scope_exists']=identity['scope_rows_exist']
             result['service_configuration_exists']=identity['service_config_heads_exist']
         con.rollback();result['status']='READ_ONLY_CONFIGURATION_READINESS_INSPECTED'
