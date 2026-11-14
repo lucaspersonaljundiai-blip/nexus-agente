@@ -1,0 +1,23 @@
+{
+  "status": "SOLO_WHATSAPP_CONSENT_CONFIRMED",
+  "source_commit": "03eb322df7d0008183f9f1a173768bd200dc8a68",
+  "meta_webhook_observed_at": "2026-11-14T19:36:37.497419701Z",
+  "meta_webhook_http_status": 200,
+  "readonly_verification_at": "2026-11-14T19:47:00.649828096Z",
+  "verification_deploy": "dep-dbsbl9qfngtc73c9eeng",
+  "registered_count": 1,
+  "consent_confirmed": true,
+  "target_host_verified": true,
+  "target_database_verified": true,
+  "restricted_runtime_role_verified": true,
+  "provider_called_by_verification": false,
+  "pilot_started": false,
+  "calendar_event_created": false,
+  "outbound_messages_sent": 0,
+  "calendar_write_authority_expired_at": "2026-11-14T19:40:42.270739Z",
+  "limitations": [
+    "User screenshot is supporting context; database verification is the consent evidence.",
+    "Meta HTTP200 alone is not used as proof of database consent.",
+    "Supervisor/custody and professional acceptance remain incomplete; not full operational E2E."
+  ]
+}
