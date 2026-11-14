@@ -22,7 +22,9 @@ import psycopg
 PROPOSAL = HERE/'activation/CURRENT_TARGET_PRIVATE_STRUCTURE_REVIEW_ONLY.sql'
 
 def fixture_sql(source, commit=False):
-    replacements = {"'nexus_whatsapp_inbox_teste'":"'nexus_test'", "'nexus_inbox_teste'":"'fixture_private_owner'", "COALESCE((SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()),false)":"(current_setting('server_version_num')::int=160015)", "current_setting('server_version_num')::int BETWEEN 180000 AND 189999":"current_setting('server_version_num')::int=160015"}
+    replacements = {"'nexus_whatsapp_inbox_teste'":"'nexus_test'", "'nexus_inbox_teste'":"'fixture_private_owner'", "COALESCE((SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid()),false)":f"(current_setting('server_version_num')::int={acl.FIXTURE_VERSION})"}
+    if acl.FIXTURE_VERSION==160015:
+        replacements["current_setting('server_version_num')::int BETWEEN 180000 AND 189999"]="current_setting('server_version_num')::int=160015"
     for old,new in replacements.items():
         if old not in source:
             raise PermissionError('Missing exact private structure guard')
@@ -135,7 +137,7 @@ class PrivateStructureCases(unittest.TestCase):
     def test_09_private_structure_then_current_acl_creates_no_approval(self):
         self.apply()
         text = (HERE/'activation/CURRENT_TARGET_ACL_RLS_REVIEW_ONLY.sql').read_text()
-        text = text.replace("'nexus_whatsapp_inbox_teste'","'nexus_test'").replace("'nexus_inbox_teste'","'fixture_private_owner'").replace('AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())',"AND current_setting('server_version_num')::int=160015").replace("AND :'approved_clinic_id'='nexus-piloto'","AND :'approved_clinic_id'='clinic'")
+        text = text.replace("'nexus_whatsapp_inbox_teste'","'nexus_test'").replace("'nexus_inbox_teste'","'fixture_private_owner'").replace('AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())',f"AND current_setting('server_version_num')::int={acl.FIXTURE_VERSION}").replace("AND :'approved_clinic_id'='nexus-piloto'","AND :'approved_clinic_id'='clinic'")
         index = text.rfind('ROLLBACK;')
         self.assertGreater(index,0)
         result = execute(text[:index]+'COMMIT;'+text[index+len('ROLLBACK;'):],variables=True)
