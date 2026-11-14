@@ -45,7 +45,17 @@ class Tests(unittest.TestCase):
    with self.assertRaises(PermissionError):args['page_loader']('synthetic',{})
    self.assertFalse(transport.called)
    with self.assertRaises(PermissionError):s['build_mobile_reader'](oauth)
+ def test_refresh_flag_uses_guarded_refresh_factory(self):
+  s,e,c=fixture();e['NEXUS_GOOGLE_READ_REFRESH_ENABLED']='1'
+  host=types.ModuleType('fixture.google_host_read_reader');host.build_host_reader=Mock()
+  read=types.ModuleType('fixture.google_readonly');read._http_get_json=Mock()
+  refresh=types.ModuleType('fixture.mobile_read_refresh');refresh.build_refresh_reader=Mock(return_value='refresh-reader')
+  with patch.dict('sys.modules',{'fixture.google_host_read_reader':host,'fixture.google_readonly':read,'fixture.mobile_read_refresh':refresh}):
+   oauth=object();self.assertEqual(s['build_mobile_reader'](oauth),'refresh-reader')
+   refresh.build_refresh_reader.assert_called_once_with(oauth,env=e)
+   self.assertFalse(host.build_host_reader.called);self.assertFalse(read._http_get_json.called)
  def test_route_and_runtime_wiring_static(self):
   source=SOURCE.read_text();self.assertIn('read_reader_factory=build_mobile_reader, manual_read_check=read_enabled()',source)
   self.assertNotIn('OperatorSupervisorApplication',source);self.assertNotIn('read_refresher=',source)
 if __name__=='__main__':unittest.main()
+

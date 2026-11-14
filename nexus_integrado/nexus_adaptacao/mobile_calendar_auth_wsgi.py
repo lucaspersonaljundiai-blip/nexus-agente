@@ -30,6 +30,9 @@ def build_mobile_reader(oauth):
     from .google_readonly import _http_get_json
     if not read_enabled():
         raise PermissionError("Mobile READ disabled")
+    if os.environ.get('NEXUS_GOOGLE_READ_REFRESH_ENABLED') == '1':
+        from .mobile_read_refresh import build_refresh_reader
+        return build_refresh_reader(oauth, env=os.environ)
     def page_loader(url, headers):
         if not read_enabled():
             raise PermissionError("Mobile READ disabled")
@@ -158,4 +161,5 @@ def application(environ, start_response):
             except (ValueError, KeyError, TypeError):
                 return _reply(start_response, "503 Service Unavailable", {"error": "calendar_binding_pending"})
     return runtime(environ, start_response)
+
 
