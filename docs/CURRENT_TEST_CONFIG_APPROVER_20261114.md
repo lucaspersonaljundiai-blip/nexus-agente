@@ -1,5 +1,17 @@
 # Current test configuration authority: inspected and prepared
 
+## Current status: inert structure installed and verified
+
+The owner explicitly answered **Sim** to the exact Render deployment, inert installation and restoration request. Executed tested commit `b3a6e0294d3067ce6aa9a216a1d48c18f8577e07` once in deploy `dep-dbs96ebm8hqs73c3t7vg`. At `2026-11-14T16:58:46.865635033Z`, the private backend emitted **INERT_CONFIG_APPROVER_STRUCTURE_COMMITTED_VERIFIED**.
+
+The new role remains **NOLOGIN**, no password was created, the authority table is empty, and all14 ordinary-runtime catalog images stayed unchanged. A new READ ONLY transaction verified the committed result. No provider call, real authority/content approval or pilot START occurred. The earlier automatic-review blocks below remain historical and are superseded for this exact installation by the explicit owner approval and completed execution.
+
+Original inert service restored and verified LIVE: deployment `dep-dbs97h49v7es73c2kq7g`, original commit `b3c20085f03650fae2c16f3021f2c04783367196`, finished `2026-11-14T17:02:01.173197Z`. Original build/start, FREE plan and auto-deploy OFF preserved. The prior source-restoration block was also resolved by this explicit authorization.
+
+Receipt: `docs/evidence/inert-config-approver-installed-20261114.json`. Do not rerun the install: its guarded source intentionally refuses existing authority structures. Real credential custody/role activation, scoped administrator grant, service content approval, current WRITE policy and pilot custody remain separate work.
+
+## Historical inspection and preparation
+
 Operational Calendar READ is proven separately in `docs/evidence/test-calendar-read-confirmed-20261114.json`: next24 hours,0 blockers, no availability assertion. The test ACL/RLS and operator Google login were also completed previously.
 
 ## Read-only connected findings
