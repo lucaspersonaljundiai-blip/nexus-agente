@@ -53,7 +53,8 @@
     "outcome": "AUTOMATIC_REVIEW_REJECTED",
     "reason": "The exact persistent duration and blast radius lacked explicit user approval.",
     "executed": false,
-    "needed": "Explicit approval of until-revoked READ for the existing test calendar, unchanged Google scopes and unchanged operator session deadlines, plus enable guarded refresh."
+    "needed": "Explicit approval of until-revoked READ for the existing test calendar, unchanged Google scopes and unchanged operator session deadlines, plus enable guarded refresh.",
+    "resolved_by": "Owner explicitly approved the exact until-revoked READ scope and guarded refresh in the next user message."
   },
   "execution_audit": [
     {
@@ -66,5 +67,27 @@
       "outcome": "BUILD_FAILED",
       "detail": "A browser helper targeted private maintenance instead of Agenda after its binding was reassigned. Original role-activation build command ran and reported activation_or_verification_failed. No activation success is claimed; the generic failure alone cannot establish whether a conditional role update happened. Later metadata verified login enabled and restricted runtime, policy still expired, and controls intact. Replaced the maintenance build command with dependency installation only; deployed final read-only inventory and corrected the explicit tab targeting."
     }
-  ]
+  ],
+  "followup_after_owner_approval": {
+    "approved": true,
+    "scope": "Existing single test Calendar READ binding until revocation; guarded refresh; unchanged Google scopes and session duration configuration",
+    "policy_outcome": "READ_UNTIL_REVOKED_COMMITTED_AND_READ_BACK",
+    "policy_receipt_utc": "2026-11-14T02:22:35.557266222Z",
+    "policy_deploy": "dep-dbrsbnqfngtc73b0fu70",
+    "google_scopes_changed": false,
+    "operator_session_duration_configuration_changed": false,
+    "agenda_refresh_enabled": true,
+    "agenda_branch": "neo/read-refresh-affinity-20261113",
+    "agenda_runtime_commit": "5d7cf7fe132d4bfad6c8a4021819a9224ffa044c",
+    "agenda_live_deploy": "dep-dbrsc5l6e07s7383fv70",
+    "agenda_live_utc": "2026-11-14T02:23:56.685120Z",
+    "private_build_cleaned_up": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "read_ui_result": "Leitura indisponível ou incompleta. Nenhuma vaga foi confirmada.",
+    "read_ui_failure_cause": "NOT_VERIFIED; no calendar_read_failed event found in the inspected post-deploy log window",
+    "operator_login_attempt": "Standard interactive Google sign-in for the previously approved NEXUS account. Source inspection verified it creates a new finite session, revokes a replaced session when applicable, and does not extend an existing expires_at or change the duration configuration.",
+    "authentication_blocker": "Google password form returned incorrect password after secure browserAuth submission; no credential value was returned to the agent.",
+    "calendar_refresh": "NOT_VERIFIED",
+    "calendar_events_list": "NOT_VERIFIED",
+    "next_step": "User completes Google sign-in in the shared browser; verify the NEXUS callback and then the normal READ UI."
+  }
 }
