@@ -13,7 +13,7 @@ import inspect_integrated_pilot_schema as base
 ROOT=Path(__file__).resolve().parents[1]
 ROLE='nexus_pilot_runtime_v1'
 FILES={
- 'tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql':'60be898957d8532e92e21a9163caecbb7f18b70b33c1c5025a603284b2b1978a',
+ 'tools/twohour_pg_validation/activation/ACL_RLS_REVIEW_ONLY.sql':'4dbeb6a87d30b530188b92fb5d926ff394f89b605bd0351f19a5fa3f5c6a63a4',
  'tools/twohour_pg_validation/activation/REPLY_REFS_ACL_REVIEW_ONLY.sql':'3c3524526e4db1aa4a380a5b92a973caf104cfe5cd6797eaee66117bc88910d9',
  'tools/twohour_pg_validation/activation/BASELINE_ACL_FIXTURE.json':'2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7',
 }
