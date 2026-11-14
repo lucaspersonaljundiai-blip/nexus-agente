@@ -153,7 +153,7 @@ def replace_closed_window(cur, clinic_id: str, *, run_id: str,
         expected_opens_at: datetime, expected_closes_at: datetime,
         expected_run_id: str | None, starts_at: datetime,
         actor_id: str, approval_id: str, reason: str,
-        approval_expires_at: datetime) -> dict:
+        approval_expires_at: datetime, duration_seconds: int = 7200) -> dict:
     """Explicit privileged administrative replacement, NEVER automatic START.
 
     Caller MUST independently authenticate actor and verify approval for exact
@@ -163,6 +163,7 @@ def replace_closed_window(cur, clinic_id: str, *, run_id: str,
     Existing sessions/bookings/events/consents are not erased or reenrolled.
     The old window is archived intact; the new run is distinct and immutable.
     """
+    if type(duration_seconds) is not int or duration_seconds not in (300,7200):raise ValueError('Explicit finite duration required')
     from hashlib import sha256
     import re
     if (any(type(v) is not str or not 1 <= len(v) <= 256
@@ -201,25 +202,25 @@ def replace_closed_window(cur, clinic_id: str, *, run_id: str,
             (clinic_id,previous))
         if cur.fetchone() != old[:3]:
             raise PermissionError('Immutable window evidence mismatch')
-    closes_at = starts_at+timedelta(hours=2)
+    closes_at = starts_at+timedelta(seconds=duration_seconds)
     cur.execute('INSERT INTO nexus_family_pilot_window_history '
         '(run_id,clinic_id,opens_at,closes_at,duration_seconds,source_created_at,'
         'previous_run_id,actor_id,approval_id,reason,recorded_at) '
-        'VALUES (%s,%s,%s,%s,7200,%s,%s,%s,%s,%s,%s)',
-        (run_id,clinic_id,starts_at,closes_at,now,previous,actor_id,approval_id,reason,now))
+        'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',
+        (run_id,clinic_id,starts_at,closes_at,duration_seconds,now,previous,actor_id,approval_id,reason,now))
     # Clock barrier after all potentially blocking history INSERTs.
     cur.execute('SELECT CLOCK_TIMESTAMP()')
     fresh = cur.fetchone()[0]
     if not now <= fresh < min(starts_at,approval_expires_at):
         raise PermissionError('Revision deadline passed; roll back')
     cur.execute('UPDATE nexus_family_pilot_window SET opens_at=%s,closes_at=%s,'
-        'duration_seconds=7200,active_run_id=%s WHERE clinic_id=%s '
+        'duration_seconds=%s,active_run_id=%s WHERE clinic_id=%s '
         'AND opens_at=%s AND closes_at=%s AND active_run_id IS NOT DISTINCT FROM %s',
-        (starts_at,closes_at,run_id,clinic_id,expected_opens_at,expected_closes_at,expected_run_id))
+        (starts_at,closes_at,duration_seconds,run_id,clinic_id,expected_opens_at,expected_closes_at,expected_run_id))
     if cur.rowcount != 1:
         raise PermissionError('Scheduling revision changed; roll back')
     cur.execute('SELECT CLOCK_TIMESTAMP()')
     if not fresh <= cur.fetchone()[0] < min(starts_at,approval_expires_at):
         raise PermissionError('Revision deadline passed; roll back')
     return dict(configured=True, run_id=run_id, previous_run_id=previous,
-                opens_at=starts_at, closes_at=closes_at, duration_seconds=7200)
+                opens_at=starts_at, closes_at=closes_at, duration_seconds=duration_seconds)
