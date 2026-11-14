@@ -122,10 +122,14 @@ def main():
     parser.add_argument('--private-structure', action='store_true')
     parser.add_argument('--connected-rehearsal-bundle', action='store_true')
     parser.add_argument('--real-test-acl', action='store_true')
+    parser.add_argument('--config-approver-structure', action='store_true')
     parser.add_argument('--child', action='store_true')
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.config_approver_structure:
+            from rehearse_config_approver_structure import run
+            return run()
         if args.real_test_acl:
             from rehearse_real_test_acl import run
             return run()
@@ -164,6 +168,8 @@ def main():
                 command += ['--connected-rehearsal-bundle']
             if args.real_test_acl:
                 command += ['--real-test-acl']
+            if args.config_approver_structure:
+                command += ['--config-approver-structure']
             result = subprocess.run(command,env=env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
