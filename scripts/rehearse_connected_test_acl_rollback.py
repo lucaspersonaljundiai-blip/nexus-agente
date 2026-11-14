@@ -26,7 +26,7 @@ def load_bundle():
         raise PermissionError('Only rollback rehearsal allowed')
     return text
 
-def execute(config,client,text):
+def execute(config,client,text,*,read_only_diagnostics=False):
     if (config.get('dbname')!='nexus_whatsapp_inbox_teste' or config.get('user')!='nexus_inbox_teste'
         or config.get('host') not in (HOST,HOST+'.virginia-postgres.render.com')
         or config.get('port','5432')!='5432' or not config.get('password')
@@ -45,12 +45,18 @@ def execute(config,client,text):
           'PGUSER':config['user'],'PGPASSFILE':str(password_file),'PGSSLMODE':'require',
           'PGREQUIREAUTH':'scram-sha-256','PGCONNECT_TIMEOUT':'5','PGAPPNAME':'nexus-owner-rollback-rehearsal',
           'PGOPTIONS':'-c search_path=pg_catalog -c statement_timeout=10000 -c lock_timeout=2000 -c idle_in_transaction_session_timeout=10000'}
+        if read_only_diagnostics:
+            child['PGOPTIONS']+=' -c default_transaction_read_only=on'
         version=subprocess.run([client,'--version'],env=child,capture_output=True,text=True,timeout=5)
         if version.returncode or not re.fullmatch(r'psql \(PostgreSQL\) 18\.\d+\s*',version.stdout):
             raise PermissionError('PostgreSQL18 client required')
         # No URI/password argv, no user .psqlrc, no echo, no log forwarding/retry.
-        result=subprocess.run([client,'-X','-q','-v','ON_ERROR_STOP=1'],input=text,
+        result=subprocess.run([client,'-X','-q','-v','ON_ERROR_STOP=1','-v','VERBOSITY=sqlstate'],input=text,
           env=child,capture_output=True,text=True,timeout=45)
+        if read_only_diagnostics:
+            state=re.search(r'(?:ERROR|FATAL):\s+([0-9A-Z]{5})(?:\s|$)',result.stderr)
+            markers=[line for line in result.stdout.splitlines() if line in ('READONLY_PSQL_CONNECTED','READONLY_PSQL_CATALOG_FINGERPRINTED','READONLY_PSQL_FINISHED')]
+            return {'returncode':result.returncode,'sqlstate':state.group(1) if state else None,'markers':markers}
         return result.returncode==0 and result.stdout.splitlines().count(SUCCESS)==1
 
 def main():
