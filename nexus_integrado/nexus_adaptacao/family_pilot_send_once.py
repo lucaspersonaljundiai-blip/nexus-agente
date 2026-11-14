@@ -49,7 +49,9 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
     allowed_roles = allowed_patient_roles(env)
     owner = env.get('NEXUS_META_ALLOWED_TEST_SENDER')
     if isinstance(sender, str) and isinstance(owner, str) and hmac.compare_digest(sender, owner):
-        raise PermissionError('Owner is not a pilot recipient')
+        from .solo_test_recipient_policy import permits_owner_patient
+        if not permits_owner_patient(env,clinic_id=clinic_id,sender=sender):
+            raise PermissionError('Owner is not a pilot recipient')
     if not isinstance(clinic_id,str) or not clinic_id:
         raise ValueError("Missing clinic")
     if type(sender) is not str or not _TO.fullmatch(sender):
