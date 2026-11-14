@@ -16,7 +16,7 @@ def main():
         parser.add_argument('--owner-authorized-current-test-five-minute-custody-once',action='store_true',required=True)
         parser.add_argument('--run-id',required=True);parser.add_argument('--opens-at',required=True);parser.add_argument('--deployment-ref',required=True)
         args=parser.parse_args()
-        if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
+        if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE or args.run_id!=common.scope.RUN_ID:raise PermissionError()
         fields=common.scope.load_binding()
         target=os.environ.pop('NEXUS_SOLO_TEST_RECIPIENT');digest=os.environ.pop('NEXUS_META_EVENT_DIGEST_KEY').encode()
         dsn=os.environ.pop('PILOT_DATABASE_ADMIN_DSN')

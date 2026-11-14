@@ -149,8 +149,19 @@ class CurrentTestCustody:
             self.stage='closed_window_and_retained_history'
             cur.execute('SELECT opens_at,closes_at,active_run_id FROM public.nexus_family_pilot_window WHERE clinic_id=%s FOR UPDATE',(self.fields['clinic_id'],))
             old=cur.fetchone()
-            if old is None:raise PermissionError('Existing closed test window required')
-            replace_closed_window(cur,self.fields['clinic_id'],run_id=self.run_id,expected_opens_at=old[0],expected_closes_at=old[1],expected_run_id=old[2],starts_at=opens_at,actor_id=self.fields['operator_id'],approval_id='current-test-solo-five-minute-v1',reason='Explicit owner-authorized single-participant TEST',approval_expires_at=self.deadline,duration_seconds=300)
+            if old is None:
+                # A genuinely new TEST target has no earlier projection to
+                # replace. Missing projection with retained history/fence is
+                # NOT first use and requires independent reconciliation.
+                cur.execute('SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window_history WHERE clinic_id=%s) AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.fences WHERE clinic_id=%s OR group_id=%s)',(self.fields['clinic_id'],self.fields['clinic_id'],self.group))
+                if cur.fetchone()!=(True,):raise PermissionError('Missing current projection with retained history requires reconciliation')
+                cur.execute('INSERT INTO public.nexus_family_pilot_window_history(run_id,clinic_id,opens_at,closes_at,duration_seconds,source_created_at,previous_run_id,actor_id,approval_id,reason,recorded_at) VALUES(%s,%s,%s,%s,300,%s,NULL,%s,%s,%s,%s)',(self.run_id,self.fields['clinic_id'],self.opens,self.closes,now,self.fields['operator_id'],'current-test-solo-five-minute-v1','Explicit owner-authorized first single-participant TEST',now))
+                cur.execute('INSERT INTO public.nexus_family_pilot_window(clinic_id,opens_at,closes_at,created_at,duration_seconds,active_run_id) VALUES(%s,%s,%s,%s,300,%s) ON CONFLICT(clinic_id) DO NOTHING RETURNING active_run_id',(self.fields['clinic_id'],self.opens,self.closes,now,self.run_id))
+                if cur.fetchone()!=(self.run_id,):raise PermissionError('Initial window CAS failed')
+                cur.execute('SELECT clock_timestamp()');fresh=cur.fetchone()[0]
+                if not now<=fresh<min(self.opens,self.deadline):raise PermissionError('Initial window preparation elapsed')
+            else:
+                replace_closed_window(cur,self.fields['clinic_id'],run_id=self.run_id,expected_opens_at=old[0],expected_closes_at=old[1],expected_run_id=old[2],starts_at=opens_at,actor_id=self.fields['operator_id'],approval_id='current-test-solo-five-minute-v1',reason='Explicit owner-authorized single-participant TEST',approval_expires_at=self.deadline,duration_seconds=300)
             self.stage='private_consumed_approval'
             self.row=dict(group_id=self.group,run_id=self.run_id,custodian_nonce=self.nonce,reference='solo-five-minute-'+self.run_id,
                 policy_binding_hash=_digest(self.index,'google-write-policy-binding-v1',list(before['fields'].values())),

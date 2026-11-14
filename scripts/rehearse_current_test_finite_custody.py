@@ -77,6 +77,41 @@ class Custody(unittest.TestCase):
         with acl.owner() as con:
             self.assertEqual(con.execute('SELECT read_authorized,write_authorized,execution_claim_nonce IS NOT NULL FROM '+APPROVAL).fetchone(),(True,True,True))
             self.assertEqual(con.execute('SELECT duration_seconds FROM public.nexus_family_pilot_window_history WHERE run_id=%s',(job.run_id,)).fetchone(),(300,))
+    def test_genuinely_empty_target_creates_one_retained_initial_window(self):
+        with acl.owner() as con:con.execute('DELETE FROM public.nexus_family_pilot_window')
+        job=self.job();self.prepare(job);job.heartbeat()
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM public.nexus_family_pilot_window_history WHERE clinic_id=%s',(self.case.fields['clinic_id'],)).fetchone(),(1,))
+            self.assertEqual(con.execute('SELECT previous_run_id,duration_seconds FROM public.nexus_family_pilot_window_history WHERE run_id=%s',(job.run_id,)).fetchone(),(None,300))
+        with self.assertRaises(PermissionError):self.prepare(self.job())
+    def test_initial_window_is_admitted_only_by_exact_runtime_rls_run_and_group(self):
+        from psycopg import sql
+        from current_test_finite_custody import common
+        from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence
+        with acl.owner() as con:con.execute('DELETE FROM public.nexus_family_pilot_window')
+        job=self.job();self.prepare(job);job.heartbeat()
+        source=(common.scope.ROOT/common.scope.ACL_PATH).read_text()
+        start=source.index('ALTER TABLE nexus_pilot_refresh_v1.fences ENABLE ROW LEVEL SECURITY;')
+        end=source.index('ALTER TABLE public.nexus_family_cancel_confirmations ENABLE ROW LEVEL SECURITY;')
+        policies=source[start:end]
+        for key,value in (('approved_clinic_id',self.case.fields['clinic_id']),('approved_run_id',job.run_id),('approved_group_hex',job.group.hex())):
+            policies=policies.replace(":'"+key+"'",sql.Literal(value).as_string())
+        with acl.owner() as con:
+            con.execute('GRANT USAGE ON SCHEMA public,nexus_pilot_refresh_v1 TO nexus_pilot_runtime_v1; GRANT SELECT ON nexus_pilot_refresh_v1.fences,public.nexus_family_pilot_window,public.nexus_family_pilot_window_history TO nexus_pilot_runtime_v1; GRANT UPDATE(lock_anchor) ON nexus_pilot_refresh_v1.fences TO nexus_pilot_runtime_v1; GRANT SELECT,INSERT,DELETE ON nexus_pilot_refresh_v1.operations TO nexus_pilot_runtime_v1')
+            con.execute(policies)
+        def gate(run_id=job.run_id,group=job.group):return PostgresPilotRefreshFence(connect=acl.runtime,group_id=group,clinic_id=self.case.fields['clinic_id'],run_id=run_id,principal=acl.ROLE,enabled=True)
+        with gate().operation(kind='request') as generation:self.assertEqual(generation,1)
+        for other in (gate(run_id='fixture-foreign-run-0001'),gate(group=b'z'*32)):
+            with self.assertRaises(Exception):
+                with other.operation(kind='request'):self.fail('Foreign finite authority admitted')
+    def test_missing_projection_with_history_is_not_reinitialized(self):
+        with acl.owner() as con:
+            con.execute('DELETE FROM public.nexus_family_pilot_window')
+            acl.insert(con,'public.nexus_family_pilot_window_history',dict(run_id='fixture-prior-history-0001',clinic_id=self.case.fields['clinic_id'],opens_at=self.now-timedelta(minutes=20),closes_at=self.now-timedelta(minutes=15),duration_seconds=300,source_created_at=self.now-timedelta(minutes=30),previous_run_id=None,actor_id='fixture',approval_id='fixture',reason='retained fixture',recorded_at=self.now))
+        with self.assertRaisesRegex(PermissionError,'retained history'):self.prepare(self.job())
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM public.nexus_family_pilot_window').fetchone(),(0,))
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(0,))
     def test_same_process_and_new_process_cannot_repeat(self):
         job=self.job();self.prepare(job)
         with self.assertRaises(PermissionError):self.prepare(job)
