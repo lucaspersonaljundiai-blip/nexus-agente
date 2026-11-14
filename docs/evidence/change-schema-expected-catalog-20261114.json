@@ -131,7 +131,12 @@
           {
             "name": "bookings_check",
             "type": "c",
+            "columns": [
+              "ends",
+              "starts"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((ends > starts))"
@@ -139,7 +144,20 @@
           {
             "name": "bookings_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "buffer_after_seconds",
+              "buffer_before_seconds",
+              "buffer_policy_digest",
+              "buffer_policy_revision",
+              "ends",
+              "occupancy_digest",
+              "occupancy_version",
+              "origin_claim_reference",
+              "service_id",
+              "starts"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((occupancy_version IS NULL) AND (service_id IS NULL) AND (buffer_before_seconds IS NULL) AND (buffer_after_seconds IS NULL) AND (buffer_policy_revision IS NULL) AND (buffer_policy_digest IS NULL) AND (occupancy_digest IS NULL) AND (origin_claim_reference IS NULL)) OR ((occupancy_version = 2) AND isfinite(starts) AND isfinite(ends) AND ((ends - starts) <= '24:00:00'::interval) AND ((length(service_id) >= 1) AND (length(service_id) <= 250)) AND ((buffer_before_seconds >= 0) AND (buffer_before_seconds <= 86400)) AND ((buffer_after_seconds >= 0) AND (buffer_after_seconds <= 86400)) AND ((length(buffer_policy_revision) >= 1) AND (length(buffer_policy_revision) <= 250)) AND (buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND ((octet_length(origin_claim_reference) >= 1) AND (octet_length(origin_claim_reference) <= 16384)))), false))"
@@ -147,7 +165,12 @@
           {
             "name": "bookings_pkey",
             "type": "p",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, booking)"
@@ -155,7 +178,11 @@
           {
             "name": "bookings_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision >= 0))"
@@ -350,7 +377,12 @@
           {
             "name": "operations_clinic_booking_fkey",
             "type": "f",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, booking) REFERENCES morpheus_changes_v1.bookings(clinic, booking)"
@@ -358,7 +390,32 @@
           {
             "name": "operations_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "confirmation_digest",
+              "confirmation_reference",
+              "ends",
+              "occupancy_fingerprint",
+              "occupancy_version",
+              "operation",
+              "source_booking_revision",
+              "source_buffer_after_seconds",
+              "source_buffer_before_seconds",
+              "source_buffer_policy_digest",
+              "source_buffer_policy_revision",
+              "source_ends",
+              "source_occupancy_digest",
+              "source_service_id",
+              "source_starts",
+              "starts",
+              "target_buffer_after_seconds",
+              "target_buffer_before_seconds",
+              "target_buffer_policy_digest",
+              "target_buffer_policy_revision",
+              "target_occupancy_digest",
+              "target_service_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((occupancy_version IS NULL) AND (source_booking_revision IS NULL) AND (source_occupancy_digest IS NULL) AND (source_starts IS NULL) AND (source_ends IS NULL) AND (source_service_id IS NULL) AND (source_buffer_before_seconds IS NULL) AND (source_buffer_after_seconds IS NULL) AND (source_buffer_policy_revision IS NULL) AND (source_buffer_policy_digest IS NULL) AND (target_service_id IS NULL) AND (target_buffer_before_seconds IS NULL) AND (target_buffer_after_seconds IS NULL) AND (target_buffer_policy_revision IS NULL) AND (target_buffer_policy_digest IS NULL) AND (target_occupancy_digest IS NULL) AND (confirmation_reference IS NULL) AND (confirmation_digest IS NULL) AND (occupancy_fingerprint IS NULL)) OR ((occupancy_version = 2) AND (source_booking_revision >= 0) AND (source_booking_revision < '9223372036854775807'::bigint) AND (source_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND isfinite(source_starts) AND isfinite(source_ends) AND (source_ends > source_starts) AND ((source_ends - source_starts) <= '24:00:00'::interval) AND ((length(source_service_id) >= 1) AND (length(source_service_id) <= 250)) AND ((source_buffer_before_seconds >= 0) AND (source_buffer_before_seconds <= 86400)) AND ((source_buffer_after_seconds >= 0) AND (source_buffer_after_seconds <= 86400)) AND ((length(source_buffer_policy_revision) >= 1) AND (length(source_buffer_policy_revision) <= 250)) AND (source_buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND ((length(confirmation_reference) >= 1) AND (length(confirmation_reference) <= 250)) AND (confirmation_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_fingerprint ~ '^[0-9a-f]{64}$'::text) AND (((operation = 'cancel'::text) AND (starts = source_starts) AND (ends = source_ends) AND (target_service_id IS NULL) AND (target_buffer_before_seconds IS NULL) AND (target_buffer_after_seconds IS NULL) AND (target_buffer_policy_revision IS NULL) AND (target_buffer_policy_digest IS NULL) AND (target_occupancy_digest IS NULL)) OR ((operation = 'reschedule'::text) AND ((length(target_service_id) >= 1) AND (length(target_service_id) <= 250)) AND ((target_buffer_before_seconds >= 0) AND (target_buffer_before_seconds <= 86400)) AND ((target_buffer_after_seconds >= 0) AND (target_buffer_after_seconds <= 86400)) AND ((length(target_buffer_policy_revision) >= 1) AND (length(target_buffer_policy_revision) <= 250)) AND (target_buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (target_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND isfinite(starts) AND isfinite(ends) AND (ends > starts) AND ((ends - starts) <= '24:00:00'::interval))))), false))"
@@ -366,7 +423,11 @@
           {
             "name": "operations_operation_check",
             "type": "c",
+            "columns": [
+              "operation"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((operation = ANY (ARRAY['reschedule'::text, 'cancel'::text])))"
@@ -374,7 +435,12 @@
           {
             "name": "operations_pkey",
             "type": "p",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, operation_id)"
@@ -382,7 +448,11 @@
           {
             "name": "operations_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['claimed'::text, 'unknown'::text, 'applied'::text, 'conflict'::text, 'rejected'::text])))"
@@ -439,7 +509,13 @@
           {
             "name": "family_event_sender_identity",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "event_digest",
+              "sender_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, event_digest, sender_digest)"
@@ -447,7 +523,11 @@
           {
             "name": "nexus_family_pilot_events_delivery_state_check",
             "type": "c",
+            "columns": [
+              "delivery_state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((delivery_state = ANY (ARRAY['queued'::text, 'attempted'::text, 'accepted'::text, 'unknown'::text, 'none'::text])))"
@@ -455,7 +535,12 @@
           {
             "name": "nexus_family_pilot_events_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, event_digest)"
@@ -626,7 +711,12 @@
           {
             "name": "confirmed_create_v2_required",
             "type": "c",
+            "columns": [
+              "schema_version",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'confirmed'::text) OR (NOT (schema_version IS DISTINCT FROM 2))))"
@@ -634,7 +724,22 @@
           {
             "name": "confirmed_create_v2_shape",
             "type": "c",
+            "columns": [
+              "buffer_after_seconds",
+              "buffer_before_seconds",
+              "confirmation_json",
+              "confirmation_ref",
+              "ends_at",
+              "execution_expires_at",
+              "execution_fence",
+              "execution_id",
+              "policy_version",
+              "professional_id",
+              "schema_version",
+              "starts_at"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((schema_version IS NULL) OR ((schema_version = 2) AND (confirmation_json IS NOT NULL) AND ((octet_length(confirmation_json) >= 1) AND (octet_length(confirmation_json) <= 16384)) AND (confirmation_ref IS NOT NULL) AND (professional_id IS NOT NULL) AND (starts_at IS NOT NULL) AND (ends_at IS NOT NULL) AND (ends_at > starts_at) AND (buffer_before_seconds IS NOT NULL) AND ((buffer_before_seconds >= 0) AND (buffer_before_seconds <= 86400)) AND (buffer_after_seconds IS NOT NULL) AND ((buffer_after_seconds >= 0) AND (buffer_after_seconds <= 86400)) AND (execution_id IS NOT NULL) AND (execution_fence IS NOT NULL) AND (execution_fence > 0) AND (policy_version IS NOT NULL) AND (execution_expires_at IS NOT NULL))))"
@@ -642,7 +747,19 @@
           {
             "name": "create_origin_release_v1_shape",
             "type": "c",
+            "columns": [
+              "buffer_policy_digest",
+              "buffer_policy_revision",
+              "occupancy_digest",
+              "occupancy_release_json",
+              "occupancy_revision",
+              "occupancy_state",
+              "occupancy_version",
+              "schema_version",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((occupancy_version IS NULL) AND (occupancy_revision IS NULL) AND (occupancy_state IS NULL) AND (buffer_policy_revision IS NULL) AND (buffer_policy_digest IS NULL) AND (occupancy_digest IS NULL) AND (occupancy_release_json IS NULL)) OR ((occupancy_version IS NOT NULL) AND (occupancy_version = ANY (ARRAY[2, 3])) AND (NOT (schema_version IS DISTINCT FROM 2)) AND (occupancy_revision IS NOT NULL) AND (occupancy_revision > 0) AND (occupancy_state IS NOT NULL) AND (occupancy_state = ANY (ARRAY['held'::text, 'superseded'::text, 'cancelled'::text])) AND (buffer_policy_revision IS NOT NULL) AND ((octet_length(buffer_policy_revision) >= 1) AND (octet_length(buffer_policy_revision) <= 250)) AND (buffer_policy_digest IS NOT NULL) AND (buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_digest IS NOT NULL) AND (occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (((occupancy_state = 'held'::text) AND (occupancy_release_json IS NULL)) OR ((occupancy_version = 2) AND (occupancy_state = ANY (ARRAY['superseded'::text, 'cancelled'::text])) AND (occupancy_revision >= 2) AND (state = 'applied'::text) AND (occupancy_release_json IS NOT NULL) AND ((octet_length(occupancy_release_json) >= 1) AND (octet_length(occupancy_release_json) <= 8192)))) AND ((occupancy_version = 2) OR (occupancy_revision = 1)))))"
@@ -650,7 +767,12 @@
           {
             "name": "trinity_test_booking_claim_check",
             "type": "c",
+            "columns": [
+              "event_id",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'applied'::text) OR (event_id IS NOT NULL)))"
@@ -658,7 +780,12 @@
           {
             "name": "trinity_test_booking_claim_clinic_id_slot_key_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "slot_key"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, slot_key)"
@@ -666,7 +793,12 @@
           {
             "name": "trinity_test_booking_claim_pkey",
             "type": "p",
+            "columns": [
+              "booking_id",
+              "clinic_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, booking_id)"
@@ -674,7 +806,11 @@
           {
             "name": "trinity_test_booking_claim_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['confirmed'::text, 'claimed'::text, 'applied'::text, 'conflict'::text, 'rejected'::text, 'unknown'::text])))"
@@ -749,7 +885,12 @@
           {
             "name": "applied_events_clinic_booking_fkey",
             "type": "f",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, booking) REFERENCES morpheus_changes_v1.bookings(clinic, booking)"
@@ -757,7 +898,13 @@
           {
             "name": "applied_events_clinic_booking_revision_key",
             "type": "u",
+            "columns": [
+              "booking",
+              "clinic",
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic, booking, revision)"
@@ -765,7 +912,12 @@
           {
             "name": "applied_events_clinic_operation_id_fkey",
             "type": "f",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, operation_id) REFERENCES morpheus_changes_v1.operations(clinic, operation_id)"
@@ -773,7 +925,16 @@
           {
             "name": "applied_events_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "occupancy_fingerprint",
+              "result_occupancy_digest",
+              "resulting_etag",
+              "revision",
+              "source_booking_revision",
+              "source_occupancy_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((source_booking_revision IS NULL) AND (source_occupancy_digest IS NULL) AND (result_occupancy_digest IS NULL) AND (occupancy_fingerprint IS NULL)) OR ((source_booking_revision >= 0) AND (source_booking_revision < '9223372036854775807'::bigint) AND ((revision - 1) = source_booking_revision) AND (source_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_fingerprint ~ '^[0-9a-f]{64}$'::text) AND (((result_occupancy_digest IS NULL) AND (resulting_etag IS NULL)) OR ((result_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (resulting_etag IS NOT NULL))))), false))"
@@ -781,7 +942,12 @@
           {
             "name": "applied_events_pkey",
             "type": "p",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, operation_id)"
@@ -789,7 +955,11 @@
           {
             "name": "applied_events_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision > 0))"
@@ -877,7 +1047,13 @@
           {
             "name": "family_confirmation_event_fk",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "confirmation_event_digest",
+              "contact_digest"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, confirmation_event_digest, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -885,7 +1061,14 @@
           {
             "name": "family_confirmation_shape",
             "type": "c",
+            "columns": [
+              "clinic_id",
+              "confirmation_event_digest",
+              "confirmation_offer_snapshot",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((confirmation_event_digest IS NULL) AND (confirmation_offer_snapshot IS NULL)) OR ((confirmation_event_digest IS NOT NULL) AND (confirmation_offer_snapshot IS NOT NULL) AND (confirmation_event_digest ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof((confirmation_offer_snapshot)::jsonb) = 'object'::text) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'clinic'::text) IS DISTINCT FROM clinic_id)) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'contact'::text) IS DISTINCT FROM contact_digest)) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'v'::text) IS DISTINCT FROM '1'::text)) AND (((confirmation_offer_snapshot)::jsonb ->> 'id'::text) IS NOT NULL) AND (((confirmation_offer_snapshot)::jsonb ->> 'id'::text) ~ '^[A-F0-9]{32}$'::text))))"
@@ -893,7 +1076,12 @@
           {
             "name": "nexus_family_pilot_bookings_clinic_id_contact_digest_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, contact_digest)"
@@ -901,7 +1089,12 @@
           {
             "name": "nexus_family_pilot_bookings_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, slot_id)"
@@ -1007,7 +1200,11 @@
           {
             "name": "nexus_family_calendar_writes_binding_json_check",
             "type": "c",
+            "columns": [
+              "binding_json"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((jsonb_typeof((binding_json)::jsonb) = 'object'::text))"
@@ -1015,7 +1212,13 @@
           {
             "name": "nexus_family_calendar_writes_check",
             "type": "c",
+            "columns": [
+              "attempted_at",
+              "revision",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((state = 'staged'::text) AND (attempted_at IS NULL) AND (revision = 0)) OR ((state <> 'staged'::text) AND (attempted_at IS NOT NULL) AND (revision > 0))))"
@@ -1023,7 +1226,13 @@
           {
             "name": "nexus_family_calendar_writes_check1",
             "type": "c",
+            "columns": [
+              "etag",
+              "event_id",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'applied'::text) OR ((event_id IS NOT NULL) AND (etag IS NOT NULL))))"
@@ -1031,7 +1240,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_booking_id_key",
             "type": "u",
+            "columns": [
+              "booking_id",
+              "clinic_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, booking_id)"
@@ -1039,7 +1253,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_slot_id_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic_id, slot_id) REFERENCES public.nexus_family_pilot_bookings(clinic_id, slot_id)"
@@ -1047,7 +1266,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_slot_id_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, slot_id)"
@@ -1055,7 +1279,13 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_source_event_digest_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "contact_digest",
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic_id, source_event_digest, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest)"
@@ -1063,7 +1293,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_source_event_digest_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, source_event_digest)"
@@ -1071,7 +1306,11 @@
           {
             "name": "nexus_family_calendar_writes_contact_digest_check",
             "type": "c",
+            "columns": [
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((contact_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -1079,7 +1318,11 @@
           {
             "name": "nexus_family_calendar_writes_fingerprint_check",
             "type": "c",
+            "columns": [
+              "fingerprint"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((fingerprint ~ '^[0-9a-f]{64}$'::text))"
@@ -1087,7 +1330,12 @@
           {
             "name": "nexus_family_calendar_writes_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, operation_id)"
@@ -1095,7 +1343,11 @@
           {
             "name": "nexus_family_calendar_writes_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision >= 0))"
@@ -1103,7 +1355,11 @@
           {
             "name": "nexus_family_calendar_writes_source_event_digest_check",
             "type": "c",
+            "columns": [
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((source_event_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -1111,7 +1367,11 @@
           {
             "name": "nexus_family_calendar_writes_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['staged'::text, 'attempted'::text, 'unknown'::text, 'applied'::text, 'conflict'::text, 'rejected'::text])))"
@@ -1205,7 +1465,11 @@
           {
             "name": "policies_binding_hash_check",
             "type": "c",
+            "columns": [
+              "binding_hash"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((octet_length(binding_hash) = 32))"
@@ -1213,7 +1477,11 @@
           {
             "name": "policies_nonce_check",
             "type": "c",
+            "columns": [
+              "nonce"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((octet_length(nonce) = 12))"
@@ -1221,7 +1489,11 @@
           {
             "name": "policies_pkey",
             "type": "p",
+            "columns": [
+              "binding_hash"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (binding_hash)"
@@ -1229,7 +1501,11 @@
           {
             "name": "policies_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision > 0))"
@@ -1367,7 +1643,12 @@
           {
             "name": "bookings_check",
             "type": "c",
+            "columns": [
+              "ends",
+              "starts"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((ends > starts))"
@@ -1375,7 +1656,20 @@
           {
             "name": "bookings_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "buffer_after_seconds",
+              "buffer_before_seconds",
+              "buffer_policy_digest",
+              "buffer_policy_revision",
+              "ends",
+              "occupancy_digest",
+              "occupancy_version",
+              "origin_claim_reference",
+              "service_id",
+              "starts"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((occupancy_version IS NULL) AND (service_id IS NULL) AND (buffer_before_seconds IS NULL) AND (buffer_after_seconds IS NULL) AND (buffer_policy_revision IS NULL) AND (buffer_policy_digest IS NULL) AND (occupancy_digest IS NULL) AND (origin_claim_reference IS NULL)) OR ((occupancy_version = ANY (ARRAY[2, 3])) AND isfinite(starts) AND isfinite(ends) AND ((ends - starts) <= '24:00:00'::interval) AND ((length(service_id) >= 1) AND (length(service_id) <= 250)) AND ((buffer_before_seconds >= 0) AND (buffer_before_seconds <= 86400)) AND ((buffer_after_seconds >= 0) AND (buffer_after_seconds <= 86400)) AND ((length(buffer_policy_revision) >= 1) AND (length(buffer_policy_revision) <= 250)) AND (buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND ((octet_length(origin_claim_reference) >= 1) AND (octet_length(origin_claim_reference) <= 16384)))), false))"
@@ -1383,7 +1677,12 @@
           {
             "name": "bookings_pkey",
             "type": "p",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, booking)"
@@ -1391,7 +1690,11 @@
           {
             "name": "bookings_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision >= 0))"
@@ -1586,7 +1889,12 @@
           {
             "name": "operations_clinic_booking_fkey",
             "type": "f",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, booking) REFERENCES morpheus_changes_v1.bookings(clinic, booking)"
@@ -1594,7 +1902,32 @@
           {
             "name": "operations_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "confirmation_digest",
+              "confirmation_reference",
+              "ends",
+              "occupancy_fingerprint",
+              "occupancy_version",
+              "operation",
+              "source_booking_revision",
+              "source_buffer_after_seconds",
+              "source_buffer_before_seconds",
+              "source_buffer_policy_digest",
+              "source_buffer_policy_revision",
+              "source_ends",
+              "source_occupancy_digest",
+              "source_service_id",
+              "source_starts",
+              "starts",
+              "target_buffer_after_seconds",
+              "target_buffer_before_seconds",
+              "target_buffer_policy_digest",
+              "target_buffer_policy_revision",
+              "target_occupancy_digest",
+              "target_service_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((occupancy_version IS NULL) AND (source_booking_revision IS NULL) AND (source_occupancy_digest IS NULL) AND (source_starts IS NULL) AND (source_ends IS NULL) AND (source_service_id IS NULL) AND (source_buffer_before_seconds IS NULL) AND (source_buffer_after_seconds IS NULL) AND (source_buffer_policy_revision IS NULL) AND (source_buffer_policy_digest IS NULL) AND (target_service_id IS NULL) AND (target_buffer_before_seconds IS NULL) AND (target_buffer_after_seconds IS NULL) AND (target_buffer_policy_revision IS NULL) AND (target_buffer_policy_digest IS NULL) AND (target_occupancy_digest IS NULL) AND (confirmation_reference IS NULL) AND (confirmation_digest IS NULL) AND (occupancy_fingerprint IS NULL)) OR ((occupancy_version = ANY (ARRAY[2, 3])) AND (source_booking_revision >= 0) AND (source_booking_revision < '9223372036854775807'::bigint) AND (source_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND isfinite(source_starts) AND isfinite(source_ends) AND (source_ends > source_starts) AND ((source_ends - source_starts) <= '24:00:00'::interval) AND ((length(source_service_id) >= 1) AND (length(source_service_id) <= 250)) AND ((source_buffer_before_seconds >= 0) AND (source_buffer_before_seconds <= 86400)) AND ((source_buffer_after_seconds >= 0) AND (source_buffer_after_seconds <= 86400)) AND ((length(source_buffer_policy_revision) >= 1) AND (length(source_buffer_policy_revision) <= 250)) AND (source_buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND ((length(confirmation_reference) >= 1) AND (length(confirmation_reference) <= 250)) AND (confirmation_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_fingerprint ~ '^[0-9a-f]{64}$'::text) AND (((operation = 'cancel'::text) AND (starts = source_starts) AND (ends = source_ends) AND (target_service_id IS NULL) AND (target_buffer_before_seconds IS NULL) AND (target_buffer_after_seconds IS NULL) AND (target_buffer_policy_revision IS NULL) AND (target_buffer_policy_digest IS NULL) AND (target_occupancy_digest IS NULL)) OR ((operation = 'reschedule'::text) AND ((length(target_service_id) >= 1) AND (length(target_service_id) <= 250)) AND ((target_buffer_before_seconds >= 0) AND (target_buffer_before_seconds <= 86400)) AND ((target_buffer_after_seconds >= 0) AND (target_buffer_after_seconds <= 86400)) AND ((length(target_buffer_policy_revision) >= 1) AND (length(target_buffer_policy_revision) <= 250)) AND (target_buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (target_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND isfinite(starts) AND isfinite(ends) AND (ends > starts) AND ((ends - starts) <= '24:00:00'::interval))))), false))"
@@ -1602,7 +1935,11 @@
           {
             "name": "operations_operation_check",
             "type": "c",
+            "columns": [
+              "operation"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((operation = ANY (ARRAY['reschedule'::text, 'cancel'::text])))"
@@ -1610,7 +1947,12 @@
           {
             "name": "operations_pkey",
             "type": "p",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, operation_id)"
@@ -1618,7 +1960,11 @@
           {
             "name": "operations_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['claimed'::text, 'unknown'::text, 'applied'::text, 'conflict'::text, 'rejected'::text])))"
@@ -1675,7 +2021,13 @@
           {
             "name": "family_event_sender_identity",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "event_digest",
+              "sender_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, event_digest, sender_digest)"
@@ -1683,7 +2035,11 @@
           {
             "name": "nexus_family_pilot_events_delivery_state_check",
             "type": "c",
+            "columns": [
+              "delivery_state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((delivery_state = ANY (ARRAY['queued'::text, 'attempted'::text, 'accepted'::text, 'unknown'::text, 'none'::text])))"
@@ -1691,7 +2047,12 @@
           {
             "name": "nexus_family_pilot_events_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, event_digest)"
@@ -1862,7 +2223,12 @@
           {
             "name": "confirmed_create_v2_required",
             "type": "c",
+            "columns": [
+              "schema_version",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'confirmed'::text) OR (NOT (schema_version IS DISTINCT FROM 2))))"
@@ -1870,7 +2236,22 @@
           {
             "name": "confirmed_create_v2_shape",
             "type": "c",
+            "columns": [
+              "buffer_after_seconds",
+              "buffer_before_seconds",
+              "confirmation_json",
+              "confirmation_ref",
+              "ends_at",
+              "execution_expires_at",
+              "execution_fence",
+              "execution_id",
+              "policy_version",
+              "professional_id",
+              "schema_version",
+              "starts_at"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((schema_version IS NULL) OR ((schema_version = 2) AND (confirmation_json IS NOT NULL) AND ((octet_length(confirmation_json) >= 1) AND (octet_length(confirmation_json) <= 16384)) AND (confirmation_ref IS NOT NULL) AND (professional_id IS NOT NULL) AND (starts_at IS NOT NULL) AND (ends_at IS NOT NULL) AND (ends_at > starts_at) AND (buffer_before_seconds IS NOT NULL) AND ((buffer_before_seconds >= 0) AND (buffer_before_seconds <= 86400)) AND (buffer_after_seconds IS NOT NULL) AND ((buffer_after_seconds >= 0) AND (buffer_after_seconds <= 86400)) AND (execution_id IS NOT NULL) AND (execution_fence IS NOT NULL) AND (execution_fence > 0) AND (policy_version IS NOT NULL) AND (execution_expires_at IS NOT NULL))))"
@@ -1878,7 +2259,19 @@
           {
             "name": "create_origin_release_v1_shape",
             "type": "c",
+            "columns": [
+              "buffer_policy_digest",
+              "buffer_policy_revision",
+              "occupancy_digest",
+              "occupancy_release_json",
+              "occupancy_revision",
+              "occupancy_state",
+              "occupancy_version",
+              "schema_version",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((occupancy_version IS NULL) AND (occupancy_revision IS NULL) AND (occupancy_state IS NULL) AND (buffer_policy_revision IS NULL) AND (buffer_policy_digest IS NULL) AND (occupancy_digest IS NULL) AND (occupancy_release_json IS NULL)) OR ((occupancy_version IS NOT NULL) AND (occupancy_version = ANY (ARRAY[2, 3])) AND (NOT (schema_version IS DISTINCT FROM 2)) AND (occupancy_revision IS NOT NULL) AND (occupancy_revision > 0) AND (occupancy_state IS NOT NULL) AND (occupancy_state = ANY (ARRAY['held'::text, 'superseded'::text, 'cancelled'::text])) AND (buffer_policy_revision IS NOT NULL) AND ((octet_length(buffer_policy_revision) >= 1) AND (octet_length(buffer_policy_revision) <= 250)) AND (buffer_policy_digest IS NOT NULL) AND (buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_digest IS NOT NULL) AND (occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (((occupancy_state = 'held'::text) AND (occupancy_release_json IS NULL)) OR ((((occupancy_version = 2) AND (occupancy_state = ANY (ARRAY['superseded'::text, 'cancelled'::text]))) OR ((occupancy_version = 3) AND (occupancy_state = 'cancelled'::text) AND (occupancy_revision = 2))) AND (occupancy_revision >= 2) AND (state = 'applied'::text) AND (occupancy_release_json IS NOT NULL) AND ((octet_length(occupancy_release_json) >= 1) AND (octet_length(occupancy_release_json) <= 8192)))) AND ((occupancy_version = 2) OR ((occupancy_state = 'held'::text) AND (occupancy_revision = 1)) OR ((occupancy_state = 'cancelled'::text) AND (occupancy_revision = 2))))))"
@@ -1886,7 +2279,12 @@
           {
             "name": "trinity_test_booking_claim_check",
             "type": "c",
+            "columns": [
+              "event_id",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'applied'::text) OR (event_id IS NOT NULL)))"
@@ -1894,7 +2292,12 @@
           {
             "name": "trinity_test_booking_claim_clinic_id_slot_key_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "slot_key"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, slot_key)"
@@ -1902,7 +2305,12 @@
           {
             "name": "trinity_test_booking_claim_pkey",
             "type": "p",
+            "columns": [
+              "booking_id",
+              "clinic_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, booking_id)"
@@ -1910,7 +2318,11 @@
           {
             "name": "trinity_test_booking_claim_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['confirmed'::text, 'claimed'::text, 'applied'::text, 'conflict'::text, 'rejected'::text, 'unknown'::text])))"
@@ -1985,7 +2397,12 @@
           {
             "name": "applied_events_clinic_booking_fkey",
             "type": "f",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, booking) REFERENCES morpheus_changes_v1.bookings(clinic, booking)"
@@ -1993,7 +2410,13 @@
           {
             "name": "applied_events_clinic_booking_revision_key",
             "type": "u",
+            "columns": [
+              "booking",
+              "clinic",
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic, booking, revision)"
@@ -2001,7 +2424,12 @@
           {
             "name": "applied_events_clinic_operation_id_fkey",
             "type": "f",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, operation_id) REFERENCES morpheus_changes_v1.operations(clinic, operation_id)"
@@ -2009,7 +2437,16 @@
           {
             "name": "applied_events_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "occupancy_fingerprint",
+              "result_occupancy_digest",
+              "resulting_etag",
+              "revision",
+              "source_booking_revision",
+              "source_occupancy_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((source_booking_revision IS NULL) AND (source_occupancy_digest IS NULL) AND (result_occupancy_digest IS NULL) AND (occupancy_fingerprint IS NULL)) OR ((source_booking_revision >= 0) AND (source_booking_revision < '9223372036854775807'::bigint) AND ((revision - 1) = source_booking_revision) AND (source_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_fingerprint ~ '^[0-9a-f]{64}$'::text) AND (((result_occupancy_digest IS NULL) AND (resulting_etag IS NULL)) OR ((result_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (resulting_etag IS NOT NULL))))), false))"
@@ -2017,7 +2454,12 @@
           {
             "name": "applied_events_pkey",
             "type": "p",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, operation_id)"
@@ -2025,7 +2467,11 @@
           {
             "name": "applied_events_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision > 0))"
@@ -2113,7 +2559,13 @@
           {
             "name": "family_confirmation_event_fk",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "confirmation_event_digest",
+              "contact_digest"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, confirmation_event_digest, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -2121,7 +2573,14 @@
           {
             "name": "family_confirmation_shape",
             "type": "c",
+            "columns": [
+              "clinic_id",
+              "confirmation_event_digest",
+              "confirmation_offer_snapshot",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((confirmation_event_digest IS NULL) AND (confirmation_offer_snapshot IS NULL)) OR ((confirmation_event_digest IS NOT NULL) AND (confirmation_offer_snapshot IS NOT NULL) AND (confirmation_event_digest ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof((confirmation_offer_snapshot)::jsonb) = 'object'::text) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'clinic'::text) IS DISTINCT FROM clinic_id)) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'contact'::text) IS DISTINCT FROM contact_digest)) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'v'::text) IS DISTINCT FROM '1'::text)) AND (((confirmation_offer_snapshot)::jsonb ->> 'id'::text) IS NOT NULL) AND (((confirmation_offer_snapshot)::jsonb ->> 'id'::text) ~ '^[A-F0-9]{32}$'::text))))"
@@ -2129,7 +2588,12 @@
           {
             "name": "nexus_family_pilot_bookings_clinic_id_contact_digest_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, contact_digest)"
@@ -2137,7 +2601,12 @@
           {
             "name": "nexus_family_pilot_bookings_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, slot_id)"
@@ -2243,7 +2712,11 @@
           {
             "name": "nexus_family_calendar_writes_binding_json_check",
             "type": "c",
+            "columns": [
+              "binding_json"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((jsonb_typeof((binding_json)::jsonb) = 'object'::text))"
@@ -2251,7 +2724,13 @@
           {
             "name": "nexus_family_calendar_writes_check",
             "type": "c",
+            "columns": [
+              "attempted_at",
+              "revision",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((state = 'staged'::text) AND (attempted_at IS NULL) AND (revision = 0)) OR ((state <> 'staged'::text) AND (attempted_at IS NOT NULL) AND (revision > 0))))"
@@ -2259,7 +2738,13 @@
           {
             "name": "nexus_family_calendar_writes_check1",
             "type": "c",
+            "columns": [
+              "etag",
+              "event_id",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'applied'::text) OR ((event_id IS NOT NULL) AND (etag IS NOT NULL))))"
@@ -2267,7 +2752,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_booking_id_key",
             "type": "u",
+            "columns": [
+              "booking_id",
+              "clinic_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, booking_id)"
@@ -2275,7 +2765,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_slot_id_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic_id, slot_id) REFERENCES public.nexus_family_pilot_bookings(clinic_id, slot_id)"
@@ -2283,7 +2778,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_slot_id_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, slot_id)"
@@ -2291,7 +2791,13 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_source_event_digest_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "contact_digest",
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic_id, source_event_digest, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest)"
@@ -2299,7 +2805,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_source_event_digest_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, source_event_digest)"
@@ -2307,7 +2818,11 @@
           {
             "name": "nexus_family_calendar_writes_contact_digest_check",
             "type": "c",
+            "columns": [
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((contact_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -2315,7 +2830,11 @@
           {
             "name": "nexus_family_calendar_writes_fingerprint_check",
             "type": "c",
+            "columns": [
+              "fingerprint"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((fingerprint ~ '^[0-9a-f]{64}$'::text))"
@@ -2323,7 +2842,12 @@
           {
             "name": "nexus_family_calendar_writes_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, operation_id)"
@@ -2331,7 +2855,11 @@
           {
             "name": "nexus_family_calendar_writes_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision >= 0))"
@@ -2339,7 +2867,11 @@
           {
             "name": "nexus_family_calendar_writes_source_event_digest_check",
             "type": "c",
+            "columns": [
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((source_event_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -2347,7 +2879,11 @@
           {
             "name": "nexus_family_calendar_writes_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['staged'::text, 'attempted'::text, 'unknown'::text, 'applied'::text, 'conflict'::text, 'rejected'::text])))"
@@ -2447,7 +2983,11 @@
           {
             "name": "policies_binding_hash_check",
             "type": "c",
+            "columns": [
+              "binding_hash"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((octet_length(binding_hash) = 32))"
@@ -2455,7 +2995,11 @@
           {
             "name": "policies_nonce_check",
             "type": "c",
+            "columns": [
+              "nonce"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((octet_length(nonce) = 12))"
@@ -2463,7 +3007,11 @@
           {
             "name": "policies_pkey",
             "type": "p",
+            "columns": [
+              "binding_hash"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (binding_hash)"
@@ -2471,7 +3019,11 @@
           {
             "name": "policies_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision > 0))"
@@ -2547,7 +3099,13 @@
           {
             "name": "nexus_family_cancel_confirmat_clinic_id_confirmation_event_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "confirmation_event",
+              "contact_digest"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, confirmation_event, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -2555,7 +3113,13 @@
           {
             "name": "nexus_family_cancel_confirmat_clinic_id_requested_event_co_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "contact_digest",
+              "requested_event"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, requested_event, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -2563,7 +3127,12 @@
           {
             "name": "nexus_family_cancel_confirmati_clinic_id_confirmation_event_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "confirmation_event"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, confirmation_event)"
@@ -2571,7 +3140,11 @@
           {
             "name": "nexus_family_cancel_confirmations_challenge_check",
             "type": "c",
+            "columns": [
+              "challenge"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((challenge ~ '^[0-9a-f]{32}$'::text))"
@@ -2579,7 +3152,13 @@
           {
             "name": "nexus_family_cancel_confirmations_check",
             "type": "c",
+            "columns": [
+              "confirmation_digest",
+              "confirmation_event",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((confirmation_event IS NULL) AND (confirmation_digest IS NULL) AND (operation_id IS NULL)) OR COALESCE(((confirmation_event ~ '^[0-9a-f]{64}$'::text) AND (confirmation_digest ~ '^[0-9a-f]{64}$'::text) AND (operation_id ~ '^[0-9a-f]{64}$'::text)), false)))"
@@ -2587,7 +3166,12 @@
           {
             "name": "nexus_family_cancel_confirmations_clinic_id_operation_id_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, operation_id)"
@@ -2595,7 +3179,11 @@
           {
             "name": "nexus_family_cancel_confirmations_contact_digest_check",
             "type": "c",
+            "columns": [
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((contact_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -2603,7 +3191,12 @@
           {
             "name": "nexus_family_cancel_confirmations_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, contact_digest)"
@@ -2611,7 +3204,11 @@
           {
             "name": "nexus_family_cancel_confirmations_snapshot_json_check",
             "type": "c",
+            "columns": [
+              "snapshot_json"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((jsonb_typeof((snapshot_json)::jsonb) = 'object'::text))"
@@ -2748,7 +3345,12 @@
           {
             "name": "bookings_check",
             "type": "c",
+            "columns": [
+              "ends",
+              "starts"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((ends > starts))"
@@ -2756,7 +3358,20 @@
           {
             "name": "bookings_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "buffer_after_seconds",
+              "buffer_before_seconds",
+              "buffer_policy_digest",
+              "buffer_policy_revision",
+              "ends",
+              "occupancy_digest",
+              "occupancy_version",
+              "origin_claim_reference",
+              "service_id",
+              "starts"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((occupancy_version IS NULL) AND (service_id IS NULL) AND (buffer_before_seconds IS NULL) AND (buffer_after_seconds IS NULL) AND (buffer_policy_revision IS NULL) AND (buffer_policy_digest IS NULL) AND (occupancy_digest IS NULL) AND (origin_claim_reference IS NULL)) OR ((occupancy_version = ANY (ARRAY[2, 3])) AND isfinite(starts) AND isfinite(ends) AND ((ends - starts) <= '24:00:00'::interval) AND ((length(service_id) >= 1) AND (length(service_id) <= 250)) AND ((buffer_before_seconds >= 0) AND (buffer_before_seconds <= 86400)) AND ((buffer_after_seconds >= 0) AND (buffer_after_seconds <= 86400)) AND ((length(buffer_policy_revision) >= 1) AND (length(buffer_policy_revision) <= 250)) AND (buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND ((octet_length(origin_claim_reference) >= 1) AND (octet_length(origin_claim_reference) <= 16384)))), false))"
@@ -2764,7 +3379,12 @@
           {
             "name": "bookings_pkey",
             "type": "p",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, booking)"
@@ -2772,7 +3392,11 @@
           {
             "name": "bookings_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision >= 0))"
@@ -2967,7 +3591,12 @@
           {
             "name": "operations_clinic_booking_fkey",
             "type": "f",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, booking) REFERENCES morpheus_changes_v1.bookings(clinic, booking)"
@@ -2975,7 +3604,32 @@
           {
             "name": "operations_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "confirmation_digest",
+              "confirmation_reference",
+              "ends",
+              "occupancy_fingerprint",
+              "occupancy_version",
+              "operation",
+              "source_booking_revision",
+              "source_buffer_after_seconds",
+              "source_buffer_before_seconds",
+              "source_buffer_policy_digest",
+              "source_buffer_policy_revision",
+              "source_ends",
+              "source_occupancy_digest",
+              "source_service_id",
+              "source_starts",
+              "starts",
+              "target_buffer_after_seconds",
+              "target_buffer_before_seconds",
+              "target_buffer_policy_digest",
+              "target_buffer_policy_revision",
+              "target_occupancy_digest",
+              "target_service_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((occupancy_version IS NULL) AND (source_booking_revision IS NULL) AND (source_occupancy_digest IS NULL) AND (source_starts IS NULL) AND (source_ends IS NULL) AND (source_service_id IS NULL) AND (source_buffer_before_seconds IS NULL) AND (source_buffer_after_seconds IS NULL) AND (source_buffer_policy_revision IS NULL) AND (source_buffer_policy_digest IS NULL) AND (target_service_id IS NULL) AND (target_buffer_before_seconds IS NULL) AND (target_buffer_after_seconds IS NULL) AND (target_buffer_policy_revision IS NULL) AND (target_buffer_policy_digest IS NULL) AND (target_occupancy_digest IS NULL) AND (confirmation_reference IS NULL) AND (confirmation_digest IS NULL) AND (occupancy_fingerprint IS NULL)) OR ((occupancy_version = ANY (ARRAY[2, 3])) AND (source_booking_revision >= 0) AND (source_booking_revision < '9223372036854775807'::bigint) AND (source_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND isfinite(source_starts) AND isfinite(source_ends) AND (source_ends > source_starts) AND ((source_ends - source_starts) <= '24:00:00'::interval) AND ((length(source_service_id) >= 1) AND (length(source_service_id) <= 250)) AND ((source_buffer_before_seconds >= 0) AND (source_buffer_before_seconds <= 86400)) AND ((source_buffer_after_seconds >= 0) AND (source_buffer_after_seconds <= 86400)) AND ((length(source_buffer_policy_revision) >= 1) AND (length(source_buffer_policy_revision) <= 250)) AND (source_buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND ((length(confirmation_reference) >= 1) AND (length(confirmation_reference) <= 250)) AND (confirmation_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_fingerprint ~ '^[0-9a-f]{64}$'::text) AND (((operation = 'cancel'::text) AND (starts = source_starts) AND (ends = source_ends) AND (target_service_id IS NULL) AND (target_buffer_before_seconds IS NULL) AND (target_buffer_after_seconds IS NULL) AND (target_buffer_policy_revision IS NULL) AND (target_buffer_policy_digest IS NULL) AND (target_occupancy_digest IS NULL)) OR ((operation = 'reschedule'::text) AND ((length(target_service_id) >= 1) AND (length(target_service_id) <= 250)) AND ((target_buffer_before_seconds >= 0) AND (target_buffer_before_seconds <= 86400)) AND ((target_buffer_after_seconds >= 0) AND (target_buffer_after_seconds <= 86400)) AND ((length(target_buffer_policy_revision) >= 1) AND (length(target_buffer_policy_revision) <= 250)) AND (target_buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (target_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND isfinite(starts) AND isfinite(ends) AND (ends > starts) AND ((ends - starts) <= '24:00:00'::interval))))), false))"
@@ -2983,7 +3637,11 @@
           {
             "name": "operations_operation_check",
             "type": "c",
+            "columns": [
+              "operation"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((operation = ANY (ARRAY['reschedule'::text, 'cancel'::text])))"
@@ -2991,7 +3649,12 @@
           {
             "name": "operations_pkey",
             "type": "p",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, operation_id)"
@@ -2999,7 +3662,11 @@
           {
             "name": "operations_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['claimed'::text, 'unknown'::text, 'applied'::text, 'conflict'::text, 'rejected'::text])))"
@@ -3056,7 +3723,13 @@
           {
             "name": "family_event_sender_identity",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "event_digest",
+              "sender_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, event_digest, sender_digest)"
@@ -3064,7 +3737,11 @@
           {
             "name": "nexus_family_pilot_events_delivery_state_check",
             "type": "c",
+            "columns": [
+              "delivery_state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((delivery_state = ANY (ARRAY['queued'::text, 'attempted'::text, 'accepted'::text, 'unknown'::text, 'none'::text])))"
@@ -3072,7 +3749,12 @@
           {
             "name": "nexus_family_pilot_events_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, event_digest)"
@@ -3243,7 +3925,12 @@
           {
             "name": "confirmed_create_v2_required",
             "type": "c",
+            "columns": [
+              "schema_version",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'confirmed'::text) OR (NOT (schema_version IS DISTINCT FROM 2))))"
@@ -3251,7 +3938,22 @@
           {
             "name": "confirmed_create_v2_shape",
             "type": "c",
+            "columns": [
+              "buffer_after_seconds",
+              "buffer_before_seconds",
+              "confirmation_json",
+              "confirmation_ref",
+              "ends_at",
+              "execution_expires_at",
+              "execution_fence",
+              "execution_id",
+              "policy_version",
+              "professional_id",
+              "schema_version",
+              "starts_at"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((schema_version IS NULL) OR ((schema_version = 2) AND (confirmation_json IS NOT NULL) AND ((octet_length(confirmation_json) >= 1) AND (octet_length(confirmation_json) <= 16384)) AND (confirmation_ref IS NOT NULL) AND (professional_id IS NOT NULL) AND (starts_at IS NOT NULL) AND (ends_at IS NOT NULL) AND (ends_at > starts_at) AND (buffer_before_seconds IS NOT NULL) AND ((buffer_before_seconds >= 0) AND (buffer_before_seconds <= 86400)) AND (buffer_after_seconds IS NOT NULL) AND ((buffer_after_seconds >= 0) AND (buffer_after_seconds <= 86400)) AND (execution_id IS NOT NULL) AND (execution_fence IS NOT NULL) AND (execution_fence > 0) AND (policy_version IS NOT NULL) AND (execution_expires_at IS NOT NULL))))"
@@ -3259,7 +3961,19 @@
           {
             "name": "create_origin_release_v1_shape",
             "type": "c",
+            "columns": [
+              "buffer_policy_digest",
+              "buffer_policy_revision",
+              "occupancy_digest",
+              "occupancy_release_json",
+              "occupancy_revision",
+              "occupancy_state",
+              "occupancy_version",
+              "schema_version",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((occupancy_version IS NULL) AND (occupancy_revision IS NULL) AND (occupancy_state IS NULL) AND (buffer_policy_revision IS NULL) AND (buffer_policy_digest IS NULL) AND (occupancy_digest IS NULL) AND (occupancy_release_json IS NULL)) OR ((occupancy_version IS NOT NULL) AND (occupancy_version = ANY (ARRAY[2, 3])) AND (NOT (schema_version IS DISTINCT FROM 2)) AND (occupancy_revision IS NOT NULL) AND (occupancy_revision > 0) AND (occupancy_state IS NOT NULL) AND (occupancy_state = ANY (ARRAY['held'::text, 'superseded'::text, 'cancelled'::text])) AND (buffer_policy_revision IS NOT NULL) AND ((octet_length(buffer_policy_revision) >= 1) AND (octet_length(buffer_policy_revision) <= 250)) AND (buffer_policy_digest IS NOT NULL) AND (buffer_policy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_digest IS NOT NULL) AND (occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (((occupancy_state = 'held'::text) AND (occupancy_release_json IS NULL)) OR ((((occupancy_version = 2) AND (occupancy_state = ANY (ARRAY['superseded'::text, 'cancelled'::text]))) OR ((occupancy_version = 3) AND (occupancy_state = ANY (ARRAY['cancelled'::text, 'superseded'::text])) AND (occupancy_revision = 2))) AND (occupancy_revision >= 2) AND (state = 'applied'::text) AND (occupancy_release_json IS NOT NULL) AND ((octet_length(occupancy_release_json) >= 1) AND (octet_length(occupancy_release_json) <= 8192)))) AND ((occupancy_version = 2) OR ((occupancy_state = 'held'::text) AND (occupancy_revision = 1)) OR ((occupancy_state = ANY (ARRAY['cancelled'::text, 'superseded'::text])) AND (occupancy_revision = 2))))))"
@@ -3267,7 +3981,12 @@
           {
             "name": "trinity_test_booking_claim_check",
             "type": "c",
+            "columns": [
+              "event_id",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'applied'::text) OR (event_id IS NOT NULL)))"
@@ -3275,7 +3994,12 @@
           {
             "name": "trinity_test_booking_claim_clinic_id_slot_key_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "slot_key"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, slot_key)"
@@ -3283,7 +4007,12 @@
           {
             "name": "trinity_test_booking_claim_pkey",
             "type": "p",
+            "columns": [
+              "booking_id",
+              "clinic_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, booking_id)"
@@ -3291,7 +4020,11 @@
           {
             "name": "trinity_test_booking_claim_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['confirmed'::text, 'claimed'::text, 'applied'::text, 'conflict'::text, 'rejected'::text, 'unknown'::text])))"
@@ -3366,7 +4099,12 @@
           {
             "name": "applied_events_clinic_booking_fkey",
             "type": "f",
+            "columns": [
+              "booking",
+              "clinic"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, booking) REFERENCES morpheus_changes_v1.bookings(clinic, booking)"
@@ -3374,7 +4112,13 @@
           {
             "name": "applied_events_clinic_booking_revision_key",
             "type": "u",
+            "columns": [
+              "booking",
+              "clinic",
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic, booking, revision)"
@@ -3382,7 +4126,12 @@
           {
             "name": "applied_events_clinic_operation_id_fkey",
             "type": "f",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic, operation_id) REFERENCES morpheus_changes_v1.operations(clinic, operation_id)"
@@ -3390,7 +4139,16 @@
           {
             "name": "applied_events_occupancy_v2_shape",
             "type": "c",
+            "columns": [
+              "occupancy_fingerprint",
+              "result_occupancy_digest",
+              "resulting_etag",
+              "revision",
+              "source_booking_revision",
+              "source_occupancy_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (COALESCE((((source_booking_revision IS NULL) AND (source_occupancy_digest IS NULL) AND (result_occupancy_digest IS NULL) AND (occupancy_fingerprint IS NULL)) OR ((source_booking_revision >= 0) AND (source_booking_revision < '9223372036854775807'::bigint) AND ((revision - 1) = source_booking_revision) AND (source_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (occupancy_fingerprint ~ '^[0-9a-f]{64}$'::text) AND (((result_occupancy_digest IS NULL) AND (resulting_etag IS NULL)) OR ((result_occupancy_digest ~ '^[0-9a-f]{64}$'::text) AND (resulting_etag IS NOT NULL))))), false))"
@@ -3398,7 +4156,12 @@
           {
             "name": "applied_events_pkey",
             "type": "p",
+            "columns": [
+              "clinic",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic, operation_id)"
@@ -3406,7 +4169,11 @@
           {
             "name": "applied_events_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision > 0))"
@@ -3494,7 +4261,13 @@
           {
             "name": "family_confirmation_event_fk",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "confirmation_event_digest",
+              "contact_digest"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, confirmation_event_digest, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -3502,7 +4275,14 @@
           {
             "name": "family_confirmation_shape",
             "type": "c",
+            "columns": [
+              "clinic_id",
+              "confirmation_event_digest",
+              "confirmation_offer_snapshot",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((confirmation_event_digest IS NULL) AND (confirmation_offer_snapshot IS NULL)) OR ((confirmation_event_digest IS NOT NULL) AND (confirmation_offer_snapshot IS NOT NULL) AND (confirmation_event_digest ~ '^[0-9a-f]{64}$'::text) AND (jsonb_typeof((confirmation_offer_snapshot)::jsonb) = 'object'::text) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'clinic'::text) IS DISTINCT FROM clinic_id)) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'contact'::text) IS DISTINCT FROM contact_digest)) AND (NOT (((confirmation_offer_snapshot)::jsonb ->> 'v'::text) IS DISTINCT FROM '1'::text)) AND (((confirmation_offer_snapshot)::jsonb ->> 'id'::text) IS NOT NULL) AND (((confirmation_offer_snapshot)::jsonb ->> 'id'::text) ~ '^[A-F0-9]{32}$'::text))))"
@@ -3510,7 +4290,12 @@
           {
             "name": "nexus_family_pilot_bookings_clinic_id_contact_digest_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, contact_digest)"
@@ -3518,7 +4303,12 @@
           {
             "name": "nexus_family_pilot_bookings_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, slot_id)"
@@ -3624,7 +4414,11 @@
           {
             "name": "nexus_family_calendar_writes_binding_json_check",
             "type": "c",
+            "columns": [
+              "binding_json"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((jsonb_typeof((binding_json)::jsonb) = 'object'::text))"
@@ -3632,7 +4426,13 @@
           {
             "name": "nexus_family_calendar_writes_check",
             "type": "c",
+            "columns": [
+              "attempted_at",
+              "revision",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((state = 'staged'::text) AND (attempted_at IS NULL) AND (revision = 0)) OR ((state <> 'staged'::text) AND (attempted_at IS NOT NULL) AND (revision > 0))))"
@@ -3640,7 +4440,13 @@
           {
             "name": "nexus_family_calendar_writes_check1",
             "type": "c",
+            "columns": [
+              "etag",
+              "event_id",
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK (((state <> 'applied'::text) OR ((event_id IS NOT NULL) AND (etag IS NOT NULL))))"
@@ -3648,7 +4454,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_booking_id_key",
             "type": "u",
+            "columns": [
+              "booking_id",
+              "clinic_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, booking_id)"
@@ -3656,7 +4467,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_slot_id_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic_id, slot_id) REFERENCES public.nexus_family_pilot_bookings(clinic_id, slot_id)"
@@ -3664,7 +4480,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_slot_id_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "slot_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, slot_id)"
@@ -3672,7 +4493,13 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_source_event_digest_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "contact_digest",
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "FOREIGN KEY (clinic_id, source_event_digest, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest)"
@@ -3680,7 +4507,12 @@
           {
             "name": "nexus_family_calendar_writes_clinic_id_source_event_digest_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, source_event_digest)"
@@ -3688,7 +4520,11 @@
           {
             "name": "nexus_family_calendar_writes_contact_digest_check",
             "type": "c",
+            "columns": [
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((contact_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -3696,7 +4532,11 @@
           {
             "name": "nexus_family_calendar_writes_fingerprint_check",
             "type": "c",
+            "columns": [
+              "fingerprint"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((fingerprint ~ '^[0-9a-f]{64}$'::text))"
@@ -3704,7 +4544,12 @@
           {
             "name": "nexus_family_calendar_writes_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, operation_id)"
@@ -3712,7 +4557,11 @@
           {
             "name": "nexus_family_calendar_writes_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision >= 0))"
@@ -3720,7 +4569,11 @@
           {
             "name": "nexus_family_calendar_writes_source_event_digest_check",
             "type": "c",
+            "columns": [
+              "source_event_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((source_event_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -3728,7 +4581,11 @@
           {
             "name": "nexus_family_calendar_writes_state_check",
             "type": "c",
+            "columns": [
+              "state"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((state = ANY (ARRAY['staged'::text, 'attempted'::text, 'unknown'::text, 'applied'::text, 'conflict'::text, 'rejected'::text])))"
@@ -3834,7 +4691,11 @@
           {
             "name": "policies_binding_hash_check",
             "type": "c",
+            "columns": [
+              "binding_hash"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((octet_length(binding_hash) = 32))"
@@ -3842,7 +4703,11 @@
           {
             "name": "policies_nonce_check",
             "type": "c",
+            "columns": [
+              "nonce"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((octet_length(nonce) = 12))"
@@ -3850,7 +4715,11 @@
           {
             "name": "policies_pkey",
             "type": "p",
+            "columns": [
+              "binding_hash"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (binding_hash)"
@@ -3858,7 +4727,11 @@
           {
             "name": "policies_revision_check",
             "type": "c",
+            "columns": [
+              "revision"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((revision > 0))"
@@ -3934,7 +4807,13 @@
           {
             "name": "nexus_family_cancel_confirmat_clinic_id_confirmation_event_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "confirmation_event",
+              "contact_digest"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, confirmation_event, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -3942,7 +4821,13 @@
           {
             "name": "nexus_family_cancel_confirmat_clinic_id_requested_event_co_fkey",
             "type": "f",
+            "columns": [
+              "clinic_id",
+              "contact_digest",
+              "requested_event"
+            ],
             "deferred": true,
+            "enforced": true,
             "validated": true,
             "deferrable": true,
             "definition": "FOREIGN KEY (clinic_id, requested_event, contact_digest) REFERENCES public.nexus_family_pilot_events(clinic_id, event_digest, sender_digest) DEFERRABLE INITIALLY DEFERRED"
@@ -3950,7 +4835,12 @@
           {
             "name": "nexus_family_cancel_confirmati_clinic_id_confirmation_event_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "confirmation_event"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, confirmation_event)"
@@ -3958,7 +4848,11 @@
           {
             "name": "nexus_family_cancel_confirmations_challenge_check",
             "type": "c",
+            "columns": [
+              "challenge"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((challenge ~ '^[0-9a-f]{32}$'::text))"
@@ -3966,7 +4860,13 @@
           {
             "name": "nexus_family_cancel_confirmations_check",
             "type": "c",
+            "columns": [
+              "confirmation_digest",
+              "confirmation_event",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((((confirmation_event IS NULL) AND (confirmation_digest IS NULL) AND (operation_id IS NULL)) OR COALESCE(((confirmation_event ~ '^[0-9a-f]{64}$'::text) AND (confirmation_digest ~ '^[0-9a-f]{64}$'::text) AND (operation_id ~ '^[0-9a-f]{64}$'::text)), false)))"
@@ -3974,7 +4874,12 @@
           {
             "name": "nexus_family_cancel_confirmations_clinic_id_operation_id_key",
             "type": "u",
+            "columns": [
+              "clinic_id",
+              "operation_id"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "UNIQUE (clinic_id, operation_id)"
@@ -3982,7 +4887,11 @@
           {
             "name": "nexus_family_cancel_confirmations_contact_digest_check",
             "type": "c",
+            "columns": [
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((contact_digest ~ '^[0-9a-f]{64}$'::text))"
@@ -3990,7 +4899,12 @@
           {
             "name": "nexus_family_cancel_confirmations_pkey",
             "type": "p",
+            "columns": [
+              "clinic_id",
+              "contact_digest"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "PRIMARY KEY (clinic_id, contact_digest)"
@@ -3998,7 +4912,11 @@
           {
             "name": "nexus_family_cancel_confirmations_snapshot_json_check",
             "type": "c",
+            "columns": [
+              "snapshot_json"
+            ],
             "deferred": false,
+            "enforced": true,
             "validated": true,
             "deferrable": false,
             "definition": "CHECK ((jsonb_typeof((snapshot_json)::jsonb) = 'object'::text))"
