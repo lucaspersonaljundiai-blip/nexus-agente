@@ -221,7 +221,7 @@ def run_finite(*,gate,approval_factory,ports_factory,live_check,verify_current,
             row=gate.snapshot()
             a.check(row['database_now'])
             if (row['group_id']!=a.group_id or row['run_id']!=a.run_id or row['closes_at']!=deadline
-                    or row['opens_at']!=a.run_opens_at or row['closes_at']-row['opens_at']!=timedelta(hours=2)
+                    or row['opens_at']!=a.run_opens_at or row['closes_at']-row['opens_at']!=timedelta(seconds=a.duration_seconds)
                     or row['database_now']<row['opens_at']-timedelta(minutes=15)
                     or row['authority_until']<deadline or row['state']!='RUNNING'
                     or row.get('custodian_nonce') not in (None,custodian_nonce)):
