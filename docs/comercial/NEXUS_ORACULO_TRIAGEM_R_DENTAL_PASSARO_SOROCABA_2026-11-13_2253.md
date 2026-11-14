@@ -1,0 +1,39 @@
+# ORÁCULO — Reserva documental R: Dental Passaro (Sorocaba/SP)
+**Verificação:** 13/11/2026, cerca de 22h53 BRT. **Classificação:** R-reserva suplementar; D0 em HOLD; pesquisa documental **sem contato**.
+
+## 1. Evidências primárias reabertas
+- [Loja oficial Dental Passaro](https://dentalpassaro.com.br/) — catálogo contém categoria **ODONTOLÓGICO** com insumos e instrumentos de dentística, endodontia, ortodontia e prótese; oferece também diversas linhas médicas/hospitalares. Uma organização de **distribuição/loja**, não representante comercial nominal.
+- [Página oficial de contato](https://dentalpassaro.com.br/paginas/fale-conosco) — e-mail **contato@dentalpassaro.com.br**, telefone **(15) 2101-6789**, número para “envie uma mensagem” **(15) 99115-5317**, atendimento seg–sex 9h–18h, endereço **Av. Moreira César, 165, Centro, Sorocaba/SP, Brasil**.
+- [Exemplo de produto odontológico](https://dentalpassaro.com.br/afastador-labial-arcflex-fgm) — a loja afirma venda de produtos odontológicos somente para dentistas após cadastro no CRO ou receita; demonstra relacionamento comercial com profissionais da odontologia, **não** uma lista autorizada de gestores de clínicas, parceria ou indicação.
+- **Canal de WhatsApp NÃO comprovado:** o link “envie uma mensagem” aponta para `https://serverinfoqplan1.websiteseguro.com/dentalpassaro/whatsapp.html` e a abertura falhou por timeout. Não inferir `wa.me`, titularidade do número ou entrega de mensagem. O número foi publicado como canal de mensagem e é contato empresarial documentado, mas **D0 WA não liberado** até confirmação de destino apropriado. Não clicar em envio e não tratar número corporativo como WhatsApp pessoal.
+- **Localidade:** Sorocaba/SP; **atrás de Jundiaí** e dos nove prioritários pela distância/pertinência regional. Não equiparar contato com fornecedores a relacionamento direto com donos.
+
+## 2. Controle de repetição, escopo de validação
+- Antes desta ficha, comparados **426 comentários da issue #168** e **424 da issue #169** por `Dental Pássaro`, `Dental Passaro`, `dentalpassaro`, `99115-5317`: nenhuma correspondência textual. Busca de arquivos indexados do repositório por `dentalpassaro`: sem resultado. Pesquisa Gmail `in:anywhere` por marca, domínio e número: sem mensagens. Isto **não prova unicidade absoluta** em anexos externos nem que o contato nunca recebeu comunicação por outros canais.
+- **UMA** organização de reserva adicional. Site, e-mail, telefone fixo e celular **não são 4 leads**. **Não** adicionar outro ID aos R01–R10 nem alterar A01–A10/C01–C10, fila 3+3+3, documentos canônicos ou registros antigos. Potencial vínculo com empresas que revende (FGM, Morelli etc.) **não as torna a mesma empresa**, nem autoriza contatar vários canais ao mesmo tempo.
+- Outras pesquisas desta rodada reidentificaram **Aiello, Gaspar, Foxcont, TheDoctorCon, GRC Dental, Contabilidade Zen, TR, Odontomaxi**, já nos históricos; não foram recadastradas. A **Saúde Fiscal** de Campinas (saudefiscal.com.br) apareceu em índice oficial com contabilidade para saúde e WA institucional, mas tentativa de reabrir domínio redirecionado não foi acessível e a especialização odontológica não foi comprovada: **triagem não promovida**. Sites genéricos de contabilidade não viram especialistas odontológicos apenas por localização.
+
+## 3. Cartão para Úrsula — RASCUNHO INTERNO, NÃO ENVIAR
+**Empresa:** Dental Passaro | **Categoria:** distribuidor odontológico, reserva | **Praça:** Sorocaba/SP | **Fonte:** página de contato oficial, verificada em 13/11 | **Canal:** telefone/mensagem empresarial acima, WhatsApp operacional PENDENTE | **Responsável por pesquisa/parcerias:** desconhecido | **Autorização e linha comercial NEXUS:** pendentes | **D0:** NÃO ENVIADO.
+
+**WhatsApp inicial (SOMENTE caso o canal correto seja comprovado + autorização específica + linha corporativa NEXUS):**
+> Olá, equipe Dental Passaro! Sou Úrsula, do Projeto NEXUS, criado pelo Lucas. Vimos que vocês fornecem materiais odontológicos a dentistas. Estamos ouvindo profissionais do setor sobre dificuldades gerais de agenda, faltas e atendimento nos consultórios. Há alguém da área de relacionamento com clínicas que possa responder duas perguntas rápidas, sem compromisso? Não pedimos contatos de clientes nem informações de pacientes. Se este canal não for adequado, agradeço a orientação.
+
+**Duas perguntas apenas após aceite:** (1) “Vocês costumam conversar diretamente com proprietários ou gestores de clínicas, ou principalmente com profissionais compradores individuais?” (2) “Sem identificar clientes ou pessoas, qual dificuldade administrativa ligada a agendamento ou faltas vocês mais escutam?”
+
+**Se pedirem demonstração/valores/comissão:** “Estamos em pesquisa de mercado; Lucas avalia qualquer proposta ou parceria depois. Não há garantia de piloto, integração, comissão ou contrato.” **Se houver recusa:** registrar e encerrar, sem insistir.
+
+**Roteiro de ligação futura (NÃO agendar):** “Bom dia, sou Úrsula, do NEXUS. Encaminhei uma mensagem de pesquisa no WhatsApp de vocês em [data e hora do D0 real comprovado]. Há alguém de relacionamento com clínicas disponível para duas perguntas, ou prefere que encerremos por aqui?” Só se **D0 WhatsApp realmente enviado**, **dois dias úteis COMPLETOS posteriores** sem resposta/recusa e **autorização separada** para uma única ligação em horário apropriado; nunca contar prazo sem D0.
+
+**Registro antes de qualquer futuro contato:** data/hora da prova da fonte e da liberação, canal correto, responsável, consentimento/autorização, D0 comprovado e versão da mensagem, resposta (positiva / pedido de informação / negativa / ambígua / silêncio), oposição, elegibilidade de D3, próximo passo. Sem dados de pacientes, carteira, credenciais ou propostas vinculantes.
+
+## 4. Gmail e campanhas: consulta realizada nesta rodada
+- Conta conectada: `nexusia69@gmail.com`; consulta `in:anywhere after:2026/11/13 -in:sent` retornou **24 mensagens** no recorte, incluindo recomendações automáticas de freelancer, verificações de conta, avisos de login e cobrança/fundos de outros serviços, não respostas humanas comerciais.
+- Busca temática `in:anywhere after:2026/11/05 -in:sent {patrocinio patrocínio parceria odontologia NEXUS clinica clínica marketing}`: resultado pertinente humano foi **somente a negativa histórica** de Cantina Jundiaiense em 05/11, já documentada na [issue #180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180#issuecomment-6665141697). A mensagem de segurança do Google sobre app NEXUS não é interesse.
+- Busca de devoluções recentes `in:anywhere after:2026/11/05 -in:sent {mailer-daemon postmaster undelivered delivery failure rejected}`: **nenhum resultado novo** dentro deste filtro. A consulta não certifica a entrega dos 50.
+- **Manter separados:** #180 conserva 50 **SENT históricos**, 2 bounces antigos de patrocinadores (Eccho e Madero), negativa humana da Cantina de 05/11 e autoresposta RD Saúde (NÃO humano interessado). Falhas de clínicas em outras campanhas não compõem patrocínio. **Sem comentário repetitivo na #180 para reportar zero.**
+
+## 5. Executado x pendente
+**EXECUTADO:** pesquisa na web com fontes oficiais, abertura de contato/produtos, qualificação de nicho/canais, comparação textual com 426+424 comentários, busca de código e Gmail, elaboração deste dossiê e cartão para Úrsula. **NÃO EXECUTADO:** WhatsApp, e-mail, ligação, treinamento presencial, gasto, negociação, contrato, consentimento externo, atuação de outro agente não confirmada.
+
+**Próximo passo PLANEJADO:** seguir prioritariamente com A01 Consultiva/APCD, R05 Dental Uniodonto e C11 DO!, e alternativas locais A02/A03/R22. Só considerar Dental Passaro depois de comprovar que o canal de mensagem corresponde a WhatsApp profissional adequado, confirmar interlocutor de pesquisa, obter linha corporativa NEXUS e autorização de contato; não há D0 nem data de ligação.
