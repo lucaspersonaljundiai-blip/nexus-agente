@@ -124,10 +124,14 @@ def main():
     parser.add_argument('--real-test-acl', action='store_true')
     parser.add_argument('--config-approver-structure', action='store_true')
     parser.add_argument('--config-approver-activation', action='store_true')
+    parser.add_argument('--write-scope-renewal', action='store_true')
     parser.add_argument('--child', action='store_true')
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.write_scope_renewal:
+            from rehearse_test_write_scope import run
+            return run()
         if args.config_approver_activation:
             from rehearse_test_config_activation import run
             return run()
@@ -176,6 +180,8 @@ def main():
                 command += ['--config-approver-structure']
             if args.config_approver_activation:
                 command += ['--config-approver-activation']
+            if args.write_scope_renewal:
+                command += ['--write-scope-renewal']
             result = subprocess.run(command,env=env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
