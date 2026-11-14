@@ -22,12 +22,12 @@
     "four_wrong_identity_no_DDL": "PASS"
   },
   "files": {
-    "test_activation_acl_pg.py": "1a09f9a25decf43c60f73f3ef139aac5df4abc48f5181f62502e4aef41ec88f0",
+    "test_activation_acl_pg.py": "ff318de1a3f08e5521ff91ffa30346c60c5a6c04b2058164517f4b99623b3985",
     "run_activation_acl.sh": "84912d1f0121d8980287f8abd7fce45cfac687eda7e48e59fa8d3ab190b625b6",
     "ACTIVATION_ACL_PG.md": "4fe187eaef3e802c258335d17f728a9b949456be8f365b8eab832751334c5adf",
     "activation/BASELINE_ACL_FIXTURE.json": "2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7",
     "activation/ACL_RLS_REVIEW_ONLY.sql": "4dbeb6a87d30b530188b92fb5d926ff394f89b605bd0351f19a5fa3f5c6a63a4",
     "activation/STRUCTURAL_SQL_MANIFEST.json": "105aa98340e94cf7882b4cd796bdba1b5584b13de3bb5d6db849041320e54528"
   },
-  "security_revision": "2026-11-14: fail closed for cross-clinic SELECT; historical execution counts retained as original author metadata"
+  "security_revision": "2026-11-14: clinic-scoped SELECT including JOIN and RETURNING; current proposal has final exact ACL/RLS guard"
 }
