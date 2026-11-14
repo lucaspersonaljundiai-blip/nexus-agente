@@ -11,7 +11,7 @@ import tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
 BUNDLE=ROOT/'tools/twohour_pg_validation/activation/CURRENT_TARGET_CONNECTED_REHEARSAL_ROLLBACK_ONLY.sql'
-BUNDLE_SHA='7702d98d067942e90d7a5407e99c74375fb24fd3b435b7aae3f14a161d980939'
+BUNDLE_SHA='0d188ca7ae5d36218d67ff9e172d64bace0e0e314231881a36fd5c1c4c8798ef'
 SERVICE='srv-dbqjc0ec6qcc73fh2mag'
 FLAG='--owner-authorized-test-acl-rollback-only'
 HOST='dpg-dbqggalbedkc73dhkn30-a'
