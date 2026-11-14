@@ -1,0 +1,41 @@
+{
+  "status": "PREPARED_TESTED_CONNECTED_APPLICATION_BLOCKED",
+  "date": "2026-11-14",
+  "source_commit": "ac509f452690de37ce8943dd5834eb3c7e931251",
+  "executor_sha256": "0c4a7f5d3d41ceec8fbe5f32a07f1d00993a6277d1944cae2a5884932b2383de",
+  "reviewed_sql_sha256": "07ce1c89048279a31fceb07f31416e6faa3a58ff5615bdab4e476b9586f9758c",
+  "proposal_fingerprint": "e854966d13faf0ae06044c640589e4093a637c2c373a991753f97221dadf4bbe",
+  "database": "nexus_whatsapp_inbox_teste",
+  "service": "srv-dbqjc0ec6qcc73fh2mag",
+  "local_postgres_version": "18.7",
+  "native_tests": {"passed": 8, "failed": 0, "errors": 0, "skipped": 0},
+  "boundary_unit_tests": {"passed": 6, "failed": 0},
+  "initial_fixture_issues_corrected_before_final_validation": true,
+  "connected_acl_application_attempted": false,
+  "connected_acl_applied": false,
+  "new_deploy_created": false,
+  "build_command_changed": false,
+  "draft_service_configuration_prepared_only": true,
+  "provider_called": false,
+  "token_refreshed": false,
+  "private_approval_created": false,
+  "operational_ready": false,
+  "pilot_started": false,
+  "automatic_review": {
+    "rejected_action": "Save build command for one persistent real-binding test ACL/RLS transaction",
+    "reason": "Explicit permission was judged to cover only read-only inspection, not persistent ACL changes",
+    "retried": false,
+    "alternative_execution_attempted": false
+  },
+  "preserved_state": {
+    "verified_by_render_api": true,
+    "build_command": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "original_inert_start": true,
+    "plan": "free",
+    "auto_deploy": "no",
+    "last_deploy": "dep-dbs77aqfngtc73bts9rg",
+    "last_commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "status": "live"
+  },
+  "next_specific_decision": "Authorize one persistent reviewed ACL/RLS application only to this test database, followed by restoring the original setup service; no production, provider, custody or pilot activation"
+}
