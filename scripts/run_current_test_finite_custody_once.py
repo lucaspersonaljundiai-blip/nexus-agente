@@ -1,0 +1,67 @@
+"""Private Render boundary for one owner-authorized five-minute TEST custody.
+
+Runs only in the existing inert private TEST build. No provider request,
+token refresh, public endpoint, START, scheduler, retry or restart support.
+"""
+import argparse,base64,hmac,json,os,time
+from datetime import datetime
+from current_test_finite_custody import CurrentTestCustody,common
+
+
+def main():
+    result=dict(status='REFUSED_BEFORE_COMMIT',provider_called=False,pilot_started=False,retry_allowed=False)
+    job=None;stage='private_inputs'
+    try:
+        parser=argparse.ArgumentParser()
+        parser.add_argument('--owner-authorized-current-test-five-minute-custody-once',action='store_true',required=True)
+        parser.add_argument('--run-id',required=True);parser.add_argument('--opens-at',required=True);parser.add_argument('--deployment-ref',required=True)
+        args=parser.parse_args()
+        if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
+        fields=common.scope.load_binding()
+        target=os.environ.pop('NEXUS_SOLO_TEST_RECIPIENT');digest=os.environ.pop('NEXUS_META_EVENT_DIGEST_KEY').encode()
+        dsn=os.environ.pop('PILOT_DATABASE_ADMIN_DSN')
+        key=base64.b64decode(os.environ.pop('PILOT_BROWSER_ENCRYPTION_KEY_B64'),validate=True)
+        index=base64.b64decode(os.environ.pop('PILOT_BROWSER_INDEX_KEY_B64'),validate=True)
+        for name in list(os.environ):
+            if name.startswith(('NEXUS_','PILOT_')):os.environ.pop(name,None)
+        if len(key)!=32 or len(index)!=32 or hmac.compare_digest(key,index):raise PermissionError()
+        class Provider:
+            def active(self):return 'render-v1',key
+            def get(self,name):
+                if name!='render-v1':raise PermissionError()
+                return key
+        import psycopg
+        from psycopg.conninfo import conninfo_to_dict
+        cfg=conninfo_to_dict(dsn)
+        if (cfg.get('dbname')!=common.scope.DATABASE or cfg.get('user')!=common.scope.OWNER
+            or cfg.get('host') not in ('dpg-dbqggalbedkc73dhkn30-a','dpg-dbqggalbedkc73dhkn30-a.virginia-postgres.render.com')
+            or cfg.get('port','5432')!='5432' or set(cfg)-{'host','port','dbname','user','password','sslmode'}):raise PermissionError()
+        def connect():return psycopg.connect(dsn,sslmode='require',require_auth='scram-sha-256',connect_timeout=5,autocommit=False,
+            options='-c search_path=pg_catalog,public -c lock_timeout=1000 -c statement_timeout=5000 -c idle_in_transaction_session_timeout=15000')
+        stage='exact_private_database'
+        with connect() as con:
+            row=con.execute("SELECT current_database()=%s AND current_user=%s AND session_user=current_user AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,common.scope.OWNER)).fetchone()
+            if row!=(True,):raise PermissionError()
+        job=CurrentTestCustody(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
+        stage='authenticated_finite_run_preparation'
+        result=job.prepare_once(opens_at=datetime.fromisoformat(args.opens_at))
+        print('CURRENT_TEST_FINITE_CUSTODY '+json.dumps(result,sort_keys=True),flush=True)
+        stage='finite_heartbeat'
+        started=time.monotonic();first=True
+        while time.monotonic()-started<16*60:
+            with connect() as con:now=con.execute('SELECT clock_timestamp()').fetchone()[0]
+            if now>=job.closes:break
+            deadline=job.heartbeat()
+            if first:
+                print('CURRENT_TEST_CUSTODY_READY '+json.dumps(dict(run_id=job.run_id,ready_until=deadline.isoformat(),provider_called=False,pilot_started=False)),flush=True)
+                first=False
+            time.sleep(10)
+        else:raise PermissionError('Finite process limit')
+        result.update(status='CURRENT_TEST_CUSTODY_EXPIRED_NO_RESTART')
+    except Exception:
+        result=dict(status='STATE_UNCONFIRMED_DO_NOT_RETRY' if job is not None and job.commit_attempted else 'REFUSED_BEFORE_COMMIT',stage=stage,provider_called=False,pilot_started=False,retry_allowed=False)
+    print('CURRENT_TEST_FINITE_CUSTODY '+json.dumps(result,sort_keys=True),flush=True)
+    return 0 if result['status']=='CURRENT_TEST_CUSTODY_EXPIRED_NO_RESTART' else 1
+
+
+if __name__=='__main__':raise SystemExit(main())

@@ -23,7 +23,7 @@ class Integrated(base.NativeRenewal):
         session_hash=b's'*32;expiry=self.args['session_expires_at'];a=self.args['approved']
         session=dict(context=dict(session_id='S'*43,operator_id=f.fields['operator_id'],clinic_id=f.fields['clinic_id'],calendar_id=f.fields['calendar_id'],expected_google_account=f.fields['google_account'],csrf_token='C'*43,expires_at=expiry.isoformat()),authenticated_at=f.now.isoformat(),revoked=False,google_link_authorized=True)
         binding=dict(clinic_id=a.clinic_id,calendar_id=a.calendar_id,service_id='consulta-piloto',professional_id='profissional-piloto',unit_id='unidade-piloto')
-        payload=dict(schema_version=1,source_ref=a.source_ref,revision=a.revision,**binding,content=_content_data(a.content),approval_event_ref=a.approval_event_ref,approver_ref=a.approver_ref,approver_subject=a.approver_subject,administrative_grant_ref=a.administrative_grant_ref,administrative_grant_revision=a.administrative_grant_revision,approved_at=_instant(a.approved_at),supersedes_revision=None)
+        payload=dict(schema_version=2 if a.content.scheduling_rules is not None else 1,source_ref=a.source_ref,revision=a.revision,**binding,content=_content_data(a.content),approval_event_ref=a.approval_event_ref,approver_ref=a.approver_ref,approver_subject=a.approver_subject,administrative_grant_ref=a.administrative_grant_ref,administrative_grant_revision=a.administrative_grant_revision,approved_at=_instant(a.approved_at),supersedes_revision=None)
         canonical=_canonical(payload).encode();digest=hashlib.sha256(canonical).digest()
         with acl.owner() as con:
             for schema in ('nexus_operator_v1','nexus_google_write_oauth_v1','nexus_approved_service_config_v1'):
@@ -79,3 +79,4 @@ def run():
     r=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Integrated))
     print('INTEGRATED_WRITE_SCOPE_RESULT '+json.dumps(dict(tests=r.testsRun,failures=len(r.failures),errors=len(r.errors),connected_execution=False)))
     return 0 if r.wasSuccessful() else 1
+
