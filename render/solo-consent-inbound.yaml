@@ -50,6 +50,13 @@ services:
     buildCommand: pip install -r nexus_integrado/requirements-hosted-demo.txt && python scripts/inspect_solo_consent_inbound.py
     startCommand: gunicorn --chdir nexus_integrado nexus_adaptacao.test_inbound_public_wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 2
     envVars:
+      - key: NEXUS_META_RUNTIME_PASSWORD
+        fromService:
+          name: nexus-pilot-private-setup
+          type: web
+          envVarKey: PILOT_LOGIN_PASSWORD
+      - key: NEXUS_META_POSTGRES_DSN
+        value: ''
       - key: NEXUS_FAMILY_CONSENT_ONLY_ENABLED
         value: '1'
       - key: NEXUS_FAMILY_CONSENT_PROFILE
