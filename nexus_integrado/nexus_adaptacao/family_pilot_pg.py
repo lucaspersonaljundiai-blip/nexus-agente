@@ -42,7 +42,7 @@ EXAM_KIND = {"1": "radiografia_ficticia", "2": "tomografia_ficticia",
              "3": "outro_exame_ficticio"}
 MESSAGE_ID = re.compile(r"[A-Za-z0-9._:+/=-]{5,240}\Z")
 PHONE = re.compile(r"[0-9]{10,15}\Z")
-_STAGES = frozenset(("idle", "motive", "visit", "exams", "exam_kind",
+_STAGES = frozenset(("idle", "main_menu", "motive", "visit", "exams", "exam_kind",
                      "slots", "confirm", "booked", "stopped"))
 _SESSION_SQL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_sessions (
   clinic_id TEXT NOT NULL, contact_digest TEXT NOT NULL,
@@ -425,7 +425,7 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
                   reply_plan: dict | None = None, capture_confirmation: bool = False,
                   _confirmation_event_digest: str | None = None,
                   _calendar=None, _calendar_pending=None, _calendar_selected=None,
-                  _cancel=None, _cancel_pending=None) -> str:
+                  _cancel=None, _cancel_pending=None, home_menu_enabled=False) -> str:
     # The supported caller supplies this locator from the trusted ingest path.
     # Shape/context checks do NOT authenticate arbitrary Python callers; host
     # HMAC verification remains required. Missing event IDs are never invented.
@@ -448,6 +448,43 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return phase_reply(state)
     session = _get_session(cur, clinic, digest)
     phase = session["stage"]
+    if type(home_menu_enabled) is not bool:
+        raise ValueError('Explicit home menu mode required')
+    if phase == 'main_menu' and not home_menu_enabled:
+        phase = 'idle'  # Disabling presentation must not strand a saved session.
+    if home_menu_enabled:
+        from . import nia_home_menu as home
+        action = home.action_for(text,input_kind)
+        def show_home(body):
+            reply_plan.update(home.build_home_menu(body))
+            return body
+        if input_kind == 'text' and text in ('MENU','NEXUS PILOTO','REINICIAR'):
+            # Existing booked/pending state is never replaced by navigation.
+            pending = phase == 'confirm' or session['selected_slot'] is not None or session['offer_snapshot'] is not None
+            if phase != 'booked' and not pending:
+                session.update(stage='main_menu',selected_slot=None,offer_snapshot=None)
+                _save_session(cur,clinic,digest,session)
+            if phase == 'booked':
+                return show_home(home.CURRENT_MENU)
+            if pending:
+                return show_home(home.PENDING)
+            return show_home(home.WELCOME if text != 'MENU' else home.CURRENT_MENU)
+        if text.startswith(home.PREFIX) or action is not None:
+            if action is None or phase not in ('main_menu','booked'):
+                return 'Esse menu nao e o atual. Envie MENU para ver as opcoes.'
+            if action == 'informacoes':
+                return show_home(home.INFORMATION)
+            if action in ('remarcar','cancelar'):
+                if phase != 'booked':
+                    return show_home(home.BOOKING_REQUIRED)
+                # Navigation can request the existing protected change prompt;
+                # only its separately bound confirmation can mutate a booking.
+                text = 'REMARCAR' if action == 'remarcar' else 'CANCELAR'
+                input_kind = 'text'
+            elif action == 'agendar':
+                text='NEXUS PILOTO'
+        elif phase == 'main_menu' and text not in ('PARAR','STOP','HUMANO'):
+            return show_home(home.CURRENT_MENU)
     if phase=='booked' and _cancel is not None:
         reply=_cancel.turn(cur,scope=_calendar,clinic=clinic,contact=digest,text=text,
             input_kind=input_kind,event_digest=_confirmation_event_digest,digest_key=digest_key,
@@ -680,7 +717,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                          offer_ttl_seconds=None, capture_confirmation: bool = False,
                          calendar_enabled: bool = False, calendar_provider=None,
                          calendar_adapter=None, cancel_adapter=None,
-                         audio_preferences_enabled: bool = False) -> dict:
+                         audio_preferences_enabled: bool = False,
+                         home_menu_enabled: bool = False) -> dict:
     """Verified signature/route must already have been checked by caller.
 
     capture_confirmation is opt-in and requires the separately reviewed schema.
@@ -704,6 +742,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
         raise ValueError('Invalid Calendar mode')
     if type(audio_preferences_enabled) is not bool:
         raise ValueError('Invalid audio preference mode')
+    if type(home_menu_enabled) is not bool:
+        raise ValueError('Invalid home menu mode')
     if calendar_enabled:
         capture_confirmation = True
         if calendar_provider is not None:
@@ -817,7 +857,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                         reply_plan=reply_plan,capture_confirmation=True,
                         _confirmation_event_digest=event_digest,
                         _calendar=calendar,_calendar_pending=calendar_pending,_calendar_selected=calendar_selected,
-                        _cancel=cancel_adapter,_cancel_pending=cancel_pending)
+                        _cancel=cancel_adapter,_cancel_pending=cancel_pending,
+                        home_menu_enabled=home_menu_enabled)
                     outcome = 'calendar_pending' if calendar_pending else 'calendar_prompt'
             elif not consent:
                 if event["body"] == "ACEITO":
@@ -834,7 +875,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                             reply = _patient_turn(cur,clinic_id,sender_digest,
                                                   "NEXUS PILOTO",enforce_window=True,
                                                   offer_ttl_seconds=offer_ttl_seconds,
-                                                  digest_key=digest_key, reply_plan=reply_plan)
+                                                  digest_key=digest_key, reply_plan=reply_plan,
+                                                  home_menu_enabled=home_menu_enabled)
                         else:
                             reply = ("Obrigado por aceitar o convite NEXUS! "
                                      "O teste ficticio ainda nao esta aberto. "
@@ -861,7 +903,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                                       offer_ttl_seconds=offer_ttl_seconds,
                                       digest_key=digest_key, reply_plan=reply_plan,
                                       capture_confirmation=capture_confirmation,
-                                      _confirmation_event_digest=event_digest)
+                                      _confirmation_event_digest=event_digest,
+                                      home_menu_enabled=home_menu_enabled)
                 if reply.startswith("O desafio ainda nao abriu"):
                     outcome = "before_open"
                 elif reply.startswith("DESAFIO ENCERRADO"):
@@ -871,8 +914,8 @@ def ingest_pilot_message(raw: bytes, *, clinic_id: str, digest_key: bytes,
                 elif reply.startswith(("Outro participante", "Esse horario", "A vaga nao")):
                     outcome = "slot_conflict"
             if reply_plan:
-                from .family_pilot_buttons import validate_slot_payload
-                validate_slot_payload(reply_plan)
+                from .family_pilot_buttons import validate_prepared_payload
+                validate_prepared_payload(reply_plan,home_menu_enabled=home_menu_enabled)
                 if reply_plan["interactive"]["body"]["text"] != reply:
                     raise ValueError("Reply text and payload disagree")
             cur.execute("""INSERT INTO nexus_family_pilot_audit

@@ -313,6 +313,8 @@ def application(environ, start_response, *, calendar_pilot=None, google_runtime=
                 ingest = calendar_pilot.ingest
             audio_options = ({'audio_preferences_enabled':True}
                 if os.environ.get('NEXUS_FAMILY_RECORDED_AUDIO_ENABLED') == '1' else {})
+            if os.environ.get('NEXUS_NIA_HOME_MENU_ENABLED') == '1':
+                audio_options['home_menu_enabled'] = True
             turn = ingest(
                 raw, clinic_id=inspected["clinic_id"],
                 offer_ttl_seconds=300,

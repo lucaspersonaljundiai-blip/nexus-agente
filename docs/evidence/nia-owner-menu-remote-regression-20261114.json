@@ -1,0 +1,124 @@
+{
+  "recorded_at_utc": "2026-11-14T06:21:41.378Z",
+  "scope": "Remote secret-free regression plus internal authorized-owner menu component",
+  "execution_commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+  "pull_request": 238,
+  "owner_menu": {
+    "module": "nexus_integrado/nexus_adaptacao/operator_home_menu.py",
+    "tests_added": 8,
+    "state": "INTERNAL_DEFAULT_OFF_NOT_MOUNTED_OR_SENT",
+    "uses_existing_operator_identity": true,
+    "requires_exact_owner_destination": true,
+    "public_operator_endpoint_remains_text_only": true,
+    "family_owner_exclusion_unchanged": true,
+    "private_finite_authority_still_required": true
+  },
+  "remote_validation": {
+    "service_id": "srv-dbqjc0ec6qcc73fh2mag",
+    "plan": "free",
+    "package": "embedded-postgres==18.6.3",
+    "credentials_removed_from_pip_and_test_processes": true,
+    "actual_app_database_credentials_used": false,
+    "isolated_postgres_socket_test": {
+      "deploy": "dep-dbrvnle1egvs73ceda7g",
+      "passed": 1,
+      "skipped": 0,
+      "finished_log_utc": "2026-11-14T06:12:50.240324979Z",
+      "proofs": [
+        "A concurrent consent update cannot acquire the held contact row lock",
+        "A newly committed later source event suppresses stale audio"
+      ]
+    },
+    "initial_regression_failure": {
+      "deploy": "dep-dbrvo456e07s738dor80",
+      "run": 548,
+      "failures": 1,
+      "cause": "Published test's DO dollar quoting differed from passing local source; SQL regression artifact, before any Meta I/O",
+      "corrected_in_three_stacked_branches": [
+        {
+          "branch": "neo/nia-audio-private-delivery-20261114",
+          "commit_sha": "40be492028a6f9868a38636bc9b29e61145bbbbf",
+          "content_sha": "0a88cd2ca0474069607795260c999e883cd48cde"
+        },
+        {
+          "branch": "neo/nia-family-dialogue-audio-20261114",
+          "commit_sha": "8e6a0ba75c75c56ef6ffc5c5d5d11212d3301d4d",
+          "content_sha": "0a88cd2ca0474069607795260c999e883cd48cde"
+        },
+        {
+          "branch": "neo/nia-approved-home-menu-20261114",
+          "commit_sha": "b802ae220bf82cc03ba825bb5f053296208666b3",
+          "content_sha": "0a88cd2ca0474069607795260c999e883cd48cde"
+        }
+      ]
+    },
+    "corrected_prior_regression": {
+      "deploy": "dep-dbrvp56k1f9s73fskbp0",
+      "run": 548,
+      "passed": 548,
+      "skipped": 0,
+      "logs": [
+        {
+          "timestamp": "2026-11-14T06:16:23.68923372Z",
+          "message": "Ran 548 tests in 11.545s"
+        },
+        {
+          "timestamp": "2026-11-14T06:16:23.689248937Z",
+          "message": "OK"
+        }
+      ]
+    },
+    "owner_extended_regression": {
+      "deploy": "dep-dbrvql61egvs73cel6k0",
+      "run": 556,
+      "passed": 556,
+      "skipped": 0,
+      "failures": 0,
+      "logs": [
+        {
+          "timestamp": "2026-11-14T06:19:25.421747848Z",
+          "message": "Ran 556 tests in 9.953s"
+        },
+        {
+          "timestamp": "2026-11-14T06:19:25.421775847Z",
+          "message": "OK"
+        }
+      ],
+      "runner_fails_if_any_test_skipped": true
+    }
+  },
+  "cleanup": {
+    "deploy": {
+      "commit": {
+        "createdAt": "2026-11-14T06:18:32Z",
+        "id": "b3c20085f03650fae2c16f3021f2c04783367196",
+        "message": "feat(test): add internal native-menu path for exact authorized owner [skip ci]"
+      },
+      "createdAt": "2026-11-14T06:19:51.949684Z",
+      "finishedAt": "2026-11-14T06:20:33.637576Z",
+      "id": "dep-dbrvr1vj5k9c73eesk0g",
+      "startedAt": "2026-11-14T06:19:52.549976Z",
+      "status": "live",
+      "trigger": "manual",
+      "updatedAt": "2026-11-14T06:20:33.63786Z"
+    },
+    "inert_build_restored": true,
+    "auto_deploy": "no",
+    "configured_branch": "pilot/mobile-calendar-auth-20261111",
+    "original_four_private_keys_only": true,
+    "no_meta_credentials_or_feature_flags_added": true,
+    "public_inbound_service_changed": false
+  },
+  "limits": {
+    "whatsapp_features_activated": false,
+    "real_meta_sends": 0,
+    "real_google_calls": 0,
+    "external_application_db_migrations": 0,
+    "owner_menu_reply_ingestion_implemented": false,
+    "complete_handset_welcome_verified": false,
+    "independent_security_review": false,
+    "full_repository_suite": false,
+    "threaded_slow_provider_review_pending": true,
+    "runtime_permissions_review_pending": true
+  }
+}

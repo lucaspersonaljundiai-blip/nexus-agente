@@ -192,7 +192,20 @@ def build_slot_confirmation(body: str, confirm_id: str, back_id: str) -> dict:
     return result
 
 
-def build_prepared_reply_payload(to: str, reply: str, slot_payload=None, *, interactive=False) -> dict:
+def validate_prepared_payload(payload, *, home_menu_enabled=False):
+    from .nia_home_menu import is_home_payload,validate_home_menu
+    if type(home_menu_enabled) is not bool:
+        raise ValueError('Explicit home menu mode required')
+    if is_home_payload(payload):
+        if not home_menu_enabled:
+            raise PermissionError('Home menu is not enabled')
+        validate_home_menu(payload)
+    else:
+        validate_slot_payload(payload)
+
+
+def build_prepared_reply_payload(to: str, reply: str, slot_payload=None, *, interactive=False,
+                                 home_menu_enabled=False) -> dict:
     """Validate before claim. Disabled/invalid interactive slots NEVER fallback."""
     if type(slot_payload) is dict and slot_payload.get('type')=='nexus_briefing_prepared_v1':
         raise PermissionError('Prepared briefing delivery requires separate authorization')
@@ -203,10 +216,11 @@ def build_prepared_reply_payload(to: str, reply: str, slot_payload=None, *, inte
         return build_reply_payload(to, reply, interactive=interactive)
     if not interactive:
         raise PermissionError("Interactive slot delivery is not enabled")
-    validate_slot_payload(slot_payload)
+    validate_prepared_payload(slot_payload,home_menu_enabled=home_menu_enabled)
     if reply != slot_payload["interactive"]["body"]["text"]:
         raise ValueError("Reply text and payload disagree")
     if type(to) is not str or not to:
         raise ValueError("Invalid slot recipient")
     return {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to,
             **slot_payload}
+
