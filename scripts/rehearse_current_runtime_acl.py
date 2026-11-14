@@ -102,10 +102,14 @@ def main():
     parser.add_argument('--pg-bin', type=Path)
     parser.add_argument('--supplement', type=Path)
     parser.add_argument('--proposal', type=Path)
+    parser.add_argument('--private-structure', action='store_true')
     parser.add_argument('--child', action='store_true')
     args = parser.parse_args()
     supplement = json.loads(args.supplement.read_text()) if args.supplement else {}
     if args.child:
+        if args.private_structure:
+            from rehearse_private_approval_structure import run
+            return run()
         return child(supplement, args.proposal)
     if args.pg_bin is None:
         parser.error('--pg-bin is required')
@@ -129,6 +133,8 @@ def main():
                 command += ['--supplement',str(args.supplement.resolve())]
             if args.proposal:
                 command += ['--proposal',str(args.proposal.resolve())]
+            if args.private_structure:
+                command += ['--private-structure']
             result = subprocess.run(command,env=env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
