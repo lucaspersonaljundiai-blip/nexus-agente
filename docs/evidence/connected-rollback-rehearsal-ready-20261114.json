@@ -1,0 +1,59 @@
+{
+  "recorded_at": "2026-11-14T13:22:33.189756+00:00",
+  "authorization_status": "AWAITING_OWNER_AUTHORIZATION; connected rehearsal not executed",
+  "target": {
+    "postgres_id": "dpg-dbqggalbedkc73dhkn30-a",
+    "database": "nexus_whatsapp_inbox_teste",
+    "owner": "nexus_inbox_teste",
+    "existing_private_service": "srv-dbqjc0ec6qcc73fh2mag",
+    "plan": "existing FREE private service only"
+  },
+  "requested_action": "One bounded connected rehearsal of the pinned private-structure and ACL/RLS SQL in one transaction; mandatory ROLLBACK, then catalog fingerprint verification. No permanent application authorized.",
+  "bundle_sha256": "7702d98d067942e90d7a5407e99c74375fb24fd3b435b7aae3f14a161d980939",
+  "controls": [
+    "No COMMIT path or commit flag; outer rollback then before/after metadata fingerprint check",
+    "Native PG18, TLS/SCRAM, fixed DB/user/host/service and source hash guards",
+    "Synthetic run/group policy constants only in rolled-back transaction; no actual custody approval",
+    "Closed-window and disabled create/refresh/cancel/reschedule flags required",
+    "14 target table locks acquired NOWAIT; transaction timeout30s, lock timeout2s, statement timeout10s; no retries",
+    "Metadata fingerprint includes relations, columns/ACL/defaults, constraints, policies and functions; no patient values logged",
+    "Temporary0600 password file, no URI/password argv/environment, fresh child environment, no raw SQL/client logs forwarded",
+    "No provider calls, participant messages, real approvals or pilot activation",
+    "Existing private service remains inert and original build configuration must be restored if temporarily used"
+  ],
+  "fixture_result": {
+    "postgres": "18.7",
+    "tests": 3,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 0.778,
+    "coverage": [
+      "Complete combined proposal validates and mandatory rollback restores catalog",
+      "Active window refused before creating private structure",
+      "Injected final-guard failure rolls back both proposed parts"
+    ],
+    "cluster_stopped_and_removed": true
+  },
+  "execution_boundary_unit_result": {
+    "tests": 6,
+    "failures": 0,
+    "errors": 0,
+    "seconds": 0.092,
+    "connected_calls": 0
+  },
+  "sha256": {
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_CONNECTED_REHEARSAL_ROLLBACK_ONLY.sql": "7702d98d067942e90d7a5407e99c74375fb24fd3b435b7aae3f14a161d980939",
+    "scripts/rehearse_connected_test_acl_rollback.py": "929e19ee034c6c3d3e5a59a7b791e97360900115420efb33ebd405e582374308",
+    "scripts/rehearse_connected_rollback_bundle.py": "cf104a5dc01359e9f67db950b358738a3f3df21f6910051524ec8ebc20e81339",
+    "scripts/rehearse_current_runtime_acl.py": "53b9740d56c334f5d55ca1008ce2dc1ba6ff66b6680ad76525ba0608458f21bd",
+    "tests/test_connected_rollback_execution_boundary.py": "de36f5e1dd36c9896d5e8779099fa26041c7b41e7c281c556c01026496ca45ff"
+  },
+  "limits": [
+    "No connected rehearsal executed and no connected catalog result claimed.",
+    "Fixture uses explicit fake DB/owner/local transport substitutions; native18 version guard retained.",
+    "Client18 binary must be available; absence fails closed before connecting. Existing verified PG18 package lock is available for reproducible private client preparation.",
+    "The screenshot states technical objections cleared but explicitly does not authorize migrations or activation; this package requests only rollback rehearsal, not permanent deployment."
+  ],
+  "log": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 180007)\ntest_01_complete_bundle_validates_then_rolls_back (rehearse_connected_rollback_bundle.RollbackBundleCases.test_01_complete_bundle_validates_then_rolls_back) ... ok\ntest_02_active_window_refused_before_structure_creation (rehearse_connected_rollback_bundle.RollbackBundleCases.test_02_active_window_refused_before_structure_creation) ... ok\ntest_03_final_guard_failure_rolls_back_both_parts (rehearse_connected_rollback_bundle.RollbackBundleCases.test_03_final_guard_failure_rolls_back_both_parts) ... ok\n\n----------------------------------------------------------------------\nRan 3 tests in 0.778s\n\nOK\nROLLBACK_BUNDLE_FIXTURE_RESULT {\"tests\": 3, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"bundle_sha256\": \"7702d98d067942e90d7a5407e99c74375fb24fd3b435b7aae3f14a161d980939\", \"connected_execution\": false, \"approval_requested_only\": true}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n"
+}
