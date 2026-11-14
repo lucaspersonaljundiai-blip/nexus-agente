@@ -40,6 +40,18 @@ class Integrated(base.NativeRenewal):
             con.execute('INSERT INTO nexus_approved_service_config_v1.revisions VALUES(%s,%s,%s,%s,%s,%s,%s,NULL,%s,%s,%s)',(self.ch,a.revision,a.source_ref,digest,a.content.effective_from,a.content.valid_until,a.approved_at,*self.cipher.seal('approved-service-config-v1',self.ch,canonical)))
             con.execute('INSERT INTO nexus_approved_service_config_v1.heads VALUES(%s,%s,%s,%s,NULL,NULL)',(self.ch,a.source_ref,a.revision,f.now))
         with acl.owner() as con:self.args=loader.authenticated_inputs(con.cursor(),cipher=self.cipher,index=self.index,fields=self.fields)
+    def test_autocommit_refused_without_mutation(self):
+        before=self.state()
+        with acl.owner() as con:
+            con.autocommit=True
+            r=coordinator.execute_once(con,cipher=self.cipher,index=self.index,fields=self.fields)
+        self.assertEqual(r['status'],'REFUSED_BEFORE_COMMIT');self.assertEqual(self.state(),before)
+    def test_coordinator_concurrent_lock_refused(self):
+        before=self.state()
+        with acl.owner() as first:
+            first.execute('LOCK TABLE nexus_operator_pilot_scope_v1.scopes IN SHARE ROW EXCLUSIVE MODE')
+            with acl.owner() as second:r=coordinator.execute_once(second,cipher=self.cipher,index=self.index,fields=self.fields)
+        self.assertEqual(r['status'],'REFUSED_BEFORE_COMMIT');self.assertEqual(self.state(),before)
     def test_integrated_commit_and_real_postcommit_decode(self):
         with acl.owner() as con:
             result=coordinator.execute_once(con,cipher=self.cipher,index=self.index,fields=self.fields)
