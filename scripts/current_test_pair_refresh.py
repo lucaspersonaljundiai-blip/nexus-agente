@@ -128,20 +128,25 @@ class CurrentTestPairRefresh:
                 before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True)
                 p,a=before['policy'],before['approved'];self.initial=before['now']
                 if any(getattr(p,k) is not True for k in ('write_enrollment_authorized','clinic_write_consented','create_authorized','refresh_authorized','cancel_authorized','reschedule_authorized')) or p.paused or p.revoked:raise PermissionError('Existing enabled WRITE policy required')
+                stage='immediate_current_config_scope_pin'
                 revision,rebound=rebind_current_configuration(cur,cipher=self.cipher,index=self.index,before=before)
                 coordinator.verify_result(cur,cipher=self.cipher,index=self.index,fields=self.fields,before=before,receipt=dict(policy_revision=p.revision,scope_revision=revision,expires_at=p.valid_until))
                 self.until=min(before['session_expires_at'],p.valid_until,a.content.valid_until)
                 if self.until<self.initial+timedelta(minutes=20):raise PermissionError('Current authority margin required')
+                stage='fresh_operator_session'
                 from nexus_adaptacao.google_operator_login_pg import _session
                 subject=self.store._index('subject',['https://accounts.google.com',self.fields['google_account']])
                 cur.execute('SELECT session_hash,key_id,nonce,ciphertext FROM nexus_operator_v1.sessions WHERE subject_hash=%s AND revoked=false AND expires_at>clock_timestamp()',(subject,))
                 sessions=cur.fetchall()
                 if len(sessions)!=1 or not self.initial-timedelta(minutes=5)<=_session(self.store._open('operator-session',bytes(sessions[0][0]),sessions[0][1:])).authenticated_at<=self.initial:raise PermissionError('Fresh operator required')
+                stage='current_read_write_binding_and_policy'
                 inspection=common.scope.inspect(cur,self.cipher,self.index,self.fields)['checks']
                 if not all(inspection[k] for k in ('read_credential_binding_verified','read_enrollment_unlocked','read_policy_binding_verified','read_policy_current_and_enabled','write_enrollment_unlocked')):raise PermissionError('Existing independent READ/WRITE binding required')
                 self.current=self._rows(cur)
+                stage='independent_pinned_client_credentials'
                 read=self.store._open('tokens',self.read,self.current['read']);write,reference,_=self.vault._decode_fields(self.fields,self.current['write'])
                 if write.get('oauth_client_id')!=CLIENT or hmac.compare_digest(read['refresh_token'],write['refresh_token']):raise PermissionError('Independent pinned-client refresh grants required')
+                stage='preflight_refresh_needed'
                 if min(datetime.fromisoformat(x['expires_at']) for x in (read,write))>self.initial+timedelta(minutes=30):raise PermissionError('No unnecessary preflight refresh')
                 self.old=dict(read=read,write=write);self.reference=reference
                 self.authority=self._authority(cur);self.relations=common.targets((common.scope.ROOT/common.scope.ACL_PATH).read_text());self.catalog=self._catalog(cur)
