@@ -10,7 +10,7 @@ No START is issued here. A stopped process cannot renew its 30-second heartbeat.
 from datetime import datetime,timedelta
 from pathlib import Path
 import hashlib,hmac,json,re,secrets,sys
-sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parents[1]/'private_maintenance')]
+sys.path[:0]=[str(Path(__file__).resolve().parent),str(Path(__file__).resolve().parents[1]/'private_maintenance'),str(Path(__file__).resolve().parents[1]/'private_maintenance/supplied')]
 import apply_real_test_runtime_acl as common
 import load_test_write_scope_inputs as loader
 import run_test_write_scope_once as coordinator
