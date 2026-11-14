@@ -32,6 +32,7 @@ def execute_once(connection,*,cipher,index,fields):
     attempted=False
     result=dict(status='REFUSED_BEFORE_COMMIT',retry_allowed=False,provider_called=False,pilot_started=False)
     try:
+        if getattr(connection,'autocommit',None) is not False:raise PermissionError('Explicit transaction required')
         relations=acl.targets((acl.scope.ROOT/acl.scope.ACL_PATH).read_text())
         with connection.cursor() as cur:
             cur.execute("SET LOCAL statement_timeout='10s'; SET LOCAL lock_timeout='1s'; SET LOCAL transaction_timeout='30s'; SET LOCAL search_path=pg_catalog")
