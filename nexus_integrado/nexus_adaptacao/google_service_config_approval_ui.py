@@ -8,7 +8,8 @@ from html import escape
 from hashlib import sha256
 import json
 import secrets
-from urllib.parse import urlsplit, parse_qsl
+from urllib.parse import urlsplit, parse_qsl, quote
+import base64
 
 from .google_approved_service_config_pg import GoogleApprovedServiceConfigStore, ServiceConfigContent, _content_data
 from .google_approved_scheduling_content import ApprovedSchedulingContent, ApprovedCandidateContent
@@ -18,6 +19,7 @@ from .google_write_enrollment_http import _reply
 PAGE='/operator/pilot/config'
 CONFIG_APPROVAL_ROUTES={PAGE:'GET',PAGE+'/script':'GET',PAGE+'/session':'POST',PAGE+'/approve':'POST'}
 DSN_SETTING='NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN'
+PASSWORD_SETTING='NEXUS_SERVICE_CONFIG_APPROVER_PASSWORD'
 ENABLE_SETTING='NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED'
 PROPOSAL_SETTING='NEXUS_SERVICE_CONFIG_PROPOSAL_JSON'
 EXPECTED_REVISION_SETTING='NEXUS_SERVICE_CONFIG_EXPECTED_CURRENT_REVISION'
@@ -92,7 +94,17 @@ def configuration(env):
         or tuple(rows[0][:3])!=('nexus-piloto-admin','nexus-piloto',CALENDAR)
         or type(rows[0][3]) is not str or not rows[0][3].isascii() or not rows[0][3].isdigit()
         or not 1<=len(rows[0][3])<=250):raise ValueError()
-    dsn=env[DSN_SETTING];parsed=urlsplit(dsn)
+    if PASSWORD_SETTING in env:
+        # Provider-generated secret stays in the backend. The target, database
+        # and dedicated role are fixed; never derive these from an owner DSN.
+        if target!='current-test-v1' or DSN_SETTING in env:raise ValueError()
+        password=env[PASSWORD_SETTING]
+        if (type(password) is not str or len(password)!=44 or
+            len(base64.b64decode(password,validate=True))!=32 or
+            base64.b64encode(base64.b64decode(password,validate=True)).decode()!=password):raise ValueError()
+        dsn='postgresql://'+ROLE+':'+quote(password,safe='')+'@'+host+'/'+database+'?sslmode=require'
+    else:dsn=env[DSN_SETTING]
+    parsed=urlsplit(dsn)
     if (parsed.scheme not in ('postgres','postgresql') or parsed.hostname!=host
         or parsed.port not in (None,5432) or parsed.path!='/'+database or parsed.username!=ROLE
         or parsed.fragment or (parsed.query and parse_qsl(parsed.query,keep_blank_values=True)!=[('sslmode','require')])):raise ValueError()
