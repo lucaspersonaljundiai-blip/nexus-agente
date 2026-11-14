@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 import rehearse_connected_test_acl_rollback as boundary
 
 def main():
