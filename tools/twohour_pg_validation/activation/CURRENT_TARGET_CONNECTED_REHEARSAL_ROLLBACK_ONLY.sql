@@ -40,6 +40,8 @@ ROLLBACK;
 SELECT 1/0 AS rehearsal_busy;
 \endif
 LOCK TABLE morpheus_changes_v1.applied_events,morpheus_changes_v1.bookings,morpheus_changes_v1.operations,nexus_google_write_policy_v1.policies,nexus_pilot_refresh_v1.fences,nexus_pilot_refresh_v1.operations,public.nexus_family_calendar_writes,public.nexus_family_cancel_confirmations,public.nexus_family_pilot_audit,public.nexus_family_pilot_events,public.nexus_family_pilot_meta_statuses,public.nexus_family_pilot_window,public.nexus_family_pilot_window_history,public.trinity_test_booking_claim IN ACCESS EXCLUSIVE MODE NOWAIT;
+-- Canonical deparser context; identical before/after rollback.
+SET LOCAL search_path=pg_catalog;
 WITH tables AS (
  SELECT c.oid,n.nspname,c.relname,c.relowner,c.relacl::text,c.relrowsecurity,c.relforcerowsecurity
  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
@@ -422,6 +424,8 @@ SELECT 1/0 AS final_catalog_guard_failed;
 
 
 ROLLBACK;
+-- Session-only reset after SET LOCAL rolls back; no schema/permission change.
+SET search_path=pg_catalog;
 WITH tables AS (
  SELECT c.oid,n.nspname,c.relname,c.relowner,c.relacl::text,c.relrowsecurity,c.relforcerowsecurity
  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
