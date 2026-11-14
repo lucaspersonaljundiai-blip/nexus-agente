@@ -161,14 +161,37 @@ class ActivationACLPG(unittest.TestCase):
         with owner() as c:
             for table,col in tables:
                 self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(2,))
+        joined='''SELECT b.clinic,o.clinic,a.clinic,t.clinic_id FROM morpheus_changes_v1.bookings b
+            JOIN morpheus_changes_v1.operations o ON o.clinic=b.clinic AND o.booking=b.booking
+            JOIN morpheus_changes_v1.applied_events a ON a.clinic=o.clinic AND a.operation_id=o.operation_id
+            JOIN public.trinity_test_booking_claim t ON t.clinic_id=b.clinic AND t.booking_id=b.booking'''
+        with owner() as c:
+            self.assertEqual(set(c.execute(joined).fetchall()),{(CLINIC,)*4,('foreign-clinic',)*4})
         with runtime() as c:
+            self.assertEqual(c.execute(joined).fetchall(),[(CLINIC,)*4])
             for table,col in tables:
                 with self.subTest(read_table=table):
                     self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))
                     self.assertEqual(c.execute('SELECT '+col+' FROM '+table+' WHERE '+col+"='foreign-clinic'").fetchall(),[])
                     self.assertEqual(c.execute('SELECT DISTINCT '+col+' FROM '+table+' WHERE '+col+"='foreign-clinic' OR TRUE").fetchall(),[(CLINIC,)])
             for table,col,field in [('morpheus_changes_v1.bookings','clinic','active'),('morpheus_changes_v1.operations','clinic','state'),('public.trinity_test_booking_claim','clinic_id','occupancy_state')]:
-                self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+"='foreign-clinic'").rowcount,0)
+                self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+"='foreign-clinic' RETURNING "+col).fetchall(),[])
+                self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+'=%s RETURNING '+col,(CLINIC,)).fetchall(),[(CLINIC,)])
+        # Every INSERT-capable target must reject a foreign row before RETURNING.
+        for table,col in tables:
+            with owner() as c:
+                values=dict(c.cursor(row_factory=dict_row).execute('SELECT * FROM '+table+' WHERE '+col+"='foreign-clinic'").fetchone())
+                grant_columns=[r[0] for r in c.execute('SELECT attname FROM pg_attribute WHERE attrelid=%s::regclass AND attnum>0 AND NOT attisdropped AND has_column_privilege(%s,attrelid,attnum,\'INSERT\') ORDER BY attnum',(table,ROLE)).fetchall()]
+            self.assertTrue(grant_columns)
+            values={k:values[k] for k in grant_columns}
+            if 'booking' in values:values['booking']='foreign-returning'
+            if 'booking_id' in values:values['booking_id']='foreign-returning'
+            if 'operation_id' in values:values['operation_id']='e'*64
+            with self.subTest(returning_table=table),self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                with runtime() as c:
+                    c.execute(sql.SQL('INSERT INTO {} ({}) VALUES ({}) RETURNING {}').format(ident(table),sql.SQL(',').join(sql.Identifier(k) for k in values),sql.SQL(',').join(sql.Placeholder() for _ in values),sql.Identifier(col)),tuple(values.values()))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),runtime() as c:
+            c.execute('UPDATE morpheus_changes_v1.applied_events SET revision=revision RETURNING clinic')
         with owner() as c:foreign=dict(c.cursor(row_factory=dict_row).execute("SELECT * FROM morpheus_changes_v1.bookings WHERE clinic='foreign-clinic'").fetchone())
         columns=re.search(r'GRANT INSERT \(([^)]+)\) ON morpheus_changes_v1.bookings',ACL.read_text()).group(1).split(',')
         foreign={k:foreign[k] for k in columns};foreign['booking']='foreign-new'
