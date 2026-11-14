@@ -1,3 +1,11 @@
+## Verificação 14/11/2026 ~10h51 BRT — A09 TR Contabilidade, Jundiaí <!-- ORACULO-A09-WA-TERCEIRO-20261114-1051 -->
+**EXECUTADO:** reabertura de fontes institucionais e cotejo cadastral para **A09 já existente**. Não cria A11 nem outro lead; não representa WhatsApp enviado.
+- [TR — setor Saúde](https://www.trcontabilidadesp.com.br/saude/) identifica expressamente **dentistas** entre os profissionais assistidos, além de médicos e outras especialidades. A empresa declara especialização em **médicos e clínicas médicas**; não tratar como escritório exclusivamente odontológico.
+- [TR — contato institucional](https://www.trcontabilidadesp.com.br/contato/) confirma **Rua Maestro Frederico Nano, 171, Jundiaí/SP**, e os telefones empresariais **(11) 3379-0621, (11) 3379-0622, (11) 4521-5567**. **O site da TR não os rotula como WhatsApp.**
+- [Casa dos Dados — ficha do CNPJ 15.253.104/0001-85](https://casadosdados.com.br/solucao/cnpj/tr-contabilidade-ltda-15253104000185) associa o mesmo endereço à TR e lista links WhatsApp para **(11) 3379-0621 / 3379-0622**. Os links foram abertos somente até a **tela pública de número no WhatsApp**, sem login, mensagem ou confirmação do proprietário do perfil. **Prova indireta por terceiro**, NÃO fonte própria nem confirmação de atendimento atual pelo aplicativo; evitar classificar como WhatsApp corporativo definitivamente validado.
+- **Status:** A09 continua **HOLD D0 / canal WhatsApp institucional não comprovado diretamente**; porém a evidência indireta merece acompanhamento. Não pesquisar dados pessoais de sócios nem iniciar ligação para contornar o gate WhatsApp. Se houver confirmação oficial futura, preferir **um único canal**, com linha comercial NEXUS autorizada, autorização individual e prova do envio D0. Ligação somente após **dois dias úteis completos** sem resposta/recusa e autorização distinta.
+**Gmail verificado nesta execução:** perfil `nexusia69@gmail.com`; pesquisa `in:anywhere after:2026/11/13 -in:sent` (26 mensagens, 23 conversas após deduplicação) e buscas comerciais/DSN desde 05/11. No conjunto, nenhum retorno humano novo pertinente aos 50 patrocinadores ou às abordagens NEXUS, nem novo bounce comercial. Histórico patrocinadores #180 intocado (50 SENT históricos, 2 bounces anteriores Eccho/Madero, uma negativa humana Cantina, autoresposta RD Saúde); não confundir com clínicas e não publicar zero repetitivo. **Nenhuma mensagem, ligação, gasto, proposta ou ação de agente separado comprovada.** A verificação de Gmail é recortada, não auditoria integral de 50 conversas.
+
 # NEXUS — painel de prontidão comercial dos 30 IDs (sem disparos)
 
 ## Revalidação 14/11/2026, ~07h48 BRT — R04 / A06 / C06 <!-- ORACULO-REVALIDACAO-R04-A06-C06-20261114-0748 -->
@@ -54,7 +62,7 @@
 | A06 | Sorria Contabilidade, São José do Rio Preto | WA (17) 99647-8651 (histórico) | **ALTERNATIVA distante**; conferir localização/contato. |
 | A07 | Vision Tax/Gerencie Odonto, SP | WA com divergência histórica | **HOLD concorrência**: oferta funcional sobreposta com NEXUS. |
 | A08 | Bellato & Araujo, SP | WA comercial (11) 91330-1328 | **ALTERNATIVA**; não usar número 99780-4971 da ficha antiga. |
-| A09 | TR Contabilidade, Jundiaí | TEL (11) 3379-0621/0622; 4521-5567 | **HOLD WA**: atende dentistas segundo site, mas não publica WhatsApp comprovado. |
+| A09 | TR Contabilidade, Jundiaí | TEL oficial (11) 3379-0621/0622; 4521-5567; **CTAs WA apenas em cadastro de terceiro** para 0621/0622 | **HOLD D0/WA DIRETO**: site confirma dentistas no segmento saúde, mas não rotula seus telefones como WhatsApp; página cadastral de terceiro aponta ao aplicativo, sem confirmação de titularidade/atendimento atual. Ver adendo 14/11 ~10h51. |
 | A10 | Advanced Contábil Saúde, SP | WA institucional (11) 94483-2868 (fonte histórica) | **HOLD IDENTIDADE/CNPJ — NÃO ABORDAR**: divergência entre identificação jurídica no domínio e cadastro de terceiros já registrada na [auditoria documental de 13/11](NEXUS_ORACULO_A10_ALERTA_DOCUMENTAL_CNPJ_2026-11-13_0952.md). Resolver vínculo cadastral por documentação confiável antes de D0; sem alegar fraude. |
 
 ## C — dez registros canônicos (consultoria de gestão)
