@@ -206,3 +206,80 @@ class CurrentTestCustody:
     def heartbeat(self):
         if not self.armed:raise PermissionError('Known committed custody required')
         return self.gate.attest_ready(self.nonce,self.verify_current)
+
+    def close_expired_unused_once(self,*,expected_opens_at,expected_closes_at,expected_deployment_ref):
+        """Privileged reconciliation only: no new window, approval or provider.
+
+        Requires exact retained evidence, an expired claim and heartbeat, and
+        completely empty execution journals. Unknown/used runs are refused.
+        The approval and immutable window history remain byte-for-byte intact.
+        """
+        if self.started:raise PermissionError('Reconciliation cannot restart')
+        self.started=True;self.stage='expired_unused_reconciliation'
+        with self.connect() as con,con.cursor() as cur:
+            self._identity(cur)
+            tables=('nexus_pilot_refresh_v1.fences','nexus_pilot_refresh_v1.operations',
+                'public.nexus_family_pilot_window','public.nexus_family_pilot_window_history',APPROVAL,
+                'public.trinity_test_booking_claim','public.nexus_family_calendar_writes',
+                'morpheus_changes_v1.operations','morpheus_changes_v1.bookings')
+            cur.execute('LOCK TABLE '+','.join(tables)+' IN ACCESS EXCLUSIVE MODE NOWAIT')
+            self._private(cur)
+            cur.execute('SELECT count(*) FROM '+APPROVAL)
+            if cur.fetchone()!=(1,):raise PermissionError('Exact single retained approval required')
+            cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a ORDER BY 1')
+            approval_before=cur.fetchall()
+            cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h ORDER BY 1')
+            history_before=cur.fetchall()
+            cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
+            cur.execute('''SELECT f.generation,f.state,f.owner_nonce,f.maintenance_until,
+                f.authority_until,f.refresh_ready_until,f.custodian_nonce,
+                a.run_opens_at,a.run_closes_at,a.authority_valid_until,a.deployment_ref,
+                a.execution_claim_nonce,a.execution_claimed_at,a.read_binding_hash,a.write_binding_hash,
+                a.read_authorized,a.write_authorized,a.revoked,a.code_hash,
+                w.opens_at,w.closes_at,w.duration_seconds,w.active_run_id,
+                h.opens_at,h.closes_at,h.duration_seconds
+                FROM nexus_pilot_refresh_v1.fences f
+                JOIN '''+APPROVAL+''' a ON (a.group_id,a.run_id,a.custodian_nonce)=(f.group_id,f.run_id,f.custodian_nonce)
+                JOIN public.nexus_family_pilot_window w ON (w.clinic_id,w.active_run_id)=(f.clinic_id,f.run_id)
+                JOIN public.nexus_family_pilot_window_history h ON (h.clinic_id,h.run_id)=(f.clinic_id,f.run_id)
+                WHERE f.group_id=%s AND f.clinic_id=%s AND f.run_id=%s''',
+                (self.group,self.fields['clinic_id'],self.run_id))
+            row=cur.fetchone()
+            if (row is None or row[1:4]!=('RUNNING',None,None)
+                or type(row[0]) is not int or row[0]<1
+                or (row[7],row[8],row[10])!=(expected_opens_at,expected_closes_at,expected_deployment_ref)
+                or row[4]!=expected_closes_at or row[5] is None or not row[5]<=row[4]<=now
+                or not row[9]<=now or row[8]-row[7]!=timedelta(minutes=5)
+                or not re.fullmatch('[0-9a-f]{40}',expected_deployment_ref)
+                or any(type(row[i]) is not str or not re.fullmatch('[0-9a-f]{64}',row[i]) for i in (6,11,18))
+                or row[12] is None or not row[12]<row[8]
+                or bytes(row[13])!=self.group or bytes(row[14])!=self.write
+                or row[15:18]!=(True,True,False)
+                or row[19:23]!=(expected_opens_at,expected_closes_at,300,self.run_id)
+                or row[23:26]!=(expected_opens_at,expected_closes_at,300)):
+                raise PermissionError('Exact expired unused custody evidence required')
+            cur.execute('SELECT NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations)')
+            if cur.fetchone()!=(True,):raise PermissionError('Unresolved operation retained')
+            for table,column in (('public.trinity_test_booking_claim','clinic_id'),
+                ('public.nexus_family_calendar_writes','clinic_id'),
+                ('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.bookings','clinic')):
+                cur.execute('SELECT NOT EXISTS(SELECT 1 FROM '+table+' WHERE '+column+'=%s)',(self.fields['clinic_id'],))
+                if cur.fetchone()!=(True,):raise PermissionError('Used run requires effect reconciliation')
+            cur.execute("UPDATE nexus_pilot_refresh_v1.fences SET state='CLOSED',generation=generation+1,owner_nonce=%s,maintenance_until=%s,refresh_ready_until=NULL,custodian_nonce=NULL,read_refresh_authorized=false,write_refresh_authorized=false WHERE group_id=%s AND clinic_id=%s AND run_id=%s AND generation=%s AND state='RUNNING' AND custodian_nonce=%s AND authority_until=%s RETURNING generation",(self.claim,now,self.group,self.fields['clinic_id'],self.run_id,row[0],row[6],expected_closes_at))
+            if cur.fetchone()!=(row[0]+1,):raise PermissionError('Expired closure CAS failed')
+            cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a ORDER BY 1')
+            if cur.fetchall()!=approval_before:raise PermissionError('Consumed approval changed')
+            cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h ORDER BY 1')
+            if cur.fetchall()!=history_before:raise PermissionError('Retained history changed')
+            self.commit_attempted=True;self.stage='closure_commit_attempt'
+        self.stage='closure_independent_readback'
+        with self.connect() as con,con.cursor() as cur:
+            self._identity(cur)
+            cur.execute('SELECT state,generation,authority_until,read_refresh_authorized,write_refresh_authorized,refresh_ready_until,custodian_nonce,owner_nonce,maintenance_until FROM nexus_pilot_refresh_v1.fences WHERE group_id=%s AND clinic_id=%s AND run_id=%s',(self.group,self.fields['clinic_id'],self.run_id))
+            if cur.fetchone()!=('CLOSED',row[0]+1,expected_closes_at,False,False,None,None,self.claim,now):raise PermissionError('Closure outcome uncertain; do not retry')
+            cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a ORDER BY 1')
+            if cur.fetchall()!=approval_before:raise PermissionError('Approval readback changed')
+            cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h ORDER BY 1')
+            if cur.fetchall()!=history_before:raise PermissionError('History readback changed')
+        return dict(status='CURRENT_TEST_EXPIRED_UNUSED_CLOSED',provider_called=False,pilot_started=False,
+            approval_retained=True,history_retained=True,new_run_authorized=False,retry_allowed=False)
