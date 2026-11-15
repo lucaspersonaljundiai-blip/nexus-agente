@@ -132,6 +132,21 @@ class ReceiptSanityTest(unittest.TestCase):
         self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
         self.assertFalse(result["m0_homologated"])
 
+    def test_explicit_cross_environment_evidence_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][2]["environment"] = "PROD"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("cross_environment_evidence", result["issues"])
+        self.assertFalse(result["m0_homologated"])
+
+    def test_optional_matching_environment_is_compatible(self):
+        packet = fixture()
+        packet["events"][2]["environment"] = "TEST"
+        self.assertEqual(
+            checker.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW"
+        )
+
     def test_source_mismatch_is_inconsistent(self):
         packet = fixture()
         packet["events"][8]["source_sha"] = "a" * 40
