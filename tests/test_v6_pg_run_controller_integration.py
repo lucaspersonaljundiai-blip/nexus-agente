@@ -1,0 +1,149 @@
+"""Real disposable PostgreSQL START/STOP and calendar exclusivity tests.
+
+All writes here target ONLY the named ephemeral GitHub Actions database.
+No provider credentials, Render database, or live WhatsApp I/O.
+"""
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from scripts.v6_private_run_controller import V6RunController
+from scripts.v6_pg_lifecycle import V6PgLifecycle
+
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+
+
+@unittest.skipUnless(psycopg and os.environ.get("V6_TEST_DATABASE_DSN"),
+                     "Exact disposable CI PostgreSQL required")
+class V6PrivateRunControllerTests(unittest.TestCase):
+    def setUp(self):
+        dsn = os.environ["V6_TEST_DATABASE_DSN"]
+        params = psycopg.conninfo.conninfo_to_dict(dsn)
+        expected = dict(host="localhost", port="5432",
+                        dbname="nexus_v6_ci", user="nexus_v6_ci")
+        if any(params.get(k) != v for k, v in expected.items()):
+            self.fail("Only disposable CI PostgreSQL may be modified")
+        self.connect = lambda: psycopg.connect(
+            dsn, autocommit=False, connect_timeout=5)
+        with self.connect() as conn:
+            conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
+                         nexus_v6_test.bookings, nexus_v6_test.runs""")
+        self.run_id = "nia-v6-run-controller-ci01"
+        self.clinic = "ci-clinic"
+        self.calendar = "ci-calendar-exclusive"
+        self.start_ok = [True]
+        self.stop_ok = [True]
+        self.controller = V6RunController(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic,
+            calendar_id=self.calendar,
+            operator_start_authority=lambda binding: (
+                self.start_ok[0] and binding == (
+                    self.run_id, self.clinic, self.calendar)),
+            operator_stop_authority=lambda binding: (
+                self.stop_ok[0] and binding == (
+                    self.run_id, self.clinic, self.calendar)))
+        self.lifecycle = V6PgLifecycle(self.connect)
+
+    def insert_ready(self, *, run_id=None, consent=False, exclusive=False,
+                     close_offset=15):
+        name = run_id or self.run_id
+        now = datetime.now(timezone.utc)
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.runs (
+                run_id,clinic_id,calendar_id,opens_at,closes_at,
+                authority_until,fence_state,relay_enabled,
+                consent_current,calendar_exclusive
+            ) VALUES (%s,%s,%s,%s,%s,%s,'READY',FALSE,%s,%s)""",
+                (name, self.clinic, self.calendar, now-timedelta(minutes=1),
+                 now+timedelta(minutes=close_offset),
+                 now+timedelta(hours=2), consent, exclusive))
+
+    def status(self):
+        with self.connect() as conn:
+            return conn.execute("""SELECT fence_state,relay_enabled FROM
+                 nexus_v6_test.runs WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+
+    def test_missing_run_denied_without_implicit_creation(self):
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        with self.connect() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.runs").fetchone()[0], 0)
+
+    def test_prepared_but_unconsented_run_stays_safe(self):
+        self.insert_ready()
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET consent_current=TRUE WHERE run_id=%s""", (self.run_id,))
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET calendar_exclusive=TRUE WHERE run_id=%s""",
+                (self.run_id,))
+        self.start_ok[0] = False
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+        self.start_ok[0] = True
+        self.assertEqual(self.controller.start_once(), "STARTED")
+        self.assertEqual(self.status(), ("RUNNING", True))
+        self.assertEqual(self.controller.start_once(), "ALREADY_RUNNING")
+
+    def test_revoked_operator_cannot_start(self):
+        self.insert_ready(consent=True, exclusive=True)
+        self.start_ok[0] = False
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
+    def test_expires_before_two_minute_safety_margin(self):
+        self.insert_ready(consent=True, exclusive=True, close_offset=1)
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
+    def test_hold_and_close_then_new_run_may_use_calendar(self):
+        self.insert_ready(consent=True, exclusive=True)
+        self.assertEqual(self.controller.start_once(), "STARTED")
+        self.stop_ok[0] = False
+        self.assertEqual(self.controller.hold_once(), "DENIED")
+        self.assertEqual(self.status(), ("RUNNING", True))
+        self.stop_ok[0] = True
+        self.assertEqual(self.controller.hold_once(), "HELD")
+        self.assertEqual(self.controller.hold_once(), "ALREADY_HELD")
+        self.assertEqual(self.status(), ("HOLD", False))
+        self.assertTrue(self.lifecycle.close_empty_once(self.run_id))
+        self.assertEqual(self.status(), ("CLOSED", False))
+        self.insert_ready(run_id="nia-v6-fresh-run-ci01")
+
+    def test_duplicate_calendar_blocked_before_unknown_is_reconciled(self):
+        self.insert_ready(consent=True, exclusive=True)
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.insert_ready(run_id="nia-v6-conflicting-ci01")
+        self.assertEqual(self.controller.start_once(), "STARTED")
+        self.assertEqual(self.controller.hold_once(), "HELD")
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,
+                 state,write_attempted_at)
+                VALUES (%s,%s,%s,'pending-create','slot-pending',
+                  'WRITE_ATTEMPTED',CLOCK_TIMESTAMP())""",
+                (self.run_id,self.clinic,self.calendar))
+        self.assertFalse(self.lifecycle.close_resolved_once(self.run_id))
+        with self.assertRaises(psycopg.errors.UniqueViolation):
+            self.insert_ready(run_id="nia-v6-conflicting-ci01")
+
+    def test_active_lease_prevents_start(self):
+        self.insert_ready(consent=True, exclusive=True)
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.leases
+                (run_id,lease_ref,state) VALUES
+                (%s,'ci-stray-lease','ACTIVE')""", (self.run_id,))
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
+
+if __name__ == "__main__":
+    unittest.main()
