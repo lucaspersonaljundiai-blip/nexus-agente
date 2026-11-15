@@ -10,6 +10,7 @@ All provider attempts must remain guarded by the host's active private lease.
 from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 import re
+import secrets
 
 from .v6_independent_booking import Request
 
@@ -79,6 +80,55 @@ class V6PgStore:
         if for_write and now + timedelta(seconds=30) >= closes:
             return None
         return calendar
+
+    @contextmanager
+    def provider_lease(self, req):
+        """Persist an ACTIVE provider I/O lease before any Calendar network call.
+
+        The lease is committed before yielding and remains durable even if the
+        worker crashes. No transaction is kept open across external I/O.
+        Release is an explicit, idempotency-preserving transaction. A failed
+        release leaves ACTIVE evidence in PostgreSQL and blocks test closure.
+        """
+        self._request(req)
+        lease_ref = "v6-io-" + secrets.token_hex(24)
+        with self._tx() as cur:
+            if self._active(cur, req, for_write=True) is None:
+                raise V6StorageUnavailable("Provider lease denied")
+            cur.execute("""INSERT INTO nexus_v6_test.leases
+                        (run_id, lease_ref, state)
+                        VALUES (%s, %s, 'ACTIVE')""",
+                        (req.run_id, lease_ref))
+        try:
+            yield lease_ref
+        finally:
+            with self._tx() as cur:
+                cur.execute("""UPDATE nexus_v6_test.leases
+                            SET state='RELEASED',
+                                released_at=CLOCK_TIMESTAMP()
+                            WHERE run_id=%s AND lease_ref=%s
+                              AND state='ACTIVE'""",
+                            (req.run_id, lease_ref))
+                if cur.rowcount != 1:
+                    raise V6StorageUnavailable("Provider lease release unavailable")
+
+    def provider_lease_active_under_lock(self, req, lease_ref):
+        """For a trusted Calendar prewrite hook, check the exact live lease.
+
+        This must be invoked just before POST, not used as cached permission.
+        Revocation or expiry still blocks POST even with an ACTIVE lease.
+        """
+        self._request(req)
+        if (type(lease_ref) is not str
+                or not re.fullmatch(r"v6-io-[0-9a-f]{48}", lease_ref)):
+            return False
+        with self._tx() as cur:
+            if self._active(cur, req, for_write=True) is None:
+                return False
+            cur.execute("""SELECT 1 FROM nexus_v6_test.leases
+                        WHERE run_id=%s AND lease_ref=%s AND state='ACTIVE'
+                        LIMIT 1""", (req.run_id, lease_ref))
+            return cur.fetchone() is not None
 
     def authorize_under_lock(self, req):
         """Read a fresh private admission snapshot; not a persistent lease."""
