@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from html import escape
 from hashlib import sha256
 import json
+import logging
 import secrets
 from urllib.parse import urlsplit, parse_qsl, quote
 import base64
@@ -144,7 +145,19 @@ class ServiceConfigApprovalUI:
         try:
             body=self._handle(e,capture)
             if len(prepared)!=1:raise ValueError()
-        except Exception:
+        except Exception as exc:
+            sites=[]
+            current=exc
+            for _ in range(4):
+                if current is None:break
+                tb=current.__traceback__
+                while tb is not None:
+                    module=tb.tb_frame.f_globals.get('__name__','')
+                    if module in (__name__,'nexus_adaptacao.google_approved_service_config_pg'):
+                        sites.append((module.rsplit('.',1)[-1],tb.tb_frame.f_code.co_name,tb.tb_lineno))
+                    tb=tb.tb_next
+                current=current.__context__
+            logging.getLogger(__name__).warning('CONFIG_APPROVAL_REFUSED sites=%s',sites)
             prepared=[]
             body=_reply(capture,'503 Service Unavailable',{'error':'configuration_approval_unavailable','reconciliation_required':True})
         start(*prepared[0]);return body
