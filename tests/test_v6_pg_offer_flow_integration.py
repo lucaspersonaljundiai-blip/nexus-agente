@@ -95,7 +95,7 @@ class V6PgOfferFlowTests(unittest.TestCase):
                          "CONFIRMATION_REPLAY")
         self.assertEqual(self.store.record_confirmation(
             self.confirmed(digest="e" * 64)), "DENIED")
-        self.assertEqual(self.store.record_selection(self.selected()), "DENIED")
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTION_REPLAY")
         with self.connect() as conn:
             row = conn.execute("""SELECT state,selected_slot,
                 selection_event_digest,confirmation_event_digest
