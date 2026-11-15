@@ -114,7 +114,9 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
             grant, transport=self.google, clock=lambda: now,
             prewrite_check=lambda intent: self.store.authorize_under_lock(self.req))
         self.calendar = V6CalendarCandidateAdapter(
-            candidate, lambda req: self.intent, enabled=True)
+            candidate, lambda req: self.intent,
+            lease_check=self.store.provider_lease_active_under_lock,
+            enabled=True)
 
     def test_confirmed_booking_persists_and_retry_is_read_only(self):
         first = execute(self.req, self.gate, admission=self.store,
@@ -140,6 +142,36 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
                          ledger=self.store, calendar=self.calendar)
         self.assertEqual(second, Outcome.CONFIRMED)
         self.assertEqual(self.google.posts, 1)
+
+    def test_relay_revoked_during_second_google_get_blocks_post(self):
+        # The first GET is in the V6 lookup; the second is Candidate's
+        # immediate prewrite GET. Revoke the live run between GET and POST.
+        original = self.google.__call__
+        seen = [0]
+
+        def revoke_during_get(request):
+            result = original(request)
+            if request.method == "GET":
+                seen[0] += 1
+                if seen[0] == 2:
+                    with self.connect() as conn:
+                        conn.execute("""UPDATE nexus_v6_test.runs
+                            SET relay_enabled=FALSE WHERE run_id=%s""",
+                                     (self.req.run_id,))
+            return result
+
+        candidate = self.calendar._candidate
+        candidate.transport = revoke_during_get
+        result = execute(self.req, self.gate, admission=self.store,
+                         ledger=self.store, calendar=self.calendar)
+        self.assertEqual(result, Outcome.PENDING)
+        self.assertEqual(self.google.posts, 0)
+        self.assertEqual(seen[0], 2)
+        with self.connect() as conn:
+            row = conn.execute("""SELECT state FROM nexus_v6_test.bookings
+                 WHERE run_id=%s AND operation_ref=%s""",
+                               (self.req.run_id, self.req.operation_ref)).fetchone()
+        self.assertEqual(row, ("WRITE_ATTEMPTED",))
 
     def test_uncertain_google_read_never_attempts_write(self):
         self.google.status_override = 403
