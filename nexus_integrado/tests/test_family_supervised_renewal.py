@@ -41,8 +41,9 @@ class Cursor:
         self.prompt=sql.lstrip().startswith('SELECT s.stage,s.selected_slot') and 'x.selection_event_digest,c.role' in ' '.join(sql.split())
         self.selection=sql.lstrip().startswith('SELECT s.stage,s.selected_slot') and not self.prompt
         self.selection_recipient=sql.lstrip().startswith('SELECT c.role,c.consent_confirmed,e.delivery_state')
-        self.handoff=sql.lstrip().startswith('SELECT j.contact_digest,j.source_event_digest,j.state')
+        self.handoff=sql.lstrip().startswith("SELECT j.contact_digest,(j.binding_json::jsonb->>'source_event_digest'),j.state")
         self.recovery=sql.lstrip().startswith('SELECT j.binding_json,j.state,b.confirmation_offer_snapshot')
+        sql=sql.replace("(j.binding_json::jsonb->>'source_event_digest')", "json_extract(j.binding_json,'$.source_event_digest')")
         self.cur.execute(sql.replace(' FOR UPDATE OF b,e','').replace(' FOR UPDATE OF e','').replace(' FOR UPDATE','').replace('%s','?'),args)
     @property
     def rowcount(self):return self.cur.rowcount
