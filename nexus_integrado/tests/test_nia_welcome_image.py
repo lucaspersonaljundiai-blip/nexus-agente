@@ -1,6 +1,7 @@
 """Real durable ledger/registry transactions; provider transport alone is fake."""
 from contextlib import contextmanager
 import hashlib
+import base64
 import sqlite3
 import tempfile
 from pathlib import Path
@@ -42,6 +43,12 @@ class Images(unittest.TestCase):
 
     def send(self,wire,guard=lambda:True):
         return image.send_image_once(self.config,media_id='12345678',event='a'*64,guard=guard,wire=wire)
+
+    def test_shipped_image_bytes_match_the_owner_approved_pin(self):
+        root=Path(__file__).resolve().parents[2]/'private_assets'
+        data=base64.b64decode(b''.join((root/f'nia_welcome_image_20261114.b64.part{i:02d}').read_bytes().strip() for i in range(1,33)),validate=True)
+        self.assertEqual(len(data),image.SIZE)
+        self.assertEqual(hashlib.sha256(data).hexdigest(),image.SHA256)
 
     def test_send_claim_commits_before_http_and_replay_does_not_send(self):
         def provider(*args):
