@@ -135,7 +135,11 @@ class V6PgOfferStore:
                 if row is None or click.slot_id not in (x[0] for x in row[0].options):
                     return "DENIED"
                 _, state, slot, selection_digest, _ = row
-                if state == "SELECTED" and (slot, selection_digest) == (
+                # Meta may redeliver the original first-click webhook even
+                # after the second click has been committed. Treat the exact
+                # same signed event as an idempotent replay in both states;
+                # never overwrite a different selection.
+                if state in ("SELECTED", "CONFIRMED") and (slot, selection_digest) == (
                         click.slot_id, click.event_digest):
                     return "SELECTION_REPLAY"
                 if state != "OFFERED":
