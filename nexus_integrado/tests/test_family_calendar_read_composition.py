@@ -78,8 +78,9 @@ class Tests(unittest.TestCase):
         self.assertIn('Escolha um horario',message)
         self.assertEqual(json.loads(session['offer_snapshot'])['options'][0][0],'slot')
         self.assertEqual(json.loads(session['offer_snapshot'])['options'][0][1],self.f.start.isoformat())
-        rows=plan['interactive']['action']['sections'][0]['rows']
-        self.assertEqual(rows[0]['title'],self.f.start.strftime('%d/%m/%y %H:%M:%S %z'))
+        buttons=plan['interactive']['action']['buttons']
+        from zoneinfo import ZoneInfo
+        self.assertEqual(buttons[0]['reply']['title'],self.f.start.astimezone(ZoneInfo('America/Sao_Paulo')).strftime('%d/%m às %H:%M'))
         self.assertEqual(self.pages,1,'Offer must use persisted evidence without Google I/O')
         # Google busy event removes the configured slot after a fresh snapshot.
         self.f.now+=timedelta(seconds=1)
@@ -144,7 +145,7 @@ class Tests(unittest.TestCase):
 
     def test_compact_slot_title_does_not_silently_drop_precision_or_fuse(self):
         from nexus_adaptacao.family_pilot_buttons import _slot_title
-        self.assertEqual(_slot_title('2026-10-27T12:34:56-03:00'),'27/10/26 12:34:56 -0300')
+        self.assertEqual(_slot_title('2026-10-27T12:34:56-03:00'),'27/10 às 12:34:56')
         for label in ('2026-10-27T12:34:56.123456+00:00','2026-10-27T12:34:56+00:00:30',
                       'an arbitrary long label that must not be truncated'):
             with self.subTest(label=label),self.assertRaises(ValueError):_slot_title(label)
