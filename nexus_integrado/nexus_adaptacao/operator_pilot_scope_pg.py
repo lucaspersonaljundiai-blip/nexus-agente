@@ -204,7 +204,7 @@ class ScopedOperatorHostBuilder:
             raise ValueError('Change operations require the shared run fence')
         self._changes=dict(cancel_enabled=cancel_enabled,reschedule_enabled=reschedule_enabled,
             run_window_required=cancel_enabled or reschedule_enabled)
-        if type(duration_seconds) is not int or duration_seconds not in (300,7200):raise ValueError('Explicit finite duration required')
+        if type(duration_seconds) is not int or duration_seconds not in (300,600,7200):raise ValueError('Explicit finite duration required')
         self.duration_seconds=duration_seconds
         self._admission=admission
         self._runtime,self._reader,self._connect,self._cipher,self._index,self._clock=runtime,reader,connect,cipher,index_key,clock
