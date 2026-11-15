@@ -1,0 +1,150 @@
+"""Disposable PostgreSQL tests for durable V6 WhatsApp two-click protocol.
+
+Never run against Render or another persistent database. No Meta or Google I/O.
+"""
+import json
+import os
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+
+from scripts.v6_existing_whatsapp_choice_bridge import V6SelectedSlot
+from scripts.v6_whatsapp_confirmation import V6SecondClick
+from scripts.v6_pg_offer_store import V6PgOfferStore
+
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+
+
+@unittest.skipUnless(psycopg and os.environ.get("V6_TEST_DATABASE_DSN"),
+                     "Exact disposable PostgreSQL database required")
+class V6PgOfferFlowTests(unittest.TestCase):
+    def setUp(self):
+        dsn = os.environ["V6_TEST_DATABASE_DSN"]
+        params = psycopg.conninfo.conninfo_to_dict(dsn)
+        expected = dict(host="localhost", port="5432", dbname="nexus_v6_ci",
+                        user="nexus_v6_ci")
+        if any(params.get(k) != v for k, v in expected.items()):
+            self.fail("Only the disposable NEXUS V6 CI database is permitted")
+        self.connect = lambda: psycopg.connect(
+            dsn, autocommit=False, connect_timeout=5)
+        self.run_id = "nia-v6-offer-ci01"
+        self.clinic = "ci-clinic"
+        self.sender = "a" * 64
+        self.selection_digest = "b" * 64
+        self.confirm_digest = "c" * 64
+        self.offer_ref = "ci-offer-1"
+        self.slot = "ci-slot-1"
+        self.now = datetime.now(timezone.utc)
+        self.options = [[self.slot, "2026-11-16T09:00:00+00:00"],
+                        ["ci-slot-2", "2026-11-16T10:00:00+00:00"]]
+        with self.connect() as conn:
+            conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
+                             nexus_v6_test.bookings, nexus_v6_test.runs""")
+            conn.execute("""INSERT INTO nexus_v6_test.runs
+                    (run_id, clinic_id, calendar_id, opens_at, closes_at,
+                     authority_until, fence_state, relay_enabled,
+                     consent_current, calendar_exclusive)
+                    VALUES (%s,%s,%s,%s,%s,%s,'RUNNING',TRUE,TRUE,TRUE)""",
+                         (self.run_id, self.clinic, "ci-calendar-test",
+                          self.now-timedelta(minutes=1),
+                          self.now+timedelta(minutes=30),
+                          self.now+timedelta(hours=1)))
+            conn.execute("""INSERT INTO nexus_v6_test.offers
+                    (run_id,clinic_id,sender_digest,offer_ref,
+                     expires_at,options_json)
+                    VALUES (%s,%s,%s,%s,%s,%s::jsonb)""",
+                         (self.run_id, self.clinic, self.sender,
+                          self.offer_ref, self.now+timedelta(minutes=10),
+                          json.dumps(self.options)))
+        self.store = V6PgOfferStore(
+            self.connect, run_id=self.run_id,
+            clinic_id=self.clinic, sender_digest=self.sender)
+
+    def selected(self, digest=None, slot=None):
+        return V6SelectedSlot(
+            self.run_id, self.clinic, self.sender,
+            digest or self.selection_digest, self.offer_ref,
+            slot or self.slot)
+
+    def confirmed(self, digest=None, slot=None, first=None):
+        return V6SecondClick(
+            self.run_id, self.clinic, self.sender,
+            self.offer_ref, slot or self.slot,
+            first or self.selection_digest,
+            digest or self.confirm_digest)
+
+    def test_two_distinct_durable_clicks_and_exact_replays(self):
+        offer = self.store.current(self.offer_ref)
+        self.assertEqual(offer.state, "OFFERED")
+        self.assertEqual(offer.offer.options[0][0], self.slot)
+        self.assertEqual(self.store.record_confirmation(self.confirmed()), "DENIED")
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTED")
+        after_first = self.store.current(self.offer_ref)
+        self.assertEqual(after_first.state, "SELECTED")
+        self.assertEqual(after_first.selection_event_digest, self.selection_digest)
+        self.assertEqual(self.store.record_selection(self.selected()),
+                         "SELECTION_REPLAY")
+        self.assertEqual(self.store.record_selection(
+            self.selected(digest="d" * 64)), "DENIED")
+        self.assertEqual(self.store.record_confirmation(self.confirmed()),
+                         "CONFIRMED_CLICK")
+        self.assertEqual(self.store.record_confirmation(self.confirmed()),
+                         "CONFIRMATION_REPLAY")
+        self.assertEqual(self.store.record_confirmation(
+            self.confirmed(digest="e" * 64)), "DENIED")
+        self.assertEqual(self.store.record_selection(self.selected()), "DENIED")
+        with self.connect() as conn:
+            row = conn.execute("""SELECT state,selected_slot,
+                selection_event_digest,confirmation_event_digest
+                FROM nexus_v6_test.offers WHERE run_id=%s""",
+                               (self.run_id,)).fetchone()
+            bookings = conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.bookings").fetchone()[0]
+        self.assertEqual(row, ("CONFIRMED", self.slot,
+                               self.selection_digest, self.confirm_digest))
+        self.assertEqual(bookings, 0, "Two clicks alone must not book Calendar")
+
+    def test_same_meta_event_cannot_confirm_both_steps(self):
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTED")
+        self.assertEqual(self.store.record_confirmation(
+            self.confirmed(digest=self.selection_digest)), "DENIED")
+        self.assertEqual(self.store.current(self.offer_ref).state, "SELECTED")
+
+    def test_wrong_slot_or_first_message_cannot_confirm(self):
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTED")
+        self.assertEqual(self.store.record_confirmation(
+            self.confirmed(slot="ci-slot-2")), "DENIED")
+        self.assertEqual(self.store.record_confirmation(
+            self.confirmed(first="f" * 64)), "DENIED")
+
+    def test_expiration_and_revocation_fail_closed(self):
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTED")
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET expires_at=CLOCK_TIMESTAMP()-INTERVAL '1 second'
+                WHERE run_id=%s""", (self.run_id,))
+        self.assertIsNone(self.store.current(self.offer_ref))
+        self.assertEqual(self.store.record_confirmation(self.confirmed()), "DENIED")
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET expires_at=CLOCK_TIMESTAMP()+INTERVAL '5 minutes'
+                WHERE run_id=%s""", (self.run_id,))
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET relay_enabled=FALSE WHERE run_id=%s""", (self.run_id,))
+        self.assertIsNone(self.store.current(self.offer_ref))
+        self.assertEqual(self.store.record_confirmation(self.confirmed()), "DENIED")
+
+    def test_concurrent_confirmations_only_one_transition(self):
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTED")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(self.store.record_confirmation,
+                                    [self.confirmed()] * 4))
+        self.assertEqual(results.count("CONFIRMED_CLICK"), 1, results)
+        self.assertEqual(results.count("CONFIRMATION_REPLAY"), 3, results)
+
+
+if __name__ == "__main__":
+    unittest.main()
