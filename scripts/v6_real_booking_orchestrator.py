@@ -32,7 +32,7 @@ def schedule_real_booking(request, *, admission, ledger, calendar):
     admission.authorize(req) verifies live DB clock/fence/lease/consent.
     ledger.claim(req) atomically reserves the slot and returns CLAIMED,
         CONFIRMED, or PENDING; unique keys: clinic+slot and operation_ref.
-    calendar.lookup(req) reads event by deterministic idempotency key.
+    calendar.lookup(req) returns ('FOUND', event_id), ('ABSENT_VERIFIED', None)\n        or ('UNKNOWN', None), based on a complete authorized readback.
     calendar.create(req) sends exactly one authorized provider WRITE.
     ledger.confirm(req, event_id) persists provider receipt idempotently.
     Any uncertain provider outcome stays PENDING; NEVER retry create.
@@ -42,9 +42,12 @@ def schedule_real_booking(request, *, admission, ledger, calendar):
         for v in vars(request).values()
     ) or not re.fullmatch(r"nia-pilot-[0-9]{8}-v6(?:-[a-z0-9]{4,20})?", request.run_id):
         return BookingState.REFUSED
-    if not admission.authorize(request):
-        return BookingState.REFUSED
-    claim = ledger.claim(request)
+    try:
+        if admission.authorize(request) is not True:
+            return BookingState.REFUSED
+        claim = ledger.claim(request)
+    except Exception:
+        return BookingState.PENDING_RECONCILIATION
     if claim == "CONFIRMED":
         return BookingState.CONFIRMED
     if claim != "CLAIMED":
@@ -54,17 +57,22 @@ def schedule_real_booking(request, *, admission, ledger, calendar):
         existing = calendar.lookup(request)
     except Exception:
         return BookingState.PENDING_RECONCILIATION
-    if existing is None:
-        # Only a verified absence permits the first provider attempt.
+    if existing == ('ABSENT_VERIFIED', None):
+        # Only an explicit, complete verified absence permits first WRITE.
         # The ledger must atomically mark WRITE_ATTEMPTED before network I/O.
-        if not ledger.mark_write_attempted(request):
+        try:
+            if ledger.mark_write_attempted(request) is not True:
+                return BookingState.PENDING_RECONCILIATION
+        except Exception:
             return BookingState.PENDING_RECONCILIATION
         try:
             event_id = calendar.create(request)
         except Exception:
             return BookingState.PENDING_RECONCILIATION
-    elif isinstance(existing, str) and existing:
-        event_id = existing
+    elif (isinstance(existing, tuple) and len(existing) == 2
+          and existing[0] == 'FOUND' and isinstance(existing[1], str)
+          and existing[1]):
+        event_id = existing[1]
     else:
         return BookingState.PENDING_RECONCILIATION
     if not isinstance(event_id, str) or not event_id:
