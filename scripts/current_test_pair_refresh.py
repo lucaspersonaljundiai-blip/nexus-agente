@@ -87,7 +87,7 @@ class RetainedClosedRefreshExclusion(ExistingTestWriteRefresh):
         cur.execute("SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE closes_at>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations) AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.fences WHERE state<>'CLOSED')")
         if cur.fetchone()!=(True,):raise PermissionError('Closed quiet custody required for second refresh round')
         cur.execute('SELECT generation,run_id FROM nexus_pilot_refresh_v1.fences WHERE group_id=%s AND clinic_id=%s',(self.custody.group,self.fields['clinic_id']))
-        if cur.fetchone()!=(4,self.retained_runs[-1][0]):raise PermissionError('Exact second closed generation required')
+        if cur.fetchone()!=(2*len(self.retained_runs),self.retained_runs[-1][0]):raise PermissionError('Exact second closed generation required')
         for table,column in (('public.trinity_test_booking_claim','clinic_id'),('public.nexus_family_calendar_writes','clinic_id'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.bookings','clinic')):
             cur.execute('SELECT NOT EXISTS(SELECT 1 FROM '+table+' WHERE '+column+'=%s)',(self.fields['clinic_id'],))
             if cur.fetchone()!=(True,):raise PermissionError('Prior effect requires reconciliation')
@@ -95,14 +95,14 @@ class RetainedClosedRefreshExclusion(ExistingTestWriteRefresh):
 
 class CurrentTestPairRefresh:
     def __init__(self,*,journal_round=1,retained_runs=None,**kwargs):
-        if type(journal_round) is not int or journal_round not in (1,2):raise PermissionError('Explicit bounded refresh round required')
+        if type(journal_round) is not int or journal_round not in (1,2,3):raise PermissionError('Explicit bounded refresh round required')
         self.journal_round=journal_round;self.retained_runs=retained_runs
-        self.table=TABLE if journal_round==1 else 'nexus_current_test_pair_refresh_v2.attempts'
-        self.ddl=DDL if journal_round==1 else DDL.replace('nexus_current_test_pair_refresh_v1','nexus_current_test_pair_refresh_v2')
+        self.table='nexus_current_test_pair_refresh_v'+str(journal_round)+'.attempts'
+        self.ddl=DDL.replace('nexus_current_test_pair_refresh_v1','nexus_current_test_pair_refresh_v'+str(journal_round))
         self.response_purpose='current-test-pair-response-v'+str(journal_round)
-        if journal_round==2:
+        if journal_round>1:
             from current_test_finite_custody import NextCurrentTestCustody
-            if type(retained_runs) is not tuple or len(retained_runs)!=2:raise PermissionError('Two known expired prior runs required')
+            if type(retained_runs) is not tuple or len(retained_runs)!=journal_round:raise PermissionError('Exact known expired prior runs required')
             self.custody=NextCurrentTestCustody(previous_run_id=retained_runs[-1][0],previous_deployment_ref=retained_runs[-1][1],retained_runs=retained_runs,**kwargs)
         else:
             if retained_runs is not None:raise PermissionError('Original refresh round cannot accept retained runs')
@@ -111,7 +111,7 @@ class CurrentTestPairRefresh:
         self.store,self.vault=self.custody.store,self.custody.vault
         self.read,self.write=self.custody.group,self.custody.write
         self.check=ExistingTestWriteRefresh(connect=self.connect,cipher=self.cipher,index=self.index,fields=self.fields,owner=self.owner)
-        if journal_round==2:
+        if journal_round>1:
             self.check=RetainedClosedRefreshExclusion(connect=self.connect,cipher=self.cipher,index=self.index,fields=self.fields,owner=self.owner)
             self.check.custody=self.custody;self.check.retained_runs=retained_runs
         self.nonce=secrets.token_bytes(32);self.started=False;self.claim_attempted=False;self.calls=0
@@ -136,9 +136,9 @@ class CurrentTestPairRefresh:
         result=common.metadata(cur,self.relations);cur.execute('SET LOCAL search_path=pg_catalog,public');return result
     def _guard(self,cur):
         self.check._exclusive(cur);self.custody._identity(cur);self.custody._private(cur)
-        if self.journal_round==2:
-            cur.execute('SELECT row_to_json(t)::text FROM '+TABLE+' t ORDER BY lane')
-            if cur.fetchall()!=self.previous_pair:raise PermissionError('Previous pair evidence changed')
+        for table,before in getattr(self,'previous_pairs',{}).items():
+            cur.execute('SELECT row_to_json(t)::text FROM '+table+' t ORDER BY lane FOR SHARE')
+            if cur.fetchall()!=before:raise PermissionError('Previous pair evidence changed')
         if self._authority(cur)!=self.authority or self._catalog(cur)!=self.catalog or self._rows(cur)!=self.current:raise PermissionError('Preflight authority or credential changed')
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
         if not self.initial<=now<self.until-timedelta(minutes=2):raise PermissionError('Preflight authority margin elapsed')
@@ -158,10 +158,12 @@ class CurrentTestPairRefresh:
                 self.check._exclusive(cur);self.custody._identity(cur);self.custody._private(cur)
                 cur.execute('SELECT state FROM '+PREVIOUS_WRITE+' WHERE id=1')
                 if cur.fetchone()!=('complete',):raise PermissionError('Previous WRITE attempt must be reconciled complete')
-                if self.journal_round==2:
-                    cur.execute('SELECT lane,state FROM '+TABLE+' ORDER BY lane')
-                    if cur.fetchall()!=[('read','complete'),('write','complete')]:raise PermissionError('First pair round must be known complete')
-                    cur.execute('SELECT row_to_json(t)::text FROM '+TABLE+' t ORDER BY lane');self.previous_pair=cur.fetchall()
+                self.previous_pairs={}
+                for prior in range(1,self.journal_round):
+                    table='nexus_current_test_pair_refresh_v'+str(prior)+'.attempts'
+                    cur.execute('SELECT lane,state FROM '+table+' ORDER BY lane FOR SHARE')
+                    if cur.fetchall()!=[('read','complete'),('write','complete')]:raise PermissionError('Every prior pair round must be known complete')
+                    cur.execute('SELECT row_to_json(t)::text FROM '+table+' t ORDER BY lane FOR SHARE');self.previous_pairs[table]=cur.fetchall()
                 before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True,retained_closed_run=self.retained_runs[-1][0] if self.retained_runs else None,retained_closed_count=len(self.retained_runs) if self.retained_runs else 1)
                 p,a=before['policy'],before['approved'];self.initial=before['now']
                 if any(getattr(p,k) is not True for k in ('write_enrollment_authorized','clinic_write_consented','create_authorized','refresh_authorized','cancel_authorized','reschedule_authorized')) or p.paused or p.revoked:raise PermissionError('Existing enabled WRITE policy required')
@@ -238,6 +240,9 @@ class CurrentTestPairRefresh:
                 # New transaction, no provider, writes or lock mutations.
                 self.custody._identity(cur)
                 if self._authority(cur)!=self.authority or self._catalog(cur)!=self.catalog or self._rows(cur,locking=False)!=self.current:raise PermissionError('Postcommit authority or stored pair changed')
+                for table,before in self.previous_pairs.items():
+                    cur.execute('SELECT row_to_json(t)::text FROM '+table+' t ORDER BY lane')
+                    if cur.fetchall()!=before:raise PermissionError('Prior refresh evidence changed after commit')
                 cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
                 if not self.initial<=now<self.until-timedelta(minutes=2) or min(datetime.fromisoformat(x['expires_at']) for x in self.old.values())<=now+timedelta(minutes=15):raise PermissionError('Postcommit coverage unconfirmed')
                 cur.execute('SELECT lane,state FROM '+self.table+' ORDER BY lane')
