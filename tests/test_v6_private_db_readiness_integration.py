@@ -37,6 +37,7 @@ class V6ReadinessIntegrationTests(unittest.TestCase):
         self.assertTrue(report["schema_present"])
         self.assertTrue(report["structure_verified"])
         self.assertTrue(report["permissions_verified"])
+        self.assertTrue(report["least_privilege_verified"])
         self.assertTrue(report["ready_for_review"])
         self.assertFalse(report["google_oauth_verified"])
         self.assertFalse(report["meta_delivery_verified"])
