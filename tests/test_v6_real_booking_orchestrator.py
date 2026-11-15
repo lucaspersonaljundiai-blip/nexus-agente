@@ -24,7 +24,7 @@ class Calendar:
     def __init__(self, existing=None, fail=False):
         self.existing, self.fail, self.calls = existing, fail, 0
     def lookup(self, req):
-        return self.existing
+        return ('FOUND', self.existing) if self.existing is not None else ('ABSENT_VERIFIED', None)
     def create(self, req):
         self.calls += 1
         if self.fail:
@@ -54,6 +54,19 @@ class RealBookingTests(unittest.TestCase):
     def test_missing_attempt_receipt_never_writes(self):
         cal = Calendar()
         self.assertEqual(schedule_real_booking(self.req, admission=Admission(), ledger=Ledger(attempted=False), calendar=cal), BookingState.PENDING_RECONCILIATION)
+        self.assertEqual(cal.calls, 0)
+
+    def test_unknown_readback_never_writes(self):
+        cal = Calendar()
+        cal.lookup = lambda req: ('UNKNOWN', None)
+        self.assertEqual(schedule_real_booking(self.req, admission=Admission(), ledger=Ledger(), calendar=cal), BookingState.PENDING_RECONCILIATION)
+        self.assertEqual(cal.calls, 0)
+
+    def test_ledger_failure_never_writes(self):
+        cal = Calendar()
+        ledger = Ledger()
+        ledger.claim = lambda req: (_ for _ in ()).throw(RuntimeError('db unavailable'))
+        self.assertEqual(schedule_real_booking(self.req, admission=Admission(), ledger=ledger, calendar=cal), BookingState.PENDING_RECONCILIATION)
         self.assertEqual(cal.calls, 0)
 
 
