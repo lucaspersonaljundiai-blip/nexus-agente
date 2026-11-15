@@ -1,0 +1,36 @@
+# ORÁCULO — triagem incremental de duas distribuidoras/fornecedoras odontológicas em SP (15/11/2026 ~08h54 BRT)
+<!-- ORACULO-QA-DENTCH-SAOJUDAS-20261115-0854 -->
+
+**Tipo:** evidência documental e reserva em **HOLD**, **não** autorização para contato nem inclusão no núcleo 10R+10A+10C. Este arquivo não substitui o painel de 30 nem os roteiros anteriores. Nenhuma empresa foi abordada.
+
+## 1. DENTCH Tecnologia Odontológica Ltda — Jundiaí/SP
+- **Identificação cadastral:** CNPJ **65.638.030/0001-73**, abertura **09/03/2026**, situação **ATIVA** na consulta divulgada em **12/10/2026**; localização **Avenida Benedicto Castilho de Andrade, 424, anexo 5, Eloy Chaves, Jundiaí/SP**. CNAE principal **3319-8/00 (manutenção e reparação)**; CNAE secundário **4645-1/01 (comércio atacadista de instrumentos e materiais para uso médico/hospitalar/laboratorial)**. Fonte: [Casa dos Dados](https://casadosdados.com.br/solucao/cnpj/dentch-tecnologia-odontologica-ltda-65638030000173). A [ficha cnpj.biz](https://cnpj.biz/65638030000173) corrobora identificação e localização.
+- **Contato corporativo publicado somente em diretório:** `contato@dentch.tech`. Não houve confirmação por domínio/site próprio nem teste de entrega.
+- **Alerta crítico:** o campo telefônico aparece literalmente como **"11 19962117"**, rotulado "Whatsapp" pelo agregador. A sequência é ambígua/curta para um celular brasileiro; **NÃO corrigir, completar ou transformar em WhatsApp validado**, tampouco enviar mensagem a número presumido.
+- **Qualificação:** empresa recém-aberta com atuação registral relacionada a equipamentos/insumos, **não** representante individual comprovado; ainda não há demonstração de relacionamento com gestores de clínicas, canal de parcerias ou atendimento real em WhatsApp. **HOLD; reserva documental**.
+
+## 2. Distribuidora Dental São Judas Ltda — São Paulo/SP
+- **Identificação cadastral:** CNPJ **63.748.436/0001-83**, fantasia **Dental São Judas**, abertura **19/11/2025**, situação **ATIVA** no cadastro disponibilizado, endereço **Av. Jabaquara, 2858, anexo 2860, loja 1, Mirandópolis, São Paulo/SP**. CNAE principal **4645-1/03 (comércio atacadista de produtos odontológicos)**. Fontes: [Casa dos Dados](https://casadosdados.com.br/solucao/cnpj/distribuidora-dental-sao-judas-ltda-63748436000183), [cnpj.biz](https://cnpj.biz/63748436000183) e [Econodata](https://www.econodata.com.br/consulta-empresa/63748436000183-distribuidora-dental-sao-judas-ltda).
+- **Telefone profissional em cadastro:** **(11) 2605-9701**, sem prova em canal próprio de que funcione como WhatsApp e sem identificação de atendente de parceria. **Não usar como WhatsApp confirmado** mesmo que um diretório acrescente ícone de WhatsApp.
+- **Roteamento de e-mail:** `potencya.contabil@gmail.com` aparece na ficha cadastral, mas **parece referir-se a escritório contábil** e não deve ser usado como destinatário comercial da Dental São Judas sem confirmação institucional. Não atribuir esse e-mail a gestor/representante.
+- **Qualificação:** atividade odontológica B2B e cidade corroboradas; atuação com proprietários de clínicas, site/WhatsApp próprio e receptividade à pesquisa **não comprovadas**. **HOLD; reserva documental**.
+
+## 3. Verificação contra repetição
+Antes de registrar, os **459 comentários da #168 e 457 da #169** foram consultados por **Dentch, domínio dentch.tech, CNPJ 65.638.030; Dental São Judas, CNPJ 63.748.436** sem correspondência textual. Isso **não exclui** eventual menção em anexos não indexados ou nomes indiretos. Portanto, estas são **2 pistas independentes em reservas HOLD**, não dois novos integrantes dos 10R, não duas pessoas representantes e não dois contatos aprovados para disparo. As 30 fichas originais e demais reservas, incluindo Jundental/Dental Genial, permanecem intactas. Não usar o prefixo R11 para evitar colisão com IDs do histórico.
+
+## 4. Úrsula — roteiros condicionais (NÃO ENVIAR)
+**DENTCH, somente depois de confirmar canal próprio e autorização individual:** "Olá, equipe Dentch! Sou Úrsula, da equipe do Projeto NEXUS Saúde, criado pelo Lucas. Estamos fazendo uma pesquisa voluntária sobre desafios administrativos de consultórios odontológicos, sem pedir nomes de clientes nem solicitar orçamento. Existe alguém da equipe que trabalhe com clínicas e aceite responder duas perguntas breves?"
+
+**Dental São Judas, somente após fonte própria de WhatsApp e autorização:** "Olá, equipe Dental São Judas! Sou Úrsula, do Projeto NEXUS Saúde, criado pelo Lucas. Estamos ouvindo fornecedores que atendem profissionais da odontologia sobre desafios de agenda e recepção, sem pedir dados de pacientes, contratação ou indicação de clientes. Alguém poderia conversar brevemente?"
+
+**Em eventual aceite:** (1) "Na experiência de vocês, qual dificuldade administrativa mais aparece nas clínicas, sem identificar clientes?" (2) "Faltas, remarcações e horário ocioso são prioridades ou há dores maiores?" Na recusa, **registrar NÃO RECONTATAR**. Nunca prometer comissões, patrocínios, clientes, integração ou IA homologada. Em caso de pedido de preço/parceria formal, encaminhar ao fundador **sem negociar**.
+
+**Portões obrigatórios:** linha comercial real do NEXUS (nunca linha de teste Meta) + autorização da empresa individual para **WhatsApp D0**, prova de envio real e sem objeção → **dois dias úteis completos** sem resposta/recusa → autorização **SEPARADA** para no máximo uma ligação humana durante expediente. Em 15/11 domingo nenhum D0 foi iniciado.
+
+## 5. Gmail realmente consultado nesta execução
+Perfil conector autenticado: **nexusia69@gmail.com**. Consulta de todos os recebimentos desde 14/11 (inclusive `in:anywhere`) e filtro de devoluções verificou **sem resposta humana comercial NOVA** nos resultados. Para o lote histórico #180, a pesquisa Gmail `in:sent after:2026/10/29 before:2026/10/31` retornou 51 enviados: **50 do lote em 29/10, um RD Saúde separado em 30/10**. As **50 threads do lote** foram lidas via conector (**50 resolvidas, 0 erros, 0 truncamentos**). Somente: negativa humana **ANTIGA** Cantina Jundiaiense (05/11) e bounce técnico **ANTIGO** Madero nessa amostra; bounce **ANTIGO** Eccho foi emitido em thread DSN à parte, já documentado #180. Ommed `partners@ommed.com` teve DSN **já registrado** na #67 em 15/11 (~06h07 BRT): **fora dos 50 da #180**, não recontar. Respostas automáticas RD Saúde e mensagens de campanhas de clínicas ficam separadas. **50 SENT não comprovam 50 entregas, respostas ou interessados.** Por orientação, **não criar comentário repetitivo de zero na #180**.
+
+## 6. Resultado versus plano
+**Executado:** leitura de #168/#169/#180 e comentários, pesquisa na web em fontes públicas e de CNPJ, deduplicação por entidade/CNPJ, identificação de duas reservas HOLD, rascunhos de WhatsApp e ligação, auditoria do Gmail incluindo 50/50 threads históricas e criação deste dossiê. **Não executado:** contato direto, telefonema, e-mail comercial, gastos, aceite de termos, proposta vinculante, treinamento presencial, trabalho comprovado por agentes separados.
+
+**Próximo passo:** preservar prioridade anterior **A01 Consultiva, A02 Planemp, A03 Insight e R22 Ferraz em Jundiaí**; buscar fonte institucional verdadeira para Dentch e Dental São Judas antes de possível promoção de HOLD, especialmente corrigindo ambiguidade do telefone e e-mail inadequado.
