@@ -50,6 +50,60 @@ class V6ReadinessIntegrationTests(unittest.TestCase):
         self.assertFalse(row[1], "runtime must not CREATE in the schema")
         self.assertFalse(row[2], "runtime must not DELETE run records")
 
+    def test_fifth_future_table_never_inherits_permissions(self):
+        # Destructive fixtures are allowed only in the CI database whose
+        # host/name/user were checked in setUp; no Render credentials are used.
+        with self.connect() as conn:
+            conn.execute("""CREATE TABLE nexus_v6_test.audit_private_future
+                           (audit_id TEXT PRIMARY KEY)""")
+        try:
+            with self.connect_runtime() as conn:
+                rights = conn.execute("""SELECT
+                    has_table_privilege(current_user,
+                        'nexus_v6_test.audit_private_future', 'SELECT'),
+                    has_table_privilege(current_user,
+                        'nexus_v6_test.audit_private_future', 'INSERT'),
+                    has_table_privilege(current_user,
+                        'nexus_v6_test.audit_private_future', 'UPDATE')
+                    """).fetchone()
+            self.assertEqual(rights, (False, False, False),
+                             "Never auto-grant a future audit table")
+            # An inaccessible fifth table does not invent extra privileges.
+            self.assertTrue(inspect_private_v6_db(
+                self.connect_runtime,
+                expected_database="nexus_v6_ci")["ready_for_review"])
+            with self.connect() as conn:
+                conn.execute("""GRANT SELECT ON nexus_v6_test.audit_private_future
+                             TO nexus_v6_runtime""")
+            report = inspect_private_v6_db(
+                self.connect_runtime, expected_database="nexus_v6_ci")
+            self.assertFalse(report["ready_for_review"],
+                             "Probe must reject an accessible unlisted table")
+            self.assertFalse(report["least_privilege_verified"])
+        finally:
+            with self.connect() as conn:
+                conn.execute("DROP TABLE nexus_v6_test.audit_private_future")
+
+    def test_default_grant_on_future_tables_fails_closed(self):
+        with self.connect() as conn:
+            conn.execute("""ALTER DEFAULT PRIVILEGES
+                IN SCHEMA nexus_v6_test GRANT SELECT, INSERT, UPDATE
+                ON TABLES TO nexus_v6_runtime""")
+        try:
+            report = inspect_private_v6_db(
+                self.connect_runtime, expected_database="nexus_v6_ci")
+            self.assertFalse(report["ready_for_review"],
+                             "A latent default grant cannot pass readiness")
+            self.assertFalse(report["least_privilege_verified"])
+        finally:
+            with self.connect() as conn:
+                conn.execute("""ALTER DEFAULT PRIVILEGES
+                    IN SCHEMA nexus_v6_test REVOKE SELECT, INSERT, UPDATE
+                    ON TABLES FROM nexus_v6_runtime""")
+        self.assertTrue(inspect_private_v6_db(
+            self.connect_runtime, expected_database="nexus_v6_ci")[
+                "ready_for_review"])
+
     def test_wrong_database_fails_closed(self):
         report = inspect_private_v6_db(
             self.connect, expected_database="unrelated_database")
