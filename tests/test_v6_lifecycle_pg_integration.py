@@ -73,6 +73,57 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
         self.assertFalse(self.manager.close_empty_once(self.run_id))
         self.assertEqual(self.manager.status(self.run_id)["fence_state"], "RUNNING")
 
+    def test_watchdog_closes_expired_empty_run(self):
+        self.insert_run()
+        result = self.manager.sweep_expired_once()
+        self.assertEqual(result, {
+            "scanned": 1, "held": 1, "closed_empty": 1,
+            "held_used_or_leased": 0,
+        })
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "CLOSED")
+        self.assertEqual(self.manager.sweep_expired_once()["scanned"], 0)
+
+    def test_watchdog_holds_used_run_and_never_retries(self):
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,state,
+                 write_attempted_at)
+                VALUES (%s,'ci-clinic','ci-calendar','ci-unknown','ci-slot',
+                        'WRITE_ATTEMPTED',CLOCK_TIMESTAMP())""", (self.run_id,))
+        result = self.manager.sweep_expired_once()
+        self.assertEqual(result["held_used_or_leased"], 1)
+        self.assertEqual(result["closed_empty"], 0)
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "HOLD")
+        self.assertFalse(self.manager.close_empty_once(self.run_id))
+
+    def test_active_lease_prevents_closure_until_explicit_release(self):
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.leases (run_id,lease_ref,state)
+                         VALUES (%s,'ci-lease-01','ACTIVE')""",
+                         (self.run_id,))
+        self.assertTrue(self.manager.expire_once(self.run_id))
+        self.assertFalse(self.manager.close_empty_once(self.run_id))
+        self.assertEqual(self.manager.sweep_expired_once()["closed_empty"], 0)
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.leases
+                         SET state='RELEASED', released_at=CLOCK_TIMESTAMP()
+                         WHERE run_id=%s AND lease_ref='ci-lease-01'""",
+                         (self.run_id,))
+        self.assertTrue(self.manager.close_empty_once(self.run_id))
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "CLOSED")
+
+    def test_watchdog_ignores_unexpired_run(self):
+        self.insert_run(expired=False)
+        self.assertEqual(self.manager.sweep_expired_once()["scanned"], 0)
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "RUNNING")
+
+    def test_watchdog_rejects_invalid_batch_size(self):
+        from scripts.v6_pg_lifecycle import V6LifecycleRejected
+        with self.assertRaises(V6LifecycleRejected):
+            self.manager.sweep_expired_once(max_runs=0)
+
 
 if __name__ == "__main__":
     unittest.main()
