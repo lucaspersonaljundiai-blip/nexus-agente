@@ -99,8 +99,10 @@ def _config(env, clinic, sender):
     audio.require(clinic == 'nexus-piloto'
         and type(sender) is str and operator._PHONE.fullmatch(sender) is not None)
     owner = env.get('NEXUS_META_ALLOWED_TEST_SENDER')
+    from .solo_test_recipient_policy import permits_owner_patient
     audio.require(type(owner) is str and operator._PHONE.fullmatch(owner) is not None
-        and not hmac.compare_digest(owner, sender))
+        and (not hmac.compare_digest(owner, sender)
+             or permits_owner_patient(env,clinic_id=clinic,sender=sender)))
     audio.require(env.get('NEXUS_META_TEST_PHONE_NUMBER_ID') == audio.PHONE)
     key = env.get('NEXUS_META_EVENT_DIGEST_KEY', '')
     audio.require(type(key) is str and len(key.encode()) >= 32)
