@@ -93,6 +93,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.second_digest = "c" * 64
         self.offer_ref = "ci-offer-1"
         self.slot_id = "ci-slot-1"
+        self.slot_start = self.now + timedelta(hours=2)
         self.expires = self.now + timedelta(minutes=10)
         with self.connect() as conn:
             conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
@@ -111,7 +112,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
                 VALUES (%s,%s,%s,%s,%s,%s::jsonb)""",
                 (self.run_id, self.clinic_id, self.sender_digest,
                  self.offer_ref, self.expires,
-                 json.dumps([[self.slot_id, "2026-11-16T09:00:00+00:00"]])))
+                 json.dumps([[self.slot_id, self.slot_start.isoformat()]])))
         self.offers = V6PgOfferStore(
             self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
             sender_digest=self.sender_digest)
@@ -121,7 +122,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         offer = V6Offer(
             self.run_id, self.clinic_id, self.sender_digest,
             self.offer_ref, self.expires,
-            ((self.slot_id, "2026-11-16T09:00:00+00:00"),))
+            ((self.slot_id, self.slot_start.isoformat()),))
         self.req = confirmed_request(
             StoredOffer(offer, "CONFIRMED", self.slot_id,
                         self.first_digest, self.second_digest))
@@ -131,8 +132,8 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
             "ci-professional", "ci-unit",
             self.req.run_id + ":" + self.req.operation_ref,
             self.req.operation_ref, "create",
-            self.now+timedelta(hours=2),
-            self.now+timedelta(hours=2, minutes=30))
+            self.slot_start,
+            self.slot_start+timedelta(minutes=30))
         self.google = FakeGoogle(self.intent)
         self.approved = [True]
         grant = TestCalendarGrant(
@@ -243,6 +244,56 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.executor.run_once(), Outcome.CONFIRMED)
         self.assertEqual(self.google.posts, 1)
         self.assertEqual(self.booking_count(), 1)
+
+    def test_calendar_time_mismatch_never_claims_or_posts(self):
+        """Two valid clicks cannot authorize a different appointment time."""
+        from dataclasses import replace
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        wrong = replace(self.intent,
+                        start=self.intent.start + timedelta(minutes=15),
+                        end=self.intent.end + timedelta(minutes=15))
+        self.executor._resolve = lambda req: wrong
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.booking_count(), 0)
+        self.assertEqual(self.google.posts, 0)
+
+    def test_offer_time_changed_during_remote_get_blocks_post(self):
+        """A stale offered-time snapshot cannot authorize Calendar WRITE."""
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        seen = [0]
+
+        def alter_selected_time_after_first_get(request):
+            if request.method == "GET":
+                seen[0] += 1
+                if seen[0] == 1:
+                    changed = (self.slot_start + timedelta(hours=1)).isoformat()
+                    with self.connect() as conn:
+                        conn.execute("""UPDATE nexus_v6_test.offers
+                            SET options_json=%s::jsonb
+                            WHERE run_id=%s AND offer_ref=%s""",
+                            (json.dumps([[self.slot_id, changed]]),
+                             self.run_id, self.offer_ref))
+
+        self.google.on_request = alter_selected_time_after_first_get
+        self.assertEqual(self.executor.run_once(), Outcome.PENDING)
+        self.assertEqual(seen[0], 1)
+        self.assertEqual(self.booking_count(), 1)
+        self.assertEqual(self.google.posts, 0)
+
+    def test_non_iso_offer_time_is_rejected_before_claim(self):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET options_json=%s::jsonb
+                WHERE run_id=%s AND offer_ref=%s""",
+                (json.dumps([[self.slot_id, "amanha as 9h"]]),
+                 self.run_id, self.offer_ref))
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+        self.assertEqual(self.booking_count(), 0)
 
     def test_professional_authority_is_required(self):
         self.assertEqual(self.click_first(), "SELECTED")
