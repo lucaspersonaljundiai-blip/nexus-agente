@@ -31,8 +31,6 @@ jobs:
           python-version: '3.12'
       - name: Verify V6 pure unit contracts (no secrets or providers)
         run: |
-          python -m unittest -v \
-            tests.test_v6_private_executor \
-            tests.test_v6_real_booking_orchestrator \
-            tests.test_finite_test_admission_policy \
-            tests.test_used_custody_close_gate
+          python -m unittest discover -s tests -p 'test_v6_*.py' -v
+          python -m unittest discover -s tests -p 'test_finite_test_admission_policy.py' -v
+          python -m unittest discover -s tests -p 'test_used_custody_close_gate.py' -v
