@@ -577,9 +577,11 @@ def _patient_turn(cur, clinic: str, digest: str, text: str,
             return fresh_menu('Esse horario mudou ou ficou indisponivel. Escolha novamente. ')
         session["selected_slot"] = slot
         session["stage"] = "confirm"
-        response = f"SIMULACAO: confirmar {label}?"
+        from .family_pilot_buttons import format_slot_label
+        display_label=format_slot_label(label)
+        response = f"SIMULACAO: confirmar {display_label}?"
         if _calendar is not None:
-            response = f'Solicitar reserva de teste para {label}? A confirmacao depende da agenda.'
+            response = f'Solicitar reserva de teste para {display_label} (horário de Brasília)? A confirmação depende da agenda.'
         from .family_pilot_buttons import build_slot_confirmation
         reply_plan.update(build_slot_confirmation(response,
             _offer_code(offer, slot, "confirm", digest_key),
