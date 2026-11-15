@@ -1,0 +1,36 @@
+name: NEXUS V6 isolated unit checks
+
+on:
+  push:
+    branches:
+      - fix/v5-used-custody-reconciliation-20261115
+  pull_request:
+    paths:
+      - 'scripts/v6_real_booking_orchestrator.py'
+      - 'scripts/run_v6_private_executor.py'
+      - 'scripts/finite_test_admission_policy.py'
+      - 'scripts/used_custody_close_gate.py'
+      - 'tests/test_v6_*.py'
+      - 'tests/test_finite_test_admission_policy.py'
+      - 'tests/test_used_custody_close_gate.py'
+      - '.github/workflows/nexus-v6-unit-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  v6-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify V6 pure unit contracts (no secrets or providers)
+        run: |
+          python -m unittest discover -s tests -p 'test_v6_*.py' -v
+          python -m unittest discover -s tests -p 'test_finite_test_admission_policy.py' -v
+          python -m unittest discover -s tests -p 'test_used_custody_close_gate.py' -v
