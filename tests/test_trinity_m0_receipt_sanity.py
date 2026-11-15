@@ -1,0 +1,96 @@
+"""Only synthetic evidence; no provider, database, Render, or patient data."""
+
+from datetime import datetime, timedelta, timezone
+import importlib.util
+from pathlib import Path
+import unittest
+
+MODULE = Path(__file__).resolve().parents[1] / "tools" / "trinity_m0_receipt_sanity.py"
+spec = importlib.util.spec_from_file_location("trinity_m0_receipt_sanity", MODULE)
+checker = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(checker)
+SHA = "b" * 40
+RUN = "test-run-20261115-v4"
+START = datetime(2026, 11, 15, 2, 56, tzinfo=timezone.utc)
+
+
+def iso(m):
+    return (START + timedelta(minutes=m)).isoformat()
+
+
+def fixture():
+    events = []
+    for i, stage in enumerate(checker.STAGES):
+        ev = {
+            "stage": stage,
+            "run_id": RUN,
+            "source_sha": SHA,
+            "outcome": "observed",
+            "occurred_at_utc": iso(i * 0.25),
+            "receipt_url": "https://github.com/example/test/issues/1#issuecomment-1",
+        }
+        if stage in checker.DECISION_STAGES:
+            ev.update(offer_ref="synthetic-offer", slot_ref="synthetic-slot")
+        if stage == "offer":
+            ev.update(ttl_seconds=300, expires_at_utc=iso(2.5))
+        events.append(ev)
+    return {"run_id": RUN, "source_sha": SHA, "environment": "TEST", "events": events}
+
+
+class ReceiptSanityTest(unittest.TestCase):
+    def test_complete_packet_is_only_consistent_not_homologated(self):
+        result = checker.inspect(fixture())
+        self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+        self.assertFalse(result["m0_homologated"])
+
+    def test_missing_calendar_event_is_incomplete(self):
+        packet = fixture()
+        packet["events"] = [x for x in packet["events"] if x["stage"] != "calendar_event_visible"]
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("calendar_event_visible", result["missing_stages"])
+
+    def test_cross_run_contamination_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][0]["run_id"] = "another-run"
+        result = checker.inspect(packet)
+        self.assertIn("cross_run_or_source_evidence", result["issues"])
+        self.assertEqual(result["classification"], "INCONSISTENT")
+
+    def test_slot_substitution_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][5]["slot_ref"] = "different-slot"
+        result = checker.inspect(packet)
+        self.assertIn("offer_or_slot_changed_between_decisions", result["issues"])
+
+    def test_missing_confirmation_never_counts_as_two_decisions(self):
+        packet = fixture()
+        packet["events"] = [x for x in packet["events"] if x["stage"] != "confirmation"]
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+
+    def test_confirmation_at_expiry_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][5]["occurred_at_utc"] = iso(2.5)
+        result = checker.inspect(packet)
+        self.assertIn("confirmation_at_or_after_expiry", result["issues"])
+
+    def test_source_mismatch_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][8]["source_sha"] = "a" * 40
+        self.assertEqual(checker.inspect(packet)["classification"], "INCONSISTENT")
+
+    def test_unknown_fields_never_leak_to_output(self):
+        packet = fixture()
+        packet["events"][0]["patient_phone"] = "SECRET_PHONE_NOT_PRINT"
+        packet["access_token"] = "SECRET_TOKEN_NOT_PRINT"
+        result = str(checker.inspect(packet))
+        self.assertNotIn("SECRET_", result)
+
+    def test_no_extra_g07_doctor_message_or_g08_required(self):
+        packet = fixture()
+        self.assertEqual(checker.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+
+
+if __name__ == "__main__":
+    unittest.main()
