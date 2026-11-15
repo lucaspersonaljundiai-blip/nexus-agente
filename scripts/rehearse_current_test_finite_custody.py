@@ -38,7 +38,7 @@ class Custody(unittest.TestCase):
             acl.insert(con,'public.nexus_family_pilot_window',dict(clinic_id=fields['clinic_id'],opens_at=now-timedelta(minutes=20),closes_at=now-timedelta(minutes=15),duration_seconds=300))
     def job(self):return CurrentTestCustody(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=TARGET,digest_key=KEY,run_id='fixture-solo-run-0001',deployment_ref='d'*40,owner=acl.OWNER)
     def prepare(self,job):return job.prepare_once(opens_at=self.now+timedelta(minutes=4))
-    def replace_configuration(self,*,change_eligibility=False):
+    def replace_configuration(self,*,change_eligibility=False,revision_gap=1):
         from nexus_adaptacao.google_approved_service_config_pg import _canonical,_content_data,_instant
         job=self.job();store=job.store
         with acl.owner() as con:
@@ -48,7 +48,7 @@ class Custody(unittest.TestCase):
             rules['candidates'][0]['start']=(self.now+timedelta(minutes=45)).isoformat(timespec='microseconds')
             rules['candidates'][0]['end']=(self.now+timedelta(minutes=60)).isoformat(timespec='microseconds')
             if change_eligibility:rules['requires_human_approval']=True
-            payload.update(revision=row[0]+1,supersedes_revision=row[0],approved_at=_instant(self.now))
+            payload.update(revision=row[0]+revision_gap,supersedes_revision=row[0],approved_at=_instant(self.now))
             raw=_canonical(payload).encode();digest=hashlib.sha256(raw).digest()
             con.execute('INSERT INTO nexus_approved_service_config_v1.revisions(binding_hash,revision,source_ref,config_digest,valid_from,valid_until,approved_at,supersedes_revision,key_id,nonce,ciphertext) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)',(self.case.ch,payload['revision'],payload['source_ref'],digest,datetime.fromisoformat(content['effective_from']),datetime.fromisoformat(content['valid_until']),self.now,row[0],*self.case.cipher.seal('approved-service-config-v1',self.case.ch,raw)))
             con.execute('UPDATE nexus_approved_service_config_v1.heads SET revision=%s WHERE binding_hash=%s',(payload['revision'],self.case.ch))
@@ -62,6 +62,15 @@ class Custody(unittest.TestCase):
             new=con.execute('SELECT revision,valid_until FROM nexus_operator_pilot_scope_v1.scopes').fetchone()
             self.assertGreater(new[0],old[0]);self.assertEqual(new[1],old[1])
             self.assertEqual(con.execute('SELECT row_to_json(p)::text FROM nexus_google_write_policy_v1.policies p').fetchall(),policy)
+    def test_aborted_sequence_gap_keeps_exact_immediate_predecessor(self):
+        self.replace_configuration(revision_gap=3)
+        job=self.job();receipt=self.prepare(job);job.heartbeat()
+        self.assertTrue(receipt['scope_config_pin_updated'])
+    def test_two_committed_replacements_cannot_skip_scope_predecessor(self):
+        self.replace_configuration();self.replace_configuration()
+        with self.assertRaises(PermissionError):self.prepare(self.job())
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(0,))
     def test_changed_approval_semantics_cannot_rebind(self):
         self.replace_configuration(change_eligibility=True)
         with acl.owner() as con:old=con.execute('SELECT row_to_json(s)::text FROM nexus_operator_pilot_scope_v1.scopes s').fetchall()
