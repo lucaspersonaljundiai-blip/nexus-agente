@@ -86,6 +86,39 @@ class V6PgLifecycle:
                         RETURNING run_id""", (run_id,))
             return cur.fetchone() is not None
 
+    def close_resolved_once(self, run_id):
+        """Close a held run with only durably CONFIRMED bookings and no leases.
+
+        Confirmed receipts and event binding must have been independently
+        validated by the trusted private Calendar adapter before persistence.
+        This routine NEVER treats ATTEMPTED, CLAIMED or UNKNOWN as resolved.
+        It does not delete appointments or contact Google.
+        """
+        self._id(run_id)
+        with self._transaction() as cur:
+            cur.execute("""SELECT fence_state, relay_enabled
+                        FROM nexus_v6_test.runs WHERE run_id=%s FOR UPDATE""",
+                        (run_id,))
+            if cur.fetchone() != ("HOLD", False):
+                return False
+            cur.execute("""SELECT 1 FROM nexus_v6_test.leases
+                        WHERE run_id=%s AND state='ACTIVE' LIMIT 1""",
+                        (run_id,))
+            if cur.fetchone() is not None:
+                return False
+            cur.execute("""SELECT 1 FROM nexus_v6_test.bookings
+                        WHERE run_id=%s AND (
+                            state<>'CONFIRMED' OR event_id IS NULL)
+                        LIMIT 1""", (run_id,))
+            if cur.fetchone() is not None:
+                return False
+            cur.execute("""UPDATE nexus_v6_test.runs
+                        SET fence_state='CLOSED'
+                        WHERE run_id=%s AND fence_state='HOLD'
+                          AND relay_enabled=FALSE
+                        RETURNING run_id""", (run_id,))
+            return cur.fetchone() is not None
+
     def sweep_expired_once(self, *, max_runs=50):
         """One bounded private watchdog pass, without provider calls.
 
@@ -112,13 +145,15 @@ class V6PgLifecycle:
                                 (run_id,))
                     held += 1
                 cur.execute("""SELECT 1 FROM nexus_v6_test.bookings
-                            WHERE run_id=%s LIMIT 1""", (run_id,))
-                booking_exists = cur.fetchone() is not None
+                            WHERE run_id=%s AND (
+                                state<>'CONFIRMED' OR event_id IS NULL)
+                            LIMIT 1""", (run_id,))
+                unresolved_exists = cur.fetchone() is not None
                 cur.execute("""SELECT 1 FROM nexus_v6_test.leases
                             WHERE run_id=%s AND state='ACTIVE' LIMIT 1""",
                             (run_id,))
                 lease_exists = cur.fetchone() is not None
-                if booking_exists or lease_exists:
+                if unresolved_exists or lease_exists:
                     used += 1
                     continue
                 cur.execute("""UPDATE nexus_v6_test.runs
