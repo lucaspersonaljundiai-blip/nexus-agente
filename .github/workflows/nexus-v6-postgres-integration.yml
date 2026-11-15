@@ -1,0 +1,59 @@
+name: NEXUS V6 PostgreSQL disposable integration
+on:
+  push:
+    branches:
+      - feature/v6-independent-pilot-20261115
+    paths:
+      - 'scripts/v6_pg_ledger.py'
+      - 'scripts/v6_independent_booking.py'
+      - 'migrations/v6_independent_test_schema.sql'
+      - 'tests/test_v6_pg_integration.py'
+      - '.github/workflows/nexus-v6-postgres-integration.yml'
+  pull_request:
+    paths:
+      - 'scripts/v6_pg_ledger.py'
+      - 'scripts/v6_independent_booking.py'
+      - 'migrations/v6_independent_test_schema.sql'
+      - 'tests/test_v6_pg_integration.py'
+      - '.github/workflows/nexus-v6-postgres-integration.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  disposable-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nexus_v6_ci
+          POSTGRES_PASSWORD: disposable_ci_password_only
+          POSTGRES_DB: nexus_v6_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_v6_ci -d nexus_v6_ci"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGPASSWORD: disposable_ci_password_only
+      V6_TEST_DATABASE_DSN: postgresql://nexus_v6_ci:disposable_ci_password_only@localhost:5432/nexus_v6_ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned PostgreSQL test driver
+        run: python -m pip install --disable-pip-version-check "psycopg[binary]==3.2.13"
+      - name: Apply isolated V6 schema to ephemeral database ONLY
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U nexus_v6_ci -d nexus_v6_ci -f migrations/v6_independent_test_schema.sql
+      - name: Test real transactions, duplicate suppression and concurrent claims
+        run: |
+          python -m unittest discover -s tests -p 'test_v6_pg_integration.py' -v
