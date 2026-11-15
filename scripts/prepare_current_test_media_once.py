@@ -73,7 +73,7 @@ def main():
         fields=common.scope.load_binding();target=env['NEXUS_SOLO_TEST_RECIPIENT']
         if (fields['clinic_id']!='nexus-piloto' or target!=env['NEXUS_META_ALLOWED_TEST_SENDER']
             or env.get('NEXUS_META_TEST_PHONE_NUMBER_ID')!=audio.PHONE
-            or json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'])!={fields['clinic_id']:audio.PHONE}):raise PermissionError()
+            or json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'],object_pairs_hook=operator._pairs)!={fields['clinic_id']:audio.PHONE}):raise PermissionError()
         digest=env['NEXUS_META_EVENT_DIGEST_KEY'].encode();dsn=env['PILOT_DATABASE_ADMIN_DSN']
         key=base64.b64decode(env['PILOT_BROWSER_ENCRYPTION_KEY_B64'],validate=True)
         index=base64.b64decode(env['PILOT_BROWSER_INDEX_KEY_B64'],validate=True)
@@ -98,7 +98,7 @@ def main():
         recipient=operator._digest(config,'operator-recipient',fields['clinic_id'],target)
         def guard(cur):
             job._identity(cur);job._quiet_preparation(cur)
-            cur.execute("SELECT current_database()=%s AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,))
+            cur.execute("SELECT current_database()=%s AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,))
             if cur.fetchone()!=(True,):raise PermissionError()
             cur.execute('SELECT role,contact_digest,consent_confirmed FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s FOR SHARE',(fields['clinic_id'],))
             if cur.fetchall()!=[('PAI',job.target_digest,True)]:raise PermissionError()
