@@ -216,14 +216,15 @@ class CurrentTestCustody:
         return self.gate.attest_ready(self.nonce,self.verify_current)
 
     def verify_retained_chain(self,cur,runs):
-        if (type(runs) is not tuple or not 1<=len(runs)<=3
+        if (type(runs) is not tuple or not 1<=len(runs)<=4
             or any(type(r) is not tuple or len(r)!=2 or not re.fullmatch('[A-Za-z0-9_-]{16,128}',r[0]) or not re.fullmatch('[0-9a-f]{40}',r[1]) for r in runs)
             or len({r[0] for r in runs})!=len(runs)):
             raise PermissionError('Exact bounded retained chain required')
         cur.execute('SELECT count(*) FROM '+APPROVAL)
         if cur.fetchone()!=(len(runs),):raise PermissionError('Unexpected retained approval')
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
-        for run,ref in runs:
+        for position,(run,ref) in enumerate(runs):
+            duration=600 if position==3 else 300
             cur.execute('''SELECT a.group_id,a.read_binding_hash,a.write_binding_hash,a.deployment_ref,
                 a.execution_claim_nonce,a.execution_claimed_at,a.approved_until,a.run_opens_at,a.run_closes_at,
                 a.authority_valid_until,a.read_authorized,a.write_authorized,a.revoked,
@@ -235,8 +236,8 @@ class CurrentTestCustody:
             if (r is None or any(bytes(r[i])!=v for i,v in ((0,self.group),(1,self.group),(2,self.write)))
                 or r[3]!=ref or type(r[4]) is not str or not re.fullmatch('[0-9a-f]{64}',r[4])
                 or r[5] is None or not r[5]<r[8] or r[6]!=r[8]
-                or r[8]-r[7]!=timedelta(minutes=5) or not r[9]<=now
-                or r[10:13]!=(True,True,False) or r[13:]!=(r[7],r[8],300)):
+                or r[8]-r[7]!=timedelta(seconds=duration) or not r[9]<=now
+                or r[10:13]!=(True,True,False) or r[13:]!=(r[7],r[8],duration)):
                 raise PermissionError('Retained claim/history is not known expired')
 
     def close_expired_unused_once(self,*,expected_opens_at,expected_closes_at,expected_deployment_ref,retained_runs=None):
@@ -285,14 +286,14 @@ class CurrentTestCustody:
                 or type(row[0]) is not int or row[0]<1
                 or (row[7],row[8],row[10])!=(expected_opens_at,expected_closes_at,expected_deployment_ref)
                 or row[4]!=expected_closes_at or row[5] is None or not row[5]<=row[4]<=now
-                or not row[9]<=now or row[8]-row[7]!=timedelta(minutes=5)
+                or not row[9]<=now or row[8]-row[7]!=timedelta(seconds=self.duration_seconds)
                 or not re.fullmatch('[0-9a-f]{40}',expected_deployment_ref)
                 or any(type(row[i]) is not str or not re.fullmatch('[0-9a-f]{64}',row[i]) for i in (6,11,18))
                 or row[12] is None or not row[12]<row[8]
                 or bytes(row[13])!=self.group or bytes(row[14])!=self.write
                 or row[15:18]!=(True,True,False)
-                or row[19:23]!=(expected_opens_at,expected_closes_at,300,self.run_id)
-                or row[23:26]!=(expected_opens_at,expected_closes_at,300)):
+                or row[19:23]!=(expected_opens_at,expected_closes_at,self.duration_seconds,self.run_id)
+                or row[23:26]!=(expected_opens_at,expected_closes_at,self.duration_seconds)):
                 raise PermissionError('Exact expired unused custody evidence required')
             cur.execute('SELECT NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations)')
             if cur.fetchone()!=(True,):raise PermissionError('Unresolved operation retained')
@@ -352,13 +353,14 @@ class NextCurrentTestCustody(CurrentTestCustody):
             JOIN public.nexus_family_pilot_window_history h ON (h.clinic_id,h.run_id)=(f.clinic_id,f.run_id)
             WHERE f.group_id=%s AND f.clinic_id=%s AND f.run_id=%s''',(self.group,self.fields['clinic_id'],self.previous_run_id))
         r=cur.fetchone()
+        previous_duration=600 if len(self.retained_runs)==4 else 300
         if (r is None or r[0]!='CLOSED' or r[1]!=2*len(self.retained_runs) or r[2] is None or r[3] is None
             or not r[3]<=r[24] or r[4]!=r[10] or not r[11]<=r[24]
             or r[5:9]!=(None,None,False,False) or r[12]!=self.previous_deployment_ref
             or r[13] is None or r[14] is None or not r[14]<r[10]
             or bytes(r[15])!=self.group or bytes(r[16])!=self.write
-            or r[17:21]!=(r[9],r[10],300,self.previous_run_id)
-            or r[21:24]!=(r[9],r[10],300) or r[10]-r[9]!=timedelta(minutes=5)):
+            or r[17:21]!=(r[9],r[10],previous_duration,self.previous_run_id)
+            or r[21:24]!=(r[9],r[10],previous_duration) or r[10]-r[9]!=timedelta(seconds=previous_duration)):
             raise PermissionError('Known closed unused predecessor required')
         for table,column in (('public.trinity_test_booking_claim','clinic_id'),('public.nexus_family_calendar_writes','clinic_id'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.bookings','clinic')):
             cur.execute('SELECT NOT EXISTS(SELECT 1 FROM '+table+' WHERE '+column+'=%s)',(self.fields['clinic_id'],))
@@ -439,3 +441,26 @@ class FourthTenMinuteCustody(NextCurrentTestCustody):
             if cur.fetchone()!=(before,True):raise PermissionError('Exact unmigrated finite constraints required')
         for table,name,before,after in expected:
             cur.execute(sql.SQL('ALTER TABLE {} DROP CONSTRAINT {}, ADD CONSTRAINT {} '+after).format(sql.Identifier(*table.split('.')),sql.Identifier(name),sql.Identifier(name)))
+
+
+class FourthExpiredTenMinuteCustody(CurrentTestCustody):
+    """Reconcile only an expired unused ten-minute claim; never opens a run."""
+    duration_seconds=600
+
+
+class FifthTenMinuteCustody(NextCurrentTestCustody):
+    """New exact ten-minute run after three short and one ten-minute closure."""
+    duration_seconds=600
+
+    def _quiet_preparation(self,cur):
+        if len(self.retained_runs)!=4:raise PermissionError('Exactly four retained predecessors required')
+        super()._quiet_preparation(cur)
+
+    def _short_constraint(self,cur):
+        expected=(
+            ('public.nexus_family_pilot_window','finite_duration_only',"CHECK (((duration_seconds = ANY (ARRAY[300, 600, 7200])) AND (closes_at = (opens_at + ((duration_seconds)::double precision * '00:00:01'::interval)))))"),
+            ('public.nexus_family_pilot_window_history','nexus_family_pilot_window_history_duration_seconds_check','CHECK ((duration_seconds = ANY (ARRAY[300, 600, 7200])))'),
+            (APPROVAL,'approved_finite_run_duration',"CHECK (((run_closes_at - run_opens_at) = ANY (ARRAY['00:05:00'::interval, '00:10:00'::interval, '02:00:00'::interval])))"))
+        for table,name,definition in expected:
+            cur.execute('SELECT pg_get_constraintdef(oid),convalidated FROM pg_constraint WHERE conrelid=%s::regclass AND conname=%s',(table,name))
+            if cur.fetchone()!=(definition,True):raise PermissionError('Exact existing ten-minute constraints required')

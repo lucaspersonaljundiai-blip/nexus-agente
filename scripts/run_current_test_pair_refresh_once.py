@@ -11,6 +11,7 @@ def main():
         mode.add_argument('--owner-authorized-current-test-pair-refresh-once',action='store_true')
         mode.add_argument('--owner-authorized-second-current-test-pair-refresh-once',action='store_true')
         mode.add_argument('--owner-authorized-third-current-test-pair-refresh-once',action='store_true')
+        mode.add_argument('--owner-authorized-fourth-current-test-pair-refresh-once',action='store_true')
         parser.add_argument('--run-id',required=True);parser.add_argument('--deployment-ref',required=True)
         args=parser.parse_args()
         if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
@@ -48,6 +49,10 @@ def main():
             if args.run_id!='nia-pair-20261115-r3':raise PermissionError()
             from prepare_current_test_media_once import CHAIN
             extra=dict(journal_round=3,retained_runs=CHAIN)
+        if args.owner_authorized_fourth_current_test_pair_refresh_once:
+            if args.run_id!='nia-pair-20261115-r4':raise PermissionError()
+            from prepare_current_test_media_once import CHAIN
+            extra=dict(journal_round=4,retained_runs=CHAIN+(('nia-pilot-20261115-v4','18cb0f63b9fba82b1bb2becedcab872131df81de'),))
         job=CurrentTestPairRefresh(**extra,connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
         result=job.execute_once(secret)
     except Exception:pass

@@ -20,11 +20,15 @@ def main():
         mode.add_argument('--owner-authorized-third-current-test-five-minute-custody-once',action='store_true')
         mode.add_argument('--owner-authorized-close-expired-third-custody-once',action='store_true')
         mode.add_argument('--owner-authorized-fourth-current-test-ten-minute-custody-once',action='store_true')
+        mode.add_argument('--owner-authorized-close-expired-fourth-custody-once',action='store_true')
+        mode.add_argument('--owner-authorized-fifth-current-test-ten-minute-custody-once',action='store_true')
         parser.add_argument('--run-id',required=True);parser.add_argument('--opens-at');parser.add_argument('--deployment-ref',required=True)
         parser.add_argument('--previous-opens-at');parser.add_argument('--previous-closes-at');parser.add_argument('--previous-deployment-ref')
         args=parser.parse_args()
         chain=((common.scope.RUN_ID,'01483e531afabaee2310095420ec5abf948a4046'),('nia-pilot-20261115-v2','aca14663573cef2c492990face71443c871af051'))
         expected_run=('nia-pilot-20261115-v4' if args.owner_authorized_fourth_current_test_ten_minute_custody_once else 'nia-pilot-20261115-v3' if args.owner_authorized_third_current_test_five_minute_custody_once or args.owner_authorized_close_expired_third_custody_once else 'nia-pilot-20261115-v2' if args.owner_authorized_next_current_test_five_minute_custody_once or (args.owner_authorized_close_expired_unused_custody_once and args.run_id==chain[1][0]) else common.scope.RUN_ID)
+        if args.owner_authorized_fifth_current_test_ten_minute_custody_once:expected_run='nia-pilot-20261115-v5'
+        if args.owner_authorized_close_expired_fourth_custody_once:expected_run='nia-pilot-20261115-v4'
         if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE or args.run_id!=expected_run:raise PermissionError()
         fields=common.scope.load_binding()
         target=os.environ.pop('NEXUS_SOLO_TEST_RECIPIENT');digest=os.environ.pop('NEXUS_META_EVENT_DIGEST_KEY').encode()
@@ -52,7 +56,15 @@ def main():
             row=con.execute("SELECT current_database()=%s AND current_user=%s AND session_user=current_user AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,common.scope.OWNER)).fetchone()
             if row!=(True,):raise PermissionError()
         options=dict(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
-        if args.owner_authorized_fourth_current_test_ten_minute_custody_once:
+        if args.owner_authorized_fifth_current_test_ten_minute_custody_once:
+            from current_test_finite_custody import FifthTenMinuteCustody
+            chain=chain+(('nia-pilot-20261115-v3','bf8b3359e17bd523cae7f0ce901239e1d1d829d8'),('nia-pilot-20261115-v4','18cb0f63b9fba82b1bb2becedcab872131df81de'))
+            job=FifthTenMinuteCustody(previous_run_id=chain[-1][0],previous_deployment_ref=chain[-1][1],retained_runs=chain,**options)
+        elif args.owner_authorized_close_expired_fourth_custody_once:
+            from current_test_finite_custody import FourthExpiredTenMinuteCustody
+            chain=chain+(('nia-pilot-20261115-v3','bf8b3359e17bd523cae7f0ce901239e1d1d829d8'),('nia-pilot-20261115-v4','18cb0f63b9fba82b1bb2becedcab872131df81de'))
+            job=FourthExpiredTenMinuteCustody(**options)
+        elif args.owner_authorized_fourth_current_test_ten_minute_custody_once:
             from current_test_finite_custody import FourthTenMinuteCustody
             chain=chain+(('nia-pilot-20261115-v3','bf8b3359e17bd523cae7f0ce901239e1d1d829d8'),)
             job=FourthTenMinuteCustody(previous_run_id=chain[-1][0],previous_deployment_ref=chain[-1][1],retained_runs=chain,**options)
@@ -63,7 +75,7 @@ def main():
             from current_test_finite_custody import NextCurrentTestCustody
             job=NextCurrentTestCustody(previous_run_id=common.scope.RUN_ID,previous_deployment_ref='01483e531afabaee2310095420ec5abf948a4046',**options)
         else:job=CurrentTestCustody(**options)
-        if args.owner_authorized_close_expired_unused_custody_once or args.owner_authorized_close_expired_third_custody_once:
+        if args.owner_authorized_close_expired_unused_custody_once or args.owner_authorized_close_expired_third_custody_once or args.owner_authorized_close_expired_fourth_custody_once:
             if args.owner_authorized_close_expired_third_custody_once:
                 chain=chain+(('nia-pilot-20261115-v3','bf8b3359e17bd523cae7f0ce901239e1d1d829d8'),)
             retained=chain if args.run_id==chain[-1][0] else None
