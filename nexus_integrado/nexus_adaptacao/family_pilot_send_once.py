@@ -171,6 +171,10 @@ def send_prepared_reply_once(env: dict, *, clinic_id: str, sender: str,
             "external_attempts":1,"automatic_patient_service":False,
             "retry_allowed":False}
     if (accepted and persisted and env.get('NEXUS_FAMILY_RECORDED_AUDIO_ENABLED') == '1'):
+        if env.get('NEXUS_NIA_WELCOME_IMAGE_ENABLED') == '1':
+            from .nia_welcome_image import send_after_text_once as send_image
+            result['welcome_image'] = send_image(env,clinic_id=clinic_id,
+                sender=sender,event_digest=event_digest)
         try:
             from .family_recorded_audio import send_after_text_once
             result['recorded_audio'] = send_after_text_once(env,clinic_id=clinic_id,
