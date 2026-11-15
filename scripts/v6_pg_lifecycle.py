@@ -1,8 +1,8 @@
-"""Fail-closed V6 TEST expiry and empty-run closure on private PostgreSQL.
+"""Fail-closed V6 TEST expiry and verified closure on private PostgreSQL.
 
 No DDL, credentials, provider I/O or automatic deployment. All decisions are
-made under PostgreSQL row locks. A used run enters HOLD, never guessed CLOSED:
-an uncertain Google WRITE must be reconciled by a reviewed private worker.
+made under PostgreSQL row locks. An expired run enters HOLD. Only empty or fully confirmed runs can close;
+any uncertain Google WRITE must be reconciled by a reviewed private worker.
 """
 from contextlib import closing, contextmanager
 import re
@@ -123,8 +123,8 @@ class V6PgLifecycle:
         """One bounded private watchdog pass, without provider calls.
 
         Caller must schedule repeated invocations INSIDE its authorized
-        private environment. An expired used run remains on HOLD and can
-        never be auto-closed. The sweep does not fabricate remote receipts.
+        private environment. An expired run with unresolved operations remains
+        on HOLD. Fully confirmed runs may close without deleting receipts.
         """
         if type(max_runs) is not int or not 1 <= max_runs <= 100:
             raise V6LifecycleRejected("Invalid watchdog batch size")
@@ -136,7 +136,7 @@ class V6PgLifecycle:
                         ORDER BY closes_at, run_id
                         LIMIT %s FOR UPDATE SKIP LOCKED""", (max_runs,))
             rows = cur.fetchall()
-            held = closed = used = 0
+            held = closed_empty = closed_confirmed = used = 0
             for run_id, state, relay in rows:
                 if state != "HOLD" or relay is not False:
                     cur.execute("""UPDATE nexus_v6_test.runs
@@ -144,11 +144,12 @@ class V6PgLifecycle:
                                 WHERE run_id=%s AND fence_state <> 'CLOSED'""",
                                 (run_id,))
                     held += 1
-                cur.execute("""SELECT 1 FROM nexus_v6_test.bookings
-                            WHERE run_id=%s AND (
-                                state<>'CONFIRMED' OR event_id IS NULL)
-                            LIMIT 1""", (run_id,))
-                unresolved_exists = cur.fetchone() is not None
+                cur.execute("""SELECT COUNT(*), COUNT(*) FILTER
+                            (WHERE state<>'CONFIRMED' OR event_id IS NULL)
+                            FROM nexus_v6_test.bookings
+                            WHERE run_id=%s""", (run_id,))
+                booking_count, unresolved_count = cur.fetchone()
+                unresolved_exists = unresolved_count > 0
                 cur.execute("""SELECT 1 FROM nexus_v6_test.leases
                             WHERE run_id=%s AND state='ACTIVE' LIMIT 1""",
                             (run_id,))
@@ -162,9 +163,14 @@ class V6PgLifecycle:
                               AND relay_enabled=FALSE RETURNING run_id""",
                             (run_id,))
                 if cur.fetchone() is not None:
-                    closed += 1
+                    if booking_count:
+                        closed_confirmed += 1
+                    else:
+                        closed_empty += 1
             return {"scanned": len(rows), "held": held,
-                    "closed_empty": closed, "held_used_or_leased": used}
+                    "closed_empty": closed_empty,
+                    "closed_confirmed": closed_confirmed,
+                    "held_used_or_leased": used}
 
     def status(self, run_id):
         """Sanitized snapshot; HOLD may include unconfirmed remote effects."""
@@ -173,8 +179,7 @@ class V6PgLifecycle:
             cur.execute("""SELECT r.fence_state, r.relay_enabled,
                         COUNT(b.operation_ref),
                         COUNT(b.operation_ref) FILTER (
-                           WHERE b.state IN ('WRITE_ATTEMPTED',
-                                            'PENDING_RECONCILIATION'))
+                           WHERE b.state <> 'CONFIRMED')
                         FROM nexus_v6_test.runs r
                         LEFT JOIN nexus_v6_test.bookings b ON b.run_id=r.run_id
                         WHERE r.run_id=%s
