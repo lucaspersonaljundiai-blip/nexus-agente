@@ -125,5 +125,69 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
             self.manager.sweep_expired_once(max_runs=0)
 
 
+    def test_confirmed_booking_can_close_and_keeps_receipt(self):
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id,
+                 write_attempted_at)
+                VALUES (%s,'ci-clinic','ci-calendar','op-confirmed','slot-confirmed',
+                        'CONFIRMED','event-ci-confirmed',CLOCK_TIMESTAMP())""",
+                (self.run_id,))
+        self.assertTrue(self.manager.expire_once(self.run_id))
+        self.assertTrue(self.manager.close_resolved_once(self.run_id))
+        self.assertFalse(self.manager.close_resolved_once(self.run_id))
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "CLOSED")
+        with self.connect() as conn:
+            state, event_id = conn.execute("""SELECT state,event_id
+                FROM nexus_v6_test.bookings WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+        self.assertEqual((state,event_id), ("CONFIRMED", "event-ci-confirmed"))
+
+    def test_watchdog_closes_confirmed_and_preserves_booking(self):
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id,
+                 write_attempted_at)
+                VALUES (%s,'ci-clinic','ci-calendar','op-confirmed','slot-confirmed',
+                        'CONFIRMED','event-ci-confirmed',CLOCK_TIMESTAMP())""",
+                (self.run_id,))
+        result = self.manager.sweep_expired_once()
+        self.assertEqual(result["closed_empty"], 1)
+        self.assertEqual(result["held_used_or_leased"], 0)
+        self.assertEqual(self.manager.status(self.run_id)["booking_count"], 1)
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "CLOSED")
+
+    def test_confirmed_with_active_lease_must_not_close(self):
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id,
+                 write_attempted_at)
+                VALUES (%s,'ci-clinic','ci-calendar','op-confirmed','slot-confirmed',
+                        'CONFIRMED','event-ci-confirmed',CLOCK_TIMESTAMP())""",
+                (self.run_id,))
+            conn.execute("""INSERT INTO nexus_v6_test.leases
+                (run_id,lease_ref,state) VALUES (%s,'lease-still-active','ACTIVE')""",
+                (self.run_id,))
+        self.assertTrue(self.manager.expire_once(self.run_id))
+        self.assertFalse(self.manager.close_resolved_once(self.run_id))
+        self.assertEqual(self.manager.sweep_expired_once()["closed_empty"], 0)
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "HOLD")
+
+    def test_claimed_without_remote_receipt_cannot_close(self):
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,state)
+                VALUES (%s,'ci-clinic','ci-calendar','op-unresolved','slot-unresolved',
+                        'CLAIMED')""", (self.run_id,))
+        self.assertTrue(self.manager.expire_once(self.run_id))
+        self.assertFalse(self.manager.close_resolved_once(self.run_id))
+        self.assertEqual(self.manager.sweep_expired_once()["closed_empty"], 0)
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "HOLD")
+
+
 if __name__ == "__main__":
     unittest.main()
