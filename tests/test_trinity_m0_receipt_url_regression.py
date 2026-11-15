@@ -131,7 +131,7 @@ class ReceiptURLTest(unittest.TestCase):
 
     def test_control_character_inside_path_is_not_a_valid_receipt(self):
         packet = fixture()
-        packet["events"][8]["receipt_url"] = "https://good.example/path\\x00bad"
+        packet["events"][8]["receipt_url"] = "https://good.example/path\x00bad"
         self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
 
     def test_backslash_in_authority_is_not_a_valid_receipt(self):
