@@ -33,7 +33,9 @@ REQUIRED={ENABLE:'1','NEXUS_OPERATOR_SUPERVISOR_ENABLED':'1',
 
 
 def prepared_environment(env):
-    if env.get('RENDER_SERVICE_ID')!=SERVICE or any(env.get(k)!=v for k,v in REQUIRED.items()):
+    if (env.get('RENDER_SERVICE_ID')!=SERVICE
+        or env.get('NEXUS_OPERATOR_RUN_PROFILE') not in ('five-minute-v1','ten-minute-v1')
+        or any(env.get(k)!=v for k,v in REQUIRED.items() if k!='NEXUS_OPERATOR_RUN_PROFILE')):
         raise PermissionError('Exact current TEST supervisor configuration required')
     if (env.get('NEXUS_GOOGLE_ENROLLMENT_HOST')!=HOST or
         env.get('NEXUS_GOOGLE_READ_REFRESH_ENABLED') not in (None,'','0') or
