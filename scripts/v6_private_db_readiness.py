@@ -20,7 +20,7 @@ REQUIRED_COLUMNS = {
                "confirmation_event_digest"},
 }
 REQUIRED_UNIQUE_INDEXES = {
-    "runs_pkey", "bookings_pkey",
+    "runs_pkey", "v6_one_unclosed_run_per_calendar", "bookings_pkey",
     "bookings_clinic_id_calendar_id_slot_id_key",
     "leases_pkey", "offers_pkey", "v6_one_offer_per_sender",
 }
