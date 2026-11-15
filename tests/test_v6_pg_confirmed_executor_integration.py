@@ -1,0 +1,224 @@
+"""End-to-end private V6 admission on disposable PostgreSQL + fake Google.
+
+No Render, no Meta delivery, no actual Google OAuth or patient message.
+"""
+import json
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from scripts.v6_independent_booking import Outcome
+from scripts.v6_independent_gate import V6WriteGate
+from scripts.v6_pg_ledger import V6PgStore
+from scripts.v6_pg_offer_store import V6PgOfferStore
+from scripts.v6_existing_whatsapp_choice_bridge import V6SelectedSlot
+from scripts.v6_whatsapp_confirmation import V6SecondClick
+from scripts.v6_reused_menus import V6Offer
+from scripts.v6_pg_offer_store import StoredOffer
+from scripts.v6_private_confirmed_executor import (
+    confirmed_request, V6ConfirmedPrivateExecutor,
+)
+from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
+    CalendarWriteCandidate, TestCalendarGrant, WriteIntent, HttpResponse,
+    WRITE_SCOPE,
+)
+
+try:
+    import psycopg
+except ImportError:
+    psycopg = None
+
+
+class FakeGoogle:
+    def __init__(self, intent):
+        self.intent = intent
+        self.event = None
+        self.posts = 0
+        self.on_request = None
+        self.read_status = None
+
+    def __call__(self, request):
+        if callable(self.on_request):
+            self.on_request(request)
+        if request.method == "GET":
+            if self.read_status is not None:
+                return HttpResponse(self.read_status)
+            return HttpResponse(200, self.event) if self.event else HttpResponse(404)
+        if request.method == "POST":
+            self.posts += 1
+            i = self.intent
+            self.event = {
+                "id": i.event_id, "etag": '"v1"',
+                "summary": "NEXUS - TESTE FICTICIO",
+                "status": "confirmed", "transparency": "opaque",
+                "extendedProperties": {"private": {
+                    "nexusOwner": i.owner, "nexusIntent": i.fingerprint,
+                }},
+                "start": {"dateTime": i.start.isoformat()},
+                "end": {"dateTime": i.end.isoformat()},
+            }
+            return HttpResponse(201, self.event)
+        raise AssertionError("Unapproved provider method")
+
+
+@unittest.skipUnless(psycopg and os.getenv("V6_TEST_DATABASE_DSN"),
+                     "Exact disposable PostgreSQL CI database required")
+class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        dsn = os.environ["V6_TEST_DATABASE_DSN"]
+        params = psycopg.conninfo.conninfo_to_dict(dsn)
+        if any(params.get(k) != v for k, v in dict(
+                host="localhost", port="5432", dbname="nexus_v6_ci",
+                user="nexus_v6_ci").items()):
+            self.fail("No persistent/customer database allowed")
+        self.connect = lambda: psycopg.connect(
+            dsn, autocommit=False, connect_timeout=5)
+        self.now = datetime.now(timezone.utc)
+        self.run_id = "nia-v6-private-ci01"
+        self.clinic_id = "ci-clinic"
+        self.calendar_id = "ci-calendar@example.com"
+        self.sender_digest = "a" * 64
+        self.first_digest = "b" * 64
+        self.second_digest = "c" * 64
+        self.offer_ref = "ci-offer-1"
+        self.slot_id = "ci-slot-1"
+        self.expires = self.now + timedelta(minutes=10)
+        with self.connect() as conn:
+            conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
+                             nexus_v6_test.bookings, nexus_v6_test.runs""")
+            conn.execute("""INSERT INTO nexus_v6_test.runs
+                (run_id,clinic_id,calendar_id,opens_at,closes_at,
+                 authority_until,fence_state,relay_enabled,
+                 consent_current,calendar_exclusive)
+                VALUES (%s,%s,%s,%s,%s,%s,'RUNNING',TRUE,TRUE,TRUE)""",
+                (self.run_id, self.clinic_id, self.calendar_id,
+                 self.now-timedelta(minutes=1),
+                 self.now+timedelta(minutes=20),
+                 self.now+timedelta(hours=1)))
+            conn.execute("""INSERT INTO nexus_v6_test.offers
+                (run_id,clinic_id,sender_digest,offer_ref,expires_at,options_json)
+                VALUES (%s,%s,%s,%s,%s,%s::jsonb)""",
+                (self.run_id, self.clinic_id, self.sender_digest,
+                 self.offer_ref, self.expires,
+                 json.dumps([[self.slot_id, "2026-11-16T09:00:00+00:00"]])))
+        self.offers = V6PgOfferStore(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            sender_digest=self.sender_digest)
+        self.ledger = V6PgStore(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id)
+        offer = V6Offer(
+            self.run_id, self.clinic_id, self.sender_digest,
+            self.offer_ref, self.expires,
+            ((self.slot_id, "2026-11-16T09:00:00+00:00"),))
+        self.req = confirmed_request(
+            StoredOffer(offer, "CONFIRMED", self.slot_id,
+                        self.first_digest, self.second_digest))
+        assert self.req is not None
+        self.intent = WriteIntent(
+            self.clinic_id, self.calendar_id,
+            "ci-professional", "ci-unit",
+            self.req.run_id + ":" + self.req.operation_ref,
+            self.req.operation_ref, "create",
+            self.now+timedelta(hours=2),
+            self.now+timedelta(hours=2, minutes=30))
+        self.google = FakeGoogle(self.intent)
+        self.approved = [True]
+        grant = TestCalendarGrant(
+            self.clinic_id, self.calendar_id, "ci-professional", "ci-unit",
+            self.now+timedelta(minutes=50), "fake-ci-token-not-real-credentials",
+            (WRITE_SCOPE,), True)
+        candidate = CalendarWriteCandidate(
+            grant, transport=self.google, clock=lambda: self.now,
+            prewrite_check=lambda intent: intent == self.intent)
+        gate = V6WriteGate(
+            self.now, self.now-timedelta(minutes=1),
+            self.now+timedelta(minutes=20),
+            self.now+timedelta(hours=1),
+            self.run_id, self.calendar_id, "nexus_v6_test",
+            True, True, True, True)
+        self.executor = V6ConfirmedPrivateExecutor(
+            offer_store=self.offers, ledger=self.ledger, gate=gate,
+            candidate=candidate, intent_for_request=lambda req: self.intent,
+            professional_authority=lambda req, proof:
+                self.approved[0] and proof.state == "CONFIRMED",
+            offer_ref=self.offer_ref, enabled=True)
+
+    def click_first(self):
+        return self.offers.record_selection(V6SelectedSlot(
+            self.run_id, self.clinic_id, self.sender_digest,
+            self.first_digest, self.offer_ref, self.slot_id))
+
+    def click_second(self):
+        return self.offers.record_confirmation(V6SecondClick(
+            self.run_id, self.clinic_id, self.sender_digest,
+            self.offer_ref, self.slot_id,
+            self.first_digest, self.second_digest))
+
+    def booking_count(self):
+        with self.connect() as conn:
+            return conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.bookings").fetchone()[0]
+
+    def test_no_booking_before_both_clicks(self):
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.booking_count(), 0)
+        self.assertEqual(self.google.posts, 0)
+
+    def test_two_clicks_one_calendar_post_even_after_retry(self):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        self.assertEqual(self.executor.run_once(), Outcome.CONFIRMED)
+        self.assertEqual(self.executor.run_once(), Outcome.CONFIRMED)
+        self.assertEqual(self.google.posts, 1)
+        self.assertEqual(self.booking_count(), 1)
+
+    def test_professional_authority_is_required(self):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        self.approved[0] = False
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+        self.assertEqual(self.booking_count(), 0)
+
+    def test_expired_offer_or_revoked_relay_blocks_booking(self):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET expires_at=CLOCK_TIMESTAMP()-INTERVAL '1 second'
+                WHERE run_id=%s""", (self.run_id,))
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET expires_at=CLOCK_TIMESTAMP()+INTERVAL '5 minutes'
+                WHERE run_id=%s""", (self.run_id,))
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET relay_enabled=FALSE WHERE run_id=%s""",
+                (self.run_id,))
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+
+    def test_revocation_between_google_get_and_post(self):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        seen = [0]
+
+        def revoke_after_second_get(request):
+            if request.method == "GET":
+                seen[0] += 1
+                if seen[0] == 2:
+                    self.approved[0] = False
+
+        self.google.on_request = revoke_after_second_get
+        self.assertEqual(self.executor.run_once(), Outcome.PENDING)
+        self.assertEqual(seen[0], 2)
+        self.assertEqual(self.google.posts, 0)
+        self.assertEqual(self.booking_count(), 1)
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+
+
+if __name__ == "__main__":
+    unittest.main()
