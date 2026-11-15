@@ -265,7 +265,7 @@ class Custody(unittest.TestCase):
             session=con.execute('SELECT session_hash,expires_at FROM nexus_operator_v1.sessions WHERE NOT revoked').fetchone()
             con.execute("UPDATE nexus_calendar_policy_v1.policies SET valid_until='infinity'")
             import psycopg
-            raw=_SQL.replace("CASE WHEN pol.valid_until='infinity'::timestamptz\n THEN s.expires_at ELSE pol.valid_until END",'pol.valid_until')
+            raw=_SQL.replace("CASE WHEN pol.valid_until='infinity'\n THEN s.expires_at ELSE pol.valid_until END",'pol.valid_until')
             cur.execute(raw,(rh,job.group,bytes(session[0])))
             with self.assertRaises(psycopg.DataError):cur.fetchone()
             cur.execute(_SQL,(rh,job.group,bytes(session[0])));row=cur.fetchone()
