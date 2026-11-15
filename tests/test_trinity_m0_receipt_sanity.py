@@ -187,5 +187,36 @@ class ReceiptSanityTest(unittest.TestCase):
         self.assertEqual(checker.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
 
 
+    def test_optional_matching_operation_ref_is_consistent(self):
+        packet = fixture()
+        for event in packet["events"]:
+            event["operation_ref"] = "opaque-example-op"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+        self.assertFalse(result["m0_homologated"])
+
+    def test_explicit_cross_operation_is_inconsistent_without_value_echo(self):
+        packet = fixture()
+        packet["events"][7]["operation_ref"] = "SECRET_DIFFERENT_OPERATION"
+        packet["events"][8]["operation_ref"] = "SECRET_OTHER_OPERATION"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("cross_operation_evidence", result["issues"])
+        self.assertNotIn("SECRET_", str(result))
+
+    def test_partial_optional_operation_ref_preserves_legacy_packets(self):
+        packet = fixture()
+        packet["events"][7]["operation_ref"] = "opaque-example-op"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+        self.assertFalse(result["m0_homologated"])
+
+    def test_invalid_optional_operation_ref_is_incomplete(self):
+        packet = fixture()
+        packet["events"][0]["operation_ref"] = "  "
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("invalid_optional_operation_ref", result["issues"])
+
 if __name__ == "__main__":
     unittest.main()
