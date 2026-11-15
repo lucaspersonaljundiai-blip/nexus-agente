@@ -208,6 +208,12 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(
             ingress.receive(first_raw, first_sig,
                             offer_ref=self.offer_ref, now=self.now), "SELECTED")
+        # Exact first-click redelivery is acknowledged idempotently, not
+        # misclassified as a second click or allowed to change the slot.
+        self.assertEqual(
+            ingress.receive(first_raw, first_sig,
+                            offer_ref=self.offer_ref, now=self.now),
+            "SELECTION_REPLAY")
         self.assertEqual(self.executor.run_once(), Outcome.DENIED)
         self.assertEqual(self.google.posts, 0)
         selected = self.offers.current(self.offer_ref)
@@ -226,6 +232,11 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
             ingress.receive(second_raw, second_sig,
                             offer_ref=self.offer_ref, now=self.now),
             "CONFIRMATION_REPLAY")
+        # A delayed Meta retry of click 1 after click 2 remains an exact replay.
+        self.assertEqual(
+            ingress.receive(first_raw, first_sig,
+                            offer_ref=self.offer_ref, now=self.now),
+            "SELECTION_REPLAY")
         self.assertEqual(self.executor.run_once(), Outcome.CONFIRMED)
         self.assertEqual(self.booking_count(), 1)
         self.assertEqual(self.google.posts, 1)
