@@ -25,3 +25,9 @@ Contagens globais `booking=1` e `calendar_write=staged:1`, como as observadas na
 A presença de `receipt_url` somente conta como **link HTTPS sintaticamente plausível** se a URL declarar esquema `https`, autoridade/hostname não vazio e não contiver credenciais embutidas (`user:password@`). `https://`, `https://?token=...` e autoridades malformadas passam a gerar `INCOMPLETE / missing_sanitized_evidence_link` sem revelar a URL no resultado. Isso preserva os recibos legados com URLs HTTPS válidas e não acrescenta um novo campo obrigatório. Para executar os testes sintéticos do verificador e de links: `python -m unittest discover -s tests -p 'test_trinity_m0_receipt_*.py' -v`.
 
 **Limitação essencial:** o verificador nunca acessa o link, verifica resposta HTTP ou autentica a fonte. Uma URL sintaticamente válida pode apontar para conteúdo falso, inacessível ou não correlacionado. Não promover M0, evento Google ou fechamento de v5 por este check. Os estados `staged` e `RUNNING` continuam sob reconciliação primária de Morpheus e as integrações seguem com Skynet.
+
+### Ajuste conservador de URLs (15/11/2026, revisão independente A532)
+
+O check sintático agora rejeita espaços no início/fim de `receipt_url`, porta HTTPS não numérica, porta fora da faixa 0–65535 ou porta zero. Mantém compatibilidade com HTTPS sem porta explícita e HTTPS com porta 443. O objetivo é não classificar como URL de evidência uma string evidentemente inutilizável; não faz requisições, não comprova a autenticidade ou disponibilidade do destino, não usa `receipt_url` como autorização e não confirma M0.
+
+Casos sintéticos adicionais: `https://evidence.example:notaport/path`, `https://evidence.example:99999/path`, `https://evidence.example:0/path`, espaço à esquerda/direita e `https://evidence.example:443/path` como controle positivo. A validação continua limitada e **facultativa**, sem exigir novos campos nem introduzir gate pré-M0; `m0_homologated` permanece sempre `false`.
