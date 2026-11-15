@@ -14,8 +14,10 @@ on:
       - 'scripts/v6_independent_booking.py'
       - 'scripts/v6_calendar_candidate_adapter.py'
       - 'migrations/v6_independent_test_schema.sql'
+      - 'migrations/v6_runtime_grants_template.sql'
       - 'tests/test_v6_pg_integration.py'
       - 'tests/test_v6_private_db_readiness_integration.py'
+      - 'migrations/v6_runtime_grants_template.sql'
       - 'tests/test_v6_pg_booking_calendar_integration.py'
       - 'tests/test_v6_pg_offer_flow_integration.py'
       - 'tests/test_v6_pg_confirmed_executor_integration.py'
@@ -78,6 +80,8 @@ jobs:
       - name: Apply isolated V6 schema to ephemeral database ONLY
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U nexus_v6_ci -d nexus_v6_ci -f migrations/v6_independent_test_schema.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U nexus_v6_ci -d nexus_v6_ci -c 'CREATE ROLE nexus_v6_runtime NOLOGIN'
+          psql -v ON_ERROR_STOP=1 -v v6_app_role=nexus_v6_runtime -h localhost -U nexus_v6_ci -d nexus_v6_ci -f migrations/v6_runtime_grants_template.sql
       - name: Test real transactions, duplicate suppression and concurrent claims
         run: |
           python -m unittest discover -s tests -p 'test_v6_pg_integration.py' -v
