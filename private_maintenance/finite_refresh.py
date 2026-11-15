@@ -44,7 +44,7 @@ class FiniteRefreshApproval:
                        (self.policy_binding_hash,self.read_binding_hash,self.write_binding_hash))
                 or self.read_authorized is not True or self.write_authorized is not True
                 or not aware(self.valid_from)<=aware(now)<aware(self.until)<=aware(self.run_closes_at)
-                or type(self.duration_seconds) is not int or self.duration_seconds not in (300,7200)
+                or type(self.duration_seconds) is not int or self.duration_seconds not in (300,600,7200)
                 or aware(self.run_closes_at)-aware(self.run_opens_at)!=timedelta(seconds=self.duration_seconds)
                 or self.valid_from<self.run_opens_at-timedelta(minutes=15)
                 or self.until-self.valid_from>timedelta(seconds=self.duration_seconds,minutes=15)):
