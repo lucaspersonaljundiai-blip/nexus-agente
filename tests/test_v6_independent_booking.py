@@ -36,7 +36,9 @@ class Calendar:
         self.writes = 0
     def lookup_operation(self, req): return self.result
     def verify_operation(self, req, event_id): return self.verify
-    def create_once(self, req):
+    def create_once(self, req, lease_ref):
+        if lease_ref != "test-lease":
+            raise PermissionError("Wrong synthetic provider lease")
         self.writes += 1
         return self.creation
 
