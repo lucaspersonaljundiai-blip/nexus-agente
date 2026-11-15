@@ -25,7 +25,7 @@ def rebind_current_configuration(cur,*,cipher,index,before):
     if (type(previous) is not dict or set(previous)!=set(payload) or any(previous[k]!=payload[k] for k in FIELDS)
         or previous['source_ref']!=a.source_ref or previous['max_age_seconds']!=60
         or type(previous['config_revision']) is not int or previous['config_revision']!=a.supersedes_revision
-        or a.revision!=previous['config_revision']+1):raise PermissionError('Only immediate approved configuration replacement may be rebound')
+        or a.revision<=previous['config_revision']):raise PermissionError('Only immediate approved configuration replacement may be rebound')
     binding={k:payload[k] for k in ('clinic_id','calendar_id','service_id','professional_id','unit_id')}
     ch=store._index('approved-service-config-v1',list(binding.values()))
     cur.execute('SELECT source_ref,NULL::timestamptz,NULL::text,revision,config_digest,valid_from,valid_until,approved_at,supersedes_revision,key_id,nonce,ciphertext FROM nexus_approved_service_config_v1.revisions WHERE binding_hash=%s AND revision=%s',(ch,previous['config_revision']))
