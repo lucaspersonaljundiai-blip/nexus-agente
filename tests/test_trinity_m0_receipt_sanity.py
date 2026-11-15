@@ -75,6 +75,29 @@ class ReceiptSanityTest(unittest.TestCase):
         result = checker.inspect(packet)
         self.assertIn("confirmation_at_or_after_expiry", result["issues"])
 
+    def test_commit_at_expiry_is_inconsistent_even_with_early_confirmation(self):
+        packet = fixture()
+        # Keep the rest of the reported sequence chronological to isolate TTL.
+        for index, minute in ((7, 5.75), (8, 5.80), (9, 5.85)):
+            packet["events"][index]["occurred_at_utc"] = iso(minute)
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("booking_commit_at_or_after_expiry", result["issues"])
+        self.assertNotIn("nonmonotonic_m0_stage_sequence", result["issues"])
+        self.assertFalse(result["m0_homologated"])
+
+    def test_late_commit_across_utc_and_brt_is_inconsistent(self):
+        packet = fixture()
+        for index, minute in ((7, 5.76), (8, 5.80), (9, 5.85)):
+            packet["events"][index]["occurred_at_utc"] = iso(minute)
+        packet["events"][7]["occurred_at_utc"] = datetime.fromisoformat(
+            packet["events"][7]["occurred_at_utc"]
+        ).astimezone(timezone(timedelta(hours=-3))).isoformat()
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("booking_commit_at_or_after_expiry", result["issues"])
+        self.assertNotIn("nonmonotonic_m0_stage_sequence", result["issues"])
+
     def test_exact_300_seconds_across_timezones_is_consistent(self):
         packet = fixture()
         offer = packet["events"][3]
