@@ -116,6 +116,11 @@ def inspect(packet: Any) -> dict[str, Any]:
         if expires and times[2] and times[2] >= expires:
             # Fail closed at the exact expiry boundary, per #47.
             inconsistent.add("confirmation_at_or_after_expiry")
+        if expires and "booking_commit" in by_stage:
+            committed_at = _instant(by_stage["booking_commit"].get("occurred_at_utc"))
+            if committed_at and committed_at >= expires:
+                # Confirmation before expiry cannot excuse a late commit (#47).
+                inconsistent.add("booking_commit_at_or_after_expiry")
 
     classification = ("INCONSISTENT" if inconsistent else
                       "INCOMPLETE" if incomplete else
