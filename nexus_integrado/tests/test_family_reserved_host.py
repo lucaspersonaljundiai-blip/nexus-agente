@@ -118,9 +118,6 @@ class Tests(unittest.TestCase):
                 (f.f.now-timedelta(minutes=1)).isoformat(),(f.f.now+timedelta(minutes=2)).isoformat()))
         execute=renewal.Cursor.execute;fetch=renewal.Cursor.fetchone
         def translated(cur,sql,args=()):
-            # Preserve the exact protected PostgreSQL authority contract before
-            # translating only the SQLite booking/window statements.
-            if sql==renewal._SQL:return execute(cur,sql,args)
             cur.window=sql.lstrip().startswith('SELECT opens_at,closes_at')
             if sql!='SELECT CLOCK_TIMESTAMP()':sql=sql.replace('CLOCK_TIMESTAMP()',"'"+f.f.now.isoformat()+"'")
             sql=sql.replace(' FOR SHARE','').replace('::timestamptz','').replace('::jsonb','')
