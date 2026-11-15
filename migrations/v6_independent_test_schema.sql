@@ -54,4 +54,38 @@ CREATE TABLE IF NOT EXISTS nexus_v6_test.leases (
        OR (state = 'RELEASED' AND released_at IS NOT NULL))
 );
 REVOKE ALL ON TABLE nexus_v6_test.leases FROM PUBLIC;
+-- Keep the existing V6 offer/menu logic; this table only persists its
+-- immutable snapshot and the two distinct authenticated selection steps.
+-- Event digests are one-way HMACs, not WhatsApp message IDs.
+CREATE TABLE IF NOT EXISTS nexus_v6_test.offers (
+  run_id TEXT NOT NULL REFERENCES nexus_v6_test.runs(run_id),
+  clinic_id TEXT NOT NULL,
+  sender_digest TEXT NOT NULL CHECK (sender_digest ~ '^[0-9a-f]{64}$'),
+  offer_ref TEXT NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  options_json JSONB NOT NULL,
+  state TEXT NOT NULL DEFAULT 'OFFERED'
+    CHECK (state IN ('OFFERED','SELECTED','CONFIRMED')),
+  selected_slot TEXT,
+  selection_event_digest TEXT UNIQUE,
+  confirmation_event_digest TEXT UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
+  PRIMARY KEY (run_id, offer_ref),
+  CHECK (
+    (state='OFFERED' AND selected_slot IS NULL
+      AND selection_event_digest IS NULL AND confirmation_event_digest IS NULL)
+    OR
+    (state='SELECTED' AND selected_slot IS NOT NULL
+      AND selection_event_digest IS NOT NULL AND confirmation_event_digest IS NULL)
+    OR
+    (state='CONFIRMED' AND selected_slot IS NOT NULL
+      AND selection_event_digest IS NOT NULL AND confirmation_event_digest IS NOT NULL)
+  )
+);
+-- Only one pending/current offer per sender in a run. New offers require
+-- explicit lifecycle handling, never silent replacement of selected offers.
+CREATE UNIQUE INDEX IF NOT EXISTS v6_one_offer_per_sender
+  ON nexus_v6_test.offers (run_id, clinic_id, sender_digest);
+REVOKE ALL ON TABLE nexus_v6_test.offers FROM PUBLIC;
+
 COMMIT;
