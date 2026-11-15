@@ -191,5 +191,22 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(self.manager.status(self.run_id)["unresolved_operations"], 1)
 
 
+    def test_empty_calendar_event_id_cannot_close_or_hide_unresolved_receipt(self):
+        """A forged CONFIRMED row without an event ID must remain on HOLD."""
+        self.insert_run()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.bookings
+                (run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id)
+                VALUES (%s,'ci-clinic','ci-calendar','op-empty-event',
+                        'slot-empty-event','CONFIRMED','')""", (self.run_id,))
+        self.assertTrue(self.manager.expire_once(self.run_id))
+        self.assertFalse(self.manager.close_resolved_once(self.run_id))
+        self.assertEqual(self.manager.status(self.run_id)["unresolved_operations"], 1)
+        result = self.manager.sweep_expired_once()
+        self.assertEqual(result["closed_confirmed"], 0)
+        self.assertEqual(result["held_used_or_leased"], 1)
+        self.assertEqual(self.manager.status(self.run_id)["fence_state"], "HOLD")
+
+
 if __name__ == "__main__":
     unittest.main()
