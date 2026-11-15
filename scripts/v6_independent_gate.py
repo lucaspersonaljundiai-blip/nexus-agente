@@ -1,11 +1,13 @@
-"""V6 standalone test admission: no inherited run authority or provider writes.
+"""V6 independent TEST admission boundary.
 
-This module deliberately has no network or database side effects. The private
-runtime must enforce this decision inside its own transaction before START.
+Pure, fail-closed policy. Only a trusted private runtime can supply the
+verified values; it MUST re-evaluate admission under database locks before
+starting any work. This module never connects to a provider.
 """
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
+import re
 
 
 class Decision(str, Enum):
@@ -27,18 +29,32 @@ class V6Gate:
     namespace_exclusive_verified: bool
 
 
+_RUN_ID = re.compile(r"nia-v6-[a-z0-9][a-z0-9-]{4,80}\Z")
+_NAMESPACE = re.compile(r"nexus_v6_[a-z0-9][a-z0-9_]{2,63}\Z")
+_CALENDAR = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.@-]{2,250}\Z")
+
+
 def decide(g: V6Gate) -> Decision:
-    if not isinstance(g, V6Gate):
+    """An ALLOW is only a preflight result, not START or a WRITE grant."""
+    if type(g) is not V6Gate:
         return Decision.DENY
     times = (g.now, g.opens_at, g.closes_at, g.authority_until)
-    if any(not isinstance(t, datetime) or t.tzinfo is None or t.utcoffset() is None for t in times):
+    if any(type(t) is not datetime or t.tzinfo is None or t.utcoffset() is None
+           for t in times):
         return Decision.DENY
-    if not (g.opens_at <= g.now < g.closes_at and g.now < g.authority_until):
+    if not (g.opens_at < g.closes_at <= g.authority_until
+            and g.opens_at <= g.now < g.closes_at):
         return Decision.DENY
-    if not (g.run_id.startswith("nia-v6-") and g.calendar_id and
-            g.db_namespace.startswith("nexus_v6_")):
+    if (type(g.run_id) is not str or not _RUN_ID.fullmatch(g.run_id)
+            or type(g.db_namespace) is not str
+            or not _NAMESPACE.fullmatch(g.db_namespace)
+            or type(g.calendar_id) is not str
+            or not _CALENDAR.fullmatch(g.calendar_id)
+            or g.calendar_id.strip().lower() in
+                ("primary", "principal", "default", "personal")):
         return Decision.DENY
-    if not (g.relay_off_verified is True and g.leases_zero_verified is True
+    if not (g.relay_off_verified is True
+            and g.leases_zero_verified is True
             and g.namespace_exclusive_verified is True):
         return Decision.DENY
     return Decision.ALLOW
