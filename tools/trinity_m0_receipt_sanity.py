@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 import re
 from typing import Any
+from urllib.parse import urlsplit
 
 STAGES = (
     "inbound", "briefing", "calendar_read", "offer", "selection",
@@ -30,6 +31,18 @@ def _instant(value: Any) -> datetime | None:
     except ValueError:
         return None
     return timestamp if timestamp.tzinfo is not None and timestamp.utcoffset() is not None else None
+
+
+def _valid_receipt_link(value: Any) -> bool:
+    """Check basic HTTPS URL syntax only; never fetch or attest the receipt."""
+    if not isinstance(value, str) or any(ch in value for ch in "\r\n\t"):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return (parsed.scheme == "https" and bool(parsed.hostname)
+                and parsed.username is None and parsed.password is None)
+    except ValueError:  # Invalid bracketed IPv6 or malformed authority.
+        return False
 
 
 def inspect(packet: Any) -> dict[str, Any]:
@@ -83,7 +96,7 @@ def inspect(packet: Any) -> dict[str, Any]:
         if item.get("outcome") != "observed":
             incomplete.add("unobserved_event_stage")
         url = item.get("receipt_url")
-        if not isinstance(url, str) or not url.startswith("https://"):
+        if not _valid_receipt_link(url):
             incomplete.add("missing_sanitized_evidence_link")
 
     if len(operation_refs) > 1:
