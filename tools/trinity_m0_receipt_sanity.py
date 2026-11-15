@@ -1,0 +1,131 @@
+"""Optional, offline *consistency* check for a sanitized NEXUS M0 evidence packet.
+
+This does not verify provider receipts, ownership, consent, or runtime behavior.
+It never declares M0/G01-G10 accepted. It must not become a pre-run gate.
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+from typing import Any
+
+STAGES = (
+    "inbound", "briefing", "calendar_read", "offer", "selection",
+    "confirmation", "revalidation", "booking_commit",
+    "calendar_event_visible", "patient_confirmation",
+)
+DECISION_STAGES = ("offer", "selection", "confirmation")
+SHA_RE = re.compile(r"[a-fA-F0-9]{40}\Z")
+
+
+def _instant(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        timestamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return timestamp if timestamp.tzinfo is not None and timestamp.utcoffset() is not None else None
+
+
+def inspect(packet: Any) -> dict[str, Any]:
+    """Return only non-sensitive stage names/code strings; never echo raw receipts."""
+    incomplete: set[str] = set()
+    inconsistent: set[str] = set()
+    if not isinstance(packet, dict):
+        return {"classification": "INCONSISTENT", "issues": ["invalid_packet"],
+                "observed_stages": 0, "required_stages": len(STAGES),
+                "m0_homologated": False, "scope": "offline_consistency_only"}
+
+    run_id, sha = packet.get("run_id"), packet.get("source_sha")
+    if not isinstance(run_id, str) or not run_id.strip():
+        incomplete.add("missing_run_id")
+    if not isinstance(sha, str) or not SHA_RE.fullmatch(sha):
+        incomplete.add("missing_or_invalid_source_sha")
+    if packet.get("environment") != "TEST":
+        incomplete.add("test_environment_not_attested")
+
+    raw_events = packet.get("events")
+    if not isinstance(raw_events, list):
+        raw_events = []
+        incomplete.add("events_missing_or_invalid")
+    by_stage: dict[str, dict[str, Any]] = {}
+    for item in raw_events:
+        if not isinstance(item, dict) or item.get("stage") not in STAGES:
+            inconsistent.add("invalid_event_stage")
+            continue
+        stage = item["stage"]
+        if stage in by_stage:
+            inconsistent.add("duplicate_stage_record")
+        by_stage[stage] = item
+        if item.get("run_id") != run_id or item.get("source_sha") != sha:
+            inconsistent.add("cross_run_or_source_evidence")
+        if not _instant(item.get("occurred_at_utc")):
+            incomplete.add("missing_or_invalid_event_timestamp")
+        if item.get("outcome") != "observed":
+            incomplete.add("unobserved_event_stage")
+        url = item.get("receipt_url")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            incomplete.add("missing_sanitized_evidence_link")
+
+    missing = [stage for stage in STAGES if stage not in by_stage]
+    if missing:
+        incomplete.add("missing_required_stages")
+
+    if all(stage in by_stage for stage in DECISION_STAGES):
+        offer, selected, confirmed = [by_stage[s] for s in DECISION_STAGES]
+        for field in ("offer_ref", "slot_ref"):
+            vals = [e.get(field) for e in (offer, selected, confirmed)]
+            if any(not isinstance(v, str) or not v.strip() for v in vals):
+                incomplete.add("missing_opaque_offer_or_slot_ref")
+            elif len(set(vals)) != 1:
+                inconsistent.add("offer_or_slot_changed_between_decisions")
+
+        times = [_instant(e.get("occurred_at_utc")) for e in (offer, selected, confirmed)]
+        if all(times) and not (times[0] <= times[1] <= times[2]):
+            inconsistent.add("nonmonotonic_offer_selection_confirmation")
+        expires = _instant(offer.get("expires_at_utc"))
+        if expires is None or offer.get("ttl_seconds") != 300:
+            incomplete.add("ttl_300_not_evidenced")
+        elif times[0] and expires <= times[0]:
+            inconsistent.add("nonpositive_offer_lifetime")
+        elif times[2] and times[2] >= expires:
+            # Fail closed at the exact expiry boundary, per #47.
+            inconsistent.add("confirmation_at_or_after_expiry")
+
+    classification = ("INCONSISTENT" if inconsistent else
+                      "INCOMPLETE" if incomplete else
+                      "CONSISTENT_FOR_HUMAN_REVIEW")
+    return {
+        "classification": classification,
+        "issues": sorted(inconsistent | incomplete),
+        "missing_stages": missing,
+        "observed_stages": len(set(by_stage) & set(STAGES)),
+        "required_stages": len(STAGES),
+        "m0_homologated": False,
+        "scope": "offline_consistency_only",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("packet", type=Path, help="Local sanitized TEST JSON; no provider calls")
+    args = parser.parse_args()
+    try:
+        with args.packet.open("r", encoding="utf-8") as stream:
+            packet = json.load(stream)
+        result = inspect(packet)
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        # Never echo filenames, file contents, parser snippets or possible secrets.
+        result = {"classification": "INCONSISTENT", "issues": ["unreadable_or_invalid_json"],
+                  "m0_homologated": False, "scope": "offline_consistency_only"}
+    print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0 if result["classification"] == "CONSISTENT_FOR_HUMAN_REVIEW" else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
