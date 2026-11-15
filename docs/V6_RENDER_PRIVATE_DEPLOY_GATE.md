@@ -10,7 +10,7 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 - Painel: https://dashboard.render.com/web/srv-dbt3p661egvs73fb8q7g
 - Plano: `free`; região: Virginia; branch: `feature/v6-independent-pilot-20261115`
 - Auto-deploy: desligado (`autoDeploy=no`); implantação manual.
-- Deploy live atualizado: `dep-dbt3vhs9v7es73c4ssc0`, commit `209230a1206cda55841e9e1784dd504771a4e574` (15/11/2026 20:27:41 BRT). O primeiro deploy foi `dep-dbt3p6e1egvs73fb8r1g` no commit `27b7a0dd`; o serviço permanece com auto-deploy desligado.
+- Deploy live atualizado: `dep-dbt41sjbc2fs73d2bun0`, commit `c242aa348f71ca26432302c02dbf65888918fb0f` (15/11/2026 20:32:41 BRT). Deploy anterior: `dep-dbt3vhs9v7es73c4ssc0` no commit `209230a1`; primeiro deploy: `dep-dbt3p6e1egvs73fb8r1g` no commit `27b7a0dd`. Auto-deploy permanece desligado.
 - Build confirmou `gunicorn==26.2.0` instalado e worker iniciado na porta 10000.
 - Aplicação: `scripts.v6_standby_wsgi:application`.
 
