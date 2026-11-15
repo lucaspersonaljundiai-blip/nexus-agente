@@ -166,6 +166,38 @@ class Pair(unittest.TestCase):
         self.assertEqual(factory().execute_once('fixture',transport=self.provider)['status'],'REFUSED_BEFORE_CLAIM')
         self.assertEqual(self.calls,['read','write'])
 
+    def fourth_round_fixture(self):
+        from current_test_pair_refresh import DDL
+        self.assertEqual(self.job().execute_once('fixture',transport=self.provider)['status'],'CURRENT_TEST_PAIR_REFRESHED_VERIFIED')
+        closer,args=self.fixture.fourth_expired_fixture();closer.close_expired_unused_once(**args)
+        with acl.owner() as con:
+            row=con.execute('SELECT key_id,nonce,ciphertext FROM nexus_oauth_v1.tokens WHERE binding_hash=%s',(closer.group,)).fetchone()
+            data=closer.store._open('tokens',closer.group,row);data['expires_at']=(self.fixture.now+timedelta(minutes=5)).isoformat()
+            con.execute('UPDATE nexus_oauth_v1.tokens SET key_id=%s,nonce=%s,ciphertext=%s',self.case.cipher.seal('tokens',closer.group,json.dumps(data).encode()))
+            for round in (2,3):
+                name='nexus_current_test_pair_refresh_v'+str(round)
+                con.execute(DDL.replace('nexus_current_test_pair_refresh_v1',name))
+                for lane in ('read','write'):con.execute('INSERT INTO '+name+".attempts(lane,owner_hash,run_id,deployment_ref,state) VALUES(%s,%s,%s,%s,'complete')",(lane,b'x'*32,'fixture-retained-pair-'+str(round),'e'*40))
+            self.retained={table:con.execute('SELECT row_to_json(t)::text FROM '+table+' t ORDER BY lane').fetchall() for table in (TABLE,'nexus_current_test_pair_refresh_v2.attempts','nexus_current_test_pair_refresh_v3.attempts')}
+        return lambda:CurrentTestPairRefresh(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=finite.TARGET,digest_key=finite.KEY,run_id='fixture-fourth-pair-run',deployment_ref='b'*40,owner=acl.OWNER,journal_round=4,retained_runs=args['retained_runs'])
+
+    def test_fourth_refresh_retains_three_journals_and_four_closed_claims(self):
+        factory=self.fourth_round_fixture();result=factory().execute_once('fixture',transport=self.provider)
+        self.assertEqual(result['status'],'CURRENT_TEST_PAIR_REFRESHED_VERIFIED',result)
+        with acl.owner() as con:
+            for table,before in self.retained.items():self.assertEqual(con.execute('SELECT row_to_json(t)::text FROM '+table+' t ORDER BY lane').fetchall(),before)
+            self.assertEqual(con.execute('SELECT count(*) FROM nexus_pilot_refresh_v1.private_approvals').fetchone(),(4,))
+        self.assertEqual(factory().execute_once('fixture',transport=self.provider)['status'],'REFUSED_BEFORE_CLAIM')
+
+    def test_fourth_refresh_refuses_incomplete_prior_pair(self):
+        factory=self.fourth_round_fixture()
+        with acl.owner() as con:
+            con.execute('ALTER TABLE nexus_current_test_pair_refresh_v3.attempts DISABLE TRIGGER retain_attempt')
+            con.execute("DELETE FROM nexus_current_test_pair_refresh_v3.attempts WHERE lane='write'")
+            con.execute('ALTER TABLE nexus_current_test_pair_refresh_v3.attempts ENABLE TRIGGER retain_attempt')
+        self.assertEqual(factory().execute_once('fixture',transport=self.provider)['status'],'REFUSED_BEFORE_CLAIM')
+        self.assertEqual(self.calls,['read','write'])
+
 
 def run():
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Pair))
