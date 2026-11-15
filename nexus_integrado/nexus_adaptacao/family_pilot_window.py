@@ -19,7 +19,7 @@ _WINDOW_DDL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_window (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
     duration_seconds INTEGER NOT NULL DEFAULT 300,
     active_run_id TEXT,
-    CONSTRAINT finite_duration_only CHECK (duration_seconds IN (300,7200)
+    CONSTRAINT finite_duration_only CHECK (duration_seconds IN (300,600,7200)
         AND closes_at=opens_at + duration_seconds * INTERVAL '1 second')
 )"""
 _AUDIT_DDL = """CREATE TABLE IF NOT EXISTS nexus_family_pilot_audit (
@@ -67,7 +67,7 @@ def configure(cur, clinic_id: str, *, starts_at: datetime, duration_seconds: int
     Must be called only after authenticating the designated owner command.
     Uses clock_timestamp for current DB time; no client clock trust.
     """
-    if type(duration_seconds) is not int or duration_seconds not in (300,7200):
+    if type(duration_seconds) is not int or duration_seconds not in (300,600,7200):
         raise ValueError("Duration requires an explicitly approved finite profile")
     if not isinstance(clinic_id,str) or not clinic_id:
         raise ValueError("Invalid clinic")
@@ -163,7 +163,7 @@ def replace_closed_window(cur, clinic_id: str, *, run_id: str,
     Existing sessions/bookings/events/consents are not erased or reenrolled.
     The old window is archived intact; the new run is distinct and immutable.
     """
-    if type(duration_seconds) is not int or duration_seconds not in (300,7200):raise ValueError('Explicit finite duration required')
+    if type(duration_seconds) is not int or duration_seconds not in (300,600,7200):raise ValueError('Explicit finite duration required')
     from hashlib import sha256
     import re
     if (any(type(v) is not str or not 1 <= len(v) <= 256
@@ -180,7 +180,7 @@ def replace_closed_window(cur, clinic_id: str, *, run_id: str,
                 'FROM nexus_family_pilot_window WHERE clinic_id=%s FOR UPDATE', (clinic_id,))
     old = cur.fetchone()
     if (old is None or old[0] != expected_opens_at or old[1] != expected_closes_at
-            or old[3] != expected_run_id or old[2] not in (300,7200)
+            or old[3] != expected_run_id or old[2] not in (300,600,7200)
             or old[1] != old[0]+timedelta(seconds=old[2])):
         raise PermissionError('Scheduling revision changed; review again')
     cur.execute('SELECT CLOCK_TIMESTAMP()')

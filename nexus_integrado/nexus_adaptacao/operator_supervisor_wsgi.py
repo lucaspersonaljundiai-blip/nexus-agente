@@ -226,13 +226,14 @@ class OperatorSupervisorApplication:
         if any(change_flags) and admission is None:raise ValueError('Changes require finite shared custody')
         self._admission=admission
         profile=env.get('NEXUS_OPERATOR_RUN_PROFILE','two-hour-v1')
-        if profile not in ('two-hour-v1','five-minute-v1'):raise ValueError('Unknown finite run profile')
+        durations={'two-hour-v1':7200,'five-minute-v1':300,'ten-minute-v1':600}
+        if profile not in durations:raise ValueError('Unknown finite run profile')
         host_builder = ScopedOperatorHostBuilder(runtime=runtime, reader=reader,
             connect=custody._connect, cipher=custody._cipher, index_key=custody._index_key,
             clock=oauth.clock, service_id=service, policies=policies, vault=vault,
             transport_factory=transport_factory, capacity=capacity, enabled=True, admission=admission,
             cancel_enabled=change_flags[0],reschedule_enabled=change_flags[1],
-            duration_seconds=300 if profile=='five-minute-v1' else 7200)
+            duration_seconds=durations[profile])
         control = OperatorSupervisorControl(runtime=runtime, resolver=oauth.resolve_operator,
             origin=runtime_env['NEXUS_GOOGLE_ORIGIN'], clock=oauth.clock,
             host_builder=host_builder, enabled=True,

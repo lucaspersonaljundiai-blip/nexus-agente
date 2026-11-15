@@ -24,6 +24,13 @@ class CurrentSupervisor(unittest.TestCase):
             cfg=conninfo_to_dict(result[key]);self.assertEqual(cfg['host'],current.HOST)
             self.assertEqual(cfg['dbname'],current.DATABASE);self.assertEqual(cfg['user'],current.ROLE)
             self.assertEqual(cfg['sslmode'],'require');self.assertEqual(cfg['require_auth'],'scram-sha-256')
+    def test_ten_minute_profile_keeps_exact_recipient_and_service_guards(self):
+        env=self.env|{"NEXUS_OPERATOR_RUN_PROFILE":"ten-minute-v1"}
+        self.assertIn("NEXUS_META_POSTGRES_DSN",current.prepared_environment(env))
+        for changes in ({"RENDER_SERVICE_ID":"foreign"},{"NEXUS_OPERATOR_RUN_PROFILE":"twenty-four-hour-v1"},{"NEXUS_SOLO_TEST_RECIPIENT":""}):
+            with self.subTest(changes=changes),self.assertRaises(PermissionError):
+                current.prepared_environment(env|changes)
+
     def test_missing_or_foreign_scope_and_unsafe_modes_refused(self):
         cases=[{k:'0'} for k in current.REQUIRED]
         cases += [{'RENDER_SERVICE_ID':'foreign'},{'NEXUS_GOOGLE_ENROLLMENT_HOST':'external'},
