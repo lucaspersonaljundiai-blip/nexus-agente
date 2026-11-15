@@ -54,6 +54,7 @@ def inspect(packet: Any) -> dict[str, Any]:
         raw_events = []
         incomplete.add("events_missing_or_invalid")
     by_stage: dict[str, dict[str, Any]] = {}
+    operation_refs: set[str] = set()
     for item in raw_events:
         if not isinstance(item, dict) or item.get("stage") not in STAGES:
             inconsistent.add("invalid_event_stage")
@@ -68,6 +69,15 @@ def inspect(packet: Any) -> dict[str, Any]:
         # Missing fields stay valid for legacy sanitized packets.
         if "environment" in item and item["environment"] != packet.get("environment"):
             inconsistent.add("cross_environment_evidence")
+        # A common run/SHA alone does not prove one operation. Where present,
+        # reject explicit contradictory opaque operation references; legacy
+        # packets remain admissible to human review without this optional field.
+        if "operation_ref" in item:
+            ref = item["operation_ref"]
+            if not isinstance(ref, str) or not ref.strip():
+                incomplete.add("invalid_optional_operation_ref")
+            else:
+                operation_refs.add(ref)
         if not _instant(item.get("occurred_at_utc")):
             incomplete.add("missing_or_invalid_event_timestamp")
         if item.get("outcome") != "observed":
@@ -75,6 +85,9 @@ def inspect(packet: Any) -> dict[str, Any]:
         url = item.get("receipt_url")
         if not isinstance(url, str) or not url.startswith("https://"):
             incomplete.add("missing_sanitized_evidence_link")
+
+    if len(operation_refs) > 1:
+        inconsistent.add("cross_operation_evidence")
 
     missing = [stage for stage in STAGES if stage not in by_stage]
     if missing:
