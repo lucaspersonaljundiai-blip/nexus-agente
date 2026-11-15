@@ -111,7 +111,7 @@ class PrivateRuntimeWiring:
         if self.rows and self.rows.get(row[0])!=tuple(row):raise PermissionError('Approved row changed')
         self.rows[row[0]]=tuple(row)
         duration=int((row[7]-row[6]).total_seconds())
-        if duration not in (300,7200) or row[7]-row[6]!=timedelta(seconds=duration):raise PermissionError('Exact approved run duration required')
+        if duration not in (300,600,7200) or row[7]-row[6]!=timedelta(seconds=duration):raise PermissionError('Exact approved run duration required')
         if not self.allow_approved_profile and duration!=7200:raise PermissionError('Historical two-hour profile required')
         if self.allow_approved_profile:
             profile=PrivatePolicyProfile(row[0],row[15],row[4],row[7],row[21],row[11],row[12],row[13],duration)
