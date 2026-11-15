@@ -257,6 +257,25 @@ class Custody(unittest.TestCase):
         with acl.owner() as con:self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(1,))
 
 
+    def test_runtime_authority_projects_positive_infinity_to_existing_session(self):
+        from nexus_adaptacao.family_current_read_authority_pg import _SQL
+        from nexus_adaptacao.google_oauth_pg_storage import _digest
+        job=self.job();rh=_digest(self.case.index,'calendar-read-policy-binding',list(self.case.fields.values()))
+        with acl.owner() as con,con.cursor() as cur:
+            session=con.execute('SELECT session_hash,expires_at FROM nexus_operator_v1.sessions WHERE NOT revoked').fetchone()
+            con.execute("UPDATE nexus_calendar_policy_v1.policies SET valid_until='infinity'")
+            import psycopg
+            raw=_SQL.replace("CASE WHEN pol.valid_until='infinity'\n THEN s.expires_at ELSE pol.valid_until END",'pol.valid_until')
+            cur.execute(raw,(rh,job.group,bytes(session[0])))
+            with self.assertRaises(psycopg.DataError):cur.fetchone()
+            cur.execute(_SQL,(rh,job.group,bytes(session[0])));row=cur.fetchone()
+            self.assertEqual(len(row),24);self.assertEqual(row[12],session[1]);self.assertEqual(row[12],row[1])
+            finite=self.now+timedelta(minutes=20)
+            con.execute('UPDATE nexus_calendar_policy_v1.policies SET valid_until=%s',(finite,))
+            cur.execute(_SQL,(rh,job.group,bytes(session[0])))
+            self.assertEqual(cur.fetchone()[12],finite)
+
+
 def run():
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Custody))
     print('CURRENT_TEST_FINITE_CUSTODY_FIXTURE '+json.dumps(dict(tests=result.testsRun,failures=len(result.failures),errors=len(result.errors),provider_called=False,connected_execution=False)))

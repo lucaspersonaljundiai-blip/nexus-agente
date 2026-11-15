@@ -24,6 +24,7 @@ def main():
             result['operation_count']=con.execute('SELECT count(*) FROM nexus_pilot_refresh_v1.operations').fetchone()[0]
             result['fence_states']=con.execute('SELECT state,count(*) FROM nexus_pilot_refresh_v1.fences GROUP BY state ORDER BY state').fetchall()
             result['windows']=con.execute("SELECT duration_seconds,closes_at<=clock_timestamp(),active_run_id IS NOT NULL,EXISTS(SELECT 1 FROM public.nexus_family_pilot_window_history h WHERE h.clinic_id=w.clinic_id AND h.run_id=w.active_run_id AND (h.opens_at,h.closes_at,h.duration_seconds)=(w.opens_at,w.closes_at,w.duration_seconds)) FROM public.nexus_family_pilot_window w WHERE clinic_id='nexus-piloto'").fetchall()
+            result['read_policy_positive_infinity_count']=con.execute("SELECT count(*) FROM nexus_calendar_policy_v1.policies WHERE valid_until='infinity'::timestamptz").fetchone()[0]
             result['pair_states']=con.execute('SELECT lane,state FROM nexus_current_test_pair_refresh_v1.attempts ORDER BY lane').fetchall()
             con.rollback();result['status']='CURRENT_TEST_FINITE_STATE_INSPECTED'
     except Exception:pass
