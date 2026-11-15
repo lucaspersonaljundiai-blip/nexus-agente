@@ -49,7 +49,18 @@ def schedule_real_booking(request, *, admission, ledger, calendar):
     except Exception:
         return BookingState.PENDING_RECONCILIATION
     if claim == "CONFIRMED":
-        return BookingState.CONFIRMED
+        # Never trust a local confirmation without independently proving the
+        # remote event belongs to this exact operation and calendar.
+        try:
+            existing = calendar.lookup(request)
+            if (isinstance(existing, tuple) and len(existing) == 2
+                    and existing[0] == "FOUND"
+                    and isinstance(existing[1], str) and existing[1]
+                    and calendar.verify_binding(request, existing[1]) is True):
+                return BookingState.CONFIRMED
+        except Exception:
+            pass
+        return BookingState.PENDING_RECONCILIATION
     if claim != "CLAIMED":
         return BookingState.PENDING_RECONCILIATION
     # An uncertain readback cannot justify a new WRITE.
