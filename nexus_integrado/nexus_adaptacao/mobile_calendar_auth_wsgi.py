@@ -15,6 +15,7 @@ from .google_service_config_approval_ui import CONFIG_APPROVAL_ROUTES,ENABLE_SET
 from .google_write_enrollment_runtime import _configuration
 from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
 from .local_calendar_consent import ROUTES as CONSENT_ROUTES
+from .operator_local_readiness import PAGE as READINESS_PAGE,application as local_readiness
 
 DSN = "NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN"
 READ_CHECK = "/operator/calendar/read/check"
@@ -42,7 +43,7 @@ def build_mobile_reader(oauth):
     return build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
 
 PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | WRITE_ENROLLMENT_ROUTES.keys() | LOGIN_UI_ROUTES.keys() | CONFIG_APPROVAL_ROUTES.keys() | {
-    "/oauth/google/status", "/oauth/google/start", READ_CHECK,
+    "/oauth/google/status", "/oauth/google/start", READ_CHECK,READINESS_PAGE,
 }
 def configure_private_pilot_connection():
     if os.environ.get(DSN):
@@ -159,6 +160,8 @@ def application(environ, start_response):
         return ceremony(dict(environ, PATH_INFO=PAGE), start_response)
     if not scoped_database():
         return _reply(start_response, "503 Service Unavailable", {"error": "configuration_pending"})
+    if path==READINESS_PAGE:
+        return local_readiness(environ,start_response,runtime=runtime,env=os.environ)
     if path in CONSENT_ROUTES or path in WRITE_ENROLLMENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start", READ_CHECK}:
         if path not in {"/operator/login", "/operator/login/start", "/operator/login/callback"}:
             try:
