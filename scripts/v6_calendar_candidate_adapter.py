@@ -6,9 +6,13 @@ the trusted private host must inject an authorized grant, current consent,
 a live lease held across remote I/O and a stable server-approved WriteIntent.
 No env credentials, network or provider calls at import. Disabled by default.
 """
+import re
+
 from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
     CalendarWriteCandidate, WriteIntent,
 )
+
+_LEASE_REF = re.compile(r"v6-io-[0-9a-f]{48}\Z")
 from .v6_independent_booking import Request
 
 
@@ -17,13 +21,16 @@ class V6CalendarUnavailable(PermissionError):
 
 
 class V6CalendarCandidateAdapter:
-    def __init__(self, candidate, intent_for_request, *, enabled=False):
+    def __init__(self, candidate, intent_for_request, *, lease_check=None,
+                 enabled=False):
         if (type(candidate) is not CalendarWriteCandidate
                 or not callable(intent_for_request)
-                or type(enabled) is not bool):
+                or type(enabled) is not bool
+                or (enabled and not callable(lease_check))):
             raise V6CalendarUnavailable("Trusted Google Calendar boundary required")
         self._candidate = candidate
         self._resolve = intent_for_request
+        self._lease_check = lease_check
         self._enabled = enabled
 
     def _intent(self, req):
@@ -70,15 +77,30 @@ class V6CalendarCandidateAdapter:
         except Exception:
             return False
 
-    def create_once(self, req):
-        """At most one POST; caller must persist WRITE_ATTEMPTED beforehand.
+    def create_once(self, req, lease_ref):
+        """At most one POST after a durable claim and bound live provider lease.
 
-        Candidate's prewrite_check must revalidate live lease + operator consent
-        just before POST. Any ambiguous outcome remains UNKNOWN in V6 ledger.
+        Create a request-scoped candidate instead of mutating a shared one.
+        The current lease is checked again *after* Google's GET, immediately
+        before the candidate can issue POST. Revocation or an expired run
+        cannot be bypassed by a stale authorization from the earlier GET.
         """
         try:
             intent = self._intent(req)
-            result = self._candidate.attempt(intent)
+            if (type(lease_ref) is not str
+                    or _LEASE_REF.fullmatch(lease_ref) is None
+                    or self._lease_check(req, lease_ref) is not True):
+                return None
+
+            def bound_prewrite(check_intent):
+                return (check_intent == intent
+                        and self._candidate.prewrite_check(check_intent) is True
+                        and self._lease_check(req, lease_ref) is True)
+
+            scoped = CalendarWriteCandidate(
+                self._candidate.grant, transport=self._candidate.transport,
+                clock=self._candidate.clock, prewrite_check=bound_prewrite)
+            result = scoped.attempt(intent)
             if result.state == "applied" and result.event_id == intent.event_id:
                 return result.event_id
         except Exception:
