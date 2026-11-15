@@ -7,7 +7,9 @@ def main():
     result=dict(status='INPUTS_REFUSED',provider_calls=0,pilot_started=False,retry_allowed=False)
     try:
         parser=argparse.ArgumentParser()
-        parser.add_argument('--owner-authorized-current-test-pair-refresh-once',action='store_true',required=True)
+        mode=parser.add_mutually_exclusive_group(required=True)
+        mode.add_argument('--owner-authorized-current-test-pair-refresh-once',action='store_true')
+        mode.add_argument('--owner-authorized-second-current-test-pair-refresh-once',action='store_true')
         parser.add_argument('--run-id',required=True);parser.add_argument('--deployment-ref',required=True)
         args=parser.parse_args()
         if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
@@ -37,7 +39,11 @@ def main():
         with connect() as con:
             row=con.execute("SELECT current_database()=%s AND current_user=%s AND session_user=current_user AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,common.scope.OWNER)).fetchone()
             if row!=(True,):raise PermissionError()
-        job=CurrentTestPairRefresh(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
+        extra={}
+        if args.owner_authorized_second_current_test_pair_refresh_once:
+            if args.run_id!='nia-pair-20261115-r2':raise PermissionError()
+            extra=dict(journal_round=2,retained_runs=((common.scope.RUN_ID,'01483e531afabaee2310095420ec5abf948a4046'),('nia-pilot-20261115-v2','aca14663573cef2c492990face71443c871af051')))
+        job=CurrentTestPairRefresh(**extra,connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
         result=job.execute_once(secret)
     except Exception:pass
     print('CURRENT_TEST_PAIR_REFRESH '+json.dumps(result,sort_keys=True),flush=True)
