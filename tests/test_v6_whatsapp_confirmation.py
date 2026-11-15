@@ -44,7 +44,7 @@ class V6ConfirmationTests(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 11, 15, 21, tzinfo=timezone.utc)
         sender_digest = hmac.new(
-            KEY, ("sender\\0" + CLINIC + "\\0" + SENDER).encode(),
+            KEY, ("sender\0" + CLINIC + "\0" + SENDER).encode(),
             hashlib.sha256).hexdigest()
         self.offer = V6Offer(
             "nia-v6-test-001", CLINIC, sender_digest, "offer-001",
