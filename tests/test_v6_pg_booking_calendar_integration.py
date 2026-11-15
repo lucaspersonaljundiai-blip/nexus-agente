@@ -68,7 +68,7 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
         self.connect = lambda: psycopg.connect(
             dsn, autocommit=False, connect_timeout=5)
         with self.connect() as conn:
-            conn.execute("TRUNCATE nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
+            conn.execute("TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
         self.req = Request("nia-v6-booking-ci01", "ci-clinic", "ci-operation-1", "ci-slot-1")
         self.calendar_id = "ci-calendar@example.com"
         now = datetime.now(timezone.utc)
