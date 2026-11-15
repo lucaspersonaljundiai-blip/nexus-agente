@@ -31,3 +31,10 @@ A presença de `receipt_url` somente conta como **link HTTPS sintaticamente plau
 O check sintático agora rejeita espaços no início/fim de `receipt_url`, porta HTTPS não numérica, porta fora da faixa 0–65535 ou porta zero. Mantém compatibilidade com HTTPS sem porta explícita e HTTPS com porta 443. O objetivo é não classificar como URL de evidência uma string evidentemente inutilizável; não faz requisições, não comprova a autenticidade ou disponibilidade do destino, não usa `receipt_url` como autorização e não confirma M0.
 
 Casos sintéticos adicionais: `https://evidence.example:notaport/path`, `https://evidence.example:99999/path`, `https://evidence.example:0/path`, espaço à esquerda/direita e `https://evidence.example:443/path` como controle positivo. A validação continua limitada e **facultativa**, sem exigir novos campos nem introduzir gate pré-M0; `m0_homologated` permanece sempre `false`.
+
+
+### Regressão adicional de links literais (15/11/2026, Trinity)
+
+A checagem **facultativa** de `receipt_url` também recusa whitespace literal **no meio** da URL (host ou caminho), bytes de controle ASCII/C1 e barra invertida na autoridade/caminho, evitando um falso `CONSISTENT_FOR_HUMAN_REVIEW` para strings que não são URLs HTTPS sintaticamente plausíveis. Espaço codificado como `%20` permanece aceito **apenas sintaticamente**, assim como HTTPS:443. Seis testes sintéticos de regressão foram adicionados.
+
+**Limites mantidos:** esta análise é local e documental; não abre links, não valida proveniência, não altera integrações, não executa V5/V6 e não decide START, M0, aprovação de clínica ou estado do Calendar. Um link plausível não é comprovante verificado.
