@@ -16,10 +16,12 @@ def main():
         mode=parser.add_mutually_exclusive_group(required=True)
         mode.add_argument('--owner-authorized-current-test-five-minute-custody-once',action='store_true')
         mode.add_argument('--owner-authorized-close-expired-unused-custody-once',action='store_true')
+        mode.add_argument('--owner-authorized-next-current-test-five-minute-custody-once',action='store_true')
         parser.add_argument('--run-id',required=True);parser.add_argument('--opens-at');parser.add_argument('--deployment-ref',required=True)
         parser.add_argument('--previous-opens-at');parser.add_argument('--previous-closes-at');parser.add_argument('--previous-deployment-ref')
         args=parser.parse_args()
-        if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE or args.run_id!=common.scope.RUN_ID:raise PermissionError()
+        expected_run='nia-pilot-20261115-v2' if args.owner_authorized_next_current_test_five_minute_custody_once else common.scope.RUN_ID
+        if os.environ.get('RENDER_SERVICE_ID')!=common.scope.SERVICE or args.run_id!=expected_run:raise PermissionError()
         fields=common.scope.load_binding()
         target=os.environ.pop('NEXUS_SOLO_TEST_RECIPIENT');digest=os.environ.pop('NEXUS_META_EVENT_DIGEST_KEY').encode()
         dsn=os.environ.pop('PILOT_DATABASE_ADMIN_DSN')
@@ -45,7 +47,11 @@ def main():
         with connect() as con:
             row=con.execute("SELECT current_database()=%s AND current_user=%s AND session_user=current_user AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,common.scope.OWNER)).fetchone()
             if row!=(True,):raise PermissionError()
-        job=CurrentTestCustody(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
+        options=dict(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,run_id=args.run_id,deployment_ref=args.deployment_ref)
+        if args.owner_authorized_next_current_test_five_minute_custody_once:
+            from current_test_finite_custody import NextCurrentTestCustody
+            job=NextCurrentTestCustody(previous_run_id=common.scope.RUN_ID,previous_deployment_ref='01483e531afabaee2310095420ec5abf948a4046',**options)
+        else:job=CurrentTestCustody(**options)
         if args.owner_authorized_close_expired_unused_custody_once:
             if args.opens_at is not None or args.previous_deployment_ref!='01483e531afabaee2310095420ec5abf948a4046':raise PermissionError()
             result=job.close_expired_unused_once(expected_opens_at=datetime.fromisoformat(args.previous_opens_at),expected_closes_at=datetime.fromisoformat(args.previous_closes_at),expected_deployment_ref=args.previous_deployment_ref)
