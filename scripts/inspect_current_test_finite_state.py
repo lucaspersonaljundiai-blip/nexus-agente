@@ -26,6 +26,25 @@ def main():
             result['windows']=con.execute("SELECT duration_seconds,closes_at<=clock_timestamp(),active_run_id IS NOT NULL,EXISTS(SELECT 1 FROM public.nexus_family_pilot_window_history h WHERE h.clinic_id=w.clinic_id AND h.run_id=w.active_run_id AND (h.opens_at,h.closes_at,h.duration_seconds)=(w.opens_at,w.closes_at,w.duration_seconds)) FROM public.nexus_family_pilot_window w WHERE clinic_id='nexus-piloto'").fetchall()
             result['read_policy_positive_infinity_count']=con.execute("SELECT count(*) FROM nexus_calendar_policy_v1.policies WHERE valid_until='infinity'::timestamptz").fetchone()[0]
             result['pair_states']=con.execute('SELECT lane,state FROM nexus_current_test_pair_refresh_v1.attempts ORDER BY lane').fetchall()
+            # Fixed aggregate-only postflight. No message bodies, identities,
+            # media references, tokens or decrypted envelopes leave the DB.
+            summaries={}
+            for table,group in (
+                ('public.nexus_family_pilot_sessions','stage'),
+                ('public.nexus_family_pilot_bookings',None),
+                ('public.trinity_test_booking_claim','state'),
+                ('public.nexus_family_calendar_writes','state'),
+                ('morpheus_changes_v1.operations','state'),
+                ('morpheus_changes_v1.bookings',None),
+                ('public.nexus_nia_audio_assets_v1','state'),
+                ('public.nexus_family_audio_preferences_v1',None)):
+                if con.execute('SELECT to_regclass(%s) IS NOT NULL',(table,)).fetchone()!=(True,):
+                    summaries[table]={'present':False}
+                elif group is None:
+                    summaries[table]={'present':True,'count':con.execute('SELECT count(*) FROM '+table).fetchone()[0]}
+                else:
+                    summaries[table]={'present':True,'states':con.execute('SELECT '+group+',count(*) FROM '+table+' GROUP BY '+group+' ORDER BY '+group).fetchall()}
+            result['postflight']=summaries
             con.rollback();result['status']='CURRENT_TEST_FINITE_STATE_INSPECTED'
     except Exception:pass
     print('CURRENT_TEST_FINITE_STATE '+json.dumps(result,sort_keys=True),flush=True)
