@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import json
 import re
 
@@ -144,26 +145,25 @@ def validate_slot_payload(payload: dict) -> None:
         raise ValueError("Slot payload too large")
 
 
-def _slot_title(label: str) -> str:
-    """Compact an exact aware ISO timestamp to fit a WhatsApp list title.
-
-    Persisted offer/binding and confirmation remain unchanged. Never truncate
-    precision or a non-minute UTC offset to make an ambiguous time fit.
-    """
-    value = label.removesuffix(" - fictício")
-    if len(value) <= 24:
-        return value
+def format_slot_label(label: str) -> str:
+    """Patient-facing time in Brasilia; IDs and persisted offer stay exact."""
+    value=label.removesuffix(" - fictício")
     try:
-        instant = datetime.fromisoformat(value)
-        offset = instant.utcoffset()
-        if offset is None or instant.microsecond or offset.total_seconds() % 60:
-            raise ValueError()
-        compact = instant.strftime("%d/%m/%y %H:%M:%S %z")
-        if not 1 <= len(compact) <= 24:
-            raise ValueError()
-        return compact
-    except (TypeError, ValueError, OverflowError):
+        instant=datetime.fromisoformat(value)
+    except ValueError:
+        if 1<=len(value)<=24:return value
         raise ValueError("Título de horário inválido") from None
+    offset=instant.utcoffset()
+    if offset is None or instant.microsecond or offset.total_seconds()%60:
+        raise ValueError("Título de horário inválido")
+    local=instant.astimezone(ZoneInfo('America/Sao_Paulo'))
+    return local.strftime('%d/%m às %H:%M:%S' if local.second else '%d/%m às %H:%M')
+
+
+def _slot_title(label: str) -> str:
+    compact=format_slot_label(label)
+    if not 1<=len(compact)<=24:raise ValueError("Título de horário inválido")
+    return compact
 
 
 def build_slot_menu(body: str, options: tuple[tuple[str, str], ...]) -> dict:

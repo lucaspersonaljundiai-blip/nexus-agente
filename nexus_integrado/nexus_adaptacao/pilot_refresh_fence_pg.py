@@ -172,7 +172,7 @@ class PostgresPilotRefreshFence:
             cur.execute("UPDATE nexus_pilot_refresh_v1.fences SET state='UNKNOWN' WHERE group_id=%s AND owner_nonce=%s AND state IN ('DRAINING','DRAINED','REFRESHING')",(self.group_id,owner_nonce))
             if cur.rowcount!=1:raise ValueError()
 
-    def attest_ready(self,custodian_nonce,verify_current):
+    def attest_ready(self,custodian_nonce,verify_current,*,before_lock=None):
         """Private main-process heartbeat, never an approval issuer or auto-unpause.
 
         Caller must prove current exact approvals and provider-independent custody.
@@ -180,8 +180,12 @@ class PostgresPilotRefreshFence:
         owner is pinned by CAS; another process/owner cannot silently take over.
         """
         self._private();self._owner(custodian_nonce)
-        if not callable(verify_current):raise FenceUnavailable('Private readiness verification required')
+        if not callable(verify_current) or (before_lock is not None and not callable(before_lock)):
+            raise FenceUnavailable('Private readiness verification required')
         with self._tx() as cur:
+            # Trusted private caller can take its common scheduling lock first.
+            # No runtime request can supply or invoke this callback.
+            if before_lock is not None:before_lock(cur)
             row,now=self._row(cur)
             if row[1]!='RUNNING' or row[10] not in (None,custodian_nonce) or verify_current(cur) is not True:raise ValueError()
             deadline=min(now+timedelta(seconds=30),row[4],row[6])
