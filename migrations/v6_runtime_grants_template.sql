@@ -1,6 +1,6 @@
--- Least-privilege grants for the V6 runtime role.
--- Run as the owner that created nexus_v6_test after the schema migration.
--- The login role must be created separately by an authorized DB administrator.
+-- NEXUS V6: strict allowlist of ONLY the four reviewed runtime tables.
+-- Run as the owner of nexus_v6_test after reviewing the target database.
+-- The login role must be provisioned separately by an authorized operator.
 -- Example: psql -v ON_ERROR_STOP=1 -v v6_app_role=nexus_v6_runtime -f this_file.sql
 \if :{?v6_app_role}
 \else
@@ -10,11 +10,17 @@
 
 BEGIN;
 GRANT USAGE ON SCHEMA nexus_v6_test TO :"v6_app_role";
-GRANT SELECT, INSERT, UPDATE
-  ON ALL TABLES IN SCHEMA nexus_v6_test TO :"v6_app_role";
-ALTER DEFAULT PRIVILEGES IN SCHEMA nexus_v6_test
-  GRANT SELECT, INSERT, UPDATE ON TABLES TO :"v6_app_role";
+GRANT SELECT, INSERT, UPDATE ON TABLE
+  nexus_v6_test.runs,
+  nexus_v6_test.bookings,
+  nexus_v6_test.leases,
+  nexus_v6_test.offers TO :"v6_app_role";
 COMMIT;
 
--- Intentionally do NOT grant CREATE on the schema, DELETE on tables,
--- TRUNCATE, ownership, role administration, or privileges outside V6.
+-- Intentionally NO "ON ALL TABLES" and NO "ALTER DEFAULT PRIVILEGES".
+-- Future relations, including confidential internal/audit tables, MUST NOT
+-- inherit permissions. Runtime gets no CREATE, DELETE, TRUNCATE or ownership.
+-- If a broad grant/default privilege was ever applied to a persistent DB,
+-- audit its actual existing ACL/default ACL under the original grantor and
+-- review a precise revocation separately; this script does not silently
+-- remove grants belonging to other environments or roles.
