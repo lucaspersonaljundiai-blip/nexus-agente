@@ -21,7 +21,7 @@ from .google_operator_login_pg import PostgresOperatorLoginStore, _session
 _READ='https://www.googleapis.com/auth/calendar.events.readonly'
 _SQL='''SELECT s.subject_hash,s.expires_at,s.revoked,s.key_id,s.nonce,s.ciphertext,
  p.clinic_hash,p.active,p.key_id,p.nonce,p.ciphertext,
- pol.revision,CASE WHEN pol.valid_until='infinity'::timestamptz
+ pol.revision,CASE WHEN pol.valid_until='infinity'
  THEN s.expires_at ELSE pol.valid_until END,
  pol.read_authorized,pol.clinic_consented,pol.paused,pol.revoked,
  pol.key_id,pol.nonce,pol.ciphertext,t.key_id,t.nonce,t.ciphertext,clock_timestamp()
