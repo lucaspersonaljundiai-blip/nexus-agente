@@ -7,6 +7,8 @@ on:
     paths:
       - 'scripts/v6_independent_*.py'
       - 'tests/test_v6_independent_*.py'
+      - 'scripts/v6_whatsapp_choice_intake.py'
+      - 'tests/test_v6_whatsapp_choice_intake.py'
       - 'tests/test_v6_pg_*.py'
       - 'migrations/v6_independent_test_schema.sql'
       - '.github/workflows/nexus-v6-independent-unit.yml'
@@ -28,4 +30,5 @@ jobs:
         run: |
           python -m unittest discover -s tests -p 'test_v6_independent_*.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_*.py' -v
-          python -m py_compile scripts/v6_independent_gate.py scripts/v6_independent_booking.py scripts/v6_pg_ledger.py
+          python -m unittest discover -s tests -p 'test_v6_whatsapp_choice_intake.py' -v
+          python -m py_compile scripts/v6_independent_gate.py scripts/v6_independent_booking.py scripts/v6_pg_ledger.py scripts/v6_whatsapp_choice_intake.py
