@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timedelta, timezone
-from scripts.v6_independent_gate import V6Gate
+from scripts.v6_independent_gate import V6WriteGate
 from scripts.v6_independent_booking import Request, Outcome, execute
 
 
@@ -34,9 +34,9 @@ class Calendar:
 class V6BookingTests(unittest.TestCase):
     def setUp(self):
         now = datetime(2026, 11, 15, 21, tzinfo=timezone.utc)
-        self.gate = V6Gate(now, now-timedelta(minutes=1), now+timedelta(minutes=10),
+        self.gate = V6WriteGate(now, now-timedelta(minutes=1), now+timedelta(minutes=10),
             now+timedelta(hours=1), "nia-v6-test-001", "test-calendar-id",
-            "nexus_v6_test", True, True, True)
+            "nexus_v6_test", True, True, True, True)
         self.req = Request("nia-v6-test-001", "test-clinic", "op-1", "slot-1")
 
     def run_booking(self, ledger=None, calendar=None, admission=None):
@@ -72,6 +72,38 @@ class V6BookingTests(unittest.TestCase):
     def test_failure_to_mark_write_prevents_create(self):
         result, _, cal = self.run_booking(ledger=Ledger(write=False))
         self.assertEqual(result, Outcome.PENDING)
+        self.assertEqual(cal.writes, 0)
+
+    def test_relay_off_denies_booking(self):
+        from dataclasses import replace
+        cal = Calendar()
+        result, _, cal = self.run_booking(calendar=cal)
+        self.assertEqual(result, Outcome.CONFIRMED)
+        class FailOnClaim:
+            def claim_once(self, req): raise AssertionError("No claim on relay OFF")
+        result = execute(self.req, replace(self.gate, relay_on_verified=False),
+                         admission=Admission(), ledger=FailOnClaim(), calendar=cal)
+        self.assertEqual(result, Outcome.DENIED)
+        self.assertEqual(cal.writes, 1)
+
+    def test_expired_write_denied(self):
+        from dataclasses import replace
+        class FailOnClaim:
+            def claim_once(self, req): raise AssertionError("No claim after expiry")
+        result = execute(self.req, replace(self.gate, now=self.gate.closes_at),
+                         admission=Admission(), ledger=FailOnClaim(), calendar=Calendar())
+        self.assertEqual(result, Outcome.DENIED)
+
+    def test_write_authorization_rechecked_after_read(self):
+        class RevokedAfterFirstCheck:
+            def __init__(self): self.checks = 0
+            def authorize_under_lock(self, req):
+                self.checks += 1
+                return self.checks == 1
+        cal = Calendar()
+        result, ledger, _ = self.run_booking(calendar=cal, admission=RevokedAfterFirstCheck())
+        self.assertEqual(result, Outcome.PENDING)
+        self.assertEqual(ledger.attempts, 1)
         self.assertEqual(cal.writes, 0)
 
     def test_unauthorized_does_not_claim(self):
