@@ -7,6 +7,8 @@ on:
     paths:
       - 'scripts/v6_independent_*.py'
       - 'tests/test_v6_independent_*.py'
+      - 'tests/test_v6_pg_*.py'
+      - 'migrations/v6_independent_test_schema.sql'
       - '.github/workflows/nexus-v6-independent-unit.yml'
   workflow_dispatch:
 permissions:
@@ -25,4 +27,5 @@ jobs:
       - name: Pure V6 tests without providers or secrets
         run: |
           python -m unittest discover -s tests -p 'test_v6_independent_*.py' -v
-          python -m py_compile scripts/v6_independent_gate.py scripts/v6_independent_booking.py
+          python -m unittest discover -s tests -p 'test_v6_pg_*.py' -v
+          python -m py_compile scripts/v6_independent_gate.py scripts/v6_independent_booking.py scripts/v6_pg_ledger.py
