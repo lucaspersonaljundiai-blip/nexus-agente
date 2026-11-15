@@ -76,6 +76,18 @@ def inspect(packet: Any) -> dict[str, Any]:
     if missing:
         incomplete.add("missing_required_stages")
 
+    # Only a documentary causality check. Sources, clocks, transaction order and
+    # any external execution fence still require independent verification.
+    ordered_instants = [
+        (stage, _instant(by_stage[stage].get("occurred_at_utc")))
+        for stage in STAGES if stage in by_stage
+    ]
+    known_instants = [(stage, moment) for stage, moment in ordered_instants
+                      if moment is not None]
+    if any(previous > current for (_, previous), (_, current)
+           in zip(known_instants, known_instants[1:])):
+        inconsistent.add("nonmonotonic_m0_stage_sequence")
+
     if all(stage in by_stage for stage in DECISION_STAGES):
         offer, selected, confirmed = [by_stage[s] for s in DECISION_STAGES]
         for field in ("offer_ref", "slot_ref"):
