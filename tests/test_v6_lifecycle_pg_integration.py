@@ -26,7 +26,7 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
                                                 connect_timeout=5)
         self.run_id = "nia-v6-lifecycle-ci01"
         with self.connect() as conn:
-            conn.execute("TRUNCATE nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
+            conn.execute("TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
         self.manager = V6PgLifecycle(self.connect)
 
     def insert_run(self, *, expired=True):
