@@ -85,6 +85,9 @@ def observe_message(cur, *, clinic, contact, event, timestamp=None, preference=N
 
 def select_question(stage, reply):
     """Exact persisted copy/stage only. No semantic guessing or terminal claims."""
+    from .nia_home_menu import WELCOME
+    if stage == 'main_menu' and reply == WELCOME:
+        return 1, 'new_conversation'
     if reply == AUDIO_AND_TEXT:
         return 28, 'explicit_audio_opt_in_committed'
     return _PROMPTS.get((stage, reply))
