@@ -215,7 +215,7 @@ class CurrentTestCustody:
         return self.gate.attest_ready(self.nonce,self.verify_current)
 
     def verify_retained_chain(self,cur,runs):
-        if (type(runs) is not tuple or not 1<=len(runs)<=2
+        if (type(runs) is not tuple or not 1<=len(runs)<=3
             or any(type(r) is not tuple or len(r)!=2 or not re.fullmatch('[A-Za-z0-9_-]{16,128}',r[0]) or not re.fullmatch('[0-9a-f]{40}',r[1]) for r in runs)
             or len({r[0] for r in runs})!=len(runs)):
             raise PermissionError('Exact bounded retained chain required')

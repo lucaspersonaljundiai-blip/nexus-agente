@@ -319,6 +319,43 @@ class Custody(unittest.TestCase):
             self.assertEqual(con.execute('SELECT generation FROM nexus_pilot_refresh_v1.fences').fetchone(),(5,))
 
 
+    def third_expired_fixture(self):
+        from contextlib import contextmanager
+        from current_test_finite_custody import NextCurrentTestCustody
+        closer,args=self.second_expired_fixture();closer.close_expired_unused_once(**args)
+        job=NextCurrentTestCustody(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=TARGET,digest_key=KEY,run_id='fixture-third-run-0003',deployment_ref='f'*40,owner=acl.OWNER,previous_run_id=closer.run_id,previous_deployment_ref='e'*40,retained_runs=args['retained_runs'])
+        @contextmanager
+        def rollback_only():
+            con=acl.owner()
+            try:yield con
+            finally:con.rollback();con.close()
+        job.connect=rollback_only
+        with self.assertRaises(PermissionError):self.prepare(job)
+        opens=self.now-timedelta(minutes=8);closes=opens+timedelta(minutes=5)
+        with acl.owner() as con:
+            acl.insert(con,'public.nexus_family_pilot_window_history',dict(run_id=job.run_id,clinic_id=self.case.fields['clinic_id'],opens_at=opens,closes_at=closes,duration_seconds=300,source_created_at=opens-timedelta(minutes=1),previous_run_id=closer.run_id,actor_id='fixture',approval_id='fixture',reason='third retained expired fixture',recorded_at=opens))
+            row=dict(job.row,valid_from=opens-timedelta(minutes=1),approved_until=closes,run_opens_at=opens,run_closes_at=closes,authority_valid_until=closes+timedelta(seconds=90),execution_claimed_at=opens)
+            acl.insert(con,APPROVAL,row)
+            con.execute('UPDATE public.nexus_family_pilot_window SET active_run_id=%s,opens_at=%s,closes_at=%s',(job.run_id,opens,closes))
+            con.execute("UPDATE nexus_pilot_refresh_v1.fences SET run_id=%s,generation=5,state='RUNNING',owner_nonce=NULL,maintenance_until=NULL,authority_until=%s,refresh_ready_until=%s,custodian_nonce=%s,read_refresh_authorized=true,write_refresh_authorized=true",(job.run_id,closes,closes,job.nonce))
+        final=self.job();final.run_id=job.run_id
+        chain=args['retained_runs']+((job.run_id,'f'*40),)
+        return final,dict(expected_opens_at=opens,expected_closes_at=closes,expected_deployment_ref='f'*40,retained_runs=chain)
+
+    def test_third_expired_closure_retains_three_claims_and_history(self):
+        closer,args=self.third_expired_fixture();closer.close_expired_unused_once(**args)
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT state,generation FROM nexus_pilot_refresh_v1.fences').fetchone(),('CLOSED',6))
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(3,))
+            self.assertEqual(con.execute('SELECT count(*) FROM public.nexus_family_pilot_window_history').fetchone(),(3,))
+
+    def test_third_closure_refuses_foreign_historical_deployment(self):
+        closer,args=self.third_expired_fixture();chain=args['retained_runs']
+        args['retained_runs']=((chain[0][0],'a'*40),)+chain[1:]
+        with self.assertRaises(PermissionError):closer.close_expired_unused_once(**args)
+        with acl.owner() as con:self.assertEqual(con.execute('SELECT state,generation FROM nexus_pilot_refresh_v1.fences').fetchone(),('RUNNING',5))
+
+
 def run():
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Custody))
     print('CURRENT_TEST_FINITE_CUSTODY_FIXTURE '+json.dumps(dict(tests=result.testsRun,failures=len(result.failures),errors=len(result.errors),provider_called=False,connected_execution=False)))
