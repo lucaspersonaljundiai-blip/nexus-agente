@@ -78,7 +78,7 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
         result = self.manager.sweep_expired_once()
         self.assertEqual(result, {
             "scanned": 1, "held": 1, "closed_empty": 1,
-            "held_used_or_leased": 0,
+            "closed_confirmed": 0, "held_used_or_leased": 0,
         })
         self.assertEqual(self.manager.status(self.run_id)["fence_state"], "CLOSED")
         self.assertEqual(self.manager.sweep_expired_once()["scanned"], 0)
@@ -154,7 +154,8 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
                         'CONFIRMED','event-ci-confirmed',CLOCK_TIMESTAMP())""",
                 (self.run_id,))
         result = self.manager.sweep_expired_once()
-        self.assertEqual(result["closed_empty"], 1)
+        self.assertEqual(result["closed_empty"], 0)
+        self.assertEqual(result["closed_confirmed"], 1)
         self.assertEqual(result["held_used_or_leased"], 0)
         self.assertEqual(self.manager.status(self.run_id)["booking_count"], 1)
         self.assertEqual(self.manager.status(self.run_id)["fence_state"], "CLOSED")
@@ -187,6 +188,7 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
         self.assertFalse(self.manager.close_resolved_once(self.run_id))
         self.assertEqual(self.manager.sweep_expired_once()["closed_empty"], 0)
         self.assertEqual(self.manager.status(self.run_id)["fence_state"], "HOLD")
+        self.assertEqual(self.manager.status(self.run_id)["unresolved_operations"], 1)
 
 
 if __name__ == "__main__":
