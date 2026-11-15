@@ -106,6 +106,50 @@ class V6PostgresIntegrationTests(unittest.TestCase):
             count = conn.execute("SELECT count(*) FROM nexus_v6_test.bookings").fetchone()[0]
         self.assertEqual(count, 1)
 
+    def test_lease_committed_before_external_io_and_released(self):
+        with self.store.provider_lease(self.req) as lease_ref:
+            self.assertTrue(self.store.provider_lease_active_under_lock(self.req, lease_ref))
+            # Independent connection proves the lease committed, not a
+            # transaction still open in this process.
+            with self.connect() as conn:
+                state = conn.execute("""SELECT state FROM nexus_v6_test.leases
+                          WHERE run_id=%s AND lease_ref=%s""",
+                          (self.req.run_id, lease_ref)).fetchone()
+            self.assertEqual(state, ("ACTIVE",))
+        with self.connect() as conn:
+            state = conn.execute("""SELECT state, released_at
+                       FROM nexus_v6_test.leases
+                       WHERE run_id=%s AND lease_ref=%s""",
+                       (self.req.run_id, lease_ref)).fetchone()
+        self.assertEqual(state[0], "RELEASED")
+        self.assertIsNotNone(state[1])
+        self.assertFalse(self.store.provider_lease_active_under_lock(self.req, lease_ref))
+
+    def test_expiry_during_provider_io_prevents_closure(self):
+        from scripts.v6_pg_lifecycle import V6PgLifecycle
+        lifecycle = V6PgLifecycle(self.connect)
+        with self.store.provider_lease(self.req) as lease_ref:
+            with self.connect() as conn:
+                conn.execute("""UPDATE nexus_v6_test.runs
+                       SET closes_at=CLOCK_TIMESTAMP()-INTERVAL '1 second'
+                       WHERE run_id=%s""", (self.req.run_id,))
+            self.assertTrue(lifecycle.expire_once(self.req.run_id))
+            self.assertFalse(lifecycle.close_empty_once(self.req.run_id))
+            self.assertFalse(self.store.provider_lease_active_under_lock(self.req, lease_ref))
+        self.assertTrue(lifecycle.close_empty_once(self.req.run_id))
+        self.assertEqual(lifecycle.status(self.req.run_id)["fence_state"], "CLOSED")
+
+    def test_relay_revocation_blocks_lease_acquisition(self):
+        from scripts.v6_pg_ledger import V6StorageUnavailable
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                       SET relay_enabled=FALSE WHERE run_id=%s""",
+                       (self.req.run_id,))
+        with self.assertRaises(V6StorageUnavailable):
+            with self.store.provider_lease(self.req):
+                self.fail("Provider I/O must never start")
+
+
 
 if __name__ == "__main__":
     unittest.main()
