@@ -49,6 +49,13 @@ def application(environ,start_response,*,runtime,env):
                 con.close();raise
         def forbidden(*args,**kwargs):raise PermissionError('Diagnostic transport forbidden')
         oauth=copy(original);oauth.vault=copy(original.vault);oauth.vault._connect=connect
+        # The live READ authority requires one shared connection/key custody
+        # across vault, policy and session store. Clone the resolver's storage
+        # onto that same READ ONLY connection; never weaken the identity check.
+        from .google_operator_login_pg import PostgresOperatorLoginStore
+        sessions=PostgresOperatorLoginStore(connect,oauth.vault._cipher,index_key=oauth.vault._index_key)
+        oauth.resolve_operator=copy(original.resolve_operator)
+        oauth.resolve_operator._load=sessions.load_session_by_digest
         group=_binding(VerifiedAccountBinding(context.clinic_id,context.calendar_id,context.expected_google_account),oauth.vault._index_key)
         stage='quiet_expired_window'
         with connect() as con,closing(con.cursor()) as cur:
