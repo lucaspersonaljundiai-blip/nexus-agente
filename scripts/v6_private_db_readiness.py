@@ -19,6 +19,11 @@ REQUIRED_COLUMNS = {
                "state", "selected_slot", "selection_event_digest",
                "confirmation_event_digest"},
 }
+REQUIRED_UNIQUE_INDEXES = {
+    "runs_pkey", "bookings_pkey",
+    "bookings_clinic_id_calendar_id_slot_id_key",
+    "leases_pkey", "offers_pkey", "v6_one_offer_per_sender",
+}
 
 
 def inspect_private_v6_db(connect, *, expected_database):
@@ -26,12 +31,15 @@ def inspect_private_v6_db(connect, *, expected_database):
 
     Does not run ALTER/DDL/INSERT/UPDATE/DELETE, even for test fixtures.
     Only a private connection to an already selected test DB is accepted.
+    The runtime role needs USAGE + SELECT/INSERT/UPDATE only; it must not own
+    the schema, CREATE objects, DELETE/TRUNCATE records, or grant PUBLIC access.
     """
     result = {
         "db_binding_verified": False,
         "schema_present": False,
         "structure_verified": False,
         "permissions_verified": False,
+        "least_privilege_verified": False,
         "ready_for_review": False,
         "google_oauth_verified": False,
         "meta_delivery_verified": False,
@@ -68,6 +76,12 @@ def inspect_private_v6_db(connect, *, expected_database):
                     if any(not required.issubset(actual.get(table, set()))
                            for table, required in REQUIRED_COLUMNS.items()):
                         return result
+                    cur.execute("""SELECT indexname FROM pg_indexes
+                        WHERE schemaname='nexus_v6_test'
+                          AND indexdef ILIKE 'CREATE UNIQUE INDEX%'""")
+                    indexes = {row[0] for row in cur.fetchall()}
+                    if not REQUIRED_UNIQUE_INDEXES.issubset(indexes):
+                        return result
                     result["structure_verified"] = True
                     cur.execute("""SELECT
                         has_schema_privilege(current_user, 'nexus_v6_test', 'USAGE'),
@@ -75,16 +89,39 @@ def inspect_private_v6_db(connect, *, expected_database):
                     schema_grants = cur.fetchone()
                     if not schema_grants or schema_grants[0] is not True:
                         return result
+                    if schema_grants[1] is not False:
+                        return result
                     for table in REQUIRED_TABLES:
                         cur.execute("""SELECT
                             has_table_privilege(current_user, %s, 'SELECT'),
                             has_table_privilege(current_user, %s, 'INSERT'),
-                            has_table_privilege(current_user, %s, 'UPDATE')""",
-                            tuple(["nexus_v6_test." + table] * 3))
+                            has_table_privilege(current_user, %s, 'UPDATE'),
+                            has_table_privilege(current_user, %s, 'DELETE'),
+                            has_table_privilege(current_user, %s, 'TRUNCATE')""",
+                            tuple(["nexus_v6_test." + table] * 5))
                         grants = cur.fetchone()
-                        if not grants or grants != (True, True, True):
+                        if not grants or grants != (True, True, True, False, False):
                             return result
                     result["permissions_verified"] = True
+                    # Check ACLs directly for grantee OID 0 (PUBLIC), rather
+                    # than relying on a pseudo-role name in has_*_privilege.
+                    cur.execute("""SELECT EXISTS (
+                        SELECT 1 FROM pg_namespace n
+                        CROSS JOIN LATERAL aclexplode(
+                          COALESCE(n.nspacl, acldefault('n', n.nspowner))) a
+                        WHERE n.nspname='nexus_v6_test' AND a.grantee=0
+                    ) OR EXISTS (
+                        SELECT 1 FROM pg_class c
+                        JOIN pg_namespace n ON n.oid=c.relnamespace
+                        CROSS JOIN LATERAL aclexplode(
+                          COALESCE(c.relacl, acldefault('r', c.relowner))) a
+                        WHERE n.nspname='nexus_v6_test' AND c.relkind='r'
+                          AND a.grantee=0
+                    )""")
+                    public_access = cur.fetchone()
+                    if not public_access or public_access[0] is not False:
+                        return result
+                    result["least_privilege_verified"] = True
                     result["ready_for_review"] = True
                     return result
     except Exception:
