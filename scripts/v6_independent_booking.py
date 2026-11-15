@@ -1,0 +1,57 @@
+"""Independent V6 booking entrypoint. No provider calls until adapters are injected.
+
+Adapters are private capabilities, never constructed from user-controlled input.
+The gate must be evaluated again under the database admission lock at runtime.
+"""
+from dataclasses import dataclass
+from enum import Enum
+from .v6_independent_gate import Decision, V6Gate, decide
+
+
+class Outcome(str, Enum):
+    CONFIRMED = "CONFIRMED"
+    PENDING = "PENDING_RECONCILIATION"
+    DENIED = "DENIED"
+
+
+@dataclass(frozen=True)
+class Request:
+    run_id: str
+    clinic_id: str
+    operation_ref: str
+    slot_id: str
+
+
+def execute(req: Request, gate: V6Gate, *, admission, ledger, calendar) -> Outcome:
+    if not isinstance(req, Request) or not all(
+        isinstance(v, str) and v and len(v) <= 128 for v in vars(req).values()
+    ):
+        return Outcome.DENIED
+    if req.run_id != gate.run_id or decide(gate) is not Decision.ALLOW:
+        return Outcome.DENIED
+    try:
+        # This must be a fresh, atomic private DB authorization, not a cached flag.
+        if admission.authorize_under_lock(req) is not True:
+            return Outcome.DENIED
+        state = ledger.claim_once(req)
+        if state not in ("CLAIMED", "ALREADY_CLAIMED", "CONFIRMED"):
+            return Outcome.PENDING
+        # Even a persisted CONFIRMED requires remote ownership readback.
+        lookup = calendar.lookup_operation(req)
+        if (isinstance(lookup, tuple) and len(lookup) == 2
+                and lookup[0] == "FOUND" and isinstance(lookup[1], str)
+                and lookup[1] and calendar.verify_operation(req, lookup[1]) is True):
+            return Outcome.CONFIRMED if ledger.confirm_once(req, lookup[1]) is True else Outcome.PENDING
+        if lookup != ("ABSENT_VERIFIED", None) or state != "CLAIMED":
+            return Outcome.PENDING
+        # Persist an irreversible attempt before any external WRITE.
+        if ledger.mark_write_attempt_once(req) is not True:
+            return Outcome.PENDING
+        event_id = calendar.create_once(req)
+        if (not isinstance(event_id, str) or not event_id
+                or calendar.verify_operation(req, event_id) is not True):
+            return Outcome.PENDING
+        return Outcome.CONFIRMED if ledger.confirm_once(req, event_id) is True else Outcome.PENDING
+    except Exception:
+        # Unknown remote outcome never authorizes retry.
+        return Outcome.PENDING
