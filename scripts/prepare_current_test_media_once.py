@@ -1,5 +1,5 @@
 """Exact private TEST media preparation. No START, Calendar or message send."""
-import base64,hashlib,hmac,json,os,sys
+import base64,hashlib,hmac,json,os,re,sys
 from pathlib import Path
 from current_test_finite_custody import NextCurrentTestCustody,common
 from nexus_adaptacao import nia_audio as audio
@@ -68,8 +68,14 @@ def main():
     result=dict(status='REFUSED',provider_called=False,pilot_started=False,retry_allowed=False)
     stage='arguments'
     try:
-        if sys.argv[1:] not in (['--prepare-solo-media-once'],['--upload-approved-welcome-image-once'],['--inspect-solo-media-readiness']):raise PermissionError()
-        mode=sys.argv[1];env=dict(os.environ);stage='service_identity'
+        # Modes are explicit flags historically; keep their exact spelling.
+        argv=list(sys.argv[1:])
+        if not argv or argv[0] not in ('--prepare-solo-media-once','--upload-approved-welcome-image-once','--inspect-solo-media-readiness'):raise PermissionError()
+        mode=argv.pop(0)
+        if len(argv)!=2 or argv[0]!='--deployment-ref' or re.fullmatch('[0-9a-f]{40}',argv[1]) is None:raise PermissionError()
+        deployment_ref=argv[1];env=dict(os.environ);stage='service_identity'
+        if env.get('RENDER_GIT_COMMIT') not in (None,'',deployment_ref):raise PermissionError('Deployment reference differs')
+        result['input_presence']={k:bool(env.get(k)) for k in ('NEXUS_META_ACCESS_TOKEN','NEXUS_META_GRAPH_VERSION')}
         if env.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
         stage='pinned_binding';fields=common.scope.load_binding();target=env['NEXUS_SOLO_TEST_RECIPIENT']
         stage='existing_meta_recipient_route'
@@ -96,9 +102,9 @@ def main():
                 return key
         stage='retained_custody_inputs'
         job=NextCurrentTestCustody(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,
-            run_id='nia-media-20261115-v1',deployment_ref=env['RENDER_GIT_COMMIT'],previous_run_id=CHAIN[-1][0],previous_deployment_ref=CHAIN[-1][1],retained_runs=CHAIN)
+            run_id='nia-media-20261115-v1',deployment_ref=deployment_ref,previous_run_id=CHAIN[-1][0],previous_deployment_ref=CHAIN[-1][1],retained_runs=CHAIN)
         config=dict(clinic=fields['clinic_id'],phone=audio.PHONE,recipient=target,key=digest,
-            meta_token=env['NEXUS_META_ACCESS_TOKEN'],version=env['NEXUS_META_GRAPH_VERSION'])
+            meta_token=env.get('NEXUS_META_ACCESS_TOKEN',''),version=env.get('NEXUS_META_GRAPH_VERSION',''))
         recipient=operator._digest(config,'operator-recipient',fields['clinic_id'],target)
         def guard(cur):
             nonlocal stage
