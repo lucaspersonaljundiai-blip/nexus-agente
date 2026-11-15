@@ -1,0 +1,86 @@
+"""TEST-only bridge to NEXUS's existing CalendarWriteCandidate.
+
+Uses the existing deterministic Google event ID, owner/intent fingerprint and
+one-POST candidate. This is a dependency boundary, NOT an OAuth enrollment:
+the trusted private host must inject an authorized grant, current consent,
+a live lease held across remote I/O and a stable server-approved WriteIntent.
+No env credentials, network or provider calls at import. Disabled by default.
+"""
+from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
+    CalendarWriteCandidate, WriteIntent,
+)
+from .v6_independent_booking import Request
+
+
+class V6CalendarUnavailable(PermissionError):
+    """Sanitized error; never expose patient data or provider credentials."""
+
+
+class V6CalendarCandidateAdapter:
+    def __init__(self, candidate, intent_for_request, *, enabled=False):
+        if (type(candidate) is not CalendarWriteCandidate
+                or not callable(intent_for_request)
+                or type(enabled) is not bool):
+            raise V6CalendarUnavailable("Trusted Google Calendar boundary required")
+        self._candidate = candidate
+        self._resolve = intent_for_request
+        self._enabled = enabled
+
+    def _intent(self, req):
+        if self._enabled is not True or type(req) is not Request:
+            raise V6CalendarUnavailable("V6 Calendar unavailable")
+        intent = self._resolve(req)
+        if (type(intent) is not WriteIntent or intent.operation != "create"
+                or intent.expected_etag is not None
+                or (intent.clinic_id, intent.operation_id, intent.booking_id) !=
+                   (req.clinic_id, req.operation_ref,
+                    req.run_id + ":" + req.operation_ref)):
+            raise V6CalendarUnavailable("Server-side V6 mapping mismatch")
+        try:
+            self._candidate._validate(intent)
+        except Exception:
+            raise V6CalendarUnavailable("Invalid current TEST calendar grant") from None
+        return intent
+
+    def lookup_operation(self, req):
+        """Only authenticated GET/404 for deterministic event id allows first POST.
+
+        Errors, 403/5xx and mismatched existing events never authorize WRITE.
+        """
+        try:
+            intent = self._intent(req)
+            result = self._candidate._call(intent, "GET")
+            if result.status == 404:
+                return ("ABSENT_VERIFIED", None)
+            if (result.status == 200
+                    and self._candidate._matches(intent, result.body)):
+                return ("FOUND", intent.event_id)
+        except Exception:
+            pass
+        return ("UNKNOWN", None)
+
+    def verify_operation(self, req, event_id):
+        """Independent readback before persisted patient confirmation."""
+        try:
+            intent = self._intent(req)
+            if type(event_id) is not str or event_id != intent.event_id:
+                return False
+            outcome = self._candidate.reconcile(intent)
+            return outcome.state == "applied" and outcome.event_id == event_id
+        except Exception:
+            return False
+
+    def create_once(self, req):
+        """At most one POST; caller must persist WRITE_ATTEMPTED beforehand.
+
+        Candidate's prewrite_check must revalidate live lease + operator consent
+        just before POST. Any ambiguous outcome remains UNKNOWN in V6 ledger.
+        """
+        try:
+            intent = self._intent(req)
+            result = self._candidate.attempt(intent)
+            if result.state == "applied" and result.event_id == intent.event_id:
+                return result.event_id
+        except Exception:
+            pass
+        return None
