@@ -5,22 +5,28 @@ on:
       - feature/v6-independent-pilot-20261115
     paths:
       - 'scripts/v6_pg_ledger.py'
+      - 'scripts/v6_pg_offer_store.py'
+      - 'scripts/v6_whatsapp_confirmation.py'
       - 'scripts/v6_pg_lifecycle.py'
       - 'scripts/v6_independent_booking.py'
       - 'scripts/v6_calendar_candidate_adapter.py'
       - 'migrations/v6_independent_test_schema.sql'
       - 'tests/test_v6_pg_integration.py'
       - 'tests/test_v6_pg_booking_calendar_integration.py'
+      - 'tests/test_v6_pg_offer_flow_integration.py'
       - 'tests/test_v6_lifecycle_pg_integration.py'
       - '.github/workflows/nexus-v6-postgres-integration.yml'
   pull_request:
     paths:
       - 'scripts/v6_pg_ledger.py'
+      - 'scripts/v6_pg_offer_store.py'
+      - 'scripts/v6_whatsapp_confirmation.py'
       - 'scripts/v6_independent_booking.py'
       - 'scripts/v6_calendar_candidate_adapter.py'
       - 'migrations/v6_independent_test_schema.sql'
       - 'tests/test_v6_pg_integration.py'
       - 'tests/test_v6_pg_booking_calendar_integration.py'
+      - 'tests/test_v6_pg_offer_flow_integration.py'
       - '.github/workflows/nexus-v6-postgres-integration.yml'
   workflow_dispatch:
 
@@ -65,3 +71,4 @@ jobs:
           python -m unittest discover -s tests -p 'test_v6_pg_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_lifecycle_pg_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_booking_calendar_integration.py' -v
+          python -m unittest discover -s tests -p 'test_v6_pg_offer_flow_integration.py' -v
