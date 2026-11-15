@@ -21,6 +21,14 @@ CREATE TABLE IF NOT EXISTS nexus_v6_test.runs (
   CHECK (lower(calendar_id) NOT IN ('primary','default','principal','personal'))
 );
 
+-- Exactly one non-closed V6 run can own a clinic's test calendar.
+-- HOLD is intentionally included: an unknown remote Google effect must be
+-- reconciled before the calendar may be reused by a new V6 test. This does
+-- not reference V5 tables or block a separate exclusive V6 test calendar.
+CREATE UNIQUE INDEX IF NOT EXISTS v6_one_unclosed_run_per_calendar
+  ON nexus_v6_test.runs (clinic_id, calendar_id)
+  WHERE fence_state IN ('READY', 'RUNNING', 'HOLD');
+
 CREATE TABLE IF NOT EXISTS nexus_v6_test.bookings (
   run_id TEXT NOT NULL REFERENCES nexus_v6_test.runs(run_id),
   clinic_id TEXT NOT NULL,
