@@ -1,0 +1,36 @@
+{
+  "status": "PREPARED_TESTED_INSTALLATION_BLOCKED",
+  "date": "2026-11-14",
+  "tested_source_commit": "b3a6e0294d3067ce6aa9a216a1d48c18f8577e07",
+  "sql_sha256": "4d4b6e95e8ea4072d848bf1cf72bf0025c5dea00a7d084794b50927d443eb3c2",
+  "executor_sha256": "eea818d038188890a74b8f1a6f7425703118829ed0a5e87ef66a29b637270701",
+  "current_target_ui_tests_passed": 6,
+  "native_pg18_structure_tests": {
+    "passed": 6,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "execution_boundary_tests_passed": 4,
+  "installation_save_rejected": true,
+  "installation_executed": false,
+  "role_or_authority_rows_created": false,
+  "password_created": false,
+  "new_login_enabled": false,
+  "provider_called": false,
+  "pilot_started": false,
+  "original_build_restored": true,
+  "original_commit_redeploy_rejected": true,
+  "original_commit_redeploy_executed": false,
+  "retried_or_alternative_route_used": false,
+  "preserved_service": {
+    "build": "pip install -r nexus_integrado/requirements-hosted-demo.txt",
+    "original_inert_start_preserved": true,
+    "plan": "free",
+    "auto_deploy": "no",
+    "last_deploy": "dep-dbs8bgafngtc73c1726g",
+    "last_commit": "6850f92383f9e11dc4d738eb234fe6ccce6c52cf",
+    "status": "live"
+  },
+  "remaining_specific_decision": "Authorize the Render deploy for one inert NOLOGIN configuration-authority structure installation on nexus_whatsapp_inbox_teste and the final restoration deploy; no password, login activation, approval rows or pilot START."
+}

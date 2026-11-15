@@ -1,0 +1,35 @@
+{
+  "public.nexus_family_pilot_meta_statuses": [
+    "clinic_id",
+    "event_digest",
+    "provider_state"
+  ],
+  "public.nexus_family_pilot_audit": [
+    "clinic_id",
+    "event_digest",
+    "role",
+    "event_kind",
+    "outcome"
+  ],
+  "public.nexus_family_pilot_window": [
+    "active_run_id",
+    "duration_seconds"
+  ],
+  "public.nexus_family_calendar_writes": [
+    "contact_digest",
+    "slot_id"
+  ],
+  "public.nexus_family_pilot_events": [
+    "recorded_at"
+  ],
+  "morpheus_changes_v1.operations": [
+    "fingerprint"
+  ],
+  "nexus_google_write_policy_v1.policies": [
+    "cancel_authorized",
+    "reschedule_authorized"
+  ],
+  "morpheus_changes_v1.applied_events": [
+    "xmin"
+  ]
+}

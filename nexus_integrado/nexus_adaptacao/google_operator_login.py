@@ -219,7 +219,7 @@ class GoogleOperatorLogin:
                 or not callable(flow_factory) or not callable(clock)
                 or type(enabled) is not bool
                 or (app_session_seconds is not None and
-                    (type(app_session_seconds) is not int or app_session_seconds not in (7200,8100)))
+                    (type(app_session_seconds) is not int or app_session_seconds not in (7200,8100,86400)))
                 or urlsplit(client.redirect_uri).path.startswith('/oauth/google/')):
             raise ValueError('Invalid isolated login configuration')
         self.client,self.verifier,self.repository=client,verifier,repository
@@ -362,5 +362,6 @@ class GoogleOperatorLogin:
             except Exception:
                 pass
             raise LoginRejected('Operator login rejected; restart or reconcile') from None
+
 
 

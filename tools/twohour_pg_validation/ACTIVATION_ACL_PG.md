@@ -9,7 +9,7 @@ publication, Render operation, live grant, OAuth or message was performed. Prior
    actual ACL/RLS script through psql. Run signed CANCEL and REMARCAR fixture flows
    as `nexus_pilot_runtime_v1`, with actual column grants and receipt NO UPDATE.
 2. Cross-clinic writes denied (including INSERT and zero-row UPDATE); pre-existing
-   journal/trinity SELECT baseline deliberately preserved, not mislabelled privacy.
+   journal/trinity SELECT grants are retained, but RLS filters rows to the approved clinic. Foreign-clinic direct reads, counts and OR TRUE queries must not reveal rows.
 3. Foreign group/run/generation lease INSERT denied; history/fences and confirmations
    scoped to exact clinic/run/group. Actual runtime fence admission/completion succeeds.
 4. A real NON-SUPERUSER/NOBYPASSRLS table-owner role sees all fixture groups and
@@ -85,3 +85,5 @@ No PostgreSQL statements have been executed during this preparation. Future SQL
 results remain unknown. READ/config/policy/Google transport inherit existing fixture
 doubles. Passing this would prove the scoped SQL/RLS fixture only, not live OAuth,
 production readiness, secret provisioning, or authorization to apply anything.
+
+Security revision 2026-11-14: the prior broad SELECT behavior and its passing historical receipts do not prove tenant read isolation. Both SQL recipes now use frozen approved-clinic predicates on bookings, operations, applied_events and trinity_test_booking_claim. The previous existing-read test is replaced by a negative read/write tenant test. See docs/evidence/cross-clinic-read-isolation-fix-20261114.json; fresh independent review is required before connected application.

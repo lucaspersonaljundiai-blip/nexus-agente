@@ -10,6 +10,8 @@ from .google_integration_runtime import (
     CEREMONY_ROUTES, IDENTIFICATION_ROUTES, GoogleIntegrationRuntime, build_ceremony,
 )
 from .google_operator_ceremony import PAGE, _reply
+from .google_operator_login_ui import LOGIN_UI_ROUTES
+from .google_service_config_approval_ui import CONFIG_APPROVAL_ROUTES,ENABLE_SETTING as CONFIG_APPROVAL_SETTING
 from .google_write_enrollment_runtime import _configuration
 from .google_write_enrollment_http import WRITE_ENROLLMENT_ROUTES
 from .local_calendar_consent import ROUTES as CONSENT_ROUTES
@@ -39,8 +41,8 @@ def build_mobile_reader(oauth):
         return _http_get_json(url, headers)
     return build_host_reader(oauth=oauth, page_loader=page_loader, enabled=True)
 
-PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | WRITE_ENROLLMENT_ROUTES.keys() | {
-    "/oauth/google/status", "/oauth/google/start", READ_CHECK,
+PUBLIC_ROUTES = CEREMONY_ROUTES | IDENTIFICATION_ROUTES | CONSENT_ROUTES | WRITE_ENROLLMENT_ROUTES.keys() | LOGIN_UI_ROUTES.keys() | CONFIG_APPROVAL_ROUTES.keys() | {
+    "/oauth/google/status", "/oauth/google/start", READ_CHECK,"/operator/pilot/readiness",
 }
 def configure_private_pilot_connection():
     if os.environ.get(DSN):
@@ -72,8 +74,20 @@ def configure_private_pilot_connection():
 
 configure_private_pilot_connection()
 
+
+def build_mobile_config_approval():
+    """Lazy dedicated approver boundary; no runtime/owner DSN substitution."""
+    from .google_service_config_approval_ui import build_service_config_approval_application
+    snapshot=tuple(sorted((key,value) for key,value in os.environ.items() if key.startswith('NEXUS_')))
+    def guard():
+        if tuple(sorted((key,value) for key,value in os.environ.items() if key.startswith('NEXUS_')))!=snapshot:
+            raise PermissionError('Configuration approval environment changed')
+    return build_service_config_approval_application(os.environ,guard=guard)
+
+
 runtime = GoogleIntegrationRuntime(os.environ, dsn_setting=DSN,
-    read_reader_factory=build_mobile_reader, manual_read_check=read_enabled())
+    read_reader_factory=build_mobile_reader, manual_read_check=read_enabled(),
+    config_approval_factory=build_mobile_config_approval if os.environ.get(CONFIG_APPROVAL_SETTING)=='1' else None)
 
 PENDING = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -145,6 +159,9 @@ def application(environ, start_response):
         return ceremony(dict(environ, PATH_INFO=PAGE), start_response)
     if not scoped_database():
         return _reply(start_response, "503 Service Unavailable", {"error": "configuration_pending"})
+    if path=="/operator/pilot/readiness":
+        from .operator_local_readiness import application as local_readiness
+        return local_readiness(environ,start_response,runtime=runtime,env=os.environ)
     if path in CONSENT_ROUTES or path in WRITE_ENROLLMENT_ROUTES or path in {"/oauth/google/status", "/oauth/google/start", READ_CHECK}:
         if path not in {"/operator/login", "/operator/login/start", "/operator/login/callback"}:
             try:

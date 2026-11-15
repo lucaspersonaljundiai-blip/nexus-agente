@@ -148,6 +148,7 @@ class CeremonyApplication:
 <p id="copy-status" role="status"></p>
 <p>Após autorização privada, identifique sua conta. Após aprovação, conclua o login.</p>
 <button id="identify">1. Identificar com Google</button><button id="login">2. Concluir login aprovado</button>
+<p>Conta já cadastrada? <a href="/operator/login/renew">Renovar sessão com Google</a></p>
 <p id="status" role="status"></p><button id="reset">Novo pareamento (requer nova autorização)</button>
 <script src="/operator/enroll/script" defer></script></html>''')
             return _reply(start,'200 OK',page,'text/html; charset=utf-8',[

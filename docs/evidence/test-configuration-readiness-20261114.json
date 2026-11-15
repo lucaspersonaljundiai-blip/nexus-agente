@@ -1,0 +1,50 @@
+{
+  "status": "READ_ONLY_CONFIGURATION_READINESS_INSPECTED",
+  "source_commit": "6850f92383f9e11dc4d738eb234fe6ccce6c52cf",
+  "deploy_id": "dep-dbs8bgafngtc73c1726g",
+  "inspection": {
+    "timestamp": "2026-11-14T16:01:49.062961987Z",
+    "result": {
+      "approved_operator_has_current_session": false,
+      "binding_integrity_verified": true,
+      "config_grant_schema_exists": false,
+      "config_grant_table_exists": false,
+      "dedicated_approver_can_login": false,
+      "dedicated_approver_role_exists": false,
+      "dedicated_approver_role_flags_safe": false,
+      "operator_scope_exists": false,
+      "ordinary_runtime_cannot_issue_config_grants": null,
+      "pilot_started": false,
+      "private_owner_can_create_role": true,
+      "protected_grant_lock_function_exists": false,
+      "provider_called": false,
+      "read_only": true,
+      "scoped_config_grant_current_enabled": false,
+      "scoped_config_grant_exists": false,
+      "service_configuration_exists": false,
+      "status": "READ_ONLY_CONFIGURATION_READINESS_INSPECTED",
+      "write_policy": {
+        "cancel_authorized": false,
+        "clinic_write_consented": true,
+        "create_authorized": false,
+        "refresh_authorized": false,
+        "reschedule_authorized": false,
+        "write_enrollment_authorized": true,
+        "write_policy_current": false,
+        "write_policy_paused": false,
+        "write_policy_revoked": false
+      }
+    }
+  },
+  "session_check_semantics": "The historical approved_operator_has_current_session field requires more than15 minutes remaining; false alone does not prove absence of an active session. Source label corrected to approved_operator_session_has_15min_margin.",
+  "initial_attempt": {
+    "source_commit": "9198a1ece1e2a0cd34a49e365b1c559e59ae33db",
+    "deploy_id": "dep-dbs8a8oae00c73cs4pr0",
+    "status": "NOT_VERIFIED",
+    "sqlstate": "42P01",
+    "read_only": true,
+    "reason": "Configuration authority relation absent; corrected inspector reports missing prerequisites explicitly without attempting creation."
+  },
+  "writes_or_provider_calls": false,
+  "structural_installation_applied": false
+}

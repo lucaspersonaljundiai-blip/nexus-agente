@@ -1,0 +1,62 @@
+{
+  "recorded_at": "2026-11-14T12:12:46.996145+00:00",
+  "target": {
+    "database": "nexus_whatsapp_inbox_teste",
+    "owner": "nexus_inbox_teste",
+    "postgres_major": 18
+  },
+  "test_environment": {
+    "postgres": "16.15",
+    "host": "127.0.0.1",
+    "port": 55449,
+    "database": "nexus_test",
+    "session_user": "agent",
+    "private_owner": "fixture_private_owner",
+    "credentials": "fixed fictitious fixture values only"
+  },
+  "result": {
+    "tests": 9,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "elapsed_seconds": 1.848,
+    "cluster_stopped_and_removed": true
+  },
+  "source_ddl_sha256": {
+    "private_maintenance/private_approvals_REVIEW_ONLY.sql": "c2190b012dbbb4e9f52208d22c3b202912a15603377e85cfd3978a4054fd6cb7",
+    "private_maintenance/private_execution_once_REVIEW_ONLY.sql": "19fd5ada7697a9bbff3e06cc6bfcfc7e717fd99bb83de11d14edcccfc7a20a3c"
+  },
+  "artifact_sha256": {
+    "scripts/rehearse_current_runtime_acl.py": "bce9672fbfcd333c5cea9a682afa2a13a266248cfb41bb3e816fb0596c090bf1",
+    "scripts/rehearse_private_approval_structure.py": "b9863139d22110636b2cb2a0ae562491c31eff7a116d1b528f02d0a6e0aa53ea",
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_PRIVATE_STRUCTURE_REVIEW_ONLY.sql": "4d8572db8b5c4ac77ca4612f6f119fae9ad3aad206b0bb6e84dc6c267ca30ca4"
+  },
+  "proposal": {
+    "default_transaction_end": "ROLLBACK",
+    "creates": "empty owner-only private approval relation plus execution claim shape/triggers",
+    "source_bodies": "exact pinned DDL bodies; outer BEGIN/ROLLBACK wrappers replaced by one guarded transaction",
+    "grants_runtime_access": false,
+    "creates_approval_rows": false,
+    "enables_policy_flags": false,
+    "starts_pilot": false,
+    "connected_database_changed": false
+  },
+  "coverage": [
+    "Rollback retains exact fixture catalog including function definitions",
+    "Committed fixture structure empty, owned by non-super/non-BYPASS private principal, runtime denied",
+    "Fictitious approval defaults read/write authorized FALSE; consumed claim nonce/time cannot be overwritten, deleted or truncated",
+    "Wrong principal and wrong target fail without catalog changes",
+    "Existing private table and fictitious record preserved on rejection",
+    "Unsafe default SELECT grant aborts and rolls back without REVOKE or default ACL mutation",
+    "Runtime BYPASSRLS drift aborts without automatic role mutation",
+    "Private structure followed by current ACL proposal yields ten RLS tables and no private approval rows"
+  ],
+  "limits": [
+    "Fixture-only PostgreSQL16.15, not execution or proof on connected PostgreSQL18",
+    "Four explicit fixture identity/TLS/version substitutions are confined to test helper",
+    "No provider HTTP or actual OAuth/consent run",
+    "Trigger protects consumed claim binding fields and deletion/truncate; it does not make every approval field immutable to private owner",
+    "Independent review and connected application authorization remain outstanding"
+  ],
+  "log": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_default_rollback_retains_exact_catalog (rehearse_private_approval_structure.PrivateStructureCases.test_01_default_rollback_retains_exact_catalog) ... ok\ntest_02_empty_owner_table_and_no_runtime_access (rehearse_private_approval_structure.PrivateStructureCases.test_02_empty_owner_table_and_no_runtime_access) ... ok\ntest_03_claim_is_write_once_and_cannot_delete_or_truncate (rehearse_private_approval_structure.PrivateStructureCases.test_03_claim_is_write_once_and_cannot_delete_or_truncate) ... ok\ntest_04_wrong_principal_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_04_wrong_principal_cannot_create_structure) ... ok\ntest_05_wrong_target_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_05_wrong_target_cannot_create_structure) ... ok\ntest_06_existing_structure_is_not_replaced (rehearse_private_approval_structure.PrivateStructureCases.test_06_existing_structure_is_not_replaced) ... ok\ntest_07_unsafe_default_acl_rolls_back_without_revoke (rehearse_private_approval_structure.PrivateStructureCases.test_07_unsafe_default_acl_rolls_back_without_revoke) ... ok\ntest_08_bypass_runtime_aborts_without_role_mutation (rehearse_private_approval_structure.PrivateStructureCases.test_08_bypass_runtime_aborts_without_role_mutation) ... ok\ntest_09_private_structure_then_current_acl_creates_no_approval (rehearse_private_approval_structure.PrivateStructureCases.test_09_private_structure_then_current_acl_creates_no_approval) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.848s\n\nOK\nPRIVATE_STRUCTURE_REHEARSAL_RESULT {\"tests\": 9, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"proposal_sha256\": \"4d8572db8b5c4ac77ca4612f6f119fae9ad3aad206b0bb6e84dc6c267ca30ca4\", \"connected_database_changed\": false, \"real_approval_created\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n"
+}

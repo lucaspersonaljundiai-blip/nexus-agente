@@ -50,6 +50,14 @@ class Tests(unittest.TestCase):
                        {'CONTENT_LENGTH':'1'},{'HTTP_TRANSFER_ENCODING':'chunked'}):
             with self.subTest(change=change):self.assertEqual(self.call(**change)['status'],'403 Forbidden')
         self.assertEqual(self.seen,[]);self.assertIsNone(self.host._thread)
+    def test_start_refusal_logs_only_fixed_stage(self):
+        def refused(*args):raise RuntimeError('synthetic-secret-must-not-log')
+        self.control._builder=refused
+        with self.assertLogs('nexus.operator.supervisor',level='WARNING') as logs:
+            self.assertEqual(self.call()['status'],'503 Service Unavailable')
+        self.assertEqual(logs.output,['WARNING:nexus.operator.supervisor:NEXUS_SUPERVISOR_START_REFUSED stage=build_host'])
+        self.assertNotIn(self.context.csrf_token,repr(logs.output))
+
     def test_missing_builder_fails_closed(self):
         control=OperatorSupervisorControl(runtime=self.runtime,resolver=self.resolver,origin=self.origin,
             clock=lambda:self.f.f.f.now,enabled=True)
@@ -112,3 +120,4 @@ class Tests(unittest.TestCase):
         self.assertIsNone(self.control._host);self.assertIsNone(self.host._thread)
 
 if __name__=='__main__':unittest.main()
+

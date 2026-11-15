@@ -4,7 +4,7 @@
   "executed_ci_runs_by_author": 0,
   "cases": [
     "test_01_six_structural_ddl_and_actual_acl_cancel_reschedule",
-    "test_02_cross_clinic_writes_denied_existing_reads_preserved",
+    "test_02_cross_clinic_reads_and_writes_denied",
     "test_03_cross_run_group_history_confirmation_and_leases",
     "test_04_real_non_super_owner_bypass_private_custody_receipt_no_update",
     "test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke",
@@ -22,11 +22,19 @@
     "four_wrong_identity_no_DDL": "PASS"
   },
   "files": {
-    "test_activation_acl_pg.py": "67efca5c2c16d79b7689e6b1266aaa54de32197b7bb16d4812ffcba65bbc6bb0",
+    "test_activation_acl_pg.py": "30d5c8d4d9c302ad9abacda7bc2d2407c25847afffaaa5736303e70c632084df",
     "run_activation_acl.sh": "84912d1f0121d8980287f8abd7fce45cfac687eda7e48e59fa8d3ab190b625b6",
-    "ACTIVATION_ACL_PG.md": "b46b1aaeae4e2a248af7e8dd4da9e20a6be5c7a3c23f3a3a296ad856ef125d50",
+    "ACTIVATION_ACL_PG.md": "4fe187eaef3e802c258335d17f728a9b949456be8f365b8eab832751334c5adf",
     "activation/BASELINE_ACL_FIXTURE.json": "2f6c4a034b8f57d67948d717cf807b10010c10e641838bdc1a3e8cabbb2e2bf7",
-    "activation/ACL_RLS_REVIEW_ONLY.sql": "60be898957d8532e92e21a9163caecbb7f18b70b33c1c5025a603284b2b1978a",
+    "activation/ACL_RLS_REVIEW_ONLY.sql": "4dbeb6a87d30b530188b92fb5d926ff394f89b605bd0351f19a5fa3f5c6a63a4",
     "activation/STRUCTURAL_SQL_MANIFEST.json": "105aa98340e94cf7882b4cd796bdba1b5584b13de3bb5d6db849041320e54528"
+  },
+  "security_revision": "2026-11-14: clinic-scoped SELECT including JOIN and RETURNING; current proposal has final exact ACL/RLS guard",
+  "fixture_versions": {
+    "default": "16.15",
+    "explicit_additional": "18.7",
+    "fixed_database": "nexus_test",
+    "fixed_host": "127.0.0.1",
+    "fixed_port": 55449
   }
 }

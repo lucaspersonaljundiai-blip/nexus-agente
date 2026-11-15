@@ -45,6 +45,13 @@ PILOT_PROFILE_SETTING = 'NEXUS_OPERATOR_PILOT_PROFILE'
 def pilot_session_seconds(env):
     profile = env.get(PILOT_PROFILE_SETTING)
     if profile is None or profile == '': return None
+    if profile == 'twenty-four-hour-v1':
+        # Server configuration only, restricted to the current test services.
+        if env.get('NEXUS_GOOGLE_ORIGIN') not in (
+                'https://nexus-agenda-login-teste.onrender.com',
+                'https://nexus-whatsapp-entrada-teste.onrender.com'):
+            raise ValueError('24-hour authorization requires the fixed test origin')
+        return 86400  # Absolute lifetime; never sliding or an automatic pilot START.
     if profile != 'two-hour-v1': raise ValueError('Invalid finite pilot profile')
     return 8100  # 2h window plus at most 15min authenticated preparation; no renewal.
 
@@ -281,7 +288,8 @@ def build_ceremony(env, *, cert_fetch=fetch_google_certificates, connect=None,
             flow_factory=flow_factory,enabled=True)
         login_client=GoogleWebClientSecret(client_id,secret,origin+'/operator/login/callback')
         core=GoogleOperatorLogin(client=login_client,verifier=verifier,repository=operator_store,
-            flow_factory=flow_factory,clock=clock,enabled=True)
+            flow_factory=flow_factory,clock=clock,enabled=True,
+            app_session_seconds=pilot_session_seconds(env))
         def login(approval):
             return GoogleOperatorLoginHTTP(core=core,browser_store=operator_store,bootstrap=approval,clock=clock,enabled=True)
         return identification,login,operator_store
@@ -422,6 +430,12 @@ class GoogleIntegrationRuntime:
                                      manual_read_check=self._manual_read_check)(environ, start_response)
             if path == '/oauth/google/callback' and 'text/html' in environ.get('HTTP_ACCEPT', ''):
                 return ReadConsentUI(oauth).callback(environ, start_response)
+            if path == '/operator/login/renew':
+                # Explicit existing-principal login, independent of a stale
+                # first-enrollment browser pairing. No bootstrap is injected:
+                # the reviewed core still requires an active approved principal
+                # after Google verifies the OIDC identity. No enrollment/grant.
+                return NormalLoginUI(login)(dict(environ, PATH_INFO='/operator/login'), start_response)
             if (path in LOGIN_UI_ROUTES or
                     path in ('/operator/login', '/operator/login/callback')
                     and 'text/html' in environ.get('HTTP_ACCEPT', '')):
@@ -446,4 +460,5 @@ def local_first_enrollment():
 def audit_configuration(env):
     logging.getLogger('nexus.google.runtime').warning('NEXUS_GOOGLE_RUNTIME %s',
         json.dumps(configuration_status(env), sort_keys=True))
+
 

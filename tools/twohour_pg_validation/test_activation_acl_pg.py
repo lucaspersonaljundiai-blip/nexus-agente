@@ -1,4 +1,4 @@
-"""Eight new activation ACL/RLS cases, disposable PostgreSQL16.15 only.
+"""Eight activation ACL/RLS cases, exact pinned disposable PostgreSQL only.
 No product edits, external services, deployment, or old test-suite invocation.
 """
 import os,sys,json,hashlib,subprocess,tempfile,time,unittest,re
@@ -17,6 +17,7 @@ import manual_reschedule_pg16 as move
 from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence,FenceUnavailable
 import concrete_wiring
 ROLE='nexus_pilot_runtime_v1';OWNER='fixture_private_owner'
+FIXTURE_VERSION={'16.15':160015,'18.7':180007}[os.environ.get('NEXUS_DISPOSABLE_PG_VERSION','16.15')]
 CLINIC='clinic';RUN='fullflow-run-0001';GROUP=b'x'*32
 DATA=HERE/'activation';ACL=DATA/'ACL_RLS_REVIEW_ONLY.sql'
 TARGETS=('morpheus_changes_v1.bookings','morpheus_changes_v1.operations','morpheus_changes_v1.applied_events','public.trinity_test_booking_claim','public.nexus_family_cancel_confirmations','public.nexus_family_pilot_window_history','nexus_pilot_refresh_v1.fences','nexus_pilot_refresh_v1.operations')
@@ -25,7 +26,7 @@ def acknowledge():
 def validate(c,user='agent'):
     acknowledge()
     row=c.execute("SELECT current_database(),current_user,session_user,current_setting('server_version_num')::int").fetchone()
-    if row!=('nexus_test',user,user,160015):raise PermissionError('Wrong disposable identity/version')
+    if row!=('nexus_test',user,user,FIXTURE_VERSION):raise PermissionError('Wrong disposable identity/version')
     return row
 def owner():return psycopg.connect(DSN,user=OWNER)
 def runtime():return psycopg.connect(DSN,user=ROLE)
@@ -77,7 +78,7 @@ def reset():
 
 def rendered_acl(commit):
     text=ACL.read_text()
-    substitutions={"'nexus_whatsapp_test_inbox'":"'nexus_test'","'nexus_whatsapp_test_inbox_user'":"'fixture_private_owner'","AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())":"AND current_setting('server_version_num')::int=160015","AND :'approved_clinic_id'='nexus-piloto'":"AND :'approved_clinic_id'='clinic'"}
+    substitutions={"'nexus_whatsapp_test_inbox'":"'nexus_test'","'nexus_whatsapp_test_inbox_user'":"'fixture_private_owner'","AND (SELECT ssl FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid())":f"AND current_setting('server_version_num')::int={FIXTURE_VERSION}","AND :'approved_clinic_id'='nexus-piloto'":"AND :'approved_clinic_id'='clinic'"}
     for old,new in substitutions.items():
         assert old in text,old;text=text.replace(old,new)
     assert '\\quit' not in text
@@ -148,7 +149,7 @@ class ActivationACLPG(unittest.TestCase):
                 with runtime() as c:
                     self.assertEqual(c.execute('SELECT count(*) FROM morpheus_changes_v1.applied_events').fetchone(),(1,))
                     self.assertFalse(c.execute("SELECT has_table_privilege(current_user,'morpheus_changes_v1.applied_events','UPDATE') OR has_any_column_privilege(current_user,'morpheus_changes_v1.applied_events','UPDATE')").fetchone()[0])
-    def test_02_cross_clinic_writes_denied_existing_reads_preserved(self):
+    def test_02_cross_clinic_reads_and_writes_denied(self):
         self.activate();self.flow()
         with owner() as c:
             for table,cliniccol in [('morpheus_changes_v1.bookings','clinic'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.applied_events','clinic'),('public.trinity_test_booking_claim','clinic_id')]:
@@ -157,11 +158,41 @@ class ActivationACLPG(unittest.TestCase):
                 if 'booking_id' in row:row['booking_id']='foreign-booking'
                 if 'operation_id' in row:row['operation_id']='f'*64
                 insert(c,table,row)
-        with runtime() as c:
-            for table in ('morpheus_changes_v1.bookings','morpheus_changes_v1.operations','morpheus_changes_v1.applied_events','public.trinity_test_booking_claim'):
+        tables=[('morpheus_changes_v1.bookings','clinic'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.applied_events','clinic'),('public.trinity_test_booking_claim','clinic_id')]
+        with owner() as c:
+            for table,col in tables:
                 self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(2,))
+        joined='''SELECT b.clinic,o.clinic,a.clinic,t.clinic_id FROM morpheus_changes_v1.bookings b
+            JOIN morpheus_changes_v1.operations o ON o.clinic=b.clinic AND o.booking=b.booking
+            JOIN morpheus_changes_v1.applied_events a ON a.clinic=o.clinic AND a.operation_id=o.operation_id
+            JOIN public.trinity_test_booking_claim t ON t.clinic_id=b.clinic AND t.booking_id=b.booking'''
+        with owner() as c:
+            self.assertEqual(set(c.execute(joined).fetchall()),{(CLINIC,)*4,('foreign-clinic',)*4})
+        with runtime() as c:
+            self.assertEqual(c.execute(joined).fetchall(),[(CLINIC,)*4])
+            for table,col in tables:
+                with self.subTest(read_table=table):
+                    self.assertEqual(c.execute('SELECT count(*) FROM '+table).fetchone(),(1,))
+                    self.assertEqual(c.execute('SELECT '+col+' FROM '+table+' WHERE '+col+"='foreign-clinic'").fetchall(),[])
+                    self.assertEqual(c.execute('SELECT DISTINCT '+col+' FROM '+table+' WHERE '+col+"='foreign-clinic' OR TRUE").fetchall(),[(CLINIC,)])
             for table,col,field in [('morpheus_changes_v1.bookings','clinic','active'),('morpheus_changes_v1.operations','clinic','state'),('public.trinity_test_booking_claim','clinic_id','occupancy_state')]:
-                self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+"='foreign-clinic'").rowcount,0)
+                self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+"='foreign-clinic' RETURNING "+col).fetchall(),[])
+                self.assertEqual(c.execute('UPDATE '+table+' SET '+field+'='+field+' WHERE '+col+'=%s RETURNING '+col,(CLINIC,)).fetchall(),[(CLINIC,)])
+        # Every INSERT-capable target must reject a foreign row before RETURNING.
+        for table,col in tables:
+            with owner() as c:
+                values=dict(c.cursor(row_factory=dict_row).execute('SELECT * FROM '+table+' WHERE '+col+"='foreign-clinic'").fetchone())
+                grant_columns=[r[0] for r in c.execute('SELECT attname FROM pg_attribute WHERE attrelid=%s::regclass AND attnum>0 AND NOT attisdropped AND has_column_privilege(%s,attrelid,attnum,\'INSERT\') ORDER BY attnum',(table,ROLE)).fetchall()]
+            self.assertTrue(grant_columns)
+            values={k:values[k] for k in grant_columns}
+            if 'booking' in values:values['booking']='foreign-returning'
+            if 'booking_id' in values:values['booking_id']='foreign-returning'
+            if 'operation_id' in values:values['operation_id']='e'*64
+            with self.subTest(returning_table=table),self.assertRaises(psycopg.errors.InsufficientPrivilege):
+                with runtime() as c:
+                    c.execute(sql.SQL('INSERT INTO {} ({}) VALUES ({}) RETURNING {}').format(ident(table),sql.SQL(',').join(sql.Identifier(k) for k in values),sql.SQL(',').join(sql.Placeholder() for _ in values),sql.Identifier(col)),tuple(values.values()))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),runtime() as c:
+            c.execute('UPDATE morpheus_changes_v1.applied_events SET revision=revision RETURNING clinic')
         with owner() as c:foreign=dict(c.cursor(row_factory=dict_row).execute("SELECT * FROM morpheus_changes_v1.bookings WHERE clinic='foreign-clinic'").fetchone())
         columns=re.search(r'GRANT INSERT \(([^)]+)\) ON morpheus_changes_v1.bookings',ACL.read_text()).group(1).split(',')
         foreign={k:foreign[k] for k in columns};foreign['booking']='foreign-new'

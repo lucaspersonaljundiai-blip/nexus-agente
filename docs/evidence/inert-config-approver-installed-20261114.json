@@ -1,0 +1,32 @@
+{
+  "status": "INERT_CONFIG_APPROVER_STRUCTURE_COMMITTED_VERIFIED",
+  "date": "2026-11-14",
+  "explicit_owner_authorization": "Sim to the exact Render deployment, inert test structure installation and restoration request",
+  "source_commit": "b3a6e0294d3067ce6aa9a216a1d48c18f8577e07",
+  "sql_sha256": "4d4b6e95e8ea4072d848bf1cf72bf0025c5dea00a7d084794b50927d443eb3c2",
+  "executor_sha256": "eea818d038188890a74b8f1a6f7425703118829ed0a5e87ef66a29b637270701",
+  "database": "nexus_whatsapp_inbox_teste",
+  "service": "srv-dbqjc0ec6qcc73fh2mag",
+  "execution_deploy": "dep-dbs96ebm8hqs73c3t7vg",
+  "verified_log_timestamp": "2026-11-14T16:58:46.865635033Z",
+  "deployment_finished_at": "2026-11-14T16:59:13.712045Z",
+  "execution_attempts": 1,
+  "role_can_login": false,
+  "password_created": false,
+  "approval_rows_created": false,
+  "ordinary_runtime_catalog_unchanged": true,
+  "runtime_relations_compared": 14,
+  "postcommit_read_only_verification": true,
+  "provider_called": false,
+  "pilot_started": false,
+  "retry_allowed": false,
+  "restoration": {
+    "status": "VERIFIED_LIVE",
+    "deploy_id": "dep-dbs97h49v7es73c2kq7g",
+    "commit": "b3c20085f03650fae2c16f3021f2c04783367196",
+    "finished_at": "2026-11-14T17:02:01.173197Z",
+    "original_build_start_restored": true,
+    "plan": "free",
+    "auto_deploy": "no"
+  }
+}

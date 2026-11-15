@@ -1,0 +1,29 @@
+{
+  "approver_activated": false,
+  "blueprint_schema_valid": true,
+  "connected_execution": false,
+  "credential_generated": false,
+  "pilot_started": false,
+  "provider_called": false,
+  "service_configuration_approved": false,
+  "sha256": {
+    "nexus_integrado/nexus_adaptacao/google_service_config_approval_ui.py": "24bb0ec65d86ed388ddb8bd17fa321d960e893421a0b0e683881d0be6f176f70",
+    "nexus_integrado/nexus_adaptacao/operator_supervisor_wsgi.py": "dc6c19ce8aa4bc94a726e719e7b5b1fcd7fa3edb9d10d89c3f6e63974df08cf5",
+    "render/current-test-config-secret-staging.yaml": "11116345f7e7c6238ea525b2aad54139a21221b39b7cf466ad46778a841f8dde",
+    "scripts/activate_test_config_approver.py": "f69986f0f5673479b79429f5ace58bd7346957b7b2449bc4b1f0da7ed0cc1158",
+    "scripts/rehearse_current_runtime_acl.py": "d23c8d62123f0fbccc8cb5b4ac0685c6ebf38d9747417838345bf05e750d49a6",
+    "scripts/rehearse_test_config_activation.py": "e30882887a72a2a3356d37fe083844d845ac5ca8ad5ba58791787fa9cc56aa62",
+    "scripts/test_config_approver_security.py": "c625929a84589f22364f6ad2303e786d287072adc62a738bf750957ee207646c",
+    "tests/test_current_test_config_approval_target.py": "0f0c4ace540a7a1d52cdba8fd329a38fcd74ce40c2e652808032ef0bcea09346",
+    "tests/test_test_config_activation_boundary.py": "1a9b2a66c36337b790f47d59558d9c4d207ad941f04aac5b7db173027bcef97b"
+  },
+  "status": "PREPARED_NOT_APPLIED",
+  "tests": {
+    "current_target_and_secret": 8,
+    "errors": 0,
+    "execution_boundaries": 5,
+    "failures": 0,
+    "native_pg18": 8,
+    "skips": 0
+  }
+}

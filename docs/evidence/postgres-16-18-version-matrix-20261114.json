@@ -1,0 +1,83 @@
+{
+  "recorded_at": "2026-11-14T13:00:49.792433+00:00",
+  "matrix": {
+    "18.7": {
+      "server_version_num": 180007,
+      "acl_cases": 12,
+      "acl_seconds": 12.842,
+      "private_cases": 9,
+      "private_seconds": 2.13,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    },
+    "16.15": {
+      "server_version_num": 160015,
+      "acl_cases": 12,
+      "acl_seconds": 12.311,
+      "private_cases": 9,
+      "private_seconds": 1.791,
+      "failures": 0,
+      "errors": 0,
+      "skips": 0
+    }
+  },
+  "exact_version_mismatch": "PASS: selecting default16.15 with PG18.7 binary rejected before initdb/cluster creation",
+  "package_integrity": {
+    "channel": "https://conda.anaconda.org/conda-forge/",
+    "packages_sha256_verified": 29,
+    "postgresql_package_sha256": "68a16e9a967950522ddefe67226a0c96d7d0ef24bb31fa6b6adaa4212aff9608",
+    "installer": "existing micromamba2.10.0; explicit frozen package list, --no-rc; no paid resources"
+  },
+  "execution_dependencies": {
+    "python": "3.12.14",
+    "psycopg": "3.3.6",
+    "cryptography": "50.0.2"
+  },
+  "test_boundary": {
+    "db": "nexus_test",
+    "host": "127.0.0.1",
+    "port": 55449,
+    "current_and_session_user": "agent",
+    "private_owner": "fixture_private_owner",
+    "credentials": "fixed fictitious values only",
+    "fresh_allowlisted_environment": true,
+    "all_clusters_stopped_and_removed": true,
+    "arbitrary_target_dsn_accepted": false,
+    "allowed_exact_version_choices": [
+      "16.15",
+      "18.7"
+    ]
+  },
+  "coverage": [
+    "Native PG18 final matrix/catalog/deparser/role checks, including version-dependent MAINTAIN branch",
+    "JOIN and UPDATE/INSERT RETURNING tenant isolation",
+    "Legitimate CANCEL/REMARCAR with existing simulated HTTP fixture",
+    "Two malicious final postimage mutations refused and initial catalogs retained",
+    "Private approval structure/access/claim immutability and default rollback",
+    "For PG18 private structure, native production major-version guard remains unchanged; only fixture identity and local transport conditions substituted"
+  ],
+  "sha256": {
+    "scripts/rehearse_current_runtime_acl.py": "33901cf547f880ab5353919498875d5e9254d8b355131b777c378e0438a5b386",
+    "scripts/rehearse_private_approval_structure.py": "bb8dee54aaa13c50cf85d1fcd6e4c7c9193480061ee846e7100d7889b56a27c2",
+    "tools/twohour_pg_validation/test_activation_acl_pg.py": "30d5c8d4d9c302ad9abacda7bc2d2407c25847afffaaa5736303e70c632084df",
+    "tools/twohour_pg_validation/activation_acl_pg_manifest.json": "ba23894d1b367e2f05362bdd555b0ec611017bf565c4bc1bd5e6ed4fa8c50420",
+    "tools/twohour_pg_validation/pg18_environment_lock.json": "f23f4dd1671da0f63142b969067f04fb856e5593f6d97b0891b5ca5236651994",
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_ACL_RLS_REVIEW_ONLY.sql": "07ce1c89048279a31fceb07f31416e6faa3a58ff5615bdab4e476b9586f9758c",
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_PRIVATE_STRUCTURE_REVIEW_ONLY.sql": "4d8572db8b5c4ac77ca4612f6f119fae9ad3aad206b0bb6e84dc6c267ca30ca4"
+  },
+  "limits": [
+    "Native PG18 local fixtures establish compatibility for this setup, not a full clone or validation of the connected Render database. Connected minor version was not asserted equal to18.7.",
+    "No connected database migration/grants/RLS, provider operations, real approval, START, deployment or production changes performed.",
+    "Connected TLS/SCRAM is not exercised by these loopback fixtures; prior separate checks do not constitute current integrated homologation.",
+    "New helper-version support changes fixture code only; production SQL proposal contents remain unchanged in this turn.",
+    "Fresh independent review and authorization to apply connected test database proposals remain pending."
+  ],
+  "logs": {
+    "pg18_acl": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 180007)\ntest_01_six_structural_ddl_and_actual_acl_cancel_reschedule (test_activation_acl_pg.ActivationACLPG.test_01_six_structural_ddl_and_actual_acl_cancel_reschedule) ... ok\ntest_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) ... ok\ntest_03_cross_run_group_history_confirmation_and_leases (test_activation_acl_pg.ActivationACLPG.test_03_cross_run_group_history_confirmation_and_leases) ... ok\ntest_04_real_non_super_owner_bypass_private_custody_receipt_no_update (test_activation_acl_pg.ActivationACLPG.test_04_real_non_super_owner_bypass_private_custody_receipt_no_update) ... ok\ntest_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke (test_activation_acl_pg.ActivationACLPG.test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke) ... ok\ntest_06_preparation_15_minute_boundary_actual_clock (test_activation_acl_pg.ActivationACLPG.test_06_preparation_15_minute_boundary_actual_clock) ... ok\ntest_07_close_blocks_insert_but_private_drain_completion_can_delete (test_activation_acl_pg.ActivationACLPG.test_07_close_blocks_insert_but_private_drain_completion_can_delete) ... ok\ntest_08_review_default_rollback_retains_exact_catalog (test_activation_acl_pg.ActivationACLPG.test_08_review_default_rollback_retains_exact_catalog) ... ok\ntest_09_new_status_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_09_new_status_reads_and_inserts_are_clinic_scoped) ... ok\ntest_10_new_audit_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_10_new_audit_reads_and_inserts_are_clinic_scoped) ... ok\ntest_11_final_guard_rejects_supplementary_rls_disabled (__main__.child.<locals>.AdditionalClinicIsolation.test_11_final_guard_rejects_supplementary_rls_disabled) ... ok\ntest_12_final_guard_rejects_extra_column_grant (__main__.child.<locals>.AdditionalClinicIsolation.test_12_final_guard_rejects_extra_column_grant) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 12.842s\n\nOK\nCURRENT_ACL_REHEARSAL_RESULT {\"tests\": 12, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"supplement\": {}, \"connected_database_changed\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "pg18_private": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 180007)\ntest_01_default_rollback_retains_exact_catalog (rehearse_private_approval_structure.PrivateStructureCases.test_01_default_rollback_retains_exact_catalog) ... ok\ntest_02_empty_owner_table_and_no_runtime_access (rehearse_private_approval_structure.PrivateStructureCases.test_02_empty_owner_table_and_no_runtime_access) ... ok\ntest_03_claim_is_write_once_and_cannot_delete_or_truncate (rehearse_private_approval_structure.PrivateStructureCases.test_03_claim_is_write_once_and_cannot_delete_or_truncate) ... ok\ntest_04_wrong_principal_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_04_wrong_principal_cannot_create_structure) ... ok\ntest_05_wrong_target_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_05_wrong_target_cannot_create_structure) ... ok\ntest_06_existing_structure_is_not_replaced (rehearse_private_approval_structure.PrivateStructureCases.test_06_existing_structure_is_not_replaced) ... ok\ntest_07_unsafe_default_acl_rolls_back_without_revoke (rehearse_private_approval_structure.PrivateStructureCases.test_07_unsafe_default_acl_rolls_back_without_revoke) ... ok\ntest_08_bypass_runtime_aborts_without_role_mutation (rehearse_private_approval_structure.PrivateStructureCases.test_08_bypass_runtime_aborts_without_role_mutation) ... ok\ntest_09_private_structure_then_current_acl_creates_no_approval (rehearse_private_approval_structure.PrivateStructureCases.test_09_private_structure_then_current_acl_creates_no_approval) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 2.130s\n\nOK\nPRIVATE_STRUCTURE_REHEARSAL_RESULT {\"tests\": 9, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"proposal_sha256\": \"4d8572db8b5c4ac77ca4612f6f119fae9ad3aad206b0bb6e84dc6c267ca30ca4\", \"connected_database_changed\": false, \"real_approval_created\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "pg16_acl": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_six_structural_ddl_and_actual_acl_cancel_reschedule (test_activation_acl_pg.ActivationACLPG.test_01_six_structural_ddl_and_actual_acl_cancel_reschedule) ... ok\ntest_02_cross_clinic_reads_and_writes_denied (test_activation_acl_pg.ActivationACLPG.test_02_cross_clinic_reads_and_writes_denied) ... ok\ntest_03_cross_run_group_history_confirmation_and_leases (test_activation_acl_pg.ActivationACLPG.test_03_cross_run_group_history_confirmation_and_leases) ... ok\ntest_04_real_non_super_owner_bypass_private_custody_receipt_no_update (test_activation_acl_pg.ActivationACLPG.test_04_real_non_super_owner_bypass_private_custody_receipt_no_update) ... ok\ntest_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke (test_activation_acl_pg.ActivationACLPG.test_05_unsafe_preexisting_acl_policy_owner_and_role_abort_without_revoke) ... ok\ntest_06_preparation_15_minute_boundary_actual_clock (test_activation_acl_pg.ActivationACLPG.test_06_preparation_15_minute_boundary_actual_clock) ... ok\ntest_07_close_blocks_insert_but_private_drain_completion_can_delete (test_activation_acl_pg.ActivationACLPG.test_07_close_blocks_insert_but_private_drain_completion_can_delete) ... ok\ntest_08_review_default_rollback_retains_exact_catalog (test_activation_acl_pg.ActivationACLPG.test_08_review_default_rollback_retains_exact_catalog) ... ok\ntest_09_new_status_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_09_new_status_reads_and_inserts_are_clinic_scoped) ... ok\ntest_10_new_audit_reads_and_inserts_are_clinic_scoped (__main__.child.<locals>.AdditionalClinicIsolation.test_10_new_audit_reads_and_inserts_are_clinic_scoped) ... ok\ntest_11_final_guard_rejects_supplementary_rls_disabled (__main__.child.<locals>.AdditionalClinicIsolation.test_11_final_guard_rejects_supplementary_rls_disabled) ... ok\ntest_12_final_guard_rejects_extra_column_grant (__main__.child.<locals>.AdditionalClinicIsolation.test_12_final_guard_rejects_extra_column_grant) ... ok\n\n----------------------------------------------------------------------\nRan 12 tests in 12.311s\n\nOK\nCURRENT_ACL_REHEARSAL_RESULT {\"tests\": 12, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"supplement\": {}, \"connected_database_changed\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "pg16_private": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 160015)\ntest_01_default_rollback_retains_exact_catalog (rehearse_private_approval_structure.PrivateStructureCases.test_01_default_rollback_retains_exact_catalog) ... ok\ntest_02_empty_owner_table_and_no_runtime_access (rehearse_private_approval_structure.PrivateStructureCases.test_02_empty_owner_table_and_no_runtime_access) ... ok\ntest_03_claim_is_write_once_and_cannot_delete_or_truncate (rehearse_private_approval_structure.PrivateStructureCases.test_03_claim_is_write_once_and_cannot_delete_or_truncate) ... ok\ntest_04_wrong_principal_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_04_wrong_principal_cannot_create_structure) ... ok\ntest_05_wrong_target_cannot_create_structure (rehearse_private_approval_structure.PrivateStructureCases.test_05_wrong_target_cannot_create_structure) ... ok\ntest_06_existing_structure_is_not_replaced (rehearse_private_approval_structure.PrivateStructureCases.test_06_existing_structure_is_not_replaced) ... ok\ntest_07_unsafe_default_acl_rolls_back_without_revoke (rehearse_private_approval_structure.PrivateStructureCases.test_07_unsafe_default_acl_rolls_back_without_revoke) ... ok\ntest_08_bypass_runtime_aborts_without_role_mutation (rehearse_private_approval_structure.PrivateStructureCases.test_08_bypass_runtime_aborts_without_role_mutation) ... ok\ntest_09_private_structure_then_current_acl_creates_no_approval (rehearse_private_approval_structure.PrivateStructureCases.test_09_private_structure_then_current_acl_creates_no_approval) ... ok\n\n----------------------------------------------------------------------\nRan 9 tests in 1.791s\n\nOK\nPRIVATE_STRUCTURE_REHEARSAL_RESULT {\"tests\": 9, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"proposal_sha256\": \"4d8572db8b5c4ac77ca4612f6f119fae9ad3aad206b0bb6e84dc6c267ca30ca4\", \"connected_database_changed\": false, \"real_approval_created\": false}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n",
+    "wrong_version": "Traceback (most recent call last):\n  File \"/workspace/scratch/215c46763933/nexus-agente/scripts/rehearse_current_runtime_acl.py\", line 167, in <module>\n    raise SystemExit(main())\n                     ^^^^^^\n  File \"/workspace/scratch/215c46763933/nexus-agente/scripts/rehearse_current_runtime_acl.py\", line 137, in main\n    raise PermissionError('Exact selected disposable PostgreSQL version required')\nPermissionError: Exact selected disposable PostgreSQL version required\n"
+  }
+}

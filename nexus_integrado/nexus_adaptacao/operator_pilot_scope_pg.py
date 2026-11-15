@@ -182,7 +182,7 @@ class ScopedOperatorHostBuilder:
     def __init__(self, *, runtime, reader, connect, cipher, index_key, clock,
                  service_id, occupancy_authority=None, policies, vault,
                  transport_factory, capacity, enabled=False, admission=None,
-                 cancel_enabled=False,reschedule_enabled=False):
+                 cancel_enabled=False,reschedule_enabled=False,duration_seconds=7200):
         from .google_integration_runtime import GoogleIntegrationRuntime
         from .google_operator_calendar_reader import GoogleOperatorCalendarReader
         from .google_oauth_pg_storage import EnvelopeCipher
@@ -204,6 +204,8 @@ class ScopedOperatorHostBuilder:
             raise ValueError('Change operations require the shared run fence')
         self._changes=dict(cancel_enabled=cancel_enabled,reschedule_enabled=reschedule_enabled,
             run_window_required=cancel_enabled or reschedule_enabled)
+        if type(duration_seconds) is not int or duration_seconds not in (300,600,7200):raise ValueError('Explicit finite duration required')
+        self.duration_seconds=duration_seconds
         self._admission=admission
         self._runtime,self._reader,self._connect,self._cipher,self._index,self._clock=runtime,reader,connect,cipher,index_key,clock
         self._service,self._occupancy,self._policies,self._vault,self._transport,self._capacity=(
@@ -257,8 +259,8 @@ class ScopedOperatorHostBuilder:
         with self._connect() as conn, closing(conn.cursor()) as cur:
             window=locked_current_window(cur,context.clinic_id)
             now=window['database_now'];deadline=window['closes_at']
-            if (window['duration_seconds']!=7200 or not window['run_id']
-                    or deadline-window['opens_at']!=timedelta(seconds=7200)
+            if (window['duration_seconds']!=self.duration_seconds or not window['run_id']
+                    or deadline-window['opens_at']!=timedelta(seconds=self.duration_seconds)
                     or not now<window['opens_at']
                     or type(record) is not AuthenticatedOperatorSession
                     or record.context!=context or record.revoked is not False
@@ -270,10 +272,12 @@ class ScopedOperatorHostBuilder:
         read=self._reader.check_read_authorization(environ)
         credential=self._reader._credential(VerifiedAccountBinding(context.clinic_id,
             context.calendar_id,context.expected_google_account))
-        policy,write_credential=candidate.check_ready()
+        # Coverage is checked before publication, with no patient handoff yet.
+        # Actual operations retain check_ready's default execution requirement.
+        policy,write_credential=candidate.check_ready(require_execution=False)
         for operation,key in (('cancel','cancel_enabled'),('reschedule','reschedule_enabled')):
             if getattr(self,'_changes',{}).get(key):
-                change_policy,change_credential=candidate.check_ready(operation=operation)
+                change_policy,change_credential=candidate.check_ready(operation=operation,require_execution=False)
                 from dataclasses import replace
                 # Per-operation SELECTs intentionally populate only their own flag.
                 # Compare every other immutable snapshot field, including revision.

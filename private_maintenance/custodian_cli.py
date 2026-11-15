@@ -101,11 +101,19 @@ def execute(manifest, *, run=False, env, changes_enabled=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source-binding', type=Path, help='Separately verified remote source inventory; not run approval')
     parser.add_argument('--manifest', required=True, help='Private 0600 deployment manifest; no secrets on argv')
     parser.add_argument('--run', action='store_true', help='Explicit finite mutation/refresh opt-in; requires DB approval')
     parser.add_argument('--include-changes', action='store_true', help='Require CANCEL/PATCH journals and preserve separate policy flags; grants no permission')
     args = parser.parse_args(argv)
     try:
+        if (os.environ.get('RENDER_SERVICE_ID') and os.environ.get('RENDER_GIT_COMMIT')!='254b9dc0b6392da935e317bbfe8b58e2bf3c8105' and args.source_binding is None):
+            raise PermissionError('Current Render source binding required')
+        if args.source_binding is not None:
+            from source_binding import verify_source_binding
+            with args.source_binding.open(encoding='utf-8') as binding_file:
+                binding=json.load(binding_file,object_pairs_hook=_unique_object)
+            verify_source_binding(ROOT.parent,binding,deployment_commit=os.environ.get('RENDER_GIT_COMMIT'))
         manifest = load_manifest(args.manifest)
         with exclusive_process(args.manifest):
             result = execute(manifest, run=args.run, env=dict(os.environ), changes_enabled=args.include_changes)

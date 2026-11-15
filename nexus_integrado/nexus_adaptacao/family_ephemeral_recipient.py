@@ -46,7 +46,7 @@ class EphemeralRecipientHandoff:
         from contextlib import closing
         with self._worker._provider.connect() as conn, closing(conn.cursor()) as cur:
             self._worker._provider._config(cur,entry['clinic'])
-            cur.execute('''SELECT j.contact_digest,j.source_event_digest,j.state,
+            cur.execute('''SELECT j.contact_digest,(j.binding_json::jsonb->>'source_event_digest'),j.state,
                 c.role,c.consent_confirmed FROM nexus_family_calendar_writes j
                 JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id
                 AND c.contact_digest=j.contact_digest
@@ -262,12 +262,12 @@ class EphemeralRecipientHandoff:
                     FROM nexus_family_calendar_writes j
                     JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
                       AND b.contact_digest=j.contact_digest AND b.slot_id=j.slot_id
-                      AND b.confirmation_event_digest=j.source_event_digest
+                      AND b.confirmation_event_digest=(j.binding_json::jsonb->>'source_event_digest')
                     JOIN nexus_family_pilot_events e ON e.clinic_id=j.clinic_id
-                      AND e.event_digest=j.source_event_digest AND e.sender_digest=j.contact_digest
+                      AND e.event_digest=(j.binding_json::jsonb->>'source_event_digest') AND e.sender_digest=j.contact_digest
                     JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id
                       AND c.contact_digest=j.contact_digest
-                    WHERE j.clinic_id=%s AND j.source_event_digest=%s AND j.contact_digest=%s''',
+                    WHERE j.clinic_id=%s AND (j.binding_json::jsonb->>'source_event_digest')=%s AND j.contact_digest=%s''',
                     (clinic_id,event_id,contact))
                 row=cur.fetchone()
                 if row is None or cur.fetchone() is not None:raise ValueError()
@@ -319,13 +319,13 @@ class EphemeralRecipientHandoff:
                     FROM nexus_family_calendar_writes j
                     JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
                       AND b.slot_id=j.slot_id AND b.contact_digest=j.contact_digest
-                      AND b.confirmation_event_digest=j.source_event_digest
+                      AND b.confirmation_event_digest=(j.binding_json::jsonb->>'source_event_digest')
                     JOIN nexus_family_pilot_events e ON e.clinic_id=j.clinic_id
-                      AND e.event_digest=j.source_event_digest AND e.sender_digest=j.contact_digest
+                      AND e.event_digest=(j.binding_json::jsonb->>'source_event_digest') AND e.sender_digest=j.contact_digest
                     JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id
                       AND c.contact_digest=j.contact_digest
                     JOIN nexus_family_reply_refs r ON r.clinic_id=e.clinic_id AND r.event_digest=e.event_digest
-                    WHERE j.clinic_id=%s AND j.source_event_digest=%s AND j.contact_digest=%s''',
+                    WHERE j.clinic_id=%s AND (j.binding_json::jsonb->>'source_event_digest')=%s AND j.contact_digest=%s''',
                     (clinic,event,contact))
                 row=cur.fetchone()
                 if row is None or cur.fetchone() is not None:raise PermissionError()
@@ -463,13 +463,13 @@ class EphemeralRecipientHandoff:
                     FROM nexus_family_calendar_writes j
                     JOIN nexus_family_pilot_bookings b ON b.clinic_id=j.clinic_id
                       AND b.slot_id=j.slot_id AND b.contact_digest=j.contact_digest
-                      AND b.confirmation_event_digest=j.source_event_digest
+                      AND b.confirmation_event_digest=(j.binding_json::jsonb->>'source_event_digest')
                     JOIN nexus_family_pilot_events e ON e.clinic_id=j.clinic_id
-                      AND e.event_digest=j.source_event_digest AND e.sender_digest=j.contact_digest
+                      AND e.event_digest=(j.binding_json::jsonb->>'source_event_digest') AND e.sender_digest=j.contact_digest
                     JOIN nexus_family_pilot_contacts c ON c.clinic_id=j.clinic_id
                       AND c.contact_digest=j.contact_digest
                     JOIN nexus_family_reply_refs r ON r.clinic_id=e.clinic_id AND r.event_digest=e.event_digest
-                    WHERE j.clinic_id=%s AND j.source_event_digest=%s AND j.contact_digest=%s''',
+                    WHERE j.clinic_id=%s AND (j.binding_json::jsonb->>'source_event_digest')=%s AND j.contact_digest=%s''',
                     (clinic_id,source,contact))
                 row=cur.fetchone()
                 if row is None or cur.fetchone() is not None:return False

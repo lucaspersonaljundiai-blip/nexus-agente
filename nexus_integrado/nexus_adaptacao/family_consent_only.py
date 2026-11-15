@@ -41,7 +41,10 @@ def configuration(env, now):
     require(env.get(ENABLE) == '1' and all(env.get(k) in (None, '', '0') for k in OFF))
     opened, closed = instant(env.get(OPEN)), instant(env.get(CLOSE))
     require(timedelta(0) < closed-opened <= timedelta(hours=24) and opened <= now < closed)
-    require(REQUIRED_BASE_ROLES <= set(allowed_patient_roles(env)))
+    profile=env.get('NEXUS_FAMILY_CONSENT_PROFILE','legacy-multi-v1')
+    require(profile in ('legacy-multi-v1','solo-current-v1'))
+    if profile=='solo-current-v1':require(set(allowed_patient_roles(env))=={'PAI'})
+    else:require(REQUIRED_BASE_ROLES <= set(allowed_patient_roles(env)))
     require(env.get('NEXUS_META_TEST_PHONE_NUMBER_ID') == PHONE)
     routes = json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'], object_pairs_hook=_reject_duplicate_json_fields)
     require(routes == {CLINIC: PHONE})
@@ -92,18 +95,20 @@ def persist(intent, env):
     from .google_service_scram_pg import connect_service
     dsn = env['NEXUS_META_POSTGRES_DSN']
     parts = conninfo_to_dict(dsn)
+    solo=env.get('NEXUS_FAMILY_CONSENT_PROFILE')=='solo-current-v1'
+    host,database=(('dpg-dbqggalbedkc73dhkn30-a','nexus_whatsapp_inbox_teste') if solo else ('dpg-dbcp0h7avr4c73ctspb0-a','nexus_whatsapp_test_inbox'))
     require(parts.get('user') == 'nexus_pilot_runtime_v1' and
-            parts.get('dbname') == 'nexus_whatsapp_test_inbox' and
-            parts.get('host') == 'dpg-dbcp0h7avr4c73ctspb0-a' and
+            parts.get('dbname') == database and
+            parts.get('host') == host and
             not parts.get('service') and not parts.get('hostaddr'))
     with connect_service(dsn, sslmode='require', connect_timeout=5,
                          options='-c statement_timeout=5000 -c lock_timeout=2000') as conn:
         with conn.cursor() as cur:
             cur.execute("""SELECT current_user='nexus_pilot_runtime_v1',session_user=current_user,
-                current_database()='nexus_whatsapp_test_inbox',
+                current_database()=%s,
                 COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false),
                 NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND
-                  (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb))""")
+                  (rolsuper OR rolbypassrls OR rolcreaterole OR rolcreatedb))""",(database,))
             require(cur.fetchone() == (True,)*5)
             cur.execute('SELECT clock_timestamp()')
             db_now = cur.fetchone()[0]
@@ -114,6 +119,10 @@ def persist(intent, env):
             participant = cur.fetchone()
             require(participant is not None and participant[0] in ROLES and participant[0] in allowed_patient_roles(env))
             role = participant[0]
+            if solo:
+                require(role=='PAI')
+                cur.execute('SELECT count(*) FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s',(CLINIC,))
+                require(cur.fetchone()==(1,))
             if intent['action'] == 'STATUS':
                 persist_receipt(cur, intent, env, role)
                 cur.execute('SELECT clock_timestamp()')

@@ -110,15 +110,18 @@ class PrivateRuntimeWiring:
                 or any(type(row[i]) is not int or row[i]<1 for i in (17,18))):raise PermissionError('Exact finite approval absent')
         if self.rows and self.rows.get(row[0])!=tuple(row):raise PermissionError('Approved row changed')
         self.rows[row[0]]=tuple(row)
+        duration=int((row[7]-row[6]).total_seconds())
+        if duration not in (300,600,7200) or row[7]-row[6]!=timedelta(seconds=duration):raise PermissionError('Exact approved run duration required')
+        if not self.allow_approved_profile and duration!=7200:raise PermissionError('Historical two-hour profile required')
         if self.allow_approved_profile:
-            profile=PrivatePolicyProfile(row[0],row[15],row[4],row[7],row[21],row[11],row[12],row[13])
+            profile=PrivatePolicyProfile(row[0],row[15],row[4],row[7],row[21],row[11],row[12],row[13],duration)
             profile.validate();self.profiles[row[0]]=profile
             if row[0] not in self.readers:
                 self.readers[row[0]]=_SnapshotReader(**self.kwargs,guard=self.scope,profile=profile)
         a=FiniteRefreshApproval(reference=row[0],group_id=self.read_hash,run_id=self.run_id,owner_nonce=owner,
             custodian_nonce=self.custodian_nonce,policy_binding_hash=self.policy_hash,read_binding_hash=self.read_hash,
             write_binding_hash=self.write_hash,valid_from=row[4],until=row[5],run_opens_at=row[6],run_closes_at=row[7],
-            read_authorized=row[8],write_authorized=row[9])
+            read_authorized=row[8],write_authorized=row[9],duration_seconds=duration)
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
         if self.allow_approved_profile:self.profiles[row[0]].check_time(now)
         else:historical_spec.check_time(now) # None/default remains historical fail-closed TODAY

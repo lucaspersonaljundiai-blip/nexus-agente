@@ -9,9 +9,10 @@ from .google_operator_ceremony import _reply
 from .google_operator_login_http import GoogleOperatorLoginHTTP
 
 PAGE = '/operator/login'
+RENEW_PAGE = PAGE + '/renew'
 SCRIPT_PATH = PAGE + '/script'
 START = PAGE + '/ui-start'
-LOGIN_UI_ROUTES = {SCRIPT_PATH: 'GET', START: 'POST'}
+LOGIN_UI_ROUTES = {SCRIPT_PATH: 'GET', START: 'POST', RENEW_PAGE: 'GET'}
 SCRIPT = """'use strict';
 if(document.getElementById('login-completed')){
  history.replaceState(null,'','/operator/login');
@@ -21,7 +22,7 @@ if(document.getElementById('login-completed')){
  button.onclick=async()=>{
   if(busy)return;busy=true;button.disabled=true;
   try{
-   const pre=await fetch('/operator/login',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'},redirect:'error'});
+   const pre=await fetch('/operator/login/renew',{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'},redirect:'error'});
    if(!pre.ok)throw Error();const proof=await pre.json();
    const res=await fetch('/operator/login/ui-start',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':proof.csrf_token},redirect:'error'});
    if(!res.ok)throw Error();const next=await res.json();const target=new URL(next.redirect);

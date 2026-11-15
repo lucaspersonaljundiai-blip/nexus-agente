@@ -24,10 +24,9 @@ class RevisionCursor:
         elif sql.startswith('INSERT INTO nexus_family_pilot_window_history'):
             key=params[0]
             if key in self.history:raise ValueError('duplicate run ID')
-            duration=params[4] if 'NULL' in sql else 7200
-            self.history[key]=(params[2],params[3],duration)
+            self.history[key]=(params[2],params[3],params[4])
         elif sql.startswith('UPDATE nexus_family_pilot_window'):
-            self.row=(params[0],params[1],7200,params[2],self.row[4]);self.rowcount=1
+            self.row=(params[0],params[1],params[2],params[3],self.row[4]);self.rowcount=1
         else:raise AssertionError(sql)
     def fetchone(self):return self.result
 
@@ -51,6 +50,15 @@ class RevisionTests(unittest.TestCase):
         self.replace();row=window.locked_current_window(self.cur,'clinic-fixture')
         self.assertEqual(self.args['run_id'],row['run_id']);self.assertEqual(self.now,row['database_now'])
         self.assertTrue(any(q.endswith('FOR SHARE') for q in self.cur.queries))
+    def test_short_profile_preserves_duration_and_run_in_projection_and_history(self):
+        result=self.replace(duration_seconds=300)
+        self.assertEqual(300,self.cur.row[2])
+        self.assertEqual(self.args['run_id'],self.cur.row[3])
+        self.assertEqual(timedelta(seconds=300),self.cur.row[1]-self.cur.row[0])
+        row=window.locked_current_window(self.cur,'clinic-fixture')
+        self.assertEqual(result['run_id'],row['run_id'])
+        self.assertEqual(300,row['duration_seconds'])
+        self.assertEqual(self.cur.row[:3],self.cur.history[result['run_id']])
     def test_cas_rejects_stale_revision_before_writes(self):
         with self.assertRaises(PermissionError):self.replace(expected_closes_at=self.old[1]+timedelta(seconds=1))
         self.assertEqual({},self.cur.history);self.assertEqual(self.old,self.cur.row)

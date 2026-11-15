@@ -321,4 +321,16 @@ class IngestionTests(unittest.TestCase):
         self.assertNotIn("NXS1.", event_call.args[1][3])
 
 
+
+class BrasiliaSlotLabelTests(unittest.TestCase):
+    def test_utc_and_z_labels_convert_to_brasilia(self):
+        self.assertEqual(b.format_slot_label("2026-11-15T11:30:00+00:00"), "15/11 às 08:30")
+        self.assertEqual(b.format_slot_label("2026-11-15T11:30Z"), "15/11 às 08:30")
+    def test_previous_day_and_seconds_are_preserved(self):
+        self.assertEqual(b.format_slot_label("2026-11-15T01:30:05+00:00"), "14/11 às 22:30:05")
+    def test_legacy_label_is_preserved_and_naive_iso_is_refused(self):
+        self.assertEqual(b.format_slot_label("Tuesday 10h"), "Tuesday 10h")
+        with self.assertRaises(ValueError):
+            b.format_slot_label("2026-11-15T11:30:00")
+
 if __name__ == "__main__": unittest.main()

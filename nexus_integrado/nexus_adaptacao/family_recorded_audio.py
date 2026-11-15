@@ -85,6 +85,9 @@ def observe_message(cur, *, clinic, contact, event, timestamp=None, preference=N
 
 def select_question(stage, reply):
     """Exact persisted copy/stage only. No semantic guessing or terminal claims."""
+    from .nia_home_menu import WELCOME
+    if stage == 'main_menu' and reply == WELCOME:
+        return 1, 'new_conversation'
     if reply == AUDIO_AND_TEXT:
         return 28, 'explicit_audio_opt_in_committed'
     return _PROMPTS.get((stage, reply))
@@ -99,8 +102,10 @@ def _config(env, clinic, sender):
     audio.require(clinic == 'nexus-piloto'
         and type(sender) is str and operator._PHONE.fullmatch(sender) is not None)
     owner = env.get('NEXUS_META_ALLOWED_TEST_SENDER')
+    from .solo_test_recipient_policy import permits_owner_patient
     audio.require(type(owner) is str and operator._PHONE.fullmatch(owner) is not None
-        and not hmac.compare_digest(owner, sender))
+        and (not hmac.compare_digest(owner, sender)
+             or permits_owner_patient(env,clinic_id=clinic,sender=sender)))
     audio.require(env.get('NEXUS_META_TEST_PHONE_NUMBER_ID') == audio.PHONE)
     key = env.get('NEXUS_META_EVENT_DIGEST_KEY', '')
     audio.require(type(key) is str and len(key.encode()) >= 32)

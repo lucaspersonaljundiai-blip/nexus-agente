@@ -78,9 +78,11 @@ class CoverageTests(unittest.TestCase):
         self.configs=SimpleNamespace(load_configuration=Mock())
         # Production provider supplies bound load_configuration; this fixture keeps that interface.
         self.provider=SimpleNamespace(load_configuration=SimpleNamespace(__self__=self.configs))
-        self.candidate=SimpleNamespace(_provider=self.provider,_authority=SimpleNamespace(_binding=('operator','clinic','calendar','subject','professional','unit')),check_ready=Mock(side_effect=lambda:(self.write_policy,self.write_token)))
+        self.candidate=SimpleNamespace(_provider=self.provider,_authority=SimpleNamespace(_binding=('operator','clinic','calendar','subject','professional','unit')),check_ready=Mock(side_effect=lambda **kwargs:(self.write_policy,self.write_token)))
         self.host=SimpleNamespace(_worker=SimpleNamespace(_composition=SimpleNamespace(_adapter=SimpleNamespace(_candidate=self.candidate))))
         self.builder=object.__new__(ScopedOperatorHostBuilder);self.builder._reader=self.reader
+        # Bypassing __init__ still requires its explicit finite-profile state.
+        self.builder.duration_seconds=7200
         self.builder._connect=lambda:DummyConnection();self.builder._clock=lambda:self.now
         self.window=dict(database_now=self.now,opens_at=self.opens,closes_at=self.end,duration_seconds=7200,run_id='approved-run-fixture')
         self.env={'HTTP_COOKIE':'__Host-nexus_operator_session='+'a'*43}
@@ -91,6 +93,41 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(self.end,self.check())
         self.configs.load_configuration.assert_called_once()
         self.assertEqual(self.end,self.configs.load_configuration.call_args.kwargs['required_until'])
+
+    def test_unpublished_host_coverage_needs_no_patient_execution_handoff(self):
+        # Real factory entry guard: no patient handoff exists during START.
+        from nexus_adaptacao.family_operator_write_factory import OperatorWriteCandidateFactory
+        candidate=object.__new__(OperatorWriteCandidateFactory)
+        candidate._cancel_enabled=candidate._reschedule_enabled=True
+        candidate._can_execute=lambda:False
+        with self.assertRaises(PermissionError):
+            candidate.check_ready()
+        # A cold supervisor must still validate coverage without executing writes.
+        def readiness(*,require_execution=True,**kwargs):
+            if require_execution and candidate._can_execute() is not True:
+                raise PermissionError('No patient execution handoff')
+            return self.write_policy,self.write_token
+        self.candidate.check_ready.side_effect=readiness
+        self.assertEqual(self.end,self.check())
+        self.candidate.check_ready.assert_called_once_with(require_execution=False)
+
+
+    def test_change_coverage_checks_still_validate_both_policies_without_execution(self):
+        from dataclasses import make_dataclass
+        Policy=make_dataclass('Policy',[('valid_until',datetime),('cancel_authorized',bool),('reschedule_authorized',bool)])
+        self.write_policy=Policy(self.end+timedelta(seconds=31),False,False)
+        self.builder._changes={'cancel_enabled':True,'reschedule_enabled':True}
+        def readiness(*,operation='create',require_execution=True):
+            if require_execution:
+                raise PermissionError('No patient execution handoff')
+            return replace(self.write_policy,cancel_authorized=operation=='cancel',reschedule_authorized=operation=='reschedule'),self.write_token
+        self.candidate.check_ready.side_effect=readiness
+        self.assertEqual(self.end,self.check())
+        self.assertEqual([{'require_execution':False},
+            {'operation':'cancel','require_execution':False},
+            {'operation':'reschedule','require_execution':False}],
+            [call.kwargs for call in self.candidate.check_ready.call_args_list])
+
     def test_short_read_token_does_not_claim_two_hours(self):
         self.credential=replace(self.credential,expires_at=self.now+timedelta(hours=1))
         with self.assertRaises(PermissionError):self.check()
@@ -141,6 +178,7 @@ class ControlCoverageTests(unittest.TestCase):
         import test_operator_supervisor_control as fixture
         self.f=fixture.Tests('runTest');self.f.setUp();self.addCleanup(self.f.doCleanups)
         self.f.control._two_hour_profile=True
+        self.f.control._builder.duration_seconds=7200
     def test_coverage_failure_stops_unpublished_host(self):
         self.f.control._builder.two_hour_deadline=Mock(side_effect=PermissionError('short credential'))
         self.assertEqual('503 Service Unavailable',self.f.call()['status'])

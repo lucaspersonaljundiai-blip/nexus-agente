@@ -91,7 +91,10 @@ class OperationPreflightTests(unittest.TestCase):
         self.assertTrue(reschedule.reschedule_authorized)
         policies={k:replace(p,valid_until=c.end+timedelta(seconds=31))
                   for k,p in [('create',create),('cancel',cancel),('reschedule',reschedule)]}
-        c.candidate.check_ready=lambda operation='create':(policies[operation],c.write_token)
+        def readiness(operation='create', *, require_execution=True):
+            self.assertFalse(require_execution)
+            return policies[operation],c.write_token
+        c.candidate.check_ready=readiness
         c.builder._changes=dict(cancel_enabled=True,reschedule_enabled=True)
         self.assertEqual(c.check(),c.end)
         policies['reschedule']=replace(policies['reschedule'],revision=reschedule.revision+1)

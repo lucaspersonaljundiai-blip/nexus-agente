@@ -1,0 +1,81 @@
+{
+  "recorded_at": "2026-11-14T14:10:07.404637+00:00",
+  "connected_actions_this_turn": false,
+  "review_source": "https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/241#issuecomment-6878161533",
+  "window_correction": {
+    "precheck_before_table_locks": true,
+    "second_check_under_locks": true,
+    "interval": "[captured current time, captured time+30seconds)",
+    "deadline": "captured clock_timestamp after installing30s transaction timeout, retained across checks; conservative for remaining lifetime",
+    "nowait_and_rollback_preserved": true,
+    "scenarios": [
+      "ended",
+      "active",
+      "+1s",
+      "+15s",
+      "+29s",
+      "+30s",
+      "+31s"
+    ],
+    "half_open_boundary": "exact+30s and+31s do not overlap; +1/+15/+29 and active overlap",
+    "concurrent_change_between_checks": "Detected by second check, aborts before private DDL",
+    "metrics_are_fixture_only": true,
+    "metrics": {
+      "imminent_refusal_seconds": 0.02557144599268213,
+      "select_wait_seconds": 0.3308619219897082,
+      "observed_lock_until_completion_seconds": 0.34913842400419526,
+      "fixture_only_sleep_seconds": 0.3
+    }
+  },
+  "empty_private_install_proposal": {
+    "status": "PREPARED_NOT_AUTHORIZED_NOT_EXECUTED_CONNECTED",
+    "sha256": "ecca776129e33e5b2d414e8797488f8494f189ba1ddebb0fdb17e6f18aa4b728",
+    "target_db": "nexus_whatsapp_inbox_teste",
+    "private_principal": "nexus_inbox_teste",
+    "target_service": "srv-dbqjc0ec6qcc73fh2mag",
+    "action": "One permanent COMMIT creating the empty protected private approval structure, then read-only verification",
+    "approval_records_created": false,
+    "runtime_access_to_private_records_granted": false,
+    "agenda_acl_migration_applied": false,
+    "policy_flags_enabled": false,
+    "pilot_started": false,
+    "postcommit_uncertainty": "Never assume rollback and never retry. Separate read-only reconciliation required.",
+    "existing_structure": "Refused, never replaced or dropped"
+  },
+  "verification": {
+    "postgres": "18.7",
+    "cases": 13,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 3.777,
+    "includes_install_cases": 5,
+    "includes_window_and_concurrency_cases": 4,
+    "other_rollback_cases": 4,
+    "unit_boundary_cases": 9,
+    "unit_seconds": 0.08,
+    "clusters_stopped_and_removed": true
+  },
+  "sha256": {
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_CONNECTED_REHEARSAL_ROLLBACK_ONLY.sql": "5ab177b41247c7bae0da26a86e5468bb45a5e121906f97473aa27053675d1c91",
+    "tools/twohour_pg_validation/activation/CURRENT_TARGET_EMPTY_PRIVATE_STRUCTURE_INSTALL_PROPOSAL.sql": "ecca776129e33e5b2d414e8797488f8494f189ba1ddebb0fdb17e6f18aa4b728",
+    "scripts/rehearse_connected_rollback_bundle.py": "4b88c05bb4ca47ca665993448ac5576b6ddde005841af2ba93d3046137093480",
+    "scripts/rehearse_connected_test_acl_rollback.py": "064b9472ef1b02fb26c650e25fbfe3f9af530b147c7754fe1645f19180dc5b12",
+    "scripts/install_empty_private_test_structure.py": "188afb69f2fdc036f39d0874c8423ebfc26255ad9f97f3de40dde48cf0254919",
+    "scripts/run_authorized_connected_rollback_build.py": "f7a0d86fee1916b31ce89c2806359c56d961f6c0a56a84e745a9fb0e9fc55ae1",
+    "tests/test_connected_rollback_execution_boundary.py": "9670c78409b7b335a1efaa24e79d506f4a0539f35934bdc7140ea8fae6832998"
+  },
+  "remaining_for_acl_and_pilot": [
+    "Actual run identifier and credential READ-binding group (HMAC) must match protected runtime custody, not synthetic rehearsal scope.",
+    "operator_supervisor_wsgi derives group with google_oauth_pg_storage._binding on verified clinic/calendar/account; private wiring derives the same read_hash.",
+    "Do not reuse schema-rehearsal-20261114 or its synthetic group as permanent pilot authority.",
+    "Real custody approval and permanent agenda ACL application remain separate later authorized acts."
+  ],
+  "limits": [
+    "No connected rehearsal was repeated for A504, as requested by its technical review.",
+    "Concurrency includes an intentional300ms fixture-only sleep; latency values are observed local test measurements, not connected SLA guarantees.",
+    "This author-prepared empty installation proposal has not been independently approved for permanent application.",
+    "Permanent installation needs explicit owner authorization distinct from prior rollback rehearsal."
+  ],
+  "log": "waiting for server to start.... done\nserver started\nDisposable identity: ('nexus_test', 'agent', 'agent', 180007)\ntest_01_complete_bundle_validates_then_rolls_back (rehearse_connected_rollback_bundle.RollbackBundleCases.test_01_complete_bundle_validates_then_rolls_back) ... ok\ntest_02_active_window_refused_before_structure_creation (rehearse_connected_rollback_bundle.RollbackBundleCases.test_02_active_window_refused_before_structure_creation) ... ok\ntest_03_final_guard_failure_rolls_back_both_parts (rehearse_connected_rollback_bundle.RollbackBundleCases.test_03_final_guard_failure_rolls_back_both_parts) ... ok\ntest_04_catalog_only_wrapper_search_path_preserves_fingerprint (rehearse_connected_rollback_bundle.RollbackBundleCases.test_04_catalog_only_wrapper_search_path_preserves_fingerprint) ... ok\ntest_05_seven_half_open_window_boundaries_in_postgresql (rehearse_connected_rollback_bundle.RollbackBundleCases.test_05_seven_half_open_window_boundaries_in_postgresql) ... ok\ntest_06_imminent_window_refused_before_exclusive_lock (rehearse_connected_rollback_bundle.RollbackBundleCases.test_06_imminent_window_refused_before_exclusive_lock) ... ok\ntest_07_concurrent_select_wait_is_bounded_and_locks_release (rehearse_connected_rollback_bundle.RollbackBundleCases.test_07_concurrent_select_wait_is_bounded_and_locks_release) ... ok\ntest_08_window_changed_between_precheck_and_lock_is_refused (rehearse_connected_rollback_bundle.RollbackBundleCases.test_08_window_changed_between_precheck_and_lock_is_refused) ... ok\ntest_09_empty_private_install_commits_and_verifies (rehearse_connected_rollback_bundle.RollbackBundleCases.test_09_empty_private_install_commits_and_verifies) ... ok\ntest_10_private_install_refuses_imminent_window (rehearse_connected_rollback_bundle.RollbackBundleCases.test_10_private_install_refuses_imminent_window) ... ok\ntest_11_private_install_wrong_principal_does_not_create (rehearse_connected_rollback_bundle.RollbackBundleCases.test_11_private_install_wrong_principal_does_not_create) ... ok\ntest_12_private_install_existing_approval_not_replaced (rehearse_connected_rollback_bundle.RollbackBundleCases.test_12_private_install_existing_approval_not_replaced) ... ok\ntest_13_postcommit_ack_failure_must_not_be_treated_as_rollback (rehearse_connected_rollback_bundle.RollbackBundleCases.test_13_postcommit_ack_failure_must_not_be_treated_as_rollback) ... ok\n\n----------------------------------------------------------------------\nRan 13 tests in 3.777s\n\nOK\nROLLBACK_BUNDLE_FIXTURE_RESULT {\"tests\": 13, \"failures\": 0, \"errors\": 0, \"skips\": 0, \"bundle_sha256\": \"5ab177b41247c7bae0da26a86e5468bb45a5e121906f97473aa27053675d1c91\", \"connected_execution\": false, \"approval_requested_only\": true, \"concurrency_metrics\": {\"imminent_refusal_seconds\": 0.02557144599268213, \"select_wait_seconds\": 0.3308619219897082, \"observed_lock_until_completion_seconds\": 0.34913842400419526, \"fixture_only_sleep_seconds\": 0.3}}\nwaiting for server to shut down.... done\nserver stopped\nDISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT\n"
+}

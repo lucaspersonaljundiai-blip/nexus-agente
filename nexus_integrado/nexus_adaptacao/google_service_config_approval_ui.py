@@ -7,8 +7,10 @@ from datetime import datetime, timedelta
 from html import escape
 from hashlib import sha256
 import json
+import logging
 import secrets
-from urllib.parse import urlsplit, parse_qsl
+from urllib.parse import urlsplit, parse_qsl, quote
+import base64
 
 from .google_approved_service_config_pg import GoogleApprovedServiceConfigStore, ServiceConfigContent, _content_data
 from .google_approved_scheduling_content import ApprovedSchedulingContent, ApprovedCandidateContent
@@ -18,12 +20,16 @@ from .google_write_enrollment_http import _reply
 PAGE='/operator/pilot/config'
 CONFIG_APPROVAL_ROUTES={PAGE:'GET',PAGE+'/script':'GET',PAGE+'/session':'POST',PAGE+'/approve':'POST'}
 DSN_SETTING='NEXUS_SERVICE_CONFIG_APPROVER_POSTGRES_DSN'
+PASSWORD_SETTING='NEXUS_SERVICE_CONFIG_APPROVER_PASSWORD'
 ENABLE_SETTING='NEXUS_SERVICE_CONFIG_APPROVAL_ENABLED'
 PROPOSAL_SETTING='NEXUS_SERVICE_CONFIG_PROPOSAL_JSON'
 EXPECTED_REVISION_SETTING='NEXUS_SERVICE_CONFIG_EXPECTED_CURRENT_REVISION'
 ROLE='nexus_pilot_config_approver_v1'
 HOST='dpg-dbcp0h7avr4c73ctspb0-a'
 DB='nexus_whatsapp_test_inbox'
+TARGET_SETTING='NEXUS_SERVICE_CONFIG_APPROVAL_TARGET'
+TARGETS={'legacy-test-v1':(HOST,DB),
+         'current-test-v1':('dpg-dbqggalbedkc73dhkn30-a','nexus_whatsapp_inbox_teste')}
 CALENDAR='8f76086ae1974753d6c94bf59ecabca654c39f3196b64e194dd9740afe7ceda1@group.calendar.google.com'
 SCRIPT="""'use strict';
 const button=document.getElementById('approve-config'),out=document.getElementById('config-result');
@@ -41,7 +47,8 @@ out.textContent='Configuração aprovada e relida. Nenhum evento foi criado e o 
 """
 
 
-def proposal_content(raw):
+def proposal_content(raw,*,target='legacy-test-v1'):
+    if target not in TARGETS:raise ValueError('Explicit supported test target required')
     data=json.loads(raw,object_pairs_hook=_unique_object)
     if type(data) is not dict:raise ValueError()
     if set(data)=={'effective_from','slot_start','valid_until'}:
@@ -57,7 +64,8 @@ def proposal_content(raw):
     first,last,*slots=times
     if any(not first<=slot<slot+timedelta(minutes=15)<=last for slot in slots):raise ValueError()
     if any(left+timedelta(minutes=15)>right for left,right in zip(slots,slots[1:])):raise ValueError()
-    candidates=tuple(ApprovedCandidateContent('nexus-teste-20261029-%02d'%(i+1),
+    prefix='nexus-teste-20261029-' if target=='legacy-test-v1' else 'nexus-pilot-slot-'
+    candidates=tuple(ApprovedCandidateContent(prefix+'%02d'%(i+1),
         slot,slot+timedelta(minutes=15),frozenset(),'available') for i,slot in enumerate(slots))
     rules=ApprovedSchedulingContent('teste-ficticio',frozenset(),0,True,False,
         frozenset({'teste-ficticio'}),frozenset({'consulta-piloto'}),True,first,last,candidates)
@@ -79,20 +87,33 @@ def expected_revision(env):
 
 
 def configuration(env):
+    target=env.get(TARGET_SETTING,'legacy-test-v1')
+    if target not in TARGETS:raise ValueError('Explicit supported test target required')
+    host,database=TARGETS[target]
     rows=json.loads(env['NEXUS_GOOGLE_BINDINGS_JSON'],object_pairs_hook=_unique_object)
     if (type(rows) is not list or len(rows)!=1 or type(rows[0]) is not list or len(rows[0])!=4
         or tuple(rows[0][:3])!=('nexus-piloto-admin','nexus-piloto',CALENDAR)
         or type(rows[0][3]) is not str or not rows[0][3].isascii() or not rows[0][3].isdigit()
         or not 1<=len(rows[0][3])<=250):raise ValueError()
-    dsn=env[DSN_SETTING];parsed=urlsplit(dsn)
-    if (parsed.scheme not in ('postgres','postgresql') or parsed.hostname!=HOST
-        or parsed.port not in (None,5432) or parsed.path!='/'+DB or parsed.username!=ROLE
+    if PASSWORD_SETTING in env:
+        # Provider-generated secret stays in the backend. The target, database
+        # and dedicated role are fixed; never derive these from an owner DSN.
+        if target!='current-test-v1' or DSN_SETTING in env:raise ValueError()
+        password=env[PASSWORD_SETTING]
+        if (type(password) is not str or len(password)!=44 or
+            len(base64.b64decode(password,validate=True))!=32 or
+            base64.b64encode(base64.b64decode(password,validate=True)).decode()!=password):raise ValueError()
+        dsn='postgresql://'+ROLE+':'+quote(password,safe='')+'@'+host+'/'+database+'?sslmode=require'
+    else:dsn=env[DSN_SETTING]
+    parsed=urlsplit(dsn)
+    if (parsed.scheme not in ('postgres','postgresql') or parsed.hostname!=host
+        or parsed.port not in (None,5432) or parsed.path!='/'+database or parsed.username!=ROLE
         or parsed.fragment or (parsed.query and parse_qsl(parsed.query,keep_blank_values=True)!=[('sslmode','require')])):raise ValueError()
     origin=env['NEXUS_GOOGLE_ORIGIN'];url=urlsplit(origin)
     if (url.scheme!='https' or not url.hostname or url.username or url.password
         or url.port not in (None,443) or url.path or url.query or url.fragment
         or any(not 33<=ord(c)<=126 for c in origin) or '\\' in origin):raise ValueError()
-    return dsn,origin,tuple(rows[0]),proposal_content(env[PROPOSAL_SETTING])
+    return dsn,origin,tuple(rows[0]),proposal_content(env[PROPOSAL_SETTING],target=target)
 
 
 class ServiceConfigApprovalUI:
@@ -124,7 +145,19 @@ class ServiceConfigApprovalUI:
         try:
             body=self._handle(e,capture)
             if len(prepared)!=1:raise ValueError()
-        except Exception:
+        except Exception as exc:
+            sites=[]
+            current=exc
+            for _ in range(4):
+                if current is None:break
+                tb=current.__traceback__
+                while tb is not None:
+                    module=tb.tb_frame.f_globals.get('__name__','')
+                    if module in (__name__,'nexus_adaptacao.google_approved_service_config_pg'):
+                        sites.append((module.rsplit('.',1)[-1],tb.tb_frame.f_code.co_name,tb.tb_lineno))
+                    tb=tb.tb_next
+                current=current.__context__
+            logging.getLogger(__name__).warning('CONFIG_APPROVAL_REFUSED sites=%s',sites)
             prepared=[]
             body=_reply(capture,'503 Service Unavailable',{'error':'configuration_approval_unavailable','reconciliation_required':True})
         start(*prepared[0]);return body
