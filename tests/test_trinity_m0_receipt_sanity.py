@@ -32,7 +32,7 @@ def fixture():
         if stage in checker.DECISION_STAGES:
             ev.update(offer_ref="synthetic-offer", slot_ref="synthetic-slot")
         if stage == "offer":
-            ev.update(ttl_seconds=300, expires_at_utc=iso(2.5))
+            ev.update(ttl_seconds=300, expires_at_utc=iso(5.75))
         events.append(ev)
     return {"run_id": RUN, "source_sha": SHA, "environment": "TEST", "events": events}
 
@@ -71,9 +71,37 @@ class ReceiptSanityTest(unittest.TestCase):
 
     def test_confirmation_at_expiry_is_inconsistent(self):
         packet = fixture()
-        packet["events"][5]["occurred_at_utc"] = iso(2.5)
+        packet["events"][5]["occurred_at_utc"] = iso(5.75)
         result = checker.inspect(packet)
         self.assertIn("confirmation_at_or_after_expiry", result["issues"])
+
+    def test_exact_300_seconds_across_timezones_is_consistent(self):
+        packet = fixture()
+        offer = packet["events"][3]
+        offer["expires_at_utc"] = datetime.fromisoformat(
+            offer["expires_at_utc"]
+        ).astimezone(timezone(timedelta(hours=-3))).isoformat()
+        self.assertEqual(
+            checker.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW"
+        )
+
+    def test_declared_300_but_actual_105_seconds_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][3]["expires_at_utc"] = iso(2.5)
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("offer_expiry_mismatch_300s", result["issues"])
+
+    def test_declared_300_but_actual_301_seconds_is_inconsistent(self):
+        packet = fixture()
+        offer = packet["events"][3]
+        offer["expires_at_utc"] = (
+            datetime.fromisoformat(offer["occurred_at_utc"])
+            + timedelta(seconds=301)
+        ).isoformat()
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("offer_expiry_mismatch_300s", result["issues"])
 
     def test_source_mismatch_is_inconsistent(self):
         packet = fixture()
