@@ -9,7 +9,10 @@ import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
-from finite_test_admission_policy import RunAdmissionSnapshot, decide_new_run, Admission
+try:
+    from scripts.finite_test_admission_policy import RunAdmissionSnapshot, decide_new_run, Admission
+except ModuleNotFoundError:
+    from finite_test_admission_policy import RunAdmissionSnapshot, decide_new_run, Admission
 
 
 def parse_utc(value):
