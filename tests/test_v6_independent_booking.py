@@ -1,4 +1,5 @@
 import unittest
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from scripts.v6_independent_gate import V6WriteGate
 from scripts.v6_independent_booking import Request, Outcome, execute
@@ -18,6 +19,15 @@ class Ledger:
         self.attempts += 1
         return self.write
     def confirm_once(self, req, event_id): return self.confirm
+
+    @contextmanager
+    def provider_lease(self, req):
+        if not getattr(self, "lease_allowed", True):
+            raise PermissionError("Synthetic lease denied")
+        yield "test-lease"
+
+    def provider_lease_active_under_lock(self, req, lease_ref):
+        return lease_ref == "test-lease" and getattr(self, "lease_valid", True)
 
 
 class Calendar:
@@ -104,6 +114,23 @@ class V6BookingTests(unittest.TestCase):
         result, ledger, _ = self.run_booking(calendar=cal, admission=RevokedAfterFirstCheck())
         self.assertEqual(result, Outcome.PENDING)
         self.assertEqual(ledger.attempts, 1)
+        self.assertEqual(cal.writes, 0)
+
+    def test_missing_provider_lease_blocks_google_io(self):
+        class NoLeaseLedger(Ledger):
+            def provider_lease(self, req):
+                raise PermissionError("Test provider lease unavailable")
+        cal = Calendar()
+        result, _, _ = self.run_booking(ledger=NoLeaseLedger(), calendar=cal)
+        self.assertEqual(result, Outcome.PENDING)
+        self.assertEqual(cal.writes, 0)
+
+    def test_revoked_provider_lease_blocks_post(self):
+        ledger = Ledger()
+        ledger.lease_valid = False
+        cal = Calendar()
+        result, _, _ = self.run_booking(ledger=ledger, calendar=cal)
+        self.assertEqual(result, Outcome.PENDING)
         self.assertEqual(cal.writes, 0)
 
     def test_unauthorized_does_not_claim(self):
