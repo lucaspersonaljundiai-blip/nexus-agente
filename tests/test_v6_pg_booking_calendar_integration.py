@@ -27,8 +27,13 @@ class FakeGoogleTransport:
         self.event = None
         self.status_override = None
         self.posts = 0
+        self.assert_durable_lease = None
+        self.provider_lease_checks = 0
 
     def __call__(self, request):
+        if self.assert_durable_lease is not None:
+            self.assert_durable_lease()
+            self.provider_lease_checks += 1
         if request.method == "GET":
             if self.status_override is not None:
                 return HttpResponse(self.status_override)
@@ -90,6 +95,14 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
             self.req.operation_ref, "create",
             now+timedelta(days=1), now+timedelta(days=1, minutes=30))
         self.google = FakeGoogleTransport(self.intent)
+        def require_active_lease():
+            with self.connect() as conn:
+                active = conn.execute("""SELECT count(*) FROM nexus_v6_test.leases
+                      WHERE run_id=%s AND state='ACTIVE'""",
+                      (self.req.run_id,)).fetchone()[0]
+            if active != 1:
+                raise AssertionError("Provider request without one durable lease")
+        self.google.assert_durable_lease = require_active_lease
         grant = TestCalendarGrant(
             self.req.clinic_id, self.calendar_id,
             self.intent.professional_id, self.intent.unit_id,
@@ -108,6 +121,14 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
                         ledger=self.store, calendar=self.calendar)
         self.assertEqual(first, Outcome.CONFIRMED)
         self.assertEqual(self.google.posts, 1)
+        self.assertGreaterEqual(self.google.provider_lease_checks, 2)
+        with self.connect() as conn:
+            lease_rows = conn.execute("""SELECT state, released_at
+                FROM nexus_v6_test.leases WHERE run_id=%s""",
+                (self.req.run_id,)).fetchall()
+        self.assertEqual(len(lease_rows), 1)
+        self.assertEqual(lease_rows[0][0], "RELEASED")
+        self.assertIsNotNone(lease_rows[0][1])
         with self.connect() as conn:
             row = conn.execute("""SELECT state,event_id,write_attempted_at
                  FROM nexus_v6_test.bookings
