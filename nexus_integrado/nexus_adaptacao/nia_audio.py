@@ -231,10 +231,12 @@ class MediaRegistry:
         self.connect = connect
 
     def lookup(self, clip):
+        # Uploaded Meta media IDs last 30 days; keep a one-day margin.
+        # This is asset retention, independent of the 24-hour channel window.
         require(type(clip) is Clip)
         with self.connect() as con, con.cursor() as cur:
             cur.execute('SELECT asset_sha256,asset_size,state,media_id,'
-                'updated_at > CURRENT_TIMESTAMP - INTERVAL \'24 hours\' '
+                'updated_at > CURRENT_TIMESTAMP - INTERVAL \'29 days\' '
                 'FROM public.nexus_nia_audio_assets_v1 WHERE phone_id=%s AND clip_id=%s', (PHONE,clip.clip_id))
             row = cur.fetchone()
         require(row is not None and row[:3] == (clip.sha256,clip.size,'ready') and row[4] is True)
