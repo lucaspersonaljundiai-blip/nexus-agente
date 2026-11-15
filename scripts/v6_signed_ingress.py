@@ -56,6 +56,18 @@ class V6SignedIngress:
                     raw, signature, offer=snapshot.offer, **common)
                 return self._offers.record_selection(click)
             if snapshot.state in ("SELECTED", "CONFIRMED"):
+                # Meta can redeliver the first-click webhook after it has
+                # already been committed (even after the second click). First
+                # recognize that exact event as an idempotent replay; only a
+                # distinct, valid confirmation token may advance the state.
+                try:
+                    first = verify_first_click(
+                        raw, signature, offer=snapshot.offer, **common)
+                    replay = self._offers.record_selection(first)
+                    if replay == "SELECTION_REPLAY":
+                        return replay
+                except Exception:
+                    pass
                 click = verify_second_click(
                     raw, signature, offer=snapshot.offer,
                     selected_slot=snapshot.selected_slot,
