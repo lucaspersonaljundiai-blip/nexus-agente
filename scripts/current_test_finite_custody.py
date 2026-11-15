@@ -114,7 +114,7 @@ class CurrentTestCustody:
             self._quiet_preparation(cur)
             self.journals.inspect_journals(cur)
             self.stage='authenticated_current_inputs'
-            before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True,retained_closed_run=getattr(self,'previous_run_id',None))
+            before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True,retained_closed_run=getattr(self,'previous_run_id',None),retained_closed_count=len(getattr(self,'retained_runs',(None,))))
             now=before['now'];self.opens,self.closes=opens_at,opens_at+timedelta(minutes=5)
             if (type(opens_at) is not datetime or opens_at.tzinfo is None or not now+timedelta(minutes=3)<=opens_at<=now+timedelta(minutes=10)):
                 raise PermissionError('Explicit future finite opening required')
@@ -123,7 +123,7 @@ class CurrentTestCustody:
             from rebind_current_test_scope import rebind_current_configuration
             scope_revision,self.scope_rebound=rebind_current_configuration(cur,cipher=self.cipher,index=self.index,before=before)
             self.stage='current_scope_and_policy'
-            coordinator.verify_result(cur,cipher=self.cipher,index=self.index,fields=self.fields,before=before,receipt=dict(policy_revision=p.revision,scope_revision=scope_revision,expires_at=p.valid_until),retained_closed_run=getattr(self,'previous_run_id',None))
+            coordinator.verify_result(cur,cipher=self.cipher,index=self.index,fields=self.fields,before=before,receipt=dict(policy_revision=p.revision,scope_revision=scope_revision,expires_at=p.valid_until),retained_closed_run=getattr(self,'previous_run_id',None),retained_closed_count=len(getattr(self,'retained_runs',(None,))))
             self.deadline=min(before['session_expires_at'],p.valid_until,a.content.valid_until)
             if self.deadline<=self.closes+timedelta(seconds=180):raise PermissionError('Authority must cover full finite run')
             rules=a.content.scheduling_rules
@@ -214,7 +214,31 @@ class CurrentTestCustody:
         if not self.armed:raise PermissionError('Known committed custody required')
         return self.gate.attest_ready(self.nonce,self.verify_current)
 
-    def close_expired_unused_once(self,*,expected_opens_at,expected_closes_at,expected_deployment_ref):
+    def verify_retained_chain(self,cur,runs):
+        if (type(runs) is not tuple or not 1<=len(runs)<=2
+            or any(type(r) is not tuple or len(r)!=2 or not re.fullmatch('[A-Za-z0-9_-]{16,128}',r[0]) or not re.fullmatch('[0-9a-f]{40}',r[1]) for r in runs)
+            or len({r[0] for r in runs})!=len(runs)):
+            raise PermissionError('Exact bounded retained chain required')
+        cur.execute('SELECT count(*) FROM '+APPROVAL)
+        if cur.fetchone()!=(len(runs),):raise PermissionError('Unexpected retained approval')
+        cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
+        for run,ref in runs:
+            cur.execute('''SELECT a.group_id,a.read_binding_hash,a.write_binding_hash,a.deployment_ref,
+                a.execution_claim_nonce,a.execution_claimed_at,a.approved_until,a.run_opens_at,a.run_closes_at,
+                a.authority_valid_until,a.read_authorized,a.write_authorized,a.revoked,
+                h.opens_at,h.closes_at,h.duration_seconds
+                FROM '''+APPROVAL+''' a JOIN public.nexus_family_pilot_window_history h
+                ON h.run_id=a.run_id AND h.clinic_id=%s WHERE a.group_id=%s AND a.run_id=%s''',
+                (self.fields['clinic_id'],self.group,run))
+            r=cur.fetchone()
+            if (r is None or any(bytes(r[i])!=v for i,v in ((0,self.group),(1,self.group),(2,self.write)))
+                or r[3]!=ref or type(r[4]) is not str or not re.fullmatch('[0-9a-f]{64}',r[4])
+                or r[5] is None or not r[5]<r[8] or r[6]!=r[8]
+                or r[8]-r[7]!=timedelta(minutes=5) or not r[9]<=now
+                or r[10:13]!=(True,True,False) or r[13:]!=(r[7],r[8],300)):
+                raise PermissionError('Retained claim/history is not known expired')
+
+    def close_expired_unused_once(self,*,expected_opens_at,expected_closes_at,expected_deployment_ref,retained_runs=None):
         """Privileged reconciliation only: no new window, approval or provider.
 
         Requires exact retained evidence, an expired claim and heartbeat, and
@@ -231,8 +255,12 @@ class CurrentTestCustody:
                 'morpheus_changes_v1.operations','morpheus_changes_v1.bookings')
             cur.execute('LOCK TABLE '+','.join(tables)+' IN ACCESS EXCLUSIVE MODE NOWAIT')
             self._private(cur)
-            cur.execute('SELECT count(*) FROM '+APPROVAL)
-            if cur.fetchone()!=(1,):raise PermissionError('Exact single retained approval required')
+            if retained_runs is None:
+                cur.execute('SELECT count(*) FROM '+APPROVAL)
+                if cur.fetchone()!=(1,):raise PermissionError('Exact single retained approval required')
+            else:
+                self.verify_retained_chain(cur,retained_runs)
+                if retained_runs[-1]!=(self.run_id,expected_deployment_ref):raise PermissionError('Exact closing predecessor required')
             cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a ORDER BY 1')
             approval_before=cur.fetchall()
             cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h ORDER BY 1')
@@ -299,17 +327,18 @@ class NextCurrentTestCustody(CurrentTestCustody):
     Only the seven existing exact-run RLS expressions adopt the new identifier;
     roles, commands, other predicates and all grants remain unchanged.
     """
-    def __init__(self,*,previous_run_id,previous_deployment_ref,**kwargs):
+    def __init__(self,*,previous_run_id,previous_deployment_ref,retained_runs=None,**kwargs):
         super().__init__(**kwargs)
         if (not re.fullmatch('[A-Za-z0-9_-]{16,128}',previous_run_id)
             or previous_run_id==self.run_id or not re.fullmatch('[0-9a-f]{40}',previous_deployment_ref)):
             raise PermissionError('Distinct exact predecessor required')
         self.previous_run_id=previous_run_id;self.previous_deployment_ref=previous_deployment_ref
+        self.retained_runs=retained_runs if retained_runs is not None else ((previous_run_id,previous_deployment_ref),)
+        if type(self.retained_runs) is not tuple or self.retained_runs[-1]!=(previous_run_id,previous_deployment_ref):raise PermissionError('Exact retained chain required')
 
     def _quiet_preparation(self,cur):
         self._private(cur)
-        cur.execute('SELECT count(*) FROM '+APPROVAL)
-        if cur.fetchone()!=(1,):raise PermissionError('One retained predecessor required')
+        self.verify_retained_chain(cur,self.retained_runs)
         cur.execute('SELECT NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations)')
         if cur.fetchone()!=(True,):raise PermissionError('Pending predecessor operation')
         cur.execute('''SELECT f.state,f.generation,f.owner_nonce,f.maintenance_until,
@@ -322,7 +351,7 @@ class NextCurrentTestCustody(CurrentTestCustody):
             JOIN public.nexus_family_pilot_window_history h ON (h.clinic_id,h.run_id)=(f.clinic_id,f.run_id)
             WHERE f.group_id=%s AND f.clinic_id=%s AND f.run_id=%s''',(self.group,self.fields['clinic_id'],self.previous_run_id))
         r=cur.fetchone()
-        if (r is None or r[0]!='CLOSED' or r[1]!=2 or r[2] is None or r[3] is None
+        if (r is None or r[0]!='CLOSED' or r[1]!=2*len(self.retained_runs) or r[2] is None or r[3] is None
             or not r[3]<=r[24] or r[4]!=r[10] or not r[11]<=r[24]
             or r[5:9]!=(None,None,False,False) or r[12]!=self.previous_deployment_ref
             or r[13] is None or r[14] is None or not r[14]<r[10]
@@ -336,11 +365,12 @@ class NextCurrentTestCustody(CurrentTestCustody):
         self._retained_predecessor=self._predecessor_evidence(cur)
 
     def _predecessor_evidence(self,cur):
-        cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a WHERE group_id=%s AND run_id=%s',(self.group,self.previous_run_id))
+        runs=[r[0] for r in self.retained_runs]
+        cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a WHERE group_id=%s AND run_id=ANY(%s) ORDER BY run_id',(self.group,runs))
         a=cur.fetchall()
-        cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h WHERE clinic_id=%s AND run_id=%s',(self.fields['clinic_id'],self.previous_run_id))
+        cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h WHERE clinic_id=%s AND run_id=ANY(%s) ORDER BY run_id',(self.fields['clinic_id'],runs))
         h=cur.fetchall()
-        if len(a)!=1 or len(h)!=1:raise PermissionError('Retained predecessor evidence missing')
+        if len(a)!=len(runs) or len(h)!=len(runs):raise PermissionError('Retained predecessor evidence missing')
         return a,h
 
     def _short_constraint(self,cur):

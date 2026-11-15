@@ -13,6 +13,7 @@ class Pair(unittest.TestCase):
         fixture=finite.Custody();fixture.setUp();self.fixture=fixture;self.case=fixture.case
         with acl.owner() as con:
             con.execute('DROP SCHEMA IF EXISTS nexus_current_test_pair_refresh_v1 CASCADE')
+            con.execute('DROP SCHEMA IF EXISTS nexus_current_test_pair_refresh_v2 CASCADE')
             job=fixture.job();row=con.execute('SELECT key_id,nonce,ciphertext FROM nexus_oauth_v1.tokens WHERE binding_hash=%s',(job.group,)).fetchone()
             data=job.store._open('tokens',job.group,row);data['expires_at']=(fixture.now-timedelta(minutes=5)).isoformat()
             con.execute('UPDATE nexus_oauth_v1.tokens SET key_id=%s,nonce=%s,ciphertext=%s',self.case.cipher.seal('tokens',job.group,json.dumps(data).encode()))
@@ -85,6 +86,48 @@ class Pair(unittest.TestCase):
         self.assertEqual(result['status'],'STATE_UNCONFIRMED_DO_NOT_RETRY');self.assertEqual(self.calls,['read','write'])
         with self.assertRaises(PermissionError):job.execute_once('fixture',transport=self.provider)
         with acl.owner() as con:self.assertEqual(con.execute('SELECT lane,state FROM '+TABLE+' ORDER BY lane').fetchall(),[('read','complete'),('write','complete')])
+
+
+    def second_round_fixture(self,close=True):
+        self.assertEqual(self.job().execute_once('fixture',transport=self.provider)['status'],'CURRENT_TEST_PAIR_REFRESHED_VERIFIED')
+        closer,args=self.fixture.second_expired_fixture()
+        if close:closer.close_expired_unused_once(**args)
+        with acl.owner() as con:
+            row=con.execute('SELECT key_id,nonce,ciphertext FROM nexus_oauth_v1.tokens WHERE binding_hash=%s',(closer.group,)).fetchone()
+            data=closer.store._open('tokens',closer.group,row);data['expires_at']=(self.fixture.now+timedelta(minutes=5)).isoformat()
+            con.execute('UPDATE nexus_oauth_v1.tokens SET key_id=%s,nonce=%s,ciphertext=%s',self.case.cipher.seal('tokens',closer.group,json.dumps(data).encode()))
+            self.first_round=con.execute('SELECT row_to_json(t)::text FROM '+TABLE+' t ORDER BY lane').fetchall()
+        def job():return CurrentTestPairRefresh(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=finite.TARGET,digest_key=finite.KEY,run_id='fixture-second-pair-run',deployment_ref='f'*40,owner=acl.OWNER,journal_round=2,retained_runs=args['retained_runs'])
+        return job
+
+    def test_second_round_preserves_first_round_and_both_closed_claims(self):
+        factory=self.second_round_fixture();job=factory();result=job.execute_once('fixture',transport=self.provider)
+        self.assertEqual(result['status'],'CURRENT_TEST_PAIR_REFRESHED_VERIFIED',result)
+        self.assertEqual(self.calls,['read','write','read','write'])
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT row_to_json(t)::text FROM '+TABLE+' t ORDER BY lane').fetchall(),self.first_round)
+            self.assertEqual(con.execute('SELECT lane,state FROM nexus_current_test_pair_refresh_v2.attempts ORDER BY lane').fetchall(),[('read','complete'),('write','complete')])
+            self.assertEqual(con.execute('SELECT count(*) FROM nexus_pilot_refresh_v1.private_approvals').fetchone(),(2,))
+        with self.assertRaises(PermissionError):job.execute_once('fixture',transport=self.provider)
+        self.assertEqual(factory().execute_once('fixture',transport=self.provider)['status'],'REFUSED_BEFORE_CLAIM')
+        self.assertEqual(len(self.calls),4)
+
+    def test_second_round_refuses_unreconciled_latest_custody(self):
+        factory=self.second_round_fixture(close=False)
+        self.assertEqual(factory().execute_once('fixture',transport=self.provider)['status'],'REFUSED_BEFORE_CLAIM')
+        self.assertEqual(self.calls,['read','write'])
+
+    def test_second_round_uncertain_provider_retains_new_exclusions(self):
+        factory=self.second_round_fixture()
+        def uncertain(old,secret):
+            if 'https://www.googleapis.com/auth/calendar.events' in old['granted_scopes']:raise TimeoutError()
+            return self.provider(old,secret)
+        self.assertEqual(factory().execute_once('fixture',transport=uncertain)['status'],'STATE_UNCONFIRMED_DO_NOT_RETRY')
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT row_to_json(t)::text FROM '+TABLE+' t ORDER BY lane').fetchall(),self.first_round)
+            self.assertEqual(con.execute('SELECT lane,state FROM nexus_current_test_pair_refresh_v2.attempts ORDER BY lane').fetchall(),[('read','stored'),('write','claimed')])
+            self.assertEqual(con.execute('SELECT count(*) FROM nexus_oauth_v1.enrollment_locks').fetchone(),(1,))
+            self.assertEqual(con.execute('SELECT count(*) FROM nexus_google_write_oauth_v1.credential_locks').fetchone(),(1,))
 
 
 def run():

@@ -14,7 +14,7 @@ from nexus_adaptacao.google_oauth_write_vault_pg import PostgresWriteCredentialV
 from nexus_adaptacao.google_oauth_pg_storage import _digest
 
 
-def authenticated_inputs(cur,*,cipher,index,fields,lock=False,retained_closed_run=None):
+def authenticated_inputs(cur,*,cipher,index,fields,lock=False,retained_closed_run=None,retained_closed_count=1):
     if type(lock) is not bool:raise ValueError()
     cur.execute('SHOW transaction_isolation')
     if cur.fetchone()!=('read committed',):raise PermissionError('READ COMMITTED required')
@@ -27,21 +27,22 @@ def authenticated_inputs(cur,*,cipher,index,fields,lock=False,retained_closed_ru
         import re
         from nexus_adaptacao.google_oauth_pg_storage import _binding
         from nexus_adaptacao.google_oauth_backend_http import VerifiedAccountBinding
+        if type(retained_closed_count) is not int or not 1<=retained_closed_count<=2:raise PermissionError('Exact bounded closed chain required')
         if type(retained_closed_run) is not str or not re.fullmatch('[A-Za-z0-9_-]{16,128}',retained_closed_run):raise PermissionError('Exact retained closed run required')
         group=_binding(VerifiedAccountBinding(fields['clinic_id'],fields['calendar_id'],fields['google_account']),index)
         cur.execute("""SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE closes_at>clock_timestamp() AND opens_at<clock_timestamp()+interval '30 seconds')
-            AND (SELECT count(*) FROM nexus_pilot_refresh_v1.private_approvals)=1
+            AND (SELECT count(*) FROM nexus_pilot_refresh_v1.private_approvals)=%s
             AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations)
             AND EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.private_approvals a
                 JOIN nexus_pilot_refresh_v1.fences f ON (f.group_id,f.run_id)=(a.group_id,a.run_id)
                 JOIN public.nexus_family_pilot_window w ON (w.clinic_id,w.active_run_id)=(f.clinic_id,f.run_id)
                 WHERE a.group_id=%s AND a.run_id=%s AND f.clinic_id=%s
-                AND f.state='CLOSED' AND f.generation=2 AND f.owner_nonce IS NOT NULL
+                AND f.state='CLOSED' AND f.generation=%s AND f.owner_nonce IS NOT NULL
                 AND f.maintenance_until<=clock_timestamp() AND f.authority_until=a.run_closes_at
                 AND f.refresh_ready_until IS NULL AND f.custodian_nonce IS NULL
                 AND NOT f.read_refresh_authorized AND NOT f.write_refresh_authorized
                 AND a.execution_claim_nonce IS NOT NULL AND a.execution_claimed_at IS NOT NULL
-                AND a.authority_valid_until<=clock_timestamp() AND w.closes_at=a.run_closes_at)""",(group,retained_closed_run,fields['clinic_id']))
+                AND a.authority_valid_until<=clock_timestamp() AND w.closes_at=a.run_closes_at)""",(retained_closed_count,group,retained_closed_run,fields['clinic_id'],2*retained_closed_count))
     if cur.fetchone()!=(True,):raise PermissionError('Concurrent pilot authority')
     def refuse():raise PermissionError('Secondary transaction forbidden')
     store=PostgresOperatorLoginStore(refuse,cipher,index_key=index)
