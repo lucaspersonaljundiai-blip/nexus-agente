@@ -5,7 +5,7 @@ The gate must be evaluated again under the database admission lock at runtime.
 """
 from dataclasses import dataclass
 from enum import Enum
-from .v6_independent_gate import Decision, V6Gate, decide
+from .v6_independent_gate import Decision, V6WriteGate, decide_write
 
 
 class Outcome(str, Enum):
@@ -22,12 +22,12 @@ class Request:
     slot_id: str
 
 
-def execute(req: Request, gate: V6Gate, *, admission, ledger, calendar) -> Outcome:
+def execute(req: Request, gate: V6WriteGate, *, admission, ledger, calendar) -> Outcome:
     if not isinstance(req, Request) or not all(
         isinstance(v, str) and v and len(v) <= 128 for v in vars(req).values()
     ):
         return Outcome.DENIED
-    if req.run_id != gate.run_id or decide(gate) is not Decision.ALLOW:
+    if type(gate) is not V6WriteGate or req.run_id != gate.run_id or decide_write(gate) is not Decision.ALLOW:
         return Outcome.DENIED
     try:
         # This must be a fresh, atomic private DB authorization, not a cached flag.
@@ -46,6 +46,10 @@ def execute(req: Request, gate: V6Gate, *, admission, ledger, calendar) -> Outco
             return Outcome.PENDING
         # Persist an irreversible attempt before any external WRITE.
         if ledger.mark_write_attempt_once(req) is not True:
+            return Outcome.PENDING
+        # The preflight authorization may have expired during the remote GET.
+        # Recheck private authority after the durable WRITE_ATTEMPTED commit.
+        if admission.authorize_under_lock(req) is not True:
             return Outcome.PENDING
         event_id = calendar.create_once(req)
         if (not isinstance(event_id, str) or not event_id
