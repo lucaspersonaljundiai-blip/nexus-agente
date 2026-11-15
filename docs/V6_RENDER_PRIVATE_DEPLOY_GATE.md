@@ -10,7 +10,7 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 - Painel: https://dashboard.render.com/web/srv-dbt3p661egvs73fb8q7g
 - Plano: `free`; região: Virginia; branch: `feature/v6-independent-pilot-20261115`
 - Auto-deploy: desligado (`autoDeploy=no`); implantação manual.
-- Deploy live: `dep-dbt3p6e1egvs73fb8r1g`, commit `27b7a0dd32da107bbeae19bc00606a60d5a51844`.
+- Deploy live atualizado: `dep-dbt3vhs9v7es73c4ssc0`, commit `209230a1206cda55841e9e1784dd504771a4e574` (15/11/2026 20:27:41 BRT). O primeiro deploy foi `dep-dbt3p6e1egvs73fb8r1g` no commit `27b7a0dd`; o serviço permanece com auto-deploy desligado.
 - Build confirmou `gunicorn==26.2.0` instalado e worker iniciado na porta 10000.
 - Aplicação: `scripts.v6_standby_wsgi:application`.
 
@@ -25,7 +25,7 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 
 ## Evidências de código
 
-- GitHub Actions no commit `27b7a0dd32da107bbeae19bc00606a60d5a51844`: unitários, PostgreSQL descartável e regressão offline passaram.
+- GitHub Actions no commit `209230a1206cda55841e9e1784dd504771a4e574`: unitários, PostgreSQL descartável e regressão offline passaram. A V6 também passou a reconhecer a redelivery exata do primeiro clique Meta como `SELECTION_REPLAY`, inclusive depois da segunda confirmação, sem reabrir nem sobrescrever a seleção.
 - Testes de PostgreSQL executam exclusivamente no banco efêmero do GitHub Actions, não no Render.
 - A conta Google conectada ao ChatGPT tem acesso de proprietário ao calendário secundário `NEXUS — Testes`; houve criação e readback de evento técnico sem convidados. Essa evidência pertence ao conector do ChatGPT, **não** ao OAuth backend NEXUS.
 - A inspeção externa do banco Render foi recusada pela allowlist vazia; isso é esperado. Não abrir a allowlist para contornar a rede privada.
