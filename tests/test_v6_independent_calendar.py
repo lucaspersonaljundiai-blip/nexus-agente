@@ -41,6 +41,8 @@ class FakeGoogle:
 
 
 class V6CalendarBridgeTests(unittest.TestCase):
+    LEASE = "v6-io-" + "a" * 48
+
     def setUp(self):
         self.now = datetime(2026, 11, 15, 21, tzinfo=timezone.utc)
         self.req = Request("nia-v6-test-001", "test-clinic", "op-01", "slot-01")
@@ -60,11 +62,13 @@ class V6CalendarBridgeTests(unittest.TestCase):
             grant, transport=self.google, clock=lambda: self.now,
             prewrite_check=lambda intent: intent == self.intent)
         self.bridge = V6CalendarCandidateAdapter(
-            self.candidate, lambda req: self.intent, enabled=True)
+            self.candidate, lambda req: self.intent,
+            lease_check=lambda req, lease: req == self.req and lease == self.LEASE,
+            enabled=True)
 
     def test_absent_then_create_then_independent_readback(self):
         self.assertEqual(self.bridge.lookup_operation(self.req), ("ABSENT_VERIFIED", None))
-        event_id = self.bridge.create_once(self.req)
+        event_id = self.bridge.create_once(self.req, self.LEASE)
         self.assertEqual(event_id, self.intent.event_id)
         self.assertEqual(self.google.posts, 1)
         self.assertTrue(self.bridge.verify_operation(self.req, event_id))
@@ -72,22 +76,22 @@ class V6CalendarBridgeTests(unittest.TestCase):
                          ("FOUND", self.intent.event_id))
 
     def test_repeated_create_does_not_repeat_post(self):
-        self.assertEqual(self.bridge.create_once(self.req), self.intent.event_id)
-        self.assertEqual(self.bridge.create_once(self.req), self.intent.event_id)
+        self.assertEqual(self.bridge.create_once(self.req, self.LEASE), self.intent.event_id)
+        self.assertEqual(self.bridge.create_once(self.req, self.LEASE), self.intent.event_id)
         self.assertEqual(self.google.posts, 1)
 
     def test_failed_read_never_enables_write(self):
         self.google.get_status = 403
         self.assertEqual(self.bridge.lookup_operation(self.req), ("UNKNOWN", None))
-        self.assertIsNone(self.bridge.create_once(self.req))
+        self.assertIsNone(self.bridge.create_once(self.req, self.LEASE))
         self.assertEqual(self.google.posts, 0)
 
     def test_wrong_event_owner_never_confirms(self):
-        self.bridge.create_once(self.req)
+        self.bridge.create_once(self.req, self.LEASE)
         self.google.event["extendedProperties"]["private"]["nexusOwner"] = "wrong"
         self.assertEqual(self.bridge.lookup_operation(self.req), ("UNKNOWN", None))
         self.assertFalse(self.bridge.verify_operation(self.req, self.intent.event_id))
-        self.assertIsNone(self.bridge.create_once(self.req))
+        self.assertIsNone(self.bridge.create_once(self.req, self.LEASE))
         self.assertEqual(self.google.posts, 1)
 
     def test_mapping_mismatch_denied(self):
@@ -97,15 +101,42 @@ class V6CalendarBridgeTests(unittest.TestCase):
             "unrelated-booking", self.intent.operation_id,
             self.intent.operation, self.intent.start, self.intent.end)
         bridge = V6CalendarCandidateAdapter(
-            self.candidate, lambda req: wrong, enabled=True)
+            self.candidate, lambda req: wrong,
+            lease_check=lambda req, lease: True, enabled=True)
         self.assertEqual(bridge.lookup_operation(self.req), ("UNKNOWN", None))
-        self.assertIsNone(bridge.create_once(self.req))
+        self.assertIsNone(bridge.create_once(self.req, self.LEASE))
+        self.assertEqual(self.google.posts, 0)
+
+    def test_missing_or_wrong_lease_does_not_post(self):
+        self.assertIsNone(self.bridge.create_once(self.req, None))
+        self.assertIsNone(self.bridge.create_once(self.req, "v6-io-" + "b" * 48))
+        self.assertEqual(self.google.posts, 0)
+
+    def test_revocation_between_google_get_and_post_fails_closed(self):
+        allowed = [True]
+        original_transport = self.candidate.transport
+
+        def revoke_on_get(request):
+            result = original_transport(request)
+            if request.method == "GET":
+                allowed[0] = False
+            return result
+
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import CalendarWriteCandidate
+        candidate = CalendarWriteCandidate(
+            self.candidate.grant, transport=revoke_on_get,
+            clock=self.candidate.clock, prewrite_check=lambda intent: True)
+        bridge = V6CalendarCandidateAdapter(
+            candidate, lambda req: self.intent,
+            lease_check=lambda req, lease: allowed[0] and lease == self.LEASE,
+            enabled=True)
+        self.assertIsNone(bridge.create_once(self.req, self.LEASE))
         self.assertEqual(self.google.posts, 0)
 
     def test_disabled_by_default(self):
         bridge = V6CalendarCandidateAdapter(self.candidate, lambda req: self.intent)
         self.assertEqual(bridge.lookup_operation(self.req), ("UNKNOWN", None))
-        self.assertIsNone(bridge.create_once(self.req))
+        self.assertIsNone(bridge.create_once(self.req, self.LEASE))
         self.assertEqual(self.google.posts, 0)
 
 
