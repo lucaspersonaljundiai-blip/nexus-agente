@@ -38,6 +38,67 @@ class Custody(unittest.TestCase):
             acl.insert(con,'public.nexus_family_pilot_window',dict(clinic_id=fields['clinic_id'],opens_at=now-timedelta(minutes=20),closes_at=now-timedelta(minutes=15),duration_seconds=300))
     def job(self):return CurrentTestCustody(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=TARGET,digest_key=KEY,run_id='fixture-solo-run-0001',deployment_ref='d'*40,owner=acl.OWNER)
     def prepare(self,job):return job.prepare_once(opens_at=self.now+timedelta(minutes=4))
+    def test_confirmation_guard_with_actual_restricted_columns(self):
+        import psycopg
+        from types import SimpleNamespace
+        from nexus_adaptacao.family_ephemeral_recipient import EphemeralRecipientHandoff
+        clinic=self.case.fields['clinic_id'];contact=self.job().target_digest;event='a'*64
+        with acl.owner() as con:
+            acl.insert(con,'public.nexus_family_pilot_bookings',dict(clinic_id=clinic,slot_id='fixture-slot',contact_digest=contact,role='PAI',motive='fixture',visit_kind='fixture',exams='fixture'))
+            acl.insert(con,'public.nexus_family_pilot_events',dict(clinic_id=clinic,event_digest=event,sender_digest=contact,reply_text='',delivery_state='none'))
+            acl.insert(con,'public.nexus_family_calendar_writes',dict(clinic_id=clinic,operation_id='fixture-operation',booking_id='fixture-booking',slot_id='fixture-slot',contact_digest=contact,source_event_digest=event,binding_json=json.dumps(dict(source_event_digest=event)),fingerprint='b'*64,state='staged'))
+        from psycopg import sql
+        with acl.owner() as con:
+            con.execute(sql.SQL('REVOKE SELECT ON public.nexus_family_calendar_writes FROM {}').format(sql.Identifier(acl.ROLE)))
+            columns=con.execute("SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='nexus_family_calendar_writes'").fetchall()
+            for (column,) in columns:
+                con.execute(sql.SQL('REVOKE SELECT ({}) ON public.nexus_family_calendar_writes FROM {}').format(sql.Identifier(column),sql.Identifier(acl.ROLE)))
+            con.execute(sql.SQL('GRANT SELECT (clinic_id,operation_id,contact_digest,state,binding_json) ON public.nexus_family_calendar_writes TO {}').format(sql.Identifier(acl.ROLE)))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege),acl.runtime() as con:
+            con.execute('SELECT source_event_digest FROM public.nexus_family_calendar_writes')
+        handoff=object.__new__(EphemeralRecipientHandoff)
+        handoff._worker=SimpleNamespace(_provider=SimpleNamespace(connect=acl.runtime,_config=lambda *args:None))
+        entry=dict(clinic=clinic,operation='fixture-operation',contact=contact,event=event,role='PAI')
+        handoff._current(entry,'staged')
+        with self.assertRaises(PermissionError):handoff._current(dict(entry,event='c'*64),'staged')
+
+    def test_audio_asset_survives_24_hours_but_not_29_days(self):
+        from nexus_adaptacao import nia_audio as audio
+        clip=audio.approved_catalog().clip(1)
+        with acl.owner() as con:
+            con.execute(audio.ASSET_SCHEMA_SQL)
+            con.execute("INSERT INTO public.nexus_nia_audio_assets_v1(phone_id,clip_id,asset_sha256,asset_size,state,media_id,attempted_at,updated_at) VALUES(%s,%s,%s,%s,'ready',%s,clock_timestamp()-interval '25 hours',clock_timestamp()-interval '25 hours')",(audio.PHONE,clip.clip_id,clip.sha256,clip.size,'123456789'))
+        registry=audio.MediaRegistry(acl.owner)
+        self.assertEqual(registry.lookup(clip),'123456789')
+        with acl.owner() as con:con.execute("UPDATE public.nexus_nia_audio_assets_v1 SET updated_at=clock_timestamp()-interval '30 days'")
+        with self.assertRaises(audio.AudioRejected):registry.lookup(clip)
+
+    def test_heartbeat_waits_for_resource_before_fence_or_contact_lock(self):
+        import threading,time
+        from nexus_adaptacao.google_occupancy_identity import occupancy_lock_key,SHARED_OCCUPANCY_LOCK_SQL
+        job=self.job();self.prepare(job)
+        original=job._lock_live_occupancy;entered=threading.Event();done=[];worker_pid=[]
+        def start(cur):
+            worker_pid.append(cur.connection.info.backend_pid);entered.set();return original(cur)
+        job._lock_live_occupancy=start
+        def heartbeat():
+            try:done.append(job.heartbeat())
+            except BaseException as exc:done.append(exc)
+        with acl.owner() as writer:
+            writer.execute(SHARED_OCCUPANCY_LOCK_SQL,(occupancy_lock_key(self.case.fields['clinic_id'],'profissional-piloto'),))
+            writer.execute('SELECT role FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s FOR UPDATE',(self.case.fields['clinic_id'],))
+            thread=threading.Thread(target=heartbeat);thread.start();self.assertTrue(entered.wait(2))
+            until=time.monotonic()+2;waiting=False
+            while time.monotonic()<until:
+                waiting=writer.execute("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE pid=%s AND locktype='advisory' AND NOT granted)",(worker_pid[0],)).fetchone()[0]
+                if waiting:break
+                time.sleep(.01)
+            self.assertTrue(waiting)
+            # Would fail with the old fence-first heartbeat order.
+            writer.execute('SELECT group_id FROM nexus_pilot_refresh_v1.fences FOR UPDATE NOWAIT')
+        thread.join(6);self.assertFalse(thread.is_alive());self.assertEqual(len(done),1)
+        if isinstance(done[0],BaseException):raise done[0]
+
     def replace_configuration(self,*,change_eligibility=False,revision_gap=1):
         from nexus_adaptacao.google_approved_service_config_pg import _canonical,_content_data,_instant
         job=self.job();store=job.store
