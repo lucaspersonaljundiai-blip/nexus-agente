@@ -64,6 +64,10 @@ def inspect(packet: Any) -> dict[str, Any]:
         by_stage[stage] = item
         if item.get("run_id") != run_id or item.get("source_sha") != sha:
             inconsistent.add("cross_run_or_source_evidence")
+        # Optional per-event environment must not contradict the packet.
+        # Missing fields stay valid for legacy sanitized packets.
+        if "environment" in item and item["environment"] != packet.get("environment"):
+            inconsistent.add("cross_environment_evidence")
         if not _instant(item.get("occurred_at_utc")):
             incomplete.add("missing_or_invalid_event_timestamp")
         if item.get("outcome") != "observed":
