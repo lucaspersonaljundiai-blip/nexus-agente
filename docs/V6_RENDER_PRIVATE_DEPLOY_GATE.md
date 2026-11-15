@@ -1,36 +1,54 @@
-# NEXUS V6 — implantação privada com bloqueios reais (15/11/2026)
+# NEXUS V6 — implantação isolada e gates operacionais
 
-**Estado: NÃO IMPLANTADO. NÃO AUTORIZAR WHATSAPP REAL.** Este documento descreve somente o caminho seguro para reaproveitar a infraestrutura existente. Não é um resultado de teste operacional.
+**Estado em 15/11/2026: STANDBY V6 DEPLOY LIVE; AGENDAMENTO REAL AINDA BLOQUEADO.**
+Este documento separa a implantação técnica do serviço do início do piloto WhatsApp.
 
-## Inventário confirmado somente por metadados (Render)
+## Serviço V6 criado
 
-- Serviço de teste `nexus-agenda-login-teste` (`srv-dbqgsqgn74is73c5hn40`): deploy *live* de `8e8b89e3c5e6bb458c7f746c6ab46a724fd8eacb` em 15/11/2026, branch `work/integrated-runtime-acl-audit-20261114`, auto-deploy desligado; **não roda a V6 da PR #284**.
-- Serviço `nexus-whatsapp-entrada-teste` (`srv-dbqgbnmi0phs73cjgfp0`): mesmo commit *live*; nenhuma troca de branch/deploy feita por esta trilha.
-- PostgreSQL existente de teste `nexus-whatsapp-inbox-teste-2xft` (`dpg-dbqggalbedkc73dhkn30-a`): disponível, IP allowlist vazia (manter assim). O conector externo de consulta SQL foi recusado por esse bloqueio; **não equivale a erro de credenciais ou esquema**.
-- Outro PostgreSQL `nexus-whatsapp-test-inbox` (`dpg-dbcp0h7avr4c73ctspb0-a`): não usar por inferência. Não houve criação de banco/serviço adicional nem mudança de rede.
+- Serviço Render: `nexus-v6-standby-teste` (`srv-dbt3p661egvs73fb8q7g`)
+- URL: https://nexus-v6-standby-teste.onrender.com
+- Painel: https://dashboard.render.com/web/srv-dbt3p661egvs73fb8q7g
+- Plano: `free`; região: Virginia; branch: `feature/v6-independent-pilot-20261115`
+- Auto-deploy: desligado (`autoDeploy=no`); implantação manual.
+- Deploy live: `dep-dbt3p6e1egvs73fb8r1g`, commit `27b7a0dd32da107bbeae19bc00606a60d5a51844`.
+- Build confirmou `gunicorn==26.2.0` instalado e worker iniciado na porta 10000.
+- Aplicação: `scripts.v6_standby_wsgi:application`.
 
-## Evidência já existente no GitHub (separada de produção)
+## Contrato do standby (intencionalmente fail-closed)
 
-- PR #283 conserva a trilha de custódia/reconciliação V5, não mesclar nem eliminar.
-- PR #284 (draft) implementa o núcleo V6 separado com `nexus_v6_test`, reserva atômica, controle de expiração, escolha WhatsApp assinada e ponte Google Calendar.
-- GitHub Actions usa PostgreSQL real, porém **descartável**, sem acesso à rede do Render. Calendar/Meta externos são simulados nesses testes. Sucesso CI demonstra comportamento do código, não Google OAuth nem WhatsApp reais.
-- A reserva `WRITE_ATTEMPTED` impede segunda criação em timeout. A nova `provider_lease` é commitada em PostgreSQL **antes** de qualquer chamada remota; fechamento de execução é bloqueado enquanto há lease ACTIVE. Fechamento de reserva CONFIRMED não apaga comprovantes. Uma escrita sem recibo confirmado fica HOLD.
+- `GET /healthz`: liveness somente; 200 não significa prontidão para reservas.
+- `GET /readyz`: 503 até autorização/integração completa.
+- `GET/POST /webhooks/whatsapp`: 503; não processa corpo nem aceita mensagem.
+- Rotas de agendamento/admin não existem (404).
+- Nenhuma variável de segredo foi adicionada ao serviço. Não chama PostgreSQL, Google ou Meta.
+- O serviço é public-facing por ser um Render Web Service, mas o código atual não oferece rota de leitura/escrita de dados nem agendamento. Não apontar o webhook da Meta para ele.
 
-## Sequência de ativação, SEM criar custo novo
+## Evidências de código
 
-1. **Revisão independente do código e dos gates** (especialmente PR #284 e vínculo de lease/prewrite), com aprovação separada da V5.
-2. **Seleção explícita de serviço Render de teste já existente**; confirmar branch, commit, variáveis e rollback. Não trocar branch de serviços em uso nem ligar auto-deploy por tentativa.
-3. **Acesso ao PostgreSQL somente de dentro do serviço privado autorizado**, usando papel de privilégio mínimo. Inspecionar `nexus_v6_test`, permissões e objetos existentes; aplicar migração revisada somente nesse namespace, se não existir. Nada de abrir IP allowlist nem executar `TRUNCATE` ou fixtures no Render.
-4. **Consentimento OAuth de operador autenticado, escopo READ/WRITE correto** e calendário exclusivo de teste, sem usar `primary`. Comprovar `events.list`, criar um evento fictício e fazer readback pelo ID determinístico; registrar evidência sanitizada. O código sozinho não cria autorização.
-5. **Entrada Meta isolada**: testar assinatura HMAC, telefone de teste, remetente exclusivo, replay e persistência antes do ACK; fazer duas escolhas explícitas (horário e confirmação) antes de qualquer CREATE. Conferir imagem, áudios, botões, hora America/Sao_Paulo e recibos de entrega.
-6. **Rodar o teste E2E apenas com o destinatário autorizado**. Guardar hash de execução, evento e resposta, sem números/tokens/dados clínicos em log. Testar duplicidade, revogação, expiração e reconciliação.
-7. **Somente após prova real de ponta a ponta e revisão**: manter a V6 no serviço de teste escolhido; não promover para clínicas/produção automaticamente.
+- GitHub Actions no commit `27b7a0dd32da107bbeae19bc00606a60d5a51844`: unitários, PostgreSQL descartável e regressão offline passaram.
+- Testes de PostgreSQL executam exclusivamente no banco efêmero do GitHub Actions, não no Render.
+- A conta Google conectada ao ChatGPT tem acesso de proprietário ao calendário secundário `NEXUS — Testes`; houve criação e readback de evento técnico sem convidados. Essa evidência pertence ao conector do ChatGPT, **não** ao OAuth backend NEXUS.
+- A inspeção externa do banco Render foi recusada pela allowlist vazia; isso é esperado. Não abrir a allowlist para contornar a rede privada.
 
-## Bloqueios atuais
+## Recursos Render preexistentes preservados
 
-- Não foi provada a existência/permissão do schema V6 no PostgreSQL persistente (consulta externa bloqueada de propósito).
-- Não há deploy Render da V6 da PR #284.
-- Não há evidência de OAuth READ/WRITE real, CREATE/GET de Google Calendar de teste e recibo Meta/WhatsApp V6 sob a nova execução.
-- Antes de qualquer operação real, falta vincular o prewrite check autorizado e o fluxo de duas confirmações a uma operação/lease privada; testar a integração completa e revisar as mudanças.
+- `nexus-agenda-login-teste` (`srv-dbqgsqgn74is73c5hn40`) continua no commit/branch anterior.
+- `nexus-whatsapp-entrada-teste` (`srv-dbqgbnmi0phs73cjgfp0`) continua no commit/branch anterior.
+- PostgreSQL `nexus-whatsapp-inbox-teste-2xft` (`dpg-dbqggalbedkc73dhkn30-a`) permanece disponível, região Virginia, allowlist sem IPs.
+- Nenhum serviço V5/produção foi alterado; nenhum serviço pago foi acordado ou criado.
 
-**Não confundir:** CI verde não é agendamento real. Nenhum bloqueio autoriza contornar autenticação, abrir rede ou alterar produção.
+## Gates ainda necessários antes do teste real
+
+1. **Revisão de segurança independente da PR #284** e aprovação da implementação final.
+2. **Conexão interna ao PostgreSQL** a partir de um processo privado/autorizado; confirmar schema `nexus_v6_test`, tabelas, índices, grants e política de migração. Nunca executar fixtures, TRUNCATE ou migração em produção. Aplicar DDL apenas depois de verificar que o banco/namespace é o correto.
+3. **OAuth do backend NEXUS** com consentimento de operador, escopos READ/WRITE e calendário secundário exclusivo. Provar `events.list`, CREATE fictício e GET/readback pelo identificador determinístico usando as credenciais do próprio backend.
+4. **Integração Meta isolada** com app/phone-number ID de teste, HMAC, remetente explicitamente autorizado, deduplicação, persistência antes do ACK, e confirmação em dois cliques.
+5. **Executor privado real** composto com o store/ledger, lease durável, gate de operador/profissional, reconciliação e watchdog. Não expor comando START público.
+6. **E2E controlado** apenas com o destinatário de teste autorizado: disponibilidade, duas confirmações, um único CREATE, readback, recibo persistido, áudios/imagem/botões e fuso `America/Sao_Paulo`.
+7. Revisar evidências sanitizadas e rollback antes de qualquer promoção. Não promover automaticamente para clínicas.
+
+## Limite de execução atual
+
+As ferramentas disponíveis nesta sessão permitem consultar metadados e logs do Render, criar serviços web públicos e atualizar variáveis, mas não fornecem terminal/shell dentro da rede privada nem fluxo interativo de consentimento OAuth do backend. Portanto, não é possível executar o passo 2 ou concluir o OAuth sem uma sessão privada/autenticada autorizada. Não substituir esse acesso por abertura de IP allowlist, segredo copiado para chat, serviço pago novo ou contorno de autenticação.
+
+**Conclusão:** a V6 está implantada como standby seguro, não como agendador operacional. O primeiro teste real de WhatsApp permanece bloqueado pelos gates 2–5.
