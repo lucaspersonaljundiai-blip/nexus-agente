@@ -170,6 +170,56 @@ class Custody(unittest.TestCase):
         with acl.owner() as con:self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(0,))
 
 
+    def expired_fixture(self,claimed=True):
+        from contextlib import contextmanager
+        job=self.job()
+        @contextmanager
+        def rollback_only():
+            con=acl.owner()
+            try:yield con
+            finally:con.rollback();con.close()
+        job.connect=rollback_only
+        with self.assertRaises(PermissionError):self.prepare(job)
+        old_run='fixture-expired-run-0001';opens=self.now-timedelta(minutes=15);closes=opens+timedelta(minutes=5)
+        with acl.owner() as con:
+            with con.cursor() as cur:job._short_constraint(cur)
+            acl.insert(con,'public.nexus_family_pilot_window_history',dict(run_id=old_run,clinic_id=self.case.fields['clinic_id'],opens_at=opens,closes_at=closes,duration_seconds=300,source_created_at=opens-timedelta(minutes=1),previous_run_id=None,actor_id='fixture',approval_id='fixture',reason='retained expired fixture',recorded_at=opens))
+            row=dict(job.row,run_id=old_run,valid_from=opens-timedelta(minutes=1),approved_until=closes,run_opens_at=opens,run_closes_at=closes,authority_valid_until=closes+timedelta(seconds=90),execution_claimed_at=opens if claimed else None,execution_claim_nonce=job.claim if claimed else None)
+            acl.insert(con,APPROVAL,row)
+            con.execute('UPDATE public.nexus_family_pilot_window SET active_run_id=%s,opens_at=%s,closes_at=%s',(old_run,opens,closes))
+            acl.insert(con,'nexus_pilot_refresh_v1.fences',dict(group_id=job.group,clinic_id=self.case.fields['clinic_id'],run_id=old_run,generation=1,state='RUNNING',authority_until=closes,refresh_ready_until=closes,custodian_nonce=job.nonce,read_refresh_authorized=True,write_refresh_authorized=True))
+        job=self.job();job.run_id=old_run
+        return job,dict(expected_opens_at=opens,expected_closes_at=closes,expected_deployment_ref='d'*40)
+
+    def test_expired_unused_closure_retains_consumed_approval_and_history(self):
+        job,args=self.expired_fixture();receipt=job.close_expired_unused_once(**args)
+        self.assertEqual(receipt['status'],'CURRENT_TEST_EXPIRED_UNUSED_CLOSED')
+        self.assertFalse(receipt['new_run_authorized'])
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT state,generation FROM nexus_pilot_refresh_v1.fences').fetchone(),('CLOSED',2))
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(1,))
+        with self.assertRaises(PermissionError):job.close_expired_unused_once(**args)
+        another=self.job();another.run_id=job.run_id
+        with self.assertRaises(PermissionError):another.close_expired_unused_once(**args)
+
+    def test_live_custody_cannot_be_reconciled_as_expired(self):
+        job=self.job();self.prepare(job);job.heartbeat();another=self.job()
+        with self.assertRaises(PermissionError):another.close_expired_unused_once(expected_opens_at=job.opens,expected_closes_at=job.closes,expected_deployment_ref='d'*40)
+
+    def test_unknown_custody_is_not_reset(self):
+        job,args=self.expired_fixture()
+        with acl.owner() as con:con.execute("UPDATE nexus_pilot_refresh_v1.fences SET state='UNKNOWN',owner_nonce=repeat('f',64),maintenance_until=clock_timestamp()")
+        with self.assertRaises(PermissionError):job.close_expired_unused_once(**args)
+
+    def test_foreign_deployment_cannot_close_retained_custody(self):
+        job,args=self.expired_fixture();args['expected_deployment_ref']='e'*40
+        with self.assertRaises(PermissionError):job.close_expired_unused_once(**args)
+
+    def test_unclaimed_approval_is_not_reconciled_as_consumed(self):
+        job,args=self.expired_fixture(claimed=False)
+        with self.assertRaises(PermissionError):job.close_expired_unused_once(**args)
+
+
 def run():
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Custody))
     print('CURRENT_TEST_FINITE_CUSTODY_FIXTURE '+json.dumps(dict(tests=result.testsRun,failures=len(result.failures),errors=len(result.errors),provider_called=False,connected_execution=False)))
