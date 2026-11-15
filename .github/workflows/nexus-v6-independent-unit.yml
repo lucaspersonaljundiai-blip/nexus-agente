@@ -19,6 +19,7 @@ on:
       - 'scripts/v6_whatsapp_confirmation.py'
       - 'scripts/v6_pg_offer_store.py'
       - 'scripts/v6_private_confirmed_executor.py'
+      - 'scripts/v6_private_db_probe.py'
       - 'scripts/v6_signed_ingress.py'
       - 'scripts/v6_standby_wsgi.py'
       - 'tests/test_v6_standby_wsgi.py'
