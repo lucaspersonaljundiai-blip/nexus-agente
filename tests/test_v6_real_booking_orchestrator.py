@@ -25,6 +25,8 @@ class Calendar:
         self.existing, self.fail, self.calls = existing, fail, 0
     def lookup(self, req):
         return ('FOUND', self.existing) if self.existing is not None else ('ABSENT_VERIFIED', None)
+    def verify_binding(self, req, event_id):
+        return True
     def create(self, req):
         self.calls += 1
         if self.fail:
@@ -68,6 +70,17 @@ class RealBookingTests(unittest.TestCase):
         ledger.claim = lambda req: (_ for _ in ()).throw(RuntimeError('db unavailable'))
         self.assertEqual(schedule_real_booking(self.req, admission=Admission(), ledger=ledger, calendar=cal), BookingState.PENDING_RECONCILIATION)
         self.assertEqual(cal.calls, 0)
+
+    def test_unverified_event_never_confirms(self):
+        cal = Calendar(existing="wrong-event")
+        cal.verify_binding = lambda req, event_id: False
+        self.assertEqual(schedule_real_booking(self.req, admission=Admission(), ledger=Ledger(), calendar=cal), BookingState.PENDING_RECONCILIATION)
+        self.assertEqual(cal.calls, 0)
+
+    def test_unavailable_binding_verification_never_confirms(self):
+        cal = Calendar(existing="event")
+        cal.verify_binding = lambda req, event_id: (_ for _ in ()).throw(TimeoutError())
+        self.assertEqual(schedule_real_booking(self.req, admission=Admission(), ledger=Ledger(), calendar=cal), BookingState.PENDING_RECONCILIATION)
 
 
 if __name__ == "__main__":
