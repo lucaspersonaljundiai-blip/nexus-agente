@@ -95,7 +95,7 @@ class RetainedClosedRefreshExclusion(ExistingTestWriteRefresh):
 
 class CurrentTestPairRefresh:
     def __init__(self,*,journal_round=1,retained_runs=None,**kwargs):
-        if type(journal_round) is not int or journal_round not in (1,2,3):raise PermissionError('Explicit bounded refresh round required')
+        if type(journal_round) is not int or journal_round not in (1,2,3,4):raise PermissionError('Explicit bounded refresh round required')
         self.journal_round=journal_round;self.retained_runs=retained_runs
         self.table='nexus_current_test_pair_refresh_v'+str(journal_round)+'.attempts'
         self.ddl=DDL.replace('nexus_current_test_pair_refresh_v1','nexus_current_test_pair_refresh_v'+str(journal_round))
