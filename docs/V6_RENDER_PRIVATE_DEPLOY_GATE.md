@@ -25,7 +25,7 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 
 ## Evidências de código
 
-- GitHub Actions no commit `209230a1206cda55841e9e1784dd504771a4e574`: unitários, PostgreSQL descartável e regressão offline passaram. A V6 também passou a reconhecer a redelivery exata do primeiro clique Meta como `SELECTION_REPLAY`, inclusive depois da segunda confirmação, sem reabrir nem sobrescrever a seleção.
+- GitHub Actions no commit `84e130f4b7191359a86b37245bb247b72bf8e4d0`: unitários, PostgreSQL descartável e regressão offline passaram. A V6 reconhece a redelivery exata do primeiro clique Meta como `SELECTION_REPLAY`, inclusive depois da segunda confirmação, sem reabrir nem sobrescrever a seleção. A prova de readiness agora verifica índices únicos, ACLs sem PUBLIC e papel runtime de privilégio mínimo.
 - Testes de PostgreSQL executam exclusivamente no banco efêmero do GitHub Actions, não no Render.
 - A conta Google conectada ao ChatGPT tem acesso de proprietário ao calendário secundário `NEXUS — Testes`; houve criação e readback de evento técnico sem convidados. Essa evidência pertence ao conector do ChatGPT, **não** ao OAuth backend NEXUS.
 - A inspeção externa do banco Render foi recusada pela allowlist vazia; isso é esperado. Não abrir a allowlist para contornar a rede privada.
@@ -40,7 +40,7 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 ## Gates ainda necessários antes do teste real
 
 1. **Revisão de segurança independente da PR #284** e aprovação da implementação final.
-2. **Conexão interna ao PostgreSQL** a partir de um processo privado/autorizado; confirmar schema `nexus_v6_test`, tabelas, índices, grants e política de migração. Nunca executar fixtures, TRUNCATE ou migração em produção. Aplicar DDL apenas depois de verificar que o banco/namespace é o correto.
+2. **Conexão interna ao PostgreSQL** a partir de um processo privado/autorizado; confirmar schema `nexus_v6_test`, tabelas, índices, grants e política de migração. Criar um papel de runtime dedicado e executar `migrations/v6_runtime_grants_template.sql` como proprietário do schema, passando `v6_app_role`; o template concede apenas USAGE + SELECT/INSERT/UPDATE e não concede CREATE, DELETE, TRUNCATE ou privilégios a PUBLIC. A readiness probe verifica os índices únicos e esses limites sob o papel runtime. Nunca executar fixtures, TRUNCATE ou migração em produção. Aplicar DDL apenas depois de verificar que o banco/namespace é o correto.
 3. **OAuth do backend NEXUS** com consentimento de operador, escopos READ/WRITE e calendário secundário exclusivo. Provar `events.list`, CREATE fictício e GET/readback pelo identificador determinístico usando as credenciais do próprio backend.
 4. **Integração Meta isolada** com app/phone-number ID de teste, HMAC, remetente explicitamente autorizado, deduplicação, persistência antes do ACK, e confirmação em dois cliques.
 5. **Executor privado real** composto com o store/ledger, lease durável, gate de operador/profissional, reconciliação e watchdog. Não expor comando START público.
