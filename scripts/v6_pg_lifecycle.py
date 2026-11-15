@@ -56,25 +56,80 @@ class V6PgLifecycle:
             return cur.fetchone() is not None
 
     def close_empty_once(self, run_id):
-        """CLOSE only a HOLD run with zero booking operations.
+        """Close a held, operation-free run with no active provider leases.
 
-        The claim path holds the run's FOR UPDATE lock, so no competing
-        reservation can appear after the zero-bookings decision.
-        Used runs remain HOLD awaiting explicit reconciliation.
+        Lock the run first, then read bookings and leases in fresh statements.
+        This shares the run's FOR UPDATE lock with the reservation path.
+        Never close a used run, including one whose Google result is unknown.
         """
         self._id(run_id)
         with self._transaction() as cur:
-            cur.execute("""UPDATE nexus_v6_test.runs AS r
-                    SET fence_state='CLOSED'
-                    WHERE r.run_id=%s
-                      AND r.fence_state='HOLD'
-                      AND r.relay_enabled=FALSE
-                      AND NOT EXISTS (
-                          SELECT 1 FROM nexus_v6_test.bookings AS b
-                          WHERE b.run_id=r.run_id
-                      )
-                    RETURNING r.run_id""", (run_id,))
+            cur.execute("""SELECT fence_state, relay_enabled
+                        FROM nexus_v6_test.runs WHERE run_id=%s FOR UPDATE""",
+                        (run_id,))
+            row = cur.fetchone()
+            if row != ("HOLD", False):
+                return False
+            cur.execute("""SELECT 1 FROM nexus_v6_test.bookings
+                        WHERE run_id=%s LIMIT 1""", (run_id,))
+            if cur.fetchone() is not None:
+                return False
+            cur.execute("""SELECT 1 FROM nexus_v6_test.leases
+                        WHERE run_id=%s AND state='ACTIVE' LIMIT 1""",
+                        (run_id,))
+            if cur.fetchone() is not None:
+                return False
+            cur.execute("""UPDATE nexus_v6_test.runs
+                        SET fence_state='CLOSED'
+                        WHERE run_id=%s AND fence_state='HOLD'
+                          AND relay_enabled=FALSE
+                        RETURNING run_id""", (run_id,))
             return cur.fetchone() is not None
+
+    def sweep_expired_once(self, *, max_runs=50):
+        """One bounded private watchdog pass, without provider calls.
+
+        Caller must schedule repeated invocations INSIDE its authorized
+        private environment. An expired used run remains on HOLD and can
+        never be auto-closed. The sweep does not fabricate remote receipts.
+        """
+        if type(max_runs) is not int or not 1 <= max_runs <= 100:
+            raise V6LifecycleRejected("Invalid watchdog batch size")
+        with self._transaction() as cur:
+            cur.execute("""SELECT run_id, fence_state, relay_enabled
+                        FROM nexus_v6_test.runs
+                        WHERE closes_at <= CLOCK_TIMESTAMP()
+                          AND fence_state IN ('READY','RUNNING','HOLD')
+                        ORDER BY closes_at, run_id
+                        LIMIT %s FOR UPDATE SKIP LOCKED""", (max_runs,))
+            rows = cur.fetchall()
+            held = closed = used = 0
+            for run_id, state, relay in rows:
+                if state != "HOLD" or relay is not False:
+                    cur.execute("""UPDATE nexus_v6_test.runs
+                                SET fence_state='HOLD', relay_enabled=FALSE
+                                WHERE run_id=%s AND fence_state <> 'CLOSED'""",
+                                (run_id,))
+                    held += 1
+                cur.execute("""SELECT 1 FROM nexus_v6_test.bookings
+                            WHERE run_id=%s LIMIT 1""", (run_id,))
+                booking_exists = cur.fetchone() is not None
+                cur.execute("""SELECT 1 FROM nexus_v6_test.leases
+                            WHERE run_id=%s AND state='ACTIVE' LIMIT 1""",
+                            (run_id,))
+                lease_exists = cur.fetchone() is not None
+                if booking_exists or lease_exists:
+                    used += 1
+                    continue
+                cur.execute("""UPDATE nexus_v6_test.runs
+                            SET fence_state='CLOSED'
+                            WHERE run_id=%s AND fence_state='HOLD'
+                              AND relay_enabled=FALSE RETURNING run_id""",
+                            (run_id,))
+                if cur.fetchone() is not None:
+                    closed += 1
+            return {"scanned": len(rows), "held": held,
+                    "closed_empty": closed, "held_used_or_leased": used}
 
     def status(self, run_id):
         """Sanitized snapshot; HOLD may include unconfirmed remote effects."""
