@@ -40,4 +40,18 @@ CREATE TABLE IF NOT EXISTS nexus_v6_test.bookings (
 );
 REVOKE ALL ON TABLE nexus_v6_test.runs FROM PUBLIC;
 REVOKE ALL ON TABLE nexus_v6_test.bookings FROM PUBLIC;
+
+-- Active provider calls require an explicit durable lease; expiry does not
+-- silently turn an in-flight external request into a confirmed STOP.
+CREATE TABLE IF NOT EXISTS nexus_v6_test.leases (
+  run_id TEXT NOT NULL REFERENCES nexus_v6_test.runs(run_id),
+  lease_ref TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('ACTIVE', 'RELEASED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
+  released_at TIMESTAMPTZ,
+  PRIMARY KEY (run_id, lease_ref),
+  CHECK ((state = 'ACTIVE' AND released_at IS NULL)
+       OR (state = 'RELEASED' AND released_at IS NOT NULL))
+);
+REVOKE ALL ON TABLE nexus_v6_test.leases FROM PUBLIC;
 COMMIT;
