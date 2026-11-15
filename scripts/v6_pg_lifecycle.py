@@ -181,7 +181,9 @@ class V6PgLifecycle:
             cur.execute("""SELECT r.fence_state, r.relay_enabled,
                         COUNT(b.operation_ref),
                         COUNT(b.operation_ref) FILTER (
-                           WHERE b.state <> 'CONFIRMED')
+                           WHERE b.state <> 'CONFIRMED'
+                              OR b.event_id IS NULL
+                              OR BTRIM(b.event_id) = '')
                         FROM nexus_v6_test.runs r
                         LEFT JOIN nexus_v6_test.bookings b ON b.run_id=r.run_id
                         WHERE r.run_id=%s
