@@ -14,6 +14,16 @@ PAGE='/operator/pilot/readiness'
 ENABLE='NEXUS_OPERATOR_LOCAL_READINESS_ENABLED'
 
 
+def read_only_oauth(original,connect):
+    # Preserve one shared protected connection/key custody across all stores.
+    from .google_operator_login_pg import PostgresOperatorLoginStore
+    oauth=copy(original);oauth.vault=copy(original.vault);oauth.vault._connect=connect
+    sessions=PostgresOperatorLoginStore(connect,oauth.vault._cipher,index_key=oauth.vault._index_key)
+    oauth.resolve_operator=copy(original.resolve_operator)
+    oauth.resolve_operator._load=sessions.load_session_by_digest
+    return oauth
+
+
 def application(environ,start_response,*,runtime,env):
     if env.get(ENABLE)!='1':return _reply(start_response,'404 Not Found',{'error':'not_found'})
     origin='https://nexus-agenda-login-teste.onrender.com'
@@ -48,7 +58,7 @@ def application(environ,start_response,*,runtime,env):
             except BaseException:
                 con.close();raise
         def forbidden(*args,**kwargs):raise PermissionError('Diagnostic transport forbidden')
-        oauth=copy(original);oauth.vault=copy(original.vault);oauth.vault._connect=connect
+        oauth=read_only_oauth(original,connect)
         group=_binding(VerifiedAccountBinding(context.clinic_id,context.calendar_id,context.expected_google_account),oauth.vault._index_key)
         stage='quiet_expired_window'
         with connect() as con,closing(con.cursor()) as cur:
