@@ -103,6 +103,54 @@ def inspect_private_v6_db(connect, *, expected_database):
                         if not grants or grants != (True, True, True, False, False):
                             return result
                     result["permissions_verified"] = True
+                    # Inspect the entire schema, including relations hidden
+                    # from information_schema under this limited role. No
+                    # unexpected table/view/foreign table may be accessible.
+                    cur.execute("""SELECT c.relname,
+                            has_table_privilege(current_user, c.oid, 'SELECT'),
+                            has_table_privilege(current_user, c.oid, 'INSERT'),
+                            has_table_privilege(current_user, c.oid, 'UPDATE'),
+                            has_table_privilege(current_user, c.oid, 'DELETE'),
+                            has_table_privilege(current_user, c.oid, 'TRUNCATE'),
+                            has_table_privilege(current_user, c.oid, 'REFERENCES'),
+                            has_table_privilege(current_user, c.oid, 'TRIGGER')
+                        FROM pg_class c
+                        JOIN pg_namespace n ON n.oid=c.relnamespace
+                        WHERE n.nspname='nexus_v6_test'
+                          AND c.relkind IN ('r','p','v','m','f')""")
+                    for name, *grants in cur.fetchall():
+                        if name not in REQUIRED_TABLES and any(
+                                granted is not False for granted in grants):
+                            return result
+                    # Future tables must not receive runtime grants from any
+                    # creator's default ACL. Check catalog as the runtime role,
+                    # not just permissions on tables that exist today.
+                    cur.execute("""SELECT EXISTS (
+                        SELECT 1
+                        FROM pg_default_acl d
+                        JOIN pg_namespace n ON n.oid=d.defaclnamespace
+                        CROSS JOIN LATERAL aclexplode(d.defaclacl) a
+                        WHERE n.nspname='nexus_v6_test'
+                          AND d.defaclobjtype='r'
+                          AND (a.grantee=0 OR a.grantee=(
+                              SELECT oid FROM pg_roles
+                              WHERE rolname=current_user))
+                    )""")
+                    inherited_default = cur.fetchone()
+                    if not inherited_default or inherited_default[0] is not False:
+                        return result
+                    # Sequences (including hypothetical future serial IDs)
+                    # must not accidentally become usable by the runtime.
+                    cur.execute("""SELECT
+                            has_sequence_privilege(current_user, c.oid, 'USAGE'),
+                            has_sequence_privilege(current_user, c.oid, 'SELECT'),
+                            has_sequence_privilege(current_user, c.oid, 'UPDATE')
+                        FROM pg_class c
+                        JOIN pg_namespace n ON n.oid=c.relnamespace
+                        WHERE n.nspname='nexus_v6_test' AND c.relkind='S'""")
+                    if any(any(flag is not False for flag in grants)
+                           for grants in cur.fetchall()):
+                        return result
                     # Check ACLs directly for grantee OID 0 (PUBLIC), rather
                     # than relying on a pseudo-role name in has_*_privilege.
                     cur.execute("""SELECT EXISTS (
