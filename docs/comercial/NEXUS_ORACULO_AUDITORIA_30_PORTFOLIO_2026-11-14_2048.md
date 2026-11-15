@@ -213,3 +213,44 @@ Após ACEITE: (1) “Vocês conhecem gestores de clínicas odontológicas, sem i
 Conta verificada: nexusia69@gmail.com. Busca SENT entre 28 e 30/10 retornou 53 mensagens, distinguindo 2 de 28/10 e 1 à RD Saúde em 30/10 que não integram o lote. Os **50 originais SENT de 29/10 da #180 foram individualmente conciliados por assunto/destinatário; as 50 threads foram lidas por conector, sem erro** (até 30 mensagens por thread). Apenas uma resposta humana HISTÓRICA dentro das threads: **Cantina Jundiaiense, negativa de 05/11/2026, já classificada anteriormente**, e uma falha automática HISTÓRICA Madero dentro de sua thread. O segundo bounce histórico da campanha, Eccho, veio em thread DSN separada e foi reconfirmado por busca geral. **50 SENT != 50 entregues.** Total conhecido de bounces de patrocinadores continua dois (Eccho e Madero); outras muitas falhas identificadas em outubro pertencem às CAMPANHAS DE CLÍNICAS e não devem ser transferidas. Buscas recentes após 14/11 (11 recebimentos não enviados, mais filtro temático) não localizaram nova resposta humana relevante. Esta auditoria amplia a verificação anterior por recortes, mas não garante identificar resposta aberta em nova thread independente. Por preferência do usuário, NÃO publicar comentário de “zero” isoladamente na issue #180.
 
 **Executado:** fontes R08 e C05, confirmação não comunicante de CTA WA, 50 threads de #180 e busca separada de bounces, atualização de controles e cartões de Úrsula. **Não executado:** mensagens, ligações, gastos, propostas vinculantes, aceites, contatos novos, treinamento presencial nem agentes separados comprovados. Matriz original 10R+10A+10C preservada. Próximos passos: foco A01/A02/A03 e R22 Jundiaí, enquanto R08/C05 permanecem HOLD.
+
+
+---
+
+## Adendo — 15/11/2026 ~02h55 BRT | R02 Ultradent, R10 Supradente, A06 Sorria: reconciliação de canais
+<!-- ORACULO-R02-R10-A06-20261115-0255 -->
+
+**Escopo:** três fichas JÁ EXISTENTES da matriz canônica: R02, R10 e A06. Não são leads novos; nenhum WhatsApp D0, ligação, e-mail ou gasto. Prioridade geográfica continua Jundiaí > São Paulo > interior distante.
+
+### R02 — Sueli Santos / Ultradent: território Jundiaí confirmado, telefone incerto
+- **Fonte própria:** [Ultradent Brasil — equipe/regiões](https://www.ultradent.com.br/support/brazil), seção São Paulo | Interior do Estado: Sueli Santos, inclui expressamente Jundiaí, e divulga e-mail profissional **sueli.santos@ultradent.com.br**.
+- **Ressalva importante:** telefone publicado como **+61 98165-5786**, formato inesperado se usado como código para Jundiaí/SP. **Não alterar para DDD 11 ou 19 nem presumir WhatsApp pessoal ou institucional.** O CTA do WhatsApp do SAC da fabricante é um canal DIFERENTE, não um WhatsApp da Sueli. R02 permanece em rechecagem, com telefone individual em HOLD até conciliação documental, sem contactar pessoa errada.
+
+### R10 — Supradente, São Paulo capital: WhatsApp institucional divulgado
+- [Site próprio](https://supradente.com.br/) declara distribuição odontológica e visitas de representantes a dentistas **da capital de São Paulo**. E-mail **vendas@supradente.com.br**. Link WhatsApp do próprio site aponta para [destino institucional](https://api.whatsapp.com/send?phone=5511986003688), número **(11) 98600-3688**.
+- É WhatsApp publicamente anunciado, não confirmação de atendimento, interesse na pesquisa ou abrangência Jundiaí. R10 segue em rechecagem, menor prioridade que empresas locais. Nome informal em depoimentos não identifica representante qualificado.
+
+### A06 — Sorria Contabilidade Odontológica: especialidade e WhatsApp confirmados, endereço divergente
+- [Site próprio](https://sorriacontabilidade.com.br/) declara especialidade para dentistas, WhatsApp anunciado **(17) 99647-8651**, telefone **(17) 4040-4415**, e-mail **contato@sorriacontabilidade.com.br**, CNPJ **51.604.480/0001-30**, São José do Rio Preto/SP.
+- **Divergência interna de endereço:** seção Contato indica **Rua Saldanha Marinho 4031, sala 02**; rodapé jurídico indica **Rua Saldanha Marinho 3993**, que também aparece na [Solutudo](https://www.solutudo.com.br/empresas/sp/rio-preto/contabilidade/sorria-contabilidade-odontologica-ltda-23505607). Não afirmar um endereço definitivo nem planejar visita. Estatísticas e depoimentos do site são alegações comerciais não auditadas.
+- A06 continua sendo UMA ficha canônica, canal e nicho próprios documentados; prioridade regional menor que contadores A01/A02/A03 de Jundiaí.
+
+### Material Úrsula (somente rascunhos, NÃO ENVIAR)
+**R02, somente por canal conciliado posteriormente:** “Olá, equipe Ultradent! Sou Úrsula, do Projeto NEXUS Saúde, em Jundiaí. Vi que vocês atuam no interior, inclusive Jundiaí. Estamos fazendo duas perguntas gerais e voluntárias sobre dificuldades administrativas de consultórios odontológicos, sem pedir dados ou indicação de clientes. Qual seria o canal institucional adequado?” Não usar o telefone ambíguo nem o SAC como número individual da representante.
+
+**R10, WhatsApp anunciado se autorizado:** “Olá, equipe Supradente! Sou Úrsula, do Projeto NEXUS Saúde. Vimos que atendem dentistas na capital paulista. Estamos ouvindo fornecedores sobre dificuldades administrativas gerais de consultórios, sem solicitar orçamento nem contatos de clientes. Alguém poderia responder duas perguntas rápidas e voluntárias?”
+
+**A06, WhatsApp anunciado se autorizado:** “Olá, equipe Sorria Contabilidade! Sou Úrsula, do Projeto NEXUS Saúde, em Jundiaí. Vimos que vocês são especializados em dentistas. Gostaríamos de ouvir duas percepções gerais sobre a gestão de consultórios, sem contratar serviços ou solicitar informações de clientes. Este seria o canal adequado?”
+
+**Após aceite voluntário**, perguntar (1) “Qual dificuldade administrativa é mais frequente na experiência geral de vocês, sem citar clientes?” (2) “Agenda, faltas ou remarcações são prioritários ou existem temas mais urgentes?”. Na recusa: agradecer e registrar NÃO RECONTATAR. **Ligação só futuramente:** “Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos uma mensagem de pesquisa em [data e horário comprovados]. Poderia falar com alguém do setor?”. Não afirmar envio sem comprovante.
+
+**Regras cumulativas:** linha comercial NEXUS validada, autorização individual de WhatsApp, D0 realmente enviado com evidência, aguardar **dois dias úteis completos** sem resposta/recusa e autorização SEPARADA para no máximo uma ligação em expediente. Nenhum D0 existe neste grupo; domingo não inicia prazo por si só.
+
+### Gmail consultado nesta rodada — 50/50 threads originais
+- Perfil de conta confirmado: **nexusia69@gmail.com**.
+- Busca de enviados entre 28 e 30/10: **53 registros**; distinguidos **50 da campanha #180 em 29/10**, e outros três fora dela (FGM e Sicoob em 28/10, RD Saúde em 30/10). As **50 conversas de #180 foram individualmente recuperadas sem erro nem truncamento**.
+- Apenas **resposta humana HISTÓRICA NEGATIVA da Cantina Jundiaiense (05/11)** e **bounce ANTIGO Grupo Madero** aparecem entre as respostas às 50 threads. Bounce **ANTIGO Agência Eccho** ocorreu como DSN separado e já está registrado na #180. Total histórico **2 bounces**; não recontar.
+- Busca de recebidos em todas as pastas após 14/11 (excluindo enviados e rascunhos): **11 mensagens**, notificações automáticas de contas/plataformas, sem retorno humano NEXUS. Recorte amplo após 12/11: **60 mensagens**, sem novo retorno humano pertinente nos assuntos/snippets examinados. Spam posterior a 12/11: 0; filtro específico de devoluções recentes: 0. Uma resposta nova sem assunto comercial não pode ser excluída de modo absoluto, mas nenhuma foi detectada.
+- 50 SENT históricos não equivalem a 50 entregues. Não misturar patrocínios com campanhas de clínicas/parceiros; negativa Cantina e autoresposta RD não são interesses. Sem comentário repetitivo de zero na #180.
+
+**Executado:** pesquisa institucional de três fichas, duas ressalvas de integridade, validação documental de canal WhatsApp R10/A06, textos para Úrsula e releitura 50 threads. **Não executado:** envio, chamada, compra, proposta ou treinamento presencial. Nenhuma atribuição a agentes separados. Próxima prioridade: A01/A02/A03 locais e R22 Ferraz, sem multiplicar a matriz 10+10+10.
