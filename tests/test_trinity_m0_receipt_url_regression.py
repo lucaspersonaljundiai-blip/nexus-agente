@@ -79,5 +79,45 @@ class ReceiptURLTest(unittest.TestCase):
         self.assertEqual(check.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
 
 
+    def test_non_numeric_port_does_not_count_as_receipt(self):
+        packet = fixture()
+        packet["events"][3]["receipt_url"] = "https://evidence.example:notaport/path"
+        result = check.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("missing_sanitized_evidence_link", result["issues"])
+        self.assertFalse(result["m0_homologated"])
+
+    def test_out_of_range_port_does_not_count_as_receipt(self):
+        packet = fixture()
+        packet["events"][3]["receipt_url"] = "https://evidence.example:99999/path"
+        result = check.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("missing_sanitized_evidence_link", result["issues"])
+
+    def test_zero_port_does_not_count_as_receipt(self):
+        packet = fixture()
+        packet["events"][3]["receipt_url"] = "https://evidence.example:0/path"
+        self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
+
+    def test_leading_whitespace_does_not_count_as_receipt(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = " https://evidence.example/path"
+        result = check.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("missing_sanitized_evidence_link", result["issues"])
+
+    def test_trailing_whitespace_does_not_count_as_receipt(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://evidence.example/path "
+        self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
+
+    def test_valid_explicit_https_port_remains_compatible(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://evidence.example:443/path"
+        result = check.inspect(packet)
+        self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+        self.assertFalse(result["m0_homologated"])
+
+
 if __name__ == "__main__":
     unittest.main()
