@@ -194,8 +194,15 @@ class CurrentTestCustody:
         self.armed=True
         return dict(status='CURRENT_TEST_FINITE_CUSTODY_PREPARED',opens_at=self.opens.isoformat(),closes_at=self.closes.isoformat(),run_id=self.run_id,scope_config_pin_updated=self.scope_rebound,scope_expiry_unchanged=True,provider_called=False,pilot_started=False,retry_allowed=False)
 
+    def _lock_live_occupancy(self,cur):
+        self._identity(cur)
+        from nexus_adaptacao.pilot_occupancy_projection_v3 import read_occupancy_v3_in_transaction
+        read_occupancy_v3_in_transaction(cur,clinic_id=self.fields['clinic_id'],
+            professional_id='profissional-piloto',enabled=True)
+
     def verify_current(self,cur):
         self._identity(cur);self._private(cur)
+        self._lock_live_occupancy(cur)
         if code_digest()!=self.hash:raise PermissionError('Custody implementation changed')
         from psycopg import sql
         cur.execute(sql.SQL('SELECT {} FROM '+APPROVAL+' WHERE group_id=%s AND run_id=%s AND custodian_nonce=%s FOR SHARE').format(sql.SQL(',').join(map(sql.Identifier,self.row))),(self.group,self.run_id,self.nonce))
@@ -206,14 +213,13 @@ class CurrentTestCustody:
         if cur.fetchone()!=(self.opens,self.closes,self.duration_seconds):raise PermissionError('Immutable run history changed')
         if self._authority_snapshot(cur)!=self.authority:raise PermissionError('Authenticated consent or custody changed')
         if self._catalog(cur)!=self.catalog:raise PermissionError('Runtime custody changed')
-        self.journals.inspect_journals(cur)
         cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
         if not self.row['valid_from']<=now<min(self.closes,self.deadline):raise PermissionError('Finite private custody closed')
         return True
 
     def heartbeat(self):
         if not self.armed:raise PermissionError('Known committed custody required')
-        return self.gate.attest_ready(self.nonce,self.verify_current)
+        return self.gate.attest_ready(self.nonce,self.verify_current,before_lock=self._lock_live_occupancy)
 
     def verify_retained_chain(self,cur,runs):
         if (type(runs) is not tuple or not 1<=len(runs)<=4
