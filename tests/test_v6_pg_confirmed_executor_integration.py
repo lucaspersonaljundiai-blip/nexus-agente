@@ -93,7 +93,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.second_digest = "c" * 64
         self.offer_ref = "ci-offer-1"
         self.slot_id = "ci-slot-1"
-        self.slot_start = self.now + timedelta(hours=2)
+        self.slot_start = (self.now + timedelta(hours=2)).replace(microsecond=0)
         self.expires = self.now + timedelta(minutes=10)
         with self.connect() as conn:
             conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
