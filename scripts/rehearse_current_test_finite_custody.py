@@ -338,6 +338,7 @@ class Custody(unittest.TestCase):
             acl.insert(con,APPROVAL,row)
             con.execute('UPDATE public.nexus_family_pilot_window SET active_run_id=%s,opens_at=%s,closes_at=%s',(job.run_id,opens,closes))
             con.execute("UPDATE nexus_pilot_refresh_v1.fences SET run_id=%s,generation=5,state='RUNNING',owner_nonce=NULL,maintenance_until=NULL,authority_until=%s,refresh_ready_until=%s,custodian_nonce=%s,read_refresh_authorized=true,write_refresh_authorized=true",(job.run_id,closes,closes,job.nonce))
+            with con.cursor() as cur:job._prepare_runtime_scope(cur)
         final=self.job();final.run_id=job.run_id
         chain=args['retained_runs']+((job.run_id,'f'*40),)
         return final,dict(expected_opens_at=opens,expected_closes_at=closes,expected_deployment_ref='f'*40,retained_runs=chain)
@@ -354,6 +355,30 @@ class Custody(unittest.TestCase):
         args['retained_runs']=((chain[0][0],'a'*40),)+chain[1:]
         with self.assertRaises(PermissionError):closer.close_expired_unused_once(**args)
         with acl.owner() as con:self.assertEqual(con.execute('SELECT state,generation FROM nexus_pilot_refresh_v1.fences').fetchone(),('RUNNING',5))
+
+    def test_fourth_ten_minute_run_migrates_exact_constraints_and_retains_history(self):
+        from current_test_finite_custody import FourthTenMinuteCustody
+        closer,args=self.third_expired_fixture();closer.close_expired_unused_once(**args)
+        job=FourthTenMinuteCustody(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=TARGET,digest_key=KEY,run_id='fixture-fourth-run-0004',deployment_ref='a'*40,owner=acl.OWNER,previous_run_id=closer.run_id,previous_deployment_ref='f'*40,retained_runs=args['retained_runs'])
+        self.prepare(job);job.heartbeat()
+        self.assertEqual((job.closes-job.opens).total_seconds(),600)
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT duration_seconds FROM public.nexus_family_pilot_window').fetchone(),(600,))
+            self.assertEqual(con.execute('SELECT duration_seconds FROM public.nexus_family_pilot_window_history ORDER BY recorded_at').fetchall(),[(300,),(300,),(300,),(600,)])
+            self.assertEqual(con.execute('SELECT generation FROM nexus_pilot_refresh_v1.fences').fetchone(),(7,))
+
+
+    def test_ten_minute_constraint_drift_rolls_back_without_new_approval(self):
+        from current_test_finite_custody import FourthTenMinuteCustody
+        closer,args=self.third_expired_fixture();closer.close_expired_unused_once(**args)
+        with acl.owner() as con:
+            con.execute('ALTER TABLE public.nexus_family_pilot_window DROP CONSTRAINT finite_duration_only')
+            con.execute("ALTER TABLE public.nexus_family_pilot_window ADD CONSTRAINT finite_duration_only CHECK(duration_seconds IN (300,7200) AND closes_at=opens_at+duration_seconds*interval '1 second' AND duration_seconds>0)")
+        job=FourthTenMinuteCustody(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=TARGET,digest_key=KEY,run_id='fixture-fourth-run-0004',deployment_ref='a'*40,owner=acl.OWNER,previous_run_id=closer.run_id,previous_deployment_ref='f'*40,retained_runs=args['retained_runs'])
+        with self.assertRaisesRegex(PermissionError,'Exact unmigrated'):self.prepare(job)
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(3,))
+            self.assertEqual(con.execute('SELECT state,generation FROM nexus_pilot_refresh_v1.fences').fetchone(),('CLOSED',6))
 
 
 def run():

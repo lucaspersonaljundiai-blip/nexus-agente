@@ -27,7 +27,7 @@ def authenticated_inputs(cur,*,cipher,index,fields,lock=False,retained_closed_ru
         import re
         from nexus_adaptacao.google_oauth_pg_storage import _binding
         from nexus_adaptacao.google_oauth_backend_http import VerifiedAccountBinding
-        if type(retained_closed_count) is not int or not 1<=retained_closed_count<=2:raise PermissionError('Exact bounded closed chain required')
+        if type(retained_closed_count) is not int or not 1<=retained_closed_count<=3:raise PermissionError('Exact bounded closed chain required')
         if type(retained_closed_run) is not str or not re.fullmatch('[A-Za-z0-9_-]{16,128}',retained_closed_run):raise PermissionError('Exact retained closed run required')
         group=_binding(VerifiedAccountBinding(fields['clinic_id'],fields['calendar_id'],fields['google_account']),index)
         cur.execute("""SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE closes_at>clock_timestamp() AND opens_at<clock_timestamp()+interval '30 seconds')

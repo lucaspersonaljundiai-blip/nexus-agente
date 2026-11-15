@@ -36,6 +36,7 @@ def code_digest():
 
 
 class CurrentTestCustody:
+    duration_seconds=300
     def __init__(self,*,connect,cipher,index,fields,target,digest_key,run_id,deployment_ref,owner=common.scope.OWNER):
         if (not callable(connect) or not re.fullmatch('[0-9]{10,15}',target) or type(digest_key) is not bytes or len(digest_key)<32
             or not re.fullmatch('[A-Za-z0-9_-]{16,128}',run_id) or not re.fullmatch('[0-9a-f]{40}',deployment_ref)):
@@ -115,7 +116,7 @@ class CurrentTestCustody:
             self.journals.inspect_journals(cur)
             self.stage='authenticated_current_inputs'
             before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True,retained_closed_run=getattr(self,'previous_run_id',None),retained_closed_count=len(getattr(self,'retained_runs',(None,))))
-            now=before['now'];self.opens,self.closes=opens_at,opens_at+timedelta(minutes=5)
+            now=before['now'];self.opens,self.closes=opens_at,opens_at+timedelta(seconds=self.duration_seconds)
             if (type(opens_at) is not datetime or opens_at.tzinfo is None or not now+timedelta(minutes=3)<=opens_at<=now+timedelta(minutes=10)):
                 raise PermissionError('Explicit future finite opening required')
             p,a=before['policy'],before['approved']
@@ -168,7 +169,7 @@ class CurrentTestCustody:
                 cur.execute('SELECT clock_timestamp()');fresh=cur.fetchone()[0]
                 if not now<=fresh<min(self.opens,self.deadline):raise PermissionError('Initial window preparation elapsed')
             else:
-                replace_closed_window(cur,self.fields['clinic_id'],run_id=self.run_id,expected_opens_at=old[0],expected_closes_at=old[1],expected_run_id=old[2],starts_at=opens_at,actor_id=self.fields['operator_id'],approval_id='current-test-solo-five-minute-v1',reason='Explicit owner-authorized single-participant TEST',approval_expires_at=self.deadline,duration_seconds=300)
+                replace_closed_window(cur,self.fields['clinic_id'],run_id=self.run_id,expected_opens_at=old[0],expected_closes_at=old[1],expected_run_id=old[2],starts_at=opens_at,actor_id=self.fields['operator_id'],approval_id='current-test-solo-five-minute-v1',reason='Explicit owner-authorized single-participant TEST',approval_expires_at=self.deadline,duration_seconds=self.duration_seconds)
             self.stage='private_consumed_approval'
             self.row=dict(group_id=self.group,run_id=self.run_id,custodian_nonce=self.nonce,reference='solo-five-minute-'+self.run_id,
                 policy_binding_hash=_digest(self.index,'google-write-policy-binding-v1',list(before['fields'].values())),
@@ -200,9 +201,9 @@ class CurrentTestCustody:
         cur.execute(sql.SQL('SELECT {} FROM '+APPROVAL+' WHERE group_id=%s AND run_id=%s AND custodian_nonce=%s FOR SHARE').format(sql.SQL(',').join(map(sql.Identifier,self.row))),(self.group,self.run_id,self.nonce))
         if cur.fetchone()!=tuple(self.row.values()):raise PermissionError('Private single-use approval changed')
         cur.execute('SELECT opens_at,closes_at,duration_seconds,active_run_id FROM public.nexus_family_pilot_window WHERE clinic_id=%s FOR SHARE',(self.fields['clinic_id'],))
-        if cur.fetchone()!=(self.opens,self.closes,300,self.run_id):raise PermissionError('Finite window changed')
+        if cur.fetchone()!=(self.opens,self.closes,self.duration_seconds,self.run_id):raise PermissionError('Finite window changed')
         cur.execute('SELECT opens_at,closes_at,duration_seconds FROM public.nexus_family_pilot_window_history WHERE clinic_id=%s AND run_id=%s',(self.fields['clinic_id'],self.run_id))
-        if cur.fetchone()!=(self.opens,self.closes,300):raise PermissionError('Immutable run history changed')
+        if cur.fetchone()!=(self.opens,self.closes,self.duration_seconds):raise PermissionError('Immutable run history changed')
         if self._authority_snapshot(cur)!=self.authority:raise PermissionError('Authenticated consent or custody changed')
         if self._catalog(cur)!=self.catalog:raise PermissionError('Runtime custody changed')
         self.journals.inspect_journals(cur)
@@ -416,3 +417,25 @@ class NextCurrentTestCustody(CurrentTestCustody):
         super().verify_current(cur)
         if self._predecessor_evidence(cur)!=self._retained_predecessor:raise PermissionError('Consumed predecessor changed')
         return True
+
+
+class FourthTenMinuteCustody(NextCurrentTestCustody):
+    """Exact fourth TEST profile, only after three five-minute runs closed."""
+    duration_seconds=600
+
+    def _quiet_preparation(self,cur):
+        if len(self.retained_runs)!=3:raise PermissionError('Exactly three retained predecessors required')
+        super()._quiet_preparation(cur)
+
+    def _short_constraint(self,cur):
+        super()._short_constraint(cur)
+        from psycopg import sql
+        expected=(
+            ('public.nexus_family_pilot_window','finite_duration_only',"CHECK (((duration_seconds = ANY (ARRAY[300, 7200])) AND (closes_at = (opens_at + ((duration_seconds)::double precision * '00:00:01'::interval)))))", "CHECK (duration_seconds IN (300,600,7200) AND closes_at=opens_at+duration_seconds*INTERVAL '1 second')"),
+            ('public.nexus_family_pilot_window_history','nexus_family_pilot_window_history_duration_seconds_check','CHECK ((duration_seconds = ANY (ARRAY[300, 7200])))','CHECK (duration_seconds IN (300,600,7200))'),
+            (APPROVAL,'approved_finite_run_duration',"CHECK (((run_closes_at - run_opens_at) = ANY (ARRAY['00:05:00'::interval, '02:00:00'::interval])))","CHECK (run_closes_at-run_opens_at IN (INTERVAL '5 minutes',INTERVAL '10 minutes',INTERVAL '2 hours'))"))
+        for table,name,before,after in expected:
+            cur.execute('SELECT pg_get_constraintdef(oid),convalidated FROM pg_constraint WHERE conrelid=%s::regclass AND conname=%s',(table,name))
+            if cur.fetchone()!=(before,True):raise PermissionError('Exact unmigrated finite constraints required')
+        for table,name,before,after in expected:
+            cur.execute(sql.SQL('ALTER TABLE {} DROP CONSTRAINT {}, ADD CONSTRAINT {} '+after).format(sql.Identifier(*table.split('.')),sql.Identifier(name),sql.Identifier(name)))
