@@ -24,6 +24,7 @@ class Tests(unittest.TestCase):
         self.host=SimpleNamespace(_worker=SimpleNamespace(_composition=SimpleNamespace(_adapter=SimpleNamespace(_candidate=self.candidate))),stop=Mock(),start=Mock())
         self.builder=Mock(return_value=self.host)
         for name,value in (
+            ('nexus_adaptacao.google_operator_login_pg.PostgresOperatorLoginStore',Mock()),
             ('nexus_adaptacao.google_host_read_reader.build_host_reader',Mock()),
             ('nexus_adaptacao.google_write_policy_pg.PostgresWritePolicyRepository',Mock()),
             ('nexus_adaptacao.google_oauth_write_vault_pg.PostgresWriteCredentialVault',Mock()),
