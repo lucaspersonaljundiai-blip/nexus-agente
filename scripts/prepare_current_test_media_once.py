@@ -73,6 +73,7 @@ def main():
         if env.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
         stage='pinned_binding';fields=common.scope.load_binding();target=env['NEXUS_SOLO_TEST_RECIPIENT']
         stage='existing_meta_recipient_route'
+        result['binding_checks']=dict(clinic=fields['clinic_id']=='nexus-piloto',recipient=target==env.get('NEXUS_META_ALLOWED_TEST_SENDER'),phone=env.get('NEXUS_META_TEST_PHONE_NUMBER_ID')==audio.PHONE,routes=json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'],object_pairs_hook=operator._pairs)=={fields['clinic_id']:audio.PHONE})
         if (fields['clinic_id']!='nexus-piloto' or target!=env['NEXUS_META_ALLOWED_TEST_SENDER']
             or env.get('NEXUS_META_TEST_PHONE_NUMBER_ID')!=audio.PHONE
             or json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'],object_pairs_hook=operator._pairs)!={fields['clinic_id']:audio.PHONE}):raise PermissionError()
