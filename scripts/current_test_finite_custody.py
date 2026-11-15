@@ -95,6 +95,13 @@ class CurrentTestCustody:
         cur.execute(sql.SQL('ALTER TABLE '+APPROVAL+' DROP CONSTRAINT {}').format(sql.Identifier(rows[0][0])))
         cur.execute('ALTER TABLE '+APPROVAL+" ADD CONSTRAINT approved_finite_run_duration CHECK(run_closes_at-run_opens_at IN (INTERVAL '5 minutes',INTERVAL '2 hours'))")
 
+    def _quiet_preparation(self,cur):
+        cur.execute('SELECT NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations) AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.fences WHERE state<>\'CLOSED\') AND NOT EXISTS(SELECT 1 FROM '+APPROVAL+')')
+        if cur.fetchone()!=(True,):raise PermissionError('Existing custody or unresolved operation')
+
+    def _prepare_runtime_scope(self,cur):
+        pass
+
     def prepare_once(self,*,opens_at):
         if self.started:raise PermissionError('Private execution cannot restart')
         self.started=True
@@ -104,11 +111,10 @@ class CurrentTestCustody:
             # Admission gate first, then common authority/journal locks. No
             # concurrent request can hold an operation across initial custody.
             cur.execute('LOCK TABLE nexus_pilot_refresh_v1.fences,nexus_pilot_refresh_v1.operations,public.nexus_family_pilot_window,public.nexus_family_pilot_window_history,'+APPROVAL+' IN ACCESS EXCLUSIVE MODE NOWAIT')
-            cur.execute('SELECT NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations) AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.fences WHERE state<>\'CLOSED\') AND NOT EXISTS(SELECT 1 FROM '+APPROVAL+')')
-            if cur.fetchone()!=(True,):raise PermissionError('Existing custody or unresolved operation')
+            self._quiet_preparation(cur)
             self.journals.inspect_journals(cur)
             self.stage='authenticated_current_inputs'
-            before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True)
+            before=loader.authenticated_inputs(cur,cipher=self.cipher,index=self.index,fields=self.fields,lock=True,retained_closed_run=getattr(self,'previous_run_id',None))
             now=before['now'];self.opens,self.closes=opens_at,opens_at+timedelta(minutes=5)
             if (type(opens_at) is not datetime or opens_at.tzinfo is None or not now+timedelta(minutes=3)<=opens_at<=now+timedelta(minutes=10)):
                 raise PermissionError('Explicit future finite opening required')
@@ -117,7 +123,7 @@ class CurrentTestCustody:
             from rebind_current_test_scope import rebind_current_configuration
             scope_revision,self.scope_rebound=rebind_current_configuration(cur,cipher=self.cipher,index=self.index,before=before)
             self.stage='current_scope_and_policy'
-            coordinator.verify_result(cur,cipher=self.cipher,index=self.index,fields=self.fields,before=before,receipt=dict(policy_revision=p.revision,scope_revision=scope_revision,expires_at=p.valid_until))
+            coordinator.verify_result(cur,cipher=self.cipher,index=self.index,fields=self.fields,before=before,receipt=dict(policy_revision=p.revision,scope_revision=scope_revision,expires_at=p.valid_until),retained_closed_run=getattr(self,'previous_run_id',None))
             self.deadline=min(before['session_expires_at'],p.valid_until,a.content.valid_until)
             if self.deadline<=self.closes+timedelta(seconds=180):raise PermissionError('Authority must cover full finite run')
             rules=a.content.scheduling_rules
@@ -144,6 +150,7 @@ class CurrentTestCustody:
             del read,write
             self.authority=self._authority_snapshot(cur)
             self.relations=common.targets((common.scope.ROOT/common.scope.ACL_PATH).read_text())
+            self._prepare_runtime_scope(cur)
             self.catalog=self._catalog(cur)
             self._private(cur);self._short_constraint(cur)
             self.stage='closed_window_and_retained_history'
@@ -283,3 +290,99 @@ class CurrentTestCustody:
             if cur.fetchall()!=history_before:raise PermissionError('History readback changed')
         return dict(status='CURRENT_TEST_EXPIRED_UNUSED_CLOSED',provider_called=False,pilot_started=False,
             approval_retained=True,history_retained=True,new_run_authorized=False,retry_allowed=False)
+
+
+class NextCurrentTestCustody(CurrentTestCustody):
+    """Separate explicit five-minute approval following known unused closure.
+
+    Never reuses the predecessor's approval, claim, run identifier or generation.
+    Only the seven existing exact-run RLS expressions adopt the new identifier;
+    roles, commands, other predicates and all grants remain unchanged.
+    """
+    def __init__(self,*,previous_run_id,previous_deployment_ref,**kwargs):
+        super().__init__(**kwargs)
+        if (not re.fullmatch('[A-Za-z0-9_-]{16,128}',previous_run_id)
+            or previous_run_id==self.run_id or not re.fullmatch('[0-9a-f]{40}',previous_deployment_ref)):
+            raise PermissionError('Distinct exact predecessor required')
+        self.previous_run_id=previous_run_id;self.previous_deployment_ref=previous_deployment_ref
+
+    def _quiet_preparation(self,cur):
+        self._private(cur)
+        cur.execute('SELECT count(*) FROM '+APPROVAL)
+        if cur.fetchone()!=(1,):raise PermissionError('One retained predecessor required')
+        cur.execute('SELECT NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations)')
+        if cur.fetchone()!=(True,):raise PermissionError('Pending predecessor operation')
+        cur.execute('''SELECT f.state,f.generation,f.owner_nonce,f.maintenance_until,
+            f.authority_until,f.refresh_ready_until,f.custodian_nonce,f.read_refresh_authorized,f.write_refresh_authorized,
+            a.run_opens_at,a.run_closes_at,a.authority_valid_until,a.deployment_ref,a.execution_claim_nonce,a.execution_claimed_at,
+            a.read_binding_hash,a.write_binding_hash,w.opens_at,w.closes_at,w.duration_seconds,w.active_run_id,
+            h.opens_at,h.closes_at,h.duration_seconds,clock_timestamp()
+            FROM nexus_pilot_refresh_v1.fences f JOIN '''+APPROVAL+''' a ON (a.group_id,a.run_id)=(f.group_id,f.run_id)
+            JOIN public.nexus_family_pilot_window w ON (w.clinic_id,w.active_run_id)=(f.clinic_id,f.run_id)
+            JOIN public.nexus_family_pilot_window_history h ON (h.clinic_id,h.run_id)=(f.clinic_id,f.run_id)
+            WHERE f.group_id=%s AND f.clinic_id=%s AND f.run_id=%s''',(self.group,self.fields['clinic_id'],self.previous_run_id))
+        r=cur.fetchone()
+        if (r is None or r[0]!='CLOSED' or r[1]!=2 or r[2] is None or r[3] is None
+            or not r[3]<=r[24] or r[4]!=r[10] or not r[11]<=r[24]
+            or r[5:9]!=(None,None,False,False) or r[12]!=self.previous_deployment_ref
+            or r[13] is None or r[14] is None or not r[14]<r[10]
+            or bytes(r[15])!=self.group or bytes(r[16])!=self.write
+            or r[17:21]!=(r[9],r[10],300,self.previous_run_id)
+            or r[21:24]!=(r[9],r[10],300) or r[10]-r[9]!=timedelta(minutes=5)):
+            raise PermissionError('Known closed unused predecessor required')
+        for table,column in (('public.trinity_test_booking_claim','clinic_id'),('public.nexus_family_calendar_writes','clinic_id'),('morpheus_changes_v1.operations','clinic'),('morpheus_changes_v1.bookings','clinic')):
+            cur.execute('SELECT NOT EXISTS(SELECT 1 FROM '+table+' WHERE '+column+'=%s)',(self.fields['clinic_id'],))
+            if cur.fetchone()!=(True,):raise PermissionError('Predecessor effects require reconciliation')
+        self._retained_predecessor=self._predecessor_evidence(cur)
+
+    def _predecessor_evidence(self,cur):
+        cur.execute('SELECT row_to_json(a)::text FROM '+APPROVAL+' a WHERE group_id=%s AND run_id=%s',(self.group,self.previous_run_id))
+        a=cur.fetchall()
+        cur.execute('SELECT row_to_json(h)::text FROM public.nexus_family_pilot_window_history h WHERE clinic_id=%s AND run_id=%s',(self.fields['clinic_id'],self.previous_run_id))
+        h=cur.fetchall()
+        if len(a)!=1 or len(h)!=1:raise PermissionError('Retained predecessor evidence missing')
+        return a,h
+
+    def _short_constraint(self,cur):
+        cur.execute("SELECT conname,pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid=%s::regclass AND conname='approved_finite_run_duration'",(APPROVAL,))
+        if cur.fetchone()!=('approved_finite_run_duration',"CHECK (((run_closes_at - run_opens_at) = ANY (ARRAY['00:05:00'::interval, '02:00:00'::interval])))"):
+            raise PermissionError('Existing finite duration constraint required')
+
+    def _prepare_runtime_scope(self,cur):
+        from psycopg import sql
+        targets={('nexus_pilot_refresh_v1','fences'):('pilot_runtime_fence_read','pilot_runtime_fence_lock'),
+            ('nexus_pilot_refresh_v1','operations'):('pilot_runtime_lease_select','pilot_runtime_lease_delete','pilot_runtime_lease_insert'),
+            ('public','nexus_family_pilot_window_history'):('pilot_runtime_history_read',),
+            ('public','nexus_family_cancel_confirmations'):('pilot_runtime_cancel_run',)}
+        old=sql.Literal(self.previous_run_id).as_string();new=sql.Literal(self.run_id).as_string()
+        for (schema,table),names in targets.items():
+            cur.execute('''SELECT p.polname,p.polcmd,p.polpermissive,
+                p.polroles=ARRAY[(SELECT oid FROM pg_roles WHERE rolname='nexus_pilot_runtime_v1')],
+                pg_get_expr(p.polqual,p.polrelid),pg_get_expr(p.polwithcheck,p.polrelid),
+                c.relrowsecurity,c.relowner=current_user::regrole
+                FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname=%s AND c.relname=%s ORDER BY p.polname''',(schema,table))
+            rows=cur.fetchall()
+            if {r[0] for r in rows}!=set(names) or any(r[2:4]!=(True,True) or r[6:]!=(True,True) for r in rows):
+                raise PermissionError('Exact existing runtime policies required')
+            for row in rows:
+                expressions=[]
+                for label,expression in zip(('USING','WITH CHECK'),row[4:6]):
+                    if expression is not None:
+                        if expression.count(old)!=1 or new in expression:raise PermissionError('Exact predecessor policy pin required')
+                        expressions.append(sql.SQL(label+' ('+expression.replace(old,new)+')'))
+                if not expressions:raise PermissionError('Missing predecessor policy predicate')
+                cur.execute(sql.SQL('ALTER POLICY {} ON {} {}').format(sql.Identifier(row[0]),sql.Identifier(schema,table),sql.SQL(' ').join(expressions)))
+            cur.execute('''SELECT p.polname,p.polcmd,p.polpermissive,
+                p.polroles=ARRAY[(SELECT oid FROM pg_roles WHERE rolname='nexus_pilot_runtime_v1')],
+                pg_get_expr(p.polqual,p.polrelid),pg_get_expr(p.polwithcheck,p.polrelid),
+                c.relrowsecurity,c.relowner=current_user::regrole
+                FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid JOIN pg_namespace n ON n.oid=c.relnamespace
+                WHERE n.nspname=%s AND c.relname=%s ORDER BY p.polname''',(schema,table))
+            expected=[r[:4]+tuple(e.replace(old,new) if e is not None else None for e in r[4:6])+r[6:] for r in rows]
+            if cur.fetchall()!=expected:raise PermissionError('Runtime policy pin CAS verification failed')
+
+    def verify_current(self,cur):
+        super().verify_current(cur)
+        if self._predecessor_evidence(cur)!=self._retained_predecessor:raise PermissionError('Consumed predecessor changed')
+        return True

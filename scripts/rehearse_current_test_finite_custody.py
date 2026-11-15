@@ -220,6 +220,43 @@ class Custody(unittest.TestCase):
         with self.assertRaises(PermissionError):job.close_expired_unused_once(**args)
 
 
+    def next_fixture(self,close=True):
+        from current_test_finite_custody import NextCurrentTestCustody,common
+        from psycopg import sql
+        previous,args=self.expired_fixture()
+        if close:previous.close_expired_unused_once(**args)
+        source=(common.scope.ROOT/common.scope.ACL_PATH).read_text()
+        policies=source[source.index('ALTER TABLE nexus_pilot_refresh_v1.fences ENABLE ROW LEVEL SECURITY;'):source.index('-- Existing immutable trigger')]
+        for key,value in (('approved_clinic_id',self.case.fields['clinic_id']),('approved_run_id',previous.run_id),('approved_group_hex',previous.group.hex())):
+            policies=policies.replace(":'"+key+"'",sql.Literal(value).as_string())
+        with acl.owner() as con:
+            con.execute(policies)
+            con.execute('GRANT USAGE ON SCHEMA public,nexus_pilot_refresh_v1 TO nexus_pilot_runtime_v1; GRANT SELECT ON nexus_pilot_refresh_v1.fences,public.nexus_family_pilot_window,public.nexus_family_pilot_window_history TO nexus_pilot_runtime_v1; GRANT UPDATE(lock_anchor) ON nexus_pilot_refresh_v1.fences TO nexus_pilot_runtime_v1; GRANT SELECT,INSERT,DELETE ON nexus_pilot_refresh_v1.operations TO nexus_pilot_runtime_v1')
+        job=NextCurrentTestCustody(connect=acl.owner,cipher=self.case.cipher,index=self.case.index,fields=self.case.fields,target=TARGET,digest_key=KEY,run_id='fixture-next-run-0002',deployment_ref='e'*40,owner=acl.OWNER,previous_run_id=previous.run_id,previous_deployment_ref='d'*40)
+        return job,previous
+
+    def test_next_run_retains_consumed_approval_and_old_runtime_is_denied(self):
+        from nexus_adaptacao.pilot_refresh_fence_pg import PostgresPilotRefreshFence
+        job,previous=self.next_fixture();self.prepare(job);job.heartbeat()
+        with acl.owner() as con:
+            self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(2,))
+            self.assertEqual(con.execute('SELECT previous_run_id FROM public.nexus_family_pilot_window_history WHERE run_id=%s',(job.run_id,)).fetchone(),(previous.run_id,))
+        def gate(run):return PostgresPilotRefreshFence(connect=acl.runtime,group_id=job.group,clinic_id=self.case.fields['clinic_id'],run_id=run,principal=acl.ROLE,enabled=True)
+        with gate(job.run_id).operation(kind='request') as generation:self.assertEqual(generation,3)
+        with self.assertRaises(Exception):
+            with gate(previous.run_id).operation(kind='request'):self.fail('Old run admitted')
+
+    def test_next_run_refuses_unreconciled_predecessor(self):
+        job,_=self.next_fixture(close=False)
+        with self.assertRaises(PermissionError):self.prepare(job)
+
+    def test_next_run_refuses_foreign_runtime_policy_role(self):
+        job,_=self.next_fixture()
+        with acl.owner() as con:con.execute('ALTER POLICY pilot_runtime_history_read ON public.nexus_family_pilot_window_history TO PUBLIC')
+        with self.assertRaises(PermissionError):self.prepare(job)
+        with acl.owner() as con:self.assertEqual(con.execute('SELECT count(*) FROM '+APPROVAL).fetchone(),(1,))
+
+
 def run():
     result=unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Custody))
     print('CURRENT_TEST_FINITE_CUSTODY_FIXTURE '+json.dumps(dict(tests=result.testsRun,failures=len(result.failures),errors=len(result.errors),provider_called=False,connected_execution=False)))

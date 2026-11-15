@@ -14,14 +14,34 @@ from nexus_adaptacao.google_oauth_write_vault_pg import PostgresWriteCredentialV
 from nexus_adaptacao.google_oauth_pg_storage import _digest
 
 
-def authenticated_inputs(cur,*,cipher,index,fields,lock=False):
+def authenticated_inputs(cur,*,cipher,index,fields,lock=False,retained_closed_run=None):
     if type(lock) is not bool:raise ValueError()
     cur.execute('SHOW transaction_isolation')
     if cur.fetchone()!=('read committed',):raise PermissionError('READ COMMITTED required')
     if lock:
         cur.execute('LOCK TABLE nexus_operator_v1.principals,nexus_operator_v1.sessions,nexus_google_write_oauth_v1.credentials,nexus_google_write_oauth_v1.credential_locks,nexus_google_write_policy_v1.policies,nexus_approved_service_config_v1.heads,nexus_approved_service_config_v1.revisions,nexus_operator_pilot_scope_v1.scopes,public.nexus_family_pilot_window,nexus_pilot_refresh_v1.private_approvals IN SHARE ROW EXCLUSIVE MODE NOWAIT')
     cur.execute('SELECT clock_timestamp()');now=cur.fetchone()[0]
-    cur.execute("SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE closes_at>clock_timestamp() AND opens_at<clock_timestamp()+interval '30 seconds') AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.private_approvals)")
+    if retained_closed_run is None:
+        cur.execute("SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE closes_at>clock_timestamp() AND opens_at<clock_timestamp()+interval '30 seconds') AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.private_approvals)")
+    else:
+        import re
+        from nexus_adaptacao.google_oauth_pg_storage import _binding
+        from nexus_adaptacao.google_oauth_backend_http import VerifiedAccountBinding
+        if type(retained_closed_run) is not str or not re.fullmatch('[A-Za-z0-9_-]{16,128}',retained_closed_run):raise PermissionError('Exact retained closed run required')
+        group=_binding(VerifiedAccountBinding(fields['clinic_id'],fields['calendar_id'],fields['google_account']),index)
+        cur.execute("""SELECT NOT EXISTS(SELECT 1 FROM public.nexus_family_pilot_window WHERE closes_at>clock_timestamp() AND opens_at<clock_timestamp()+interval '30 seconds')
+            AND (SELECT count(*) FROM nexus_pilot_refresh_v1.private_approvals)=1
+            AND NOT EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.operations)
+            AND EXISTS(SELECT 1 FROM nexus_pilot_refresh_v1.private_approvals a
+                JOIN nexus_pilot_refresh_v1.fences f ON (f.group_id,f.run_id)=(a.group_id,a.run_id)
+                JOIN public.nexus_family_pilot_window w ON (w.clinic_id,w.active_run_id)=(f.clinic_id,f.run_id)
+                WHERE a.group_id=%s AND a.run_id=%s AND f.clinic_id=%s
+                AND f.state='CLOSED' AND f.generation=2 AND f.owner_nonce IS NOT NULL
+                AND f.maintenance_until<=clock_timestamp() AND f.authority_until=a.run_closes_at
+                AND f.refresh_ready_until IS NULL AND f.custodian_nonce IS NULL
+                AND NOT f.read_refresh_authorized AND NOT f.write_refresh_authorized
+                AND a.execution_claim_nonce IS NOT NULL AND a.execution_claimed_at IS NOT NULL
+                AND a.authority_valid_until<=clock_timestamp() AND w.closes_at=a.run_closes_at)""",(group,retained_closed_run,fields['clinic_id']))
     if cur.fetchone()!=(True,):raise PermissionError('Concurrent pilot authority')
     def refuse():raise PermissionError('Secondary transaction forbidden')
     store=PostgresOperatorLoginStore(refuse,cipher,index_key=index)

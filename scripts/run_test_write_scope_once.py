@@ -9,8 +9,8 @@ from nexus_adaptacao.google_operator_login_pg import PostgresOperatorLoginStore
 import apply_real_test_runtime_acl as acl
 
 
-def verify_result(cur,*,cipher,index,fields,before,receipt):
-    after=authenticated_inputs(cur,cipher=cipher,index=index,fields=fields,lock=False)
+def verify_result(cur,*,cipher,index,fields,before,receipt,retained_closed_run=None):
+    after=authenticated_inputs(cur,cipher=cipher,index=index,fields=fields,lock=False,retained_closed_run=retained_closed_run)
     p=after['policy'];old=before['policy'];a=after['approved'];previous=before['approved']
     if (p.revision!=receipt['policy_revision'] or p.valid_until!=receipt['expires_at'] or
         any(getattr(p,k) is not True for k in ('write_enrollment_authorized','clinic_write_consented','create_authorized','refresh_authorized','cancel_authorized','reschedule_authorized')) or p.paused is not False or p.revoked is not False or
