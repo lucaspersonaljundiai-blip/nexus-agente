@@ -8,9 +8,10 @@ The public webhook must never call the low-level booking executor directly.
 """
 import hashlib
 import re
+from datetime import datetime
 
 from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
-    CalendarWriteCandidate,
+    CalendarWriteCandidate, WriteIntent,
 )
 from .v6_calendar_candidate_adapter import V6CalendarCandidateAdapter
 from .v6_independent_booking import Request, Outcome, execute
@@ -83,6 +84,31 @@ class V6ConfirmedPrivateExecutor:
             return None
         return snapshot if confirmed_request(snapshot) == req else None
 
+    @staticmethod
+    def _selected_time_matches(snapshot, intent):
+        """Bind actual Calendar start to the ISO timestamp shown at click 1.
+
+        Slot identifiers and event IDs alone do not prove that the patient
+        confirmed the *time* being written. Reject non-ISO display labels:
+        a safe private host must persist a canonical aware ISO slot time.
+        """
+        if type(snapshot) is not StoredOffer or type(intent) is not WriteIntent:
+            return False
+        matching = [label for slot, label in snapshot.offer.options
+                    if slot == snapshot.selected_slot]
+        if len(matching) != 1 or type(matching[0]) is not str:
+            return False
+        try:
+            offered_time = datetime.fromisoformat(matching[0])
+            return (offered_time.tzinfo is not None
+                    and offered_time.utcoffset() is not None
+                    and type(intent.start) is datetime
+                    and intent.start.tzinfo is not None
+                    and intent.start.utcoffset() is not None
+                    and offered_time == intent.start)
+        except (ValueError, TypeError, OverflowError):
+            return False
+
     def authorize_under_lock(self, req):
         """Fresh database proof + independent professional/operator authority.
 
@@ -92,6 +118,7 @@ class V6ConfirmedPrivateExecutor:
         try:
             snapshot = self._matching_proof(req)
             return (snapshot is not None
+                    and self._selected_time_matches(snapshot, self._resolve(req))
                     and self._ledger.authorize_under_lock(req) is True
                     and self._approval(req, snapshot) is True)
         except Exception:
@@ -112,7 +139,13 @@ class V6ConfirmedPrivateExecutor:
             # Build per-operation candidate: the original operator grant and
             # prewrite hook remain mandatory, plus this exact patient proof.
             def prewrite(intent):
-                return (self.authorize_under_lock(req) is True
+                # Match the *exact* intent about to reach Google to the
+                # currently persisted patient-selected time, not merely to
+                # a cached resolver result from before the remote GET.
+                current = self._matching_proof(req)
+                return (current is not None
+                        and self._selected_time_matches(current, intent)
+                        and self.authorize_under_lock(req) is True
                         and self._candidate.prewrite_check(intent) is True)
 
             candidate = CalendarWriteCandidate(
