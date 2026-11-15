@@ -32,7 +32,7 @@ def schedule_real_booking(request, *, admission, ledger, calendar):
     admission.authorize(req) verifies live DB clock/fence/lease/consent.
     ledger.claim(req) atomically reserves the slot and returns CLAIMED,
         CONFIRMED, or PENDING; unique keys: clinic+slot and operation_ref.
-    calendar.lookup(req) returns ('FOUND', event_id), ('ABSENT_VERIFIED', None)\n        or ('UNKNOWN', None), based on a complete authorized readback.
+    calendar.lookup(req) returns ('FOUND', event_id), ('ABSENT_VERIFIED', None)\n        or ('UNKNOWN', None), based on a complete authorized readback.\n    calendar.verify_binding(req, event_id) MUST independently verify the\n        remote event's calendar, run and operation identity before CONFIRM.
     calendar.create(req) sends exactly one authorized provider WRITE.
     ledger.confirm(req, event_id) persists provider receipt idempotently.
     Any uncertain provider outcome stays PENDING; NEVER retry create.
@@ -78,7 +78,9 @@ def schedule_real_booking(request, *, admission, ledger, calendar):
     if not isinstance(event_id, str) or not event_id:
         return BookingState.PENDING_RECONCILIATION
     try:
-        if ledger.confirm(request, event_id):
+        if calendar.verify_binding(request, event_id) is not True:
+            return BookingState.PENDING_RECONCILIATION
+        if ledger.confirm(request, event_id) is True:
             return BookingState.CONFIRMED
     except Exception:
         pass
