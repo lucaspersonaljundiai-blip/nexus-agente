@@ -58,3 +58,47 @@ def decide(g: V6Gate) -> Decision:
             and g.namespace_exclusive_verified is True):
         return Decision.DENY
     return Decision.ALLOW
+
+
+@dataclass(frozen=True)
+class V6WriteGate:
+    """Runtime evidence for an actual write, separate from START preflight.
+
+    Private caller MUST refresh these facts transactionally and not trust
+    caller-supplied booleans as an authorization source.
+    """
+    now: datetime
+    opens_at: datetime
+    closes_at: datetime
+    authority_until: datetime
+    run_id: str
+    calendar_id: str
+    db_namespace: str
+    relay_on_verified: bool
+    lease_valid_verified: bool
+    namespace_exclusive_verified: bool
+    consent_current_verified: bool
+
+
+def decide_write(g: V6WriteGate) -> Decision:
+    if type(g) is not V6WriteGate:
+        return Decision.DENY
+    times = (g.now, g.opens_at, g.closes_at, g.authority_until)
+    if any(type(t) is not datetime or t.tzinfo is None or t.utcoffset() is None
+           for t in times):
+        return Decision.DENY
+    if not (g.opens_at < g.closes_at <= g.authority_until
+            and g.opens_at <= g.now < g.closes_at):
+        return Decision.DENY
+    if (type(g.run_id) is not str or not _RUN_ID.fullmatch(g.run_id)
+            or type(g.db_namespace) is not str
+            or not _NAMESPACE.fullmatch(g.db_namespace)
+            or type(g.calendar_id) is not str or not _CALENDAR.fullmatch(g.calendar_id)
+            or g.calendar_id.strip().lower() in
+                ("primary", "principal", "default", "personal")):
+        return Decision.DENY
+    if not (g.relay_on_verified is True and g.lease_valid_verified is True
+            and g.namespace_exclusive_verified is True
+            and g.consent_current_verified is True):
+        return Decision.DENY
+    return Decision.ALLOW
