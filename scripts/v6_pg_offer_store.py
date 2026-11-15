@@ -29,6 +29,7 @@ class StoredOffer:
     state: str
     selected_slot: str | None
     selection_event_digest: str | None
+    confirmation_event_digest: str | None = None
 
 
 class V6PgOfferStore:
@@ -113,7 +114,7 @@ class V6PgOfferStore:
                 row = self._offer(cur, offer_ref, now)
                 if row is None:
                     return None
-                return StoredOffer(row[0], row[1], row[2], row[3])
+                return StoredOffer(row[0], row[1], row[2], row[3], row[4])
         except Exception:
             return None
 
