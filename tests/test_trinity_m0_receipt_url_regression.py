@@ -119,5 +119,36 @@ class ReceiptURLTest(unittest.TestCase):
         self.assertFalse(result["m0_homologated"])
 
 
+    def test_raw_space_inside_hostname_is_not_a_valid_receipt(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://bad host.example/path"
+        self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
+
+    def test_raw_space_inside_path_is_not_a_valid_receipt(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://good.example/path with space"
+        self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
+
+    def test_control_character_inside_path_is_not_a_valid_receipt(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://good.example/path\\x00bad"
+        self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
+
+    def test_backslash_in_authority_is_not_a_valid_receipt(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://good.example\\\\shadow/path"
+        self.assertEqual(check.inspect(packet)["classification"], "INCOMPLETE")
+
+    def test_percent_encoded_space_still_counts_as_syntax(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://good.example/%20safe"
+        self.assertEqual(check.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+
+    def test_port_443_still_counts_as_syntax(self):
+        packet = fixture()
+        packet["events"][8]["receipt_url"] = "https://good.example:443/valid"
+        self.assertEqual(check.inspect(packet)["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+
+
 if __name__ == "__main__":
     unittest.main()
