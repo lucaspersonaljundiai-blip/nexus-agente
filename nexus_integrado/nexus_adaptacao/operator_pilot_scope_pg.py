@@ -272,10 +272,12 @@ class ScopedOperatorHostBuilder:
         read=self._reader.check_read_authorization(environ)
         credential=self._reader._credential(VerifiedAccountBinding(context.clinic_id,
             context.calendar_id,context.expected_google_account))
-        policy,write_credential=candidate.check_ready()
+        # Coverage is checked before publication, with no patient handoff yet.
+        # Actual operations retain check_ready's default execution requirement.
+        policy,write_credential=candidate.check_ready(require_execution=False)
         for operation,key in (('cancel','cancel_enabled'),('reschedule','reschedule_enabled')):
             if getattr(self,'_changes',{}).get(key):
-                change_policy,change_credential=candidate.check_ready(operation=operation)
+                change_policy,change_credential=candidate.check_ready(operation=operation,require_execution=False)
                 from dataclasses import replace
                 # Per-operation SELECTs intentionally populate only their own flag.
                 # Compare every other immutable snapshot field, including revision.
