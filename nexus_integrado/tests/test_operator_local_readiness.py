@@ -66,3 +66,22 @@ class Tests(unittest.TestCase):
         transport=ScopedOperatorHostBuilder.call_args.kwargs['transport_factory']
         with self.assertRaises(PermissionError):transport(object())
         self.host.start.assert_not_called()
+
+
+class SharedReadOnlyCustody(unittest.TestCase):
+    def test_real_resolver_policy_and_vault_share_connection_without_mutating_original(self):
+        import test_operator_supervisor_wsgi as fixture
+        from nexus_adaptacao.google_host_read_reader import build_host_reader
+        f=fixture.Tests('runTest');f.setUp();self.addCleanup(f.doCleanups)
+        f.call();original=f.app._control._runtime.backend(f.request)
+        old_session_store=original.resolve_operator._load.__self__
+        def read_only_connect():raise AssertionError('Composition must not connect')
+        cloned=r.read_only_oauth(original,read_only_connect)
+        reader=build_host_reader(oauth=cloned,page_loader=Mock(),enabled=True)
+        for store in (reader._policy.__self__,reader._credential.__self__,reader._resolve._load.__self__):
+            self.assertIs(store._connect,read_only_connect)
+            self.assertIs(store._cipher,original.vault._cipher)
+            self.assertEqual(store._index_key,original.vault._index_key)
+        self.assertIs(original.resolve_operator._load.__self__,old_session_store)
+        self.assertIsNot(old_session_store._connect,read_only_connect)
+        f.connect.assert_not_called();f.page.assert_not_called();f.transport.assert_not_called()
