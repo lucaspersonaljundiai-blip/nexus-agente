@@ -35,7 +35,9 @@ def _instant(value: Any) -> datetime | None:
 
 def _valid_receipt_link(value: Any) -> bool:
     """Check basic HTTPS URL syntax only; never fetch or attest the receipt."""
-    if not isinstance(value, str) or value != value.strip() or any(ch in value for ch in "\r\n\t"):
+    if (not isinstance(value, str) or value != value.strip()
+            or any(ch.isspace() or ord(ch) < 0x20
+                   or 0x7F <= ord(ch) <= 0x9F or ch == "\\" for ch in value)):
         return False
     try:
         parsed = urlsplit(value)
