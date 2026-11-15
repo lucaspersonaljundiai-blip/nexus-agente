@@ -108,7 +108,8 @@ class V6PgLifecycle:
                 return False
             cur.execute("""SELECT 1 FROM nexus_v6_test.bookings
                         WHERE run_id=%s AND (
-                            state<>'CONFIRMED' OR event_id IS NULL)
+                            state<>'CONFIRMED' OR event_id IS NULL
+                            OR BTRIM(event_id) = '')
                         LIMIT 1""", (run_id,))
             if cur.fetchone() is not None:
                 return False
@@ -145,7 +146,8 @@ class V6PgLifecycle:
                                 (run_id,))
                     held += 1
                 cur.execute("""SELECT COUNT(*), COUNT(*) FILTER
-                            (WHERE state<>'CONFIRMED' OR event_id IS NULL)
+                            (WHERE state<>'CONFIRMED' OR event_id IS NULL
+                            OR BTRIM(event_id) = '')
                             FROM nexus_v6_test.bookings
                             WHERE run_id=%s""", (run_id,))
                 booking_count, unresolved_count = cur.fetchone()
