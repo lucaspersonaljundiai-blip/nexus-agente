@@ -7,7 +7,7 @@ It never declares M0/G01-G10 accepted. It must not become a pre-run gate.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
@@ -91,9 +91,13 @@ def inspect(packet: Any) -> dict[str, Any]:
         expires = _instant(offer.get("expires_at_utc"))
         if expires is None or offer.get("ttl_seconds") != 300:
             incomplete.add("ttl_300_not_evidenced")
-        elif times[0] and expires <= times[0]:
+        elif times[0] and expires != times[0] + timedelta(seconds=300):
+            # An advertised TTL is not proof that the recorded expiry is 300s.
+            # Aware datetime comparison normalizes offsets to the same instant.
+            inconsistent.add("offer_expiry_mismatch_300s")
+        if expires and times[0] and expires <= times[0]:
             inconsistent.add("nonpositive_offer_lifetime")
-        elif times[2] and times[2] >= expires:
+        if expires and times[2] and times[2] >= expires:
             # Fail closed at the exact expiry boundary, per #47.
             inconsistent.add("confirmation_at_or_after_expiry")
 
