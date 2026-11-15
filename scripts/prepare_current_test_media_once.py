@@ -66,21 +66,23 @@ def verify_schema(cur,*,contact,recipient):
 
 def main():
     result=dict(status='REFUSED',provider_called=False,pilot_started=False,retry_allowed=False)
+    stage='arguments'
     try:
-        if sys.argv[1:] not in (['--prepare-solo-media-once'],['--upload-approved-welcome-image-once']):raise PermissionError()
-        mode=sys.argv[1];env=dict(os.environ)
+        if sys.argv[1:] not in (['--prepare-solo-media-once'],['--upload-approved-welcome-image-once'],['--inspect-solo-media-readiness']):raise PermissionError()
+        mode=sys.argv[1];env=dict(os.environ);stage='service_identity'
         if env.get('RENDER_SERVICE_ID')!=common.scope.SERVICE:raise PermissionError()
-        fields=common.scope.load_binding();target=env['NEXUS_SOLO_TEST_RECIPIENT']
+        stage='pinned_binding';fields=common.scope.load_binding();target=env['NEXUS_SOLO_TEST_RECIPIENT']
+        stage='existing_meta_recipient_route'
         if (fields['clinic_id']!='nexus-piloto' or target!=env['NEXUS_META_ALLOWED_TEST_SENDER']
             or env.get('NEXUS_META_TEST_PHONE_NUMBER_ID')!=audio.PHONE
             or json.loads(env['NEXUS_META_CLINIC_PHONE_IDS_JSON'],object_pairs_hook=operator._pairs)!={fields['clinic_id']:audio.PHONE}):raise PermissionError()
-        digest=env['NEXUS_META_EVENT_DIGEST_KEY'].encode();dsn=env['PILOT_DATABASE_ADMIN_DSN']
+        stage='private_keys';digest=env['NEXUS_META_EVENT_DIGEST_KEY'].encode();dsn=env['PILOT_DATABASE_ADMIN_DSN']
         key=base64.b64decode(env['PILOT_BROWSER_ENCRYPTION_KEY_B64'],validate=True)
         index=base64.b64decode(env['PILOT_BROWSER_INDEX_KEY_B64'],validate=True)
         if len(key)!=32 or len(index)!=32 or hmac.compare_digest(key,index):raise PermissionError()
         import psycopg
         from psycopg.conninfo import conninfo_to_dict
-        cfg=conninfo_to_dict(dsn)
+        stage='private_dsn_identity';cfg=conninfo_to_dict(dsn)
         if (cfg.get('dbname')!=common.scope.DATABASE or cfg.get('user')!=common.scope.OWNER
             or cfg.get('host') not in ('dpg-dbqggalbedkc73dhkn30-a','dpg-dbqggalbedkc73dhkn30-a.virginia-postgres.render.com')
             or cfg.get('port','5432')!='5432' or set(cfg)-{'host','port','dbname','user','password','sslmode'}):raise PermissionError()
@@ -91,25 +93,35 @@ def main():
             def get(self,name):
                 if name!='render-v1':raise PermissionError()
                 return key
+        stage='retained_custody_inputs'
         job=NextCurrentTestCustody(connect=connect,cipher=common.scope.EnvelopeCipher(Provider()),index=index,fields=fields,target=target,digest_key=digest,
             run_id='nia-media-20261115-v1',deployment_ref=env['RENDER_GIT_COMMIT'],previous_run_id=CHAIN[-1][0],previous_deployment_ref=CHAIN[-1][1],retained_runs=CHAIN)
         config=dict(clinic=fields['clinic_id'],phone=audio.PHONE,recipient=target,key=digest,
             meta_token=env['NEXUS_META_ACCESS_TOKEN'],version=env['NEXUS_META_GRAPH_VERSION'])
         recipient=operator._digest(config,'operator-recipient',fields['clinic_id'],target)
         def guard(cur):
-            job._identity(cur);job._quiet_preparation(cur)
+            nonlocal stage
+            stage='private_connected_identity';job._identity(cur)
+            stage='three_closed_predecessors';job._quiet_preparation(cur)
+            stage='test_database_tls'
             cur.execute("SELECT current_database()=%s AND current_setting('server_version_num')::int BETWEEN 180000 AND 189999 AND (SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid())",(common.scope.DATABASE,))
             if cur.fetchone()!=(True,):raise PermissionError()
+            stage='sole_consented_participant'
             cur.execute('SELECT role,contact_digest,consent_confirmed FROM public.nexus_family_pilot_contacts WHERE clinic_id=%s FOR SHARE',(fields['clinic_id'],))
             if cur.fetchall()!=[('PAI',job.target_digest,True)]:raise PermissionError()
             cur.execute("SELECT clip_id,asset_sha256,asset_size,state,media_id,updated_at>clock_timestamp()-interval '24 hours' FROM public.nexus_nia_audio_assets_v1 WHERE phone_id=%s ORDER BY clip_id",(audio.PHONE,))
-            rows=cur.fetchall();catalog=audio.approved_catalog()
+            stage='thirty_pinned_audio_assets';rows=cur.fetchall();catalog=audio.approved_catalog()
             expected=sorted((catalog.clip(n).clip_id,catalog.clip(n).sha256,catalog.clip(n).size,'ready') for n in range(1,31))
-            if ([r[:4] for r in rows]!=expected or any(type(r[4]) is not str or audio._MEDIA.fullmatch(r[4]) is None or r[5] is not True for r in rows)):raise PermissionError('Thirty exact fresh audio assets required')
+            if (sorted(r[:4] for r in rows)!=expected or any(type(r[4]) is not str or audio._MEDIA.fullmatch(r[4]) is None or r[5] is not True for r in rows)):raise PermissionError('Thirty exact fresh audio assets required')
         with connect() as con,con.cursor() as cur:
             cur.execute('LOCK TABLE nexus_pilot_refresh_v1.fences,nexus_pilot_refresh_v1.operations,nexus_pilot_refresh_v1.private_approvals,public.nexus_family_pilot_window,public.nexus_family_pilot_window_history IN SHARE MODE NOWAIT')
             guard(cur)
+            if mode=='--inspect-solo-media-readiness':
+                con.rollback()
+                print('NIA_SOLO_MEDIA '+json.dumps(dict(result,status='SOLO_MEDIA_READINESS_INSPECTED',stage=stage,read_only=True)),flush=True)
+                return 0
             if mode=='--prepare-solo-media-once':
+                stage='media_schema_prepare'
                 result['status']='STATE_UNCONFIRMED_DO_NOT_RETRY'
                 prepare_schema(cur,contact=job.target_digest,recipient=recipient)
             else:verify_schema(cur,contact=job.target_digest,recipient=recipient)
@@ -124,7 +136,8 @@ def main():
             result.update(status='STATE_UNCONFIRMED_DO_NOT_RETRY',provider_called=None)
             outcome=image.ImageRegistry(connect).upload_once(raw,image.MetaImageTransport(config,enabled=True),guard=upload_guard)
             result.update(status='WELCOME_IMAGE_'+outcome['state'].upper(),provider_called=outcome['external_attempts']>0)
-    except Exception:pass
+    except Exception as error:
+        result.update(stage=stage,error_type=type(error).__name__)
     print('NIA_SOLO_MEDIA '+json.dumps(result,sort_keys=True),flush=True)
     return 0 if result['status'] in ('SOLO_MEDIA_SCHEMA_PREPARED_VERIFIED','WELCOME_IMAGE_READY','WELCOME_IMAGE_EXISTING') else 1
 
