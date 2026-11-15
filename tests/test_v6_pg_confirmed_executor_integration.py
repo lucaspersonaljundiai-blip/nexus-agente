@@ -4,6 +4,8 @@ No Render, no Meta delivery, no actual Google OAuth or patient message.
 """
 import json
 import os
+import hmac
+import hashlib
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -13,7 +15,9 @@ from scripts.v6_pg_ledger import V6PgStore
 from scripts.v6_pg_offer_store import V6PgOfferStore
 from scripts.v6_existing_whatsapp_choice_bridge import V6SelectedSlot
 from scripts.v6_whatsapp_confirmation import V6SecondClick
-from scripts.v6_reused_menus import V6Offer
+from scripts.v6_reused_menus import V6Offer, build_v6_slot_menu
+from scripts.v6_whatsapp_confirmation import build_confirmation_menu
+from scripts.v6_signed_ingress import V6SignedIngress
 from scripts.v6_pg_offer_store import StoredOffer
 from scripts.v6_private_confirmed_executor import (
     confirmed_request, V6ConfirmedPrivateExecutor,
@@ -77,7 +81,14 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.run_id = "nia-v6-private-ci01"
         self.clinic_id = "ci-clinic"
         self.calendar_id = "ci-calendar@example.com"
-        self.sender_digest = "a" * 64
+        self.allowed_sender = "5511999999999"
+        self.phone_id = "123456789012345"
+        self.app_secret = b"ci-test-app-secret-" + b"a" * 32
+        self.digest_key = b"ci-test-digest-key-" + b"b" * 32
+        self.sender_digest = hmac.new(
+            self.digest_key,
+            ("sender\0" + self.clinic_id + "\0" + self.allowed_sender).encode(),
+            hashlib.sha256).hexdigest()
         self.first_digest = "b" * 64
         self.second_digest = "c" * 64
         self.offer_ref = "ci-offer-1"
@@ -159,6 +170,64 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         with self.connect() as conn:
             return conn.execute(
                 "SELECT count(*) FROM nexus_v6_test.bookings").fetchone()[0]
+
+    def signed_message(self, choice_id, message_id):
+        payload = {
+            "object": "whatsapp_business_account",
+            "entry": [{"changes": [{"field": "messages", "value": {
+                "messaging_product": "whatsapp",
+                "metadata": {"phone_number_id": self.phone_id},
+                "messages": [{"from": self.allowed_sender,
+                              "id": message_id, "type": "interactive",
+                              "interactive": {"type": "button_reply",
+                                              "button_reply": {"id": choice_id}}}],
+            }}]}],
+        }
+        raw = json.dumps(payload, separators=(",", ":")).encode()
+        signature = "sha256=" + hmac.new(
+            self.app_secret, raw, hashlib.sha256).hexdigest()
+        return raw, signature
+
+    def test_signed_meta_to_two_commits_then_private_calendar(self):
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id: self.phone_id},
+            test_phone_number_id=self.phone_id,
+            allowed_sender=self.allowed_sender, digest_key=self.digest_key,
+            enabled=True)
+        original = self.offers.current(self.offer_ref)
+        first_token = build_v6_slot_menu(
+            original.offer, digest_key=self.digest_key)["choice_ids"][0]
+        first_raw, first_sig = self.signed_message(
+            first_token, "wamid.TEST.v6.first.001")
+        self.assertEqual(
+            ingress.receive(first_raw, "sha256=" + "0" * 64,
+                            offer_ref=self.offer_ref, now=self.now), "DENIED")
+        self.assertEqual(self.booking_count(), 0)
+        self.assertEqual(
+            ingress.receive(first_raw, first_sig,
+                            offer_ref=self.offer_ref, now=self.now), "SELECTED")
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+        selected = self.offers.current(self.offer_ref)
+        second_token = build_confirmation_menu(
+            selected.offer, selected.selected_slot,
+            selected.selection_event_digest, digest_key=self.digest_key,
+            now=self.now)["choice_ids"][0]
+        second_raw, second_sig = self.signed_message(
+            second_token, "wamid.TEST.v6.second.002")
+        self.assertEqual(
+            ingress.receive(second_raw, second_sig,
+                            offer_ref=self.offer_ref, now=self.now),
+            "CONFIRMED_CLICK")
+        self.assertEqual(self.executor.run_once(), Outcome.CONFIRMED)
+        self.assertEqual(
+            ingress.receive(second_raw, second_sig,
+                            offer_ref=self.offer_ref, now=self.now),
+            "CONFIRMATION_REPLAY")
+        self.assertEqual(self.executor.run_once(), Outcome.CONFIRMED)
+        self.assertEqual(self.booking_count(), 1)
+        self.assertEqual(self.google.posts, 1)
 
     def test_no_booking_before_both_clicks(self):
         self.assertEqual(self.executor.run_once(), Outcome.DENIED)
