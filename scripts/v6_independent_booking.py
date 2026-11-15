@@ -36,26 +36,32 @@ def execute(req: Request, gate: V6WriteGate, *, admission, ledger, calendar) -> 
         state = ledger.claim_once(req)
         if state not in ("CLAIMED", "ALREADY_CLAIMED", "CONFIRMED"):
             return Outcome.PENDING
-        # Even a persisted CONFIRMED requires remote ownership readback.
-        lookup = calendar.lookup_operation(req)
-        if (isinstance(lookup, tuple) and len(lookup) == 2
-                and lookup[0] == "FOUND" and isinstance(lookup[1], str)
-                and lookup[1] and calendar.verify_operation(req, lookup[1]) is True):
-            return Outcome.CONFIRMED if ledger.confirm_once(req, lookup[1]) is True else Outcome.PENDING
-        if lookup != ("ABSENT_VERIFIED", None) or state != "CLAIMED":
-            return Outcome.PENDING
-        # Persist an irreversible attempt before any external WRITE.
-        if ledger.mark_write_attempt_once(req) is not True:
-            return Outcome.PENDING
-        # The preflight authorization may have expired during the remote GET.
-        # Recheck private authority after the durable WRITE_ATTEMPTED commit.
-        if admission.authorize_under_lock(req) is not True:
-            return Outcome.PENDING
-        event_id = calendar.create_once(req)
-        if (not isinstance(event_id, str) or not event_id
-                or calendar.verify_operation(req, event_id) is not True):
-            return Outcome.PENDING
-        return Outcome.CONFIRMED if ledger.confirm_once(req, event_id) is True else Outcome.PENDING
+        # The durable provider lease commits BEFORE any Calendar GET/POST and
+        # is released only after the entire remote readback flow unwinds.
+        # A crash leaves its ACTIVE row in PostgreSQL, blocking closure.
+        with ledger.provider_lease(req) as lease_ref:
+            # Even a persisted CONFIRMED requires remote ownership readback.
+            lookup = calendar.lookup_operation(req)
+            if (isinstance(lookup, tuple) and len(lookup) == 2
+                    and lookup[0] == "FOUND" and isinstance(lookup[1], str)
+                    and lookup[1] and calendar.verify_operation(req, lookup[1]) is True):
+                return Outcome.CONFIRMED if ledger.confirm_once(req, lookup[1]) is True else Outcome.PENDING
+            if lookup != ("ABSENT_VERIFIED", None) or state != "CLAIMED":
+                return Outcome.PENDING
+            # Persist an irreversible attempt before any external WRITE.
+            if ledger.mark_write_attempt_once(req) is not True:
+                return Outcome.PENDING
+            # The preflight authorization may have expired during the remote GET.
+            # Recheck private authority after the durable WRITE_ATTEMPTED commit.
+            if admission.authorize_under_lock(req) is not True:
+                return Outcome.PENDING
+            if ledger.provider_lease_active_under_lock(req, lease_ref) is not True:
+                return Outcome.PENDING
+            event_id = calendar.create_once(req)
+            if (not isinstance(event_id, str) or not event_id
+                    or calendar.verify_operation(req, event_id) is not True):
+                return Outcome.PENDING
+            return Outcome.CONFIRMED if ledger.confirm_once(req, event_id) is True else Outcome.PENDING
     except Exception:
         # Unknown remote outcome never authorizes retry.
         return Outcome.PENDING
