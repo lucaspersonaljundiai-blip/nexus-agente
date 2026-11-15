@@ -103,6 +103,35 @@ class ReceiptSanityTest(unittest.TestCase):
         self.assertEqual(result["classification"], "INCONSISTENT")
         self.assertIn("offer_expiry_mismatch_300s", result["issues"])
 
+    def test_commit_before_revalidation_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][7]["occurred_at_utc"] = iso(1.40)
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("nonmonotonic_m0_stage_sequence", result["issues"])
+        self.assertFalse(result["m0_homologated"])
+
+    def test_inbound_after_other_events_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][0]["occurred_at_utc"] = iso(3.0)
+        result = checker.inspect(packet)
+        self.assertIn("nonmonotonic_m0_stage_sequence", result["issues"])
+
+    def test_patient_confirmation_before_calendar_visibility_is_inconsistent(self):
+        packet = fixture()
+        packet["events"][9]["occurred_at_utc"] = iso(1.85)
+        result = checker.inspect(packet)
+        self.assertIn("nonmonotonic_m0_stage_sequence", result["issues"])
+
+    def test_causal_order_across_timezones_is_consistent(self):
+        packet = fixture()
+        packet["events"][7]["occurred_at_utc"] = datetime.fromisoformat(
+            packet["events"][7]["occurred_at_utc"]
+        ).astimezone(timezone(timedelta(hours=-3))).isoformat()
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+        self.assertFalse(result["m0_homologated"])
+
     def test_source_mismatch_is_inconsistent(self):
         packet = fixture()
         packet["events"][8]["source_sha"] = "a" * 40
