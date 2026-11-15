@@ -57,7 +57,9 @@ def execute(req: Request, gate: V6WriteGate, *, admission, ledger, calendar) -> 
                 return Outcome.PENDING
             if ledger.provider_lease_active_under_lock(req, lease_ref) is not True:
                 return Outcome.PENDING
-            event_id = calendar.create_once(req)
+            # The Calendar adapter must bind its final prewrite guard to this
+            # exact durable lease, not only to an earlier run-wide snapshot.
+            event_id = calendar.create_once(req, lease_ref)
             if (not isinstance(event_id, str) or not event_id
                     or calendar.verify_operation(req, event_id) is not True):
                 return Outcome.PENDING
