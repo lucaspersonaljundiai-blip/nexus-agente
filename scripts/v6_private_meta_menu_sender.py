@@ -101,18 +101,29 @@ class V6PrivateMenuSender:
                 return ("ALREADY_ATTEMPTED" if state == "ALREADY_ATTEMPTED"
                         else "DENIED")
             claimed = True
-            if (self._authority(
-                    self._outbox._binding, current, kind) is not True
-                    or self._outbox.permit_post(
-                        offer_ref=offer_ref, message_ref=ref, menu_kind=kind,
-                        payload_digest=payload_digest) is not True):
-                # Claim is never removed; do not auto-retry the same menu.
+            attempted = [False]
+            def bounded_provider_send():
+                # This callback runs INSIDE the PostgreSQL run-row lock.
+                # An operator STOP/consent revocation cannot commit between
+                # the final database check and the bounded provider POST.
+                attempted[0] = True
+                try:
+                    return self._meta.send_once(payload)
+                except Exception:
+                    return V6MetaSendResult("UNKNOWN")
+            response = self._outbox.send_under_fence_once(
+                offer_ref=offer_ref, message_ref=ref, menu_kind=kind,
+                payload_digest=payload_digest,
+                operator_authority=lambda: self._authority(
+                    self._outbox._binding, current, kind) is True,
+                send=bounded_provider_send)
+            if response is None and not attempted[0]:
+                # No send began. The claim is still consumed and non-retryable.
                 self._outbox.complete_once(
                     message_ref=ref, outcome="REJECTED")
                 return "DENIED_NO_RETRY"
-            try:
-                response = self._meta.send_once(payload)
-            except Exception:
+            if response is None:
+                # A transport or commit may have been uncertain after POST.
                 response = V6MetaSendResult("UNKNOWN")
             if type(response) is not V6MetaSendResult:
                 response = V6MetaSendResult("UNKNOWN")
