@@ -22,7 +22,7 @@ class Request:
     slot_id: str
 
 
-def execute(req: Request, gate: V6WriteGate, *, admission, ledger, calendar) -> Outcome:
+def execute(req: Request, gate: V6WriteGate, *, admission, ledger, calendar, fresh_slot_precheck=None) -> Outcome:
     if not isinstance(req, Request) or not all(
         isinstance(v, str) and v and len(v) <= 128 for v in vars(req).values()
     ):
@@ -48,6 +48,14 @@ def execute(req: Request, gate: V6WriteGate, *, admission, ledger, calendar) -> 
                 return Outcome.CONFIRMED if ledger.confirm_once(req, lookup[1]) is True else Outcome.PENDING
             if lookup != ("ABSENT_VERIFIED", None) or state != "CLAIMED":
                 return Outcome.PENDING
+            # Re-read Google BUSY state for the approved time before marking
+            # an irreversible provider attempt. The offer's original read
+            # could be stale after the two WhatsApp confirmation clicks.
+            # Do not perform this network I/O under a database transaction.
+            if fresh_slot_precheck is not None:
+                if (not callable(fresh_slot_precheck)
+                        or fresh_slot_precheck(req) is not True):
+                    return Outcome.DENIED
             # Persist an irreversible attempt before any external WRITE.
             if ledger.mark_write_attempt_once(req) is not True:
                 return Outcome.PENDING
