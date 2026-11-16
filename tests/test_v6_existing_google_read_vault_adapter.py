@@ -99,6 +99,24 @@ class V6ExistingGoogleReadVaultTests(unittest.TestCase):
                     private_read_authority=lambda *args: self.approved[0],
                     enabled=True)
 
+    def test_incomplete_busy_coverage_is_rejected(self):
+        def wrong_coverage(**kwargs):
+            return GoogleBusySnapshot(
+                self.calendar, "doctor-ci", "unit-ci",
+                self.start + timedelta(minutes=15), self.end,
+                self.now, (), "partial-only")
+        with patch("scripts.v6_existing_google_read_vault_adapter.read_scoped_google_busy",
+                   side_effect=wrong_coverage):
+            with self.assertRaises(V6GoogleReadUnavailable):
+                read_v6_test_busy_from_existing_vault(
+                    operator_context=self.context, read_vault=self.vault,
+                    expected_calendar_id=self.calendar,
+                    professional_id="doctor-ci", unit_id="unit-ci",
+                    period_start=self.start, period_end=self.end,
+                    clock=lambda: self.now,
+                    private_read_authority=lambda *args: self.approved[0],
+                    enabled=True)
+
     def test_refresh_token_change_during_read_denied(self):
         count = [0]
         def vault_reader(binding):
