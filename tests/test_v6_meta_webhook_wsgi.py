@@ -67,6 +67,8 @@ class WSGIV6IngressTests(unittest.TestCase):
                        "hub.challenge": "1234567890"}),
             urlencode({"hub.mode": "wrong", "hub.verify_token": _TOKEN,
                        "hub.challenge": "123"}),
+            urlencode({"hub.mode": "subscribe", "hub.verify_token": "é",
+                       "hub.challenge": "123"}),
             urlencode({"hub.mode": "subscribe", "hub.verify_token": _TOKEN,
                        "hub.challenge": "not-a-number"}),
             "hub.mode=subscribe&hub.verify_token=" + _TOKEN + "&hub.challenge=11&hub.challenge=22",
