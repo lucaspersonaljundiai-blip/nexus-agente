@@ -156,8 +156,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         from scripts.v6_private_meta_menu_sender import V6PrivateMenuSender
         from scripts.v6_meta_test_transport import V6MetaTestTransport
         from scripts.v6_pg_offer_store import V6PgOfferStore
-        from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
-            TEST_PHONE_ID)
+        V6_CI_PHONE_ID = "123456789012345"
         self.http_calls = []
 
         class Accepted:
@@ -179,7 +178,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
                 raise OSError("simulated Meta outage")
             self.assertEqual(request.get_method(), "POST")
             self.assertTrue(request.full_url.startswith(
-                "https://graph.facebook.com/v22.0/"+TEST_PHONE_ID+"/messages"))
+                "https://graph.facebook.com/v22.0/"+V6_CI_PHONE_ID+"/messages"))
             payload = json.loads(request.data)
             self.assertEqual(payload["to"], "5511999999999")
             self.assertEqual(payload["interactive"]["type"], "button")
@@ -189,7 +188,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         meta = V6MetaTestTransport(
             access_token="fabricated-meta-token-"+"k"*50,
             graph_version="v22.0",
-            test_phone_number_id=TEST_PHONE_ID,
+            test_phone_number_id=V6_CI_PHONE_ID,
             allowed_recipient="5511999999999",
             opener=opener, enabled=True)
         offers = V6PgOfferStore(
