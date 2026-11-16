@@ -16,17 +16,22 @@ Portanto, antes de testar o WhatsApp, precisamos **provisionar a identidade runt
 ## Fazer — sequência operacional, sem repetir CI
 
 ### 1. Obter sessão administrativa SQL para o banco exato de TESTE
-**Rota primária:** sessão administrativa SQL **privada e autenticada**, dentro da rede do Render na mesma região do banco de TESTE, usando um executor administrativo já autorizado. O conector Render desta conversa é **read-only**, os serviços web FREE não oferecem Shell e os workers administrativos existentes estão suspensos; não reativar serviços pagos sem autorização específica. Não enviar DSN proprietário ao WSGI/standby público.
+**Primeira tentativa, sem criar serviço ou gerar custo novo:** Render CLI oficial no PC do operador, autenticada pelo próprio Render. A documentação oficial descreve `render psql` como sessão gerenciada pelo Render, sem exigir colar credenciais: https://render.com/docs/cli-reference e https://render.com/tutorials/postgres-on-render/operations-and-troubleshooting . **Ainda não foi comprovado** se funciona neste banco com allowlist externa vazia. Não confundir a autenticação na CLI com permissão para DDL.
 
-**Não começar pelo PC como se fosse acesso garantido.** A instância está com allowlist externa vazia: segundo a documentação Render, essa regra bloqueia clientes fora da rede privada, inclusive a CLI executada no PC. A CLI oferece `render psql`, mas **não é túnel que ultrapasse a allowlist**. Só executar o comando abaixo em ambiente onde uma rota de conexão já esteja legitimamente disponível; caso contrário, registrar `BLOCKED_PRIVATE_ADMIN_SESSION` e solicitar acesso ao executor privado, sem mudar a allowlist:
+No PowerShell do PC do responsável, instalar a CLI apenas se ausente e executar:
 
 ```powershell
+winget install render.cli
 render login
 render workspace set "My Workspace"
 render psql dpg-dbqggalbedkc73dhkn30-a
 ```
 
-Não criar banco novo, Workflows/cron pagos ou usuário padrão via API como atalhos. Documentação: https://render.com/docs/cli-reference , https://render.com/docs/postgresql-creating-connecting e https://render.com/docs/free.
+**Somente leitura no primeiro acesso.** Executar primeiro os `SELECT` abaixo, conferir banco/owner/CREATEROLE e classificar role/schema. Se a sessão for recusada por rede/allowlist, **não abrir o banco à internet** nem inserir senhas neste chat. Registrar `BLOCKED_PRIVATE_ADMIN_SESSION` e usar uma sessão administrativa autenticada **dentro da rede do Render na mesma região**, em executor explicitamente autorizado. Os web services FREE existentes não oferecem Shell; os workers com Shell estão suspensos e não podem ser reativados sem decisão sobre possível cobrança. O conector Render disponível nesta conversa permite apenas SQL read-only, sem criação de roles ou tabelas.
+
+**Importante:** mesmo que `render psql` funcione para a criação administrativa da role, o instalador `scripts.v6_private_schema_installer` exige DSN admin **interno**, executor Python privado, SHA de revisão e gate transacional. Não substituir isso por SQL copiado no prompt; se não existir esse executor, a role criada permanece em estado intermediário que exige a matriz HOLD/retomada abaixo. Não colocar DSN proprietário no WSGI/standby público, não criar banco novo, serviço pago, Workflow ou usuário padrão Render como atalhos.
+
+Documentação de rede: https://render.com/docs/postgresql-creating-connecting e https://render.com/docs/free .
 
 Dentro do psql, a PRIMEIRA ação é somente leitura:
 ```sql
