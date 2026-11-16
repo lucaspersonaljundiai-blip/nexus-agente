@@ -126,4 +126,30 @@ CREATE UNIQUE INDEX IF NOT EXISTS v6_one_offer_per_sender
   ON nexus_v6_test.offers (run_id, clinic_id, sender_digest);
 REVOKE ALL ON TABLE nexus_v6_test.offers FROM PUBLIC;
 
+-- Durable single-attempt outbound menu bookkeeping. No patient phone/body:
+-- only an HMAC recipient binding and a payload digest are retained.
+-- Provider transport is ALWAYS outside SQL transactions. A worker crash
+-- leaves ATTEMPTED as UNKNOWN-to-operator and NEVER permits auto retry.
+CREATE TABLE IF NOT EXISTS nexus_v6_test.outbound_attempts (
+  run_id TEXT NOT NULL REFERENCES nexus_v6_test.runs(run_id),
+  clinic_id TEXT NOT NULL,
+  sender_digest TEXT NOT NULL CHECK (sender_digest ~ '^[0-9a-f]{64}$'),
+  offer_ref TEXT NOT NULL,
+  message_ref TEXT NOT NULL,
+  menu_kind TEXT NOT NULL CHECK (menu_kind IN ('SLOT','CONFIRM')),
+  payload_digest TEXT NOT NULL CHECK (payload_digest ~ '^[0-9a-f]{64}$'),
+  state TEXT NOT NULL CHECK
+    (state IN ('ATTEMPTED','ACCEPTED','REJECTED','UNKNOWN')),
+  provider_digest TEXT CHECK
+    (provider_digest IS NULL OR provider_digest ~ '^[0-9a-f]{64}$'),
+  claimed_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
+  PRIMARY KEY (run_id, message_ref),
+  FOREIGN KEY (run_id, offer_ref)
+    REFERENCES nexus_v6_test.offers(run_id, offer_ref),
+  CHECK ((state='ACCEPTED' AND provider_digest IS NOT NULL)
+      OR (state <> 'ACCEPTED' AND provider_digest IS NULL))
+);
+REVOKE ALL ON TABLE nexus_v6_test.outbound_attempts FROM PUBLIC;
+
 COMMIT;
