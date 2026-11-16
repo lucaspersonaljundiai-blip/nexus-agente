@@ -73,3 +73,10 @@ Para o primeiro teste real, um executor autorizado deve: (1) confirmar cofre e p
 - Os testes dos adaptadores usam cofres, políticas, leitores e HTTP simulados. O teste WRITE revoga a política **depois de GET e antes de POST**, verificando que nenhuma criação acontece. A integração Meta/PostgreSQL com Google falso continua validada separadamente.
 
 **Gate para uso real:** um processo privado autorizado do Render precisa acessar as tabelas/cifragem e políticas reais do cofre, obter uma sessão de operador corrente, prover transporte/lease, verificar disponibilidade via READ com regras próprias de slots e somente então usar o WRITE com readback e recibo. A conta Google conectada ao ChatGPT não é credencial do backend. A presença do código e CI verde não autoriza ativar a V6.
+
+
+## Emissão de ofertas sem inventar vagas (código testado, ainda sem Meta real)
+
+O novo `scripts/v6_scoped_offer_availability.py` produz um callback de aprovação que `V6PgOfferStore.issue_once` pode chamar antes e dentro da transação curta: só aprova `V6Offer` de até 8 opções se cada identificador pertencer a um `Slot` configurado no **motor de regras existente**, com status `available`, versão de origem, profissional/unidade corretos e timestamp ISO exato. Além disso exige `GoogleBusySnapshot` com mesma agenda e profissional, cobertura integral da janela e leitura feita há no máximo 2 minutos; bloqueios do Google e suas margens de atendimento não podem cruzar nenhuma opção. Exige `local_authority` do backend em cada verificação para os demais recursos/restrições locais.
+
+O motor NÃO transforma uma agenda vazia em horário livre. Uma oferta sem `Slot` cadastrado, snapshot vencido, conflito de calendário, autorização local revogada, divergência de fuso ou horário, ou fonte sem `source_version` é negada. A integração `test_v6_pg_offer_flow_integration.py` cobre emissão durável e revogação local em PostgreSQL descartável, sem enviar Meta real. A operação de escrita de calendário no segundo clique ainda exige o executor privado, nova autorização e lease.
