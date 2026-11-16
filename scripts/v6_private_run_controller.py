@@ -70,6 +70,11 @@ class V6RunController:
                         or t.utcoffset() is None
                         for t in (opens, closes, authority, now))
                         or not opens <= now < closes <= authority
+                        # The operational test window is finite. A broad
+                        # administrator/OAuth consent horizon must not
+                        # accidentally extend the test to 24 hours.
+                        or closes - opens > timedelta(hours=1)
+                        or authority - closes > timedelta(hours=2)
                         or now + timedelta(minutes=2) >= closes
                         or consent is not True or exclusive is not True):
                     return "DENIED"
