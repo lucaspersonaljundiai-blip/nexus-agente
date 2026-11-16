@@ -87,7 +87,9 @@ def make_v6_meta_wsgi(pilot, *, offer_ref, verify_token, enabled=False):
             return answer(start_response, 413, "TOO_LARGE")
         try:
             inp = environ.get("wsgi.input")
-            raw = inp.read(n + 1)
+            # WSGI input is bounded by CONTENT_LENGTH; framing validation
+            # belongs to the server, so never request an extra byte.
+            raw = inp.read(n)
             if type(raw) is not bytes or len(raw) != n:
                 return answer(start_response, 400, "INVALID_BODY")
             # The private offer store checks the database time; the caller
@@ -103,3 +105,4 @@ def make_v6_meta_wsgi(pilot, *, offer_ref, verify_token, enabled=False):
             # A DB outage must not be acknowledged as a successful click.
             return answer(start_response, 503, "V6_INGRESS_UNAVAILABLE")
     return application
+
