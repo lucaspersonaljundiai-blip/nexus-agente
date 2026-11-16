@@ -73,11 +73,15 @@ def build_confirmation_menu(offer: V6Offer, selected_slot: str,
                         if slot == selected_slot)
         parsed = datetime.fromisoformat(raw_time)
         if (parsed.tzinfo is None or parsed.utcoffset() is None
-                or parsed.microsecond or parsed.second
+                or parsed.microsecond
                 or parsed.utcoffset().total_seconds() % 60):
             raise ValueError("Invalid persisted slot time")
         brasilia = parsed.astimezone(ZoneInfo("America/Sao_Paulo"))
-        shown = brasilia.strftime("%d/%m/%Y %H:%M")
+        # Some already-issued offers contain second-precision slot starts.
+        # Display the seconds rather than silently changing the appointment
+        # time, while keeping minute-precision offers clean.
+        fmt = "%d/%m/%Y %H:%M:%S" if brasilia.second else "%d/%m/%Y %H:%M"
+        shown = brasilia.strftime(fmt)
     except (ValueError, TypeError, StopIteration, OverflowError):
         raise V6IntakeRejected("V6 confirmation unavailable") from None
     return plan_interactive_menu(
