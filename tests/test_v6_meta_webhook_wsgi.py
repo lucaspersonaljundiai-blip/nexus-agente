@@ -14,7 +14,7 @@ _SECRET = b"only-fabricated-ci-meta-secret" + b"k" * 32
 
 
 def request(app, *, method="GET", path="/webhooks/whatsapp", body=b"",
-            signature=None, query="", length=None):
+            signature=None, query="", length=None, stream=None):
     result = {}
 
     def start(status, headers):
@@ -22,7 +22,7 @@ def request(app, *, method="GET", path="/webhooks/whatsapp", body=b"",
         result["headers"] = dict(headers)
 
     env = {"REQUEST_METHOD": method, "PATH_INFO": path,
-           "QUERY_STRING": query, "wsgi.input": io.BytesIO(body),
+           "QUERY_STRING": query, "wsgi.input": io.BytesIO(body) if stream is None else stream,
            "CONTENT_LENGTH": str(len(body) if length is None else length)}
     if signature is not None:
         env["HTTP_X_HUB_SIGNATURE_256"] = signature
@@ -31,6 +31,24 @@ def request(app, *, method="GET", path="/webhooks/whatsapp", body=b"",
 
 
 class WSGIV6IngressTests(unittest.TestCase):
+    def test_post_never_reads_beyond_content_length(self):
+        body = b'{"object":"whatsapp_business_account"}'
+
+        class StrictInput(io.BytesIO):
+            def read(self, size=-1):
+                if size < 0 or size > len(body) - self.tell():
+                    raise AssertionError("Read exceeds declared CONTENT_LENGTH")
+                return super().read(size)
+
+        stream = StrictInput(body + b"unrelated trailing bytes")
+        with patch.object(V6PrivatePilotComposition, "receive_click",
+                          return_value="CONFIRMED_CLICK") as receive:
+            result = request(self.app, method="POST", body=body,
+                             stream=stream, signature="sha256=" + "a" * 64)
+        self.assertTrue(result["status"].startswith("200 "))
+        self.assertEqual(stream.tell(), len(body))
+        self.assertEqual(receive.call_args.args[0], body)
+
     def setUp(self):
         # Fabricated trusted host only. The actual composed private pilot has
         # its own PostgreSQL + HMAC tests; this suite covers the WSGI boundary.
@@ -132,3 +150,4 @@ class WSGIV6IngressTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
