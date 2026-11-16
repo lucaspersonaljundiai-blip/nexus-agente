@@ -24,8 +24,13 @@ jobs:
         run: |
           set -euo pipefail
           # Free Render services may require a cold-start; retry only GET.
-          health="$(curl --fail --silent --show-error --location --max-time 75 --retry 3 --retry-delay 5 "$BASE/healthz")"
-          test "$health" = "V6_STANDBY_ALIVE_NOT_READY"
+          # Do not accept a redirect or a 3xx status as proof of liveness.
+          # The marker alone could be returned from an unexpected target.
+          health_file="$(mktemp)"
+          trap 'rm -f "$health_file"' EXIT
+          health_status="$(curl --fail --silent --show-error --max-time 75 --retry 3 --retry-delay 5 --output "$health_file" --write-out '%{http_code}' "$BASE/healthz")"
+          test "$health_status" = "200"
+          test "$(cat "$health_file")" = "V6_STANDBY_ALIVE_NOT_READY"
           # Reject any accidentally enabled booking endpoint. GET only;
           # never send a webhook/POST, credentials, or personal data.
           check_status() {
