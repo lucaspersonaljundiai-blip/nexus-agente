@@ -62,6 +62,33 @@ class V6PrivateSchemaInstallerIntegration(unittest.TestCase):
                 "SELECT to_regnamespace('nexus_v6_test') IS NULL"
             ).fetchone(), (True,))
             conn.execute("ALTER ROLE nexus_v6_runtime LOGIN")
+        # A dedicated runtime must not be allowed to SET ROLE or inherit
+        # another group's permissions, even if its own attributes are safe.
+        # Exercise both membership options on disposable PostgreSQL 18.
+        with connect() as conn:
+            conn.execute("CREATE ROLE nexus_v6_ci_group NOLOGIN")
+        try:
+            for options in ("INHERIT TRUE, SET FALSE",
+                            "INHERIT FALSE, SET TRUE"):
+                with connect() as conn:
+                    conn.execute("GRANT nexus_v6_ci_group TO "
+                                 "nexus_v6_runtime WITH " + options)
+                with self.assertRaises(installer.V6InstallDenied):
+                    installer.install_atomically(
+                        connect, expected_database="nexus_v6_ci",
+                        expected_owner="nexus_v6_ci",
+                        schema=schema.decode(), grants=grants.decode())
+                with connect() as conn:
+                    self.assertEqual(conn.execute(
+                        "SELECT to_regnamespace('nexus_v6_test') IS NULL"
+                    ).fetchone(), (True,))
+                    conn.execute("REVOKE nexus_v6_ci_group FROM "
+                                 "nexus_v6_runtime")
+        finally:
+            with connect() as conn:
+                conn.execute("REVOKE nexus_v6_ci_group FROM "
+                             "nexus_v6_runtime")
+                conn.execute("DROP ROLE nexus_v6_ci_group")
         self.assertTrue(installer.install_atomically(
             connect, expected_database="nexus_v6_ci",
             expected_owner="nexus_v6_ci",

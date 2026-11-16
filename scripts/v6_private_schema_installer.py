@@ -124,6 +124,17 @@ def install_atomically(connect, *, expected_database, expected_owner,
                             (expected_owner,))
                 if cur.fetchone() != (False,):
                     raise V6InstallDenied("V6_SCHEMA_DENIED")
+                # A preexisting LOGIN role might obtain elevated privileges
+                # from ANY other membership, including SET ROLE when NOINHERIT
+                # prevents automatic inheritance. The dedicated V6 runtime
+                # must have no group memberships before the first install.
+                cur.execute("""SELECT EXISTS (
+                    SELECT 1 FROM pg_auth_members m
+                    JOIN pg_roles runtime ON runtime.oid=m.member
+                    WHERE runtime.rolname='nexus_v6_runtime'
+                )""")
+                if cur.fetchone() != (False,):
+                    raise V6InstallDenied("V6_SCHEMA_DENIED")
                 # Global DEFAULT grants affect all future schemas; reject
                 # accidental grants before creating ANY relation.
                 cur.execute("""SELECT EXISTS (
