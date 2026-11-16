@@ -52,3 +52,14 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 As ferramentas disponíveis nesta sessão permitem consultar metadados e logs do Render, criar serviços web públicos e atualizar variáveis, mas não fornecem terminal/shell dentro da rede privada nem fluxo interativo de consentimento OAuth do backend. Portanto, não é possível executar o passo 2 ou concluir o OAuth sem uma sessão privada/autenticada autorizada. Não substituir esse acesso por abertura de IP allowlist, segredo copiado para chat, serviço pago novo ou contorno de autenticação.
 
 **Conclusão:** a V6 está implantada como standby seguro, não como agendador operacional. O primeiro teste real de WhatsApp permanece bloqueado pelos gates 2–5.
+
+
+## OAuth WRITE do NEXUS: reutilização do cofre existente (implementado, não ativado)
+
+O adaptador privado `scripts/v6_existing_google_write_vault_adapter.py` reutiliza os componentes existentes `PostgresWriteCredentialVault` e `PostgresWritePolicyRepository` em vez de criar novo login OAuth. Somente o processo backend com `OperatorContext` autenticado e atual pode chamá-lo. O código consulta o snapshot de credencial WRITE cifrado e a política atual, compara operador, clínica, **agenda secundária explícita**, conta Google, profissional, unidade, consentimento, versão da política e referência da credencial.
+
+O candidato fica **desativado por padrão** e é construído apenas após uma política `create_authorized=True`, `clinic_write_consented=True`, `paused=False`, `revoked=False`, escopo WRITE e prazo válido. Uma nova verificação de política e cofre ocorre imediatamente antes de qualquer POST, junto à guarda externa de lease/operador. Uma mudança de versão/revogação de política ou token após o GET bloqueia o CREATE. O teste do commit `2e8df30c` cobre revogação **entre GET e POST**, sem segunda chamada ao Google.
+
+**Atenção:** essa fábrica é somente uma ligação de objetos já autorizados; não cria `OperatorContext`, concessões, tokens, permissão de clínica, nem prova de que a conta foi autenticada na implantação Render. A conta Google conectada ao ChatGPT não concede acesso ao processo NEXUS. Credenciais e chaves jamais são copiadas para GitHub, URL, logs ou chat.
+
+Para o primeiro teste real, um executor autorizado deve: (1) confirmar cofre e política existentes no serviço privado; (2) prover o `OperatorContext` vigente e credencial sem revelar o token; (3) injetar o candidato no `V6ConfirmedPrivateExecutor` com transporte HTTPS revisado e guardas de profissional/lease; (4) criar e ler de volta UM evento fictício na agenda `NEXUS — Testes`, vinculado a operação/recibo durável, sem promover a produção. Isso deve ocorrer **dentro do ambiente privado** com a identidade mínima necessária.
