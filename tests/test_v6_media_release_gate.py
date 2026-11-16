@@ -32,6 +32,7 @@ class V6MediaReleaseGateTests(unittest.TestCase):
         data["activated"] = True
         data["clips"][0]["delivery_enabled"] = True
         data["clips"][0]["listening_reviewed"] = True
+        data["clips"][0]["transcript_verified"] = True
         edited = json.dumps(data, ensure_ascii=False).encode("utf-8")
         # A local edit without a separately reviewed new pin is NOT a grant.
         with patch.object(gate, "_CATALOG",
@@ -43,6 +44,18 @@ class V6MediaReleaseGateTests(unittest.TestCase):
             with patch.object(nia_audio, "CATALOG_SHA256", digest):
                 self.assertTrue(gate.audio_clip_metadata_released(1))
                 self.assertFalse(gate.audio_clip_metadata_released(2))
+                data["clips"][0]["transcript_verified"] = False
+                unverified = json.dumps(data, ensure_ascii=False).encode()
+                # Even if every other field is manually approved and the
+                # synthetic manifest repinned, missing transcript review
+                # must keep media blocked.
+                with patch.object(gate, "_CATALOG",
+                                  SimpleNamespace(read_bytes=lambda: unverified)):
+                    with patch.object(
+                            nia_audio, "CATALOG_SHA256",
+                            hashlib.sha256(unverified).hexdigest()):
+                        self.assertFalse(gate.audio_clip_metadata_released(1))
+                data["clips"][0]["transcript_verified"] = True
                 data["clips"][0]["listening_reviewed"] = False
                 unreviewed = json.dumps(data, ensure_ascii=False).encode()
                 with patch.object(gate, "_CATALOG",
