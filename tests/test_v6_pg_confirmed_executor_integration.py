@@ -99,7 +99,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.slot_start = (self.now + timedelta(hours=2)).replace(microsecond=0)
         self.expires = self.now + timedelta(minutes=10)
         with self.connect() as conn:
-            conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
+            conn.execute("""TRUNCATE nexus_v6_test.outbound_attempts, nexus_v6_test.offers, nexus_v6_test.leases,
                              nexus_v6_test.bookings, nexus_v6_test.runs""")
             conn.execute("""INSERT INTO nexus_v6_test.runs
                 (run_id,clinic_id,calendar_id,opens_at,closes_at,
