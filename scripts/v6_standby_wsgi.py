@@ -8,8 +8,36 @@ No credentials, patient details, or DB data are read. Optional internal\nnetwork
 from http import HTTPStatus
 from .v6_internal_network_probe import run_optional_startup_probe
 
-# This is a one-time optional startup diagnostic, never a request route.
+# Opt-in one-shot startup probes run ONLY at process initialization, never
+# via public health/Meta routes. Both stay disabled by default. The SQL
+# probe only inspects metadata in a READ ONLY transaction under the
+# least-privileged V6 role injected by a trusted Render private environment.
+# It cannot install migrations, reveal secrets, enable readyz or START V6.
 run_optional_startup_probe()
+
+
+def run_optional_private_db_metadata_probe(environment=None, *, runner=None,
+                                           emit=None):
+    """Sanitized DB metadata probe without exposing a public admin endpoint."""
+    import logging
+    import os
+    env = os.environ if environment is None else environment
+    if env.get("NEXUS_V6_READONLY_PROBE") != "YES":
+        return "DISABLED"
+    import io
+    from .v6_private_db_probe import run as db_probe
+    buffer = io.StringIO()
+    result = db_probe(environ=env, output=buffer) if runner is None else (
+        runner(environ=env, output=buffer))
+    # Discard any injected untrusted text from runner; log only one category.
+    state = "DB_STRUCTURE_READY_NOT_OPERATIONAL" if result == 0 else (
+        "DB_PROBE_DENIED_OR_INCOMPLETE")
+    log = logging.getLogger("nexus.v6.db").warning if emit is None else emit
+    log("NEXUS_V6_READONLY_DB_PROBE result=%s", state)
+    return state
+
+
+run_optional_private_db_metadata_probe()
 
 MAX_PATH = 256
 
