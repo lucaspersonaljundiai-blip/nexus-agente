@@ -137,6 +137,39 @@ class V6PgMetaOutbox:
         except Exception:
             return "DENIED"
 
+    def permit_post(self, *, offer_ref, message_ref, menu_kind,
+                    payload_digest):
+        """Fresh database/offer/sender approval AFTER claim, BEFORE Meta POST."""
+        if (self._enabled is not True
+                or type(offer_ref) is not str or not _REF.fullmatch(offer_ref)
+                or type(message_ref) is not str or not _REF.fullmatch(message_ref)
+                or menu_kind not in ("SLOT", "CONFIRM")
+                or type(payload_digest) is not str
+                or not _DIGEST.fullmatch(payload_digest)):
+            return False
+        try:
+            if self._authority(
+                    self._binding, offer_ref, menu_kind) is not True:
+                return False
+            with self._tx() as cur:
+                if (not self._run_and_offer(
+                        cur, offer_ref=offer_ref, kind=menu_kind)
+                        or self._authority(
+                            self._binding, offer_ref, menu_kind) is not True):
+                    return False
+                cur.execute("""SELECT 1 FROM
+                    nexus_v6_test.outbound_attempts
+                    WHERE run_id=%s AND clinic_id=%s
+                      AND sender_digest=%s AND offer_ref=%s
+                      AND message_ref=%s AND menu_kind=%s
+                      AND payload_digest=%s AND state='ATTEMPTED'
+                    LIMIT 1""", (
+                        *self._binding, offer_ref, message_ref,
+                        menu_kind, payload_digest))
+                return cur.fetchone() is not None
+        except Exception:
+            return False
+
     def complete_once(self, *, message_ref, outcome,
                       provider_message_id=None):
         """Record a single HTTP result; never treat unknown as retryable.
