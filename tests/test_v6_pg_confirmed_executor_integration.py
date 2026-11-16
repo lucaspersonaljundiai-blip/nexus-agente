@@ -400,6 +400,101 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
                 (self.run_id,)).fetchone()
         self.assertEqual(state, ("HOLD", False))
 
+    def test_complete_fake_meta_outbound_wsgi_two_clicks_and_google_once(self):
+        """Synthetic full V6 loop, no real Meta/Google network or Render DB."""
+        import io
+        from scripts.v6_private_run_controller import V6RunController
+        from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
+        from scripts.v6_pg_meta_outbox import V6PgMetaOutbox
+        from scripts.v6_private_meta_menu_sender import V6PrivateMenuSender
+        from scripts.v6_meta_test_transport import V6MetaTestTransport
+        from scripts.v6_meta_webhook_wsgi import make_v6_meta_wsgi
+
+        sent_payloads = []
+        class FakeMetaHTTP:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def read(self, n):
+                return json.dumps({"messages":[{
+                    "id":"wamid.TEST.loop."+str(len(sent_payloads))}]}).encode()
+        def fake_meta_transport(request, *, timeout):
+            sent_payloads.append(json.loads(request.data))
+            return FakeMetaHTTP()
+
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id:self.phone_id},
+            test_phone_number_id=self.phone_id,
+            allowed_sender=self.allowed_sender,digest_key=self.digest_key,
+            enabled=True)
+        outbox = V6PgMetaOutbox(
+            self.connect_runtime, run_id=self.run_id,
+            clinic_id=self.clinic_id, sender_digest=self.sender_digest,
+            digest_key=self.digest_key, enabled=True,
+            private_send_authority=lambda *args: self.approved[0])
+        transport = V6MetaTestTransport(
+            access_token="ci-fabricated-meta-token-"+"k"*48,
+            graph_version="v22.0",test_phone_number_id=self.phone_id,
+            allowed_recipient=self.allowed_sender,
+            opener=fake_meta_transport,enabled=True)
+        sender = V6PrivateMenuSender(
+            offers=self.offers,outbox=outbox,meta=transport,
+            digest_key=self.digest_key,allowed_recipient=self.allowed_sender,
+            clock=lambda:self.now,operator_authority=lambda *args:
+                self.approved[0],enabled=True)
+        controller = V6RunController(
+            self.connect,run_id=self.run_id,clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id,
+            operator_start_authority=lambda _:True,
+            operator_stop_authority=lambda _:True)
+        composed = V6PrivatePilotComposition(
+            run_controller=controller,offer_store=self.offers,
+            ingress=ingress,executor=self.executor,
+            menu_sender=sender,enabled=True)
+        app=make_v6_meta_wsgi(
+            composed,offer_ref=self.offer_ref,
+            verify_token="ci-only-meta-challenge-"+"z"*38,enabled=True)
+        def post_meta(raw,sig):
+            statuses=[]
+            envelope={
+                "REQUEST_METHOD":"POST","PATH_INFO":"/webhooks/whatsapp",
+                "HTTP_X_HUB_SIGNATURE_256":sig,
+                "CONTENT_LENGTH":str(len(raw)),
+                "wsgi.input":io.BytesIO(raw)}
+            b"".join(app(envelope,lambda status,headers:
+                         statuses.append(status)))
+            return statuses[0]
+
+        self.assertEqual(composed.send_slots_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        self.assertEqual(len(sent_payloads),1)
+        first_id = sent_payloads[0]["interactive"]["action"]["buttons"][0]["reply"]["id"]
+        first_raw,first_sig=self.signed_message(
+            first_id,"wamid.TEST.full-v6-first")
+        self.assertTrue(post_meta(first_raw,first_sig).startswith("200 "))
+        self.assertEqual(composed.process_confirmed_once(), Outcome.DENIED)
+        self.assertEqual(composed.send_confirmation_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        second_id=sent_payloads[1]["interactive"]["action"]["buttons"][0]["reply"]["id"]
+        self.assertNotEqual(first_id,second_id)
+        second_raw,second_sig=self.signed_message(
+            second_id,"wamid.TEST.full-v6-second")
+        self.assertTrue(post_meta(second_raw,second_sig).startswith("200 "))
+        self.assertEqual(composed.process_confirmed_once(),Outcome.CONFIRMED)
+        self.assertTrue(post_meta(first_raw,first_sig).startswith("200 "))
+        self.assertTrue(post_meta(second_raw,second_sig).startswith("200 "))
+        self.assertEqual(composed.process_confirmed_once(),Outcome.CONFIRMED)
+        self.assertEqual(composed.send_slots_once(self.offer_ref),"DENIED")
+        self.assertEqual(len(sent_payloads),2)
+        self.assertEqual(self.google.posts,1)
+        self.assertEqual(self.booking_count(),1)
+        with self.connect() as conn:
+            states=conn.execute("""SELECT state FROM
+                nexus_v6_test.outbound_attempts WHERE run_id=%s
+                ORDER BY menu_kind""",(self.run_id,)).fetchall()
+        self.assertEqual(states,[("ACCEPTED",),("ACCEPTED",)])
+
     def test_real_wsgi_signed_meta_two_clicks_reaches_private_executor_once(self):
         """WSGI -> HMAC Meta -> durable two clicks -> synthetic Calendar."""
         import io
