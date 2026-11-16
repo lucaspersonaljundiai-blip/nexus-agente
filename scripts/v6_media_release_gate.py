@@ -54,6 +54,10 @@ def audio_clip_metadata_released(clip_number):
                 and meta.get("sha256") == clip.sha256
                 and meta.get("delivery_enabled") is True
                 and meta.get("listening_reviewed") is True
+                # Do not release an audio file whose wording has not been
+                # checked against the patient-facing text. Manifest SHA
+                # pinning proves bytes, not semantic equivalence.
+                and meta.get("transcript_verified") is True
                 and clip.mode == "audio_and_text_when_authorized")
     except Exception:
         return False
