@@ -80,8 +80,7 @@ def read_v6_test_busy_from_existing_vault(
                 or not is_calendar_scope_profile(
                     credential.granted_scopes, write=False)
                 or now + timedelta(minutes=2) >= credential.expires_at
-                or credential.expires_at > context.expires_at +
-                        timedelta(days=365)):
+ ):
             raise ValueError("Missing scoped READ grant")
         scope = CalendarScope(
             expected_calendar_id, professional_id, unit_id)
@@ -102,6 +101,7 @@ def read_v6_test_busy_from_existing_vault(
                 or evidence.calendar_id != expected_calendar_id
                 or evidence.professional_id != professional_id
                 or evidence.unit_id != unit_id
+                or evidence.covers(period_start, period_end) is not True
                 or type(checked) is not datetime or checked.tzinfo is None
                 or checked.utcoffset() is None
                 or not now <= checked < min(
