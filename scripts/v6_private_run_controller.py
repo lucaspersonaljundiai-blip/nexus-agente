@@ -89,13 +89,20 @@ class V6RunController:
                     return "ALREADY_RUNNING"
                 if state != "READY" or relay is not False:
                     return "DENIED"
-                # A READY run with an old operation or lease is not fresh.
+                # A READY run must be unused. Even a released lease, an
+                # expired offer or an UNKNOWN Meta send means this run_id
+                # has history and must never be rearmed. A fresh pilot uses
+                # a new run_id after reconciling the old one.
+                # The FOR UPDATE lock on runs also serializes new FK inserts.
                 cur.execute("""SELECT EXISTS (
                       SELECT 1 FROM nexus_v6_test.bookings WHERE run_id=%s)
                     OR EXISTS (
-                      SELECT 1 FROM nexus_v6_test.leases
-                      WHERE run_id=%s AND state='ACTIVE')""",
-                    (self._binding[0], self._binding[0]))
+                      SELECT 1 FROM nexus_v6_test.leases WHERE run_id=%s)
+                    OR EXISTS (
+                      SELECT 1 FROM nexus_v6_test.offers WHERE run_id=%s)
+                    OR EXISTS (
+                      SELECT 1 FROM nexus_v6_test.outbound_attempts WHERE run_id=%s)""",
+                    (self._binding[0],) * 4)
                 if cur.fetchone()[0] is not False:
                     return "DENIED"
                 cur.execute("""UPDATE nexus_v6_test.runs
