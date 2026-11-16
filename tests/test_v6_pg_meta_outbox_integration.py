@@ -3,6 +3,7 @@
 No Meta HTTP, no real user numbers, no persistent Render databases.
 """
 import os
+import json
 import unittest
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
@@ -51,9 +52,12 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
                  self.at+timedelta(hours=1)))
             conn.execute("""INSERT INTO nexus_v6_test.offers (
                 run_id,clinic_id,sender_digest,offer_ref,expires_at,options_json)
-                VALUES (%s,%s,%s,%s,%s,'[["slot-ci","2026-11-18T09:00:00-03:00"]]'::jsonb)""",
+                VALUES (%s,%s,%s,%s,%s,%s::jsonb)""",
                 (self.run, self.clinic, self.sender, self.offer_ref,
-                 self.at+timedelta(minutes=9)))
+                 self.at+timedelta(minutes=9),
+                 json.dumps([["slot-ci",
+                              (self.at+timedelta(hours=3)).replace(
+                                  microsecond=0).isoformat()]])))
         self.outbox = V6PgMetaOutbox(
             self.runtime, run_id=self.run, clinic_id=self.clinic,
             sender_digest=self.sender, digest_key=b"ci-digest-" + b"x" * 32,
