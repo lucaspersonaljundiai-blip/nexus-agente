@@ -181,9 +181,11 @@ class V6PgMetaOutbox:
                 or type(message_ref) is not str
                 or not _REF.fullmatch(message_ref)
                 or outcome not in ("ACCEPTED", "REJECTED", "UNKNOWN")
-                or (outcome == "ACCEPTED") != (
-                    type(provider_message_id) is str
-                    and _PROVIDER.fullmatch(provider_message_id) is not None)):
+                or (outcome == "ACCEPTED" and (
+                    type(provider_message_id) is not str
+                    or _PROVIDER.fullmatch(provider_message_id) is None))
+                or (outcome != "ACCEPTED"
+                    and provider_message_id is not None)):
             return "DENIED"
         digest = (hmac.new(
             self._key, b"v6-meta-receipt\0"+
