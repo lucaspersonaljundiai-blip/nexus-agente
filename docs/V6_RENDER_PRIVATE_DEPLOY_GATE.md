@@ -132,3 +132,24 @@ A imagem de apresentação tem hash e tamanho pinned em `nia_welcome_image.py`, 
 
 **Não declarar WhatsApp V6 real pronto:** o serviço Render `nexus-v6-standby-teste` ainda executa o standby com webhook/readyz 503 e não possui credenciais do backend, login de runtime PostgreSQL, número Meta V6 separado, webhook Meta inscrito, token OAuth WRITE real ou `media_id` dos clipes/imagem. Essas integrações exigem autorização/credencial nos ambientes corretos, não sinalizadores falsos de CI.
 
+
+
+## Instalação atômica do namespace V6 — preparação, NÃO executada no Render
+
+`scripts/v6_private_schema_installer.py` implementa um bootstrap **privado e de uma execução**, com transação única para as cinco tabelas, função protegida, índices e GRANTs revisados. Só executa quando **todos** estes requisitos forem verdadeiros:
+
+- Ambiente privado de teste autenticado pelo operador (não webhook, navegador público, CI com credenciais Render, V5 ou produção).
+- `NEXUS_V6_PRIVATE_SCHEMA_INSTALL=YES`, `NEXUS_V6_MIGRATION_ADMIN_DSN` em segredo do backend (somente host interno `dpg-dbqggalbedkc73dhkn30-a[.internal]`, banco `nexus_whatsapp_inbox_teste`, proprietário `nexus_inbox_teste`, TLS pelo menos `require`).
+- Papel PostgreSQL **preexistente** `nexus_v6_runtime` e sem privilégios elevados ou herança de conta administrativa. O bootstrap não cria logins, senhas ou papéis.
+- Revisão independente das duas migrações; o operador calcula o SHA256 combinado por `approved_manifest_digest(*reviewed_sql_files())` depois de conferir o conteúdo e define `NEXUS_V6_REVIEWED_SQL_SHA256` **apenas no ambiente privado**. Arquivo alterado após a revisão falha fechado.
+- Python com driver `psycopg[binary]==3.2.13` instalado nesse **executor privado**. O standby web gratuito atual instala somente Gunicorn, portanto não executa esse comando automaticamente.
+
+Após preparar esses controles de forma autenticada, executar **uma vez** no contexto privado:
+
+```sh
+python -m scripts.v6_private_schema_installer
+```
+
+Somente a saída categórica `V6_PRIVATE_TEST_SCHEMA_INSTALLED_NOT_OPERATIONAL` indica conclusão do bootstrap. Erro, replay, schema preexistente, database/owner divergentes ou grants excessivos resultam em `V6_PRIVATE_SCHEMA_DENIED`; **não tentar reinstalar às cegas depois de um resultado incerto**. Inspecionar o resultado read-only com o papel runtime e conciliar antes de avançar. A implantação do schema não implica consentimento Google, autorização Meta, entrega de mídia, clínica inscrita ou START WhatsApp.
+
+**Evidência do código, não do banco Render:** no GitHub Actions, `tests/test_v6_private_schema_installer_integration.py` instala no banco PostgreSQL descartável `nexus_v6_ci` usando o núcleo transacional, verifica o probe com papel runtime e bloqueia uma segunda instalação. A ferramenta CLI de produção tem restrições adicionais a host/owner/banco privados e nunca é executada no CI com um DSN de produção.
