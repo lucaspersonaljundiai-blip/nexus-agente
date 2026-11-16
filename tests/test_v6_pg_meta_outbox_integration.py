@@ -246,6 +246,31 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertEqual(len(self.http_calls), 1)
         self.assertEqual(self.row()[0][2], "UNKNOWN")
 
+    def test_meta_provider_accepted_but_local_receipt_commit_lost(self):
+        sender = self.make_sender()
+        def lost(*args, **kwargs):
+            raise OSError("unknown local receipt commit status")
+        self.outbox.complete_once = lost
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "UNKNOWN_NO_RETRY")
+        self.assertEqual(len(self.http_calls), 1)
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(len(self.http_calls), 1)
+        self.assertEqual(self.row()[0][2], "ATTEMPTED")
+
+    def test_provider_id_rejected_unless_meta_accepted(self):
+        self.assertEqual(self.claim(), "CLAIMED")
+        self.assertEqual(self.outbox.complete_once(
+            message_ref="ci-menu-1", outcome="REJECTED",
+            provider_message_id="wamid.TEST.not-accepted"), "DENIED")
+        self.assertEqual(self.outbox.complete_once(
+            message_ref="ci-menu-1", outcome="UNKNOWN",
+            provider_message_id="bad"), "DENIED")
+        self.assertEqual(self.row()[0][2], "ATTEMPTED")
+        self.assertEqual(self.outbox.complete_once(
+            message_ref="ci-menu-1", outcome="REJECTED"), "RECORDED")
+
     def test_unconsented_run_never_calls_meta(self):
         sender = self.make_sender()
         with self.connect() as conn:
