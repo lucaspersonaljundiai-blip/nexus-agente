@@ -47,6 +47,22 @@ class V6PrivateSchemaInstallerIntegration(unittest.TestCase):
             self.assertEqual(conn.execute(
                 "SELECT to_regnamespace('nexus_v6_test') IS NULL"
             ).fetchone(), (True,))
+        # A NOLOGIN fixture can pass SET ROLE and privilege checks but
+        # cannot authenticate over a dedicated private runtime connection.
+        # Reject it before any schema is created, then restore LOGIN and
+        # verify the normal one-shot installation still succeeds.
+        with connect() as conn:
+            conn.execute("ALTER ROLE nexus_v6_runtime NOLOGIN")
+        with self.assertRaises(installer.V6InstallDenied):
+            installer.install_atomically(
+                connect, expected_database="nexus_v6_ci",
+                expected_owner="nexus_v6_ci",
+                schema=schema.decode(), grants=grants.decode())
+        with connect() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT to_regnamespace('nexus_v6_test') IS NULL"
+            ).fetchone(), (True,))
+            conn.execute("ALTER ROLE nexus_v6_runtime LOGIN")
         self.assertTrue(installer.install_atomically(
             connect, expected_database="nexus_v6_ci",
             expected_owner="nexus_v6_ci",
