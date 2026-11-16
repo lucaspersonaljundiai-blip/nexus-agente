@@ -65,7 +65,38 @@ class V6LifecycleIntegrationTests(unittest.TestCase):
         self.assertEqual(self.manager.status(self.run_id), {
             "fence_state": "HOLD", "relay_enabled": False,
             "booking_count": 1, "unresolved_operations": 1,
+            "outbound_attempts": 0, "outbound_unresolved": 0,
         })
+
+    def insert_outbound_attempt(self, state="ATTEMPTED"):
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.offers (
+                run_id,clinic_id,sender_digest,offer_ref,
+                expires_at,options_json)
+                VALUES (%s,'ci-clinic',%s,'ci-offer',
+                        CLOCK_TIMESTAMP()+INTERVAL '5 minutes',
+                        '[["slot-ci","2026-11-18T09:00:00-03:00"]]'::jsonb)""",
+                (self.run_id, "a"*64))
+            conn.execute("""INSERT INTO nexus_v6_test.outbound_attempts (
+                run_id,clinic_id,sender_digest,offer_ref,
+                message_ref,menu_kind,payload_digest,state)
+                VALUES (%s,'ci-clinic',%s,'ci-offer',
+                        'ci-menu-1','SLOT',%s,%s)""",
+                (self.run_id, "a"*64, "b"*64, state))
+
+    def test_unresolved_meta_attempt_cannot_close_run_or_hide_status(self):
+        self.insert_run()
+        self.insert_outbound_attempt()
+        self.assertTrue(self.manager.expire_once(self.run_id))
+        self.assertFalse(self.manager.close_empty_once(self.run_id))
+        self.assertFalse(self.manager.close_resolved_once(self.run_id))
+        status = self.manager.status(self.run_id)
+        self.assertEqual(status["outbound_attempts"], 1)
+        self.assertEqual(status["outbound_unresolved"], 1)
+        self.assertEqual(status["unresolved_operations"], 0)
+        result = self.manager.sweep_expired_once()
+        self.assertEqual(result["held_used_or_leased"], 1)
+        self.assertEqual(status["fence_state"], "HOLD")
 
     def test_no_premature_expiry(self):
         self.insert_run(expired=False)
