@@ -236,6 +236,19 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
                          "ALREADY_ATTEMPTED")
         self.assertEqual(self.row()[0][2], "REJECTED")
 
+    def test_operator_revoked_after_claim_never_sends(self):
+        sender = self.make_sender()
+        original_claim = self.outbox.claim_once
+        def revoke_right_after_claim(**kwargs):
+            result = original_claim(**kwargs)
+            self.authorized[0] = False
+            return result
+        self.outbox.claim_once = revoke_right_after_claim
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "DENIED_NO_RETRY")
+        self.assertEqual(len(self.http_calls), 0)
+        self.assertEqual(self.row()[0][2], "REJECTED")
+
     def test_meta_post_holds_run_lock_until_http_result(self):
         # A genuine concurrent DB HOLD must not commit in the vulnerable
         # gap between the permission check and the Meta POST. This test uses
