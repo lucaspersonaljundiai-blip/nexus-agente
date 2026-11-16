@@ -13,7 +13,9 @@ from datetime import datetime, timedelta
 
 from .v6_pg_offer_store import V6PgOfferStore
 from .v6_pg_meta_outbox import V6PgMetaOutbox
-from .v6_meta_test_transport import V6MetaTestTransport, V6MetaSendResult
+from .v6_meta_test_transport import (
+    V6MetaTestTransport, V6MetaSendResult, booking_receipt_payload,
+)
 from .v6_meta_outbound_payload import build_v6_meta_button_payload
 from .v6_reused_menus import build_v6_slot_menu
 from .v6_whatsapp_confirmation import build_confirmation_menu
@@ -47,18 +49,19 @@ class V6PrivateMenuSender:
         self._enabled = enabled
 
     def _send(self, offer_ref, kind):
-        if self._enabled is not True or kind not in ("SLOT", "CONFIRM"):
+        if self._enabled is not True or kind not in ("SLOT", "CONFIRM", "RECEIPT"):
             return "DENIED"
         claimed = False
         try:
-            current = self._offers.current(offer_ref)
+            current = (self._offers.confirmed_for_receipt(offer_ref)
+                       if kind == "RECEIPT" else self._offers.current(offer_ref))
             if current is None:
                 return "DENIED"
             now = self._clock()
             if (type(now) is not datetime
                     or now.tzinfo is None or now.utcoffset() is None
-                    or now + timedelta(seconds=30) >=
-                        current.offer.expires_at
+                    or (kind != "RECEIPT" and now + timedelta(seconds=30) >=
+                        current.offer.expires_at)
                     or self._authority(
                         self._outbox._binding, current, kind) is not True):
                 return "DENIED"
@@ -68,7 +71,7 @@ class V6PrivateMenuSender:
                 draft = build_v6_slot_menu(
                     current.offer, digest_key=self._key)
                 proof = ""
-            else:
+            elif kind == "CONFIRM":
                 if (current.state != "SELECTED"
                         or not current.selected_slot
                         or not current.selection_event_digest):
@@ -78,9 +81,21 @@ class V6PrivateMenuSender:
                     current.selection_event_digest,
                     digest_key=self._key, now=now)
                 proof = current.selection_event_digest
-            payload = build_v6_meta_button_payload(
-                draft, recipient=self._recipient,
-                allowed_recipient=self._recipient)
+            else:
+                if (current.state != "CONFIRMED"
+                        or not current.confirmation_event_digest):
+                    return "DENIED"
+                selected = [label for slot, label in current.offer.options
+                            if slot == current.selected_slot]
+                if len(selected) != 1:
+                    return "DENIED"
+                payload = booking_receipt_payload(
+                    datetime.fromisoformat(selected[0]), recipient=self._recipient)
+                proof = current.confirmation_event_digest
+            if kind != "RECEIPT":
+                payload = build_v6_meta_button_payload(
+                    draft, recipient=self._recipient,
+                    allowed_recipient=self._recipient)
             # HMAC stable identity: distinct selected event => distinct phase
             # identity, but database UNIQUE(offer,kind) forbids duplicate POST.
             digest = hmac.new(self._key, (
@@ -108,7 +123,9 @@ class V6PrivateMenuSender:
                 # the final database check and the bounded provider POST.
                 attempted[0] = True
                 try:
-                    return self._meta.send_once(payload)
+                    return (self._meta.send_receipt_once(payload)
+                            if kind == "RECEIPT"
+                            else self._meta.send_once(payload))
                 except Exception:
                     return V6MetaSendResult("UNKNOWN")
             response = self._outbox.send_under_fence_once(
@@ -149,3 +166,8 @@ class V6PrivateMenuSender:
     def send_confirmation_once(self, offer_ref):
         """Second-click confirmation prompt ONLY; no Calendar effects."""
         return self._send(offer_ref, "CONFIRM")
+
+    def send_booking_receipt_once(self, offer_ref):
+        """Final patient notification ONLY after the outbox verifies booking."""
+        return self._send(offer_ref, "RECEIPT")
+

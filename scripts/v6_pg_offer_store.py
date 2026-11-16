@@ -79,7 +79,7 @@ class V6PgOfferStore:
             return None
         return now
 
-    def _offer(self, cur, offer_ref, now):
+    def _offer(self, cur, offer_ref, now, *, receipt_only=False):
         cur.execute("""SELECT expires_at, options_json, state,
                     selected_slot, selection_event_digest, confirmation_event_digest
                     FROM nexus_v6_test.offers
@@ -91,7 +91,9 @@ class V6PgOfferStore:
             return None
         expires, options, state, selected, selection_digest, confirmation_digest = row
         if (type(expires) is not datetime or expires.tzinfo is None
-                or not now < expires or type(options) is not list
+                or (not now < expires and not (
+                    receipt_only is True and state == "CONFIRMED"))
+                or type(options) is not list
                 or not 1 <= len(options) <= 8):
             return None
         try:
@@ -116,6 +118,26 @@ class V6PgOfferStore:
                     return None
                 row = self._offer(cur, offer_ref, now)
                 if row is None:
+                    return None
+                return StoredOffer(row[0], row[1], row[2], row[3], row[4])
+        except Exception:
+            return None
+
+    def confirmed_for_receipt(self, offer_ref):
+        """Read a past confirmed offer for notification only; never Calendar.
+
+        The run and consent must still be valid. This does not extend the
+        offer or let selection/confirmation/booking use an expired offer.
+        """
+        if type(offer_ref) is not str or not _REF.fullmatch(offer_ref):
+            return None
+        try:
+            with self._tx() as cur:
+                now = self._run_allowed(cur)
+                if now is None:
+                    return None
+                row = self._offer(cur, offer_ref, now, receipt_only=True)
+                if row is None or row[1] != "CONFIRMED":
                     return None
                 return StoredOffer(row[0], row[1], row[2], row[3], row[4])
         except Exception:
@@ -256,3 +278,4 @@ class V6PgOfferStore:
                 return "CONFIRMED_CLICK" if cur.rowcount == 1 else "DENIED"
         except Exception:
             return "DENIED"
+

@@ -10,6 +10,8 @@ import json
 import re
 import urllib.error
 import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
     TEST_PHONE_ID as LEGACY_TEST_PHONE_ID, _NoRedirect, _pairs, _PROVIDER,
@@ -17,6 +19,20 @@ from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
 from .v6_meta_outbound_payload import build_v6_meta_button_payload
 
 _VERSION = re.compile(r"v[0-9]{1,2}\.[0-9]{1,2}\Z")
+
+
+def booking_receipt_payload(start, *, recipient):
+    """Only the confirmed slot time; no provider IDs or debug prefixes."""
+    if (type(start) is not datetime or start.tzinfo is None
+            or start.utcoffset() is None or type(recipient) is not str
+            or re.fullmatch(r"[1-9][0-9]{9,14}", recipient) is None):
+        raise PermissionError("Confirmed slot required")
+    local = start.astimezone(ZoneInfo("America/Sao_Paulo"))
+    body = local.strftime("Agendamento confirmado para %d/%m/%Y às %H:%M")
+    return {"messaging_product": "whatsapp", "recipient_type": "individual",
+            "to": recipient, "type": "text",
+            "text": {"preview_url": False,
+                     "body": body + " (horário de Brasília)."}}
 
 
 @dataclass(frozen=True, repr=False)
@@ -94,6 +110,31 @@ class V6MetaTestTransport:
                         template, recipient=self._recipient,
                         allowed_recipient=self._recipient) != payload):
                 return V6MetaSendResult("UNKNOWN")
+            return self._post_once(payload)
+        except Exception:
+            return V6MetaSendResult("UNKNOWN")
+
+    def send_receipt_once(self, payload):
+        """Trusted private caller must commit the RECEIPT claim first."""
+        try:
+            if self._enabled is not True or type(payload) is not dict:
+                return V6MetaSendResult("UNKNOWN")
+            body = payload.get("text", {}).get("body", "")
+            match = re.fullmatch(
+                r"Agendamento confirmado para (\d{2}/\d{2}/\d{4} às \d{2}:\d{2})"
+                r" \(horário de Brasília\)\.", body)
+            if match is None:
+                return V6MetaSendResult("UNKNOWN")
+            start = datetime.strptime(match[1], "%d/%m/%Y às %H:%M").replace(
+                tzinfo=ZoneInfo("America/Sao_Paulo"))
+            if payload != booking_receipt_payload(start, recipient=self._recipient):
+                return V6MetaSendResult("UNKNOWN")
+            return self._post_once(payload)
+        except Exception:
+            return V6MetaSendResult("UNKNOWN")
+
+    def _post_once(self, payload):
+        try:
             data = json.dumps(
                 payload, sort_keys=True, separators=(",", ":"),
                 ensure_ascii=True).encode("ascii")
@@ -130,3 +171,4 @@ class V6MetaTestTransport:
                 "REJECTED" if 400 <= exc.code < 429 else "UNKNOWN")
         except Exception:
             return V6MetaSendResult("UNKNOWN")
+
