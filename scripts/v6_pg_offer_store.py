@@ -63,7 +63,7 @@ class V6PgOfferStore:
                     fence_state, relay_enabled, consent_current,
                     calendar_exclusive, CLOCK_TIMESTAMP()
                     FROM nexus_v6_test.runs
-                    WHERE run_id=%s AND clinic_id=%s FOR UPDATE""",
+                    WHERE run_id=%s AND clinic_id=%s FOR SHARE""",
                     self._binding[:2])
         row = cur.fetchone()
         if row is None:

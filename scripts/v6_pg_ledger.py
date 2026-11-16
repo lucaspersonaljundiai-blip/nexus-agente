@@ -64,7 +64,7 @@ class V6PgStore:
         cur.execute("""SELECT clinic_id, calendar_id, opens_at, closes_at,
                          authority_until, fence_state, relay_enabled,
                          consent_current, calendar_exclusive, CLOCK_TIMESTAMP()
-                       FROM nexus_v6_test.runs WHERE run_id=%s FOR UPDATE""",
+                       FROM nexus_v6_test.runs WHERE run_id=%s FOR SHARE""",
                     (req.run_id,))
         row = cur.fetchone()
         if not row:

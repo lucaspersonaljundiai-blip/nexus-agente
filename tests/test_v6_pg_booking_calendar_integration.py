@@ -67,6 +67,9 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
             self.fail("CI database identity mismatch")
         self.connect = lambda: psycopg.connect(
             dsn, autocommit=False, connect_timeout=5)
+        self.connect_runtime = lambda: psycopg.connect(
+            dsn, autocommit=False, connect_timeout=5,
+            options="-c role=nexus_v6_runtime")
         with self.connect() as conn:
             conn.execute("TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
         self.req = Request("nia-v6-booking-ci01", "ci-clinic", "ci-operation-1", "ci-slot-1")
@@ -85,7 +88,7 @@ class V6PgCalendarIntegrationTests(unittest.TestCase):
             now, now-timedelta(minutes=1), now+timedelta(minutes=20),
             now+timedelta(hours=1), self.req.run_id, self.calendar_id,
             "nexus_v6_test", True, True, True, True)
-        self.store = V6PgStore(self.connect, run_id=self.req.run_id,
+        self.store = V6PgStore(self.connect_runtime, run_id=self.req.run_id,
                                clinic_id=self.req.clinic_id,
                                calendar_id=self.calendar_id)
         self.intent = WriteIntent(

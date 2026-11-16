@@ -77,6 +77,9 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
             self.fail("No persistent/customer database allowed")
         self.connect = lambda: psycopg.connect(
             dsn, autocommit=False, connect_timeout=5)
+        self.connect_runtime = lambda: psycopg.connect(
+            dsn, autocommit=False, connect_timeout=5,
+            options="-c role=nexus_v6_runtime")
         self.now = datetime.now(timezone.utc)
         self.run_id = "nia-v6-private-ci01"
         self.clinic_id = "ci-clinic"
@@ -114,10 +117,10 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
                  self.offer_ref, self.expires,
                  json.dumps([[self.slot_id, self.slot_start.isoformat()]])))
         self.offers = V6PgOfferStore(
-            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            self.connect_runtime, run_id=self.run_id, clinic_id=self.clinic_id,
             sender_digest=self.sender_digest)
         self.ledger = V6PgStore(
-            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            self.connect_runtime, run_id=self.run_id, clinic_id=self.clinic_id,
             calendar_id=self.calendar_id)
         offer = V6Offer(
             self.run_id, self.clinic_id, self.sender_digest,

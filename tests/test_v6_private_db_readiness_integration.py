@@ -45,10 +45,14 @@ class V6ReadinessIntegrationTests(unittest.TestCase):
         with self.connect_runtime() as conn:
             row = conn.execute("""SELECT current_user,
                 has_schema_privilege(current_user, 'nexus_v6_test', 'CREATE'),
-                has_table_privilege(current_user, 'nexus_v6_test.runs', 'DELETE')""").fetchone()
+                has_table_privilege(current_user, 'nexus_v6_test.runs', 'DELETE'),
+                has_table_privilege(current_user, 'nexus_v6_test.runs', 'INSERT'),
+                has_table_privilege(current_user, 'nexus_v6_test.runs', 'UPDATE')""").fetchone()
         self.assertEqual(row[0], "nexus_v6_runtime")
         self.assertFalse(row[1], "runtime must not CREATE in the schema")
         self.assertFalse(row[2], "runtime must not DELETE run records")
+        self.assertFalse(row[3], "runtime must not manufacture test runs")
+        self.assertFalse(row[4], "runtime must not forge consent/START flags")
 
     def test_fifth_future_table_never_inherits_permissions(self):
         # Destructive fixtures are allowed only in the CI database whose

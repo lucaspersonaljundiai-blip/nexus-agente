@@ -100,7 +100,10 @@ def inspect_private_v6_db(connect, *, expected_database):
                             has_table_privilege(current_user, %s, 'TRUNCATE')""",
                             tuple(["nexus_v6_test." + table] * 5))
                         grants = cur.fetchone()
-                        if not grants or grants != (True, True, True, False, False):
+                        expected_grants = ((True, False, False, False, False)
+                                           if table == "runs" else
+                                           (True, True, True, False, False))
+                        if not grants or grants != expected_grants:
                             return result
                     result["permissions_verified"] = True
                     # Inspect the entire schema, including relations hidden

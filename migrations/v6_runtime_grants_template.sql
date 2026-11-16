@@ -10,8 +10,8 @@
 
 BEGIN;
 GRANT USAGE ON SCHEMA nexus_v6_test TO :"v6_app_role";
+GRANT SELECT ON TABLE nexus_v6_test.runs TO :"v6_app_role";
 GRANT SELECT, INSERT, UPDATE ON TABLE
-  nexus_v6_test.runs,
   nexus_v6_test.bookings,
   nexus_v6_test.leases,
   nexus_v6_test.offers TO :"v6_app_role";

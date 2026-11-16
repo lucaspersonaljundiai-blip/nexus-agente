@@ -35,6 +35,9 @@ class V6PostgresIntegrationTests(unittest.TestCase):
             self.fail("V6 PostgreSQL integration tests require the exact disposable CI database")
         self.connect = lambda: psycopg.connect(self.dsn, autocommit=False,
                                                 connect_timeout=5)
+        self.connect_runtime = lambda: psycopg.connect(
+            self.dsn, autocommit=False, connect_timeout=5,
+            options="-c role=nexus_v6_runtime")
         self.req = Request("nia-v6-ci-test01", "ci-clinic", "op-01", "ci-slot-01")
         self.calendar_id = "ci-calendar-test"
         with self.connect() as conn:
@@ -50,7 +53,7 @@ class V6PostgresIntegrationTests(unittest.TestCase):
                 (self.req.run_id, self.req.clinic_id, self.calendar_id,
                  now-timedelta(minutes=1), now+timedelta(minutes=30),
                  now+timedelta(hours=2)))
-        self.store = V6PgStore(self.connect, run_id=self.req.run_id,
+        self.store = V6PgStore(self.connect_runtime, run_id=self.req.run_id,
                                clinic_id=self.req.clinic_id,
                                calendar_id=self.calendar_id)
 

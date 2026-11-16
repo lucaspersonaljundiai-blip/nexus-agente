@@ -30,6 +30,9 @@ class V6PgOfferFlowTests(unittest.TestCase):
             self.fail("Only the disposable NEXUS V6 CI database is permitted")
         self.connect = lambda: psycopg.connect(
             dsn, autocommit=False, connect_timeout=5)
+        self.connect_runtime = lambda: psycopg.connect(
+            dsn, autocommit=False, connect_timeout=5,
+            options="-c role=nexus_v6_runtime")
         self.run_id = "nia-v6-offer-ci01"
         self.clinic = "ci-clinic"
         self.sender = "a" * 64
@@ -60,7 +63,7 @@ class V6PgOfferFlowTests(unittest.TestCase):
                           self.offer_ref, self.now+timedelta(minutes=10),
                           json.dumps(self.options)))
         self.store = V6PgOfferStore(
-            self.connect, run_id=self.run_id,
+            self.connect_runtime, run_id=self.run_id,
             clinic_id=self.clinic, sender_digest=self.sender)
 
     def selected(self, digest=None, slot=None):
