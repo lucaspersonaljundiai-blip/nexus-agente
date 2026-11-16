@@ -150,6 +150,8 @@ CREATE TABLE IF NOT EXISTS nexus_v6_test.outbound_attempts (
   CHECK ((state='ACCEPTED' AND provider_digest IS NOT NULL)
       OR (state <> 'ACCEPTED' AND provider_digest IS NULL))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS v6_one_menu_per_offer_kind
+  ON nexus_v6_test.outbound_attempts (run_id, offer_ref, menu_kind);
 REVOKE ALL ON TABLE nexus_v6_test.outbound_attempts FROM PUBLIC;
 
 COMMIT;
