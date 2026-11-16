@@ -241,6 +241,78 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.booking_count(), 1)
         self.assertEqual(self.google.posts, 1)
 
+    def test_private_composition_wires_two_clicks_without_public_start(self):
+        from scripts.v6_private_run_controller import V6RunController
+        from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id: self.phone_id},
+            test_phone_number_id=self.phone_id,
+            allowed_sender=self.allowed_sender, digest_key=self.digest_key,
+            enabled=True)
+        run_control = V6RunController(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id,
+            operator_start_authority=lambda _: True,
+            operator_stop_authority=lambda _: True)
+        composition = V6PrivatePilotComposition(
+            run_controller=run_control, offer_store=self.offers,
+            ingress=ingress, executor=self.executor, enabled=True)
+        self.assertEqual(composition.start_once(), "ALREADY_RUNNING")
+        self.assertEqual(composition.process_confirmed_once(), Outcome.DENIED)
+        current = self.offers.current(self.offer_ref)
+        self.assertEqual(composition.issue_offer_once(
+            current.offer, digest_key=self.digest_key,
+            fresh_availability_approval=lambda offer: True),
+            "OFFER_REPLAY")
+        first_token = build_v6_slot_menu(
+            current.offer, digest_key=self.digest_key)["choice_ids"][0]
+        first_raw, first_signature = self.signed_message(
+            first_token, "wamid.TEST.composed.first")
+        self.assertEqual(composition.receive_click(
+            first_raw, first_signature, offer_ref=self.offer_ref,
+            now=self.now), "SELECTED")
+        self.assertEqual(composition.process_confirmed_once(), Outcome.DENIED)
+        selected = self.offers.current(self.offer_ref)
+        second_token = build_confirmation_menu(
+            selected.offer, selected.selected_slot,
+            selected.selection_event_digest,
+            digest_key=self.digest_key, now=self.now)["choice_ids"][0]
+        second_raw, second_signature = self.signed_message(
+            second_token, "wamid.TEST.composed.second")
+        self.assertEqual(composition.receive_click(
+            second_raw, second_signature, offer_ref=self.offer_ref,
+            now=self.now), "CONFIRMED_CLICK")
+        self.assertEqual(composition.process_confirmed_once(), Outcome.CONFIRMED)
+        self.assertEqual(composition.process_confirmed_once(), Outcome.CONFIRMED)
+        self.assertEqual(self.google.posts, 1)
+        self.assertEqual(self.booking_count(), 1)
+        self.assertEqual(composition.hold_once(), "HELD")
+        self.assertEqual(composition.process_confirmed_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 1)
+
+    def test_private_composition_disabled_by_default(self):
+        from scripts.v6_private_run_controller import V6RunController
+        from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id: self.phone_id},
+            test_phone_number_id=self.phone_id,
+            allowed_sender=self.allowed_sender, digest_key=self.digest_key,
+            enabled=True)
+        run_control = V6RunController(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id,
+            operator_start_authority=lambda _: True,
+            operator_stop_authority=lambda _: True)
+        composition = V6PrivatePilotComposition(
+            run_controller=run_control, offer_store=self.offers,
+            ingress=ingress, executor=self.executor)
+        self.assertEqual(composition.start_once(), "DENIED")
+        self.assertEqual(composition.process_confirmed_once(), Outcome.DENIED)
+        self.assertEqual(composition.hold_once(), "DENIED")
+        self.assertEqual(self.google.posts, 0)
+
     def test_no_booking_before_both_clicks(self):
         self.assertEqual(self.executor.run_once(), Outcome.DENIED)
         self.assertEqual(self.click_first(), "SELECTED")
