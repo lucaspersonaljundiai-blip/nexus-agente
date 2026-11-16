@@ -57,7 +57,7 @@ class V6ScopedOfferApproval:
                         or not self.busy.covers(slot.start, slot.end)):
                     return False
                 slots[slot.slot_id] = slot
-            if (len(offer.options) > 8
+            if (not 1 <= len(offer.options) <= 8
                     or len({slot for slot, _ in offer.options}) !=
                     len(offer.options)):
                 return False
