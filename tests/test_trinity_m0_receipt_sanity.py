@@ -218,5 +218,22 @@ class ReceiptSanityTest(unittest.TestCase):
         self.assertEqual(result["classification"], "INCOMPLETE")
         self.assertIn("invalid_optional_operation_ref", result["issues"])
 
+
+class ExtremeTimestampRegressionTest(unittest.TestCase):
+    def test_maximum_iso_timestamp_fails_closed_not_exception(self):
+        # A legal datetime.max plus the advertised TTL overflows Python's
+        # datetime. The checker should classify the packet, never crash.
+        packet = fixture()
+        maximum = "9999-12-31T23:59:59+00:00"
+        for event in packet["events"][3:]:
+            event["occurred_at_utc"] = maximum
+        packet["events"][3]["expires_at_utc"] = maximum
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("offer_expiry_mismatch_300s", result["issues"])
+        self.assertFalse(result["m0_homologated"])
+
+
+
 if __name__ == "__main__":
     unittest.main()
