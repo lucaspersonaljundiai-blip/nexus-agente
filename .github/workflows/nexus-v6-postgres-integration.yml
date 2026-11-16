@@ -71,7 +71,9 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:16
+        # Match the PostgreSQL 18 engine of the isolated Render TEST datastore.
+        # Historical PostgreSQL 16 disposable test runs remain archived in CI.
+        image: postgres:18
         env:
           POSTGRES_USER: nexus_v6_ci
           POSTGRES_PASSWORD: disposable_ci_password_only
