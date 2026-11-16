@@ -96,7 +96,7 @@ def inspect(connection):
             # This is PostgreSQL metadata only. Never read V6 tables, any
             # patient row, credentials, policies or authorization grants.
             # The exact read-only database/session identity was checked above.
-            cur.execute("""SELECT
+            cur.execute("""SELECT 
                 to_regnamespace('nexus_v6_test') IS NOT NULL,
                 EXISTS(SELECT 1 FROM pg_catalog.pg_roles
                        WHERE rolname='nexus_v6_runtime'),
