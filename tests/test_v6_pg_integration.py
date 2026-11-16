@@ -90,6 +90,16 @@ class V6PostgresIntegrationTests(unittest.TestCase):
         self.assertEqual(self.store.claim_once(self.req), "DENIED")
         self.assertFalse(self.store.mark_write_attempt_once(self.req))
 
+    def test_oversized_test_window_cannot_claim_or_write(self):
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET closes_at=CLOCK_TIMESTAMP()+INTERVAL '24 hours',
+                    authority_until=CLOCK_TIMESTAMP()+INTERVAL '25 hours'
+                WHERE run_id=%s""", (self.req.run_id,))
+        self.assertFalse(self.store.authorize_under_lock(self.req))
+        self.assertEqual(self.store.claim_once(self.req), "DENIED")
+        self.assertFalse(self.store.mark_write_attempt_once(self.req))
+
     def test_competing_workers_only_one_reserves_slot(self):
         requests = [
             Request(self.req.run_id, self.req.clinic_id,
