@@ -18,6 +18,7 @@ on:
       - 'scripts/v6_existing_whatsapp_choice_bridge.py'
       - 'scripts/v6_whatsapp_confirmation.py'
       - 'scripts/v6_pg_offer_store.py'
+      - 'scripts/v6_pg_meta_outbox.py'
       - 'scripts/v6_private_confirmed_executor.py'
       - 'scripts/v6_fresh_prewrite_availability.py'
       - 'tests/test_v6_fresh_prewrite_availability.py'
