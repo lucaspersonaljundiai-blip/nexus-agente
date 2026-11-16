@@ -74,6 +74,8 @@ class V6PgStore:
                 or any(type(t) is not datetime or t.tzinfo is None
                        for t in (opens, closes, authority, now))
                 or not opens <= now < closes <= authority
+                or closes - opens > timedelta(hours=1)
+                or authority - closes > timedelta(hours=2)
                 or state != "RUNNING" or relay is not True
                 or consent is not True or exclusive is not True):
             return None
