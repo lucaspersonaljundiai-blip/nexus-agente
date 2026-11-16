@@ -10,7 +10,7 @@
 - **Falhas de entrega (históricas, trilha separada):** Madero, DSN `550 5.7.1` em thread original [link](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a5ffb38a135b); Eccho, DSN de destinatário inexistente em [notificação separada](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a71147017c21). **Ommed**, devolução de `partners@ommed.com`, pertence à campanha suplementar **#67**, NÃO aos 50 envios da #180. Sem reenvio para esses canais sem correção comprovada.
 - **Interpretação correta:** `SENT=50` é submissão, não entrega, visualização, abertura de conversa ou interesse. `Interessados confirmados=0`; `Negativas humanas históricas=1`; `Bounces desta campanha conhecidos=2`. Não confundir patrocínios com abordagens de clínicas ou de parceiros #168.
 
-## Resultado 2 — quatro prioridades já existentes reverificadas em fontes oficiais (não leads novos)
+## Resultado 2 — cinco prioridades já existentes reverificadas em fontes oficiais (não leads novos)
 
 | ID existente | Fonte primária revisitada nesta rodada | Evidência publicamente observável | Decisão |
 |---|---|---|---|
