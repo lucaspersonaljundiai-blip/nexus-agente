@@ -5,9 +5,8 @@ No Render secrets, network-to-Render, live Google or Meta calls.
 import contextlib
 import io
 import os
+import secrets
 import unittest
-from pathlib import Path
-from unittest.mock import patch
 
 from scripts import v6_private_schema_installer as installer
 
@@ -68,11 +67,35 @@ class V6PrivateSchemaInstallerIntegration(unittest.TestCase):
             expected_owner="nexus_v6_ci",
             schema=schema.decode(), grants=grants.decode()))
         from scripts.v6_private_db_readiness import inspect_private_v6_db
-        runtime = lambda: psycopg.connect(
-            dsn, autocommit=False, connect_timeout=5,
-            options="-c role=nexus_v6_runtime")
-        report = inspect_private_v6_db(
-            runtime, expected_database="nexus_v6_ci")
+        # SET ROLE can prove privileges without proving that the runtime
+        # identity can authenticate. Exercise an actual TCP/SCRAM login
+        # with a generated password on disposable CI PostgreSQL ONLY.
+        from psycopg import sql
+        password = secrets.token_urlsafe(32)
+        with connect() as conn:
+            conn.execute(sql.SQL(
+                "ALTER ROLE nexus_v6_runtime PASSWORD {}"
+            ).format(sql.Literal(password)))
+        try:
+            def runtime():
+                return psycopg.connect(
+                    host="localhost", port=5432, dbname="nexus_v6_ci",
+                    user="nexus_v6_runtime", password=password,
+                    autocommit=False, connect_timeout=5)
+            try:
+                with runtime() as conn:
+                    self.assertEqual(conn.execute(
+                        "SELECT current_user, session_user"
+                    ).fetchone(), ("nexus_v6_runtime", "nexus_v6_runtime"))
+            except psycopg.OperationalError:
+                self.fail("Disposable runtime LOGIN failed without exposing credentials")
+            report = inspect_private_v6_db(
+                runtime, expected_database="nexus_v6_ci")
+        finally:
+            # Test database is ephemeral; clear even this synthetic password
+            # before the remaining integration tests exercise SET ROLE.
+            with connect() as conn:
+                conn.execute("ALTER ROLE nexus_v6_runtime PASSWORD NULL")
         self.assertTrue(report["ready_for_review"], report)
         self.assertFalse(report["google_oauth_verified"])
         self.assertFalse(report["meta_delivery_verified"])
