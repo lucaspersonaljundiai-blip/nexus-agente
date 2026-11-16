@@ -139,6 +139,31 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
             self.slot_start+timedelta(minutes=30))
         self.google = FakeGoogle(self.intent)
         self.approved = [True]
+        self.busy_blockers = ()
+        self.google_busy_reads = [0]
+
+        from scripts.v6_fresh_prewrite_availability import (
+            V6FinalSlotReadAuthority)
+        from nexus_integrado.nexus_adaptacao.rules import Slot
+        from nexus_integrado.nexus_adaptacao.google_readonly import (
+            GoogleBusySnapshot)
+
+        def freshly_read_busy(calendar, professional, unit, start, end):
+            self.google_busy_reads[0] += 1
+            return GoogleBusySnapshot(
+                calendar, professional, unit, start, end,
+                datetime.now(timezone.utc), self.busy_blockers,
+                "synthetic-fresh-busy")
+
+        final_availability = V6FinalSlotReadAuthority(
+            trusted_slot=Slot(
+                self.slot_id, "dentistry-ci", "ci-professional", "ci-unit",
+                self.slot_start, self.slot_start+timedelta(minutes=30),
+                source_version="ci-rules-v1"),
+            calendar_id=self.calendar_id,
+            clock=lambda: datetime.now(timezone.utc),
+            read_busy_fresh=freshly_read_busy,
+            local_authority=lambda *args: self.approved[0])
         grant = TestCalendarGrant(
             self.clinic_id, self.calendar_id, "ci-professional", "ci-unit",
             self.now+timedelta(minutes=50), "fake-ci-token-not-real-credentials",
@@ -157,7 +182,8 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
             candidate=candidate, intent_for_request=lambda req: self.intent,
             professional_authority=lambda req, proof:
                 self.approved[0] and proof.state == "CONFIRMED",
-            offer_ref=self.offer_ref, enabled=True)
+            offer_ref=self.offer_ref,
+            final_slot_authority=final_availability, enabled=True)
 
     def click_first(self):
         return self.offers.record_selection(V6SelectedSlot(
