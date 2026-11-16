@@ -152,6 +152,111 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertEqual(self.claim(ref="invalid space"), "DENIED")
         self.assertEqual(len(self.row()), 0)
 
+    def sender(self, *, deliver=True):
+        from scripts.v6_private_meta_menu_sender import V6PrivateMenuSender
+        from scripts.v6_meta_test_transport import V6MetaTestTransport
+        from scripts.v6_pg_offer_store import V6PgOfferStore
+        from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
+            TEST_PHONE_ID)
+        self.http_calls = []
+
+        class Accepted:
+            def __init__(self, index):
+                self.status = 200
+                self.index = index
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def read(self, n):
+                return json.dumps({
+                    "messages": [{"id": "wamid.TEST." + str(self.index)}]
+                }).encode("utf-8")
+
+        def opener(request, *, timeout):
+            self.http_calls.append(request)
+            if not deliver:
+                raise OSError("simulated Meta outage")
+            self.assertEqual(request.get_method(), "POST")
+            self.assertTrue(request.full_url.startswith(
+                "https://graph.facebook.com/v22.0/"+TEST_PHONE_ID+"/messages"))
+            payload = json.loads(request.data)
+            self.assertEqual(payload["to"], "5511999999999")
+            self.assertEqual(payload["interactive"]["type"], "button")
+            self.assertNotIn("attendees", payload)
+            return Accepted(len(self.http_calls))
+
+        meta = V6MetaTestTransport(
+            access_token="fabricated-meta-token-"+"k"*50,
+            graph_version="v22.0",
+            test_phone_number_id=TEST_PHONE_ID,
+            allowed_recipient="5511999999999",
+            opener=opener, enabled=True)
+        offers = V6PgOfferStore(
+            self.runtime, run_id=self.run, clinic_id=self.clinic,
+            sender_digest=self.sender)
+        return V6PrivateMenuSender(
+            offers=offers, outbox=self.outbox,
+            meta=meta, digest_key=b"ci-digest-"+b"x"*32,
+            allowed_recipient="5511999999999",
+            clock=lambda: datetime.now(timezone.utc),
+            operator_authority=lambda binding, snapshot, kind:
+                self.authorized[0] and binding == (
+                    self.run, self.clinic, self.sender),
+            enabled=True)
+
+    def test_first_and_second_real_meta_payloads_have_one_attempt_each(self):
+        sender = self.sender()
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(len(self.http_calls), 1)
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET state='SELECTED',selected_slot='slot-ci',
+                    selection_event_digest=%s
+                WHERE run_id=%s""", ("b"*64, self.run))
+        self.assertEqual(sender.send_confirmation_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        self.assertEqual(sender.send_confirmation_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(len(self.http_calls), 2)
+        self.assertEqual([r[1] for r in self.row()], ["SLOT", "CONFIRM"]
+                         if False else sorted(["SLOT", "CONFIRM"]))
+        self.assertTrue(all(row[2]=="ACCEPTED" for row in self.row()))
+        self.assertTrue(all(len(row[3])==64 for row in self.row()))
+
+    def test_post_claim_revocation_prevents_network_and_does_not_retry(self):
+        sender = self.sender()
+        self.outbox.permit_post = lambda **_: False
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "DENIED_NO_RETRY")
+        self.assertEqual(len(self.http_calls), 0)
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(self.row()[0][2], "REJECTED")
+
+    def test_meta_timeout_cannot_trigger_retry(self):
+        sender = self.sender(deliver=False)
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "UNKNOWN_NO_RETRY")
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(len(self.http_calls), 1)
+        self.assertEqual(self.row()[0][2], "UNKNOWN")
+
+    def test_unconsented_run_never_calls_meta(self):
+        sender = self.sender()
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET consent_current=FALSE WHERE run_id=%s""",
+                (self.run,))
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "DENIED")
+        self.assertEqual(len(self.http_calls), 0)
+        self.assertEqual(self.row(), [])
+
     def test_runtime_cannot_delete_outbox_or_change_run(self):
         with self.runtime() as conn:
             allowed = conn.execute("""SELECT
