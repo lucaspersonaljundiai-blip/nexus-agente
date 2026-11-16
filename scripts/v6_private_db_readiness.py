@@ -26,7 +26,7 @@ REQUIRED_UNIQUE_INDEXES = {
     "runs_pkey", "v6_one_unclosed_run_per_calendar", "bookings_pkey",
     "bookings_clinic_id_calendar_id_slot_id_key",
     "leases_pkey", "offers_pkey", "v6_one_offer_per_sender",
-    "outbound_attempts_pkey",
+    "outbound_attempts_pkey", "v6_one_menu_per_offer_kind",
 }
 
 
