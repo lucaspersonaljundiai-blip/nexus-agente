@@ -71,9 +71,15 @@ def run(*, environ=None, connect_factory=None, output=None):
                 import psycopg
                 dsn = env["NEXUS_V6_PRIVATE_DATABASE_URL"]
 
+                # Require encrypted private PostgreSQL transport.
+                # Preserve an explicitly stronger verify-ca/verify-full mode.
+                tls_mode = parse_qs(urlsplit(dsn).query).get(
+                    "sslmode", ["require"])[0]
+
                 def connect_factory():
                     return psycopg.connect(
-                        dsn, autocommit=False, connect_timeout=5)
+                        dsn, autocommit=False, connect_timeout=5,
+                        sslmode=tls_mode)
             inspected = inspect_private_v6_db(
                 connect_factory, expected_database=EXPECTED_DATABASE)
             # Only known booleans are permitted in logs; no DSN, SQL or
