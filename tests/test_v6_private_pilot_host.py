@@ -1,10 +1,12 @@
 """No-provider unit tests for the private host state machine."""
 import unittest
+from unittest.mock import MagicMock
 from types import SimpleNamespace
 
 from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
 from scripts.v6_private_pilot_host import V6PrivatePilotHost, Tick
 from scripts.v6_independent_booking import Outcome
+from scripts.v6_private_run_controller import V6RunController
 
 
 class FakeOffers:
@@ -123,6 +125,61 @@ class HostTests(unittest.TestCase):
                 current_operator_authority=lambda *args: True,
                 enabled=True)
 
+    def containment_host(self, controller_authority):
+        binding = self.pilot._run._binding
+        self.stop_allowed = True
+        conn = MagicMock()
+        conn.autocommit = False
+        conn.__enter__.return_value = conn
+        cur = conn.cursor.return_value
+        cur.fetchone.side_effect = [
+            (None, None, None, "RUNNING", True, None, None, None),
+            (binding[0],),
+        ]
+        self.pilot._run = V6RunController(
+            lambda: conn, run_id=binding[0], clinic_id=binding[1],
+            calendar_id=binding[2], operator_start_authority=lambda b: False,
+            operator_stop_authority=controller_authority)
+        self.pilot.hold_once = self.pilot._run.hold_once
+        host = V6PrivatePilotHost(
+            self.pilot, offer_ref="offer-ci", enabled=True,
+            current_operator_authority=lambda *args: self.allowed,
+            current_stop_authority=lambda b, ref:
+                self.stop_allowed and b == binding and ref == "offer-ci")
+        return host, cur
+
+    def test_revoked_start_still_allows_authenticated_stop(self):
+        self.allowed = False
+        host, cur = self.containment_host(lambda binding: True)
+        self.assertEqual(host.start_once(), "DENIED")
+        self.assertEqual(host.tick_once().step, Tick.DENIED)
+        self.assertEqual(host.hold_once(), "HELD")
+        self.assertIn("fence_state='HOLD'", cur.execute.call_args.args[0])
+        self.assertEqual(sum(self.counts.values()), 0)
+
+    def test_start_authority_cannot_substitute_for_stop(self):
+        host, cur = self.containment_host(lambda binding: True)
+        self.stop_allowed = False
+        self.assertEqual(host.hold_once(), "DENIED")
+        cur.execute.assert_not_called()
+
+    def test_stop_revoked_under_lock_prevents_update(self):
+        checks = iter((True, False))
+        host, cur = self.containment_host(lambda binding: next(checks))
+        self.assertEqual(host.hold_once(), "DENIED")
+        self.assertEqual(cur.execute.call_count, 1)
+        self.assertIn("FOR UPDATE", cur.execute.call_args.args[0])
+
+    def test_wrong_run_binding_denies_stop_before_sql(self):
+        host, cur = self.containment_host(lambda binding: True)
+        self.pilot._run._binding = ("nia-v6-other-run", "clinic-ci", "calendar-ci")
+        self.assertEqual(host.hold_once(), "DENIED")
+        cur.execute.assert_not_called()
+
+    def test_missing_stop_authority_denies(self):
+        self.assertEqual(self.host.hold_once(), "DENIED")
+
 
 if __name__ == "__main__":
     unittest.main()
+
