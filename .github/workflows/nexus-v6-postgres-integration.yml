@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/v6_pg_ledger.py'
       - 'scripts/v6_private_run_controller.py'
+      - 'scripts/v6_private_pilot_composition.py'
       - 'scripts/v6_private_db_readiness.py'
       - 'scripts/v6_pg_offer_store.py'
       - 'scripts/v6_private_confirmed_executor.py'
@@ -29,6 +30,7 @@ on:
     paths:
       - 'scripts/v6_pg_ledger.py'
       - 'scripts/v6_private_run_controller.py'
+      - 'scripts/v6_private_pilot_composition.py'
       - 'scripts/v6_private_db_readiness.py'
       - 'scripts/v6_pg_offer_store.py'
       - 'scripts/v6_private_confirmed_executor.py'
