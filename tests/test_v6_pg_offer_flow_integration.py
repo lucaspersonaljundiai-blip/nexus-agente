@@ -44,7 +44,7 @@ class V6PgOfferFlowTests(unittest.TestCase):
         self.options = [[self.slot, "2026-11-16T09:00:00+00:00"],
                         ["ci-slot-2", "2026-11-16T10:00:00+00:00"]]
         with self.connect() as conn:
-            conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
+            conn.execute("""TRUNCATE nexus_v6_test.outbound_attempts, nexus_v6_test.offers, nexus_v6_test.leases,
                              nexus_v6_test.bookings, nexus_v6_test.runs""")
             conn.execute("""INSERT INTO nexus_v6_test.runs
                     (run_id, clinic_id, calendar_id, opens_at, closes_at,
