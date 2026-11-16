@@ -1,0 +1,37 @@
+name: V6 receipt incremental PostgreSQL
+on:
+  pull_request:
+    paths:
+      - 'scripts/v6_*'
+      - 'migrations/v6_booking_receipt_phase.sql'
+      - 'tests/test_v6_receipt_pg.py'
+      - '.github/workflows/nexus-v6-receipt-incremental.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receipt-pg18:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: nexus_inbox_teste
+          POSTGRES_PASSWORD: synthetic-disposable-ci-only
+          POSTGRES_DB: nexus_whatsapp_inbox_teste
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      V6_RECEIPT_DISPOSABLE: 'YES'
+      V6_RECEIPT_TEST_DSN: postgresql://nexus_inbox_teste:synthetic-disposable-ci-only@localhost:5432/nexus_whatsapp_inbox_teste
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'psycopg[binary]==3.2.13'
+      - run: python -m unittest discover -s tests -p test_v6_receipt_pg.py -v
+      - run: python -m unittest discover -s tests -p test_v6_booking_receipt.py -v
+      - run: python -m unittest discover -s tests -p test_v6_meta_test_transport.py -v

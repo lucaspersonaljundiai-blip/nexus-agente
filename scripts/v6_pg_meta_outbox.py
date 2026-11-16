@@ -75,7 +75,7 @@ class V6PgMetaOutbox:
                 or consent is not True or exclusive is not True):
             return False
         cur.execute("""SELECT state,expires_at,selected_slot,
-                          selection_event_digest
+                          selection_event_digest,confirmation_event_digest
                        FROM nexus_v6_test.offers
                        WHERE run_id=%s AND clinic_id=%s
                          AND sender_digest=%s AND offer_ref=%s
@@ -83,10 +83,31 @@ class V6PgMetaOutbox:
         offer = cur.fetchone()
         if (not offer or type(offer[1]) is not datetime
                 or offer[1].tzinfo is None
-                or offer[1]-now <= timedelta(seconds=30)):
+                or (kind != "RECEIPT"
+                    and offer[1]-now <= timedelta(seconds=30))):
             return False
         if kind == "SLOT":
             return offer[0] == "OFFERED" and offer[2] is None
+        if kind == "RECEIPT":
+            if (offer[0] != "CONFIRMED" or type(offer[2]) is not str
+                    or type(offer[3]) is not str or type(offer[4]) is not str
+                    or not _DIGEST.fullmatch(offer[3])
+                    or not _DIGEST.fullmatch(offer[4])
+                    or offer[3] == offer[4]):
+                return False
+            identity = "\0".join((run, clinic, sender, offer_ref, offer[2]))
+            operation = "v6-" + hashlib.sha256(identity.encode()).hexdigest()
+            # Same operation, same calendar, durable independently verified
+            # Google receipt. Selection or POST alone never permits this phase.
+            cur.execute("""SELECT b.event_id FROM nexus_v6_test.bookings b
+                JOIN nexus_v6_test.runs r ON r.run_id=b.run_id
+                WHERE b.run_id=%s AND b.clinic_id=%s AND r.clinic_id=%s
+                  AND b.calendar_id=r.calendar_id AND b.operation_ref=%s
+                  AND b.slot_id=%s AND b.state='CONFIRMED'
+                  AND b.event_id IS NOT NULL FOR SHARE OF b""",
+                (run, clinic, clinic, operation, offer[2]))
+            receipt = cur.fetchone()
+            return bool(receipt and type(receipt[0]) is str and receipt[0])
         return (kind == "CONFIRM" and offer[0] == "SELECTED"
                 and type(offer[2]) is str
                 and type(offer[3]) is str
@@ -98,7 +119,7 @@ class V6PgMetaOutbox:
         if (self._enabled is not True or type(offer_ref) is not str
                 or not _REF.fullmatch(offer_ref)
                 or type(message_ref) is not str or not _REF.fullmatch(message_ref)
-                or menu_kind not in ("SLOT", "CONFIRM")
+                or menu_kind not in ("SLOT", "CONFIRM", "RECEIPT")
                 or type(payload_digest) is not str
                 or not _DIGEST.fullmatch(payload_digest)):
             return "DENIED"
@@ -143,7 +164,7 @@ class V6PgMetaOutbox:
         if (self._enabled is not True
                 or type(offer_ref) is not str or not _REF.fullmatch(offer_ref)
                 or type(message_ref) is not str or not _REF.fullmatch(message_ref)
-                or menu_kind not in ("SLOT", "CONFIRM")
+                or menu_kind not in ("SLOT", "CONFIRM", "RECEIPT")
                 or type(payload_digest) is not str
                 or not _DIGEST.fullmatch(payload_digest)):
             return False
@@ -185,7 +206,7 @@ class V6PgMetaOutbox:
         if (self._enabled is not True
                 or type(offer_ref) is not str or not _REF.fullmatch(offer_ref)
                 or type(message_ref) is not str or not _REF.fullmatch(message_ref)
-                or menu_kind not in ("SLOT", "CONFIRM")
+                or menu_kind not in ("SLOT", "CONFIRM", "RECEIPT")
                 or type(payload_digest) is not str or not _DIGEST.fullmatch(payload_digest)
                 or not callable(operator_authority) or not callable(send)):
             return None
@@ -276,3 +297,4 @@ class V6PgMetaOutbox:
                 return row[0] if row is not None else None
         except Exception:
             return None
+

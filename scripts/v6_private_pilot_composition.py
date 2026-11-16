@@ -96,6 +96,12 @@ class V6PrivatePilotComposition:
         return (self._executor.run_once()
                 if self._enabled else Outcome.DENIED)
 
+    def send_booking_receipt_once(self, offer_ref):
+        """Explicit private step; independently gated by persisted receipt."""
+        return (self._menu_sender.send_booking_receipt_once(offer_ref)
+                if self._enabled and self._menu_sender is not None
+                else "DENIED")
+
     def hold_once(self):
         # Fail-closed for subsequent writes; pending remote effects remain
         # in PostgreSQL and need reconciliation, not blind retries.
@@ -107,3 +113,4 @@ class V6PrivatePilotComposition:
         if not self._enabled or self._reconciler is None:
             return "DENIED"
         return self._reconciler.reconcile_once()
+
