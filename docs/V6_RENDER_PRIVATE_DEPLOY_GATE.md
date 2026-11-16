@@ -140,7 +140,7 @@ A imagem de apresentação tem hash e tamanho pinned em `nia_welcome_image.py`, 
 
 - Ambiente privado de teste autenticado pelo operador (não webhook, navegador público, CI com credenciais Render, V5 ou produção).
 - `NEXUS_V6_PRIVATE_SCHEMA_INSTALL=YES`, `NEXUS_V6_MIGRATION_ADMIN_DSN` em segredo do backend (somente host interno `dpg-dbqggalbedkc73dhkn30-a[.internal]`, banco `nexus_whatsapp_inbox_teste`, proprietário `nexus_inbox_teste`, TLS pelo menos `require`).
-- Papel PostgreSQL **preexistente** `nexus_v6_runtime` e sem privilégios elevados ou herança de conta administrativa. O bootstrap não cria logins, senhas ou papéis.
+- Papel PostgreSQL **preexistente com LOGIN** `nexus_v6_runtime`, senha gerenciada exclusivamente como segredo do executor privado, e sem privilégios elevados ou herança de conta administrativa. Um papel `NOLOGIN`, mesmo que funcione com `SET ROLE` em testes, **é recusado** antes do DDL porque não consegue autenticar a sondagem privada real. O bootstrap não cria logins, senhas ou papéis; o exemplo de CI usa `LOGIN` sem senha e não representa credencial de produção.
 - Revisão independente das duas migrações; o operador calcula o SHA256 combinado por `approved_manifest_digest(*reviewed_sql_files())` depois de conferir o conteúdo e define `NEXUS_V6_REVIEWED_SQL_SHA256` **apenas no ambiente privado**. Arquivo alterado após a revisão falha fechado.
 - Python com driver `psycopg[binary]==3.2.13` instalado nesse **executor privado**. O standby web gratuito atual instala somente Gunicorn, portanto não executa esse comando automaticamente.
 
