@@ -7,7 +7,7 @@ A positive result is DATABASE ONLY: never treat it as OAuth/Meta/deploy grant.
 """
 from contextlib import closing
 
-REQUIRED_TABLES = ("runs", "bookings", "leases", "offers")
+REQUIRED_TABLES = ("runs", "bookings", "leases", "offers", "outbound_attempts")
 REQUIRED_COLUMNS = {
     "runs": {"run_id", "clinic_id", "calendar_id", "fence_state",
              "relay_enabled", "consent_current", "calendar_exclusive",
@@ -18,11 +18,15 @@ REQUIRED_COLUMNS = {
     "offers": {"run_id", "offer_ref", "sender_digest", "expires_at",
                "state", "selected_slot", "selection_event_digest",
                "confirmation_event_digest"},
+    "outbound_attempts": {"run_id", "clinic_id", "sender_digest",
+                         "offer_ref", "message_ref", "menu_kind",
+                         "payload_digest", "state", "provider_digest"},
 }
 REQUIRED_UNIQUE_INDEXES = {
     "runs_pkey", "v6_one_unclosed_run_per_calendar", "bookings_pkey",
     "bookings_clinic_id_calendar_id_slot_id_key",
     "leases_pkey", "offers_pkey", "v6_one_offer_per_sender",
+    "outbound_attempts_pkey",
 }
 
 
