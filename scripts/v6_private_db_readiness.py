@@ -152,13 +152,21 @@ def inspect_private_v6_db(connect, *, expected_database):
                     cur.execute("""SELECT EXISTS (
                         SELECT 1
                         FROM pg_default_acl d
-                        JOIN pg_namespace n ON n.oid=d.defaclnamespace
+                        LEFT JOIN pg_namespace n
+                          ON n.oid=d.defaclnamespace
                         CROSS JOIN LATERAL aclexplode(d.defaclacl) a
-                        WHERE n.nspname='nexus_v6_test'
+                        WHERE (d.defaclnamespace=0
+                               OR n.nspname='nexus_v6_test')
                           AND d.defaclobjtype='r'
-                          AND (a.grantee=0 OR a.grantee=(
-                              SELECT oid FROM pg_roles
-                              WHERE rolname=current_user))
+                          AND (a.grantee=0
+                               OR a.grantee=(
+                                   SELECT oid FROM pg_roles
+                                   WHERE rolname=current_user)
+                               OR (a.grantee<>0 AND
+                                   pg_has_role(
+                                     (SELECT oid FROM pg_roles
+                                      WHERE rolname=current_user),
+                                     a.grantee, 'USAGE')))
                     )""")
                     inherited_default = cur.fetchone()
                     if not inherited_default or inherited_default[0] is not False:
