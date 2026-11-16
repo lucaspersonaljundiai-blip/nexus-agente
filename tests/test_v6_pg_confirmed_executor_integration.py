@@ -244,6 +244,106 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.booking_count(), 1)
         self.assertEqual(self.google.posts, 1)
 
+
+    def make_held_attempt(self, *, write_attempted=True):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        self.assertEqual(self.ledger.claim_once(self.req), "CLAIMED")
+        if write_attempted:
+            self.assertTrue(self.ledger.mark_write_attempt_once(self.req))
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET fence_state='HOLD', relay_enabled=FALSE,
+                    closes_at=CLOCK_TIMESTAMP()-INTERVAL '1 second'
+                WHERE run_id=%s""", (self.run_id,))
+            conn.execute("""UPDATE nexus_v6_test.offers
+                SET expires_at=CLOCK_TIMESTAMP()-INTERVAL '1 second'
+                WHERE run_id=%s""", (self.run_id,))
+
+    def seed_matching_remote_event(self):
+        intent = self.intent
+        self.google.event = {
+            "id": intent.event_id, "etag": '"v1"',
+            "summary": "NEXUS - TESTE FICTICIO", "status": "confirmed",
+            "transparency": "opaque",
+            "extendedProperties": {"private": {
+                "nexusOwner": intent.owner,
+                "nexusIntent": intent.fingerprint}},
+            "start": {"dateTime": intent.start.isoformat()},
+            "end": {"dateTime": intent.end.isoformat()},
+        }
+
+    def expired_receipt_reader(self, *, approved=lambda req, proof: True):
+        from scripts.v6_private_receipt_reconciliation import (
+            V6ExpiredReceiptReconciler)
+        return V6ExpiredReceiptReconciler(
+            connect=self.connect_runtime,
+            ledger=self.ledger, candidate=self.executor._candidate,
+            intent_for_request=lambda req: self.intent,
+            offer_ref=self.offer_ref,
+            operator_reconcile_authority=approved,
+            enabled=True)
+
+    def test_expired_hold_reconciles_matching_event_without_second_post(self):
+        from scripts.v6_pg_lifecycle import V6PgLifecycle
+        self.make_held_attempt()
+        self.assertIsNone(self.offers.current(self.offer_ref))
+        self.seed_matching_remote_event()
+        reader = self.expired_receipt_reader()
+        self.assertEqual(reader.reconcile_once(), "VERIFIED")
+        self.assertEqual(reader.reconcile_once(), "VERIFIED")
+        self.assertEqual(self.google.posts, 0)
+        with self.connect() as conn:
+            receipt = conn.execute("""SELECT state,event_id
+                FROM nexus_v6_test.bookings WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+        self.assertEqual(receipt, ("CONFIRMED", self.intent.event_id))
+        lifecycle = V6PgLifecycle(self.connect)
+        self.assertTrue(lifecycle.close_resolved_once(self.run_id))
+        self.assertEqual(lifecycle.status(self.run_id)["fence_state"], "CLOSED")
+
+    def test_expired_hold_unknown_google_stays_pending_no_new_write(self):
+        self.make_held_attempt()
+        reader = self.expired_receipt_reader()
+        self.assertEqual(reader.reconcile_once(), "PENDING_RECONCILIATION")
+        self.assertEqual(self.google.posts, 0)
+        with self.connect() as conn:
+            receipt = conn.execute("""SELECT state,event_id
+                FROM nexus_v6_test.bookings WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+        self.assertEqual(receipt, ("WRITE_ATTEMPTED", None))
+
+    def test_expired_hold_mismatched_google_event_cannot_confirm(self):
+        self.make_held_attempt()
+        self.seed_matching_remote_event()
+        self.google.event["extendedProperties"]["private"]["nexusOwner"] = "wrong-owner"
+        self.assertEqual(self.expired_receipt_reader().reconcile_once(),
+                         "PENDING_RECONCILIATION")
+        self.assertEqual(self.google.posts, 0)
+
+    def test_expired_hold_revoked_operator_cannot_reconcile(self):
+        self.make_held_attempt()
+        self.seed_matching_remote_event()
+        self.assertEqual(self.expired_receipt_reader(
+            approved=lambda req, proof: False).reconcile_once(), "DENIED")
+        self.assertEqual(self.google.posts, 0)
+
+    def test_expired_hold_active_lease_blocks_receipt(self):
+        self.make_held_attempt()
+        self.seed_matching_remote_event()
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.leases
+                (run_id, lease_ref, state) VALUES
+                (%s, 'v6-io-ci-test-lease', 'ACTIVE')""", (self.run_id,))
+        self.assertEqual(self.expired_receipt_reader().reconcile_once(), "DENIED")
+        self.assertEqual(self.google.posts, 0)
+
+    def test_no_provider_attempt_cannot_be_reconciled(self):
+        self.make_held_attempt(write_attempted=False)
+        self.seed_matching_remote_event()
+        self.assertEqual(self.expired_receipt_reader().reconcile_once(), "DENIED")
+        self.assertEqual(self.google.posts, 0)
+
     def test_private_composition_wires_two_clicks_without_public_start(self):
         from scripts.v6_private_run_controller import V6RunController
         from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
