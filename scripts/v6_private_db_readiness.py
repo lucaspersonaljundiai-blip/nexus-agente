@@ -61,9 +61,12 @@ def inspect_private_v6_db(connect, *, expected_database):
                 with closing(conn.cursor()) as cur:
                     # First statement. Every subsequent query stays read only.
                     cur.execute("SET TRANSACTION READ ONLY")
-                    cur.execute("SELECT current_database()")
+                    cur.execute("SELECT current_database(), current_user, session_user")
                     row = cur.fetchone()
-                    if not row or row[0] != expected_database:
+                    # ACL-only checks do not prove direct runtime authentication:
+                    # SET ROLE can match current_user while session_user differs.
+                    if row != (expected_database, "nexus_v6_runtime",
+                               "nexus_v6_runtime"):
                         return result
                     result["db_binding_verified"] = True
                     cur.execute("SELECT to_regnamespace('nexus_v6_test') IS NOT NULL")
