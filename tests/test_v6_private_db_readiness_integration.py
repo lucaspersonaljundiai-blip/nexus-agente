@@ -39,6 +39,10 @@ class V6ReadinessIntegrationTests(unittest.TestCase):
         self.assertTrue(report["permissions_verified"])
         self.assertTrue(report["least_privilege_verified"])
         self.assertTrue(report["ready_for_review"])
+        with self.connect_runtime() as conn:
+            cur = conn.execute("""SELECT * FROM
+                nexus_v6_test.locked_run_state('nia-v6-nonexistent-ci')""")
+            self.assertEqual(cur.fetchall(), [])
         self.assertFalse(report["google_oauth_verified"])
         self.assertFalse(report["meta_delivery_verified"])
         self.assertFalse(report["v6_deployed"])

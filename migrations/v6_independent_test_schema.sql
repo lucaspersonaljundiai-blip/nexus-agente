@@ -29,6 +29,36 @@ CREATE UNIQUE INDEX IF NOT EXISTS v6_one_unclosed_run_per_calendar
   ON nexus_v6_test.runs (clinic_id, calendar_id)
   WHERE fence_state IN ('READY', 'RUNNING', 'HOLD');
 
+-- A narrow SECURITY DEFINER reader holds a row SHARE lock throughout
+-- the caller's current SQL transaction. This lets the runtime role verify
+-- consent/expiry without INSERT/UPDATE privileges on the protected runs table.
+-- Functions are default-executable by PUBLIC in PostgreSQL: revoke it.
+CREATE OR REPLACE FUNCTION nexus_v6_test.locked_run_state(p_run_id TEXT)
+RETURNS TABLE (
+  clinic_id TEXT,
+  calendar_id TEXT,
+  opens_at TIMESTAMPTZ,
+  closes_at TIMESTAMPTZ,
+  authority_until TIMESTAMPTZ,
+  fence_state TEXT,
+  relay_enabled BOOLEAN,
+  consent_current BOOLEAN,
+  calendar_exclusive BOOLEAN,
+  checked_at TIMESTAMPTZ
+)
+LANGUAGE SQL
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $$
+  SELECT r.clinic_id, r.calendar_id, r.opens_at, r.closes_at,
+         r.authority_until, r.fence_state, r.relay_enabled,
+         r.consent_current, r.calendar_exclusive, CLOCK_TIMESTAMP()
+  FROM nexus_v6_test.runs AS r
+  WHERE r.run_id = p_run_id
+  FOR SHARE OF r
+$$;
+REVOKE ALL ON FUNCTION nexus_v6_test.locked_run_state(TEXT) FROM PUBLIC;
+
 CREATE TABLE IF NOT EXISTS nexus_v6_test.bookings (
   run_id TEXT NOT NULL REFERENCES nexus_v6_test.runs(run_id),
   clinic_id TEXT NOT NULL,

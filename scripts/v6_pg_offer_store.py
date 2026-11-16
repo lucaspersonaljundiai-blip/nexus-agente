@@ -62,8 +62,8 @@ class V6PgOfferStore:
         cur.execute("""SELECT opens_at, closes_at, authority_until,
                     fence_state, relay_enabled, consent_current,
                     calendar_exclusive, CLOCK_TIMESTAMP()
-                    FROM nexus_v6_test.runs
-                    WHERE run_id=%s AND clinic_id=%s FOR SHARE""",
+                    FROM nexus_v6_test.locked_run_state(%s)
+                    WHERE clinic_id=%s""",
                     self._binding[:2])
         row = cur.fetchone()
         if row is None:

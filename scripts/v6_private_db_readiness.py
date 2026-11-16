@@ -67,6 +67,23 @@ def inspect_private_v6_db(connect, *, expected_database):
                     if not row or row[0] is not True:
                         return result
                     result["schema_present"] = True
+                    # Protected reader must be schema-owned and not public.
+                    cur.execute("""SELECT p.prosecdef,
+                            p.proowner <> (SELECT oid FROM pg_roles
+                                            WHERE rolname=current_user),
+                            has_function_privilege(current_user, p.oid, 'EXECUTE'),
+                            NOT EXISTS (
+                                SELECT 1 FROM aclexplode(
+                                  COALESCE(p.proacl, acldefault('f', p.proowner))) a
+                                WHERE a.grantee=0)
+                        FROM pg_proc p JOIN pg_namespace n
+                        ON n.oid=p.pronamespace
+                        WHERE n.nspname='nexus_v6_test'
+                          AND p.proname='locked_run_state'
+                          AND p.pronargs=1""")
+                    function_guard = cur.fetchone()
+                    if function_guard != (True, True, True, True):
+                        return result
                     cur.execute("""SELECT table_name, column_name
                         FROM information_schema.columns
                         WHERE table_schema='nexus_v6_test'""")
