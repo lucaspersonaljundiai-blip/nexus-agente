@@ -222,8 +222,8 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertEqual(sender.send_confirmation_once(self.offer_ref),
                          "ALREADY_ATTEMPTED")
         self.assertEqual(len(self.http_calls), 2)
-        self.assertEqual([r[1] for r in self.row()], ["SLOT", "CONFIRM"]
-                         if False else sorted(["SLOT", "CONFIRM"]))
+        self.assertEqual(sorted(r[1] for r in self.row()),
+                         ["CONFIRM", "SLOT"])
         self.assertTrue(all(row[2]=="ACCEPTED" for row in self.row()))
         self.assertTrue(all(len(row[3])==64 for row in self.row()))
 
