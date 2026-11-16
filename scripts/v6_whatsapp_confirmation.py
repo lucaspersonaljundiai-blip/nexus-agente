@@ -7,6 +7,7 @@ the confirmation atomically before ACK, and independently authorize Calendar.
 """
 from dataclasses import dataclass
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import hashlib
 import hmac
 import re
@@ -65,8 +66,22 @@ def build_confirmation_menu(offer: V6Offer, selected_slot: str,
     token = confirmation_choice_id(
         offer, selected_slot, selection_event_digest,
         digest_key=digest_key, now=now)
+    # The confirmation must display the *persisted* slot's actual ISO
+    # timestamp. Never use a caller-supplied display label or infer a time.
+    try:
+        raw_time = next(label for slot, label in offer.options
+                        if slot == selected_slot)
+        parsed = datetime.fromisoformat(raw_time)
+        if (parsed.tzinfo is None or parsed.utcoffset() is None
+                or parsed.microsecond or parsed.second
+                or parsed.utcoffset().total_seconds() % 60):
+            raise ValueError("Invalid persisted slot time")
+        brasilia = parsed.astimezone(ZoneInfo("America/Sao_Paulo"))
+        shown = brasilia.strftime("%d/%m/%Y %H:%M")
+    except (ValueError, TypeError, StopIteration, OverflowError):
+        raise V6IntakeRejected("V6 confirmation unavailable") from None
     return plan_interactive_menu(
-        "Confirma o horario de teste selecionado? Ainda nao foi agendado.",
+        f"Confirme: {shown} (horário de Brasília). Ainda não foi agendado.",
         (MenuChoice(token, "Confirmar horario"),))
 
 
