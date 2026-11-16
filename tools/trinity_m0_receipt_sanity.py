@@ -110,11 +110,31 @@ def inspect(packet: Any) -> dict[str, Any]:
     if missing:
         incomplete.add("missing_required_stages")
 
+    # A claim is committed before provider I/O, but V6's final CONFIRMED
+    # booking is committed AFTER verified Google readback (and may be
+    # reconciled after the offer TTL without another provider POST).
+    # Keep the legacy claim interpretation by default; opt into finalization
+    # semantics explicitly without changing M0's ten documentary stages.
+    booking = by_stage.get("booking_commit")
+    booking_phase = booking.get("commit_phase", "claim") if booking else "claim"
+    if booking_phase not in ("claim", "final_confirmed"):
+        incomplete.add("invalid_booking_commit_phase")
+
     # Only a documentary causality check. Sources, clocks, transaction order and
     # any external execution fence still require independent verification.
+    sequence = list(STAGES)
+    if booking_phase == "final_confirmed" and booking and "calendar_event_visible" in by_stage:
+        booked_at = _instant(booking.get("occurred_at_utc"))
+        visible_at = _instant(by_stage["calendar_event_visible"].get("occurred_at_utc"))
+        # Google readback and UI visibility can be observed on either side of
+        # the local final commit. Both must still follow revalidation and
+        # precede the final patient message.
+        if booked_at is not None and visible_at is not None and visible_at < booked_at:
+            index = sequence.index("booking_commit")
+            sequence[index], sequence[index + 1] = sequence[index + 1], sequence[index]
     ordered_instants = [
         (stage, _instant(by_stage[stage].get("occurred_at_utc")))
-        for stage in STAGES if stage in by_stage
+        for stage in sequence if stage in by_stage
     ]
     known_instants = [(stage, moment) for stage, moment in ordered_instants
                       if moment is not None]
@@ -154,10 +174,12 @@ def inspect(packet: Any) -> dict[str, Any]:
         if expires and times[2] and times[2] >= expires:
             # Fail closed at the exact expiry boundary, per #47.
             inconsistent.add("confirmation_at_or_after_expiry")
-        if expires and "booking_commit" in by_stage:
+        if expires and booking_phase != "final_confirmed" and "booking_commit" in by_stage:
             committed_at = _instant(by_stage["booking_commit"].get("occurred_at_utc"))
             if committed_at and committed_at >= expires:
-                # Confirmation before expiry cannot excuse a late commit (#47).
+                # Legacy claim/prewrite commit must precede expiry.
+                # A *final* confirmed booking after verified Google readback
+                # may be reconciled later; never confuse it with a new POST.
                 inconsistent.add("booking_commit_at_or_after_expiry")
 
     classification = ("INCONSISTENT" if inconsistent else
