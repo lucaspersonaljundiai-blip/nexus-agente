@@ -3,6 +3,7 @@
 Never use Render/production credentials in these fixtures.
 """
 import os
+import secrets
 import unittest
 from scripts.v6_private_db_readiness import inspect_private_v6_db
 
@@ -24,11 +25,44 @@ class V6ReadinessIntegrationTests(unittest.TestCase):
             self.fail("Only the exact disposable CI database is permitted")
         self.connect = lambda: psycopg.connect(
             dsn, autocommit=False, connect_timeout=5)
-        # Run the probe as the dedicated least-privilege role, not the
-        # database owner used only to create disposable CI fixtures.
+        # Authenticate over TCP as the actual restricted runtime role.
+        # SET ROLE alone is insufficient to establish session provenance.
+        from psycopg import sql
+        self._runtime_password = secrets.token_urlsafe(32)
+        with self.connect() as conn:
+            conn.execute(sql.SQL(
+                "ALTER ROLE nexus_v6_runtime PASSWORD {}"
+            ).format(sql.Literal(self._runtime_password)))
         self.connect_runtime = lambda: psycopg.connect(
-            dsn, autocommit=False, connect_timeout=5,
-            options="-c role=nexus_v6_runtime")
+            host="localhost", port=5432, dbname="nexus_v6_ci",
+            user="nexus_v6_runtime", password=self._runtime_password,
+            autocommit=False, connect_timeout=5)
+
+    def tearDown(self):
+        # Disposable CI only: never persist synthetic login credentials.
+        with self.connect() as conn:
+            conn.execute("ALTER ROLE nexus_v6_runtime PASSWORD NULL")
+
+    def test_reject_set_role_without_direct_runtime_authentication(self):
+        def owner_using_set_role():
+            return psycopg.connect(
+                os.environ["V6_TEST_DATABASE_DSN"],
+                autocommit=False, connect_timeout=5,
+                options="-c role=nexus_v6_runtime")
+        with owner_using_set_role() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT current_user, session_user").fetchone(),
+                ("nexus_v6_runtime", "nexus_v6_ci"))
+        report = inspect_private_v6_db(
+            owner_using_set_role, expected_database="nexus_v6_ci")
+        self.assertFalse(report["db_binding_verified"])
+        self.assertFalse(report["ready_for_review"])
+
+    def test_reject_database_owner_session(self):
+        report = inspect_private_v6_db(
+            self.connect, expected_database="nexus_v6_ci")
+        self.assertFalse(report["db_binding_verified"])
+        self.assertFalse(report["ready_for_review"])
 
     def test_schema_and_permissions_present_after_ci_migration(self):
         report = inspect_private_v6_db(
