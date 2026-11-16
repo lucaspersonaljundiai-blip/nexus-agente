@@ -535,6 +535,63 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(composition.hold_once(), "DENIED")
         self.assertEqual(self.google.posts, 0)
 
+    def test_google_slot_filled_after_two_clicks_never_marks_attempt(self):
+        from nexus_integrado.nexus_adaptacao.rules import Appointment
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        self.busy_blockers = (Appointment(
+            "other-operation", "synthetic", "ci-professional", "ci-unit",
+            self.slot_start+timedelta(minutes=5),
+            self.slot_start+timedelta(minutes=25)),)
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+        self.assertEqual(self.google_busy_reads[0], 1)
+        with self.connect() as conn:
+            row = conn.execute("""SELECT state,write_attempted_at
+                FROM nexus_v6_test.bookings WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+        self.assertEqual(row, ("CLAIMED", None))
+
+    def test_google_slot_filled_between_get_and_post_never_writes(self):
+        from nexus_integrado.nexus_adaptacao.rules import Appointment
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        gets = [0]
+        def external_booking_during_get(request):
+            if request.method != "GET":
+                return
+            gets[0] += 1
+            if gets[0] == 2:
+                # Provider's own deterministic event ID is still absent,
+                # but somebody else has occupied this exact time window.
+                self.busy_blockers = (Appointment(
+                    "concurrent-booking", "synthetic", "ci-professional",
+                    "ci-unit", self.slot_start,
+                    self.slot_start + timedelta(minutes=30)),)
+        self.google.on_request = external_booking_during_get
+        self.assertEqual(self.executor.run_once(), Outcome.PENDING)
+        self.assertEqual(gets[0], 2)
+        self.assertGreaterEqual(self.google_busy_reads[0], 2)
+        self.assertEqual(self.google.posts, 0)
+        with self.connect() as conn:
+            state = conn.execute("""SELECT state FROM
+                nexus_v6_test.bookings WHERE run_id=%s""",
+                (self.run_id,)).fetchone()[0]
+        self.assertEqual(state, "WRITE_ATTEMPTED")
+
+    def test_google_busy_read_failure_before_attempt_blocks_booking(self):
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(self.click_second(), "CONFIRMED_CLICK")
+        self.executor._availability._read = lambda *args: (
+            (_ for _ in ()).throw(OSError("Google not available")))
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+        with self.connect() as conn:
+            row = conn.execute("""SELECT state,write_attempted_at FROM
+                nexus_v6_test.bookings WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+        self.assertEqual(row, ("CLAIMED", None))
+
     def test_no_booking_before_both_clicks(self):
         self.assertEqual(self.executor.run_once(), Outcome.DENIED)
         self.assertEqual(self.click_first(), "SELECTED")
