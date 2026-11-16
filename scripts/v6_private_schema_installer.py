@@ -111,7 +111,11 @@ def install_atomically(connect, *, expected_database, expected_owner,
                                rolcreaterole,rolreplication,rolbypassrls
                                FROM pg_roles WHERE rolname='nexus_v6_runtime'""")
                 role = cur.fetchone()
-                if role is None or any(x is True for x in role[1:]):
+                # The private readiness probe must log in as this
+                # dedicated role. A NOLOGIN role can pass SET ROLE tests
+                # but cannot authenticate from the V6 private runner.
+                if (role is None or role[0] is not True
+                        or any(x is True for x in role[1:])):
                     raise V6InstallDenied("V6_SCHEMA_DENIED")
                 # A runtime that inherits ownership/admin rights is not
                 # a least-privileged role, even if explicit grants look safe.
