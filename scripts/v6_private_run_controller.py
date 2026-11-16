@@ -78,6 +78,13 @@ class V6RunController:
                         or now + timedelta(minutes=2) >= closes
                         or consent is not True or exclusive is not True):
                     return "DENIED"
+                # The first authority check can become stale before the
+                # PostgreSQL run lock is obtained. Revalidate while holding
+                # it, before returning ALREADY_RUNNING or changing state.
+                # The injected authority must be a bounded private check;
+                # never initiate provider HTTP/OAuth from this callback.
+                if self._start_authority(self._binding) is not True:
+                    return "DENIED"
                 if state == "RUNNING" and relay is True:
                     return "ALREADY_RUNNING"
                 if state != "READY" or relay is not False:
@@ -110,6 +117,10 @@ class V6RunController:
                 if row is None:
                     return "DENIED"
                 state, relay = row[3], row[4]
+                # STOP authority may also be revoked between preflight and
+                # the run-row lock. Never trust the earlier snapshot.
+                if self._stop_authority(self._binding) is not True:
+                    return "DENIED"
                 if state == "CLOSED":
                     return "ALREADY_CLOSED"
                 if state == "HOLD" and relay is False:
