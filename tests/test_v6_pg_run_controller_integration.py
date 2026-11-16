@@ -203,6 +203,51 @@ class V6PrivateRunControllerTests(unittest.TestCase):
         self.assertEqual(self.controller.start_once(), "STARTED")
         self.assertEqual(self.status(), ("RUNNING", True))
 
+    def test_expired_prior_offer_blocks_rearmed_ready_run(self):
+        """Administrative READY reset must not resurrect a used offer."""
+        self.insert_ready(consent=True, exclusive=True)
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.offers
+                (run_id,clinic_id,sender_digest,offer_ref,expires_at,options_json)
+                VALUES (%s,%s,%s,'ci-stale-offer',
+                        CLOCK_TIMESTAMP()-INTERVAL '5 minutes','[]'::jsonb)""",
+                (self.run_id, self.clinic, "a" * 64))
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
+    def test_prior_unknown_meta_outbound_blocks_rearmed_ready_run(self):
+        """Preserve unknown provider result; never reactivate same run."""
+        self.insert_ready(consent=True, exclusive=True)
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.offers
+                (run_id,clinic_id,sender_digest,offer_ref,expires_at,options_json)
+                VALUES (%s,%s,%s,'ci-outbound-offer',
+                        CLOCK_TIMESTAMP()+INTERVAL '5 minutes','[]'::jsonb)""",
+                (self.run_id, self.clinic, "a" * 64))
+            conn.execute("""INSERT INTO nexus_v6_test.outbound_attempts
+                (run_id,clinic_id,sender_digest,offer_ref,message_ref,
+                 menu_kind,payload_digest,state)
+                VALUES (%s,%s,%s,'ci-outbound-offer','ci-unknown-send',
+                        'SLOT',%s,'UNKNOWN')""",
+                (self.run_id, self.clinic, "a" * 64, "b" * 64))
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+        with self.connect() as conn:
+            self.assertEqual(conn.execute("""SELECT state FROM
+                nexus_v6_test.outbound_attempts WHERE run_id=%s""",
+                (self.run_id,)).fetchone()[0], "UNKNOWN")
+
+    def test_released_lease_marks_run_as_used(self):
+        """Even a released provider lease forbids rearming a used run."""
+        self.insert_ready(consent=True, exclusive=True)
+        with self.connect() as conn:
+            conn.execute("""INSERT INTO nexus_v6_test.leases
+                (run_id,lease_ref,state,released_at)
+                VALUES (%s,'ci-old-lease','RELEASED',CLOCK_TIMESTAMP())""",
+                (self.run_id,))
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
     def test_active_lease_prevents_start(self):
         self.insert_ready(consent=True, exclusive=True)
         with self.connect() as conn:
