@@ -51,18 +51,21 @@ class V6PrivatePilotHost:
     """
 
     def __init__(self, composition, *, offer_ref, current_operator_authority,
-                 enabled=False):
+                 current_stop_authority=None, enabled=False):
         if (type(composition) is not V6PrivatePilotComposition
                 or composition._enabled is not True
                 or composition._menu_sender is None
                 or type(offer_ref) is not str or not _REF.fullmatch(offer_ref)
                 or composition._executor._offer_ref != offer_ref
                 or not callable(current_operator_authority)
+                or (current_stop_authority is not None
+                    and not callable(current_stop_authority))
                 or type(enabled) is not bool):
             raise PermissionError("Private V6 host unavailable")
         self._pilot = composition
         self._offer_ref = offer_ref
         self._authority = current_operator_authority
+        self._stop_authority = current_stop_authority
         self._enabled = enabled
 
     def _approved(self):
@@ -91,8 +94,21 @@ class V6PrivatePilotHost:
         return self._pilot.start_once()
 
     def hold_once(self):
-        """Stop accepting writes; no provider retry is possible here."""
-        if not self._approved():
+        """Contain with separate STOP authority; controller rechecks under lock.
+
+        Revoked START authority must not prevent an authorized containment.
+        Missing STOP authority denies; this never retries remote effects.
+        """
+        try:
+            approved = (self._enabled is True
+                        and self._pilot._enabled is True
+                        and self._stop_authority is not None
+                        and self._stop_authority(
+                            self._pilot._run._binding,
+                            self._offer_ref) is True)
+        except Exception:
+            approved = False
+        if not approved:
             return "DENIED"
         return self._pilot.hold_once()
 
@@ -148,3 +164,4 @@ class V6PrivatePilotHost:
             # A provider call may already have occurred. Do not retry or
             # claim success after an exception.
             return V6StepResult(Tick.BOOKING_PENDING_NO_RETRY, "UNKNOWN")
+
