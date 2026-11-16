@@ -43,7 +43,7 @@ class V6PostgresIntegrationTests(unittest.TestCase):
         with self.connect() as conn:
             # This schema exists only in an ephemeral GitHub Actions postgres
             # container. Never run TRUNCATE against Render.
-            conn.execute("TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
+            conn.execute("TRUNCATE nexus_v6_test.outbound_attempts, nexus_v6_test.offers, nexus_v6_test.leases, nexus_v6_test.bookings, nexus_v6_test.runs")
             now = datetime.now(timezone.utc)
             conn.execute("""INSERT INTO nexus_v6_test.runs
                 (run_id,clinic_id,calendar_id,opens_at,closes_at,
