@@ -228,13 +228,49 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
 
     def test_post_claim_revocation_prevents_network_and_does_not_retry(self):
         sender = self.make_sender()
-        self.outbox.permit_post = lambda **_: False
+        self.outbox.send_under_fence_once = lambda **_: None
         self.assertEqual(sender.send_slots_once(self.offer_ref),
                          "DENIED_NO_RETRY")
         self.assertEqual(len(self.http_calls), 0)
         self.assertEqual(sender.send_slots_once(self.offer_ref),
                          "ALREADY_ATTEMPTED")
         self.assertEqual(self.row()[0][2], "REJECTED")
+
+    def test_meta_post_holds_run_lock_until_http_result(self):
+        # A genuine concurrent DB HOLD must not commit in the vulnerable
+        # gap between the permission check and the Meta POST. This test uses
+        # the disposable PostgreSQL fixture and a fake Meta HTTP response.
+        sender = self.make_sender()
+        attempts = []
+        class Receipt:
+            status = 200
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, n):
+                return b'{"messages":[{"id":"wamid.TEST.fenced-meta"}]}'
+        def fake_meta_http(request, *, timeout):
+            with self.connect() as other:
+                other.execute("SET LOCAL lock_timeout = '200ms'")
+                with self.assertRaises(psycopg.errors.LockNotAvailable):
+                    other.execute("""UPDATE nexus_v6_test.runs
+                        SET fence_state='HOLD', relay_enabled=FALSE
+                        WHERE run_id=%s""", (self.run,))
+                attempts.append("STOP_BLOCKED_DURING_POST")
+            return Receipt()
+        sender._meta._opener = fake_meta_http
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        self.assertEqual(attempts, ["STOP_BLOCKED_DURING_POST"])
+        # The lock is released after the POST; STOP can now commit.
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET fence_state='HOLD', relay_enabled=FALSE
+                WHERE run_id=%s""", (self.run,))
+        self.assertEqual(sender.send_slots_once(self.offer_ref),
+                         "DENIED")
+        self.assertEqual(len(self.row()), 1)
 
     def test_meta_timeout_cannot_trigger_retry(self):
         sender = self.make_sender(deliver=False)
