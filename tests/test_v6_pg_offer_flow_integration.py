@@ -76,6 +76,74 @@ class V6PgOfferFlowTests(unittest.TestCase):
             first or self.selection_digest,
             digest or self.confirm_digest)
 
+    def fresh_offer(self, *, offer_ref=None, expires=None, options=None):
+        from scripts.v6_reused_menus import V6Offer
+        return V6Offer(
+            self.run_id, self.clinic, self.sender,
+            offer_ref or self.offer_ref,
+            expires or self.now + timedelta(minutes=8),
+            options or tuple((slot, label) for slot, label in self.options))
+
+    def clear_test_offer(self):
+        # Disposable CI fixture ONLY; do not use on Render.
+        with self.connect() as conn:
+            conn.execute("DELETE FROM nexus_v6_test.offers WHERE run_id=%s",
+                         (self.run_id,))
+
+    def test_issue_requires_fresh_read_and_is_idempotent(self):
+        self.clear_test_offer()
+        offer = self.fresh_offer()
+        key = b"ci-key-only-" + b"x" * 32
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=key,
+            fresh_availability_approval=lambda item: item == offer), "ISSUED")
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=key,
+            fresh_availability_approval=lambda item: item == offer), "OFFER_REPLAY")
+        self.assertEqual(self.store.current(self.offer_ref).state, "OFFERED")
+        with self.connect() as conn:
+            count = conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.bookings").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_issue_denied_without_current_availability_approval(self):
+        self.clear_test_offer()
+        offer = self.fresh_offer()
+        key = b"ci-key-only-" + b"x" * 32
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=key, fresh_availability_approval=lambda _: False),
+            "DENIED")
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=key, fresh_availability_approval=None),
+            "DENIED")
+        self.assertIsNone(self.store.current(self.offer_ref))
+
+    def test_issue_denied_if_lifetime_exceeds_ten_minutes(self):
+        self.clear_test_offer()
+        offer = self.fresh_offer(expires=self.now + timedelta(minutes=30))
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=b"ci-key-only-" + b"x" * 32,
+            fresh_availability_approval=lambda _: True), "DENIED")
+
+    def test_issue_racing_workers_does_not_duplicate_offer(self):
+        self.clear_test_offer()
+        offer = self.fresh_offer()
+        def issue(_):
+            return self.store.issue_once(
+                offer, digest_key=b"ci-key-only-" + b"x" * 32,
+                fresh_availability_approval=lambda _: True)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(issue, range(4)))
+        self.assertEqual(results.count("ISSUED"), 1, results)
+        self.assertEqual(results.count("OFFER_REPLAY"), 3, results)
+        with self.connect() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.offers").fetchone()[0], 1)
+        conflicting = self.fresh_offer(offer_ref="another-offer-ci")
+        self.assertEqual(self.store.issue_once(
+            conflicting, digest_key=b"ci-key-only-" + b"x" * 32,
+            fresh_availability_approval=lambda _: True), "CONFLICT")
+
     def test_two_distinct_durable_clicks_and_exact_replays(self):
         offer = self.store.current(self.offer_ref)
         self.assertEqual(offer.state, "OFFERED")
