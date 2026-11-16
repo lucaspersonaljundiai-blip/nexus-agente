@@ -36,7 +36,11 @@ class V6PrivatePilotComposition:
                 or run_controller._binding[2] != executor._ledger._binding[2]
                 or (menu_sender is not None and (
                     menu_sender._offers is not offer_store
-                    or menu_sender._outbox._binding != offer_store._binding))
+                    or menu_sender._outbox._binding != offer_store._binding
+                    or menu_sender._recipient != ingress._sender
+                    or menu_sender._key != ingress._key
+                    or menu_sender._meta._phone !=
+                        ingress._test_phone_number_id))
                 or (reconciler is not None and (
                     reconciler._ledger is not executor._ledger
                     or reconciler._offer_ref != executor._offer_ref))
