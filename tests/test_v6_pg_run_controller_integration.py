@@ -104,6 +104,20 @@ class V6PrivateRunControllerTests(unittest.TestCase):
         self.assertEqual(self.controller.start_once(), "DENIED")
         self.assertEqual(self.status(), ("READY", False))
 
+    def test_oversized_window_is_not_started(self):
+        self.insert_ready(consent=True, exclusive=True, close_offset=90)
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
+    def test_oversized_authority_horizon_is_not_started(self):
+        self.insert_ready(consent=True, exclusive=True)
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET authority_until=CLOCK_TIMESTAMP()+INTERVAL '4 hours'
+                WHERE run_id=%s""", (self.run_id,))
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+
     def test_hold_and_close_then_new_run_may_use_calendar(self):
         self.insert_ready(consent=True, exclusive=True)
         self.assertEqual(self.controller.start_once(), "STARTED")
