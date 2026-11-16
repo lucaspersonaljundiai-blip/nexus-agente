@@ -1,0 +1,40 @@
+# NEXUS — cartão de campo para Úrsula: três frentes (16/11/2026, 12h50 BRT)
+
+> **Uso interno, nenhuma mensagem enviada.** Complemento à [matriz 30](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md) e ao [guia principal](ORACULO_URSULA_GUIA_9_CONTATOS_SEM_ENVIO_2026-11-07.md). Mantém todos os IDs; não cria prospects, não modifica históricos de resposta e **não é autorização para disparar**.
+
+## Prioridades para preparar — não executar D0
+
+| Ordem / ID | Organização e local | Fonte primária verificada em 16/11 | Canal profissional | O que se pode afirmar / bloqueio |
+| --- | --- | --- | --- | --- |
+| 1 / **A01** | Consultiva Contabilidade, **Jundiaí** | [APCD: benefício com atendimento odontológico e presencial em Jundiaí](https://www.apcd.org.br/beneficios/consultiva-contabilidade) | **WA (11) 93905-2840**, unidade Jundiaí **(11) 2923-7850** | Relacionamento com segmento odontológico é documentado na associação, **não** é parceria NEXUS nem autorização para entrevistar associados. Decisor para pesquisa não identificado. |
+| 2 / **R10** | Supradente, **São Paulo capital** | [Site próprio](https://supradente.com.br/): oferece visita de representante a dentistas da capital; [CTA oficial WA](https://api.whatsapp.com/send?phone=5511986003688) **reaberto hoje após tentativa anterior falhar** | **WA (11) 98600-3688** e `vendas@supradente.com.br` | Há indício direto de relação comercial com dentistas; não comprova acesso a gestores/proprietários, interlocutor institucional nem interesse. **Não dizer que é representante de Jundiaí.** |
+| 3 / **C11 (reserva)** | DO! Consultoria, São Paulo | [Consultoria de gestão e marketing para dentistas](https://doconsultoria.com.br/home/); [contato próprio](https://doconsultoria.com.br/contato/); [CTA WA](https://api.whatsapp.com/send?phone=5511974520752&text=Quero+saber+mais+sobre+consultoria) | **WA/TEL (11) 97452-0752**, `contato@doconsultoria.com.br` | Site diz atender dentistas, consultórios e clínicas; CTA contém texto **de contratação pré-preenchido** que NÃO deve ser enviado. É reserva fora dos dez C originais; não há aceite de pesquisa. |
+| **Suplente / R22 (reserva)** | Dental Ferraz / Ferraz Distribuidora, **Jundiaí** | [Contato próprio, CNPJ e endereço Jundiaí](https://ferraz.ind.br/contato/); [linha odontológica](https://ferraz.ind.br/) | **WA (11) 94581-7755**, `contato@dentalferraz.com.br` | Canal e kits odontológicos publicados; relação com administradores e participação na pesquisa não confirmadas. Reserva fora dos dez R originais. |
+
+**HOLD imutável para esta ação:** **R05 Dental Uniodonto Jundiaí** — e-mail prévio à cooperativa do mesmo grupo, em 14/11, **campanha complementar de patrocínio**, não é WhatsApp nem parte da #180; **R06 World Odonto** — dois CTAs oficiais conflitantes; **C03 Zenith/ZenithApp** — risco concorrencial. Nunca iniciar nova abordagem paralela, nem usar número de teste da Meta.
+
+## Mensagens para WhatsApp — somente após autorização individual
+
+**A01, Consultiva:** “Olá, equipe Consultiva! Sou Úrsula, do Projeto NEXUS, de Jundiaí. Vimos que vocês apoiam profissionais da odontologia pela APCD. Estamos ouvindo profissionais sobre dificuldades administrativas gerais de consultórios, especialmente agenda e faltas. A pessoa da equipe que conhece esse setor poderia responder duas perguntas rápidas, sem compromisso e sem citar clientes ou pacientes?”
+
+**R10, Supradente:** “Olá, equipe Supradente! Sou Úrsula, do Projeto NEXUS. Vi no site que vocês visitam dentistas na capital paulista. Estamos pesquisando dificuldades gerais de recepção, agenda e faltas. Alguém da equipe que conversa com consultórios poderia responder duas perguntas rápidas, sem dados de clientes ou pacientes e sem compromisso comercial?”
+
+**C11, DO! Consultoria:** “Olá, equipe DO! Consultoria! Sou Úrsula, do Projeto NEXUS. Vimos que vocês trabalham com gestão de consultórios odontológicos. Estamos realizando duas perguntas de pesquisa sobre problemas gerais com agendamento e recepção. Existe alguém da equipe que possa conversar brevemente? Não buscamos contratar consultoria nem compartilhar dados de clientes.”
+
+**R22, Ferraz (somente suplente):** “Olá, equipe Ferraz! Sou Úrsula, do Projeto NEXUS, em Jundiaí. Vimos a atuação de vocês com produtos para odontologia. Alguém da equipe que atende consultórios poderia responder duas perguntas gerais sobre desafios de agenda e atendimento, sem identificar clientes ou pacientes?”
+
+**Se aceitarem:** (1) “A equipe costuma tratar diretamente com responsáveis pela administração de clínicas odontológicas?” (2) “Em termos gerais e sem identificar pessoas, qual a dificuldade mais comum com agendamento, faltas ou remarcações?” Registrar apenas os temas gerais e o aceite para novo contato; sem listas de clientes, nomes de pacientes ou métricas inventadas.
+
+## Ligação futura — até 30 segundos (NÃO REALIZADA)
+
+“Bom dia! Sou Úrsula, do Projeto NEXUS. Mandamos pelo WhatsApp uma consulta breve sobre desafios administrativos de clínicas odontológicas. Posso falar com quem cuida do relacionamento com consultórios por dois minutos ou prefere que eu não retorne? Não queremos dados de pacientes nem oferecer contratação nesta chamada.”
+
+**Usar essa abertura apenas se** houver prova do WhatsApp **individual autorizado e efetivamente enviado**, passagem de **dois dias úteis completos sem resposta nem recusa**, inexistência de oposição, **nova autorização separada para uma ligação** e horário comercial apropriado. Se pedirem para não contatar: marcar oposição e encerrar. **D0 segue “NÃO ENVIADO” para todas as fichas.**
+
+## Controle mínimo de execução por ficha
+
+`ID / segmento / organização / site fonte + data / canal profissional checado / autorização individual de WhatsApp (sim/não) / origem da linha NEXUS / D0 real com data e prova (ou NÃO ENVIADO) / resposta: positiva, pedido de informação, negativa, ambígua, sem resposta / oposição? / D+2 dias úteis completos? / autorização específica de ligação? / chamada realizada (ou NÃO) / próximo passo`.
+
+**Gmail nesta diligência (consulta real, 16/11):** `nexusia69@gmail.com`, 53 SENT no intervalo 28–30/10 (50 da coorte original #180; 3 externos RD Saúde, FGM e Sicoob). Os **50 threads foram relidos**: 52 mensagens, sem erro/truncamento; resposta humana negativa histórica da Cantina Jundiaiense (05/11); DSN Madero na thread, DSN Eccho em thread separada; bounce Ommed é de campanha complementar. Pesquisa independente de 80 recebimentos de 12–16/11 (todas pastas, sem SENT/rascunhos): somente notificações automáticas/plataformas e Ommed, sem nova resposta humana comercial. **Não contar bounces, envios ou autorrespostas como interessados; campanhas de clínicas permanecem à parte.**
+
+**Estado:** 10 R + 10 A + 10 C canônicos preservados; reservas fora da contagem. Nenhum WhatsApp/e-mail externo enviado, nenhuma chamada, gasto, promessa de comissão, contrato, negociação vinculante ou treinamento presencial de Úrsula foi realizado nesta diligência.
