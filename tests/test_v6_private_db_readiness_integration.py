@@ -112,6 +112,28 @@ class V6ReadinessIntegrationTests(unittest.TestCase):
             self.connect_runtime, expected_database="nexus_v6_ci")[
                 "ready_for_review"])
 
+    def test_global_default_grant_fails_closed(self):
+        # PostgreSQL global defaclnamespace=0 applies in ALL schemas.
+        # A schema-filtered JOIN silently omits it; this is a regression
+        # test against that bypass, on the disposable CI DB only.
+        with self.connect() as conn:
+            conn.execute("""ALTER DEFAULT PRIVILEGES
+                GRANT SELECT ON TABLES TO nexus_v6_runtime""")
+        try:
+            report = inspect_private_v6_db(
+                self.connect_runtime, expected_database="nexus_v6_ci")
+            self.assertTrue(report["structure_verified"])
+            self.assertTrue(report["permissions_verified"])
+            self.assertFalse(report["least_privilege_verified"])
+            self.assertFalse(report["ready_for_review"])
+        finally:
+            with self.connect() as conn:
+                conn.execute("""ALTER DEFAULT PRIVILEGES
+                    REVOKE SELECT ON TABLES FROM nexus_v6_runtime""")
+        self.assertTrue(inspect_private_v6_db(
+            self.connect_runtime, expected_database="nexus_v6_ci")[
+                "ready_for_review"])
+
     def test_wrong_database_fails_closed(self):
         report = inspect_private_v6_db(
             self.connect, expected_database="unrelated_database")
