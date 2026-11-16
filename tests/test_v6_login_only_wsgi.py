@@ -1,6 +1,6 @@
 import unittest
 from nexus_integrado.nexus_adaptacao.v6_login_only_wsgi import (
-    V6LoginOnlyApplication, ORIGIN, SERVICE, ROUTES,
+    V6LoginOnlyApplication, ORIGIN, SERVICE, ROUTES, CONSENT_ROUTES,
 )
 
 
@@ -30,6 +30,18 @@ class LoginOnlyTests(unittest.TestCase):
         for path, method in ROUTES.items():
             self.assertEqual(self.request(path, method)[0], '200 OK')
         self.assertEqual(self.calls.count('build'), 1)
+
+    def test_consent_requires_separate_explicit_flag(self):
+        for path, method in CONSENT_ROUTES.items():
+            self.assertEqual(self.request(path, method)[0], '404 Not Found')
+        self.assertEqual(self.calls, [])
+        self.env['NEXUS_V6_GOOGLE_CONSENT_ENABLED'] = 'YES'
+        for path, method in CONSENT_ROUTES.items():
+            self.assertEqual(self.request(path, method)[0], '200 OK')
+        for path in ('/operator/pilot/supervisor/start', '/webhook',
+                     '/operator/calendar/write/create', '/operator/enroll',
+                     '/operator/service/config'):
+            self.assertEqual(self.request(path, 'POST')[0], '404 Not Found')
 
     def test_all_effect_and_enrollment_routes_denied_without_build(self):
         for path in ('/operator/pilot/supervisor/start', '/operator/pilot/supervisor',
