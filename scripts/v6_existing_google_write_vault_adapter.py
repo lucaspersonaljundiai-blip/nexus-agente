@@ -91,7 +91,8 @@ def _bound_fresh(context, policy, credential, *, professional_id, unit_id,
 def build_authorized_v6_google_candidate(
         *, operator_context, credential_vault, policy_repository,
         professional_id, unit_id, expected_calendar_id,
-        transport, clock, private_prewrite_check, enabled=False):
+        transport=None, clock=None, private_prewrite_check=None,
+        enable_google_https_transport=False, enabled=False):
     """Bind an already enrolled backend grant; never obtain OAuth by bypass.
 
     An in-flight provider operation must also hold V6's durable PostgreSQL
@@ -105,7 +106,12 @@ def build_authorized_v6_google_candidate(
             or type(credential_vault) is not PostgresWriteCredentialVault
             or type(policy_repository) is not PostgresWritePolicyRepository
             or not all(callable(x) for x in (
-                transport, clock, private_prewrite_check))):
+                clock, private_prewrite_check))
+            or type(enable_google_https_transport) is not bool
+            or not (
+                (enable_google_https_transport is False and callable(transport))
+                or (enable_google_https_transport is True and transport is None)
+            )):
         raise V6GoogleBindingUnavailable("V6 Google enrollment unavailable")
     try:
         policy = policy_repository.load_policy(
@@ -154,6 +160,15 @@ def build_authorized_v6_google_candidate(
             min(operator_context.expires_at, policy.valid_until,
                 credential.expires_at), credential.access_token,
             WRITE_SCOPES, enabled=True)
+        if enable_google_https_transport is True:
+            # Explicitly opt into the pinned HTTPS-only transport. It is
+            # constructed with the SAME verified in-memory token as the
+            # candidate: never read env, copy a secret or accept a URL from
+            # the public request. It makes NO network call at construction.
+            from .v6_google_https_transport import V6GoogleHTTPSClient
+            transport = V6GoogleHTTPSClient(
+                calendar_id=expected_calendar_id,
+                bearer_token=credential.access_token, enabled=True)
         return CalendarWriteCandidate(
             grant, transport=transport, clock=clock,
             prewrite_check=recheck)
