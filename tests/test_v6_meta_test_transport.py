@@ -8,7 +8,9 @@ from urllib.error import HTTPError
 from scripts.v6_meta_test_transport import V6MetaTestTransport
 from scripts.v6_meta_outbound_payload import build_v6_meta_button_payload
 from scripts.v6_reused_menus import V6Offer, build_v6_slot_menu
-from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import TEST_PHONE_ID
+from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import TEST_PHONE_ID as LEGACY_TEST_PHONE_ID
+
+V6_CI_PHONE_ID = "123456789012345"
 
 
 class FakeResponse:
@@ -38,7 +40,7 @@ class V6MetaTestTransportTests(unittest.TestCase):
     def build(self, opener, *, enabled=True):
         return V6MetaTestTransport(
             access_token=self.token, graph_version="v22.0",
-            test_phone_number_id=TEST_PHONE_ID,
+            test_phone_number_id=V6_CI_PHONE_ID,
             allowed_recipient="5511999999999",
             opener=opener, enabled=enabled)
 
@@ -49,7 +51,7 @@ class V6MetaTestTransportTests(unittest.TestCase):
             self.assertEqual(request.get_method(), "POST")
             self.assertEqual(
                 request.full_url,
-                f"https://graph.facebook.com/v22.0/{TEST_PHONE_ID}/messages")
+                f"https://graph.facebook.com/v22.0/{V6_CI_PHONE_ID}/messages")
             self.assertEqual(timeout, 10)
             self.assertEqual(json.loads(request.data), self.payload)
             self.assertEqual(request.get_header("Authorization"),
@@ -113,7 +115,7 @@ class V6MetaTestTransportTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             V6MetaTestTransport(
                 access_token=self.token, graph_version="v22.0",
-                test_phone_number_id="123456789012345",
+                test_phone_number_id=LEGACY_TEST_PHONE_ID,
                 allowed_recipient="5511999999999",
                 opener=lambda *a, **kw: None, enabled=True)
 
