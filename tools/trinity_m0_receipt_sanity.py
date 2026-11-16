@@ -182,7 +182,8 @@ def main() -> int:
         with args.packet.open("r", encoding="utf-8") as stream:
             packet = json.load(stream)
         result = inspect(packet)
-    except (OSError, UnicodeError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+        # Deeply nested JSON may exhaust the decoder recursion limit.
         # Never echo filenames, file contents, parser snippets or possible secrets.
         result = {"classification": "INCONSISTENT", "issues": ["unreadable_or_invalid_json"],
                   "m0_homologated": False, "scope": "offline_consistency_only"}
