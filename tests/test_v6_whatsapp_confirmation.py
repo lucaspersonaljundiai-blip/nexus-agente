@@ -72,12 +72,49 @@ class V6ConfirmationTests(unittest.TestCase):
             self.offer, self.first.slot_id, self.first.event_digest,
             digest_key=KEY, now=self.now)
         self.assertEqual(len(menu["choice_ids"]), 1)
+        self.assertIn("16/11/2026 06:00", menu["body"])
+        self.assertIn("horário de Brasília", menu["body"])
+        self.assertIn("Ainda não foi agendado", menu["body"])
+        self.assertNotIn("09:00", menu["body"])
         result = self.second(choice=menu["choice_ids"][0])
         self.assertEqual(result.selection_event_digest,
                          self.first.event_digest)
         self.assertNotEqual(result.confirmation_event_digest,
                             self.first.event_digest)
         self.assertTrue(result.requires_professional_authority)
+
+    def test_different_persisted_slot_has_different_confirmation_time(self):
+        other = V6Offer(
+            self.offer.run_id, self.offer.clinic_id,
+            self.offer.sender_digest, self.offer.offer_ref,
+            self.offer.expires_at,
+            (("slot-1", "2026-11-16T10:00:00+00:00"),))
+        a = build_confirmation_menu(
+            self.offer, self.first.slot_id, self.first.event_digest,
+            digest_key=KEY, now=self.now)
+        b = build_confirmation_menu(
+            other, self.first.slot_id, self.first.event_digest,
+            digest_key=KEY, now=self.now)
+        self.assertIn("16/11/2026 06:00", a["body"])
+        self.assertIn("16/11/2026 07:00", b["body"])
+        self.assertNotEqual(a["body"], b["body"])
+
+    def test_naive_persisted_time_refuses_confirmation_menu(self):
+        invalid = V6Offer(
+            self.offer.run_id, self.offer.clinic_id,
+            self.offer.sender_digest, self.offer.offer_ref,
+            self.offer.expires_at,
+            (("slot-1", "2026-11-16T09:00:00"),))
+        with self.assertRaises(V6IntakeRejected):
+            build_confirmation_menu(
+                invalid, "slot-1", self.first.event_digest,
+                digest_key=KEY, now=self.now)
+
+    def test_mismatched_selection_refuses_confirmation_menu(self):
+        with self.assertRaises(V6IntakeRejected):
+            build_confirmation_menu(
+                self.offer, "not-in-persisted-offer", self.first.event_digest,
+                digest_key=KEY, now=self.now)
 
     def test_replayed_first_message_rejected_as_second(self):
         with self.assertRaises(V6IntakeRejected):
