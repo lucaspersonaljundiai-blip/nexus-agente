@@ -1,4 +1,4 @@
--- NEXUS V6: strict allowlist of ONLY the four reviewed runtime tables.
+-- NEXUS V6: strict allowlist of ONLY the five reviewed runtime tables.
 -- Run as the owner of nexus_v6_test after reviewing the target database.
 -- The login role must be provisioned separately by an authorized operator.
 -- Example: psql -v ON_ERROR_STOP=1 -v v6_app_role=nexus_v6_runtime -f this_file.sql
@@ -15,7 +15,8 @@ GRANT EXECUTE ON FUNCTION nexus_v6_test.locked_run_state(TEXT) TO :"v6_app_role"
 GRANT SELECT, INSERT, UPDATE ON TABLE
   nexus_v6_test.bookings,
   nexus_v6_test.leases,
-  nexus_v6_test.offers TO :"v6_app_role";
+  nexus_v6_test.offers,
+  nexus_v6_test.outbound_attempts TO :"v6_app_role";
 COMMIT;
 
 -- Intentionally NO "ON ALL TABLES" and NO "ALTER DEFAULT PRIVILEGES".
