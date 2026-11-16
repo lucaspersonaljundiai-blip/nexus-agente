@@ -38,3 +38,8 @@ Casos sintéticos adicionais: `https://evidence.example:notaport/path`, `https:/
 A checagem **facultativa** de `receipt_url` também recusa whitespace literal **no meio** da URL (host ou caminho), bytes de controle ASCII/C1 e barra invertida na autoridade/caminho, evitando um falso `CONSISTENT_FOR_HUMAN_REVIEW` para strings que não são URLs HTTPS sintaticamente plausíveis. Espaço codificado como `%20` permanece aceito **apenas sintaticamente**, assim como HTTPS:443. Seis testes sintéticos de regressão foram adicionados.
 
 **Limites mantidos:** esta análise é local e documental; não abre links, não valida proveniência, não altera integrações, não executa V5/V6 e não decide START, M0, aprovação de clínica ou estado do Calendar. Um link plausível não é comprovante verificado.
+
+
+### JSON com inteiro acima do limite do Python (16/11/2026)
+
+O decodificador padrão de JSON do Python 3.11+ pode lançar `ValueError`, e não `JSONDecodeError`, para literais inteiros com mais dígitos que o limite configurado (normalmente 4.300). O CLI facultativo agora captura também esse `ValueError` e devolve `INCONSISTENT / unreadable_or_invalid_json` (exit 2), **sem ecoar valores, traceback ou caminho local**. Foram acrescentados testes determinísticos de erro simulado e de JSON real com inteiro excessivo quando o limite estiver ativo. Isso apenas corrige a robustez do leitor de arquivos locais: **não autentica evidências e não é gate do M0**.
