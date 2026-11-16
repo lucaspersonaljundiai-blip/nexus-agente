@@ -235,5 +235,34 @@ class ExtremeTimestampRegressionTest(unittest.TestCase):
 
 
 
+
+class NestedJSONRegressionTest(unittest.TestCase):
+    def test_json_decoder_recursion_error_fails_closed_without_path_or_value_leak(self):
+        # The standard JSON decoder raises RecursionError on deeply nested
+        # payloads. Use a deterministic fake decoder failure across Python
+        # versions, while exercising the real CLI and output contract.
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "SENSITIVE_SYNTHETIC_PATH.json"
+            path.write_text('{"environment":"TEST"}', encoding="utf-8")
+            output = io.StringIO()
+            with (patch("sys.argv", ["trinity_m0_receipt_sanity.py", str(path)]),
+                  patch.object(checker.json, "load",
+                               side_effect=RecursionError("SENSITIVE_SYNTHETIC_VALUE")),
+                  contextlib.redirect_stdout(output)):
+                code = checker.main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(code, 2)
+            self.assertEqual(result["classification"], "INCONSISTENT")
+            self.assertEqual(result["issues"], ["unreadable_or_invalid_json"])
+            self.assertFalse(result["m0_homologated"])
+            self.assertNotIn("SENSITIVE_SYNTHETIC", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
