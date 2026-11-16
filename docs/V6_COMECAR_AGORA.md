@@ -16,16 +16,17 @@ Portanto, antes de testar o WhatsApp, precisamos **provisionar a identidade runt
 ## Fazer — sequência operacional, sem repetir CI
 
 ### 1. Obter sessão administrativa SQL para o banco exato de TESTE
-Opção mais curta a tentar no **PC do responsável**, sem copiar senhas para esta conversa:
+**Rota primária:** sessão administrativa SQL **privada e autenticada**, dentro da rede do Render na mesma região do banco de TESTE, usando um executor administrativo já autorizado. O conector Render desta conversa é **read-only**, os serviços web FREE não oferecem Shell e os workers administrativos existentes estão suspensos; não reativar serviços pagos sem autorização específica. Não enviar DSN proprietário ao WSGI/standby público.
+
+**Não começar pelo PC como se fosse acesso garantido.** A instância está com allowlist externa vazia: segundo a documentação Render, essa regra bloqueia clientes fora da rede privada, inclusive a CLI executada no PC. A CLI oferece `render psql`, mas **não é túnel que ultrapasse a allowlist**. Só executar o comando abaixo em ambiente onde uma rota de conexão já esteja legitimamente disponível; caso contrário, registrar `BLOCKED_PRIVATE_ADMIN_SESSION` e solicitar acesso ao executor privado, sem mudar a allowlist:
 
 ```powershell
-winget install render.cli
 render login
 render workspace set "My Workspace"
 render psql dpg-dbqggalbedkc73dhkn30-a
 ```
 
-A CLI oficial do Render disponibiliza `render psql` e autentica pelo dashboard. A conexão do PC **pode ser bloqueada** pela allowlist externa vazia; esse comando não é autorização para abri-la. Se falhar, parar aqui e usar um **executor administrativo privado/autenticado na rede Render** (não o serviço web público e nunca credencial de proprietário no WSGI). Não religar o worker pago sem autorização de custo. Documentação: https://render.com/docs/cli e https://render.com/docs/postgresql-creating-connecting.
+Não criar banco novo, Workflows/cron pagos ou usuário padrão via API como atalhos. Documentação: https://render.com/docs/cli-reference , https://render.com/docs/postgresql-creating-connecting e https://render.com/docs/free.
 
 Dentro do psql, a PRIMEIRA ação é somente leitura:
 ```sql
@@ -34,7 +35,15 @@ SELECT rolcreaterole FROM pg_roles WHERE rolname=current_user;
 SELECT to_regnamespace('nexus_v6_test') IS NOT NULL AS v6_schema_exists;
 SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='nexus_v6_runtime') AS v6_role_exists;
 ```
-**Parar** se banco for diferente de `nexus_whatsapp_inbox_teste`, se a identidade não for a proprietária autorizada `nexus_inbox_teste`, se o schema/role já existir inesperadamente, ou se faltar permissão de criar roles. Não procurar atalhos ampliando privilégios.
+**Parar** se banco for diferente de `nexus_whatsapp_inbox_teste`, se a identidade não for a proprietária autorizada `nexus_inbox_teste`, ou se faltar permissão `CREATEROLE`. Não procurar atalhos ampliando privilégios. Classificar a combinação de role/schema **antes de qualquer DDL**, com a matriz a seguir.
+
+**Recuperação após interrupção entre role e schema (sem retry automático):**
+- **role NÃO / schema NÃO:** fluxo inicial possível, somente após identidade, privilégios e revisão conferidos; criar role uma vez e aplicar instalador uma vez.
+- **role SIM / schema NÃO:** `HOLD`. A criação da role ocorre antes e fora da transação do instalador. Auditar origem, LOGIN/NOINHERIT/privilégios, ownership e segredo sem expô-lo. Se tudo for aprovado, retomar **somente a instalação do schema**; não repetir `CREATE ROLE` nem redefinir senha automaticamente.
+- **role SIM / schema SIM:** não repetir DDL. Realizar somente probe/readback autenticado como `nexus_v6_runtime`; divergência de estrutura ou grants é `HOLD`.
+- **role NÃO / schema SIM** (ou qualquer metadado incoerente): `HOLD` para investigação independente; sem `DROP`, `REVOKE` ou recriação às cegas.
+
+**O instalador é atômico para schema e grants, mas não para a criação anterior da role.** A revisão do Engenheiro/Guardião deve confirmar a retomada quando necessário; a existência de schema/role não equivale a `DB_READY`.
 
 ### 2. Provisionar e instalar sem expor senha
 Na sessão administrativa privada aprovada, se todas as verificações anteriores passaram, provisionar **somente** o papel V6 com privilégios mínimos. Em `psql` interativo:
@@ -44,7 +53,7 @@ CREATE ROLE nexus_v6_runtime WITH LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREAT
 ```
 Depois usar o comando **interativo do psql**, que solicita a senha sem colocá-la na linha de comando:
 ```text
-\\password nexus_v6_runtime
+\password nexus_v6_runtime
 ```
 Guardar a senha em gerenciador seguro do Render. Nunca pôr senha no GitHub, shell, chat, log, URL pública ou frontend. A criação de role precisa de `CREATEROLE`; se o usuário atual não tiver, parar — não escalar privilégios por atalho.
 
