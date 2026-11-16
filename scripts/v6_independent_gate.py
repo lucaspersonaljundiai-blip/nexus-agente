@@ -5,7 +5,7 @@ verified values; it MUST re-evaluate admission under database locks before
 starting any work. This module never connects to a provider.
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 import re
 
@@ -43,7 +43,9 @@ def decide(g: V6Gate) -> Decision:
            for t in times):
         return Decision.DENY
     if not (g.opens_at < g.closes_at <= g.authority_until
-            and g.opens_at <= g.now < g.closes_at):
+            and g.opens_at <= g.now < g.closes_at
+            and g.closes_at - g.opens_at <= timedelta(hours=1)
+            and g.authority_until - g.closes_at <= timedelta(hours=2)):
         return Decision.DENY
     if (type(g.run_id) is not str or not _RUN_ID.fullmatch(g.run_id)
             or type(g.db_namespace) is not str
@@ -88,7 +90,9 @@ def decide_write(g: V6WriteGate) -> Decision:
            for t in times):
         return Decision.DENY
     if not (g.opens_at < g.closes_at <= g.authority_until
-            and g.opens_at <= g.now < g.closes_at):
+            and g.opens_at <= g.now < g.closes_at
+            and g.closes_at - g.opens_at <= timedelta(hours=1)
+            and g.authority_until - g.closes_at <= timedelta(hours=2)):
         return Decision.DENY
     if (type(g.run_id) is not str or not _RUN_ID.fullmatch(g.run_id)
             or type(g.db_namespace) is not str
