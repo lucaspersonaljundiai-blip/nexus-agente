@@ -374,6 +374,69 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
                 (self.run_id,)).fetchone()
         self.assertEqual(state, ("HOLD", False))
 
+    def test_real_wsgi_signed_meta_two_clicks_reaches_private_executor_once(self):
+        """WSGI -> HMAC Meta -> durable two clicks -> synthetic Calendar."""
+        import io
+        from scripts.v6_private_run_controller import V6RunController
+        from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
+        from scripts.v6_meta_webhook_wsgi import make_v6_meta_wsgi
+
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id: self.phone_id},
+            test_phone_number_id=self.phone_id,
+            allowed_sender=self.allowed_sender, digest_key=self.digest_key,
+            enabled=True)
+        control = V6RunController(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id,
+            operator_start_authority=lambda _: True,
+            operator_stop_authority=lambda _: True)
+        composition = V6PrivatePilotComposition(
+            run_controller=control, offer_store=self.offers,
+            ingress=ingress, executor=self.executor, enabled=True)
+        app = make_v6_meta_wsgi(
+            composition, offer_ref=self.offer_ref,
+            verify_token="ci-meta-verify-"+"k"*40, enabled=True)
+
+        def post(body, signature):
+            status = []
+            env = {
+                "REQUEST_METHOD": "POST",
+                "PATH_INFO": "/webhooks/whatsapp",
+                "CONTENT_LENGTH": str(len(body)),
+                "HTTP_X_HUB_SIGNATURE_256": signature,
+                "wsgi.input": io.BytesIO(body)}
+            response = b"".join(app(
+                env, lambda s, headers: status.append(s)))
+            return status[0], response
+
+        original = self.offers.current(self.offer_ref)
+        first_token = build_v6_slot_menu(
+            original.offer, digest_key=self.digest_key)["choice_ids"][0]
+        first_raw, first_sig = self.signed_message(
+            first_token, "wamid.TEST.wsgi.first")
+        self.assertTrue(post(first_raw, "sha256="+"0"*64)[0].startswith("403 "))
+        self.assertTrue(post(first_raw, first_sig)[0].startswith("200 "))
+        self.assertTrue(post(first_raw, first_sig)[0].startswith("200 "))
+        self.assertEqual(composition.process_confirmed_once(), Outcome.DENIED)
+        self.assertEqual(self.google.posts, 0)
+
+        selected = self.offers.current(self.offer_ref)
+        second_token = build_confirmation_menu(
+            selected.offer, selected.selected_slot,
+            selected.selection_event_digest,
+            digest_key=self.digest_key, now=self.now)["choice_ids"][0]
+        second_raw, second_sig = self.signed_message(
+            second_token, "wamid.TEST.wsgi.second")
+        self.assertTrue(post(second_raw, second_sig)[0].startswith("200 "))
+        self.assertTrue(post(second_raw, second_sig)[0].startswith("200 "))
+        self.assertTrue(post(first_raw, first_sig)[0].startswith("200 "))
+        self.assertEqual(composition.process_confirmed_once(), Outcome.CONFIRMED)
+        self.assertEqual(composition.process_confirmed_once(), Outcome.CONFIRMED)
+        self.assertEqual(self.google.posts, 1)
+        self.assertEqual(self.booking_count(), 1)
+
     def test_private_composition_wires_two_clicks_without_public_start(self):
         from scripts.v6_private_run_controller import V6RunController
         from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
