@@ -463,6 +463,88 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.google.posts, 1)
         self.assertEqual(self.booking_count(), 1)
 
+    def test_composition_sends_real_meta_button_shapes_once_without_google(self):
+        import io
+        from scripts.v6_private_run_controller import V6RunController
+        from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
+        from scripts.v6_pg_meta_outbox import V6PgMetaOutbox
+        from scripts.v6_private_meta_menu_sender import V6PrivateMenuSender
+        from scripts.v6_meta_test_transport import V6MetaTestTransport
+        from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
+            TEST_PHONE_ID)
+
+        class ProviderResponse:
+            status = 200
+            def __init__(self, n):
+                self.n = n
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def read(self, n):
+                return json.dumps({"messages": [{
+                    "id": "wamid.TEST.compose." + str(self.n)}]}).encode()
+
+        posts = []
+        def no_network_meta(request, *, timeout):
+            posts.append(json.loads(request.data))
+            return ProviderResponse(len(posts))
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id: TEST_PHONE_ID},
+            test_phone_number_id=TEST_PHONE_ID,
+            allowed_sender=self.allowed_sender, digest_key=self.digest_key,
+            enabled=True)
+        outbox = V6PgMetaOutbox(
+            self.connect_runtime, run_id=self.run_id,
+            clinic_id=self.clinic_id, sender_digest=self.sender_digest,
+            digest_key=self.digest_key,
+            private_send_authority=lambda *args: True, enabled=True)
+        meta = V6MetaTestTransport(
+            access_token="fabricated-ci-meta-token-"+"k"*48,
+            graph_version="v22.0",
+            test_phone_number_id=TEST_PHONE_ID,
+            allowed_recipient=self.allowed_sender,
+            opener=no_network_meta, enabled=True)
+        sender = V6PrivateMenuSender(
+            offers=self.offers, outbox=outbox, meta=meta,
+            digest_key=self.digest_key,
+            allowed_recipient=self.allowed_sender,
+            clock=lambda: self.now,
+            operator_authority=lambda *args: True, enabled=True)
+        control = V6RunController(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id,
+            operator_start_authority=lambda _: True,
+            operator_stop_authority=lambda _: True)
+        composed = V6PrivatePilotComposition(
+            run_controller=control, offer_store=self.offers,
+            ingress=ingress, executor=self.executor,
+            menu_sender=sender, enabled=True)
+        self.assertEqual(composed.send_slots_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        self.assertEqual(composed.send_slots_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(self.click_first(), "SELECTED")
+        self.assertEqual(composed.send_confirmation_once(self.offer_ref),
+                         "ACCEPTED_BY_META")
+        self.assertEqual(composed.send_confirmation_once(self.offer_ref),
+                         "ALREADY_ATTEMPTED")
+        self.assertEqual(len(posts), 2)
+        self.assertEqual(posts[0]["interactive"]["type"], "button")
+        self.assertEqual(posts[1]["interactive"]["type"], "button")
+        self.assertNotEqual(
+            posts[0]["interactive"]["action"]["buttons"][0]["reply"]["id"],
+            posts[1]["interactive"]["action"]["buttons"][0]["reply"]["id"])
+        self.assertEqual(self.google.posts, 0)
+        self.assertEqual(self.booking_count(), 0)
+        sender._recipient = "5511888888888"
+        with self.assertRaises(PermissionError):
+            V6PrivatePilotComposition(
+                run_controller=control, offer_store=self.offers,
+                ingress=ingress, executor=self.executor,
+                menu_sender=sender, enabled=True)
+
     def test_private_composition_wires_two_clicks_without_public_start(self):
         from scripts.v6_private_run_controller import V6RunController
         from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
