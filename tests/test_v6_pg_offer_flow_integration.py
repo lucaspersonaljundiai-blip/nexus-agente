@@ -41,8 +41,15 @@ class V6PgOfferFlowTests(unittest.TestCase):
         self.offer_ref = "ci-offer-1"
         self.slot = "ci-slot-1"
         self.now = datetime.now(timezone.utc)
-        self.options = [[self.slot, "2026-11-16T09:00:00+00:00"],
-                        ["ci-slot-2", "2026-11-16T10:00:00+00:00"]]
+        # Offer-issuance checks compare against the live PostgreSQL clock.
+        # Never pin CI option timestamps to a calendar day: once that day
+        # passes the test fails for the wrong reason (expired slots).
+        self.options = [
+            [self.slot, (self.now + timedelta(hours=3)).replace(
+                microsecond=0).isoformat()],
+            ["ci-slot-2", (self.now + timedelta(hours=4)).replace(
+                microsecond=0).isoformat()],
+        ]
         with self.connect() as conn:
             conn.execute("""TRUNCATE nexus_v6_test.outbound_attempts, nexus_v6_test.offers, nexus_v6_test.leases,
                              nexus_v6_test.bookings, nexus_v6_test.runs""")
