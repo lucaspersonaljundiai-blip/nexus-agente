@@ -172,6 +172,41 @@ class V6PgOfferFlowTests(unittest.TestCase):
                          "DENIED")
         self.assertIsNone(self.store.current(self.offer_ref))
 
+    def test_offer_persisted_only_with_scoped_google_busy_and_rule_slot(self):
+        from scripts.v6_scoped_offer_availability import V6ScopedOfferApproval
+        from nexus_integrado.nexus_adaptacao.rules import Slot
+        from nexus_integrado.nexus_adaptacao.google_readonly import (
+            GoogleBusySnapshot)
+        self.clear_test_offer()
+        start = self.now + timedelta(hours=3)
+        end = start + timedelta(minutes=30)
+        offer = self.fresh_offer(options=((
+            self.slot, start.isoformat()),))
+        approved_slot = Slot(
+            self.slot, "dentistry-ci", "doctor-ci", "unit-ci",
+            start, end, source_version="test-rules-v1")
+        busy = GoogleBusySnapshot(
+            "ci-calendar-test", "doctor-ci", "unit-ci",
+            self.now, end + timedelta(hours=1), self.now, (),
+            "ci-busy-snapshot")
+        active = [True]
+        guard = V6ScopedOfferApproval(
+            self.run_id, self.clinic, "ci-calendar-test",
+            "doctor-ci", "unit-ci", (approved_slot,),
+            busy, lambda: self.now, lambda offer, slot: active[0])
+        key = b"ci-key-only-" + b"x" * 32
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=key,
+            fresh_availability_approval=guard), "ISSUED")
+        self.assertEqual(self.store.current(self.offer_ref).state, "OFFERED")
+        active[0] = False
+        self.assertEqual(self.store.issue_once(
+            offer, digest_key=key,
+            fresh_availability_approval=guard), "DENIED")
+        with self.connect() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.offers").fetchone()[0], 1)
+
     def test_two_distinct_durable_clicks_and_exact_replays(self):
         offer = self.store.current(self.offer_ref)
         self.assertEqual(offer.state, "OFFERED")
