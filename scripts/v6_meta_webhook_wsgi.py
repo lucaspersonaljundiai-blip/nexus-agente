@@ -78,7 +78,7 @@ def make_v6_meta_wsgi(pilot, *, offer_ref, verify_token, enabled=False):
         size = environ.get("CONTENT_LENGTH")
         if (type(sig) is not str or not sig.startswith("sha256=")
                 or len(sig) != 71 or type(size) is not str
-                or not size.isdecimal()):
+                or len(size) > 5 or not size.isdecimal()):
             return answer(start_response, 403, "DENIED")
         n = int(size)
         if n < 1 or n > _MAX_BODY:
