@@ -1,8 +1,9 @@
-"""Opt-in login for an existing operator, with no pilot/provider routes.
+"""Opt-in existing-operator login and separately enabled Google consent.
 
 The V5 supervisor is never constructed. Its journal/fence is not edited.
 Existing OIDC, principal approval, CSRF, cookies and session storage stay in
-the reviewed Google runtime. No enrollment, Calendar or Meta route is exposed.
+the reviewed Google runtime. Consent requires another default-off flag and
+the core's current stored policy. No Calendar mutation or Meta route exists.
 """
 import json
 import os
@@ -17,6 +18,21 @@ ROUTES = {
     '/operator/login/ui-start': 'POST',
     '/operator/login/start': 'POST',
     '/operator/login/callback': 'GET',
+}
+CONSENT_ROUTES = {
+    '/oauth/google/status': 'GET',
+    '/oauth/google/start': 'POST',
+    '/oauth/google/callback': 'GET',
+    '/operator/calendar/read': 'GET',
+    '/operator/calendar/read/script': 'GET',
+    '/operator/calendar/read/session': 'POST',
+    '/operator/calendar/read/start': 'POST',
+    '/operator/calendar/read/check': 'POST',
+    '/operator/calendar/write': 'GET',
+    '/operator/calendar/write/script': 'GET',
+    '/operator/calendar/write/session': 'POST',
+    '/operator/calendar/write/start': 'POST',
+    '/operator/calendar/write/callback': 'GET',
 }
 
 
@@ -39,8 +55,17 @@ def _runtime(env):
     # Login renewal must use existing approved principals, never first-user
     # bootstrap or a stale browser-pairing enrollment ceremony.
     configured['NEXUS_GOOGLE_ENROLLMENT_ENABLED'] = '0'
+    consent = env.get('NEXUS_V6_GOOGLE_CONSENT_ENABLED') == 'YES'
+    reader = None
+    if consent:
+        from .google_host_read_reader import build_host_reader
+        from .google_readonly import _http_get_json
+        def reader(oauth):
+            return build_host_reader(oauth=oauth, page_loader=_http_get_json,
+                                     enabled=True)
     return GoogleIntegrationRuntime(
-        configured, dsn_setting='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN')
+        configured, dsn_setting='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN',
+        read_reader_factory=reader, manual_read_check=consent)
 
 
 class V6LoginOnlyApplication:
@@ -54,10 +79,13 @@ class V6LoginOnlyApplication:
         path, method = e.get('PATH_INFO'), e.get('REQUEST_METHOD')
         if path == '/healthz' and method == 'GET':
             return _reply(start, '200 OK', 'login_only_not_operational')
-        # Deny provider/supervisor/Meta routes BEFORE constructing a runtime.
-        if path not in ROUTES:
+        # Default-off consent never admits a scheduling/supervisor/Meta route.
+        routes = dict(ROUTES)
+        if self._env.get('NEXUS_V6_GOOGLE_CONSENT_ENABLED') == 'YES':
+            routes.update(CONSENT_ROUTES)
+        if path not in routes:
             return _reply(start, '404 Not Found', 'route_unavailable')
-        if method != ROUTES[path]:
+        if method != routes[path]:
             return _reply(start, '405 Method Not Allowed', 'method_not_allowed')
         if (self._env.get('NEXUS_V6_LOGIN_ONLY_ENABLED') != 'YES'
                 or self._env.get('RENDER_SERVICE_ID') != SERVICE
