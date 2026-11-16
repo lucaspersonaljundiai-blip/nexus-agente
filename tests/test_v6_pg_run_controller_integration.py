@@ -149,6 +149,38 @@ class V6PrivateRunControllerTests(unittest.TestCase):
         with self.assertRaises(psycopg.errors.UniqueViolation):
             self.insert_ready(run_id="nia-v6-conflicting-ci01")
 
+    def test_runtime_role_cannot_start_stop_or_mutate_run_authority(self):
+        """Runtime role is not a privileged START/STOP or consent actor."""
+        self.insert_ready(consent=True, exclusive=True)
+
+        def runtime_connect():
+            conn = self.connect()
+            conn.execute("SET ROLE nexus_v6_runtime")
+            return conn
+
+        runtime_controller = V6RunController(
+            runtime_connect, run_id=self.run_id, clinic_id=self.clinic,
+            calendar_id=self.calendar,
+            operator_start_authority=lambda binding: True,
+            operator_stop_authority=lambda binding: True,
+        )
+        # Even a mistaken injected True authority cannot upgrade the
+        # unprivileged runtime database role into an operator/consent owner.
+        self.assertEqual(runtime_controller.start_once(), "DENIED")
+        self.assertEqual(runtime_controller.hold_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+        with self.assertRaises(psycopg.errors.InsufficientPrivilege):
+            with runtime_connect() as conn:
+                conn.execute("""UPDATE nexus_v6_test.runs
+                    SET consent_current=FALSE,
+                        fence_state='RUNNING', relay_enabled=TRUE
+                    WHERE run_id=%s""", (self.run_id,))
+        self.assertEqual(self.status(), ("READY", False))
+        # The explicitly privileged controller still can start after
+        # independent operator approval; the runtime never can.
+        self.assertEqual(self.controller.start_once(), "STARTED")
+        self.assertEqual(self.status(), ("RUNNING", True))
+
     def test_active_lease_prevents_start(self):
         self.insert_ready(consent=True, exclusive=True)
         with self.connect() as conn:
