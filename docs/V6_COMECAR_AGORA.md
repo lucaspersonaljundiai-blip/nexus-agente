@@ -16,22 +16,17 @@ Portanto, antes de testar o WhatsApp, precisamos **provisionar a identidade runt
 ## Fazer — sequência operacional, sem repetir CI
 
 ### 1. Obter sessão administrativa SQL para o banco exato de TESTE
-**Primeira tentativa, sem criar serviço ou gerar custo novo:** Render CLI oficial no PC do operador, autenticada pelo próprio Render. A documentação oficial descreve `render psql` como sessão gerenciada pelo Render, sem exigir colar credenciais: https://render.com/docs/cli-reference e https://render.com/tutorials/postgres-on-render/operations-and-troubleshooting . **Ainda não foi comprovado** se funciona neste banco com allowlist externa vazia. Não confundir a autenticação na CLI com permissão para DDL.
+**Rota obrigatória: executor administrativo privado, autenticado, na mesma região Render (virginia).** O banco `dpg-dbqggalbedkc73dhkn30-a` / `nexus_whatsapp_inbox_teste` tem allowlist de IPs EXTERNOS vazia. Não abrir essa lista à internet.
 
-No PowerShell do PC do responsável, instalar a CLI apenas se ausente e executar:
+**A CLI no PC NÃO contorna isso.** Inspeção do código-fonte oficial da Render CLI em `pkg/tui/views/psql.go` mostra que `render psql` verifica o IP de origem e usa `ExternalConnectionString`. Com allowlist vazia, o acesso externo é negado independentemente de login CLI. Fonte primária: https://github.com/render-oss/cli/blob/main/pkg/tui/views/psql.go . Portanto, **não instalar CLI nem pedir nova tentativa `render psql` local como saída para este bloqueio**.
 
-```powershell
-winget install render.cli
-render login
-render workspace set "My Workspace"
-render psql dpg-dbqggalbedkc73dhkn30-a
-```
+**Recurso existente:** o worker `nexus-admin-terminal-temporario` (`srv-dbrclc56e07s73b94ceg`) está SUSPENSO no Render, na branch `main` (que não garante presença do código V6). Ele possui plano pago e sua ativação/uso pode gerar cobrança. Se o responsável autorizar uma sessão paga temporária, o operador deve preparar primeiro o código revisado V6 no executor **não público**, em contexto que não rode webhook/WSGI, obter sessão Shell/SSH autenticada e guardar o DSN proprietário apenas no cofre do processo privado. Não ativar o worker por impulso, não assumir que ele já tem `CREATEROLE` ou a migração, nem reaproveitar seu startCommand como installer.
 
-**Somente leitura no primeiro acesso.** Executar primeiro os `SELECT` abaixo, conferir banco/owner/CREATEROLE e classificar role/schema. Se a sessão for recusada por rede/allowlist, **não abrir o banco à internet** nem inserir senhas neste chat. Registrar `BLOCKED_PRIVATE_ADMIN_SESSION` e usar uma sessão administrativa autenticada **dentro da rede do Render na mesma região**, em executor explicitamente autorizado. Os web services FREE existentes não oferecem Shell; os workers com Shell estão suspensos e não podem ser reativados sem decisão sobre possível cobrança. O conector Render disponível nesta conversa permite apenas SQL read-only, sem criação de roles ou tabelas.
+**Sequência antes de QUALQUER DDL:** 1) executor privado autorizado e dependências prontos; 2) revisão Engenheiro/Guardião das duas migrations e hash combinado; 3) conexão administrativa ao banco exato via URL INTERNA na rede privada, com senha não exposta; 4) fazer apenas os `SELECT` de identidade, privilégios e estado role/schema abaixo; 5) somente se todos os gates passarem, criar role mínima e executar o instalador uma vez. Se o executor ou a autorização estiverem ausentes: `BLOCKED_PRIVATE_ADMIN_SESSION`, sem role parcial.
 
-**Importante:** mesmo que `render psql` funcione para a criação administrativa da role, o instalador `scripts.v6_private_schema_installer` exige DSN admin **interno**, executor Python privado, SHA de revisão e gate transacional. Não substituir isso por SQL copiado no prompt; se não existir esse executor, a role criada permanece em estado intermediário que exige a matriz HOLD/retomada abaixo. Não colocar DSN proprietário no WSGI/standby público, não criar banco novo, serviço pago, Workflow ou usuário padrão Render como atalhos.
+**Não há Shell/SSH ou SQL de escrita pela integração Render desta conversa.** Os web services FREE existentes não oferecem Shell, e o conector SQL externo só lê e é bloqueado pela allowlist. Não tentar criar novo banco, usuário padrão Render, cron/Workflow pago ou serviço web com segredo de owner para contornar.
 
-Documentação de rede: https://render.com/docs/postgresql-creating-connecting e https://render.com/docs/free .
+Documentação: https://render.com/docs/ssh , https://render.com/docs/free , https://render.com/docs/postgresql-creating-connecting .
 
 Dentro do psql, a PRIMEIRA ação é somente leitura:
 ```sql
