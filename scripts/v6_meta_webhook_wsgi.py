@@ -67,8 +67,10 @@ def make_v6_meta_wsgi(pilot, *, offer_ref, verify_token, enabled=False):
             challenge = params.get("hub.challenge", [])
             if (mode != ["subscribe"] or len(token) != 1
                     or len(challenge) != 1
+                    or not challenge[0].isascii()
                     or not challenge[0].isdecimal()
                     or not 1 <= len(challenge[0]) <= 64
+                    or not token[0].isascii()
                     or not compare_digest(verify_token, token[0])):
                 return answer(start_response, 403, "DENIED")
             return answer(start_response, 200, challenge[0])
