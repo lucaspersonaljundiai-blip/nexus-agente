@@ -29,7 +29,7 @@ class V6PrivateRunControllerTests(unittest.TestCase):
         self.connect = lambda: psycopg.connect(
             dsn, autocommit=False, connect_timeout=5)
         with self.connect() as conn:
-            conn.execute("""TRUNCATE nexus_v6_test.offers, nexus_v6_test.leases,
+            conn.execute("""TRUNCATE nexus_v6_test.outbound_attempts, nexus_v6_test.offers, nexus_v6_test.leases,
                          nexus_v6_test.bookings, nexus_v6_test.runs""")
         self.run_id = "nia-v6-run-controller-ci01"
         self.clinic = "ci-clinic"
