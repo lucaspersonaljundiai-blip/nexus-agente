@@ -18,6 +18,7 @@ from .v6_independent_booking import Request, Outcome, execute
 from .v6_independent_gate import V6WriteGate
 from .v6_pg_ledger import V6PgStore
 from .v6_pg_offer_store import V6PgOfferStore, StoredOffer
+from .v6_fresh_prewrite_availability import V6FinalSlotReadAuthority
 
 _DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
@@ -54,7 +55,7 @@ class V6ConfirmedPrivateExecutor:
 
     def __init__(self, *, offer_store, ledger, gate, candidate,
                  intent_for_request, professional_authority, offer_ref,
-                 enabled=False):
+                 final_slot_authority=None, enabled=False):
         if (type(offer_store) is not V6PgOfferStore
                 or type(ledger) is not V6PgStore
                 or type(gate) is not V6WriteGate
@@ -65,7 +66,14 @@ class V6ConfirmedPrivateExecutor:
                 or type(enabled) is not bool
                 or offer_store._binding[:2] != ledger._binding[:2]
                 or gate.run_id != ledger._binding[0]
-                or gate.calendar_id != ledger._binding[2]):
+                or gate.calendar_id != ledger._binding[2]
+                or (enabled and (
+                    type(final_slot_authority) is not V6FinalSlotReadAuthority
+                    or final_slot_authority._calendar != gate.calendar_id
+                    or final_slot_authority._slot.professional_id !=
+                        candidate.grant.professional_id
+                    or final_slot_authority._slot.unit_id !=
+                        candidate.grant.unit_id))):
             raise PermissionError("Trusted V6 private runtime required")
         self._offers = offer_store
         self._ledger = ledger
@@ -73,6 +81,7 @@ class V6ConfirmedPrivateExecutor:
         self._candidate = candidate
         self._resolve = intent_for_request
         self._approval = professional_authority
+        self._availability = final_slot_authority
         self._offer_ref = offer_ref
         self._enabled = enabled
 
@@ -146,7 +155,10 @@ class V6ConfirmedPrivateExecutor:
                 return (current is not None
                         and self._selected_time_matches(current, intent)
                         and self.authorize_under_lock(req) is True
-                        and self._candidate.prewrite_check(intent) is True)
+                        and self._candidate.prewrite_check(intent) is True
+                        # Always read the Google BUSY window again immediately
+                        # before POST. The private provider lease stays active.
+                        and self._availability(req, current, intent) is True)
 
             candidate = CalendarWriteCandidate(
                 self._candidate.grant, transport=self._candidate.transport,
@@ -155,7 +167,18 @@ class V6ConfirmedPrivateExecutor:
                 candidate, self._resolve,
                 lease_check=self._ledger.provider_lease_active_under_lock,
                 enabled=True)
+            def precheck(request):
+                latest = self._matching_proof(request)
+                return (
+                    latest is not None
+                    and self._selected_time_matches(
+                        latest, self._resolve(request))
+                    and self._availability(
+                        request, latest, self._resolve(request)) is True
+                )
+
             return execute(req, self._gate, admission=self,
-                           ledger=self._ledger, calendar=calendar)
+                           ledger=self._ledger, calendar=calendar,
+                           fresh_slot_precheck=precheck)
         except Exception:
             return Outcome.PENDING
