@@ -92,6 +92,25 @@ def inspect(connection):
             sessions = cur.fetchone()
             if type(sessions) is not tuple or len(sessions) != 2 or any(type(x) is not bool for x in sessions):
                 raise ValueError()
+            stage = "v6_catalog_only"
+            # This is PostgreSQL metadata only. Never read V6 tables, any
+            # patient row, credentials, policies or authorization grants.
+            # The exact read-only database/session identity was checked above.
+            cur.execute("""SELECT
+                to_regnamespace('nexus_v6_test') IS NOT NULL,
+                EXISTS(SELECT 1 FROM pg_catalog.pg_roles
+                       WHERE rolname='nexus_v6_runtime'),
+                EXISTS(SELECT 1 FROM pg_catalog.pg_roles
+                       WHERE rolname='nexus_v6_runtime'
+                         AND rolcanlogin IS TRUE),
+                (SELECT count(*) FROM pg_catalog.pg_class c
+                   JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                  WHERE n.nspname='nexus_v6_test' AND c.relkind='r')""")
+            v6 = cur.fetchone()
+            if (type(v6) is not tuple or len(v6) != 4
+                    or any(type(x) is not bool for x in v6[:3])
+                    or type(v6[3]) is not int or not 0 <= v6[3] <= 1000):
+                raise ValueError()
             return {"status": "POLICY_METADATA_READ", "any_policy": row[0],
                     "any_current_enabled_policy": row[1],
                     "single_policy": row[2], "any_enabled_flags": row[3],
@@ -108,6 +127,14 @@ def inspect(connection):
                     "calendar_enrollment_lock_present": enrollment[1],
                     "operator_session_present": sessions[0],
                     "any_unexpired_operator_session": sessions[1],
+                    # Catalog presence is not authenticated V6 access,
+                    # schema readiness or permission to start a pilot.
+                    "v6_schema_present": v6[0],
+                    "v6_runtime_role_present": v6[1],
+                    "v6_runtime_login_enabled": v6[2],
+                    "v6_physical_table_count": v6[3],
+                    "v6_runtime_authentication_verified": False,
+                    "v6_ready_for_booking": False,
                     "binding_verified": False, "decryption_verified": False,
                     "read_performed": False}
     except Exception:
