@@ -1,0 +1,25 @@
+name: NEXUS V6 catalog-only diagnostic safety
+on:
+  push:
+    branches:
+      - morpheus/policy-metadata-diag-20261113
+    paths:
+      - scripts/inspect_test_policy_metadata.py
+      - tests/test_policy_metadata_diag.py
+      - .github/workflows/nexus-v6-catalog-diagnostic.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify catalog-only SQL and sanitized fail-closed behavior
+        run: python -m unittest discover -s tests -p test_policy_metadata_diag.py -v
