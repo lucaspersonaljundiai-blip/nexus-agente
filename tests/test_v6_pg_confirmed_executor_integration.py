@@ -639,10 +639,17 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
                              self.run_id, self.offer_ref))
 
         self.google.on_request = alter_selected_time_after_first_get
-        self.assertEqual(self.executor.run_once(), Outcome.PENDING)
+        # Fresh pre-attempt authorization now denies the changed slot
+        # BEFORE marking an irreversible Google provider attempt.
+        self.assertEqual(self.executor.run_once(), Outcome.DENIED)
         self.assertEqual(seen[0], 1)
         self.assertEqual(self.booking_count(), 1)
         self.assertEqual(self.google.posts, 0)
+        with self.connect() as conn:
+            state, attempted = conn.execute(
+                "SELECT state,write_attempted_at FROM nexus_v6_test.bookings WHERE run_id=%s",
+                (self.run_id,)).fetchone()
+        self.assertEqual((state, attempted), ("CLAIMED", None))
 
     def test_non_iso_offer_time_is_rejected_before_claim(self):
         self.assertEqual(self.click_first(), "SELECTED")
