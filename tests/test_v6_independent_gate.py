@@ -16,6 +16,18 @@ class V6GateTests(unittest.TestCase):
     def test_expired(self):
         self.assertEqual(decide(replace(self.g, now=self.g.closes_at)), Decision.DENY)
 
+    def test_reject_24_hour_test_window(self):
+        self.assertEqual(decide(replace(
+            self.g,
+            closes_at=self.g.opens_at + timedelta(hours=24),
+            authority_until=self.g.opens_at + timedelta(hours=25)
+        )), Decision.DENY)
+
+    def test_reject_long_authority_horizon(self):
+        self.assertEqual(decide(replace(
+            self.g, authority_until=self.g.closes_at+timedelta(hours=24)
+        )), Decision.DENY)
+
     def test_no_exclusive_namespace(self):
         self.assertEqual(decide(replace(self.g, namespace_exclusive_verified=False)), Decision.DENY)
 
