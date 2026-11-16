@@ -40,7 +40,7 @@ class FakeCursor:
         return value
     def execute(self, sql, params):
         self.rowcount, self._result = 0, None
-        if "FROM nexus_v6_test.runs" in sql:
+        if "FROM nexus_v6_test.locked_run_state" in sql:
             self._result = self.db.run
         elif "INSERT INTO nexus_v6_test.bookings" in sql:
             run, clinic, calendar, operation, slot = params
