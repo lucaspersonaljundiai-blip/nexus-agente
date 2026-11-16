@@ -79,8 +79,7 @@ def read_v6_test_busy_from_existing_vault(
                     context.expected_google_account)
                 or not is_calendar_scope_profile(
                     credential.granted_scopes, write=False)
-                or now + timedelta(minutes=2) >= credential.expires_at
- ):
+                or now + timedelta(minutes=2) >= credential.expires_at):
             raise ValueError("Missing scoped READ grant")
         scope = CalendarScope(
             expected_calendar_id, professional_id, unit_id)
