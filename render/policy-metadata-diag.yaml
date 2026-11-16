@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: nexus-policy-metadata-diag
+    runtime: python
+    plan: free
+    region: virginia
+    autoDeployTrigger: 'off'
+    buildCommand: pip install "psycopg[binary]==3.2.13"
+    startCommand: python -u scripts/inspect_test_policy_metadata.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: POLICY_DIAG_HOST
+        fromService:
+          name: nexus-agenda-login-teste
+          type: web
+          envVarKey: NEXUS_GOOGLE_ENROLLMENT_HOST
+      - key: POLICY_DIAG_PASSWORD
+        fromService:
+          name: nexus-agenda-login-teste
+          type: web
+          envVarKey: NEXUS_GOOGLE_ENROLLMENT_PASSWORD
