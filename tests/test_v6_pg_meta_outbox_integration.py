@@ -152,7 +152,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertEqual(self.claim(ref="invalid space"), "DENIED")
         self.assertEqual(len(self.row()), 0)
 
-    def sender(self, *, deliver=True):
+    def make_sender(self, *, deliver=True):
         from scripts.v6_private_meta_menu_sender import V6PrivateMenuSender
         from scripts.v6_meta_test_transport import V6MetaTestTransport
         from scripts.v6_pg_offer_store import V6PgOfferStore
@@ -206,7 +206,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
             enabled=True)
 
     def test_first_and_second_real_meta_payloads_have_one_attempt_each(self):
-        sender = self.sender()
+        sender = self.make_sender()
         self.assertEqual(sender.send_slots_once(self.offer_ref),
                          "ACCEPTED_BY_META")
         self.assertEqual(sender.send_slots_once(self.offer_ref),
@@ -228,7 +228,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertTrue(all(len(row[3])==64 for row in self.row()))
 
     def test_post_claim_revocation_prevents_network_and_does_not_retry(self):
-        sender = self.sender()
+        sender = self.make_sender()
         self.outbox.permit_post = lambda **_: False
         self.assertEqual(sender.send_slots_once(self.offer_ref),
                          "DENIED_NO_RETRY")
@@ -238,7 +238,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertEqual(self.row()[0][2], "REJECTED")
 
     def test_meta_timeout_cannot_trigger_retry(self):
-        sender = self.sender(deliver=False)
+        sender = self.make_sender(deliver=False)
         self.assertEqual(sender.send_slots_once(self.offer_ref),
                          "UNKNOWN_NO_RETRY")
         self.assertEqual(sender.send_slots_once(self.offer_ref),
@@ -247,7 +247,7 @@ class V6PgMetaOutboxIntegration(unittest.TestCase):
         self.assertEqual(self.row()[0][2], "UNKNOWN")
 
     def test_unconsented_run_never_calls_meta(self):
-        sender = self.sender()
+        sender = self.make_sender()
         with self.connect() as conn:
             conn.execute("""UPDATE nexus_v6_test.runs
                 SET consent_current=FALSE WHERE run_id=%s""",
