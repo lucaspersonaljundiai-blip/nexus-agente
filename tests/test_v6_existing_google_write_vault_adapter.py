@@ -78,6 +78,40 @@ class TestExistingGoogleWriteVaultBridge(unittest.TestCase):
         self.assertEqual(self.transport_calls, [])
         self.assertNotIn("fabricated-ci-token", repr(candidate.grant))
 
+    def test_exact_token_native_https_transport_is_explicit_opt_in(self):
+        from scripts.v6_google_https_transport import V6GoogleHTTPSClient
+        candidate = build_authorized_v6_google_candidate(
+            operator_context=self.context, credential_vault=self.vault,
+            policy_repository=self.repo, professional_id="doctor-ci",
+            unit_id="unit-ci", expected_calendar_id=self.calendar,
+            clock=lambda: self.now,
+            private_prewrite_check=lambda intent:
+                self.lease[0] and intent == self.intent,
+            enable_google_https_transport=True, enabled=True)
+        self.assertIs(type(candidate.transport), V6GoogleHTTPSClient)
+        self.assertIs(type(candidate), CalendarWriteCandidate)
+        self.assertTrue(candidate.prewrite_check(self.intent))
+        self.assertNotIn(self.credential.access_token, repr(candidate.transport))
+        self.assertEqual(self.transport_calls, [])
+
+    def test_native_https_requires_explicit_second_enable(self):
+        with self.assertRaises(V6GoogleBindingUnavailable):
+            build_authorized_v6_google_candidate(
+                operator_context=self.context, credential_vault=self.vault,
+                policy_repository=self.repo, professional_id="doctor-ci",
+                unit_id="unit-ci", expected_calendar_id=self.calendar,
+                clock=lambda: self.now,
+                private_prewrite_check=lambda _: True,
+                enabled=True)
+        with self.assertRaises(V6GoogleBindingUnavailable):
+            build_authorized_v6_google_candidate(
+                operator_context=self.context, credential_vault=self.vault,
+                policy_repository=self.repo, professional_id="doctor-ci",
+                unit_id="unit-ci", expected_calendar_id=self.calendar,
+                clock=lambda: self.now,
+                private_prewrite_check=lambda _: True,
+                enable_google_https_transport=True, enabled=False)
+
     def test_disabled_by_default(self):
         with self.assertRaises(V6GoogleBindingUnavailable):
             self.build(enabled=False)
