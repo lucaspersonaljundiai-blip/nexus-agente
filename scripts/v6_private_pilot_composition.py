@@ -11,18 +11,22 @@ from .v6_pg_offer_store import V6PgOfferStore
 from .v6_signed_ingress import V6SignedIngress
 from .v6_private_confirmed_executor import V6ConfirmedPrivateExecutor
 from .v6_private_receipt_reconciliation import V6ExpiredReceiptReconciler
+from .v6_private_meta_menu_sender import V6PrivateMenuSender
 from .v6_reused_menus import V6Offer
 from .v6_independent_booking import Outcome
 
 
 class V6PrivatePilotComposition:
     def __init__(self, *, run_controller, offer_store, ingress,
-                 executor, reconciler=None, enabled=False):
+                 executor, reconciler=None, menu_sender=None,
+                 enabled=False):
         if (type(enabled) is not bool
                 or type(run_controller) is not V6RunController
                 or type(offer_store) is not V6PgOfferStore
                 or type(ingress) is not V6SignedIngress
                 or type(executor) is not V6ConfirmedPrivateExecutor
+                or (menu_sender is not None and
+                    type(menu_sender) is not V6PrivateMenuSender)
                 or (reconciler is not None and
                     type(reconciler) is not V6ExpiredReceiptReconciler)
                 or ingress._offers is not offer_store
@@ -30,18 +34,24 @@ class V6PrivatePilotComposition:
                 or executor._ledger._binding[:2] != offer_store._binding[:2]
                 or run_controller._binding[:2] != offer_store._binding[:2]
                 or run_controller._binding[2] != executor._ledger._binding[2]
+                or (menu_sender is not None and (
+                    menu_sender._offers is not offer_store
+                    or menu_sender._outbox._binding != offer_store._binding))
                 or (reconciler is not None and (
                     reconciler._ledger is not executor._ledger
                     or reconciler._offer_ref != executor._offer_ref))
                 or (enabled and (
                     ingress._enabled is not True
-                    or executor._enabled is not True))):
+                    or executor._enabled is not True
+                    or (menu_sender is not None
+                        and menu_sender._enabled is not True)))):
             raise PermissionError("Untrusted or unbound V6 private composition")
         self._run = run_controller
         self._offers = offer_store
         self._ingress = ingress
         self._executor = executor
         self._reconciler = reconciler
+        self._menu_sender = menu_sender
         self._enabled = enabled
 
     def start_once(self):
@@ -55,6 +65,19 @@ class V6PrivatePilotComposition:
         return self._offers.issue_once(
             offer, digest_key=digest_key,
             fresh_availability_approval=fresh_availability_approval)
+
+    def send_slots_once(self, offer_ref):
+        # Separate private, authenticated worker only, never the webhook.
+        # Caller must have persisted an approved offer before any Meta POST.
+        return (self._menu_sender.send_slots_once(offer_ref)
+                if self._enabled and self._menu_sender is not None
+                else "DENIED")
+
+    def send_confirmation_once(self, offer_ref):
+        # Only after first signed Meta click has been committed.
+        return (self._menu_sender.send_confirmation_once(offer_ref)
+                if self._enabled and self._menu_sender is not None
+                else "DENIED")
 
     def receive_click(self, raw, signature, *, offer_ref, now):
         # Caller must commit before acknowledging HTTP. This never writes to
