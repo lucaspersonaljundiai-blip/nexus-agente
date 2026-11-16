@@ -99,6 +99,18 @@ class V6ConfirmationTests(unittest.TestCase):
         self.assertIn("16/11/2026 07:00", b["body"])
         self.assertNotEqual(a["body"], b["body"])
 
+    def test_second_precision_is_displayed_exactly(self):
+        precise = V6Offer(
+            self.offer.run_id, self.offer.clinic_id,
+            self.offer.sender_digest, self.offer.offer_ref,
+            self.offer.expires_at,
+            (("slot-1", "2026-11-16T09:00:25+00:00"),))
+        menu = build_confirmation_menu(
+            precise, self.first.slot_id, self.first.event_digest,
+            digest_key=KEY, now=self.now)
+        self.assertIn("16/11/2026 06:00:25", menu["body"])
+        self.assertIn("Ainda não foi agendado", menu["body"])
+
     def test_naive_persisted_time_refuses_confirmation_menu(self):
         invalid = V6Offer(
             self.offer.run_id, self.offer.clinic_id,
