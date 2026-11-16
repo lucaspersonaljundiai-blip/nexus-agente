@@ -3,9 +3,13 @@
 This endpoint intentionally cannot ingest patient messages or create Calendar
 events. It is a build/startup and routing smoke test ONLY. Operational START
 must be implemented by a separately reviewed private, authenticated runner.
-No credentials, environment variables, patient details, or DB access are read.
+No credentials, patient details, or DB data are read. Optional internal\nnetwork reachability test reads ONLY its enable flag and makes one bare TCP\nconnection without authenticating; response routes remain fail-closed.
 """
 from http import HTTPStatus
+from .v6_internal_network_probe import run_optional_startup_probe
+
+# This is a one-time optional startup diagnostic, never a request route.
+run_optional_startup_probe()
 
 MAX_PATH = 256
 
