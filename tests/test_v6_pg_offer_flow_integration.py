@@ -147,6 +147,31 @@ class V6PgOfferFlowTests(unittest.TestCase):
             conflicting, digest_key=b"ci-key-only-" + b"x" * 32,
             fresh_availability_approval=lambda _: True), "CONFLICT")
 
+    def test_oversized_run_must_not_send_offer_or_accept_clicks(self):
+        # Run authority must not be stretched to 24h through a stale consent
+        # window, even if the fence/relay were erroneously left enabled.
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET closes_at=CLOCK_TIMESTAMP()+INTERVAL '24 hours',
+                    authority_until=CLOCK_TIMESTAMP()+INTERVAL '25 hours'
+                WHERE run_id=%s""", (self.run_id,))
+        self.assertIsNone(self.store.current(self.offer_ref))
+        self.assertEqual(self.store.record_selection(self.selected()), "DENIED")
+        self.clear_test_offer()
+        self.assertEqual(self.store.issue_once(
+            self.fresh_offer(), digest_key=b"ci-key-only-" + b"x" * 32,
+            fresh_availability_approval=lambda _: True), "DENIED")
+
+    def test_oversized_authority_does_not_accept_confirmation(self):
+        self.assertEqual(self.store.record_selection(self.selected()), "SELECTED")
+        with self.connect() as conn:
+            conn.execute("""UPDATE nexus_v6_test.runs
+                SET authority_until=CLOCK_TIMESTAMP()+INTERVAL '24 hours'
+                WHERE run_id=%s""", (self.run_id,))
+        self.assertEqual(self.store.record_confirmation(self.confirmed()),
+                         "DENIED")
+        self.assertIsNone(self.store.current(self.offer_ref))
+
     def test_two_distinct_durable_clicks_and_exact_replays(self):
         offer = self.store.current(self.offer_ref)
         self.assertEqual(offer.state, "OFFERED")
