@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/v6_pg_ledger.py'
       - 'scripts/v6_private_run_controller.py'
+      - 'scripts/v6_private_schema_installer.py'
       - 'scripts/v6_private_pilot_composition.py'
       - 'scripts/v6_private_db_readiness.py'
       - 'scripts/v6_pg_offer_store.py'
@@ -23,6 +24,7 @@ on:
       - 'migrations/v6_runtime_grants_template.sql'
       - 'tests/test_v6_pg_integration.py'
       - 'tests/test_v6_pg_run_controller_integration.py'
+      - 'tests/test_v6_private_schema_installer_integration.py'
       - 'tests/test_v6_private_db_readiness_integration.py'
       - 'migrations/v6_runtime_grants_template.sql'
       - 'tests/test_v6_pg_booking_calendar_integration.py'
@@ -34,6 +36,7 @@ on:
     paths:
       - 'scripts/v6_pg_ledger.py'
       - 'scripts/v6_private_run_controller.py'
+      - 'scripts/v6_private_schema_installer.py'
       - 'scripts/v6_private_pilot_composition.py'
       - 'scripts/v6_private_db_readiness.py'
       - 'scripts/v6_pg_offer_store.py'
@@ -50,6 +53,7 @@ on:
       - 'migrations/v6_independent_test_schema.sql'
       - 'tests/test_v6_pg_integration.py'
       - 'tests/test_v6_pg_run_controller_integration.py'
+      - 'tests/test_v6_private_schema_installer_integration.py'
       - 'tests/test_v6_lifecycle_pg_integration.py'
       - 'tests/test_v6_private_db_readiness_integration.py'
       - 'tests/test_v6_pg_booking_calendar_integration.py'
@@ -91,11 +95,10 @@ jobs:
           python-version: '3.12'
       - name: Install pinned PostgreSQL test driver
         run: python -m pip install --disable-pip-version-check "psycopg[binary]==3.2.13"
-      - name: Apply isolated V6 schema to ephemeral database ONLY
+      - name: Apply isolated V6 schema atomically to ephemeral database ONLY
         run: |
-          psql -v ON_ERROR_STOP=1 -h localhost -U nexus_v6_ci -d nexus_v6_ci -f migrations/v6_independent_test_schema.sql
           psql -v ON_ERROR_STOP=1 -h localhost -U nexus_v6_ci -d nexus_v6_ci -c 'CREATE ROLE nexus_v6_runtime NOLOGIN'
-          psql -v ON_ERROR_STOP=1 -v v6_app_role=nexus_v6_runtime -h localhost -U nexus_v6_ci -d nexus_v6_ci -f migrations/v6_runtime_grants_template.sql
+          python -m unittest discover -s tests -p 'test_v6_private_schema_installer_integration.py' -v
       - name: Test real transactions, duplicate suppression and concurrent claims
         run: |
           python -m unittest discover -s tests -p 'test_v6_pg_integration.py' -v
