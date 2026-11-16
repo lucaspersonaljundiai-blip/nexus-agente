@@ -37,6 +37,18 @@ Este documento separa a implantação técnica do serviço do início do piloto 
 - PostgreSQL `nexus-whatsapp-inbox-teste-2xft` (`dpg-dbqggalbedkc73dhkn30-a`) permanece disponível, região Virginia, allowlist sem IPs.
 - Nenhum serviço V5/produção foi alterado; nenhum serviço pago foi acordado ou criado.
 
+## Probe interno de PostgreSQL sem Shell — preparado, não ativado
+
+O serviço standby pode executar **uma única checagem SQL de metadados durante a inicialização**, somente se a equipe configurar explicitamente:
+- `NEXUS_V6_READONLY_PROBE=YES` no ambiente privado do Render;
+- `NEXUS_V6_PRIVATE_DATABASE_URL` como **segredo interno**, apontando para o banco de teste conhecido com usuário de runtime de privilégio mínimo (nunca o proprietário do banco);
+- driver `psycopg[binary]==3.2.13` no build do serviço/runner, além de `gunicorn`. **Atualmente o build do standby instala somente Gunicorn**; portanto a checagem SQL não poderá funcionar até uma implantação privada revisada incorporar esse driver;
+- pré-requisitos: schema `nexus_v6_test` criado após revisão independente, grants limitados, `current_database()` esperado, função `locked_run_state` protegida e índices únicos presentes.
+
+**Nunca** inserir URL/usuário/senha em GitHub, variável pública, query string, mensagem, issue ou log. A checagem retorna apenas `DB_STRUCTURE_READY_NOT_OPERATIONAL` ou `DB_PROBE_DENIED_OR_INCOMPLETE`, sem revelar DSN, consultas, linhas de pacientes ou erros privados. O comando permanece opt-in; nenhuma rota HTTP o invoca. Mesmo após sucesso, `/readyz` e `/webhooks/whatsapp` continuam **503**, pois isso NÃO comprova OAuth Google, linha Meta V6 nem agendamento.
+
+A preparação de código e os testes unitários **não equivalem à ativação da conexão real**. Não habilitar flag com DSN de proprietário, não abrir IP allowlist e não apontar Meta para standby.
+
 ## Gates ainda necessários antes do teste real
 
 1. **Revisão de segurança independente da PR #284** e aprovação da implementação final.
