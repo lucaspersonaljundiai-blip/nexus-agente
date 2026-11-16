@@ -1,0 +1,127 @@
+"""Minimal Meta Cloud API test-only transport, exact interactive buttons.
+
+A trusted PRIVATE host injects Meta credentials after independent entitlement
+and consent review. This code never reads env, creates tokens, performs any
+request on construction, uploads media, or retries an unknown HTTP result.
+A separate V6 PostgreSQL outbox must commit ATTEMPTED BEFORE send_once().
+"""
+from dataclasses import dataclass, field
+import json
+import re
+import urllib.error
+import urllib.request
+
+from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
+    TEST_PHONE_ID, _NoRedirect, _pairs, _PROVIDER,
+)
+from .v6_meta_outbound_payload import build_v6_meta_button_payload
+
+_VERSION = re.compile(r"v[0-9]{1,2}\.[0-9]{1,2}\Z")
+
+
+@dataclass(frozen=True, repr=False)
+class V6MetaSendResult:
+    state: str
+    provider_id: str | None = field(default=None, repr=False)
+
+    def __repr__(self):
+        return "V6MetaSendResult(<redacted>, state=" + self.state + ")"
+
+
+class V6MetaTestTransport:
+    def __init__(self, *, access_token, graph_version, test_phone_number_id,
+                 allowed_recipient, opener=None, enabled=False):
+        if (type(enabled) is not bool
+                or type(access_token) is not str or not 32 <= len(access_token) <= 8192
+                or any(ord(c) < 33 or ord(c) > 126 for c in access_token)
+                or type(graph_version) is not str
+                or _VERSION.fullmatch(graph_version) is None
+                or test_phone_number_id != TEST_PHONE_ID
+                or type(allowed_recipient) is not str
+                or not re.fullmatch(r"[1-9][0-9]{9,14}", allowed_recipient)
+                or opener is not None and not callable(opener)):
+            raise PermissionError("Private Meta test transport unavailable")
+        self._token = access_token
+        self._version = graph_version
+        self._phone = test_phone_number_id
+        self._recipient = allowed_recipient
+        self._opener = opener
+        self._enabled = enabled
+
+    def __repr__(self):
+        return "V6MetaTestTransport(<private test-line grant>)"
+
+    def send_once(self, payload):
+        if self._enabled is not True:
+            return V6MetaSendResult("UNKNOWN")
+        try:
+            if (type(payload) is not dict
+                    or payload.get("to") != self._recipient
+                    or payload.get("type") != "interactive"
+                    or type(payload.get("interactive")) is not dict
+                    or payload["interactive"].get("type") != "button"):
+                return V6MetaSendResult("UNKNOWN")
+            # Re-run the strict button payload validation; reject unapproved
+            # client-side edits, navigation, recipients or media attachments.
+            choices = payload["interactive"].get("action", {}).get("buttons")
+            if type(choices) is not list:
+                return V6MetaSendResult("UNKNOWN")
+            template = {
+                "kind": "button",
+                "body": payload["interactive"].get("body", {}).get("text"),
+                "buttons": [
+                    {"id": c["reply"]["id"], "title": c["reply"]["title"]}
+                    for c in choices if type(c) is dict
+                    and c.get("type") == "reply"
+                    and type(c.get("reply")) is dict
+                ],
+                "choice_ids": [
+                    c["reply"]["id"] for c in choices
+                    if type(c) is dict and c.get("type") == "reply"
+                    and type(c.get("reply")) is dict
+                ],
+                "does_not_confirm": True,
+                "send_performed": False,
+                "booking_performed": False,
+            }
+            if (len(template["buttons"]) != len(choices)
+                    or build_v6_meta_button_payload(
+                        template, recipient=self._recipient,
+                        allowed_recipient=self._recipient) != payload):
+                return V6MetaSendResult("UNKNOWN")
+            data = json.dumps(
+                payload, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True).encode("ascii")
+            if len(data) > 8192:
+                return V6MetaSendResult("UNKNOWN")
+            url = ("https://graph.facebook.com/" + self._version + "/" +
+                   self._phone + "/messages")
+            request = urllib.request.Request(
+                url, data=data, method="POST", headers={
+                    "Authorization": "Bearer " + self._token,
+                    "Content-Type": "application/json",
+                    "Accept": "application/json"})
+            opener = self._opener
+            if opener is None:
+                opener = urllib.request.build_opener(_NoRedirect()).open
+            with opener(request, timeout=10) as response:
+                raw = response.read(8193)
+                if response.status != 200 or len(raw) > 8192:
+                    return V6MetaSendResult("UNKNOWN")
+                body = json.loads(raw, object_pairs_hook=_pairs)
+                messages = body.get("messages") if type(body) is dict else None
+                if (type(messages) is not list or len(messages) != 1
+                        or type(messages[0]) is not dict
+                        or type(messages[0].get("id")) is not str
+                        or _PROVIDER.fullmatch(messages[0]["id"]) is None):
+                    return V6MetaSendResult("UNKNOWN")
+                return V6MetaSendResult("ACCEPTED", messages[0]["id"])
+        except urllib.error.HTTPError as exc:
+            # Provider 4xx cannot be retried blindly; 429/5xx are UNKNOWN.
+            # No raw response text, token or destination is ever returned.
+            try: exc.close()
+            except Exception: pass
+            return V6MetaSendResult(
+                "REJECTED" if 400 <= exc.code < 429 else "UNKNOWN")
+        except Exception:
+            return V6MetaSendResult("UNKNOWN")
