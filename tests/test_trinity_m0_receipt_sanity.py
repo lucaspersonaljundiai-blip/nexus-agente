@@ -264,5 +264,60 @@ class NestedJSONRegressionTest(unittest.TestCase):
             self.assertNotIn("SENSITIVE_SYNTHETIC", output.getvalue())
 
 
+    def test_integer_digit_limit_value_error_fails_closed_without_traceback(self):
+        # json.load may raise ValueError (not JSONDecodeError) for a JSON
+        # integer exceeding Python 3.11+'s configured digit limit.
+        import contextlib
+        import io
+        import json
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "SENSITIVE_INTEGER_PATH.json"
+            path.write_text('{"number":' + '9' * 5000 + '}', encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            with (patch("sys.argv", ["trinity_m0_receipt_sanity.py", str(path)]),
+                  patch.object(checker.json, "load",
+                               side_effect=ValueError("SENSITIVE_INTEGER_VALUE")),
+                  contextlib.redirect_stdout(output),
+                  contextlib.redirect_stderr(errors)):
+                code = checker.main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(code, 2)
+            self.assertEqual(result["classification"], "INCONSISTENT")
+            self.assertEqual(result["issues"], ["unreadable_or_invalid_json"])
+            self.assertFalse(result["m0_homologated"])
+            self.assertEqual(errors.getvalue(), "")
+            self.assertNotIn("SENSITIVE_INTEGER", output.getvalue())
+
+    def test_actual_oversized_json_integer_fails_closed_when_limit_enabled(self):
+        import contextlib
+        import io
+        import json
+        import sys
+        import tempfile
+        if (not hasattr(sys, "get_int_max_str_digits")
+                or sys.get_int_max_str_digits() == 0):
+            self.skipTest("Python integer-string conversion limit disabled")
+        digits = max(sys.get_int_max_str_digits() + 1, 5000)
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "SENSITIVE_INTEGER_PATH.json"
+            path.write_text('{"number":' + '9' * digits + '}', encoding="utf-8")
+            output, errors = io.StringIO(), io.StringIO()
+            from unittest.mock import patch
+            with (patch("sys.argv", ["trinity_m0_receipt_sanity.py", str(path)]),
+                  contextlib.redirect_stdout(output),
+                  contextlib.redirect_stderr(errors)):
+                code = checker.main()
+            result = json.loads(output.getvalue())
+            self.assertEqual(code, 2)
+            self.assertEqual(result["classification"], "INCONSISTENT")
+            self.assertEqual(result["issues"], ["unreadable_or_invalid_json"])
+            self.assertFalse(result["m0_homologated"])
+            self.assertEqual(errors.getvalue(), "")
+            self.assertNotIn("SENSITIVE_INTEGER", output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
