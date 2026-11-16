@@ -8,12 +8,16 @@ from scripts import v6_private_db_probe as probe
 
 
 class V6PrivateDbProbeTests(unittest.TestCase):
+    VALID_TEST_URL = ("postgresql://nexus_v6_runtime:SECRET_PASSWORD@"
+                      "dpg-dbqggalbedkc73dhkn30-a/"
+                      "nexus_whatsapp_inbox_teste")
+
     def test_disabled_does_not_connect_or_disclose_secret(self):
         out = io.StringIO()
         with patch.object(probe, "inspect_private_v6_db",
                           side_effect=AssertionError("must not run")):
             code = probe.run(
-                environ={"NEXUS_V6_PRIVATE_DATABASE_URL": "SECRET_DSN"},
+                environ={"NEXUS_V6_PRIVATE_DATABASE_URL": self.VALID_TEST_URL},
                 connect_factory=lambda: None, output=out)
         self.assertEqual(code, 2)
         self.assertFalse(json.loads(out.getvalue())["ready_for_review"])
@@ -29,7 +33,7 @@ class V6PrivateDbProbeTests(unittest.TestCase):
                           return_value=values) as inspect:
             code = probe.run(
                 environ={"NEXUS_V6_READONLY_PROBE": "YES",
-                         "NEXUS_V6_PRIVATE_DATABASE_URL": "SECRET_DSN"},
+                         "NEXUS_V6_PRIVATE_DATABASE_URL": self.VALID_TEST_URL},
                 connect_factory=lambda: None, output=out)
         self.assertEqual(code, 0)
         self.assertEqual(inspect.call_args.kwargs["expected_database"],
@@ -47,11 +51,46 @@ class V6PrivateDbProbeTests(unittest.TestCase):
                           side_effect=RuntimeError("SECRET_PASSWORD")):
             code = probe.run(
                 environ={"NEXUS_V6_READONLY_PROBE": "YES",
-                         "NEXUS_V6_PRIVATE_DATABASE_URL": "SECRET_DSN"},
+                         "NEXUS_V6_PRIVATE_DATABASE_URL": self.VALID_TEST_URL},
                 connect_factory=lambda: None, output=out)
         self.assertEqual(code, 2)
         self.assertNotIn("SECRET", out.getvalue())
         self.assertFalse(json.loads(out.getvalue())["ready_for_review"])
+
+    def test_only_private_render_database_and_runtime_role_accepted(self):
+        accepted = probe.approved_private_test_dsn
+        self.assertTrue(accepted(self.VALID_TEST_URL))
+        self.assertTrue(accepted(self.VALID_TEST_URL.replace(
+            "dpg-dbqggalbedkc73dhkn30-a/",
+            "dpg-dbqggalbedkc73dhkn30-a.internal/")))
+        for bad in (
+            self.VALID_TEST_URL.replace("nexus_v6_runtime",
+                                        "nexus_inbox_teste"),
+            self.VALID_TEST_URL.replace("dpg-dbqggalbedkc73dhkn30-a",
+                                        "external.example.org"),
+            self.VALID_TEST_URL.replace("nexus_whatsapp_inbox_teste",
+                                        "postgres"),
+            self.VALID_TEST_URL + "?options=-c%20role%3Dsuperuser",
+            self.VALID_TEST_URL + "#fragment",
+            self.VALID_TEST_URL.replace("postgresql://", "file://"),
+            "host=dpg-dbqggalbedkc73dhkn30-a dbname=nexus_whatsapp_inbox_teste",
+        ):
+            with self.subTest(bad=bad.split("@")[-1][:35]):
+                self.assertFalse(accepted(bad))
+
+    def test_invalid_private_dsn_does_not_invoke_supplied_connection(self):
+        connected = []
+        out = io.StringIO()
+        code = probe.run(
+            environ={"NEXUS_V6_READONLY_PROBE": "YES",
+                     "NEXUS_V6_PRIVATE_DATABASE_URL":
+                         self.VALID_TEST_URL.replace(
+                             "nexus_v6_runtime", "nexus_inbox_teste")},
+            connect_factory=lambda: connected.append(True),
+            output=out)
+        self.assertEqual(code, 2)
+        self.assertFalse(connected)
+        self.assertNotIn("SECRET_PASSWORD", out.getvalue())
 
     def test_no_dsn_disables_probe_even_if_explicitly_enabled(self):
         out = io.StringIO()
