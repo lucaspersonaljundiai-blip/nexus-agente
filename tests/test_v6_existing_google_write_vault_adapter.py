@@ -151,6 +151,32 @@ class TestExistingGoogleWriteVaultBridge(unittest.TestCase):
         with self.assertRaises(V6GoogleBindingUnavailable):
             self.build()
 
+    def test_revocation_after_remote_get_prevents_google_post(self):
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
+            HttpResponse,
+        )
+        requests = []
+
+        def fake_google(request):
+            requests.append(request.method)
+            if request.method == "GET":
+                # Simulate a policy revocation during the real-world latency
+                # between the lookup and the guarded first Google CREATE.
+                self.policy = replace(self.policy, revoked=True)
+                return HttpResponse(404)
+            raise AssertionError("POST must be blocked after revocation")
+
+        candidate = build_authorized_v6_google_candidate(
+            operator_context=self.context, credential_vault=self.vault,
+            policy_repository=self.repo, professional_id="doctor-ci",
+            unit_id="unit-ci", expected_calendar_id=self.calendar,
+            transport=fake_google, clock=lambda: self.now,
+            private_prewrite_check=lambda intent: self.lease[0],
+            enabled=True)
+        result = candidate.attempt(self.intent)
+        self.assertEqual(result.state, "rejected")
+        self.assertEqual(requests, ["GET"])
+
     def test_existing_vault_failure_is_sanitized(self):
         self.vault.load_access_snapshot = lambda context: (
             (_ for _ in ()).throw(RuntimeError("synthetic-provider-secret")))
