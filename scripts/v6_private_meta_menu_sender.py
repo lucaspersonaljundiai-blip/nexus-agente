@@ -49,6 +49,7 @@ class V6PrivateMenuSender:
     def _send(self, offer_ref, kind):
         if self._enabled is not True or kind not in ("SLOT", "CONFIRM"):
             return "DENIED"
+        claimed = False
         try:
             current = self._offers.current(offer_ref)
             if current is None:
@@ -99,6 +100,7 @@ class V6PrivateMenuSender:
             if state != "CLAIMED":
                 return ("ALREADY_ATTEMPTED" if state == "ALREADY_ATTEMPTED"
                         else "DENIED")
+            claimed = True
             if (self._authority(
                     self._outbox._binding, current, kind) is not True
                     or self._outbox.permit_post(
@@ -125,7 +127,9 @@ class V6PrivateMenuSender:
                     else "REJECTED_NO_RETRY" if response.state == "REJECTED"
                     else "UNKNOWN_NO_RETRY")
         except Exception:
-            return "DENIED"
+            # Once the attempt was durably committed, even a local failure
+            # must never be reported as an unattempted send or retried.
+            return "UNKNOWN_NO_RETRY" if claimed else "DENIED"
 
     def send_slots_once(self, offer_ref):
         """First-click options ONLY; never a Google booking/confirmation."""
