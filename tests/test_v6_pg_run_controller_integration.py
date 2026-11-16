@@ -99,6 +99,28 @@ class V6PrivateRunControllerTests(unittest.TestCase):
         self.assertEqual(self.controller.start_once(), "DENIED")
         self.assertEqual(self.status(), ("READY", False))
 
+    def test_start_authority_revoked_between_preflight_and_lock(self):
+        self.insert_ready(consent=True, exclusive=True)
+        approvals = iter((True, False))
+        self.controller._start_authority = lambda _: next(approvals)
+        self.assertEqual(self.controller.start_once(), "DENIED")
+        self.assertEqual(self.status(), ("READY", False))
+        with self.connect() as conn:
+            self.assertEqual(conn.execute(
+                "SELECT count(*) FROM nexus_v6_test.bookings").fetchone()[0], 0)
+
+    def test_stop_authority_revoked_between_preflight_and_lock(self):
+        self.insert_ready(consent=True, exclusive=True)
+        self.assertEqual(self.controller.start_once(), "STARTED")
+        approvals = iter((True, False))
+        self.controller._stop_authority = lambda _: next(approvals)
+        self.assertEqual(self.controller.hold_once(), "DENIED")
+        self.assertEqual(self.status(), ("RUNNING", True))
+        # A later authorized STOP still operates normally.
+        self.controller._stop_authority = lambda _: True
+        self.assertEqual(self.controller.hold_once(), "HELD")
+        self.assertEqual(self.status(), ("HOLD", False))
+
     def test_expires_before_two_minute_safety_margin(self):
         self.insert_ready(consent=True, exclusive=True, close_offset=1)
         self.assertEqual(self.controller.start_once(), "DENIED")
