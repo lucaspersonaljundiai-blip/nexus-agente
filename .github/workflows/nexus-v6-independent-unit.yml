@@ -1,0 +1,88 @@
+name: NEXUS V6 independent unit checks
+on:
+  push:
+    branches:
+      - feature/v6-independent-pilot-20261115
+  pull_request:
+    paths:
+      - 'scripts/v6_independent_*.py'
+      - 'tests/test_v6_independent_*.py'
+      - 'scripts/v6_whatsapp_choice_intake.py'
+      - 'scripts/v6_calendar_candidate_adapter.py'
+      - 'scripts/v6_pg_lifecycle.py'
+      - 'tests/test_v6_lifecycle_pg_integration.py'
+      - 'tests/test_v6_independent_calendar.py'
+      - 'tests/test_v6_whatsapp_choice_intake.py'
+      - 'scripts/v6_reused_menus.py'
+      - 'tests/test_v6_reused_menus.py'
+      - 'scripts/v6_existing_whatsapp_choice_bridge.py'
+      - 'scripts/v6_whatsapp_confirmation.py'
+      - 'scripts/v6_pg_offer_store.py'
+      - 'scripts/v6_pg_meta_outbox.py'
+      - 'scripts/v6_private_confirmed_executor.py'
+      - 'scripts/v6_fresh_prewrite_availability.py'
+      - 'tests/test_v6_fresh_prewrite_availability.py'
+      - 'scripts/v6_private_db_probe.py'
+      - 'scripts/v6_signed_ingress.py'
+      - 'scripts/v6_standby_wsgi.py'
+      - 'scripts/v6_media_release_gate.py'
+      - 'tests/test_v6_media_release_gate.py'
+      - 'scripts/v6_internal_network_probe.py'
+      - 'tests/test_v6_internal_network_probe.py'
+      - 'scripts/v6_meta_webhook_wsgi.py'
+      - 'scripts/v6_meta_outbound_payload.py'
+      - 'scripts/v6_meta_test_transport.py'
+      - 'scripts/v6_private_meta_menu_sender.py'
+      - 'tests/test_v6_meta_test_transport.py'
+      - 'tests/test_v6_meta_outbound_payload.py'
+      - 'scripts/v6_existing_google_write_vault_adapter.py'
+      - 'scripts/v6_existing_google_read_vault_adapter.py'
+      - 'scripts/v6_scoped_offer_availability.py'
+      - 'tests/test_v6_scoped_offer_availability.py'
+      - 'tests/test_v6_existing_google_read_vault_adapter.py'
+      - 'scripts/v6_google_https_transport.py'
+      - 'tests/test_v6_google_https_transport.py'
+      - 'tests/test_v6_existing_google_write_vault_adapter.py'
+      - 'tests/test_v6_meta_webhook_wsgi.py'
+      - 'tests/test_v6_standby_wsgi.py'
+      - 'tests/test_v6_whatsapp_confirmation.py'
+      - 'tests/test_v6_existing_whatsapp_choice_bridge.py'
+      - 'tests/test_v6_pg_*.py'
+      - 'migrations/v6_independent_test_schema.sql'
+      - '.github/workflows/nexus-v6-independent-unit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  v6-isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install repo-pinned crypto dependency for fake-vault policy tests
+        run: python -m pip install --disable-pip-version-check cryptography==50.0.2
+      - name: Pure V6 tests without providers or secrets
+        run: |
+          python -m unittest discover -s tests -p 'test_v6_independent_*.py' -v
+          python -m unittest discover -s tests -p 'test_v6_media_release_gate.py' -v
+          python -m unittest discover -s tests -p 'test_v6_pg_*.py' -v
+          python -m unittest discover -s tests -p 'test_v6_whatsapp_choice_intake.py' -v
+          python -m unittest discover -s tests -p 'test_v6_reused_menus.py' -v
+          python -m unittest discover -s tests -p 'test_v6_existing_whatsapp_choice_bridge.py' -v
+          python -m unittest discover -s tests -p 'test_v6_whatsapp_confirmation.py' -v
+          python -m unittest discover -s tests -p 'test_v6_standby_wsgi.py' -v
+          python -m unittest discover -s tests -p 'test_v6_internal_network_probe.py' -v
+          python -m unittest discover -s tests -p 'test_v6_meta_webhook_wsgi.py' -v
+          python -m unittest discover -s tests -p 'test_v6_meta_outbound_payload.py' -v
+          python -m unittest discover -s tests -p 'test_v6_meta_test_transport.py' -v
+          python -m unittest discover -s tests -p 'test_v6_existing_google_write_vault_adapter.py' -v
+          python -m unittest discover -s tests -p 'test_v6_existing_google_read_vault_adapter.py' -v
+          python -m unittest discover -s tests -p 'test_v6_scoped_offer_availability.py' -v
+          python -m unittest discover -s tests -p 'test_v6_fresh_prewrite_availability.py' -v
+          python -m unittest discover -s tests -p 'test_v6_google_https_transport.py' -v
+          python -m py_compile scripts/v6_independent_gate.py scripts/v6_independent_booking.py scripts/v6_pg_ledger.py scripts/v6_pg_lifecycle.py scripts/v6_whatsapp_choice_intake.py scripts/v6_calendar_candidate_adapter.py scripts/v6_whatsapp_confirmation.py scripts/v6_pg_offer_store.py scripts/v6_private_confirmed_executor.py scripts/v6_signed_ingress.py
