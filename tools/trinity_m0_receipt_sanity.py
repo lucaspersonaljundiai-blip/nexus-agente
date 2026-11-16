@@ -137,10 +137,18 @@ def inspect(packet: Any) -> dict[str, Any]:
         expires = _instant(offer.get("expires_at_utc"))
         if expires is None or offer.get("ttl_seconds") != 300:
             incomplete.add("ttl_300_not_evidenced")
-        elif times[0] and expires != times[0] + timedelta(seconds=300):
-            # An advertised TTL is not proof that the recorded expiry is 300s.
-            # Aware datetime comparison normalizes offsets to the same instant.
-            inconsistent.add("offer_expiry_mismatch_300s")
+        elif times[0]:
+            # A syntactically valid ISO year near datetime.max can overflow
+            # when adding the TTL. Treat such evidence as inconsistent,
+            # rather than allowing untrusted JSON to crash this offline tool.
+            try:
+                expected_expiry = times[0] + timedelta(seconds=300)
+            except OverflowError:
+                inconsistent.add("offer_expiry_mismatch_300s")
+            else:
+                # Aware datetime comparison normalizes timezone offsets.
+                if expires != expected_expiry:
+                    inconsistent.add("offer_expiry_mismatch_300s")
         if expires and times[0] and expires <= times[0]:
             inconsistent.add("nonpositive_offer_lifetime")
         if expires and times[2] and times[2] >= expires:
