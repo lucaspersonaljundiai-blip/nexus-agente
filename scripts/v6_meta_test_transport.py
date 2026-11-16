@@ -1,4 +1,4 @@
-"""Minimal Meta Cloud API test-only transport, exact interactive buttons.
+"""Minimal Meta Cloud API V6-only transport, exact interactive buttons.
 
 A trusted PRIVATE host injects Meta credentials after independent entitlement
 and consent review. This code never reads env, creates tokens, performs any
@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 
 from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
-    TEST_PHONE_ID, _NoRedirect, _pairs, _PROVIDER,
+    TEST_PHONE_ID as LEGACY_TEST_PHONE_ID, _NoRedirect, _pairs, _PROVIDER,
 )
 from .v6_meta_outbound_payload import build_v6_meta_button_payload
 
@@ -36,7 +36,12 @@ class V6MetaTestTransport:
                 or any(ord(c) < 33 or ord(c) > 126 for c in access_token)
                 or type(graph_version) is not str
                 or _VERSION.fullmatch(graph_version) is None
-                or test_phone_number_id != TEST_PHONE_ID
+                or type(test_phone_number_id) is not str
+                or re.fullmatch(r"[1-9][0-9]{4,39}",
+                                test_phone_number_id) is None
+                # Reusing the legacy V5 line would route replies to the old
+                # webhook and could disturb its ongoing custody.
+                or test_phone_number_id == LEGACY_TEST_PHONE_ID
                 or type(allowed_recipient) is not str
                 or not re.fullmatch(r"[1-9][0-9]{9,14}", allowed_recipient)
                 or opener is not None and not callable(opener)):
