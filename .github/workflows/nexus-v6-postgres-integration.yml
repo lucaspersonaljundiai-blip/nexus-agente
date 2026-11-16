@@ -9,6 +9,8 @@ on:
       - 'scripts/v6_private_pilot_composition.py'
       - 'scripts/v6_private_db_readiness.py'
       - 'scripts/v6_pg_offer_store.py'
+      - 'scripts/v6_pg_meta_outbox.py'
+      - 'tests/test_v6_pg_meta_outbox_integration.py'
       - 'scripts/v6_private_confirmed_executor.py'
       - 'scripts/v6_fresh_prewrite_availability.py'
       - 'scripts/v6_private_receipt_reconciliation.py'
@@ -35,6 +37,8 @@ on:
       - 'scripts/v6_private_pilot_composition.py'
       - 'scripts/v6_private_db_readiness.py'
       - 'scripts/v6_pg_offer_store.py'
+      - 'scripts/v6_pg_meta_outbox.py'
+      - 'tests/test_v6_pg_meta_outbox_integration.py'
       - 'scripts/v6_private_confirmed_executor.py'
       - 'scripts/v6_fresh_prewrite_availability.py'
       - 'scripts/v6_private_receipt_reconciliation.py'
@@ -98,6 +102,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_v6_lifecycle_pg_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_booking_calendar_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_offer_flow_integration.py' -v
+          python -m unittest discover -s tests -p 'test_v6_pg_meta_outbox_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_confirmed_executor_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_private_db_readiness_integration.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_run_controller_integration.py' -v
