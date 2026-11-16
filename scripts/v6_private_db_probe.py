@@ -10,6 +10,41 @@ patient rows, invoke Google/Meta, or authorize a WhatsApp test.
 import json
 import os
 import sys
+from urllib.parse import unquote, urlsplit, parse_qs
+
+# This is a fixed private Render TEST binding. No caller-selected host,
+# database, login role or PostgreSQL service files. A false negative is safe:
+# the operator may then correct the authorized private connection.
+_INTERNAL_DB_HOST = "dpg-dbqggalbedkc73dhkn30-a"
+_RUNTIME_ROLE = "nexus_v6_runtime"
+
+
+def approved_private_test_dsn(dsn):
+    """Reject external/privileged/ambiguous database connections before I/O."""
+    if (type(dsn) is not str or not 1 <= len(dsn) <= 8192
+            or any(ord(char) < 33 or ord(char) == 127 for char in dsn)):
+        return False
+    try:
+        parsed = urlsplit(dsn)
+        query = parse_qs(parsed.query, strict_parsing=True)
+        if parsed.scheme not in ("postgres", "postgresql"):
+            return False
+        if (parsed.hostname not in (
+                _INTERNAL_DB_HOST, _INTERNAL_DB_HOST + ".internal")
+                or parsed.port not in (None, 5432)
+                or unquote(parsed.username or "") != _RUNTIME_ROLE
+                or not parsed.password or parsed.fragment
+                or unquote(parsed.path) != "/" + EXPECTED_DATABASE):
+            return False
+        if set(query).difference({"sslmode"}):
+            return False
+        if "sslmode" in query and query["sslmode"] not in (
+                ["require"], ["verify-ca"], ["verify-full"]):
+            return False
+        return True
+    except (ValueError, TypeError):
+        return False
+
 
 from .v6_private_db_readiness import inspect_private_v6_db
 
@@ -30,7 +65,7 @@ def run(*, environ=None, connect_factory=None, output=None):
     # Refuse by default. No command-line DSN or alternate database override.
     if (env.get("NEXUS_V6_READONLY_PROBE") == "YES"
             and type(env.get("NEXUS_V6_PRIVATE_DATABASE_URL")) is str
-            and bool(env["NEXUS_V6_PRIVATE_DATABASE_URL"])):
+            and approved_private_test_dsn(env["NEXUS_V6_PRIVATE_DATABASE_URL"])):
         try:
             if connect_factory is None:
                 import psycopg
