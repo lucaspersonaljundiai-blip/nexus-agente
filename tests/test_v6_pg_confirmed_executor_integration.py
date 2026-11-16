@@ -344,6 +344,36 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         self.assertEqual(self.expired_receipt_reader().reconcile_once(), "DENIED")
         self.assertEqual(self.google.posts, 0)
 
+    def test_private_composition_reconciles_hold_without_restarting(self):
+        from scripts.v6_private_run_controller import V6RunController
+        from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
+        self.make_held_attempt()
+        self.seed_matching_remote_event()
+        ingress = V6SignedIngress(
+            offers=self.offers, app_secret=self.app_secret,
+            clinic_phone_ids={self.clinic_id: self.phone_id},
+            test_phone_number_id=self.phone_id,
+            allowed_sender=self.allowed_sender, digest_key=self.digest_key,
+            enabled=True)
+        run_control = V6RunController(
+            self.connect, run_id=self.run_id, clinic_id=self.clinic_id,
+            calendar_id=self.calendar_id,
+            operator_start_authority=lambda _: False,
+            operator_stop_authority=lambda _: True)
+        composed = V6PrivatePilotComposition(
+            run_controller=run_control, offer_store=self.offers,
+            ingress=ingress, executor=self.executor,
+            reconciler=self.expired_receipt_reader(), enabled=True)
+        self.assertEqual(composed.start_once(), "DENIED")
+        self.assertEqual(composed.process_confirmed_once(), Outcome.DENIED)
+        self.assertEqual(composed.reconcile_held_once(), "VERIFIED")
+        self.assertEqual(self.google.posts, 0)
+        with self.connect() as conn:
+            state = conn.execute("""SELECT fence_state,relay_enabled FROM
+                nexus_v6_test.runs WHERE run_id=%s""",
+                (self.run_id,)).fetchone()
+        self.assertEqual(state, ("HOLD", False))
+
     def test_private_composition_wires_two_clicks_without_public_start(self):
         from scripts.v6_private_run_controller import V6RunController
         from scripts.v6_private_pilot_composition import V6PrivatePilotComposition
