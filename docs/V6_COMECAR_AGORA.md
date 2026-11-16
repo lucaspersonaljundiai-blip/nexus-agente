@@ -37,7 +37,16 @@ SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='nexus_v6_runtime') AS v6_rol
 **Parar** se banco for diferente de `nexus_whatsapp_inbox_teste`, se a identidade não for a proprietária autorizada `nexus_inbox_teste`, se o schema/role já existir inesperadamente, ou se faltar permissão de criar roles. Não procurar atalhos ampliando privilégios.
 
 ### 2. Provisionar e instalar sem expor senha
-Na sessão administrativa privada aprovada, criar **somente** `nexus_v6_runtime` com LOGIN, NOINHERIT e sem SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS; definir senha via mecanismo interativo seguro do psql (`\password nexus_v6_runtime`) ou gerenciador de segredos do Render. Nunca pôr senha no GitHub, comando de shell, chat, log, URL pública ou variável de frontend.
+Na sessão administrativa privada aprovada, se todas as verificações anteriores passaram, provisionar **somente** o papel V6 com privilégios mínimos. Em `psql` interativo:
+
+```sql
+CREATE ROLE nexus_v6_runtime WITH LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD NULL;
+```
+Depois usar o comando **interativo do psql**, que solicita a senha sem colocá-la na linha de comando:
+```text
+\\password nexus_v6_runtime
+```
+Guardar a senha em gerenciador seguro do Render. Nunca pôr senha no GitHub, shell, chat, log, URL pública ou frontend. A criação de role precisa de `CREATEROLE`; se o usuário atual não tiver, parar — não escalar privilégios por atalho.
 
 **O instalador já implementado**: `scripts/v6_private_schema_installer.py`. Executá-lo **uma vez, no executor privado autenticado** como administrador do banco de teste, com:
 - `NEXUS_V6_PRIVATE_SCHEMA_INSTALL=YES`;
