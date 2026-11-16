@@ -7,12 +7,13 @@ both require the current V6 run and an unexpired matching offer.
 """
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+import json
 import re
 
 from .v6_existing_whatsapp_choice_bridge import V6SelectedSlot
 from .v6_whatsapp_confirmation import V6SecondClick
-from .v6_reused_menus import V6Offer
+from .v6_reused_menus import V6Offer, _valid
 
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _RUN = re.compile(r"nia-v6-[a-z0-9][a-z0-9-]{4,80}\Z")
@@ -117,6 +118,60 @@ class V6PgOfferStore:
                 return StoredOffer(row[0], row[1], row[2], row[3], row[4])
         except Exception:
             return None
+
+    def issue_once(self, offer, *, digest_key, fresh_availability_approval):
+        """Persist one approved offer before any WhatsApp menu is sent.
+
+        The injected private authority must have independently verified a
+        *fresh* scoped Google occupancy read, practitioner and operator
+        approval; it must not be a caller-controlled HTTP boolean. This
+        method cannot query Google, send a message or create a booking.
+        """
+        if not callable(fresh_availability_approval):
+            return "DENIED"
+        try:
+            _valid(offer, digest_key)
+            if (offer.run_id, offer.clinic_id, offer.sender_digest) != self._binding:
+                return "DENIED"
+            # Every offered start must be canonical, timezone-aware, future
+            # and bounded. Reject loose visual labels at this durable layer.
+            stamps = []
+            for slot, label in offer.options:
+                if len(label) > 40:
+                    return "DENIED"
+                stamp = datetime.fromisoformat(label)
+                if (stamp.tzinfo is None or stamp.utcoffset() is None
+                        or stamp.isoformat() != label):
+                    return "DENIED"
+                stamps.append(stamp)
+            if fresh_availability_approval(offer) is not True:
+                return "DENIED"
+            with self._tx() as cur:
+                now = self._run_allowed(cur)
+                if (now is None or not now < offer.expires_at
+                        or offer.expires_at > now + timedelta(minutes=10)
+                        or any(t <= now or t > now + timedelta(days=46)
+                               for t in stamps)):
+                    return "DENIED"
+                # This callback must be a local/revocable approval snapshot.
+                # Never perform Google network I/O under a PostgreSQL lock.
+                if fresh_availability_approval(offer) is not True:
+                    return "DENIED"
+                cur.execute("""INSERT INTO nexus_v6_test.offers
+                    (run_id,clinic_id,sender_digest,offer_ref,expires_at,options_json)
+                    VALUES (%s,%s,%s,%s,%s,%s::jsonb)
+                    ON CONFLICT DO NOTHING RETURNING offer_ref""",
+                    (*self._binding, offer.offer_ref, offer.expires_at,
+                     json.dumps(offer.options)))
+                if cur.fetchone() is not None:
+                    return "ISSUED"
+                stored = self._offer(cur, offer.offer_ref, now)
+                if (stored is not None and stored[1] == "OFFERED"
+                        and stored[0] == offer):
+                    return "OFFER_REPLAY"
+                return "CONFLICT"
+        except Exception:
+            return "DENIED"
 
     def record_selection(self, click):
         """Persist first click before ACK; never confirm or book a slot."""
