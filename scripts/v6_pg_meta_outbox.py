@@ -170,6 +170,53 @@ class V6PgMetaOutbox:
         except Exception:
             return False
 
+    def send_under_fence_once(self, *, offer_ref, message_ref,
+                              menu_kind, payload_digest, operator_authority,
+                              send):
+        """Perform ONE bounded Meta call while the run's row lock is held.
+
+        The ATTEMPTED claim must have been committed in claim_once first.
+        This prevents a concurrent DB STOP/consent revocation from committing
+        between the last DB permission check and Meta's HTTP POST. The lock
+        lasts at most the transport's bounded timeout; never use an unbounded
+        network sender here. If send throws or the commit is uncertain, the
+        caller must record UNKNOWN and MUST NOT retry.
+        """
+        if (self._enabled is not True
+                or type(offer_ref) is not str or not _REF.fullmatch(offer_ref)
+                or type(message_ref) is not str or not _REF.fullmatch(message_ref)
+                or menu_kind not in ("SLOT", "CONFIRM")
+                or type(payload_digest) is not str or not _DIGEST.fullmatch(payload_digest)
+                or not callable(operator_authority) or not callable(send)):
+            return None
+        try:
+            if self._authority(self._binding, offer_ref, menu_kind) is not True:
+                return None
+            with self._tx() as cur:
+                # locked_run_state obtains FOR SHARE on the actual run row.
+                # DB revocation/STOP (UPDATE) cannot commit until this
+                # transaction has released that row lock after the POST.
+                if (not self._run_and_offer(
+                        cur, offer_ref=offer_ref, kind=menu_kind)
+                        or self._authority(
+                            self._binding, offer_ref, menu_kind) is not True
+                        or operator_authority() is not True):
+                    return None
+                cur.execute("""SELECT 1 FROM nexus_v6_test.outbound_attempts
+                    WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s
+                      AND offer_ref=%s AND message_ref=%s
+                      AND menu_kind=%s AND payload_digest=%s
+                      AND state='ATTEMPTED' FOR UPDATE""",
+                    (*self._binding, offer_ref, message_ref,
+                     menu_kind, payload_digest))
+                if cur.fetchone() is None:
+                    return None
+                return send()
+        except Exception:
+            # Unknown if transport was entered. Caller uses its local
+            # attempt flag; a durable ATTEMPTED row remains non-retryable.
+            return None
+
     def complete_once(self, *, message_ref, outcome,
                       provider_message_id=None):
         """Record a single HTTP result; never treat unknown as retryable.
