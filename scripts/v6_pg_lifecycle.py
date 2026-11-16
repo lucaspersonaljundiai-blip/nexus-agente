@@ -79,6 +79,10 @@ class V6PgLifecycle:
                         (run_id,))
             if cur.fetchone() is not None:
                 return False
+            cur.execute("""SELECT 1 FROM nexus_v6_test.outbound_attempts
+                        WHERE run_id=%s LIMIT 1""", (run_id,))
+            if cur.fetchone() is not None:
+                return False
             cur.execute("""UPDATE nexus_v6_test.runs
                         SET fence_state='CLOSED'
                         WHERE run_id=%s AND fence_state='HOLD'
@@ -110,6 +114,13 @@ class V6PgLifecycle:
                         WHERE run_id=%s AND (
                             state<>'CONFIRMED' OR event_id IS NULL
                             OR BTRIM(event_id) = '')
+                        LIMIT 1""", (run_id,))
+            if cur.fetchone() is not None:
+                return False
+            # A missing/unknown Meta receipt must remain held for private
+            # reconciliation, just like an uncertain Google CREATE.
+            cur.execute("""SELECT 1 FROM nexus_v6_test.outbound_attempts
+                        WHERE run_id=%s AND state IN ('ATTEMPTED','UNKNOWN')
                         LIMIT 1""", (run_id,))
             if cur.fetchone() is not None:
                 return False
@@ -156,7 +167,12 @@ class V6PgLifecycle:
                             WHERE run_id=%s AND state='ACTIVE' LIMIT 1""",
                             (run_id,))
                 lease_exists = cur.fetchone() is not None
-                if unresolved_exists or lease_exists:
+                cur.execute("""SELECT 1 FROM nexus_v6_test.outbound_attempts
+                            WHERE run_id=%s AND state IN
+                                ('ATTEMPTED','UNKNOWN') LIMIT 1""",
+                            (run_id,))
+                outbound_unresolved = cur.fetchone() is not None
+                if unresolved_exists or lease_exists or outbound_unresolved:
                     used += 1
                     continue
                 cur.execute("""UPDATE nexus_v6_test.runs
@@ -192,9 +208,16 @@ class V6PgLifecycle:
             row = cur.fetchone()
             if row is None:
                 return None
+            cur.execute("""SELECT COUNT(*), COUNT(*) FILTER
+                (WHERE state IN ('ATTEMPTED','UNKNOWN'))
+                FROM nexus_v6_test.outbound_attempts
+                WHERE run_id=%s""", (run_id,))
+            outbound_total, outbound_unresolved = cur.fetchone()
             return {
                 "fence_state": row[0],
                 "relay_enabled": row[1] is True,
                 "booking_count": int(row[2]),
                 "unresolved_operations": int(row[3]),
+                "outbound_attempts": int(outbound_total),
+                "outbound_unresolved": int(outbound_unresolved),
             }
