@@ -24,6 +24,8 @@ on:
       - 'scripts/v6_private_db_probe.py'
       - 'scripts/v6_signed_ingress.py'
       - 'scripts/v6_standby_wsgi.py'
+      - 'scripts/v6_media_release_gate.py'
+      - 'tests/test_v6_media_release_gate.py'
       - 'scripts/v6_internal_network_probe.py'
       - 'tests/test_v6_internal_network_probe.py'
       - 'scripts/v6_meta_webhook_wsgi.py'
@@ -61,6 +63,7 @@ jobs:
       - name: Pure V6 tests without providers or secrets
         run: |
           python -m unittest discover -s tests -p 'test_v6_independent_*.py' -v
+          python -m unittest discover -s tests -p 'test_v6_media_release_gate.py' -v
           python -m unittest discover -s tests -p 'test_v6_pg_*.py' -v
           python -m unittest discover -s tests -p 'test_v6_whatsapp_choice_intake.py' -v
           python -m unittest discover -s tests -p 'test_v6_reused_menus.py' -v
