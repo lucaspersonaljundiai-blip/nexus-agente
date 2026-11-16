@@ -1,0 +1,68 @@
+"""Trusted private V6 TEST composition; no public WSGI/route or auto-start.
+
+The host constructs provider-bound objects ONLY after verified operator,
+professional, Meta and Google enrollment. The composition joins the exact
+durable PostgreSQL-backed offer store, signed WhatsApp ingress, real-time
+run controller and Calendar executor. It cannot read environment variables,
+create credentials, migrate tables, deliver messages or schedule itself.
+"""
+from .v6_private_run_controller import V6RunController
+from .v6_pg_offer_store import V6PgOfferStore
+from .v6_signed_ingress import V6SignedIngress
+from .v6_private_confirmed_executor import V6ConfirmedPrivateExecutor
+from .v6_reused_menus import V6Offer
+from .v6_independent_booking import Outcome
+
+
+class V6PrivatePilotComposition:
+    def __init__(self, *, run_controller, offer_store, ingress,
+                 executor, enabled=False):
+        if (type(enabled) is not bool
+                or type(run_controller) is not V6RunController
+                or type(offer_store) is not V6PgOfferStore
+                or type(ingress) is not V6SignedIngress
+                or type(executor) is not V6ConfirmedPrivateExecutor
+                or ingress._offers is not offer_store
+                or executor._offers is not offer_store
+                or executor._ledger._binding[:2] != offer_store._binding[:2]
+                or run_controller._binding[:2] != offer_store._binding[:2]
+                or run_controller._binding[2] != executor._ledger._binding[2]
+                or (enabled and (
+                    ingress._enabled is not True
+                    or executor._enabled is not True))):
+            raise PermissionError("Untrusted or unbound V6 private composition")
+        self._run = run_controller
+        self._offers = offer_store
+        self._ingress = ingress
+        self._executor = executor
+        self._enabled = enabled
+
+    def start_once(self):
+        # Called only by an authenticated private operator, never Meta.
+        return self._run.start_once() if self._enabled else "DENIED"
+
+    def issue_offer_once(self, offer, *, digest_key,
+                         fresh_availability_approval):
+        if not self._enabled or type(offer) is not V6Offer:
+            return "DENIED"
+        return self._offers.issue_once(
+            offer, digest_key=digest_key,
+            fresh_availability_approval=fresh_availability_approval)
+
+    def receive_click(self, raw, signature, *, offer_ref, now):
+        # Caller must commit before acknowledging HTTP. This never writes to
+        # Calendar, even for a valid second confirmation.
+        return (self._ingress.receive(
+            raw, signature, offer_ref=offer_ref, now=now)
+            if self._enabled else "DENIED")
+
+    def process_confirmed_once(self):
+        # Must be scheduled by an authorized *private* worker; never invoked
+        # directly by a public webhook or unauthenticated patient input.
+        return (self._executor.run_once()
+                if self._enabled else Outcome.DENIED)
+
+    def hold_once(self):
+        # Fail-closed for subsequent writes; pending remote effects remain
+        # in PostgreSQL and need reconciliation, not blind retries.
+        return self._run.hold_once() if self._enabled else "DENIED"
