@@ -10,23 +10,29 @@ from .v6_private_run_controller import V6RunController
 from .v6_pg_offer_store import V6PgOfferStore
 from .v6_signed_ingress import V6SignedIngress
 from .v6_private_confirmed_executor import V6ConfirmedPrivateExecutor
+from .v6_private_receipt_reconciliation import V6ExpiredReceiptReconciler
 from .v6_reused_menus import V6Offer
 from .v6_independent_booking import Outcome
 
 
 class V6PrivatePilotComposition:
     def __init__(self, *, run_controller, offer_store, ingress,
-                 executor, enabled=False):
+                 executor, reconciler=None, enabled=False):
         if (type(enabled) is not bool
                 or type(run_controller) is not V6RunController
                 or type(offer_store) is not V6PgOfferStore
                 or type(ingress) is not V6SignedIngress
                 or type(executor) is not V6ConfirmedPrivateExecutor
+                or (reconciler is not None and
+                    type(reconciler) is not V6ExpiredReceiptReconciler)
                 or ingress._offers is not offer_store
                 or executor._offers is not offer_store
                 or executor._ledger._binding[:2] != offer_store._binding[:2]
                 or run_controller._binding[:2] != offer_store._binding[:2]
                 or run_controller._binding[2] != executor._ledger._binding[2]
+                or (reconciler is not None and (
+                    reconciler._ledger is not executor._ledger
+                    or reconciler._offer_ref != executor._offer_ref))
                 or (enabled and (
                     ingress._enabled is not True
                     or executor._enabled is not True))):
@@ -35,6 +41,7 @@ class V6PrivatePilotComposition:
         self._offers = offer_store
         self._ingress = ingress
         self._executor = executor
+        self._reconciler = reconciler
         self._enabled = enabled
 
     def start_once(self):
@@ -66,3 +73,10 @@ class V6PrivatePilotComposition:
         # Fail-closed for subsequent writes; pending remote effects remain
         # in PostgreSQL and need reconciliation, not blind retries.
         return self._run.hold_once() if self._enabled else "DENIED"
+
+    def reconcile_held_once(self):
+        # Private operator only. GET + verified PostgreSQL receipt; never
+        # retries a Google CREATE, reopens the run or accepts a webhook.
+        if not self._enabled or self._reconciler is None:
+            return "DENIED"
+        return self._reconciler.reconcile_once()
