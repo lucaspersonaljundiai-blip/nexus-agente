@@ -470,8 +470,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         from scripts.v6_pg_meta_outbox import V6PgMetaOutbox
         from scripts.v6_private_meta_menu_sender import V6PrivateMenuSender
         from scripts.v6_meta_test_transport import V6MetaTestTransport
-        from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
-            TEST_PHONE_ID)
+        V6_CI_PHONE_ID = self.phone_id
 
         class ProviderResponse:
             status = 200
@@ -491,8 +490,8 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
             return ProviderResponse(len(posts))
         ingress = V6SignedIngress(
             offers=self.offers, app_secret=self.app_secret,
-            clinic_phone_ids={self.clinic_id: TEST_PHONE_ID},
-            test_phone_number_id=TEST_PHONE_ID,
+            clinic_phone_ids={self.clinic_id: V6_CI_PHONE_ID},
+            test_phone_number_id=V6_CI_PHONE_ID,
             allowed_sender=self.allowed_sender, digest_key=self.digest_key,
             enabled=True)
         outbox = V6PgMetaOutbox(
@@ -503,7 +502,7 @@ class ConfirmedV6ExecutorIntegrationTests(unittest.TestCase):
         meta = V6MetaTestTransport(
             access_token="fabricated-ci-meta-token-"+"k"*48,
             graph_version="v22.0",
-            test_phone_number_id=TEST_PHONE_ID,
+            test_phone_number_id=V6_CI_PHONE_ID,
             allowed_recipient=self.allowed_sender,
             opener=no_network_meta, enabled=True)
         sender = V6PrivateMenuSender(
