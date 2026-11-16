@@ -29,6 +29,8 @@ on:
       - 'scripts/v6_internal_network_probe.py'
       - 'tests/test_v6_internal_network_probe.py'
       - 'scripts/v6_meta_webhook_wsgi.py'
+      - 'scripts/v6_meta_outbound_payload.py'
+      - 'tests/test_v6_meta_outbound_payload.py'
       - 'scripts/v6_existing_google_write_vault_adapter.py'
       - 'scripts/v6_existing_google_read_vault_adapter.py'
       - 'scripts/v6_scoped_offer_availability.py'
@@ -72,6 +74,7 @@ jobs:
           python -m unittest discover -s tests -p 'test_v6_standby_wsgi.py' -v
           python -m unittest discover -s tests -p 'test_v6_internal_network_probe.py' -v
           python -m unittest discover -s tests -p 'test_v6_meta_webhook_wsgi.py' -v
+          python -m unittest discover -s tests -p 'test_v6_meta_outbound_payload.py' -v
           python -m unittest discover -s tests -p 'test_v6_existing_google_write_vault_adapter.py' -v
           python -m unittest discover -s tests -p 'test_v6_existing_google_read_vault_adapter.py' -v
           python -m unittest discover -s tests -p 'test_v6_scoped_offer_availability.py' -v
