@@ -23,32 +23,42 @@ envelope legado para uma tabela V6 não o torna uma credencial/política V6.
 O core recusa combinar repositórios de perfis diferentes. A verificação de
 custódia de serviço legada não pode certificar esse novo perfil.
 
-## Ativação preparada, ainda não executada
+## Estado aplicado — não repetir instalação
 
-1. Revisar SCHEMA_REVIEW_ONLY.sql e confirmar o alvo privado. O SQL cria
-   estruturas vazias e grants mínimos em transação; não é idempotente.
-   Se algum schema já existir, parar e ler o estado, sem repetir DDL.
-2. Aplicar uma única vez em sessão administrativa privada do PG18 TESTE e
-   comprovar os privilégios pela conexão real de nexus_v6_runtime. O SQL não
-   cria role/senha nem copia tokens, políticas ou journals antigos.
-3. Guardar o DSN privado existente da role V6 no serviço de login como
-   NEXUS_V6_GOOGLE_WRITE_POSTGRES_DSN. Não usar o DSN proprietário/Meta.
-   Preservar NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN da role de login para as
-   consultas de sessão. Usar enrollment_reference nova na configuração V6.
-4. Registrar separadamente política V6 de enrollment com binding exato,
-   consentimento explícito, referência de credencial calculada pelo vault
-   V6 e prazo finito. CREATE/refresh/cancel/reschedule permanecem false.
-   Nenhuma política ou aprovação é criada por este código/SQL.
-5. Implantar e habilitar NEXUS_V6_GOOGLE_WRITE_ISOLATED_ENABLED=YES junto
-   das flags já existentes de login/consentimento; executar consentimento
-   Google de escrita uma única vez, verificando armazenamento e locks.
-6. Autorização de CREATE e composição do executor privado são etapas
-   posteriores. A inscrição Meta/linha V6 continua pendente; nenhum E2E
-   é demonstrado por este PR.
+As duas estruturas foram instaladas uma única vez no PG18 TESTE.
+Recibo: https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/285#issuecomment-6934407843 .
+O readback autenticado pela role V6 confirmou identidade/ACLs e as quatro
+tabelas inicialmente vazias. SCHEMA_REVIEW_ONLY.sql é histórico de revisão;
+não executá-lo novamente. Para conferir instalação existente, usar somente
+SELECT/checagens de ACL, sem CREATE SCHEMA, migração ou troca de senha.
 
-Nenhum código de aplicação executa o SQL de revisão. O worker administrativo
-permaneceu suspenso durante esta implementação local. Nenhuma chamada Google,
-WhatsApp, concessão remota de acesso ou alteração de banco foi realizada.
+O DSN privado V6 foi salvo no serviço de Agenda e o código da separação
+foi implantado no SHA 7a7b1210d328154ecd5609745e4a5e9ce4911c66,
+deploy dep-dbtqesuk1f9s739f0ctg. A leitura real pós-deploy funcionou.
+
+A CLI scripts/v6_write_enrollment_policy_once.py foi executada uma vez,
+retornando V6_ENROLLMENT_ONLY_POLICY_COMMIT_ACK. Readback READ ONLY pela role
+V6 confirmou política única válida por24h, enrollment/consent=true e
+CREATE/refresh/cancel/reschedule=false. Não repetir a CLI nem sobrescrever
+essa política. O consentimento Google WRITE passou a política e o callback
+reconheceu armazenamento da credencial V6. Recibo:
+https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/285#issuecomment-6934688574 .
+
+As duas chaves e o JSON de vínculo usados temporariamente no worker foram
+retirados de seu Environment após uso. O worker foi suspenso. Nenhum token
+legado foi decriptado ou copiado, nenhuma política legada foi renovada e nenhum
+evento Calendar foi criado.
+
+## Próximos passos operacionais
+
+1. Preservar journal/fences V5 e conferir separação Meta/linha/webhook.
+2. Compor executor privado V6 com os provedores autenticados e autorização
+   explícita de CREATE na agenda de teste após as escolhas do paciente.
+3. Executar E2E consentido: dois cliques, banco, Calendar readback, RECEIPT e
+   confirmação final, sem repetir CREATE/POST em resultado incerto.
+
+Schema instalado e credencial armazenada não demonstram E2E nem autorizam
+CREATE. A revisão independente de segurança da PR continua pendente.
 
 ## Validação local
 
