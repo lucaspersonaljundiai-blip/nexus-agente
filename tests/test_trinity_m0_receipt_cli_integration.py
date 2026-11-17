@@ -154,6 +154,24 @@ class ReceiptCLIIntegration(unittest.TestCase):
         self.assertEqual(outcome["classification"], "INCOMPLETE")
         self.assertIn("invalid_optional_post_decision_ref", outcome["issues"])
 
+    def test_terminal_failed_offer_and_claimed_clicks_fail_closed(self):
+        p = packet()
+        stage(p, "offer")["delivery_status"] = "failed"
+        stage(p, "offer")["private_reason"] = SECRET
+        code, outcome = self.run_cli(json.dumps(p))
+        self.assertEqual(code, 2)
+        self.assertEqual(outcome["classification"], "INCONSISTENT")
+        self.assertIn("failed_offer_with_observed_decision", outcome["issues"])
+
+    def test_failed_offer_only_stays_incomplete_without_fabricated_steps(self):
+        p = packet()
+        stage(p, "offer")["delivery_status"] = "failed"
+        p["events"] = p["events"][:4]
+        code, outcome = self.run_cli(json.dumps(p))
+        self.assertEqual(code, 2)
+        self.assertEqual(outcome["classification"], "INCOMPLETE")
+        self.assertNotIn("failed_offer_with_observed_decision", outcome["issues"])
+
     def test_malformed_json_never_echoes_private_looking_payload(self):
         code, outcome = self.run_cli('{"run_id": "' + SECRET + '", "events": [}')
         self.assertEqual(code, 2)
