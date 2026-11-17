@@ -64,6 +64,10 @@ class V6MetaWebhookApplication:
         if (self.env.get('NEXUS_V6_META_INGRESS_ENABLED') != 'YES'
                 or self.env.get('RENDER_SERVICE_ID') != SERVICE
                 or e.get('HTTP_HOST') != HOST or e.get('wsgi.url_scheme') != 'https'):
+            reason = ('FLAG' if self.env.get('NEXUS_V6_META_INGRESS_ENABLED') != 'YES'
+                      else 'SERVICE' if self.env.get('RENDER_SERVICE_ID') != SERVICE
+                      else 'HOST' if e.get('HTTP_HOST') != HOST else 'SCHEME')
+            logging.getLogger(__name__).warning('V6_META_GATE_DENIED_%s', reason)
             return reply(start, '503 Service Unavailable', 'DISABLED')
         method = e.get('REQUEST_METHOD')
         if method == 'GET':
@@ -81,7 +85,10 @@ class V6MetaWebhookApplication:
                 stage = 'MODE'
                 if q['hub.mode']!='subscribe': raise ValueError()
                 stage = 'CHALLENGE'
-                if not re.fullmatch(r'[0-9]{1,256}',q['hub.challenge']): raise ValueError()
+                # Meta defines the challenge as a random string, not a number.
+                # Keep a bounded printable-ASCII body; authentication remains
+                # the exact verify-token comparison below.
+                if not re.fullmatch(r'[\x21-\x7e]{1,256}',q['hub.challenge']): raise ValueError()
                 stage = 'TOKEN'
                 if not hmac.compare_digest(token,q['hub.verify_token']): raise ValueError()
                 logging.getLogger(__name__).warning('V6_META_VERIFY_OK')
