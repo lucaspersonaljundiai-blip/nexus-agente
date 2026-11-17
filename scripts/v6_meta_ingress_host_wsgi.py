@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 from urllib.parse import parse_qsl
@@ -66,18 +67,29 @@ class V6MetaWebhookApplication:
             return reply(start, '503 Service Unavailable', 'DISABLED')
         method = e.get('REQUEST_METHOD')
         if method == 'GET':
+            stage = 'FRAME'
             try:
                 raw = e.get('QUERY_STRING','')
                 if len(raw)>1024 or e.get('HTTP_TRANSFER_ENCODING') or e.get('CONTENT_LENGTH','0') not in ('','0'): raise ValueError()
                 pairs = parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
                 q = dict(pairs)
+                stage = 'KEYS'
                 if len(q)!=len(pairs) or set(q)!={'hub.mode','hub.verify_token','hub.challenge'}: raise ValueError()
                 token = self.env.get('NEXUS_V6_META_VERIFY_TOKEN','')
-                if (not 32<=len(token)<=128 or not token.isascii() or q['hub.mode']!='subscribe'
-                        or not re.fullmatch(r'[0-9]{1,256}',q['hub.challenge'])
-                        or not hmac.compare_digest(token,q['hub.verify_token'])): raise ValueError()
+                stage = 'CONFIG'
+                if not 32<=len(token)<=128 or not token.isascii(): raise ValueError()
+                stage = 'MODE'
+                if q['hub.mode']!='subscribe': raise ValueError()
+                stage = 'CHALLENGE'
+                if not re.fullmatch(r'[0-9]{1,256}',q['hub.challenge']): raise ValueError()
+                stage = 'TOKEN'
+                if not hmac.compare_digest(token,q['hub.verify_token']): raise ValueError()
+                logging.getLogger(__name__).warning('V6_META_VERIFY_OK')
                 return reply(start, '200 OK', q['hub.challenge'])
-            except Exception: return reply(start, '403 Forbidden', 'DENIED')
+            except Exception:
+                # Only fixed category names; never log request data or exceptions.
+                logging.getLogger(__name__).warning('V6_META_VERIFY_DENIED_%s', stage)
+                return reply(start, '403 Forbidden', 'DENIED')
         if method != 'POST': return reply(start, '405 Method Not Allowed', 'METHOD_DENIED')
         if self.env.get('NEXUS_V6_META_CLICKS_ENABLED') != 'YES':
             return reply(start, '503 Service Unavailable', 'CLICKS_DISABLED')
