@@ -37,3 +37,15 @@ Se houver aceite, **duas perguntas abertas**: (1) “Você trabalha diretamente 
 4. Continuar qualificando R individuais, A especializadas e C de Jundiaí/SP; preservar histórico e antidupe.
 
 **Sem envio WhatsApp/e-mail, ligação, aceite, acordo, gasto, teste com pacientes, entrega pessoal à Úrsula ou execução atribuída a agentes distintos.**
+
+## Revalidação qualitativa e roteiro Úrsula — 16/11/2026, ~22h50 BRT <!-- ORACULO-PRISCILA-C-REDE-20261116-2250 -->
+
+**Mesmo prospect, sem novo ID.** A notícia [Minsk, 31/08/2026](https://minsk.com.br/networking-tambem-e-estrategia-por-que-profissionais-da-saude-estao-descobrindo-que-crescer-sozinho-custa-mais-caro/) atribui a Priscila a criação em 2025 da rede **CDC — Cuidando de Quem Cuida**, descrita como reunindo *cerca de 70 profissionais da saúde* e tendo realizado encontro em Campinas em agosto. O relato também menciona sua atuação junto a clínicas e consultórios, liderança, processos, organização da recepção e experiência dos pacientes. A matéria [3MW, consultada em 16/11](https://3mw.com.br/elas-cuidam-atendem-e-administram-mulheres-assumem-o-comando-dos-negocios-da-saude/) corrobora o **alinhamento temático** com desafios de atendimento e administração de consultórios. Reportagens aparentemente baseadas em declarações da própria consultora: **não há comprovação independente do tamanho ou composição da rede, número de dentistas, carteira ativa de clientes nem disponibilidade para entrevistas.** As duas matérias citam a marca/pessoa já cadastrada, **não são duas organizações ou dois leads**.
+
+**Utilidade específica para pesquisa NEXUS:** considerar entrevista voluntária com uma consultora regional que discute recepção, agenda, delegação e processos, *sem* pedir acesso à rede CDC ou dados de seus participantes. A matéria distingue networking profissional de indicações motivadas por contrapartida financeira; portanto não sugerir comissão, distribuição de contatos nem endosso automático. Como o **WhatsApp profissional próprio segue não confirmado**, manter **C-RESERVA / HOLD D0**; não promover sobre **C01 Odonto Consultoria** na fila principal, nem enviar por LinkedIn sem aprovação.
+
+**Adendo à ficha Úrsula (apenas perguntas futuras, sem contato):**
+1. “Seu trabalho hoje inclui clínicas odontológicas ou principalmente outras especialidades da saúde?”
+2. “Você toparia falar, voluntariamente e sem identificar clientes ou pacientes, sobre como clínicas lidam com ausências, remarcações e atendimento na recepção?”
+
+**Regra operacional inalterada:** WhatsApp institucional validado + linha comercial NEXUS + aprovação nominal e comprovante de envio D0 → dois dias úteis COMPLETOS sem resposta/recusa → segunda autorização antes de uma única ligação em horário comercial. Nenhuma abordagem, ligação, gasto, convite à rede ou compromisso realizado nesta revalidação. As 30 fichas canônicas permanecem intactas; consultar matriz e issues #168/#169 antes de qualquer nova inserção.
