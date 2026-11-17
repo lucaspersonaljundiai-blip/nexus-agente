@@ -67,11 +67,15 @@ def provision_once(env,*,clock=lambda:datetime.now(timezone.utc),receipt=None):
                 'nexus_v6_test.outbound_attempts IN SHARE ROW EXCLUSIVE MODE')
             stage='RUN_UNUSED'
             cur.execute('SELECT clock_timestamp(),'
-                'EXISTS(SELECT 1 FROM nexus_v6_test.runs WHERE fence_state<>\'CLOSED\'),'
-                'EXISTS(SELECT 1 FROM nexus_v6_test.bookings),EXISTS(SELECT 1 FROM nexus_v6_test.leases),'
-                'EXISTS(SELECT 1 FROM nexus_v6_test.offers),EXISTS(SELECT 1 FROM nexus_v6_test.outbound_attempts),'
+                'EXISTS(SELECT 1 FROM nexus_v6_test.runs WHERE fence_state<>\'CLOSED\' OR run_id=%s),'
+                'EXISTS(SELECT 1 FROM nexus_v6_test.bookings),EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE state=\'ACTIVE\'),'
+                'EXISTS(SELECT 1 FROM nexus_v6_test.offers WHERE run_id=%s),'
+                'EXISTS(SELECT 1 FROM nexus_v6_test.outbound_attempts WHERE state IN (\'ATTEMPTED\',\'UNKNOWN\')),'
                 'EXISTS(SELECT 1 FROM nexus_v6_google_write_oauth_v1.credential_locks),'
-                'EXISTS(SELECT 1 FROM nexus_v6_google_write_oauth_v1.intents)')
+                'EXISTS(SELECT 1 FROM nexus_v6_google_write_oauth_v1.intents)',(c.run_id,c.run_id))
+            # A separately approved NEW run may follow a CLOSED, zero-booking
+            # pilot. Preserve its offer/outbox/RELEASED-lease history. Existing
+            # run IDs, any booking, ACTIVE I/O or uncertain send still deny.
             row=cur.fetchone();now=row[0]
             if (row[1:]!=(False,)*7 or not checked<=now<checked+timedelta(seconds=10)
                     or not c.opens_at<=now<c.closes_at-timedelta(minutes=5)):raise ValueError()
