@@ -1,7 +1,8 @@
 # V6 welcome image and recorded audio
 
-Implementation prepared, default OFF. No migration, upload or media SEND has
-been executed. The existing V5 media registries, roles, attempt ledgers and
+Implementation defaults OFF. The authorized one-time media migration and real
+runtime ACL/asset preflights have completed. No upload or media SEND has been
+executed. The existing V5 media registries, roles, attempt ledgers and
 family preference flags are not used or enabled.
 
 ## Exact assets
@@ -51,8 +52,9 @@ and send prove only Meta acceptance, never delivery or playback on the handset.
    its runtime privileges and uploading/sending these exact originals to Meta
    WhatsApp for the solo recipient. The prior pilot ended; do not silently
    reuse its expired operational window or CREATE receipt.
-2. The private owner explicitly applies
-   `migrations/v6_welcome_media_attempts.sql` once, with V6 runs closed. It adds
+2. The private owner applied `migrations/v6_welcome_media_attempts.sql` once on
+   2026-11-17, with V6 runs closed. Do not rerun; verify the installed table.
+   It adds
    only `nexus_v6_test.media_attempts`, grants SELECT/INSERT/UPDATE to the existing
    V6 runtime, and denies PUBLIC. No DELETE/TRUNCATE/ownership/schema CREATE is
    granted. Existing tables and V5 journals are preserved. Do not rerun.
@@ -75,5 +77,26 @@ and send prove only Meta acceptance, never delivery or playback on the handset.
 pinned original asset bytes plus simulated media claim/lease/provider ordering,
 replay denial, unknown/rejected upload, revocation during Meta verification,
 missing/overbroad table ACL, absent click/paired text, media-aware STOP/prepare,
-and driver ordering. Simulations do not prove real PostgreSQL migration, Meta
-upload/delivery or end-to-end Google booking. Those remain unexecuted here.
+and driver ordering. Simulations do not prove provider delivery or end-to-end
+Google booking.
+
+## Real activation checkpoint, 2026-11-17
+
+Private deployment `7c81b21f8bce2a8948fc765240c466edd14bd4a6` verified the original
+asset bytes on the server, applied the media migration once (SHA-256
+`32f192e7160478cab2238efd3b86b05c6a87e9eb751dfaba4d4ee4974f5f188a`), and passed
+the actual restricted runtime ACL preflight. Google refresh completed and the
+new pilot prepared with policy revision 8. One SLOT menu was accepted by Meta;
+no signed click arrived, so there were zero media attempts and zero bookings.
+Explicit STOP and independent PostgreSQL readback confirmed CLOSED, relay
+false, zero ACTIVE leases and all four policy flags false. Temporary private
+and public pilot configuration was removed; the private worker was suspended.
+No media upload/SEND or Calendar CREATE was performed.
+
+The live Meta app panel reports the app unpublished and warns that unpublished
+apps receive only dashboard test webhooks, withholding production data even
+for app-role users. Its Publish page has a disabled Publish button and requires
+a public privacy-policy URL. This is a platform gate to resolve/validate before
+another identical pilot, not proof of handset delivery/failure. No publication,
+legal acceptance or production phone registration was performed. Source UI
+URLs and sanitized evidence are recorded in issue #285 comment 6946270720.
