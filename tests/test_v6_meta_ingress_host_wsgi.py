@@ -43,6 +43,11 @@ class WebhookTests(unittest.TestCase):
             self.assertEqual(self.request(QUERY_STRING=q)[0],'403 Forbidden')
         self.assertEqual(logs.output,['WARNING:scripts.v6_meta_ingress_host_wsgi:V6_META_VERIFY_DENIED_TOKEN'])
         self.assertNotIn(secret,''.join(logs.output))
+    def test_random_challenge_string_and_control_character_rejection(self):
+        q='hub.mode=subscribe&hub.verify_token='+'v'*48+'&hub.challenge='
+        self.assertEqual(self.request(QUERY_STRING=q+'abc-Z_123'),('200 OK',b'abc-Z_123'))
+        for bad in ('','x'*257,'abc%0Adef','%C3%A1'):
+            self.assertEqual(self.request(QUERY_STRING=q+bad)[0],'403 Forbidden')
     def test_no_ack_on_denial_or_unknown(self):
         for r in ('DENIED','UNKNOWN',None):
             self.result=r
