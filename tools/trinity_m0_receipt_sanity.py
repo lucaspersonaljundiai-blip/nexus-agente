@@ -37,6 +37,11 @@ def _unique_json_object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _reject_non_json_constant(_value: str) -> None:
+    """Reject NaN/Infinity accepted by Python but forbidden by JSON."""
+    raise ValueError("invalid non-JSON numeric constant")
+
+
 def _instant(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -216,7 +221,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         with args.packet.open("r", encoding="utf-8") as stream:
-            packet = json.load(stream, object_pairs_hook=_unique_json_object_pairs)
+            packet = json.load(stream, object_pairs_hook=_unique_json_object_pairs,
+                               parse_constant=_reject_non_json_constant)
         result = inspect(packet)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError):
         # Deeply nested JSON may exhaust recursion; huge integer literals may
