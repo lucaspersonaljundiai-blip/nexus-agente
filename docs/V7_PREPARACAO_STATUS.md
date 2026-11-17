@@ -43,20 +43,19 @@ Commit `0fd1f0b197165960318b4ef3da8e2bac11293a15`:
 
 São testes com provedores simulados e bancos descartáveis; não comprovam entrega no WhatsApp nem criação de evento V7. Dois testes adicionais de integridade dos arquivos editados passaram localmente e foram acrescentados para a próxima rodada.
 
-## Pendente para operação
+## Operação real — atualização de 17/11/2026
 
-1. Migração aditiva aplicada e conferida no PostgreSQL privado em 17/11, aproximadamente 15h15 (Brasília). Quatro tabelas presentes: conversations, inbox, outbox e media_assets; permissões mínimas do runtime conferidas.
-2. Preparar uploads pinados e recibos no registro `nexus_v7_test.media_assets` com o administrador privado. O runtime tem apenas SELECT nesse registro; comando privado de upload agora disponível em scripts/v7_private_media_upload.py; exige aprovação explícita e serviço privado exato. Provisionamento do run continua pendente.
-3. Código do executor e montagem V7 concluídos e testados; implantação dessa última revisão, configuração do novo run e ativação no Render permanecem pendentes. Não iniciar o driver antigo V6, que começa pela oferta.
-4. Conferir credenciais, consentimento, destinatário e um novo horário realmente livre. Preservar o evento V6 de 18/11/2026, 10h–10h30.
-5. Reteste ponta a ponta, avaliação da experiência por Lucas e encerramento dos acessos temporários. O stop V7 já inclui a verificação de tentativas incertas; limpeza de variáveis do Render e suspensão são etapas operacionais separadas.
+- Migração aditiva aplicada no PostgreSQL privado às aproximadamente 15h15 (Brasília), com as quatro tabelas e permissões mínimas conferidas.
+- Lucas concedeu autorização específica para renovar o aplicativo NEXUS V6 Teste Isolado com os escopos anteriores de gerenciamento e mensagens WhatsApp Business. A renovação Meta foi concluída; não há nova aprovação pendente dessa mesma ação.
+- Executor privado implantado no commit 7c850948734babb37c304d6c97c89bc4a10f3d65. Deploy dep-dbua10uk1f9s739t9490 LIVE às 15h44 de 17/11. Configuração Meta corrigida por substituição integral, seguida de nova implantação.
+- Consulta real V6ExclusiveMetaLine.verify retornou True na nova instância. Conferiu aplicativo, callback e linha exclusivos. Nenhum valor de credencial integra este relatório.
+- Upload privado explícito concluído: 10 áudios editados e uma imagem com estado READY. Saída final: V7_APPROVED_ASSETS_READY 11; WHATSAPP_MESSAGES_SENT 0. Isso comprova registro na Meta, não entrega ao aparelho.
+- Configuração Google existente localizada em custódia privada para preflight. A validade efetiva da credencial e da política ainda está em conferência.
 
-Após autorização específica de Lucas, o commit c077a99b24f4ebe209f46793ab1ff7ca5ad421ff foi implantado no terminal temporário existente. Render confirmou LIVE no deploy dep-dbu9i061egvs73ftf7f0 às 15h12 de 17/11/2026. A migração foi aplicada via Shell, com conexão privada validando banco/usuário; nenhuma credencial foi exposta. O serviço público e o evento V6 foram preservados.
+## Pendente antes do teste
 
-Conferência posterior: zero mídias READY e zero conversas V7. O terminal tem credencial Meta presente, porém não tem configuração de novo piloto nem flag de ativação. Nenhum upload Meta, mensagem WhatsApp ou evento V7 ocorreu até essa conferência. A preparação continua draft. O comando de upload grava a tentativa antes do I/O e bloqueia repetição em caso de timeout/crash; não envia mensagens.
+1. Validar credencial/política Google e preparar novo run com horário realmente livre. Preservar o evento V6 de 18/11/2026, 10h–10h30.
+2. Implantar e configurar a montagem pública V7, ainda desligada por padrão; preservar callback /webhooks/whatsapp/v6 e /privacidade.
+3. Iniciar e concluir o teste solo, verificar entrega e booking/readback; depois conter o run, remover configuração temporária e suspender o executor.
 
-## Bloqueio operacional confirmado
-
-A credencial Meta foi recusada em duas consultas somente leitura: HTTP 401, código 190/subcódigo 463. Nenhum upload foi tentado com ela. A renovação foi aberta no aplicativo correto, na conta Lucas Sanguino, com as configurações anteriores e escopos whatsapp_business_management e whatsapp_business_messaging. A revisão automática rejeitou o botão Continuar por considerá-lo concessão persistente de acesso e exigir aprovação específica. O botão não foi executado; a renovação não foi concluída. A janela permanece aguardando essa decisão. Não pedir token/senha pelo chat.
-
-O terminal privado foi devolvido ao estado Suspended, com indicação do Render de que serviços suspensos não são cobrados. O código novo de executor/montagem está no GitHub; o deploy privado anterior continua sendo c077a99, e o serviço público anterior foi preservado. Zero novas mensagens, zero mídias READY e zero conversas V7 até a última conferência. A aprovação Meta, uploads, credenciais/política Google válidas, novo run/horário livre, montagem e configuração operacional ainda precisam ser concluídos antes de iniciar o teste.
+Até esta atualização não houve START V7, mensagem WhatsApp V7 nem evento V7. O terminal está temporariamente ativo para preparação; a suspensão deve ser conferida ao encerrar o trabalho. Código e evidências simuladas continuam distintos da prova ponta a ponta.
