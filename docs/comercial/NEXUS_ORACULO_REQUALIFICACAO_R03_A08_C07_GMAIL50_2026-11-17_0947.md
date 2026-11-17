@@ -1,0 +1,41 @@
+# Oráculo — validação incremental R03 / A08 / C07 e Gmail patrocinadores
+**Data da diligência:** 17/11/2026, ~09h47 BRT  
+**Origem:** issues [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180).  
+**Natureza:** pesquisa documental + leitura de mensagens, sem contato externo, sem gasto e sem declaração de outros agentes.  
+**Deduplicação:** R03, A08, C07 já existem na matriz canônica de 10 R + 10 A + 10 C. Não são leads novos, nem prova de 30 conversas.
+
+## 1. Evidências institucionais e decisões
+| Ficha | Evidência direta reaberta em 17/11 | Interpretação e restrição |
+| --- | --- | --- |
+| **R03 João Tadeu Vieira Mello / Reliance Dental Brasil** | [Lista oficial de representantes](https://www.reliancedentalbrasil.com.br/representantes.html): São Paulo capital/ABC, TEL **(11) 99635-9088**, e-mail profissional **reprevieirademello@terra.com.br**. [Página institucional](https://www.reliancedentalbrasil.com.br/): distribui linha Duralay nacionalmente por representantes e dentais. | **Representante individual de território comprovado pelo fabricante**, mas **não há declaração verificável de WhatsApp para esse número** nas páginas. Vínculo atual ou acesso a gestores de clínicas e aceite não comprovados. **Não iniciar D0 WhatsApp** a partir do número classificado apenas como telefone. Sem criar R adicional. |
+| **A08 Bellato & Araujo** | [Site institucional](https://www.bellatoaraujo.com/) declara especialização contábil em **clínicas odontológicas**, gestão tributária e departamento pessoal; publica telefone (11) **5555-8854**, canal celular comercial **(11) 91330-1328**, Rua Tijuco Preto, 393, Tatuapé, São Paulo/SP. Depoimento institucional da Kapps Odontologia demonstra posicionamento setorial, **não validação independente de carteira**. | **Aderência ao setor reforçada**; ainda não existe interlocutor de pesquisa identificado. Número comercial publicado, mas usar só WhatsApp empresarial oficialmente identificado no CTA conforme registro canônico; **não usar e-mail de currículo** nem formulário de venda como pedido de parceria. Fica como alternativa contábil, sem contato. |
+| **C07 HelpDoc Consultoria** | [Site próprio](https://helpdoc.com.br/) e [Fale Conosco](https://helpdoc.com.br/fale-conosco): gestão de clínicas/consultórios + contabilidade especializada em saúde, Av. Paulista, 1842, São Paulo, telefone **(11) 94140-1470** e **contato@helpdoc.com.br**. O site exibe depoimentos públicos identificados como odontopediatras e cirurgiã-dentista — **evidência institucional mais específica de interlocução odontológica do que alegação genérica de “saúde”**. [Portal de privacidade](https://helpdoc.com.br/portaldaprivacidade/index.html). | **Suplente consultivo com aderência odontológica reforçada**, sem responsável por pesquisa/parcerias nem autorização de contato. Não extrair listas de clínicas nem dados de pacientes. “Fernando”, mencionado em depoimento, **não é contato pessoal confirmado**. Evitar assumir ausência de conflito de interesse tecnológico só porque não há produto concorrente identificado nesta análise. |
+
+**Resultado:** nenhuma substituição/duplicação na matriz. A fila de preparação principal permanece **A01 Consultiva → R10 Supradente → C01 Odonto Consultoria**; A08 e C07 são suplentes, R03 fica bloqueado para WhatsApp até prova de canal e autorização.
+
+## 2. Material de campo para Úrsula (todos os textos são RASCUNHO, NÃO ENVIADOS)
+**R03 — apenas para uso posterior se WhatsApp profissional verificado:** “Olá, João! Sou Úrsula, da equipe do Projeto NEXUS. Vi seu nome na lista de representantes da Reliance para São Paulo e ABC. Estamos fazendo duas perguntas gerais sobre os desafios administrativos de consultórios odontológicos. Esse é um canal profissional adequado e você teria disponibilidade para participar voluntariamente? Não pedimos dados de clientes ou pacientes.”
+
+**A08 — WhatsApp empresarial, após autorização:** “Olá, equipe Bellato & Araujo! Sou Úrsula, do Projeto NEXUS. Vi no site de vocês a atuação contábil com clínicas odontológicas. Estamos ouvindo profissionais do setor sobre desafios de agenda e recepção, sem dados de clientes ou pacientes. Existe alguém da equipe que possa responder duas perguntas rápidas, sem compromisso comercial?”
+
+**C07 — WhatsApp empresarial, após autorização:** “Olá, equipe HelpDoc! Sou Úrsula, do Projeto NEXUS. Vimos que vocês trabalham com gestão de clínicas e consultórios, inclusive odontológicos. Estamos pesquisando desafios gerais de agenda, faltas e recepção. Alguém da equipe poderia participar de duas perguntas curtas, sem fornecer nomes de clientes ou informações de pacientes?”
+
+**Perguntas somente após aceite:** (1) “Vocês trabalham diretamente com administradores ou proprietários de clínicas odontológicas?” (2) “Sem identificar clientes, quais dificuldades gerais de agenda ou recepção costumam ouvir?”
+
+**Ligação (máx. 30 segundos) — futuro, não realizada:** “Bom dia! Sou Úrsula, do NEXUS. Em [DATA REAL DE ENVIO] enviamos pelo WhatsApp um convite voluntário para duas perguntas gerais sobre gestão de clínicas. Este é um bom momento para falar com quem cuida desse assunto por dois minutos? Se não for oportuno, não insistiremos.” **Jamais afirmar que houve WhatsApp sem recibo.** D0 somente com número comercial NEXUS e autorização individual, após seleção de canal apropriado; **ligação apenas com autorização separada, transcorridos dois dias úteis completos de silêncio sem recusa desde D0 comprovado** e em horário comercial. **20/11/2026 é feriado nacional e não conta como dia útil.** Interromper ao primeiro pedido para não contatar.
+
+## 3. Gmail consultado efetivamente nesta diligência
+- Perfil autenticado: **nexusia69@gmail.com**.
+- Busca `in:sent after:2026/10/27 before:2026/11/01 NEXUS` retornou **53** e-mails históricos com SENT; isolados exatamente **50 da campanha #180**, excluindo **RD Saúde (projeto social complementar), FGM e Sicoob**, que não integram esta coorte. Foram lidas **50/50 threads**, total **52 mensagens**, **0 erros** e **0 truncamentos**.
+- Apenas **uma resposta humana na coorte**, **NEGATIVA histórica da Cantina Jundiaiense em 05/11/2026** ([conversa](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a6d6b3a832e7)); **nenhuma nova** na presente diligência. Nenhuma proposta pendente derivada de interesse humano.
+- **Falhas separadas de interessados:** Grupo Madero, **contato@restaurantemadero.com.br**, falha de entrega na própria thread; Eccho, **contato@eccho.com.br**, aviso de devolução em thread autônoma. O bounce **partners@ommed.com de 15/11** pertence à campanha **complementar**, não aos 50. Devoluções de clínicas são **outra campanha**; não agregá-las.
+- Busca adicional `after:2026/11/10 -in:sent -in:trash`: **77 recebimentos**; triagem por remetente/assunto/snippet não mostrou novo retorno humano comercial NEXUS (predominam alertas 99Freelas, sistemas e serviços). Buscar também `after:2026/11/01 (NEXUS OR patrocínio OR odontologia OR parceria) -in:sent -in:trash`: só uma notificação automática sem ligação comercial.
+- SENT é envio registrado, **não prova de entrega/leitura**; nenhuma mensagem enviada nesta execução. Sem comentário de “zero” repetitivo na #180.
+
+## 4. Pendências e próximos passos (PLANEJADO, não executado)
+1. Confirmar canal profissional WhatsApp de R03 ou manter bloqueio; qualificar pessoa com função de pesquisa/parcerias na A08/C07, sem formulários de contratação.
+2. Priorizar aprovação nominal para D0 via número comercial do NEXUS para **A01, R10, C01**, preservando suplentes; registrar recibo e data por ficha. **Não contatar sem autorização.**
+3. Somente após D0 válido, esperar dois dias úteis completos sem resposta/recusa; pedir **autorização separada de uma ligação** para Úrsula. Registrar objeções e não insistir em recusas.
+4. Continuar monitorando respostas humanas aos **50** originais da #180 e às outras abordagens comerciais, com **campanha/ID de thread separados**, sem novo envio nem custos.
+
+**Controle:** não foram feitas chamadas, mensagens ou gastos; não há aceite, patrocínio, parceria, comissão, treinamento ou execução de agente independente confirmados.
