@@ -17,6 +17,7 @@ from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
     TEST_PHONE_ID as LEGACY_TEST_PHONE_ID, _NoRedirect, _pairs, _PROVIDER,
 )
 from .v6_meta_outbound_payload import build_v6_meta_button_payload
+from .v6_exclusive_meta_line import V6ExclusiveMetaLine, PHONE as TRANSFERRED_TEST_PHONE
 
 _VERSION = re.compile(r"v[0-9]{1,2}\.[0-9]{1,2}\Z")
 
@@ -46,7 +47,8 @@ class V6MetaSendResult:
 
 class V6MetaTestTransport:
     def __init__(self, *, access_token, graph_version, test_phone_number_id,
-                 allowed_recipient, opener=None, enabled=False):
+                 allowed_recipient, opener=None, enabled=False,
+                 exclusive_line_authority=None):
         if (type(enabled) is not bool
                 or type(access_token) is not str or not 32 <= len(access_token) <= 8192
                 or any(ord(c) < 33 or ord(c) > 126 for c in access_token)
@@ -57,7 +59,12 @@ class V6MetaTestTransport:
                                 test_phone_number_id) is None
                 # Reusing the legacy V5 line would route replies to the old
                 # webhook and could disturb its ongoing custody.
-                or test_phone_number_id == LEGACY_TEST_PHONE_ID
+                or (test_phone_number_id == LEGACY_TEST_PHONE_ID and (
+                    test_phone_number_id != TRANSFERRED_TEST_PHONE
+                    or type(exclusive_line_authority) is not V6ExclusiveMetaLine
+                    or exclusive_line_authority._token != access_token
+                    or exclusive_line_authority._version != graph_version
+                    or exclusive_line_authority._enabled is not True))
                 or type(allowed_recipient) is not str
                 or not re.fullmatch(r"[1-9][0-9]{9,14}", allowed_recipient)
                 or opener is not None and not callable(opener)):
@@ -68,6 +75,7 @@ class V6MetaTestTransport:
         self._recipient = allowed_recipient
         self._opener = opener
         self._enabled = enabled
+        self._line_authority = exclusive_line_authority
 
     def __repr__(self):
         return "V6MetaTestTransport(<private test-line grant>)"
@@ -135,6 +143,15 @@ class V6MetaTestTransport:
 
     def _post_once(self, payload):
         try:
+            # The legacy line remains forbidden unless its transfer is proved
+            # with fresh Meta reads before EACH POST, using the same V6 token.
+            # Any uncertainty consumes the outbox attempt without a SEND.
+            if self._phone == LEGACY_TEST_PHONE_ID and (
+                    type(self._line_authority) is not V6ExclusiveMetaLine
+                    or not self._line_authority.verify(
+                        access_token=self._token, graph_version=self._version,
+                        phone_number_id=self._phone)):
+                return V6MetaSendResult('REJECTED')
             data = json.dumps(
                 payload, sort_keys=True, separators=(",", ":"),
                 ensure_ascii=True).encode("ascii")
@@ -171,4 +188,5 @@ class V6MetaTestTransport:
                 "REJECTED" if 400 <= exc.code < 429 else "UNKNOWN")
         except Exception:
             return V6MetaSendResult("UNKNOWN")
+
 
