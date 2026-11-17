@@ -84,5 +84,18 @@ class DuplicateJsonKeysTest(unittest.TestCase):
         self.assert_rejected(raw[:-1] + ', "extra": {"key": 1, "key": 2}}')
 
 
+    def test_non_json_nan_and_infinity_are_rejected_even_in_ignored_fields(self):
+        # Python's default json.load accepts these invalid JSON constants,
+        # potentially classifying a malformed evidence packet as consistent.
+        base = json.dumps(fixture())
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant, location="root"):
+                self.assert_rejected(base[:-1] + ', "extra": ' + constant + '}')
+            with self.subTest(constant=constant, location="nested"):
+                self.assert_rejected(
+                    base[:-1] + ', "extra": {"nested": ' + constant + '}}'
+                )
+
+
 if __name__ == "__main__":
     unittest.main()
