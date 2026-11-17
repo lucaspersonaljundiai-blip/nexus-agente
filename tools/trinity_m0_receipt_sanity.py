@@ -23,6 +23,20 @@ DECISION_STAGES = ("offer", "selection", "confirmation")
 SHA_RE = re.compile(r"[a-fA-F0-9]{40}\Z")
 
 
+def _unique_json_object_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject duplicate decoded JSON member names, even in nested objects.
+
+    The default parser silently retains the last value, potentially hiding
+    conflicting identifiers or receipts. Never echo member data on error.
+    """
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object member")
+        result[key] = value
+    return result
+
+
 def _instant(value: Any) -> datetime | None:
     if not isinstance(value, str):
         return None
@@ -202,7 +216,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         with args.packet.open("r", encoding="utf-8") as stream:
-            packet = json.load(stream)
+            packet = json.load(stream, object_pairs_hook=_unique_json_object_pairs)
         result = inspect(packet)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError):
         # Deeply nested JSON may exhaust recursion; huge integer literals may
