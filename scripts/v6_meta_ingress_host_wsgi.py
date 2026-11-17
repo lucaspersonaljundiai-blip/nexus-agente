@@ -58,6 +58,9 @@ class V6MetaWebhookApplication:
         self.env, self.factory = env, ingress_factory
 
     def __call__(self, e, start):
+        if e.get('PATH_INFO') == '/privacidade':
+            from .v6_public_privacy import privacy_response
+            return privacy_response(self.env,e,start)
         if e.get('PATH_INFO') == '/healthz' and e.get('REQUEST_METHOD') == 'GET':
             return reply(start, '200 OK', 'V6_INGRESS_NOT_E2E')
         if e.get('PATH_INFO') != PATH: return reply(start, '404 Not Found', 'NOT_FOUND')
