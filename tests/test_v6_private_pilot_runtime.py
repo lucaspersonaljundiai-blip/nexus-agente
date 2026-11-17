@@ -162,5 +162,21 @@ class DriverTests(unittest.TestCase):
         r.start_once=lambda:'STARTED';r.issue_offer_once=lambda:'OFFER_REPLAY'
         self.assertEqual(drive(r,sleep=sleep),'V6_OFFER_DENIED_NO_SEND');self.assertEqual(counts,[])
 
+    def test_media_once_after_first_click_and_accepted_text_unknown_does_not_replay(self):
+        r,sleep,counts=self.runtime(['OFFERED','SELECTED','SELECTED','CONFIRMED'])
+        media=[]
+        def welcome():
+            media.append(tuple(counts));return 'V6_WELCOME_UNCONFIRMED_TEXT_PRESERVED'
+        r.welcome_once=welcome
+        self.assertEqual(drive(r,sleep=sleep,emit=lambda *a,**kw:None),'V6_BOOKING_AND_RECEIPT_COMMITTED_META_ACCEPTED')
+        self.assertEqual(media,[('OFFERED','SELECTED')])
+        self.assertEqual(counts,['OFFERED','SELECTED','CONFIRMED'])
+
+    def test_media_never_runs_after_rejected_confirmation_text(self):
+        r,sleep,counts=self.runtime(['OFFERED','SELECTED'],{'SELECTED':'REJECTED_NO_RETRY'})
+        media=[];r.welcome_once=lambda:media.append(1)
+        self.assertEqual(drive(r,sleep=sleep,emit=lambda *a,**kw:None),'V6_PHASE_NOT_ACKNOWLEDGED_NO_RETRY')
+        self.assertEqual(media,[])
+
 
 if __name__=='__main__':unittest.main()
