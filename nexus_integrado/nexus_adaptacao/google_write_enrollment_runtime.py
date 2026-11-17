@@ -34,9 +34,13 @@ _REQUIRED_WRITE=('NEXUS_GOOGLE_ORIGIN','NEXUS_GOOGLE_CLIENT_ID','NEXUS_GOOGLE_CL
 
 
 def _required(dsn_setting):
-    if dsn_setting not in ('NEXUS_META_POSTGRES_DSN','NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN'):
+    if dsn_setting not in ('NEXUS_META_POSTGRES_DSN','NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN',
+                           'NEXUS_V6_GOOGLE_WRITE_POSTGRES_DSN'):
         raise ValueError('Explicit WRITE database setting required')
-    return tuple(dsn_setting if name=='NEXUS_META_POSTGRES_DSN' else name for name in _REQUIRED_WRITE)
+    required = tuple(dsn_setting if name=='NEXUS_META_POSTGRES_DSN' else name for name in _REQUIRED_WRITE)
+    if dsn_setting == 'NEXUS_V6_GOOGLE_WRITE_POSTGRES_DSN':
+        required += ('NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN',)
+    return required
 
 
 def _configuration(env,dsn_setting='NEXUS_META_POSTGRES_DSN'):
@@ -62,6 +66,12 @@ def _configuration(env,dsn_setting='NEXUS_META_POSTGRES_DSN'):
     if dsn_setting=='NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN':
         from psycopg.conninfo import conninfo_to_dict
         if conninfo_to_dict(dsn).get('user')!='nexus_pilot_runtime_v1':raise ValueError()
+    if dsn_setting == 'NEXUS_V6_GOOGLE_WRITE_POSTGRES_DSN':
+        from .v6_google_write_connection import validate_v6_write_dsn
+        validate_v6_write_dsn(dsn)
+        from psycopg.conninfo import conninfo_to_dict
+        if conninfo_to_dict(env['NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN']).get('user') != 'nexus_pilot_runtime_v1':
+            raise ValueError()
     origin=env['NEXUS_GOOGLE_ORIGIN'];parsed=urlsplit(origin)
     if (parsed.scheme!='https' or not parsed.hostname or parsed.username or parsed.password
             or parsed.port not in (None,443) or parsed.path or parsed.query or parsed.fragment
@@ -87,6 +97,11 @@ def build_write_enrollment_application(env,*,certificates=None,certificates_vali
         if (enabled is not True or env.get('NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED')!='1'):
             raise ValueError()
         mappings,key,index,dsn=_configuration(env,dsn_setting)
+        v6 = dsn_setting == 'NEXUS_V6_GOOGLE_WRITE_POSTGRES_DSN'
+        if connect is None and v6:
+            from .v6_google_write_connection import connect_v6_write
+            def connect():
+                return connect_v6_write(dsn)
         if connect is None:
             def connect():
                 from .google_service_scram_pg import connect_service
@@ -94,16 +109,26 @@ def build_write_enrollment_application(env,*,certificates=None,certificates_vali
                     options='-c statement_timeout=5000 -c lock_timeout=2000')
         if not callable(connect) or not callable(flow_factory) or not callable(clock):raise ValueError()
         cipher=EnvelopeCipher(_KeyProvider(key))
-        sessions=PostgresOperatorLoginStore(connect,cipher,index_key=index)
+        session_connect = connect
+        if v6:
+            session_dsn = env['NEXUS_GOOGLE_ENROLLMENT_POSTGRES_DSN']
+            def session_connect():
+                from .google_service_scram_pg import connect_service
+                return connect_service(session_dsn,sslmode='require',connect_timeout=5,autocommit=False,
+                    options='-c default_transaction_read_only=on -c statement_timeout=5000 -c lock_timeout=2000')
+        sessions=PostgresOperatorLoginStore(session_connect,cipher,index_key=index)
         resolver=GoogleOAuthOperatorSessionResolver(origin=env['NEXUS_GOOGLE_ORIGIN'],
             load_session_by_digest=sessions.load_session_by_digest,clock=clock)
         client=GoogleWebClientSecret(env['NEXUS_GOOGLE_CLIENT_ID'],env['NEXUS_GOOGLE_CLIENT_SECRET'],
             env['NEXUS_GOOGLE_ORIGIN']+CALLBACK)
         identity=GoogleIdentityVerifier(client_id=client.client_id,certificates=certificates,
             certificates_valid_until=certificates_valid_until,allowlist=frozenset(mappings))
-        policies=PostgresWritePolicyRepository(connect,cipher,index_key=index,clock=clock)
-        intents=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index,clock=clock)
-        vault=PostgresWriteCredentialVault(connect,cipher,index_key=index,clock=clock)
+        policies=PostgresWritePolicyRepository(connect,cipher,index_key=index,clock=clock,
+            storage_profile='v6-isolated-v1' if v6 else 'legacy-v1')
+        intents=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index,clock=clock,
+            storage_profile='v6-isolated-v1' if v6 else 'legacy-v1')
+        vault=PostgresWriteCredentialVault(connect,cipher,index_key=index,clock=clock,
+            storage_profile='v6-isolated-v1' if v6 else 'legacy-v1')
         cores={binding:GoogleWriteEnrollment(resolve_operator=resolver,policy_repository=policies,
             intent_store=intents,credential_vault=vault,client=client,identity_verifier=identity,
             flow_factory=flow_factory,clock=clock,scope=scope,enrollment_reference=reference,
