@@ -67,5 +67,34 @@ From the repository root:
 PYTHONPATH=.:nexus_integrado:nexus_integrado/tests python -m unittest discover -s tests -p 'test_v6_*.py'
 ```
 
-131 tests passed locally on 2026-11-17, including 20 new simulated pilot and
+137 tests passed locally on 2026-11-17, including 20 new simulated pilot and
 control tests. No live database/provider test was performed in that check.
+
+## Delivery observations
+
+With `NEXUS_V6_META_STATUS_AUDIT_ENABLED=YES`, the existing bound click ingress
+can emit sanitized Meta status observations after verifying the exact request
+signature and test-line/recipient binding. The shared pilot digest key must be
+present. Records contain only SENT/DELIVERED/READ/FAILED, an opaque receipt HMAC
+matching the private outbox's `provider_digest`, and bounded integer error codes.
+They never include raw provider IDs, phone numbers, timestamps, payloads, tokens
+or provider error messages. Do not enable raw HTTP access/body logging.
+
+These are repeatable, potentially out-of-order observations in service logs,
+not a durable delivery ledger, final-state reducer or authorization to resend,
+book, START or touch Google. The feature defaults off. Invalid/foreign requests
+cannot produce observations. Audit failure does not change the status-only ACK.
+Enable only with the next explicitly bound pilot and remove the flag/key/binding
+during cleanup. It cannot reconstruct statuses already acknowledged by old code.
+
+The first real solo pilot expired without signed clicks: one SLOT send accepted
+by Meta, zero bookings, run CLOSED, relay false, zero ACTIVE leases, and all
+CREATE/refresh/cancel/reschedule flags false in independent PostgreSQL readback.
+Handset delivery was not proven. See issue #285 comment 6943893617. That result
+is separate from the simulated tests above; no E2E pass is claimed.
+
+A separately approved fresh run ID may follow that CLOSED zero-booking pilot.
+Old offers, known send outcomes and RELEASED leases are preserved. Reusing a run
+ID, any prior booking, a nonclosed run, ACTIVE lease, ATTEMPTED/UNKNOWN send or
+OAuth lock/intent denies prepare. This is not an automatic retry or permission
+to repeat the expired offer.
