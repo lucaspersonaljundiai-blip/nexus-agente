@@ -129,6 +129,17 @@ class V6MetaWebhookApplication:
         from .v6_meta_status_intake import classify_status
         status = classify_status(raw, binding_json=self.env.get('NEXUS_V6_INGRESS_BINDING_JSON',''))
         if status is True:
+            if self.env.get('NEXUS_V6_META_STATUS_AUDIT_ENABLED') == 'YES':
+                try:
+                    from .v6_meta_status_intake import audit_records
+                    key = base64.b64decode(self.env.get('NEXUS_V6_INGRESS_DIGEST_KEY_B64',''), validate=True)
+                    for state, digest, codes in audit_records(raw,
+                            binding_json=self.env.get('NEXUS_V6_INGRESS_BINDING_JSON',''), digest_key=key):
+                        logging.getLogger(__name__).warning(
+                            'V6_META_STATUS_%s RECEIPT=%s CODES=%s', state, digest,
+                            ','.join(str(code) for code in codes) or 'NONE')
+                except Exception:
+                    logging.getLogger(__name__).warning('V6_META_STATUS_AUDIT_UNAVAILABLE')
             return reply(start, '200 OK', 'STATUS_IGNORED_NO_OPERATION')
         if status is False:
             return reply(start, '403 Forbidden', 'DENIED')

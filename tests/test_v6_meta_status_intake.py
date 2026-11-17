@@ -1,11 +1,12 @@
 import copy
+import base64
 import hashlib
 import hmac
 import io
 import json
 import unittest
 from scripts.v6_meta_ingress_host_wsgi import V6MetaWebhookApplication, HOST, SERVICE, PATH
-from scripts.v6_meta_status_intake import WABA
+from scripts.v6_meta_status_intake import WABA, audit_records
 
 
 class StatusTests(unittest.TestCase):
@@ -54,6 +55,58 @@ class StatusTests(unittest.TestCase):
         del v['statuses'];v['messages']=[{'type':'interactive'}]
         self.assertEqual(self.request(p),('503 Service Unavailable',b'NOT_COMMITTED'))
         self.assertEqual(self.calls,[1])
+
+    def enable_audit(self):
+        self.env['NEXUS_V6_META_STATUS_AUDIT_ENABLED']='YES'
+        self.env['NEXUS_V6_INGRESS_DIGEST_KEY_B64']=base64.b64encode(b'k'*32).decode()
+
+    def test_delivery_observation_matches_outbox_digest_without_sensitive_logs(self):
+        self.enable_audit()
+        digest=hmac.new(b'k'*32,b'v6-meta-receipt\0wamid.test',hashlib.sha256).hexdigest()
+        with self.assertLogs('scripts.v6_meta_ingress_host_wsgi',level='WARNING') as logs:
+            self.assertEqual(self.request(),('200 OK',b'STATUS_IGNORED_NO_OPERATION'))
+        self.assertEqual(logs.output,['WARNING:scripts.v6_meta_ingress_host_wsgi:V6_META_STATUS_DELIVERED RECEIPT='+digest+' CODES=NONE'])
+        self.assertEqual(self.calls,[])
+
+    def test_failure_code_only_never_provider_error_text(self):
+        self.enable_audit()
+        status=self.payload['entry'][0]['changes'][0]['value']['statuses'][0]
+        status.update(status='failed',errors=[{'code':131047,'message':'PRIVATE_TOKEN_PHONE_ERROR'},
+            {'code':'SECRET_STRING'}, {'code':True}, {'code':-1}, {'code':10000000},
+            {'code':131047}])
+        with self.assertLogs('scripts.v6_meta_ingress_host_wsgi',level='WARNING') as logs:
+            self.assertEqual(self.request()[0],'200 OK')
+        self.assertIn('V6_META_STATUS_FAILED',logs.output[0])
+        self.assertTrue(logs.output[0].endswith('CODES=131047'))
+        for private in ('PRIVATE','SECRET','wamid.test','5511999999999','1794880000'):
+            self.assertNotIn(private,' '.join(logs.output))
+
+    def test_bad_signature_foreign_binding_and_disabled_audit_never_log(self):
+        with self.assertNoLogs('scripts.v6_meta_ingress_host_wsgi'):
+            self.assertEqual(self.request()[0],'200 OK')
+        self.enable_audit()
+        with self.assertNoLogs('scripts.v6_meta_ingress_host_wsgi'):
+            self.assertEqual(self.request(signature='sha256='+'0'*64)[0],'403 Forbidden')
+            self.payload['entry'][0]['changes'][0]['value']['statuses'][0]['recipient_id']='5511888888888'
+            self.assertEqual(self.request()[0],'403 Forbidden')
+
+    def test_replay_and_out_of_order_are_only_observations(self):
+        self.enable_audit()
+        with self.assertLogs('scripts.v6_meta_ingress_host_wsgi',level='WARNING') as logs:
+            for state in ('read','delivered','delivered','sent'):
+                self.payload['entry'][0]['changes'][0]['value']['statuses'][0]['status']=state
+                self.assertEqual(self.request()[0],'200 OK')
+        self.assertEqual(len(logs.output),4)
+        self.assertEqual(self.calls,[])
+
+    def test_invalid_key_retains_ack_without_raw_data_or_operation(self):
+        self.enable_audit();self.env['NEXUS_V6_INGRESS_DIGEST_KEY_B64']='!'
+        with self.assertLogs('scripts.v6_meta_ingress_host_wsgi',level='WARNING') as logs:
+            self.assertEqual(self.request()[0],'200 OK')
+        self.assertEqual(logs.output,['WARNING:scripts.v6_meta_ingress_host_wsgi:V6_META_STATUS_AUDIT_UNAVAILABLE'])
+        self.assertEqual(audit_records(json.dumps(self.payload).encode(),
+            binding_json=self.env['NEXUS_V6_INGRESS_BINDING_JSON'],digest_key=b'short'),())
+        self.assertEqual(self.calls,[])
 
 
 if __name__=='__main__':unittest.main()

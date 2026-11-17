@@ -37,7 +37,11 @@ class V6FinalSlotReadAuthority:
     def __call__(self, req, snapshot, intent):
         """Exact slot, up-to-date provider occupancy and live local authority.
 
-        The reader callback must use the existing V6 read-vault adapter.
+        The reader callback must use a reviewed scoped V6 capability: the
+        existing READ-vault adapter, or the private V6 WRITE-vault GET-only
+        adapter with fresh policy/binding checks. A patient payload cannot
+        supply a token or select a calendar. No legacy vault is opened by the
+        isolated WRITE-vault path.
         It is invoked on EVERY call, with no shared cached busy evidence.
         """
         if (type(req) is not Request
@@ -101,3 +105,4 @@ class V6FinalSlotReadAuthority:
             return self._authority(req, snapshot, slot, intent) is True
         except Exception:
             return False
+
