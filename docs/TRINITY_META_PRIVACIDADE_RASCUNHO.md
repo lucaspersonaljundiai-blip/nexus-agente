@@ -6,7 +6,17 @@
 > revisão jurídico-privacidade são necessárias antes de transformar a minuta
 > em uma página pública verdadeira.
 
-## Atualização de coordenação — 17/11/2026, 09h BRT
+## Estado operacional MAIS RECENTE — 17/11/2026, ~10h BRT (substitui o diagnóstico de 08–09h)
+
+**Não reabrir o bloqueio de publicação Meta.** O executor registrou o app WhatsApp V6 como **Publicado** e a URL pública `/privacidade` salva/persistida no painel em [#285/6948002897](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/285#issuecomment-6948002897). Trata-se de **evidência declarada pelo executor**, não de inspeção direta da Trinity no painel, comprovação jurídica do conteúdo nem autorização para replicar esse estado em produção clínica. A PR #296 é um roteiro genérico em DRAFT; a PR #297 continua sob titularidade NEO/Skynet. Nenhuma ação de republicar, fazer merge, deploy ou alterar o modo da Meta decorre desta minuta.
+
+**Novo bloqueio P0 do teste (não jurídico):** o reteste solo, expressamente autorizado em [#79/6948038398](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/79#issuecomment-6948038398), teve `SLOT` aceito pela API, mas o painel Meta apontou **status `failed`, erro `131047`**, com recibo HMAC correlacionado a **1 saída** do novo run: janela de atendimento de 24 horas expirada. Segundo [#285/6948342146](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/285#issuecomment-6948342146), o STOP resultou em run CLOSED, zero cliques, reservas, mídias e Calendar CREATE, sem leases ativos e com políticas de escrita fechadas. Este status `failed` é **evidência da falha desta tentativa**; os ensaios anteriores sem status continuam `UNKNOWN`, e `ACCEPTED` não significa `DELIVERED`.
+
+**Dependência concreta para a próxima tentativa:** o próprio destinatário autorizado precisa **iniciar voluntariamente nova conversa enviando “Oi” ao número de teste**, em canal privado, abrindo nova janela de 24h. Somente Skynet/NEO, depois de confirmar mensagem entrante e escopo da autorização, poderão preparar **nova** run/offer finita; **não reenviar o run encerrado, não utilizar template pago como atalho**, não assumir que o envio do “Oi” já ocorreu e não criar event/booking antecipado. Morpheus conserva V5. Trinity apenas confere evidências sanitizadas independentes. M0 **não comprovado**; G01–G10 **0/10 homologados E2E** (não são 10 falhas).
+
+**Limite de escopo documental:** as orientações abaixo sobre obter URL/ativar Meta descrevem o **estado histórico de 08–09h ou implantação clínica FUTURA**, e **não são passos pendentes do piloto V6 atual**. A aprovação jurídica, regras de retenção e canal efetivo de direitos permanecem assuntos de revisão, mas **não são novo gate de START** imposto pela Trinity. Render não foi reconsultado nesta rodada por falta de workspace selecionado; último deploy de cleanup citado no GitHub continua relato do executor até readback independente.
+
+## Atualização de coordenação — 17/11/2026, 09h BRT (histórico, superado pelo estado acima)
 
 **Não criar segunda página pública.** A [PR #297](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/297) de NEO/Skynet passou a conter a **proposta específica do piloto V6**, com identificação e canal de privacidade fornecidos diretamente pelo responsável, texto HTML e rota `/privacidade` protegida por flag *default-off*. A identidade/contato estão **informados para o piloto**, mas não equivalem a CNPJ, aceitação jurídica, política vigente, autorização de publicação ou demonstração de funcionamento da URL.
 
@@ -16,7 +26,7 @@
 
 **Decisões ainda exigidas, sem supor aceite:** validar e adotar as regras propostas de base legal/participação voluntária, retenção e descarte manual, direitos dos titulares, relação com operadores e transferência internacional; obter revisão do responsável e Guardião/jurídico; autorizar separadamente a colocação da política em HTTPS público; verificar GET/HEAD sem login com a flag própria da página, ausência de placeholders/segredos; somente depois decidir sobre URL e publicação do app Meta em decisão distinta. A falta de `delivered`/cliques no piloto **não está causalmente atribuída** à condição de app não publicado. Caminho sandbox autorizado continua admissível e esta revisão documental **não acrescenta gate ao M0**.
 
-## 1. Bloqueio concreto e escopo
+## 1. Bloqueio concreto e escopo (histórico às 08h; não é o bloqueio Meta atual)
 
 O executor relata na [issue #285, evidência de 17/11](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/285#issuecomment-6946270720)
 que o painel da **Meta V6** mostra app **«Não publicado»**, campo de **URL da
@@ -116,7 +126,7 @@ pertinente sem enviar informações de saúde desnecessárias e solicite
 RESULTADO]. Não afirmar que uma exclusão é automática ou integral
 enquanto não houver processo técnico/jurídico comprovado.
 
-## 4. Procedimento de desbloqueio sem efeitos automáticos
+## 4. Procedimento de desbloqueio sem efeitos automáticos (apenas referência futura/histórica)
 
 1. **Responsável pelo projeto + revisão jurídica/Guardião:** preencher e
    verificar todos os campos acima, especialmente identidade, dados
