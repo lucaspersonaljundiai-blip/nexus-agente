@@ -10,6 +10,7 @@ SCHEMA_SQL is a review specification only, never executed. No retry/refresh/API.
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import json
+from .google_write_storage_profile import storage_profile as _storage_profile
 
 from .google_oauth_backend_http import OperatorContext
 from .google_oauth_pg_storage import EnvelopeCipher, _digest, _unique_object
@@ -76,10 +77,11 @@ class PostgresWriteCredentialVault:
     Reads reject extant locks. Snapshots can become stale immediately; current
     policy/session/revocation MUST be revalidated by the eventual writer.
     """
-    def __init__(self,connect,cipher,*,index_key,clock):
+    def __init__(self,connect,cipher,*,index_key,clock,storage_profile='legacy-v1'):
+        self._storage = _storage_profile(storage_profile)
         # Reuse only the reviewed generic transactional/clock mechanics, NOT the
         # intent table or any readonly namespace. Constructors perform no I/O.
-        self._db=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index_key,clock=clock)
+        self._db=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index_key,clock=clock,storage_profile=storage_profile)
         self._cipher,self._index,self._clock=cipher,index_key,clock
 
     def __repr__(self):return 'PostgresWriteCredentialVault(<private dependencies>)'
@@ -97,7 +99,7 @@ class PostgresWriteCredentialVault:
     def _binding_fields(self,fields):
         keys=('operator_id','clinic_id','calendar_id','google_account')
         if type(fields) is not dict or set(fields)!=set(keys):raise ValueError()
-        return _digest(self._index,'write-credential-binding-v1',[_text(fields[k]) for k in keys])
+        return _digest(self._index,self._storage.domain('write-credential-binding-v1'),[_text(fields[k]) for k in keys])
 
     def preview_credential_reference(self,context,*,enrollment_reference):
         """Pure deterministic identifier preview, NOT storage or authority.
@@ -107,8 +109,8 @@ class PostgresWriteCredentialVault:
         """
         try:
             binding=self._binding(context);_text(enrollment_reference)
-            enrollment=_digest(self._index,'write-enrollment-metadata-v1',[enrollment_reference])
-            return _digest(self._index,'write-credential-reference-v1',[binding.hex(),enrollment.hex()]).hex()
+            enrollment=_digest(self._index,self._storage.domain('write-enrollment-metadata-v1'),[enrollment_reference])
+            return _digest(self._index,self._storage.domain('write-credential-reference-v1'),[binding.hex(),enrollment.hex()]).hex()
         except Exception:
             raise WriteVaultRejected('WRITE credential reference unavailable') from None
 
@@ -130,7 +132,7 @@ class PostgresWriteCredentialVault:
                            for v in (tokens.access_token,tokens.refresh_token))
                     or started+timedelta(minutes=5)>=_aware(tokens.expires_at)):
                 raise ValueError()
-            enrollment=_digest(self._index,'write-enrollment-metadata-v1',[enrollment_reference])
+            enrollment=_digest(self._index,self._storage.domain('write-enrollment-metadata-v1'),[enrollment_reference])
             reference=bytes.fromhex(self.preview_credential_reference(context,
                 enrollment_reference=enrollment_reference))
             data=dict(operator_id=tokens.operator_id,clinic_id=tokens.clinic_id,
@@ -140,12 +142,12 @@ class PostgresWriteCredentialVault:
                 enrollment_reference=enrollment_reference)
             if tokens.oauth_client_id is not None:
                 data['oauth_client_id']=_text(tokens.oauth_client_id)
-            envelope=self._cipher.seal(_PURPOSE,binding+reference,
+            envelope=self._cipher.seal(self._storage.domain(_PURPOSE),binding+reference,
                 json.dumps(data,sort_keys=True,separators=(',',':')).encode())
             with self._db._tx() as cur:
-                cur.execute('INSERT INTO nexus_google_write_oauth_v1.credential_locks '
+                cur.execute(f'INSERT INTO {self._storage.oauth_schema}.credential_locks '
                     '(binding_hash,owner_hash) SELECT %s,%s WHERE NOT EXISTS '
-                    '(SELECT 1 FROM nexus_google_write_oauth_v1.credentials WHERE binding_hash=%s) '
+                    f'(SELECT 1 FROM {self._storage.oauth_schema}.credentials WHERE binding_hash=%s) '
                     'ON CONFLICT DO NOTHING RETURNING binding_hash',(binding,reference,binding))
                 if cur.fetchone() is None:raise ValueError()
             checked=self._fresh(context,started)
@@ -153,9 +155,9 @@ class PostgresWriteCredentialVault:
                 observed=self._db._database_now(cur)
                 if not checked<=observed<min(context.expires_at,tokens.expires_at-timedelta(minutes=2)):
                     raise ValueError()
-                cur.execute('INSERT INTO nexus_google_write_oauth_v1.credentials '
+                cur.execute(f'INSERT INTO {self._storage.oauth_schema}.credentials '
                     '(binding_hash,credential_ref,enrollment_hash,key_id,nonce,ciphertext) '
-                    'SELECT %s,%s,%s,%s,%s,%s FROM nexus_google_write_oauth_v1.credential_locks '
+                    f'SELECT %s,%s,%s,%s,%s,%s FROM {self._storage.oauth_schema}.credential_locks '
                     'WHERE binding_hash=%s AND owner_hash=%s RETURNING credential_ref',
                     (binding,reference,enrollment,*envelope,binding,reference))
                 if cur.fetchone()!=(reference,):raise ValueError()
@@ -166,7 +168,7 @@ class PostgresWriteCredentialVault:
         try:
             self._fresh(context,observed)
             with self._db._tx() as cur:
-                cur.execute('DELETE FROM nexus_google_write_oauth_v1.credential_locks '
+                cur.execute(f'DELETE FROM {self._storage.oauth_schema}.credential_locks '
                     'WHERE binding_hash=%s AND owner_hash=%s RETURNING binding_hash',(binding,reference))
                 if cur.fetchone()!=(binding,):raise ValueError()
             self._fresh(context,observed)
@@ -189,14 +191,16 @@ class PostgresWriteCredentialVault:
             before=_aware(self._clock())
             if not started<=before<deadline:raise ValueError()
             with self._db._tx() as cur:
+                if expected_principal is not None and self._storage.name != 'legacy-v1':
+                    raise ValueError('V6 service custody requires separate verifier')
                 if expected_principal is not None:
                     from .google_service_delegation_pg import _principal
                     from .google_service_read_credential import _check_source_read_custody
                     if _principal(cur)!=expected_principal:raise ValueError()
                     _check_source_read_custody(cur,expected_principal,'write_vault')
                 cur.execute('SELECT c.credential_ref,c.enrollment_hash,c.key_id,c.nonce,c.ciphertext '
-                    'FROM nexus_google_write_oauth_v1.credentials c WHERE c.binding_hash=%s '
-                    'AND NOT EXISTS (SELECT 1 FROM nexus_google_write_oauth_v1.credential_locks l '
+                    f'FROM {self._storage.oauth_schema}.credentials c WHERE c.binding_hash=%s '
+                    f'AND NOT EXISTS (SELECT 1 FROM {self._storage.oauth_schema}.credential_locks l '
                     'WHERE l.binding_hash=c.binding_hash)',(binding,))
                 row=cur.fetchone()
                 if expected_principal is not None:
@@ -223,7 +227,7 @@ class PostgresWriteCredentialVault:
                for value in row[:2]):raise ValueError()
         reference,enrollment=bytes(row[0]),bytes(row[1])
         if len(reference)!=32 or len(enrollment)!=32:raise ValueError()
-        raw=self._cipher.open(_PURPOSE,binding+reference,row[2:])
+        raw=self._cipher.open(self._storage.domain(_PURPOSE),binding+reference,row[2:])
         if type(raw) is not bytes or len(raw)>32768:raise ValueError()
         data=json.loads(raw,object_pairs_hook=_unique_object)
         if type(data) is not dict or set(data)-{'oauth_client_id'}!={'operator_id','clinic_id','calendar_id',
@@ -235,8 +239,8 @@ class PostgresWriteCredentialVault:
                 or any(type(data[key]) is not str or not _TOKEN.fullmatch(data[key])
                        for key in ('access_token','refresh_token'))):raise ValueError()
         if 'oauth_client_id' in data:_text(data['oauth_client_id'])
-        actual=_digest(self._index,'write-enrollment-metadata-v1',[_text(data['enrollment_reference'])])
-        if actual!=enrollment or reference!=_digest(self._index,'write-credential-reference-v1',
+        actual=_digest(self._index,self._storage.domain('write-enrollment-metadata-v1'),[_text(data['enrollment_reference'])])
+        if actual!=enrollment or reference!=_digest(self._index,self._storage.domain('write-credential-reference-v1'),
                 [binding.hex(),actual.hex()]):raise ValueError()
         expiry=_aware(datetime.fromisoformat(data['expires_at']))
         return data,reference,expiry
