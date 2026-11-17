@@ -118,6 +118,42 @@ class ReceiptCLIIntegration(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(outcome["issues"], ["unreadable_or_invalid_json"])
 
+    def test_explicit_post_decision_slot_or_offer_drift_is_inconsistent(self):
+        # Legacy packets may omit these refs; when present they must not
+        # contradict the offer originally selected and confirmed.
+        for downstream in ("revalidation", "booking_commit",
+                           "calendar_event_visible", "patient_confirmation"):
+            for ref_field in ("offer_ref", "slot_ref"):
+                with self.subTest(stage=downstream, field=ref_field):
+                    p = packet()
+                    stage(p, downstream)[ref_field] = "different-fake-ref"
+                    code, outcome = self.run_cli(json.dumps(p))
+                    self.assertEqual(code, 2)
+                    self.assertIn("offer_or_slot_changed_after_confirmation",
+                                  outcome["issues"])
+
+    def test_matching_post_decision_refs_and_legacy_absence_remain_reviewable(self):
+        for with_refs in (False, True):
+            with self.subTest(with_refs=with_refs):
+                p = packet()
+                if with_refs:
+                    for downstream in ("revalidation", "booking_commit",
+                                       "calendar_event_visible", "patient_confirmation"):
+                        stage(p, downstream).update(
+                            offer_ref="fake-offer", slot_ref="fake-slot")
+                code, outcome = self.run_cli(json.dumps(p))
+                self.assertEqual(code, 0)
+                self.assertEqual(outcome["classification"],
+                                 "CONSISTENT_FOR_HUMAN_REVIEW")
+
+    def test_blank_post_decision_optional_ref_is_incomplete(self):
+        p = packet()
+        stage(p, "booking_commit")["slot_ref"] = ""
+        code, outcome = self.run_cli(json.dumps(p))
+        self.assertEqual(code, 2)
+        self.assertEqual(outcome["classification"], "INCOMPLETE")
+        self.assertIn("invalid_optional_post_decision_ref", outcome["issues"])
+
     def test_malformed_json_never_echoes_private_looking_payload(self):
         code, outcome = self.run_cli('{"run_id": "' + SECRET + '", "events": [}')
         self.assertEqual(code, 2)
