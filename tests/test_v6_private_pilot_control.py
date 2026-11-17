@@ -19,6 +19,7 @@ class ControlDB:
         self.queries=[];self.commits=0;self.rollbacks=0;self.history=False;self.pending=False
         self.revision=4;self.commit_unknown=False;self.provision=True
         self.admission_flags=None;self.admission_params=None
+        self.media_table=False;self.media_pending=False
     def cursor(self):return self
     def __enter__(self):return self
     def __exit__(self,kind,*args):
@@ -33,7 +34,8 @@ class ControlDB:
     def execute(self,q,p=()):
         self.queries.append(q);self.result=None
         if q.startswith('LOCK '):return
-        if q.startswith('SELECT clock_timestamp'):
+        if q.startswith('SELECT to_regclass'):self.result=('nexus_v6_test.media_attempts',) if self.media_table else (None,)
+        elif q.startswith('SELECT clock_timestamp'):
             self.admission_params=p
             self.result=(self.now,*(self.admission_flags or (self.history,False,False,False,False,False,False)))
         elif q.startswith('SELECT revision,valid_until'):
@@ -43,7 +45,8 @@ class ControlDB:
         elif q.startswith('SELECT opens_at'):
             c=self.config;self.result=(c.opens_at,c.closes_at,c.authority_until,'RUNNING')
         elif q.startswith('SELECT revision,create_authorized'):self.result=(self.revision,True)
-        elif q.startswith('SELECT EXISTS'):self.result=(self.pending,)
+        elif q.startswith('SELECT EXISTS'):
+            self.result=(self.media_pending if 'FROM nexus_v6_test.media_attempts' in q else self.pending,)
     def fetchone(self):return self.result
 
 
@@ -128,6 +131,19 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.stop(4),'V6_RUN_CLOSED_CREATE_DISABLED')
         self.assertTrue(any('SET create_authorized=FALSE' in q for q in self.db.queries))
         self.assertTrue(any("fence_state='CLOSED'" in q for q in self.db.queries))
+
+    def test_unknown_media_keeps_hold_and_blocks_new_prepare_without_deleting_history(self):
+        self.db.media_table=True;self.db.media_pending=True
+        self.assertEqual(self.stop(4),'V6_RUN_HELD_RECONCILIATION_REQUIRED')
+        self.assertTrue(any('SET create_authorized=FALSE' in q for q in self.db.queries))
+        self.assertFalse(any("fence_state='CLOSED'" in q for q in self.db.queries))
+        self.db.queries=[]
+        self.assertEqual(self.execute(),'V6_PILOT_PROVISION_DENIED_RUN_UNUSED_NO_START')
+        self.assertFalse(any(q.startswith(('UPDATE','INSERT','DELETE')) for q in self.db.queries))
+
+    def test_known_media_history_does_not_block_known_close(self):
+        self.db.media_table=True
+        self.assertEqual(self.stop(4),'V6_RUN_CLOSED_CREATE_DISABLED')
 
 
 if __name__=='__main__':unittest.main()
