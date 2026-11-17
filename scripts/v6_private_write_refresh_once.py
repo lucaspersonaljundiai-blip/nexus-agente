@@ -21,7 +21,7 @@ POLICY='nexus_v6_google_write_policy_v1.policies'
 
 def updated_payload(old,response,now):
     from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
-    if (type(response) is not dict or set(response)-{'access_token','expires_in','scope','token_type','refresh_token','id_token'}
+    if (type(response) is not dict or set(response)-{'access_token','expires_in','scope','token_type','refresh_token','id_token','refresh_token_expires_in'}
             or response.get('token_type','').lower()!='bearer'
             or type(response.get('expires_in')) is not int or not 300<response['expires_in']<=7200
             or tuple(old.get('granted_scopes',()))!=WRITE_SCOPES
@@ -29,6 +29,12 @@ def updated_payload(old,response,now):
                 or len(response['scope'].split())!=len(WRITE_SCOPES)
                 or set(response['scope'].split())!=set(WRITE_SCOPES)))):
         raise ValueError('Exact original scope response required')
+    # Optional Google time-based-access metadata is not a new grant or a
+    # policy extension. Ignore it after type/bounds validation.
+    if 'refresh_token_expires_in' in response and (
+            type(response['refresh_token_expires_in']) is not int
+            or not 60<response['refresh_token_expires_in']<=315576000):
+        raise ValueError('Refresh lifetime metadata unavailable')
     access=response.get('access_token');refresh=response.get('refresh_token',old['refresh_token'])
     if any(type(v) is not str or not re.fullmatch(r'[!-~]{20,8192}',v) for v in (access,refresh)):
         raise ValueError('Invalid private token response')
