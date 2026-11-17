@@ -43,6 +43,12 @@ def stop_once(env,config,binding,*,policy_revision=None):
                 cur.execute('UPDATE nexus_v6_google_write_policy_v1.policies SET create_authorized=FALSE '
                     'WHERE binding_hash=%s AND revision=%s RETURNING revision',(locator,policy_revision))
                 if cur.fetchone() is None:raise ValueError()
+            cur.execute("SELECT to_regclass('nexus_v6_test.media_attempts')")
+            media_table=cur.fetchone()
+            if media_table!=(None,):
+                cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v6_test.media_attempts WHERE run_id=%s "
+                    "AND state IN ('ATTEMPTED','UNKNOWN'))",(config.run_id,))
+                if cur.fetchone()!=(False,):return 'V6_RUN_HELD_RECONCILIATION_REQUIRED'
             cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v6_test.bookings WHERE run_id=%s AND state<>'CONFIRMED') "
                 "OR EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE run_id=%s AND state='ACTIVE') "
                 "OR EXISTS(SELECT 1 FROM nexus_v6_test.outbound_attempts WHERE run_id=%s AND state IN ('ATTEMPTED','UNKNOWN'))",
@@ -73,6 +79,10 @@ def drive(runtime,*,sleep=time.sleep,emit=print):
                       'CONFIRMED':Tick.BOOKING_CONFIRMED_RECEIPT_ATTEMPTED}[snapshot.state]
             if result.step!=expected or result.detail!='ACCEPTED_BY_META':
                 return 'V6_PHASE_NOT_ACKNOWLEDGED_NO_RETRY'
+            if snapshot.state=='SELECTED' and callable(getattr(runtime,'welcome_once',None)):
+                # This signed first click plus accepted confirmation text is
+                # required before optional media. No retry, even after unknown.
+                emit(runtime.welcome_once(),flush=True)
             last=snapshot.state
             if last=='CONFIRMED':return 'V6_BOOKING_AND_RECEIPT_COMMITTED_META_ACCEPTED'
         sleep(3)
