@@ -226,6 +226,10 @@ class GoogleOAuthReadOnlyPreflight:
             "code_challenge": challenge,
             "code_challenge_method": "S256",
             "access_type": "offline",
+            # Explicit enrollment requires a refresh token even when this
+            # account previously consented. Never weaken token validation or
+            # silently retry an authorization-code exchange instead.
+            "prompt": "consent",
             "include_granted_scopes": "false",
         }
         if self.identity_profile_enabled:
@@ -291,3 +295,4 @@ class GoogleOAuthReadOnlyPreflight:
             "provider_requests_made": 0, "events_written": 0,
             "simulation_only": True,
         }
+
