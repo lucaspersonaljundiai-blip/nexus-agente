@@ -99,6 +99,25 @@ class ReceiptCLIIntegration(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(outcome["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
 
+    def test_exact_one_mib_packet_remains_parseable(self):
+        p = json.dumps(packet())
+        prefix = p[:-1] + ', "padding": "'
+        suffix = '"}'
+        count = 1024 * 1024 - len(prefix.encode("utf-8")) - len(suffix.encode("utf-8"))
+        raw = prefix + "x" * count + suffix
+        self.assertEqual(len(raw.encode("utf-8")), 1024 * 1024)
+        code, outcome = self.run_cli(raw)
+        self.assertEqual(code, 0)
+        self.assertEqual(outcome["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+
+    def test_over_one_mib_packet_rejected_without_echo(self):
+        raw = json.dumps(packet())[:-1] + ', "padding": "' + SECRET + (
+            "x" * (1024 * 1024)) + '"}'
+        self.assertGreater(len(raw.encode("utf-8")), 1024 * 1024)
+        code, outcome = self.run_cli(raw)
+        self.assertEqual(code, 2)
+        self.assertEqual(outcome["issues"], ["unreadable_or_invalid_json"])
+
     def test_malformed_json_never_echoes_private_looking_payload(self):
         code, outcome = self.run_cli('{"run_id": "' + SECRET + '", "events": [}')
         self.assertEqual(code, 2)
