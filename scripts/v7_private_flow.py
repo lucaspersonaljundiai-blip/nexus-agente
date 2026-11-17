@@ -67,8 +67,13 @@ class V7PrivateFlow:
         if offer is None:
             if self.runtime.issue_offer_once() != 'ISSUED':
                 return 'V7_OFFER_HELD_NO_SEND'
+            offer = self.runtime.offers.current(ref)
+            if offer is None:
+                return 'V7_OFFER_HELD_NO_SEND'
         slot_state = self._menu_state('SLOT')
         if slot_state is None:
+            if offer.state!='OFFERED':
+                return 'V7_SLOT_TEXT_MISSING_HOLD'
             return self.runtime.tick_once()
         if slot_state!='ACCEPTED':
             return 'V7_SLOT_TEXT_HELD'
@@ -81,6 +86,8 @@ class V7PrivateFlow:
             return 'V7_WAITING_SELECTION'
         confirm_state = self._menu_state('CONFIRM')
         if confirm_state is None:
+            if offer.state!='SELECTED':
+                return 'V7_SUMMARY_TEXT_MISSING_HOLD'
             return self.runtime.tick_once()
         if confirm_state!='ACCEPTED':
             return 'V7_SUMMARY_TEXT_HELD'

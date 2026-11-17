@@ -246,7 +246,7 @@ class PgConversationTests(unittest.TestCase):
         def issue():
             self.assertTrue(self.store.snapshot().ready)
             calls.append('offer')
-            current[0] = object()
+            current[0] = SimpleNamespace(state='OFFERED')
             return 'ISSUED'
         runtime = SimpleNamespace(config=SimpleNamespace(run_id=RUN,offer_ref='offer-v7'),
             binding={'clinic_id':CLINIC},sender_digest=DIGEST,
@@ -271,6 +271,14 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(calls,['offer','booking_tick'])
         self.assertIn('Motivo: Avaliação',briefing(self.store.snapshot()))
         self.assertNotIn(('visit','audio'),self.calls[:5])
+        current[0] = SimpleNamespace(state='CONFIRMED')
+        before = list(calls)
+        self.assertEqual(flow.tick_once(),'V7_SLOT_TEXT_MISSING_HOLD')
+        self.assertEqual(calls,before)
+        flow._menu_state = lambda kind:'ACCEPTED' if kind=='SLOT' else None
+        self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')  # paired slot audio
+        self.assertEqual(flow.tick_once(),'V7_SUMMARY_TEXT_MISSING_HOLD')
+        self.assertEqual(calls,before)
 
     def test_auxiliary_audio_cannot_precede_paired_text_or_repeat_unknown(self):
         self.first_question()
