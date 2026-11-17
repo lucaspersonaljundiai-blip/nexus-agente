@@ -250,7 +250,12 @@ def inspect(packet: Any) -> dict[str, Any]:
         "classification": classification,
         "issues": sorted(inconsistent | incomplete),
         "missing_stages": missing,
-        "observed_stages": len(set(by_stage) & set(STAGES)),
+        # Count only UNIQUE stages explicitly declared observed; a present
+        # but unobserved descriptor must not inflate this QA metric.
+        # This is a local claim count, never provider attestation.
+        "observed_stages": sum(
+            event.get("outcome") == "observed" for event in by_stage.values()
+        ),
         "required_stages": len(STAGES),
         "m0_homologated": False,
         "scope": "offline_consistency_only",
