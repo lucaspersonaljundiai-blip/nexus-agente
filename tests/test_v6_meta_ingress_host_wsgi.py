@@ -36,6 +36,13 @@ class WebhookTests(unittest.TestCase):
             self.result=r
             self.assertEqual(self.request('POST')[0],'200 OK')
         self.assertEqual(len(self.calls),4)
+    def test_verification_diagnostics_never_log_request_secrets(self):
+        secret='private-verification-material'
+        q='hub.mode=subscribe&hub.verify_token='+secret+'&hub.challenge=123'
+        with self.assertLogs('scripts.v6_meta_ingress_host_wsgi',level='WARNING') as logs:
+            self.assertEqual(self.request(QUERY_STRING=q)[0],'403 Forbidden')
+        self.assertEqual(logs.output,['WARNING:scripts.v6_meta_ingress_host_wsgi:V6_META_VERIFY_DENIED_TOKEN'])
+        self.assertNotIn(secret,''.join(logs.output))
     def test_no_ack_on_denial_or_unknown(self):
         for r in ('DENIED','UNKNOWN',None):
             self.result=r
