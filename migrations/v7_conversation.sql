@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.outbox (
   state TEXT NOT NULL DEFAULT 'PREPARED'
     CHECK (state IN ('PREPARED', 'ATTEMPTED', 'ACCEPTED', 'REJECTED', 'UNKNOWN')),
   provider_id TEXT CHECK (provider_id IS NULL OR
-    provider_id ~ '^wamid\.[A-Za-z0-9._:+/=-]{1,490}$'),
+    (length(provider_id) BETWEEN 7 AND 496 AND
+     provider_id ~ '^wamid\.[A-Za-z0-9._:+/=-]+$')),
   claimed_at TIMESTAMPTZ,
   completed_at TIMESTAMPTZ,
   PRIMARY KEY (run_id, clinic_id, sender_digest, revision),

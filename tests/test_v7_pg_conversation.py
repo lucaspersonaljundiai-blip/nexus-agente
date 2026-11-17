@@ -105,6 +105,7 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.calls[-1], ('motive', 'audio'))
         self.assertEqual(self.send(), 'ACCEPTED_BY_META')
         self.assertEqual(self.calls[-1], ('visit', 'text'))
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
 
     def test_full_path_persisted_without_any_booking(self):
         self.first_question()
