@@ -79,6 +79,19 @@ class TraceTests(unittest.TestCase):
             self.assertFalse(result["v7_homologated"])
             self.assertNotIn(RUN, out.getvalue())
 
+    def test_question_answers_reversed_before_offer(self):
+        events = basic()
+        events[4] = event("motive_answer", 8)
+        events[5] = event("visit_answer", 6)
+        result = inspect(packet(*events))
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("v7_stage_order_reversed", result["inconsistencies"])
+
+    def test_presentation_precedes_inbound_is_inconsistent(self):
+        events = basic()
+        events[0] = event("inbound", 4)
+        self.assertIn("v7_stage_order_reversed", inspect(packet(*events))["inconsistencies"])
+
     def test_offer_before_questionnaire(self):
         events = basic()
         events[6] = event("exams_answer", 13, choice="2")
