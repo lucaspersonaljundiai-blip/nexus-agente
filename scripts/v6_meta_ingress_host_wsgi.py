@@ -82,7 +82,10 @@ class V6MetaWebhookApplication:
                     stage = 'DUPLICATE_KEYS'
                     raise ValueError()
                 expected_keys = {'hub.mode','hub.verify_token','hub.challenge'}
-                if set(q)!=expected_keys:
+                # Meta may append optional verification parameters. They are
+                # ignored, never reflected or used for authorization. Required
+                # fields and uniqueness remain mandatory.
+                if not expected_keys.issubset(q):
                     # Fixed bitmask only: missing required parameters and
                     # presence of extras, never their names or values.
                     mask = sum(bit for name,bit in (('hub.mode',1),('hub.verify_token',2),('hub.challenge',4)) if name not in q)
