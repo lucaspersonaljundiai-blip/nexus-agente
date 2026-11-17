@@ -126,6 +126,12 @@ class V6MetaWebhookApplication:
             expected = 'sha256='+hmac.new(secret,raw,hashlib.sha256).hexdigest()
             if not hmac.compare_digest(expected,signature): raise ValueError()
         except Exception: return reply(start, '403 Forbidden', 'DENIED')
+        from .v6_meta_status_intake import classify_status
+        status = classify_status(raw, binding_json=self.env.get('NEXUS_V6_INGRESS_BINDING_JSON',''))
+        if status is True:
+            return reply(start, '200 OK', 'STATUS_IGNORED_NO_OPERATION')
+        if status is False:
+            return reply(start, '403 Forbidden', 'DENIED')
         # No effects are retried if persistence or response transport is uncertain.
         try:
             ingress, ref = self.factory(dict(self.env))
