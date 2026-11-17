@@ -219,6 +219,41 @@ class ReceiptSanityTest(unittest.TestCase):
         self.assertIn("invalid_optional_operation_ref", result["issues"])
 
 
+    def test_explicit_terminal_failed_offer_cannot_claim_signed_clicks(self):
+        packet = fixture()
+        packet["events"][3]["delivery_status"] = "failed"
+        packet["events"][3]["provider_error_details"] = "SENSITIVE_NOT_TO_ECHO"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("failed_offer_with_observed_decision", result["issues"])
+        self.assertFalse(result["m0_homologated"])
+        self.assertNotIn("SENSITIVE_", str(result))
+
+    def test_failed_offer_without_clicks_is_incomplete_not_fabricated(self):
+        packet = fixture()
+        packet["events"][3]["delivery_status"] = "failed"
+        packet["events"] = packet["events"][:4]
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("missing_required_stages", result["issues"])
+        self.assertNotIn("failed_offer_with_observed_decision", result["issues"])
+
+    def test_api_accepted_not_equated_with_delivery_or_homologation(self):
+        packet = fixture()
+        packet["events"][3]["delivery_status"] = "accepted_by_api"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "CONSISTENT_FOR_HUMAN_REVIEW")
+        self.assertFalse(result["m0_homologated"])
+
+    def test_invalid_optional_delivery_status_is_incomplete(self):
+        packet = fixture()
+        packet["events"][3]["delivery_status"] = "SENSITIVE_UNVERIFIED_STATUS"
+        result = checker.inspect(packet)
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("invalid_optional_offer_delivery_status", result["issues"])
+        self.assertNotIn("SENSITIVE_", str(result))
+
+
 class ExtremeTimestampRegressionTest(unittest.TestCase):
     def test_maximum_iso_timestamp_fails_closed_not_exception(self):
         # A legal datetime.max plus the advertised TTL overflows Python's
