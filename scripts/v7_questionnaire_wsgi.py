@@ -39,6 +39,15 @@ class V7QuestionnaireIngress:
                                   clinic_phone_ids={self.store.binding[1]:self.phone})
         except Exception:
             return 'DENIED'
+        import json
+        from .v6_meta_status_intake import classify_status
+        status = classify_status(raw,binding_json=json.dumps(dict(
+            run_id=self.store.binding[0],clinic_id=self.store.binding[1],
+            sender=self.sender,phone_id=self.phone,offer_ref=self.offer_ref)))
+        if status is True:
+            return 'STATUS_IGNORED_NO_OPERATION'
+        if status is False:
+            return 'DENIED'
         result = self.store.receive(raw, signature, app_secret=self.secret,
                                     phone_id=self.phone, sender=self.sender)
         if result in ('ANSWER_COMMITTED','ANSWER_REPLAY') or self.booking is None:
@@ -121,7 +130,7 @@ class V7QuestionnaireApplication:
         except Exception:
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         if result not in ('ANSWER_COMMITTED','ANSWER_REPLAY','SELECTED','SELECTION_REPLAY',
-                           'CONFIRMED_CLICK','CONFIRMATION_REPLAY'):
+                           'CONFIRMED_CLICK','CONFIRMATION_REPLAY','STATUS_IGNORED_NO_OPERATION'):
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         return response(start, '200 OK', 'EVENT_COMMITTED')
 

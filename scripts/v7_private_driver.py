@@ -1,0 +1,149 @@
+"""Explicit finite V7 prepare/run/stop commands. No operation on import.
+
+The inherited V6 booking executor is used only after the persisted V7 intake.
+Provider uncertainty stops the loop. Waiting polls never resend a message.
+"""
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+from .v6_private_pilot_config import SoloPilotConfig
+from .v6_private_pilot_runtime import V6PrivateSoloRuntime, owner_connection, WORKER
+from .v6_private_credential_preflight import configuration
+from .v6_write_enrollment_policy_once import enrollment_payload
+from .v6_private_pilot_host import V6StepResult
+from .v7_private_provision import provision_once
+from .v7_pg_conversation import V7PgConversation
+from .v7_private_question_sender import V7PrivateQuestionSender
+from .v7_private_flow import V7PrivateFlow
+
+
+def build_flow(runtime, root):
+    if type(runtime) is not V6PrivateSoloRuntime or not runtime.config.run_id.startswith('nia-v6-v7-'):
+        raise PermissionError('New bound V7 runtime required')
+    conversation = V7PgConversation(runtime.connect, run_id=runtime.config.run_id,
+        clinic_id=runtime.binding['clinic_id'],sender_digest=runtime.sender_digest,
+        digest_key=runtime.digest_key,current_authority=runtime.authority.current,enabled=True)
+    wire = V7PrivateQuestionSender(runtime=runtime,root=root,enabled=True)
+    # Complete the upload check before START or the first patient message.
+    for asset in (wire.image,*wire.audios.values()):
+        wire._media_id(asset)
+    return V7PrivateFlow(runtime=runtime,conversation=conversation,wire=wire)
+
+
+def drive(flow, *, sleep=time.sleep, emit=print):
+    runtime = flow.runtime
+    if flow.start_once() != 'V7_STARTED':
+        return 'V7_START_DENIED_NO_RETRY'
+    last = None
+    while runtime.clock() < runtime.config.closes_at:
+        result = flow.tick_once()
+        if type(result) is V6StepResult:
+            if result.detail != 'ACCEPTED_BY_META':
+                return 'V7_BOOKING_PHASE_HELD_NO_RETRY'
+            result = 'V7_BOOKING_PHASE_ACCEPTED'
+        if result != last:
+            # Only fixed categorical results; no phone, token, answer or ID.
+            emit(result,flush=True)
+            last = result
+        if result == 'V7_COMPLETE':
+            return 'V7_COMPLETE_META_ACCEPTED'
+        if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION'):
+            if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().phase != 'waiting':
+                return 'V7_INTAKE_HELD_NO_RETRY'
+            sleep(2)
+        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED'):
+            return 'V7_PHASE_HELD_NO_RETRY'
+    return 'V7_TEST_WINDOW_ENDED'
+
+
+def main(env=None,args=None):
+    env = os.environ if env is None else env
+    args = sys.argv[1:] if args is None else args
+    if (env.get('RENDER_SERVICE_ID')!=WORKER
+            or env.get('NEXUS_V7_PRIVATE_PILOT_APPROVED')!='YES'
+            or env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')!='YES'
+            or args not in (['prepare'],['run'],['stop'])):
+        print('V7_PRIVATE_DRIVER_DISABLED'); return 2
+    config=binding=revision=None
+    try:
+        raw=env['NEXUS_V6_PILOT_CONFIG_JSON']
+        at=(datetime.fromisoformat(json.loads(raw)['opens_at']) if args==['stop']
+            else datetime.now(timezone.utc))
+        config=SoloPilotConfig.parse(raw,now=at)
+        if not config.run_id.startswith('nia-v6-v7-'):
+            raise PermissionError('V7 never reuses a V6 run')
+        binding,_=configuration(env)
+        if args==['prepare']:
+            receipt={}
+            result=provision_once(env,receipt=receipt)
+            print(json.dumps({'status':result,**receipt}),flush=True)
+            return 0 if result=='V7_PILOT_READY_COMMIT_ACK_NO_START' else 2
+        text=env.get('NEXUS_V6_PILOT_APPROVED_POLICY_REVISION','')
+        if text.isdigit() and int(text)>0: revision=int(text)
+        if args==['stop']:
+            result='V7_PRIVATE_STOP_REQUESTED'
+        else:
+            runtime=V6PrivateSoloRuntime(env)
+            result=drive(build_flow(runtime,Path(__file__).resolve().parents[1]))
+        print(result,flush=True)
+        return 0 if result=='V7_COMPLETE_META_ACCEPTED' else 2
+    except Exception:
+        print('V7_PRIVATE_DRIVER_HELD_NO_RETRY',flush=True); return 2
+    finally:
+        if args!=['prepare'] and config is not None and binding is not None:
+            print(stop_once(env,config,binding,policy_revision=revision),flush=True)
+
+
+def stop_once(env,config,binding,*,policy_revision=None):
+    """Contain independently of expired/revoked Google access; preserve unknowns."""
+    if env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')!='YES' or env.get('RENDER_SERVICE_ID')!=WORKER:
+        return 'V7_STOP_DISABLED'
+    try:
+        if not config.run_id.startswith('nia-v6-v7-'):
+            return 'V7_STOP_FOREIGN_RUN_DENIED'
+        locator,_=enrollment_payload(env)
+        with closing(owner_connection(env)) as conn,conn,conn.cursor() as cur:
+            cur.execute('SELECT opens_at,closes_at,authority_until,fence_state FROM nexus_v6_test.runs '
+                'WHERE run_id=%s AND clinic_id=%s AND calendar_id=%s FOR UPDATE',
+                (config.run_id,binding['clinic_id'],binding['calendar_id']))
+            row=cur.fetchone()
+            if row is None:return 'V7_STOP_NO_BOUND_RUN'
+            if row[:3]!=(config.opens_at,config.closes_at,config.authority_until):raise ValueError()
+            cur.execute("UPDATE nexus_v6_test.runs SET fence_state='HOLD',relay_enabled=FALSE WHERE run_id=%s AND fence_state<>'CLOSED'",
+                        (config.run_id,))
+            cur.execute('SELECT revision,create_authorized FROM nexus_v6_google_write_policy_v1.policies WHERE binding_hash=%s FOR UPDATE',(locator,))
+            policy=cur.fetchone()
+            if policy is None:raise ValueError()
+            if policy[1] is True:
+                if policy_revision is None or policy[0]!=policy_revision:
+                    return 'V7_RUN_HELD_POLICY_CHANGED_REVIEW'
+                cur.execute('UPDATE nexus_v6_google_write_policy_v1.policies SET create_authorized=FALSE '
+                    'WHERE binding_hash=%s AND revision=%s RETURNING revision',(locator,policy_revision))
+                if cur.fetchone() is None:raise ValueError()
+            cur.execute("SELECT to_regclass('nexus_v6_test.media_attempts')")
+            media_table=cur.fetchone()
+            if media_table!=(None,):
+                cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v6_test.media_attempts WHERE run_id=%s "
+                    "AND state IN ('ATTEMPTED','UNKNOWN'))",(config.run_id,))
+                if cur.fetchone()!=(False,):return 'V7_RUN_HELD_RECONCILIATION_REQUIRED'
+            cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v6_test.bookings WHERE run_id=%s AND state<>'CONFIRMED') "
+                "OR EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE run_id=%s AND state='ACTIVE') "
+                "OR EXISTS(SELECT 1 FROM nexus_v6_test.outbound_attempts WHERE run_id=%s AND state IN ('ATTEMPTED','UNKNOWN'))",
+                (config.run_id,)*3)
+            if cur.fetchone()!=(False,):return 'V7_RUN_HELD_RECONCILIATION_REQUIRED'
+            cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v7_test.outbox WHERE run_id=%s AND state IN ('ATTEMPTED','UNKNOWN'))",(config.run_id,))
+            if cur.fetchone()!=(False,):return 'V7_RUN_HELD_RECONCILIATION_REQUIRED'
+            # Only known V6 and V7 provider outcomes may close this run.
+            cur.execute("UPDATE nexus_v6_test.runs SET fence_state='CLOSED',relay_enabled=FALSE WHERE run_id=%s AND fence_state='HOLD'",
+                        (config.run_id,))
+        return 'V7_RUN_CLOSED_CREATE_DISABLED'
+    except Exception:return 'V7_STOP_UNKNOWN_PRIVATE_REVIEW'
+
+
+if __name__=='__main__':
+    raise SystemExit(main())

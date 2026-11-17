@@ -107,6 +107,20 @@ class PgConversationTests(unittest.TestCase):
     def receive(self, packet):
         return self.store.receive(*packet, app_secret=SECRET, phone_id='123456', sender=SENDER)
 
+    def test_bound_delivery_status_ack_never_transitions_or_sends(self):
+        before=self.store.snapshot()
+        raw=json.dumps({'object':'whatsapp_business_account','entry':[{
+            'id':'3490306064464716','changes':[{'field':'messages','value':{
+                'messaging_product':'whatsapp','metadata':{'phone_number_id':'123456'},
+                'statuses':[{'id':'wamid.delivery1','status':'delivered',
+                    'timestamp':str(int(time.time())),'recipient_id':SENDER}]}}]}]}).encode()
+        ingress=V7QuestionnaireIngress(store=self.store,app_secret=SECRET,phone_id='123456',sender=SENDER)
+        signature='sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+        self.assertEqual(ingress.receive(raw,signature),'STATUS_IGNORED_NO_OPERATION')
+        self.assertEqual(ingress.receive(raw,'sha256='+'0'*64),'DENIED')
+        self.assertEqual(self.store.snapshot(),before)
+        self.assertEqual(self.calls,[])
+
     def test_rapid_answer_persists_then_audio_precedes_next_question(self):
         self.first_question()
         packet = self.reply()
