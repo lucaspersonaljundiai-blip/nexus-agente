@@ -37,10 +37,12 @@ São testes com provedores simulados e bancos descartáveis; não comprovam entr
 
 ## Pendente para operação
 
-1. Aplicar a migração aditiva V7 no ambiente privado correto; não executá-la em webhook/importação.
-2. Preparar uploads pinados e recibos no registro `nexus_v7_test.media_assets` com o administrador privado. O runtime tem apenas SELECT nesse registro; ainda não há um comando V7 de upload/provisionamento completo.
+1. Migração aditiva aplicada e conferida no PostgreSQL privado em 17/11, aproximadamente 15h15 (Brasília). Quatro tabelas presentes: conversations, inbox, outbox e media_assets; permissões mínimas do runtime conferidas.
+2. Preparar uploads pinados e recibos no registro `nexus_v7_test.media_assets` com o administrador privado. O runtime tem apenas SELECT nesse registro; comando privado de upload agora disponível em scripts/v7_private_media_upload.py; exige aprovação explícita e serviço privado exato. Provisionamento do run continua pendente.
 3. Compor e configurar o executor privado V7, o novo run e a montagem do webhook no Render. Não iniciar o driver antigo V6, que continua começando pela oferta.
 4. Conferir credenciais, consentimento, destinatário e um novo horário realmente livre. Preservar o evento V6 de 18/11/2026, 10h–10h30.
 5. Reteste ponta a ponta, avaliação da experiência por Lucas e encerramento dos acessos temporários. O encerramento deve também verificar tentativas incertas do outbox V7; não reutilizar o teardown V6 sem essa verificação.
 
-Nenhum deploy, migração no Render, upload Meta, mensagem WhatsApp, novo evento ou execução V7 foi realizado nesta rodada. O NEO respondeu “Session terminated” na tentativa de verificar acesso operacional. O plugin Render disponível não fornece execução de Shell nem escrita SQL. A preparação permanece draft até resolver a execução privada e validar a operação.
+Após autorização específica de Lucas, o commit c077a99b24f4ebe209f46793ab1ff7ca5ad421ff foi implantado no terminal temporário existente. Render confirmou LIVE no deploy dep-dbu9i061egvs73ftf7f0 às 15h12 de 17/11/2026. A migração foi aplicada via Shell, com conexão privada validando banco/usuário; nenhuma credencial foi exposta. O serviço público e o evento V6 foram preservados.
+
+Conferência posterior: zero mídias READY e zero conversas V7. O terminal tem credencial Meta presente, porém não tem configuração de novo piloto nem flag de ativação. Nenhum upload Meta, mensagem WhatsApp ou evento V7 ocorreu até essa conferência. A preparação continua draft. O comando de upload grava a tentativa antes do I/O e bloqueia repetição em caso de timeout/crash; não envia mensagens.
