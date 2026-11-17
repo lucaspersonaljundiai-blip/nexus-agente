@@ -107,6 +107,13 @@ def inspect(packet):
     if any(not observed(stage) for stage in MINIMUM_SOLO_STAGES):
         missing.add("solo_path_evidence_incomplete")
 
+    # Compare adjacent observed steps in the declared canonical V7 sequence.
+    # This catches wrong question order even if all answers precede the offer.
+    ordered = [stage for stage in STAGES if observed(stage)]
+    if any(present[left][0] > present[right][0]
+           for left, right in zip(ordered, ordered[1:])):
+        inconsistencies.add("v7_stage_order_reversed")
+
     if observed("offer"):
         offer_at = present["offer"][0]
         for stage in ("presentation_image", "presentation_text", "presentation_audio", *CORE_ANSWERS):
