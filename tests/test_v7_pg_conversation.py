@@ -8,9 +8,13 @@ import threading
 import time
 import unittest
 import io
+from types import SimpleNamespace
 
 from scripts.v7_pg_conversation import V7PgConversation
 from scripts.v7_questionnaire_wsgi import V7QuestionnaireIngress, V7QuestionnaireApplication
+from scripts.v7_question_payload import question_payload
+from scripts.v7_conversation import Message
+from scripts.v7_private_flow import V7PrivateFlow, briefing
 
 DSN = os.environ.get('NEXUS_V7_DISPOSABLE_TEST_DSN')
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,14 +85,22 @@ class PgConversationTests(unittest.TestCase):
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
         self.assertEqual((self.store.snapshot().stage, self.store.snapshot().phase), ('motive', 'audio'))
 
-    def reply(self, choice='1', *, event_id='wamid.reply1', prompt_id=None):
+    def reply(self, choice='1', *, event_id='wamid.reply1', prompt_id=None, button=False):
         state = self.store.snapshot()
         prompt_id = prompt_id or 'wamid.prompt'+str(state.prompt_revision)
+        event = {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time())),
+                 'context':{'id':prompt_id},'text':{'body':choice}}
+        if button:
+            from scripts.v6_intake_sequence import QUESTIONS
+            message = Message(state.stage,'text',state.prompt_revision,QUESTIONS[state.stage][0])
+            payload = question_payload(message, recipient=SENDER,clinic_id=CLINIC,
+                                       conversation_ref=RUN,digest_key=KEY)
+            token = payload['interactive']['action']['buttons'][int(choice)-1]['reply']['id']
+            event.pop('context');event.pop('text');event['type']='interactive'
+            event['interactive']={'type':'button_reply','button_reply':{'id':token}}
         raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
             {'field':'messages','value':{'messaging_product':'whatsapp',
-             'metadata':{'phone_number_id':'123456'},'messages':[
-                {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time())),
-                 'context':{'id':prompt_id},'text':{'body':choice}}]}}]}]}).encode()
+             'metadata':{'phone_number_id':'123456'},'messages':[event]}}]}]}).encode()
         signature = 'sha256='+hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
         return raw, signature
 
@@ -120,6 +132,14 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(4,)])
         self.assertEqual(self.sql('SELECT count(*) FROM nexus_v6_test.bookings'), [(0,)])
         self.assertEqual(self.sql('SELECT count(*) FROM nexus_v6_test.offers'), [(0,)])
+
+    def test_question_buttons_persist_the_same_sequence(self):
+        self.first_question()
+        packet = self.reply('2',button=True)
+        self.assertEqual(self.receive(packet), 'ANSWER_COMMITTED')
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
+        self.send()
+        self.assertEqual(self.store.snapshot().answers, (('motive','limpeza_ficticia'),))
 
     def test_unknown_callback_is_not_retried_after_restart(self):
         def crashed(message):
@@ -218,6 +238,74 @@ class PgConversationTests(unittest.TestCase):
         app({'PATH_INFO':'/webhooks/whatsapp/v7'}, lambda status, headers:statuses.append(status))
         self.assertEqual(statuses, ['503 Service Unavailable'])
         self.assertEqual(constructed, [])
+
+    def test_v7_flow_only_issues_offer_after_complete_persisted_briefing(self):
+        calls = []
+        current = [None]
+        callbacks = []
+        def issue():
+            self.assertTrue(self.store.snapshot().ready)
+            calls.append('offer')
+            current[0] = object()
+            return 'ISSUED'
+        runtime = SimpleNamespace(config=SimpleNamespace(run_id=RUN,offer_ref='offer-v7'),
+            binding={'clinic_id':CLINIC},sender_digest=DIGEST,
+            pilot=SimpleNamespace(_menu_sender=SimpleNamespace(bind_confirmation_context=callbacks.append)),
+            offers=SimpleNamespace(current=lambda ref:current[0],confirmed_for_receipt=lambda ref:None),
+            issue_offer_once=issue,tick_once=lambda:calls.append('booking_tick') or 'BOOKING_TICK')
+        wire = SimpleNamespace(send=self.wire,media_permitted=lambda message:True)
+        flow = V7PrivateFlow(runtime=runtime,conversation=self.store,wire=wire)
+        flow._menu_state = lambda kind:None
+        for _ in range(5):
+            self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')
+        self.assertEqual(calls,[])
+        for index, choice in enumerate(('1','1','2')):
+            self.assertEqual(self.receive(self.reply(choice,event_id='wamid.flow'+str(index),button=True)),
+                             'ANSWER_COMMITTED')
+            if index<2:
+                flow.tick_once();flow.tick_once()
+        self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')  # lookup text
+        self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')  # lookup audio
+        self.assertEqual(calls,[])
+        self.assertEqual(flow.tick_once(),'BOOKING_TICK')
+        self.assertEqual(calls,['offer','booking_tick'])
+        self.assertIn('Motivo: Avaliação',briefing(self.store.snapshot()))
+        self.assertNotIn(('visit','audio'),self.calls[:5])
+
+    def test_auxiliary_audio_cannot_precede_paired_text_or_repeat_unknown(self):
+        self.first_question()
+        self.send()
+        for index,choice in enumerate(('1','1','2')):
+            self.receive(self.reply(choice,event_id='wamid.aux'+str(index),button=True))
+            if index<2:
+                self.send();self.send()
+        self.assertTrue(self.store.snapshot().ready)
+        before = len(self.calls)
+        self.assertEqual(self.store.send_auxiliary('confirmed_audio',send=self.wire,
+            media_permitted=lambda message:True,current_phase_authority=lambda:False),'DENIED')
+        self.assertEqual(len(self.calls),before)
+        def crashed(message):
+            self.calls.append((message.stage,message.kind))
+            raise TimeoutError()
+        result = self.store.send_auxiliary('lookup_text',send=crashed,
+            media_permitted=lambda message:True,current_phase_authority=lambda:True)
+        self.assertEqual(result,'UNKNOWN_NO_RETRY')
+        self.assertEqual(self.store.send_auxiliary('lookup_text',send=self.wire,
+            media_permitted=lambda message:True,current_phase_authority=lambda:True),
+            'ALREADY_ATTEMPTED_OR_DENIED')
+        self.assertEqual(len(self.calls),before+1)
+
+    def test_verification_get_does_not_construct_ingress(self):
+        calls = []
+        app = V7QuestionnaireApplication(ingress_factory=lambda:calls.append(True),
+            host='v7.example.test',enabled=True,verify_token='v'*32)
+        statuses = []
+        body = app({'PATH_INFO':'/webhooks/whatsapp/v7','REQUEST_METHOD':'GET',
+            'HTTP_HOST':'v7.example.test','wsgi.url_scheme':'https',
+            'QUERY_STRING':'hub.mode=subscribe&hub.verify_token='+'v'*32+'&hub.challenge=challenge-text'},
+            lambda status,headers:statuses.append(status))
+        self.assertEqual((statuses,b''.join(body)),(['200 OK'],b'challenge-text'))
+        self.assertEqual(calls,[])
 
 
 if __name__ == '__main__':

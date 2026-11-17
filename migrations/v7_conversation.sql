@@ -47,10 +47,22 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.inbox (
     REFERENCES nexus_v7_test.conversations(run_id, clinic_id, sender_digest)
 );
 REVOKE ALL ON ALL TABLES IN SCHEMA nexus_v7_test FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS nexus_v7_test.media_assets (
+  phone_id TEXT NOT NULL CHECK (phone_id ~ '^[0-9]{5,40}$'),
+  asset_sha256 TEXT NOT NULL CHECK (asset_sha256 ~ '^[0-9a-f]{64}$'),
+  asset_size INTEGER NOT NULL CHECK (asset_size>0 AND asset_size<=16000000),
+  state TEXT NOT NULL CHECK (state IN ('ATTEMPTED','READY','REJECTED','UNKNOWN')),
+  media_id TEXT CHECK (media_id IS NULL OR media_id ~ '^[0-9]{5,40}$'),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+  PRIMARY KEY (phone_id,asset_sha256),
+  CHECK ((state='READY' AND media_id IS NOT NULL) OR (state<>'READY' AND media_id IS NULL))
+);
+REVOKE ALL ON nexus_v7_test.media_assets FROM PUBLIC;
 -- Runtime role receives only these three tables, and the existing locked-run
 -- reader. No ownership, DDL or UPDATE of the protected V6 run table is required.
 GRANT USAGE ON SCHEMA nexus_v7_test TO nexus_v6_runtime;
 GRANT SELECT, INSERT, UPDATE ON nexus_v7_test.conversations, nexus_v7_test.outbox
   TO nexus_v6_runtime;
 GRANT SELECT, INSERT ON nexus_v7_test.inbox TO nexus_v6_runtime;
+GRANT SELECT ON nexus_v7_test.media_assets TO nexus_v6_runtime;
 COMMIT;

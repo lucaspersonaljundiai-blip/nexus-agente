@@ -1,0 +1,34 @@
+"""Exact question buttons; no patient data, provider call or booking effect."""
+import re
+from .v6_intake_sequence import QUESTIONS
+from .v7_conversation import Message, WELCOME
+from .v7_whatsapp_answer_intake import question_token
+
+LABELS = {'motive':('Avaliação','Limpeza','Revisão'),
+          'visit':('Primeira consulta','Retorno'),
+          'exams':('Sim','Não','Não sei'),
+          'exam_kind':('Radiografia','Tomografia','Outro')}
+SYSTEM_TEXT = {
+    'availability_lookup':'Obrigada pelas informações! Vou verificar os horários disponíveis para a sua consulta. Depois, você poderá escolher a opção que preferir.',
+    'conversation_end':'Obrigada por procurar nossa clínica. Se precisar de ajuda com seu agendamento, é só chamar por aqui.',
+}
+
+
+def question_payload(message, *, recipient, clinic_id, conversation_ref, digest_key):
+    if (type(message) is not Message or message.kind != 'text'
+            or type(recipient) is not str or not re.fullmatch(r'[1-9][0-9]{9,14}',recipient)):
+        raise ValueError('Exact question message required')
+    base = dict(messaging_product='whatsapp',recipient_type='individual',to=recipient)
+    if message.stage == 'welcome' and message.text == WELCOME:
+        return {**base,'type':'text','text':{'body':WELCOME,'preview_url':False}}
+    if message.stage in SYSTEM_TEXT and message.text == SYSTEM_TEXT[message.stage]:
+        return {**base,'type':'text','text':{'body':message.text,'preview_url':False}}
+    if message.stage not in QUESTIONS or message.text != QUESTIONS[message.stage][0]:
+        raise ValueError('Exact question message required')
+    buttons = []
+    for index, title in enumerate(LABELS[message.stage], 1):
+        token = question_token(digest_key=digest_key, conversation_ref=conversation_ref,
+            clinic_id=clinic_id, sender=recipient, revision=message.revision, choice=str(index))
+        buttons.append({'type':'reply','reply':{'id':token,'title':title}})
+    return {**base,'type':'interactive','interactive':{'type':'button',
+        'body':{'text':message.text},'action':{'buttons':buttons}}}

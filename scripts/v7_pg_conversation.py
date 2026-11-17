@@ -12,7 +12,8 @@ import json
 import re
 
 from .v6_intake_sequence import QUESTIONS
-from .v7_conversation import Conversation, pending, acknowledge, answer, stop, to_dict, from_dict
+from .v7_conversation import Conversation, Message, pending, acknowledge, answer, stop, to_dict, from_dict
+from .v7_question_payload import SYSTEM_TEXT
 from .v7_whatsapp_answer_intake import inspect_answer
 from nexus_integrado.nexus_adaptacao.integration_envelope import (
     inspect_signed_webhook, _reject_duplicate_json_fields,
@@ -21,6 +22,15 @@ from nexus_integrado.nexus_adaptacao.integration_envelope import (
 _DIGEST = re.compile(r'[0-9a-f]{64}\Z')
 _ID = re.compile(r'wamid\.[A-Za-z0-9._:+/=-]{1,490}\Z')
 _REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z')
+AUXILIARY = {
+    'lookup_text':(100000,'availability_lookup','text'),
+    'lookup_audio':(100001,'availability_lookup','audio'),
+    'slots_audio':(100002,'slot_choice','audio'),
+    'summary_audio':(100003,'summary_confirmation','audio'),
+    'confirmed_audio':(100004,'booking_confirmed','audio'),
+    'end_text':(100005,'conversation_end','text'),
+    'end_audio':(100006,'conversation_end','audio'),
+}
 
 
 class V7PgConversation:
@@ -214,7 +224,8 @@ class V7PgConversation:
                     clinic_id=self.binding[1], phone_id=phone_id, sender=sender,
                     prompt_id=row[0], revision=prompt_revision,
                     choices=tuple(str(i+1) for i in range(len(QUESTIONS[row[2]][1]))),
-                    prompt_sent_at=row[1], now=int(now.timestamp()), enabled=True)
+                    prompt_sent_at=row[1], now=int(now.timestamp()), enabled=True,
+                    conversation_ref=self.binding[0])
                 if old is not None:
                     return ('ANSWER_REPLAY' if old == (self.binding[1], self.binding[2], reply.revision, reply.choice)
                             else 'DENIED')
@@ -244,3 +255,64 @@ class V7PgConversation:
             return 'STOPPED'
         except Exception:
             return 'NOT_COMMITTED'
+
+    def auxiliary_state(self, phase):
+        if phase not in AUXILIARY:
+            return None
+        with self._tx() as cur:
+            self._guard(cur)
+            cur.execute('SELECT state FROM nexus_v7_test.outbox WHERE '
+                        'run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s',
+                        (*self.binding,AUXILIARY[phase][0]))
+            row = cur.fetchone()
+            return row[0] if row else None
+
+    def send_auxiliary(self, phase, *, send, media_permitted, current_phase_authority):
+        """Trusted post-intake host only; exact phase facts rechecked under fence.
+
+        Intake completion alone never authorizes confirmation/receipt audio.
+        Caller must separately verify its paired text and booking phase.
+        """
+        if (phase not in AUXILIARY or not callable(send) or not callable(media_permitted)
+                or not callable(current_phase_authority)):
+            return 'DENIED'
+        revision, stage, kind = AUXILIARY[phase]
+        message = Message(stage,kind,revision,SYSTEM_TEXT.get(stage,'') if kind=='text' else '')
+        claimed = False
+        try:
+            with self._tx() as cur:
+                self._guard(cur)
+                if not self._state(cur).ready or current_phase_authority() is not True:
+                    return 'DENIED'
+                if kind!='text' and media_permitted(message) is not True:
+                    return 'MEDIA_NOT_VERIFIED'
+                cur.execute('INSERT INTO nexus_v7_test.outbox '
+                    '(run_id,clinic_id,sender_digest,revision,stage,kind,payload_digest) '
+                    'VALUES (%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',
+                    (*self.binding,revision,stage,kind,self._payload_digest(message)))
+                cur.execute("UPDATE nexus_v7_test.outbox SET state='ATTEMPTED',claimed_at=clock_timestamp() "
+                    'WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s '
+                    "AND payload_digest=%s AND state='PREPARED' RETURNING 1",
+                    (*self.binding,revision,self._payload_digest(message)))
+                if cur.fetchone() is None:
+                    return 'ALREADY_ATTEMPTED_OR_DENIED'
+            claimed = True
+            with self._tx() as cur:
+                self._guard(cur)
+                if not self._state(cur).ready or current_phase_authority() is not True:
+                    return 'CLAIM_HELD_NO_SEND'
+                if kind!='text' and media_permitted(message) is not True:
+                    return 'CLAIM_HELD_NO_SEND'
+                outcome, provider_id = send(message)
+                if (outcome not in ('accepted','rejected','unknown')
+                        or outcome=='accepted' and (type(provider_id) is not str or not _ID.fullmatch(provider_id))
+                        or outcome!='accepted' and provider_id is not None):
+                    raise ValueError('Invalid receipt')
+                cur.execute('UPDATE nexus_v7_test.outbox SET state=%s,provider_id=%s,completed_at=clock_timestamp() '
+                    "WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s AND state='ATTEMPTED' RETURNING 1",
+                    (outcome.upper(),provider_id,*self.binding,revision))
+                if cur.fetchone()!=(1,):
+                    raise ValueError('Receipt not committed')
+            return 'ACCEPTED_BY_META' if outcome=='accepted' else 'HELD_NO_RETRY'
+        except Exception:
+            return 'UNKNOWN_NO_RETRY' if claimed else 'NOT_COMMITTED_OR_UNKNOWN'

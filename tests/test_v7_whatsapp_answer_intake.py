@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import unittest
-from scripts.v7_whatsapp_answer_intake import inspect_answer
+from scripts.v7_whatsapp_answer_intake import inspect_answer, question_token
 
 
 class AnswerIntakeTests(unittest.TestCase):
@@ -65,6 +65,31 @@ class AnswerIntakeTests(unittest.TestCase):
         self.event["id"] = "wamid.other"
         self.assertNotEqual(first.event_digest, self.call().event_digest)
 
+    def button(self, **changes):
+        binding = dict(digest_key=b'd'*32,conversation_ref='run-v7',clinic_id='solo',
+                       sender='5511999999999',revision=3,choice='2')
+        binding.update(changes)
+        self.event['type'] = 'interactive'
+        self.event.pop('text', None)
+        self.event.pop('context', None)
+        self.event['interactive'] = {'type':'button_reply','button_reply':{'id':question_token(**binding)}}
+        self.args['conversation_ref'] = 'run-v7'
+
+    def test_signed_question_button_needs_no_quoted_numeric_text(self):
+        self.button()
+        self.assertEqual(self.call().choice, '2')
+
+    def test_button_cannot_cross_question_run_or_sender(self):
+        for changes in ({'revision':2},{'conversation_ref':'another-run'},{'sender':'5511888888888'}):
+            self.button(**changes)
+            with self.assertRaises(PermissionError): self.call()
+
+    def test_button_with_conflicting_context_is_rejected(self):
+        self.button()
+        self.event['context'] = {'id':'wamid.old'}
+        with self.assertRaises(PermissionError): self.call()
+
 
 if __name__ == "__main__":
     unittest.main()
+

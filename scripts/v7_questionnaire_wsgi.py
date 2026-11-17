@@ -5,21 +5,53 @@ HTTP 200 follows a committed inbox/transition only. No send, booking, migration
 or conversation provisioning is ever performed by a patient webhook.
 """
 import re
+import hmac
+from datetime import datetime, timezone
+from urllib.parse import parse_qsl
 from .v7_pg_conversation import V7PgConversation
 
 
 class V7QuestionnaireIngress:
-    def __init__(self, *, store, app_secret, phone_id, sender):
+    def __init__(self, *, store, app_secret, phone_id, sender,
+                 booking_ingress=None, offer_ref=None):
         if (type(store) is not V7PgConversation or type(app_secret) is not bytes
                 or len(app_secret) < 32 or type(phone_id) is not str
                 or not re.fullmatch(r'[0-9]{5,40}', phone_id)
                 or type(sender) is not str or not re.fullmatch(r'[0-9]{10,15}', sender)):
             raise ValueError('Trusted V7 ingress binding required')
         self.store, self.secret, self.phone, self.sender = store, app_secret, phone_id, sender
+        if booking_ingress is not None:
+            from .v6_signed_ingress import V6SignedIngress
+            if (type(booking_ingress) is not V6SignedIngress
+                    or booking_ingress._offers._binding != store.binding
+                    or booking_ingress._secret != app_secret
+                    or booking_ingress._key != store.key
+                    or booking_ingress._sender != sender
+                    or type(offer_ref) is not str
+                    or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}',offer_ref)):
+                raise ValueError('Exact V7 booking ingress required')
+        self.booking, self.offer_ref = booking_ingress, offer_ref
 
     def receive(self, raw, signature):
-        return self.store.receive(raw, signature, app_secret=self.secret,
-                                  phone_id=self.phone, sender=self.sender)
+        from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
+        try:
+            inspect_signed_webhook(raw,signature,app_secret=self.secret,
+                                  clinic_phone_ids={self.store.binding[1]:self.phone})
+        except Exception:
+            return 'DENIED'
+        result = self.store.receive(raw, signature, app_secret=self.secret,
+                                    phone_id=self.phone, sender=self.sender)
+        if result in ('ANSWER_COMMITTED','ANSWER_REPLAY') or self.booking is None:
+            return result
+        # Existing booking buttons cannot skip the questionnaire, even when
+        # supplied with a correctly signed Meta envelope.
+        try:
+            if not self.store.snapshot().ready:
+                return 'DENIED'
+            return self.booking.receive(raw,signature,offer_ref=self.offer_ref,
+                                         now=datetime.now(timezone.utc))
+        except Exception:
+            return 'NOT_COMMITTED'
 
 
 def response(start, status, body):
@@ -30,12 +62,17 @@ def response(start, status, body):
 
 
 class V7QuestionnaireApplication:
-    def __init__(self, *, ingress_factory, host, path='/webhooks/whatsapp/v7', enabled=False):
+    def __init__(self, *, ingress_factory, host, path='/webhooks/whatsapp/v7', enabled=False,
+                 verify_token=None):
         if (not callable(ingress_factory) or type(enabled) is not bool
                 or type(host) is not str or not re.fullmatch(r'[a-z0-9.-]{1,253}', host)
                 or path != '/webhooks/whatsapp/v7'):
             raise ValueError('Explicit V7 host binding required')
         self.factory, self.host, self.path, self.enabled = ingress_factory, host, path, enabled
+        if verify_token is not None and (type(verify_token) is not str
+                or not 32 <= len(verify_token) <= 128 or not verify_token.isascii()):
+            raise ValueError('Private verification token required')
+        self.verify_token = verify_token
 
     def __call__(self, environ, start):
         if environ.get('PATH_INFO') != self.path:
@@ -43,6 +80,22 @@ class V7QuestionnaireApplication:
         if (not self.enabled or environ.get('HTTP_HOST') != self.host
                 or environ.get('wsgi.url_scheme') != 'https'):
             return response(start, '503 Service Unavailable', 'DISABLED')
+        if environ.get('REQUEST_METHOD') == 'GET':
+            try:
+                raw = environ.get('QUERY_STRING','')
+                if (self.verify_token is None or len(raw)>1024
+                        or environ.get('HTTP_TRANSFER_ENCODING')
+                        or environ.get('CONTENT_LENGTH','0') not in ('','0')):
+                    raise ValueError()
+                pairs = parse_qsl(raw,keep_blank_values=True,strict_parsing=True)
+                query = dict(pairs)
+                if (len(query)!=len(pairs) or query.get('hub.mode')!='subscribe'
+                        or not hmac.compare_digest(query.get('hub.verify_token',''),self.verify_token)
+                        or not re.fullmatch(r'[\x21-\x7e]{1,256}',query.get('hub.challenge',''))):
+                    raise ValueError()
+                return response(start,'200 OK',query['hub.challenge'])
+            except Exception:
+                return response(start,'403 Forbidden','DENIED')
         if environ.get('REQUEST_METHOD') != 'POST':
             return response(start, '405 Method Not Allowed', 'METHOD_DENIED')
         try:
@@ -67,6 +120,51 @@ class V7QuestionnaireApplication:
             result = ingress.receive(raw, signature)
         except Exception:
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
-        if result not in ('ANSWER_COMMITTED', 'ANSWER_REPLAY'):
+        if result not in ('ANSWER_COMMITTED','ANSWER_REPLAY','SELECTED','SELECTION_REPLAY',
+                           'CONFIRMED_CLICK','CONFIRMATION_REPLAY'):
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         return response(start, '200 OK', 'EVENT_COMMITTED')
+
+
+def build_ingress(env):
+    import base64
+    import hashlib
+    import json
+    from .v6_pg_offer_store import V6PgOfferStore
+    from .v6_signed_ingress import V6SignedIngress
+    from nexus_integrado.nexus_adaptacao.integration_envelope import _reject_duplicate_json_fields
+    from nexus_integrado.nexus_adaptacao.v6_google_write_connection import (
+        connect_v6_write, validate_v6_write_dsn,
+    )
+    binding = json.loads(env['NEXUS_V6_INGRESS_BINDING_JSON'],object_pairs_hook=_reject_duplicate_json_fields)
+    if (type(binding) is not dict
+            or set(binding)!={'run_id','clinic_id','sender','phone_id','offer_ref'}
+            or any(type(v) is not str or not 1<=len(v)<=128 for v in binding.values())):
+        raise ValueError('Exact private V7 binding required')
+    key = base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'],validate=True)
+    if len(key)!=32:
+        raise ValueError('Private V7 key required')
+    dsn = env['NEXUS_V6_INGRESS_DATABASE_URL']
+    validate_v6_write_dsn(dsn)
+    connect = lambda:connect_v6_write(dsn)
+    sender_digest = hmac.new(key,('sender\0'+binding['clinic_id']+'\0'+binding['sender']).encode(),
+                             hashlib.sha256).hexdigest()
+    secret = env['NEXUS_V6_META_APP_SECRET'].encode('ascii')
+    store = V7PgConversation(connect,run_id=binding['run_id'],clinic_id=binding['clinic_id'],
+        sender_digest=sender_digest,digest_key=key,
+        current_authority=lambda:env.get('NEXUS_V7_META_INGRESS_ENABLED')=='YES',enabled=True)
+    offers = V6PgOfferStore(connect,run_id=binding['run_id'],clinic_id=binding['clinic_id'],
+                            sender_digest=sender_digest)
+    booking = V6SignedIngress(offers=offers,app_secret=secret,
+        clinic_phone_ids={binding['clinic_id']:binding['phone_id']},
+        test_phone_number_id=binding['phone_id'],allowed_sender=binding['sender'],digest_key=key,enabled=True)
+    return V7QuestionnaireIngress(store=store,app_secret=secret,phone_id=binding['phone_id'],
+                                   sender=binding['sender'],booking_ingress=booking,offer_ref=binding['offer_ref'])
+
+
+def build_application(env):
+    enabled = (env.get('NEXUS_V7_META_INGRESS_ENABLED')=='YES'
+               and env.get('RENDER_SERVICE_ID')=='srv-dbt3p661egvs73fb8q7g')
+    return V7QuestionnaireApplication(ingress_factory=lambda:build_ingress(dict(env)),
+        host='nexus-v6-standby-teste.onrender.com',enabled=enabled,
+        verify_token=env.get('NEXUS_V6_META_VERIFY_TOKEN') if enabled else None)
