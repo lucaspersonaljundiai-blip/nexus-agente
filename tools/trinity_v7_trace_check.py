@@ -25,6 +25,14 @@ STAGES = (
 )
 AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
 CORE_ANSWERS = ("motive_answer", "visit_answer", "exams_answer")
+# A partial trace can have zero contradictions without covering the solo path.
+# This is a reporting invariant only, never a provider or pre-START gate.
+MINIMUM_SOLO_STAGES = (
+    "inbound", "presentation_image", "presentation_text", "presentation_audio",
+    "motive_answer", "visit_answer", "exams_answer", "availability", "offer",
+    "selection", "confirmation", "revalidation", "booking", "calendar_visible",
+    "patient_confirmation",
+)
 
 
 def _unique_pairs(pairs):
@@ -93,6 +101,11 @@ def inspect(packet):
 
     def observed(stage):
         return stage in present and present[stage][0] is not None and present[stage][1].get("outcome") == "observed"
+
+    # No events (or an early STOP) must not result in a successful CLI exit.
+    # Missing steps are evidence gaps, not contradictions or failed providers.
+    if any(not observed(stage) for stage in MINIMUM_SOLO_STAGES):
+        missing.add("solo_path_evidence_incomplete")
 
     if observed("offer"):
         offer_at = present["offer"][0]
