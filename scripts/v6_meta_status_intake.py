@@ -6,6 +6,8 @@ False: malformed, foreign or mixed status payload, never ACK or process clicks.
 """
 import json
 import re
+import hashlib
+import hmac
 
 WABA='3490306064464716'
 
@@ -54,3 +56,32 @@ def classify_status(raw, *, binding_json):
         return True
     except Exception:
         return False
+
+
+def audit_records(raw, *, binding_json, digest_key):
+    """Bound observations; never permission for booking or retry.
+
+    Receipt HMAC matches the private outbox. No provider IDs, phone numbers,
+    timestamps, error text or raw payloads leave this function. Replayed and
+    out-of-order notifications remain separate observations, not final state.
+    Caller must verify Meta's signature before invoking this function.
+    """
+    if (type(digest_key) is not bytes or len(digest_key) != 32
+            or classify_status(raw, binding_json=binding_json) is not True):
+        return ()
+    data = json.loads(raw, object_pairs_hook=_unique)
+    records = []
+    for change in data['entry'][0]['changes']:
+        for status in change['value']['statuses']:
+            errors = status.get('errors', [])
+            codes = set()
+            if type(errors) is list:
+                for error in errors[:20]:
+                    if type(error) is dict:
+                        code = error.get('code')
+                        if type(code) is int and 0 <= code <= 9999999:
+                            codes.add(code)
+            digest = hmac.new(digest_key, b'v6-meta-receipt\0' +
+                              status['id'].encode(), hashlib.sha256).hexdigest()
+            records.append((status['status'].upper(), digest, tuple(sorted(codes))))
+    return tuple(records)
