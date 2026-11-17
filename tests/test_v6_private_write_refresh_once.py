@@ -146,6 +146,12 @@ class RefreshTests(unittest.TestCase):
         new=updated_payload(self.db.old,response,self.db.now)
         for k in self.db.old:
             if k not in ('access_token','expires_at'):self.assertEqual(new[k],self.db.old[k])
+    def test_optional_google_refresh_lifetime_is_not_persisted_as_authority(self):
+        response=self.transport_response()|{'refresh_token_expires_in':604799}
+        new=updated_payload(self.db.old,response,self.db.now)
+        self.assertNotIn('refresh_token_expires_in',new)
+        for bad in (True,0,-1,'604799'):
+            with self.assertRaises(ValueError):updated_payload(self.db.old,response|{'refresh_token_expires_in':bad},self.db.now)
     def transport_response(self):return dict(access_token='a'*32,token_type='Bearer',expires_in=3600,scope=' '.join(WRITE_SCOPES))
     def test_scope_expansion_error_and_invalid_ttl_rejected(self):
         for update in ({'scope':' '.join(WRITE_SCOPES)+' new-scope'},{'expires_in':True},
