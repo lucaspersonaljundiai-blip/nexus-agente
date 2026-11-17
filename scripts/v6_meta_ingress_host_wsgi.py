@@ -78,7 +78,17 @@ class V6MetaWebhookApplication:
                 pairs = parse_qsl(raw, keep_blank_values=True, strict_parsing=True)
                 q = dict(pairs)
                 stage = 'KEYS'
-                if len(q)!=len(pairs) or set(q)!={'hub.mode','hub.verify_token','hub.challenge'}: raise ValueError()
+                if len(q)!=len(pairs):
+                    stage = 'DUPLICATE_KEYS'
+                    raise ValueError()
+                expected_keys = {'hub.mode','hub.verify_token','hub.challenge'}
+                if set(q)!=expected_keys:
+                    # Fixed bitmask only: missing required parameters and
+                    # presence of extras, never their names or values.
+                    mask = sum(bit for name,bit in (('hub.mode',1),('hub.verify_token',2),('hub.challenge',4)) if name not in q)
+                    mask += 8 if set(q)-expected_keys else 0
+                    logging.getLogger(__name__).warning('V6_META_VERIFY_KEYS_MASK_%d', mask)
+                    raise ValueError()
                 token = self.env.get('NEXUS_V6_META_VERIFY_TOKEN','')
                 stage = 'CONFIG'
                 if not 32<=len(token)<=128 or not token.isascii(): raise ValueError()
