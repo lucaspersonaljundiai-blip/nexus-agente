@@ -56,8 +56,8 @@ boundaries; they do not prove real PostgreSQL, WhatsApp delivery or booking.
 booking/readback and Meta acceptance, not handset delivery or a read receipt.
 No real SEND or Calendar CREATE has been performed by this implementation work.
 
-Audio and welcome-image delivery are not included in this core booking driver;
-they remain a separate outstanding V6 requirement.
+Optional welcome-image/audio support is prepared separately and defaults OFF;
+activation, migration and real delivery remain pending. See V6_WELCOME_MEDIA.md.
 
 ## Validation
 
@@ -67,7 +67,7 @@ From the repository root:
 PYTHONPATH=.:nexus_integrado:nexus_integrado/tests python -m unittest discover -s tests -p 'test_v6_*.py'
 ```
 
-137 tests passed locally on 2026-11-17, including 20 new simulated pilot and
+149 tests passed locally on 2026-11-17, including 20 new simulated pilot and
 control tests. No live database/provider test was performed in that check.
 
 ## Delivery observations

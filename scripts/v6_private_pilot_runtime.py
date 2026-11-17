@@ -162,3 +162,8 @@ class V6PrivateSoloRuntime:
             self.executor._gate=replace(self.executor._gate,lease_valid_verified=False)
 
     def hold_once(self):return self.host.hold_once()
+
+    def welcome_once(self):
+        from pathlib import Path
+        from .v6_private_welcome_media import welcome_once
+        return welcome_once(self,Path(__file__).resolve().parents[1])

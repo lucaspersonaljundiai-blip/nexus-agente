@@ -66,6 +66,11 @@ def provision_once(env,*,clock=lambda:datetime.now(timezone.utc),receipt=None):
                 'nexus_v6_test.runs,nexus_v6_test.bookings,nexus_v6_test.leases,nexus_v6_test.offers,'
                 'nexus_v6_test.outbound_attempts IN SHARE ROW EXCLUSIVE MODE')
             stage='RUN_UNUSED'
+            cur.execute("SELECT to_regclass('nexus_v6_test.media_attempts')")
+            if cur.fetchone()!=(None,):
+                cur.execute('LOCK TABLE nexus_v6_test.media_attempts IN SHARE ROW EXCLUSIVE MODE')
+                cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v6_test.media_attempts WHERE state IN ('ATTEMPTED','UNKNOWN'))")
+                if cur.fetchone()!=(False,):raise ValueError()
             cur.execute('SELECT clock_timestamp(),'
                 'EXISTS(SELECT 1 FROM nexus_v6_test.runs WHERE fence_state<>\'CLOSED\' OR run_id=%s),'
                 'EXISTS(SELECT 1 FROM nexus_v6_test.bookings),EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE state=\'ACTIVE\'),'
