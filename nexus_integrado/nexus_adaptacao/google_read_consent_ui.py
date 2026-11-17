@@ -4,6 +4,7 @@ This is not a Calendar reader and does not create permissions or credentials.
 The host must configure the existing OIDC verifier, session resolver and binding.
 """
 import json
+import logging
 import secrets
 from datetime import timedelta
 from urllib.parse import urlsplit
@@ -77,6 +78,7 @@ class ReadConsentUI:
         body=self.oauth(environ,lambda status,headers:prepared.append((status,headers)))
         if len(prepared)!=1: raise ValueError()
         status,headers=prepared[0]
+        outcome = {}
         try:
             outcome=json.loads(b''.join(body))
             acknowledged=(status.startswith('200') and
@@ -84,6 +86,18 @@ class ReadConsentUI:
                 outcome.get('account_binding_verified') is True)
         except Exception:
             acknowledged=False
+        # Categorical private diagnostics only: never log callback parameters,
+        # provider messages, tokens, identities or arbitrary backend strings.
+        category = 'stored' if acknowledged else 'unclassified'
+        if not acknowledged and type(outcome) is dict:
+            error = outcome.get('error')
+            if error in ('operator_required', 'callback_rejected',
+                         'enrollment_pending_reconciliation',
+                         'authorization_incomplete', 'account_binding_unverified',
+                         'storage_outcome_unknown', 'oauth_backend_unavailable'):
+                category = error
+        logging.getLogger('nexus.google.read').warning(
+            'NEXUS_READ_CALLBACK result=%s', category)
         message=('Armazenamento da credencial reconhecido. A Agenda ainda não foi lida; conexão operacional não foi comprovada.'
                  if acknowledged else 'Consentimento não concluído ou resultado não confirmado. Solicite revisão privada antes de tentar novamente.')
         page='<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Resultado — leitura da Agenda</title><h1>Resultado do consentimento</h1><p id="read-completed">'+message+'</p><a href="/operator/calendar/read">Voltar</a><script src="/operator/calendar/read/script" defer></script></html>'
@@ -152,3 +166,4 @@ class ReadConsentUI:
         target=urlsplit(locations[0])
         if target.scheme!='https' or target.netloc!='accounts.google.com' or target.path!='/o/oauth2/v2/auth': raise ValueError()
         return _reply(start,'200 OK',{'redirect':locations[0]})
+
