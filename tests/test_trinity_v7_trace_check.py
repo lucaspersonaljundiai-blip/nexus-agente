@@ -40,6 +40,45 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
         self.assertFalse(result["v7_homologated"])
 
+    def test_empty_trace_is_incomplete_not_success(self):
+        result = inspect(packet())
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+        self.assertEqual(result["observed_stages"], 0)
+        self.assertFalse(result["v7_homologated"])
+
+    def test_early_stop_after_inbound_is_incomplete(self):
+        result = inspect(packet(event("inbound", 0)))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertEqual(result["observed_stages"], 1)
+
+    def test_absent_booking_receipt_is_incomplete(self):
+        events = [e for e in basic() if e["stage"] != "booking"]
+        result = inspect(packet(*events))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+
+    def test_declared_but_not_observed_confirmation_is_incomplete(self):
+        events = basic()
+        events[10]["outcome"] = "not_observed"
+        result = inspect(packet(*events))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+        self.assertEqual(result["observed_stages"], len(basic()) - 1)
+
+    def test_cli_partial_trace_exits_nonzero_without_echo(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "synthetic.json"
+            p.write_text(json.dumps(packet(event("inbound", 0))))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                status = main([str(p)])
+            self.assertEqual(status, 1)
+            result = json.loads(out.getvalue())
+            self.assertEqual(result["classification"], "INCOMPLETE")
+            self.assertFalse(result["v7_homologated"])
+            self.assertNotIn(RUN, out.getvalue())
+
     def test_offer_before_questionnaire(self):
         events = basic()
         events[6] = event("exams_answer", 13, choice="2")
