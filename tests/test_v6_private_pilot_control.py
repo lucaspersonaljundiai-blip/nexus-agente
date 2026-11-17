@@ -18,6 +18,7 @@ class ControlDB:
         self.config,self.binding=config,binding;self.now=config.opens_at
         self.queries=[];self.commits=0;self.rollbacks=0;self.history=False;self.pending=False
         self.revision=4;self.commit_unknown=False;self.provision=True
+        self.admission_flags=None;self.admission_params=None
     def cursor(self):return self
     def __enter__(self):return self
     def __exit__(self,kind,*args):
@@ -33,7 +34,8 @@ class ControlDB:
         self.queries.append(q);self.result=None
         if q.startswith('LOCK '):return
         if q.startswith('SELECT clock_timestamp'):
-            self.result=(self.now,self.history,False,False,False,False,False,False)
+            self.admission_params=p
+            self.result=(self.now,*(self.admission_flags or (self.history,False,False,False,False,False,False)))
         elif q.startswith('SELECT revision,valid_until'):
             self.result=(self.revision,self.now+timedelta(hours=3),True,True,False,False,False,False,False,False,'key',b'n'*12,b'cipher')
         elif q.startswith('UPDATE nexus_v6_google_write_policy_v1'):
@@ -98,6 +100,20 @@ class ControlTests(unittest.TestCase):
         self.db.commit_unknown=True
         self.assertEqual(self.execute(),'V6_PILOT_PROVISION_UNKNOWN_NO_RETRY')
         self.assertEqual(self.receipt,{})
+
+    def test_new_run_preserves_closed_history_but_all_uncertainty_blocks(self):
+        self.assertEqual(self.execute(),'V6_PILOT_READY_COMMIT_ACK_NO_START')
+        admission=next(q for q in self.db.queries if q.startswith('SELECT clock_timestamp'))
+        self.assertIn("OR run_id=%s",admission)
+        self.assertIn("leases WHERE state='ACTIVE'",admission)
+        self.assertIn("outbound_attempts WHERE state IN ('ATTEMPTED','UNKNOWN')",admission)
+        self.assertEqual(self.db.admission_params,(self.c.run_id,self.c.run_id))
+        self.assertNotIn('DELETE ', ' '.join(self.db.queries))
+        for flag in range(7):
+            self.db.queries=[];flags=[False]*7;flags[flag]=True
+            self.db.admission_flags=tuple(flags)
+            self.assertEqual(self.execute(),'V6_PILOT_PROVISION_DENIED_RUN_UNUSED_NO_START')
+            self.assertFalse(any(q.startswith(('UPDATE','INSERT')) for q in self.db.queries))
     def stop(self,revision):
         with patch.object(driver,'enrollment_payload',return_value=(b'l'*32,None)),\
              patch.object(driver,'owner_connection',return_value=self.db):
