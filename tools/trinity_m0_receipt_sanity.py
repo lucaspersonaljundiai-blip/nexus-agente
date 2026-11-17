@@ -20,6 +20,9 @@ STAGES = (
     "calendar_event_visible", "patient_confirmation",
 )
 DECISION_STAGES = ("offer", "selection", "confirmation")
+# The optional offline packet contains only ten sanitized stage descriptors.
+# Bound reads to prevent untrusted local evidence files from exhausting memory.
+MAX_PACKET_BYTES = 1024 * 1024
 SHA_RE = re.compile(r"[a-fA-F0-9]{40}\Z")
 
 
@@ -220,9 +223,13 @@ def main() -> int:
     parser.add_argument("packet", type=Path, help="Local sanitized TEST JSON; no provider calls")
     args = parser.parse_args()
     try:
-        with args.packet.open("r", encoding="utf-8") as stream:
-            packet = json.load(stream, object_pairs_hook=_unique_json_object_pairs,
-                               parse_constant=_reject_non_json_constant)
+        with args.packet.open("rb") as stream:
+            raw = stream.read(MAX_PACKET_BYTES + 1)
+        if len(raw) > MAX_PACKET_BYTES:
+            raise ValueError("evidence packet exceeds size limit")
+        packet = json.loads(raw.decode("utf-8"),
+                            object_pairs_hook=_unique_json_object_pairs,
+                            parse_constant=_reject_non_json_constant)
         result = inspect(packet)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError, ValueError):
         # Deeply nested JSON may exhaust recursion; huge integer literals may
