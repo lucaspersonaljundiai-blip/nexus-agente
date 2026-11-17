@@ -13,7 +13,7 @@ import re
 
 MAX_BYTES = 256 * 1024
 MAX_EVENTS = 128
-SHA = re.compile(r"[0-9a-fA-F]{40}\\Z")
+SHA = re.compile(r"[0-9a-fA-F]{40}\Z")
 STAGES = (
     "inbound", "presentation_image", "presentation_text", "presentation_audio",
     "motive_text", "motive_audio", "motive_answer",
