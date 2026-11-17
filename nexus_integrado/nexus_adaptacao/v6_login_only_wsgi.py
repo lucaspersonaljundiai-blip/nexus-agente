@@ -68,12 +68,24 @@ def _runtime(env):
         read_reader_factory=reader, manual_read_check=consent)
 
 
+def _write_runtime(env):
+    from .current_test_supervisor_wsgi import prepared_environment
+    from .google_write_enrollment_runtime import GoogleWriteEnrollmentRuntime
+    configured = prepared_environment(env)
+    # The V6 route must never renew/use the expired legacy WRITE policy.
+    configured['NEXUS_GOOGLE_WRITE_ENROLLMENT_ENABLED'] = '1'
+    return GoogleWriteEnrollmentRuntime(
+        configured, dsn_setting='NEXUS_V6_GOOGLE_WRITE_POSTGRES_DSN')
+
+
 class V6LoginOnlyApplication:
-    def __init__(self, env, *, runtime_factory=_runtime):
+    def __init__(self, env, *, runtime_factory=_runtime, write_runtime_factory=_write_runtime):
         self._env = env
         self._factory = runtime_factory
         self._lock = Lock()
         self._app = None
+        self._write_factory = write_runtime_factory
+        self._write_app = None
 
     def __call__(self, e, start):
         path, method = e.get('PATH_INFO'), e.get('REQUEST_METHOD')
@@ -96,9 +108,16 @@ class V6LoginOnlyApplication:
             return _reply(start, '403 Forbidden', 'login_unavailable')
         try:
             with self._lock:
-                if self._app is None:
-                    self._app = self._factory(dict(self._env))
-                app = self._app
+                if path.startswith('/operator/calendar/write'):
+                    if self._env.get('NEXUS_V6_GOOGLE_WRITE_ISOLATED_ENABLED') != 'YES':
+                        return _reply(start, '503 Service Unavailable', 'v6_write_disabled')
+                    if self._write_app is None:
+                        self._write_app = self._write_factory(dict(self._env))
+                    app = self._write_app
+                else:
+                    if self._app is None:
+                        self._app = self._factory(dict(self._env))
+                    app = self._app
         except Exception:
             return _reply(start, '503 Service Unavailable', 'login_unavailable')
         # Do not catch and replay a callback if downstream I/O is uncertain.

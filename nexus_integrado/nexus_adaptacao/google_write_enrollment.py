@@ -60,6 +60,9 @@ class GoogleWriteEnrollment:
         if expected_binding is not None and (type(expected_binding) is not tuple or len(expected_binding)!=4
                 or any(type(value) is not str or not 1<=len(value)<=512 for value in expected_binding)):
             raise ValueError('Exact server WRITE binding required')
+        if len({policy_repository._storage.name, intent_store._storage.name,
+                credential_vault._storage.name}) != 1:
+            raise ValueError('Matching WRITE storage profiles required')
         self._expected_binding=expected_binding
         parsed=urlsplit(client.redirect_uri)
         if resolve_operator._host!=parsed.netloc:raise ValueError('Matching WRITE enrollment origin required')

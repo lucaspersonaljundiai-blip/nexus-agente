@@ -11,6 +11,7 @@ nothing; this repository relies on that protected authoritative DB ownership.
 """
 from dataclasses import dataclass, field
 import json
+from .google_write_storage_profile import storage_profile as _storage_profile
 from datetime import datetime
 
 from .google_create_booking import _label
@@ -84,13 +85,14 @@ class PostgresWritePolicyRepository:
     cycle/reset, and must survive deletion/recreation. Repeated snapshots are not
     a transactional lease over external provider requests.
 
-    Cipher purpose: 'google-write-policy-v1'; AAD locator: binding_hash. Exact JSON
+    Cipher purpose: profile-separated google-write-policy-v1; AAD locator: binding_hash. Exact JSON
     fields are CurrentWritePolicy's nine string fields, all administrator-owned.
     Lookup HMAC binds all six operator/account/clinic/calendar/professional/unit
     fields. No HTTP parameters become a policy record or inferred consent.
     """
-    def __init__(self,connect,cipher,*,index_key,clock):
-        self._db=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index_key,clock=clock)
+    def __init__(self,connect,cipher,*,index_key,clock,storage_profile='legacy-v1'):
+        self._storage = _storage_profile(storage_profile)
+        self._db=PostgresWriteOAuthIntentStore(connect,cipher,index_key=index_key,clock=clock,storage_profile=storage_profile)
         self._cipher,self._index,self._clock=cipher,index_key,clock
     def __repr__(self):return 'PostgresWritePolicyRepository(<trusted dependencies>)'
 
@@ -111,8 +113,10 @@ class PostgresWritePolicyRepository:
             fields={key:fields[key] for key in keys}
             if any(not _label(value) for value in fields.values()):raise ValueError()
             CalendarScope(fields['calendar_id'],fields['professional_id'],fields['unit_id'])
-            locator=_digest(self._index,'google-write-policy-binding-v1',list(fields.values()))
+            locator=_digest(self._index,self._storage.domain('google-write-policy-binding-v1'),list(fields.values()))
             with self._db._tx() as cur:
+                if expected_principal is not None and self._storage.name != 'legacy-v1':
+                    raise ValueError('V6 service custody requires separate verifier')
                 if expected_principal is not None:
                     from .google_service_delegation_pg import _principal
                     from .google_service_read_credential import _check_source_read_custody
@@ -121,7 +125,7 @@ class PostgresWritePolicyRepository:
                 cur.execute('SELECT revision,valid_until,write_enrollment_authorized,'
                     'clinic_write_consented,create_authorized,paused,revoked,refresh_authorized,key_id,nonce,ciphertext '+
                     (' ,cancel_authorized ' if include_cancel else ' ,reschedule_authorized ' if include_reschedule else '')+
-                    'FROM nexus_google_write_policy_v1.policies WHERE binding_hash=%s',(locator,))
+                    f'FROM {self._storage.policy_schema}.policies WHERE binding_hash=%s',(locator,))
                 row=cur.fetchone()
                 if expected_principal is not None:
                     _check_source_read_custody(cur,expected_principal,'write_policy')
@@ -135,7 +139,7 @@ class PostgresWritePolicyRepository:
             if (type(revision) is not int or not 1<=revision<=9223372036854775807
                     or any(type(flag) is not bool for flag in flags)
                     or not before<=observed<_aware(expiry)):raise ValueError()
-            raw=self._cipher.open('google-write-policy-v1',locator,row[8:11])
+            raw=self._cipher.open(self._storage.domain('google-write-policy-v1'),locator,row[8:11])
             if type(raw) is not bytes or len(raw)>16384:raise ValueError()
             data=json.loads(raw,object_pairs_hook=_unique_object)
             if (type(data) is not dict or set(data)!=set(fields)|{'policy_ref','consent_ref','credential_ref'}

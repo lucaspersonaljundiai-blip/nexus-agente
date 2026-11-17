@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime, timedelta
 import json
+from .google_write_storage_profile import storage_profile as _storage_profile
 
 from .google_oauth_backend_http import OperatorContext
 from .google_oauth_pg_storage import EnvelopeCipher, _digest, _unique_object
@@ -72,7 +73,8 @@ class PostgresWriteOAuthIntentStore:
     adapter. A claim commits before decryption/expiry checks; bound malformed or
     expired records are burned. Wrong context cannot burn another session's row.
     """
-    def __init__(self,connect,cipher,*,index_key,clock):
+    def __init__(self,connect,cipher,*,index_key,clock,storage_profile='legacy-v1'):
+        self._storage = _storage_profile(storage_profile)
         if (not callable(connect) or type(cipher) is not EnvelopeCipher
                 or type(index_key) is not bytes or len(index_key)!=32 or not callable(clock)):
             raise ValueError('Explicit WRITE intent dependencies required')
@@ -82,10 +84,10 @@ class PostgresWriteOAuthIntentStore:
 
     def _state(self,state):
         if type(state) is not str or not _OPAQUE.fullmatch(state):raise ValueError()
-        return _digest(self._index,'write-oauth-state-v1',[WRITE_PURPOSE,state])
+        return _digest(self._index,self._storage.domain('write-oauth-state-v1'),[WRITE_PURPOSE,state])
 
     def _context(self,context):
-        return _digest(self._index,'write-oauth-context-v1',[WRITE_PURPOSE,_context_data(context)])
+        return _digest(self._index,self._storage.domain('write-oauth-context-v1'),[WRITE_PURPOSE,_context_data(context)])
 
     @contextmanager
     def _tx(self):
@@ -125,11 +127,11 @@ class PostgresWriteOAuthIntentStore:
             state,owner=self._state(intent.state),self._context(intent.context)
             data=asdict(intent);data['context']=_context_data(intent.context)
             data['expires_at']=intent.expires_at.isoformat()
-            envelope=self._cipher.seal(_PURPOSE,state+owner,_json(data))
+            envelope=self._cipher.seal(self._storage.domain(_PURPOSE),state+owner,_json(data))
             with self._tx() as cur:
                 before=self._database_now(cur)
                 if before<now or before>=intent.expires_at:raise ValueError()
-                cur.execute('INSERT INTO nexus_google_write_oauth_v1.intents '
+                cur.execute(f'INSERT INTO {self._storage.oauth_schema}.intents '
                     '(state_hash,context_hash,expires_at,key_id,nonce,ciphertext) '
                     'VALUES (%s,%s,%s,%s,%s,%s)',(state,owner,intent.expires_at,*envelope))
                 fresh=self._database_now(cur)
@@ -146,14 +148,14 @@ class PostgresWriteOAuthIntentStore:
             if not now<=started<context.expires_at:raise ValueError()
             locator,owner=self._state(state),self._context(context)
             with self._tx() as cur:
-                cur.execute('DELETE FROM nexus_google_write_oauth_v1.intents '
+                cur.execute(f'DELETE FROM {self._storage.oauth_schema}.intents '
                     'WHERE state_hash=%s AND context_hash=%s '
                     'RETURNING expires_at,key_id,nonce,ciphertext',(locator,owner))
                 row=cur.fetchone()
                 observed=self._database_now(cur)
             # Commit ACK happened; only now inspect/decrypt the consumed row.
             if row is None or len(row)!=4 or observed<started:raise ValueError()
-            plaintext=self._cipher.open(_PURPOSE,locator+owner,row[1:])
+            plaintext=self._cipher.open(self._storage.domain(_PURPOSE),locator+owner,row[1:])
             if type(plaintext) is not bytes or len(plaintext)>32768:raise ValueError()
             data=json.loads(plaintext,object_pairs_hook=_unique_object)
             if type(data) is not dict or set(data)!=set(ClaimedWriteOAuthIntent.__dataclass_fields__):raise ValueError()
