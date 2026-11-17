@@ -173,6 +173,24 @@ def inspect(packet: Any) -> dict[str, Any]:
             elif len(set(vals)) != 1:
                 inconsistent.add("offer_or_slot_changed_between_decisions")
 
+        # An explicit post-decision reference must not silently switch the
+        # offered slot/offer during revalidation, booking, or receipt.
+        # These fields remain OPTIONAL for older sanitized evidence packets.
+        for field in ("offer_ref", "slot_ref"):
+            original = offer.get(field)
+            if not isinstance(original, str) or not original.strip():
+                continue  # Existing decision-stage validation reports this.
+            for later in ("revalidation", "booking_commit",
+                          "calendar_event_visible", "patient_confirmation"):
+                record = by_stage.get(later)
+                if record is None or field not in record:
+                    continue
+                observed = record[field]
+                if not isinstance(observed, str) or not observed.strip():
+                    incomplete.add("invalid_optional_post_decision_ref")
+                elif observed != original:
+                    inconsistent.add("offer_or_slot_changed_after_confirmation")
+
         times = [_instant(e.get("occurred_at_utc")) for e in (offer, selected, confirmed)]
         if all(times) and not (times[0] <= times[1] <= times[2]):
             inconsistent.add("nonmonotonic_offer_selection_confirmation")
