@@ -16,7 +16,8 @@ class LoginOnlyTests(unittest.TestCase):
                 start('200 OK', [])
                 return [b'core']
             return core
-        self.app = V6LoginOnlyApplication(self.env, runtime_factory=factory)
+        self.app = V6LoginOnlyApplication(self.env, runtime_factory=factory,
+                                           write_runtime_factory=factory)
 
     def request(self, path, method='GET', **extra):
         e = {'PATH_INFO': path, 'REQUEST_METHOD': method,
@@ -37,6 +38,10 @@ class LoginOnlyTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
         self.env['NEXUS_V6_GOOGLE_CONSENT_ENABLED'] = 'YES'
         for path, method in CONSENT_ROUTES.items():
+            self.assertEqual(self.request(path, method)[0],
+                '503 Service Unavailable' if path.startswith('/operator/calendar/write') else '200 OK')
+        self.env['NEXUS_V6_GOOGLE_WRITE_ISOLATED_ENABLED'] = 'YES'
+        for path, method in CONSENT_ROUTES.items():
             self.assertEqual(self.request(path, method)[0], '200 OK')
         for path in ('/operator/pilot/supervisor/start', '/webhook',
                      '/operator/calendar/write/create', '/operator/enroll',
@@ -52,6 +57,16 @@ class LoginOnlyTests(unittest.TestCase):
             for method in ('GET', 'POST'):
                 self.assertEqual(self.request(path, method)[0], '404 Not Found')
         self.assertEqual(self.calls, [])
+
+    def test_write_never_falls_back_to_read_or_legacy_factory(self):
+        self.env['NEXUS_V6_GOOGLE_CONSENT_ENABLED'] = 'YES'
+        self.env['NEXUS_V6_GOOGLE_WRITE_ISOLATED_ENABLED'] = 'YES'
+        def unavailable(env):
+            raise ValueError('missing private V6 DSN')
+        self.app = V6LoginOnlyApplication(self.env,
+            runtime_factory=lambda env: self.fail('legacy runtime called'),
+            write_runtime_factory=unavailable)
+        self.assertEqual(self.request('/operator/calendar/write')[0], '503 Service Unavailable')
 
     def test_disabled_wrong_service_or_origin_never_builds(self):
         for key, value in (('NEXUS_V6_LOGIN_ONLY_ENABLED', 'NO'),
