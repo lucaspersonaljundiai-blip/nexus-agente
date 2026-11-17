@@ -125,6 +125,27 @@ def inspect(packet: Any) -> dict[str, Any]:
         if not _valid_receipt_link(url):
             incomplete.add("missing_sanitized_evidence_link")
 
+    # Optional, sanitized FINAL status for the SAME offered WhatsApp message.
+    # API acceptance alone is not proof of handset delivery. A reported
+    # terminal failure contradicts claimed signed choices of that same offer,
+    # but does not turn a legitimately aborted run into a completed M0.
+    offer_record = by_stage.get("offer")
+    if offer_record is not None and "delivery_status" in offer_record:
+        status = offer_record["delivery_status"]
+        allowed = ("accepted_by_api", "sent", "delivered", "read",
+                   "failed", "unknown")
+        if status not in allowed:
+            incomplete.add("invalid_optional_offer_delivery_status")
+        elif status == "failed":
+            failed_ref = offer_record.get("offer_ref")
+            if isinstance(failed_ref, str) and failed_ref.strip():
+                for stage in ("selection", "confirmation"):
+                    later = by_stage.get(stage)
+                    if (later is not None
+                            and later.get("offer_ref") == failed_ref
+                            and later.get("outcome") == "observed"):
+                        inconsistent.add("failed_offer_with_observed_decision")
+
     if len(operation_refs) > 1:
         inconsistent.add("cross_operation_evidence")
 
