@@ -1,0 +1,81 @@
+"""Private V6 WRITE connection. No default DSN, grant, migration or retry."""
+from urllib.parse import urlsplit, parse_qs, unquote
+
+DATABASE = 'nexus_whatsapp_inbox_teste'
+ROLE = 'nexus_v6_runtime'
+HOST = 'dpg-dbqggalbedkc73dhkn30-a'
+
+
+def validate_v6_write_dsn(dsn):
+    try:
+        if (type(dsn) is not str or not 1 <= len(dsn) <= 8192
+                or any(ord(c) < 33 or ord(c) == 127 for c in dsn)):
+            raise ValueError()
+        p = urlsplit(dsn)
+        q = parse_qs(p.query, strict_parsing=True)
+        if not (p.scheme in ('postgres', 'postgresql')
+                and p.hostname in (HOST, HOST + '.internal')
+                and p.port in (None, 5432) and unquote(p.username or '') == ROLE
+                and p.password and unquote(p.path) == '/' + DATABASE
+                and not p.fragment and set(q) <= {'sslmode', 'require_auth'}
+                and q.get('sslmode', ['require']) in
+                    (['require'], ['verify-ca'], ['verify-full'])
+                and q.get('require_auth', ['scram-sha-256']) == ['scram-sha-256']):
+            raise ValueError()
+    except Exception:
+        raise ValueError('Private V6 WRITE DSN required') from None
+
+
+def connect_v6_write(dsn):
+    validate_v6_write_dsn(dsn)
+    from .google_service_scram_pg import connect_service
+    tls = parse_qs(urlsplit(dsn).query).get('sslmode', ['require'])[0]
+    conn = connect_service(dsn, sslmode=tls, connect_timeout=5, autocommit=False,
+        options='-c statement_timeout=5000 -c lock_timeout=2000')
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT current_database(),current_user,session_user, '
+                        'rolsuper,rolcreaterole,rolcreatedb,rolbypassrls '
+                        'FROM pg_roles WHERE rolname=current_user')
+            if cur.fetchone() != (DATABASE, ROLE, ROLE, False, False, False, False):
+                raise ValueError()
+            cur.execute('SELECT EXISTS(SELECT 1 FROM pg_auth_members '
+                        'WHERE member=(SELECT oid FROM pg_roles WHERE rolname=current_user))')
+            if cur.fetchone() != (False,):
+                raise ValueError()
+            cur.execute("SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname LIKE 'nexus_%' "
+                        "AND nspname NOT IN ('nexus_v6_google_write_oauth_v1',"
+                        "'nexus_v6_google_write_policy_v1','nexus_v6_test') "
+                        "AND has_schema_privilege(current_user,oid,'USAGE'))")
+            if cur.fetchone() != (False,):
+                raise ValueError()
+            for schema in ('nexus_v6_google_write_oauth_v1', 'nexus_v6_google_write_policy_v1'):
+                cur.execute('SELECT pg_get_userbyid(nspowner)<>current_user, '
+                            "has_schema_privilege(current_user,oid,'USAGE'), "
+                            "has_schema_privilege(current_user,oid,'CREATE') "
+                            'FROM pg_namespace WHERE nspname=%s', (schema,))
+                if cur.fetchone() != (True, True, False):
+                    raise ValueError()
+            for table, mutable in (
+                    ('nexus_v6_google_write_oauth_v1.intents', True),
+                    ('nexus_v6_google_write_oauth_v1.credential_locks', True),
+                    ('nexus_v6_google_write_oauth_v1.credentials', True),
+                    ('nexus_v6_google_write_policy_v1.policies', False)):
+                cur.execute('SELECT pg_get_userbyid(relowner)<>current_user, '
+                            "has_table_privilege(current_user,oid,'SELECT'), "
+                            "has_table_privilege(current_user,oid,'INSERT'), "
+                            "has_table_privilege(current_user,oid,'DELETE'), "
+                            "has_table_privilege(current_user,oid,'UPDATE'), "
+                            "has_table_privilege(current_user,oid,'TRUNCATE'), "
+                            "has_table_privilege(current_user,oid,'REFERENCES'), "
+                            "has_table_privilege(current_user,oid,'TRIGGER') "
+                            'FROM pg_class WHERE oid=to_regclass(%s)', (table,))
+                if cur.fetchone() != (True, True, mutable, mutable, False, False, False, False):
+                    raise ValueError()
+        conn.rollback()
+        return conn
+    except Exception:
+        try:
+            conn.close()
+        finally:
+            raise ValueError('Private V6 WRITE identity unavailable') from None
