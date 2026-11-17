@@ -53,7 +53,8 @@ def drive(flow, *, sleep=time.sleep, emit=print):
         if result == 'V7_COMPLETE':
             return 'V7_COMPLETE_META_ACCEPTED'
         if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION'):
-            if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().phase != 'waiting':
+            # A reply may already have advanced the conversation since tick_once().
+            if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().stage in ('held', 'stopped', 'human'):
                 return 'V7_INTAKE_HELD_NO_RETRY'
             sleep(2)
         elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED'):
