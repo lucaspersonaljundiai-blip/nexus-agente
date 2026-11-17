@@ -66,3 +66,10 @@ Testes offline adicionais: `python -m unittest discover -s tests -p 'test_trinit
 Um arquivo JSON pode repetir a mesma chave de objeto (até usando escapes como `run\\u005fid`): `json.load` normalmente conserva o último valor e apaga a contradição anterior. **O leitor CLI facultativo agora recusa chaves repetidas em qualquer profundidade**, antes de analisar a matriz, retornando `INCONSISTENT / unreadable_or_invalid_json` sem expor nomes, valores, arquivo local ou traceback. JSON válido sem duplicações conserva o comportamento anterior. Há cinco testes sintéticos adicionados em `tests/test_trinity_m0_receipt_duplicate_keys.py`; execução recomendada: `python -m unittest discover -s tests -p 'test_trinity_m0_receipt_duplicate_keys.py' -v`.
 
 **Este endurecimento não valida autenticidade, não gera recibos V6 nativos, não toca banco ou provedores, não altera START e não é pré-requisito para o primeiro agendamento M0.** O decisor continua sendo a evidência primária da mesma execução, conforme #47.
+
+
+### Limite de tamanho de arquivos locais (17/11/2026)
+
+O CLI facultativo agora lê **no máximo 1 MiB (1.048.576 bytes)** do pacote JSON sanitizado, com apenas um byte adicional para detectar excesso. Antes, `json.load` lia o arquivo local inteiro sem limite. Arquivos acima desse valor retornam `INCONSISTENT / unreadable_or_invalid_json` (exit 2), sem imprimir conteúdo, nome do arquivo ou dados sensíveis. Arquivos JSON válidos no limite exato continuam permitidos. O propósito é proteger a ferramenta local contra consumo ilimitado de memória por entradas não confiáveis; o pacote documental esperado contém somente dez descritores de estágio.
+
+Dois testes de subprocesso CLI foram adicionados à suíte `tests/test_trinity_m0_receipt_cli_integration.py` para cobrir o limite exato e o excesso. Este limite **não se aplica ao runtime V6, não bloqueia START, não prova autenticidade e não acrescenta gate de M0**. A execução real dos testes integrados no novo HEAD deve ser registrada separadamente de testes isolados da rotina de leitura limitada.
