@@ -7,8 +7,10 @@ from pathlib import Path
 import threading
 import time
 import unittest
+import io
 
 from scripts.v7_pg_conversation import V7PgConversation
+from scripts.v7_questionnaire_wsgi import V7QuestionnaireIngress, V7QuestionnaireApplication
 
 DSN = os.environ.get('NEXUS_V7_DISPOSABLE_TEST_DSN')
 ROOT = Path(__file__).resolve().parents[1]
@@ -186,6 +188,36 @@ class PgConversationTests(unittest.TestCase):
         self.send()
         self.assertEqual(self.receive(self.reply(event_id='wamid.stale', prompt_id=old_prompt)), 'NOT_COMMITTED')
         self.assertEqual(self.store.snapshot().stage, 'visit')
+
+    def test_wsgi_ack_is_after_commit_and_replay_is_idempotent(self):
+        self.first_question()
+        raw, signature = self.reply()
+        ingress = V7QuestionnaireIngress(store=self.store, app_secret=SECRET,
+                                         phone_id='123456', sender=SENDER)
+        app = V7QuestionnaireApplication(ingress_factory=lambda:ingress,
+                                         host='v7.example.test', enabled=True)
+        def invoke(signature_value=signature):
+            statuses = []
+            env = {'PATH_INFO':'/webhooks/whatsapp/v7','HTTP_HOST':'v7.example.test',
+                   'wsgi.url_scheme':'https','REQUEST_METHOD':'POST',
+                   'CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),
+                   'HTTP_X_HUB_SIGNATURE_256':signature_value,'wsgi.input':io.BytesIO(raw)}
+            body = app(env, lambda status, headers:statuses.append(status))
+            return statuses[0], b''.join(body)
+        self.assertEqual(invoke(), ('200 OK', b'EVENT_COMMITTED'))
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(1,)])
+        self.assertEqual(invoke(), ('200 OK', b'EVENT_COMMITTED'))
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(1,)])
+        self.assertNotEqual(invoke('sha256='+'0'*64)[0], '200 OK')
+
+    def test_wsgi_disabled_never_constructs_ingress(self):
+        constructed = []
+        app = V7QuestionnaireApplication(ingress_factory=lambda:constructed.append(True),
+                                         host='v7.example.test')
+        statuses = []
+        app({'PATH_INFO':'/webhooks/whatsapp/v7'}, lambda status, headers:statuses.append(status))
+        self.assertEqual(statuses, ['503 Service Unavailable'])
+        self.assertEqual(constructed, [])
 
 
 if __name__ == '__main__':
