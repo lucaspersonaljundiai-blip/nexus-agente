@@ -6,6 +6,16 @@
 > revisão jurídico-privacidade são necessárias antes de transformar a minuta
 > em uma página pública verdadeira.
 
+## Atualização de coordenação — 17/11/2026, 09h BRT
+
+**Não criar segunda página pública.** A [PR #297](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/297) de NEO/Skynet passou a conter a **proposta específica do piloto V6**, com identificação e canal de privacidade fornecidos diretamente pelo responsável, texto HTML e rota `/privacidade` protegida por flag *default-off*. A identidade/contato estão **informados para o piloto**, mas não equivalem a CNPJ, aceitação jurídica, política vigente, autorização de publicação ou demonstração de funcionamento da URL.
+
+**Divisão de artefatos:** a PR #297 é a candidata a página operacional, ainda **não publicada**; esta [PR #296](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/296) permanece apenas como **roteiro genérico de revisão jurídica, riscos e aceite** para o piloto e para futura operação com clínicas. Os campos entre colchetes abaixo pertencem ao **modelo genérico de uso clínico futuro**, não são campos faltantes da página piloto da #297. Não transportar esta minuta para o website nem abrir outra implementação paralela.
+
+**Atenção ao empilhamento:** a PR #297 foi aberta sobre `neo/v6-welcome-media-20261117` (PR #295), e inclui alteração de rota WSGI e testes no próprio ramo; **não é uma publicação estática isolada pronta para merge**. Extrair exclusivamente a entrega aprovada, revisando a base e as dependências, fica com o responsável pela PR/implantação. Evitar promover runtime/mídia V6 apenas para mostrar uma política.
+
+**Decisões ainda exigidas, sem supor aceite:** validar e adotar as regras propostas de base legal/participação voluntária, retenção e descarte manual, direitos dos titulares, relação com operadores e transferência internacional; obter revisão do responsável e Guardião/jurídico; autorizar separadamente a colocação da política em HTTPS público; verificar GET/HEAD sem login com a flag própria da página, ausência de placeholders/segredos; somente depois decidir sobre URL e publicação do app Meta em decisão distinta. A falta de `delivered`/cliques no piloto **não está causalmente atribuída** à condição de app não publicado. Caminho sandbox autorizado continua admissível e esta revisão documental **não acrescenta gate ao M0**.
+
 ## 1. Bloqueio concreto e escopo
 
 O executor relata na [issue #285, evidência de 17/11](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/285#issuecomment-6946270720)
@@ -32,9 +42,9 @@ verdadeira, sem criar novo gate de QA para o primeiro M0.
 
 | Informação | Estado/ação de conferência |
 | --- | --- |
-| Identificação do controlador | **PENDENTE:** nome ou razão social real e, se aplicável, CNPJ; não pressupor que «NEXUS» seja pessoa jurídica |
+| Identificação do controlador | **INFORMADA PARA O PILOTO V6 na PR #297:** identidade do responsável; validar formalmente papel do controlador e relação com clínicas antes de qualquer uso clínico, sem presumir CNPJ ou pessoa jurídica |
 | Relação clínica × fornecedor NEXUS | **PENDENTE:** definir quem decide finalidades (controlador) e quem opera sob instruções; pode variar entre clínica e fornecedor |
-| Canal legítimo do titular | **PENDENTE:** e-mail ou canal público operacional para pedidos de acesso/correção/exclusão; não reutilizar contato informal sem confirmação |
+| Canal legítimo do titular | **INFORMADO PARA O PILOTO V6 na PR #297:** contato público confirmado pelo responsável; atendimento efetivo, procedimentos e papel de cada clínica ainda requerem validação |
 | Escopo de dados | **PENDENTE:** confirmar campos reais coletados; WhatsApp/telefone, data/horário e motivo de consulta são **categorias possíveis**, não atestado de coleta efetiva |
 | Dados de saúde | **PENDENTE:** se qualquer queixa, atendimento clínico ou informação de saúde for tratada, avaliar como dado sensível e minimizar o fluxo |
 | Finalidade e base legal | **PENDENTE:** mapear atividade × finalidade × hipótese legal adequada, inclusive para dados sensíveis; não presumir consentimento como base universal |
@@ -45,7 +55,10 @@ verdadeira, sem criar novo gate de QA para o primeiro M0.
 | URL e hospedagem | **PENDENTE:** página pública HTTPS do projeto/operador autorizado, sem login e com conteúdo acessível; **link de PR ou repositório privado não serve** |
 | Estado/autorizações Meta | **PENDENTE:** titular rever requisitos atuais do painel e autorizar **separadamente** eventual modo público, termos, permissões e efeitos de produção |
 
-## 3. Texto-base para revisão por responsável legal (NÃO PUBLICAR)
+## 3. Texto-base genérico para futura operação clínica (NÃO PUBLICAR)
+
+**Este modelo não é a página piloto:** identidade e contato específicos do piloto estão na PR #297. Os colchetes abaixo são propositalmente genéricos para eventual uso com clínicas e não revogam os fatos informados para o piloto. Não substituir a proposta da PR #297 por este texto sem revisão substancial.
+
 
 ### Aviso de privacidade — NEXUS (minuta)
 
@@ -108,7 +121,7 @@ enquanto não houver processo técnico/jurídico comprovado.
 1. **Responsável pelo projeto + revisão jurídica/Guardião:** preencher e
    verificar todos os campos acima, especialmente identidade, dados
    sensíveis, retenção, canal de direitos e contratos. Aprovar versão final.
-2. **Responsável pelo site:** publicar a versão **aprovada** em endereço
+2. **Responsável pelo site/PR #297:** após separar e revisar o artefato público da base empilhada na PR #295, publicar a versão **aprovada** em endereço
    HTTPS público sob domínio/página autorizados, testar leitura sem login
    em janela anônima e garantir URL estável. Uma branch/PR privada não
    constitui URL pública.
