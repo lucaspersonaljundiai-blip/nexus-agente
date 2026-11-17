@@ -29,7 +29,8 @@ class WebhookTests(unittest.TestCase):
         q='hub.mode=subscribe&hub.verify_token='+'v'*48+'&hub.challenge=123'
         self.assertEqual(self.request(QUERY_STRING=q),('200 OK',b'123'))
         self.assertEqual(self.calls,[])
-        for bad in (q+'&hub.challenge=456',q.replace('v'*48,'wrong'),q+'&extra=1'):
+        self.assertEqual(self.request(QUERY_STRING=q+'&extra=1'),('200 OK',b'123'))
+        for bad in (q+'&hub.challenge=456',q.replace('v'*48,'wrong'),q.replace('hub.mode=subscribe&',''),q+'&extra=1&extra=2'):
             self.assertEqual(self.request(QUERY_STRING=bad)[0],'403 Forbidden')
     def test_every_known_commit_or_replay_acknowledged(self):
         for r in ACK:
