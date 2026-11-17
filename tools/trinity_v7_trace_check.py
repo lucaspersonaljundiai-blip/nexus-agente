@@ -1,0 +1,172 @@
+"""Optional OFFLINE review of sanitized V7 sequence receipts.
+
+Does not contact providers, prove message delivery, or approve M0/G01-G10.
+Not a pre-run gate. Never prints evidence content or personal identifiers.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+
+MAX_BYTES = 256 * 1024
+MAX_EVENTS = 128
+SHA = re.compile(r"[0-9a-fA-F]{40}\\Z")
+STAGES = (
+    "inbound", "presentation_image", "presentation_text", "presentation_audio",
+    "motive_text", "motive_audio", "motive_answer",
+    "visit_text", "visit_audio", "visit_answer",
+    "exams_text", "exams_audio", "exams_answer",
+    "exam_kind_text", "exam_kind_audio", "exam_kind_answer",
+    "availability", "offer", "selection", "confirmation", "revalidation",
+    "booking", "calendar_visible", "patient_confirmation", "closing",
+)
+AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
+CORE_ANSWERS = ("motive_answer", "visit_answer", "exams_answer")
+
+
+def _unique_pairs(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError("duplicate JSON member")
+        obj[key] = value
+    return obj
+
+
+def _invalid_constant(_value):
+    raise ValueError("non-JSON number")
+
+
+def _time(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        d = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return d if d.utcoffset() is not None else None
+    except ValueError:
+        return None
+
+
+def inspect(packet):
+    """Output only fixed error codes and counts, never user-supplied values."""
+    inconsistencies, review, missing = set(), set(), set()
+    events = packet.get("events") if isinstance(packet, dict) else None
+    if not isinstance(packet, dict):
+        inconsistencies.add("invalid_packet")
+        packet = {}
+    if not isinstance(packet.get("run_id"), str) or not packet.get("run_id", "").strip():
+        missing.add("run_id_missing")
+    if not isinstance(packet.get("source_sha"), str) or not SHA.fullmatch(packet["source_sha"]):
+        missing.add("source_sha_invalid")
+    if packet.get("environment") != "TEST":
+        missing.add("test_environment_not_attested")
+    if not isinstance(events, list):
+        missing.add("events_missing")
+        events = []
+    if len(events) > MAX_EVENTS:
+        inconsistencies.add("too_many_events")
+        events = events[:MAX_EVENTS]
+    present = {}
+    for e in events:
+        if not isinstance(e, dict) or e.get("stage") not in STAGES:
+            inconsistencies.add("invalid_stage")
+            continue
+        stage = e["stage"]
+        if stage in present:
+            inconsistencies.add("duplicate_stage_record")
+            continue
+        when = _time(e.get("occurred_at_utc"))
+        if when is None:
+            missing.add("timestamp_missing_or_invalid")
+        if e.get("run_id") != packet.get("run_id") or e.get("source_sha") != packet.get("source_sha"):
+            inconsistencies.add("cross_run_or_source_receipt")
+        if e.get("outcome") != "observed":
+            missing.add("not_observed")
+        if stage in AUDIO_STAGES:
+            delivery = e.get("delivery_status")
+            if delivery not in ("delivered", "accepted", "failed", None):
+                inconsistencies.add("invalid_audio_delivery_status")
+        present[stage] = (when, e)
+
+    def observed(stage):
+        return stage in present and present[stage][0] is not None and present[stage][1].get("outcome") == "observed"
+
+    if observed("offer"):
+        offer_at = present["offer"][0]
+        for stage in ("presentation_image", "presentation_text", "presentation_audio", *CORE_ANSWERS):
+            if not observed(stage):
+                missing.add("pre_offer_evidence_missing")
+            elif present[stage][0] > offer_at:
+                inconsistencies.add("offer_precedes_required_step")
+        exam = present.get("exams_answer")
+        if exam and exam[1].get("choice") in ("1", "yes"):
+            if not observed("exam_kind_answer"):
+                missing.add("conditional_question_evidence_missing")
+            elif present["exam_kind_answer"][0] > offer_at:
+                inconsistencies.add("offer_precedes_conditional_answer")
+        if not observed("availability"):
+            missing.add("availability_evidence_missing")
+        elif present["availability"][0] > offer_at:
+            inconsistencies.add("offer_precedes_availability")
+    for before, after in (("offer", "selection"), ("selection", "confirmation"),
+                          ("confirmation", "revalidation"), ("revalidation", "booking"),
+                          ("booking", "calendar_visible"),
+                          ("calendar_visible", "patient_confirmation")):
+        if observed(before) and observed(after) and present[before][0] > present[after][0]:
+            inconsistencies.add("booking_sequence_reversed")
+    if observed("patient_confirmation") and not observed("calendar_visible"):
+        missing.add("calendar_visibility_evidence_missing")
+
+    # A final FAILED audio receipt with a later step is a review alert, not proof
+    # that the patient heard, missed, or was sent anything. ACCEPTED != delivered.
+    for stage in AUDIO_STAGES:
+        if not observed(stage):
+            continue
+        audio_at, e = present[stage]
+        later = any(observed(next_stage) and present[next_stage][0] > audio_at
+                    for next_stage in STAGES[STAGES.index(stage) + 1:])
+        if later and e.get("delivery_status") == "failed":
+            review.add("failed_audio_with_later_progress")
+        elif later and e.get("delivery_status") != "delivered":
+            review.add("audio_delivery_unverified")
+
+    if inconsistencies:
+        classification = "INCONSISTENT"
+    elif review:
+        classification = "REVIEW_REQUIRED"
+    elif missing:
+        classification = "INCOMPLETE"
+    else:
+        classification = "NO_CONTRADICTION_ON_DECLARED_FIELDS"
+    return {"classification": classification, "inconsistencies": sorted(inconsistencies),
+            "review_flags": sorted(review), "missing_evidence": sorted(missing),
+            "observed_stages": sum(observed(s) for s in STAGES),
+            "v7_homologated": False, "scope": "offline_sanitized_trace_only"}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("packet", type=Path, help="Local sanitized JSON file (no PII)")
+    args = parser.parse_args(argv)
+    try:
+        with args.packet.open("rb") as handle:
+            raw = handle.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise ValueError("packet too large")
+        packet = json.loads(raw, object_pairs_hook=_unique_pairs,
+                            parse_constant=_invalid_constant)
+        result = inspect(packet)
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["classification"] == "NO_CONTRADICTION_ON_DECLARED_FIELDS" else 1
+    except (OSError, ValueError, UnicodeError) as exc:
+        # Do not echo filesystem path, JSON string, or sensitive contents.
+        print(json.dumps({"classification": "INVALID_INPUT", "reason": type(exc).__name__,
+                          "v7_homologated": False}, sort_keys=True))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
