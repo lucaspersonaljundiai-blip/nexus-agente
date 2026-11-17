@@ -43,12 +43,30 @@ def connect_v6_write(dsn):
                         'WHERE member=(SELECT oid FROM pg_roles WHERE rolname=current_user))')
             if cur.fetchone() != (False,):
                 raise ValueError()
-            cur.execute("SELECT EXISTS(SELECT 1 FROM pg_namespace WHERE nspname LIKE 'nexus_%' "
+            cur.execute("SELECT nspname FROM pg_namespace WHERE nspname LIKE 'nexus_%' "
                         "AND nspname NOT IN ('nexus_v6_google_write_oauth_v1',"
                         "'nexus_v6_google_write_policy_v1','nexus_v6_test') "
-                        "AND has_schema_privilege(current_user,oid,'USAGE'))")
-            if cur.fetchone() != (False,):
-                raise ValueError()
+                        "AND has_schema_privilege(current_user,oid,'USAGE')")
+            additional = cur.fetchall()
+            if additional:
+                if additional != [('nexus_v7_test',)]:
+                    raise ValueError()
+                cur.execute("SELECT has_schema_privilege(current_user,'nexus_v7_test','CREATE')")
+                if cur.fetchone() != (False,):
+                    raise ValueError()
+                cur.execute("SELECT c.relname, p.name FROM pg_class c "
+                            "CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE',"
+                            "'REFERENCES','TRIGGER']) AS p(name) "
+                            "WHERE c.relnamespace='nexus_v7_test'::regnamespace "
+                            "AND c.relkind IN ('r','p','v','m','f') "
+                            "AND has_table_privilege(current_user,c.oid,p.name)")
+                expected = {(table, permission)
+                            for table in ('conversations', 'outbox', 'inbox', 'media_assets')
+                            for permission in ('SELECT',)}
+                expected.update((table, 'INSERT') for table in ('conversations', 'outbox', 'inbox'))
+                expected.update((table, 'UPDATE') for table in ('conversations', 'outbox'))
+                if set(cur.fetchall()) != expected:
+                    raise ValueError()
             for schema in ('nexus_v6_google_write_oauth_v1', 'nexus_v6_google_write_policy_v1'):
                 cur.execute('SELECT pg_get_userbyid(nspowner)<>current_user, '
                             "has_schema_privilege(current_user,oid,'USAGE'), "
