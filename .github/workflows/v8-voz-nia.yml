@@ -41,13 +41,10 @@ jobs:
           pasta="$RUNNER_TEMP/modelos-nia"
           mkdir -p "$pasta"
           cd "$pasta"
-          for modelo in kokoro-v1.0.onnx voices-v1.0.bin; do
-            curl -fsSL --retry 2 --max-time 180 -O "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/$modelo"
-          done
-          echo 'beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a  kokoro-v1.0.onnx' | sha256sum -c
-          echo 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin' | sha256sum -c
           python - <<'PYTHON'
-          from huggingface_hub import hf_hub_download
+          from huggingface_hub import hf_hub_download, snapshot_download
+          snapshot_download("hexgrad/Kokoro-82M", revision="30618d04b530efb8e3ac3bace784f9d4a8dcaa01",
+                            allow_patterns=["config.json", "kokoro-v1_0.pth", "voices/pf_dora.pt"], local_dir=".")
           hf_hub_download("ResembleAI/chatterbox", "s3gen.safetensors", revision="5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18", local_dir=".")
           PYTHON
           echo "NEXUS_V8_MODELO_VOZ=$pasta" >> "$GITHUB_ENV"

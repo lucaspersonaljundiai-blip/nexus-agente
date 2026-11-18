@@ -38,10 +38,12 @@ def converter(dados, entrada, saida):
 @lru_cache(maxsize=1)
 def carregar_modelo(pasta, dispositivo):
     from chatterbox.vc import ChatterboxVC
-    from kokoro_onnx import Kokoro
+    from kokoro import KModel, KPipeline
 
     raiz = Path(pasta)
-    locucao = Kokoro(str(raiz / "kokoro-v1.0.onnx"), str(raiz / "voices-v1.0.bin"))
+    modelo = KModel(repo_id="hexgrad/Kokoro-82M", config=str(raiz / "config.json"),
+                    model=str(raiz / "kokoro-v1_0.pth")).to(dispositivo).eval()
+    locucao = KPipeline(lang_code="p", repo_id="hexgrad/Kokoro-82M", model=modelo)
     timbre = ChatterboxVC.from_local(raiz, device=dispositivo)
     _, referencia = gravacoes()
     with NamedTemporaryFile(suffix=".wav") as amostra:
@@ -99,11 +101,13 @@ def sintetizar(fala):
             for i, trecho in enumerate(trechos(numeros_por_extenso(fala))):
                 if i:
                     arquivo.writeframesraw(b"\0\0" * (timbre.sr // 6))
-                base, taxa = locucao.create(trecho, voice="pf_dora", lang="pt-br", speed=0.97)
                 entrada = BytesIO()
                 with wave.open(entrada, "wb") as temporario:
-                    temporario.setparams((1, 2, taxa, 0, "NONE", ""))
-                    temporario.writeframes((base.clip(-1, 1) * 32767).round().astype("<i2").tobytes())
+                    temporario.setparams((1, 2, 24000, 0, "NONE", ""))
+                    voz_base = str(Path(pasta) / "voices" / "pf_dora.pt")
+                    for parte in locucao(trecho, voice=voz_base, speed=0.97):
+                        base = parte.audio.detach().cpu().numpy()
+                        temporario.writeframes((base.clip(-1, 1) * 32767).round().astype("<i2").tobytes())
                 entrada.seek(0)
                 forma = timbre.generate(entrada)
                 amostras = forma.detach().cpu().flatten().clamp(-1, 1).mul(32767).round().short()
