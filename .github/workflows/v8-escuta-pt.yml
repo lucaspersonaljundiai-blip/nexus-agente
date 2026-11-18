@@ -45,4 +45,4 @@ jobs:
       - name: Reconhecer nota de voz sintética na triagem
         run: |
           export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-small.bin"
-          python3 -m unittest discover -s tests -p 'test_v8_*.py' -v
+          /usr/bin/time -f 'Pico de memória (KiB): %M' python3 -m unittest discover -s tests -p 'test_v8_*.py' -v

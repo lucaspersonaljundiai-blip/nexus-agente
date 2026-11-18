@@ -25,7 +25,7 @@ def _palavras(texto):
     return "".join(c if c.isalnum() else " " for c in unicodedata.normalize("NFC", texto).casefold()).split()
 
 
-def _texto_reconhecido(resultado):
+def _texto_reconhecido(resultado, *, inicio_reouvido=False):
     if (resultado["model"]["multilingual"] is not True or
             resultado["params"]["translate"] is not False or resultado["result"]["language"] != "pt"):
         raise EscutaIndisponivel("O reconhecimento precisa usar português sem tradução")
@@ -37,14 +37,31 @@ def _texto_reconhecido(resultado):
         if not palavras or not texto:
             raise AudioIncompreensivel()
         # Uma palavra incerta pode inverter uma resposta curta, por exemplo "não".
-        for token in palavras:
+        for indice, token in enumerate(palavras):
             p = token["p"]
-            if type(p) not in (float, int) or not math.isfinite(p) or not 0.65 <= p <= 1.0:
+            pronome = (inicio_reouvido and not partes and indice == 0 and len(palavras) > 1
+                       and token["text"].strip().casefold() == "eu")
+            minimo = 0.4 if pronome else 0.65
+            if type(p) not in (float, int) or not math.isfinite(p) or not minimo <= p <= 1.0:
                 raise PalavraIncerta()
         partes.append(texto)
     if not partes:
         raise AudioIncompreensivel()
     return " ".join(partes)
+
+
+def _conciliar_leituras(primeira, segunda):
+    def palavras(resultado):
+        return _palavras(" ".join(s["text"] for s in resultado["transcription"]))
+
+    if palavras(primeira) != palavras(segunda):
+        raise AudioIncompreensivel()
+    # O pronome inicial é opcional na gramática da triagem. Só toleramos
+    # incerteza nele quando as duas leituras concordam com a frase inteira.
+    try:
+        return _texto_reconhecido(segunda, inicio_reouvido=True)
+    except PalavraIncerta:
+        return _texto_reconhecido(primeira, inicio_reouvido=True)
 
 
 def transcrever(audio, *, modelo):
@@ -91,11 +108,7 @@ def transcrever(audio, *, modelo):
                     destino.setparams(origem.getparams())
                     silencio = bytes(origem.getframerate() * origem.getsampwidth() // 2)
                     destino.writeframes(silencio + origem.readframes(origem.getnframes()) + silencio)
-                segunda = _texto_reconhecido(reconhecer(acolchoada))
-                anterior = " ".join(s["text"] for s in primeira["transcription"])
-                if _palavras(anterior) != _palavras(segunda):
-                    raise AudioIncompreensivel()
-                return segunda
+                return _conciliar_leituras(primeira, reconhecer(acolchoada))
         except (OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, TypeError,
                 AttributeError, wave.Error, EOFError) as exc:
             raise EscutaIndisponivel("Falha no reconhecimento local") from exc

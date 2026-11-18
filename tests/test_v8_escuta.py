@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from scripts.v8_atendimento import Atendimento
-from scripts.v8_escuta import AudioIncompreensivel, EscutaIndisponivel, _texto_reconhecido
+from scripts.v8_escuta import AudioIncompreensivel, EscutaIndisponivel, _conciliar_leituras, _texto_reconhecido
 from scripts.v8_voz import sintetizar
 
 
@@ -82,6 +82,17 @@ class Escuta(unittest.TestCase):
         tokens[0]["p"] = 0.99
         self.assertEqual(_texto_reconhecido(reconhecimento("Não vou", tokens)), "Não vou")
 
+    def test_releitura_precisa_preservar_a_frase_inteira(self):
+        a = reconhecimento("Eu quero limpeza", [{"text": t, "p": p}
+                           for t, p in [(" Eu", 0.46), (" quero", 0.8), (" limpeza", 0.96)]])
+        b = reconhecimento("Não quero limpeza", [{"text": t, "p": p}
+                           for t, p in [(" Não", 0.46), (" quero", 0.8), (" limpeza", 0.96)]])
+        self.assertEqual(_conciliar_leituras(a, a), "Eu quero limpeza")
+        with self.assertRaises(AudioIncompreensivel):
+            _conciliar_leituras(a, b)
+        with self.assertRaises(AudioIncompreensivel):
+            _conciliar_leituras(b, b)
+
     @unittest.skipUnless(os.environ.get("NEXUS_V8_MODELO_WHISPER"), "requer modelo local em português")
     def test_reconhece_audio_ogg_sintetico_em_portugues(self):
         audio = sintetizar("Eu quero uma limpeza.")
@@ -89,12 +100,6 @@ class Escuta(unittest.TestCase):
         with patch("scripts.v8_escuta._texto_reconhecido", wraps=_texto_reconhecido) as interpretar:
             saida = self.nia.receber_audio_triagem("amostra", audio, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
         detalhe = [chamada.args[0]["transcription"] for chamada in interpretar.call_args_list]
-        print(f"Amostra sintética inicial: {len(detalhe)} leitura(s), etapa {self.nia.etapa}.")
-        if self.nia.etapa == "motive":
-            self.assertIn("Não entendi", saida[0].texto)
-            repeticao = sintetizar("Quero uma limpeza.")
-            with patch("scripts.v8_escuta._texto_reconhecido", wraps=_texto_reconhecido) as repetir:
-                saida = self.nia.receber_audio_triagem("repeticao", repeticao, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
-            detalhe.extend(c.args[0]["transcription"] for c in repetir.call_args_list)
+        print(f"Amostra sintética inicial: etapa {self.nia.etapa}.")
         self.assertEqual(self.nia.respostas.get("motive"), "Limpeza", msg=(saida[0].texto, detalhe))
         self.assertIn("limpeza", saida[0].texto)
