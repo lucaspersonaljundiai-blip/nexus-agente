@@ -36,7 +36,8 @@ def basic():
             # Appended after legacy positions to keep historic fixture indices stable.
             event("motive_text", 4), event("motive_audio", 4, delivery_status="delivered"),
             event("visit_text", 6), event("visit_audio", 6, delivery_status="delivered"),
-            event("exams_text", 8), event("exams_audio", 8, delivery_status="delivered")]
+            event("exams_text", 8), event("exams_audio", 8, delivery_status="delivered"),
+            event("closing", 18, delivery_status="delivered")]
 
 
 class TraceTests(unittest.TestCase):
@@ -53,7 +54,7 @@ class TraceTests(unittest.TestCase):
         result = inspect(packet(*legacy))
         self.assertEqual(result["classification"], "INCOMPLETE")
         self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
-        self.assertEqual(result["observed_stages"], 15)
+        self.assertEqual(result["observed_stages"], 16)
         self.assertFalse(result["v7_homologated"])
 
     def test_each_missing_question_prompt_is_incomplete(self):
@@ -75,6 +76,77 @@ class TraceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "sanitized.json"
             p.write_text(json.dumps(packet(*entries)))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                exit_code = main([str(p)])
+            self.assertEqual(exit_code, 1)
+            self.assertEqual(json.loads(out.getvalue())["classification"], "INCOMPLETE")
+            self.assertNotIn(RUN, out.getvalue())
+
+    def test_missing_closing_after_confirmation_is_incomplete(self):
+        rows = [row for row in basic() if row["stage"] != "closing"]
+        result = inspect(packet(*rows))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+        self.assertFalse(result["v7_homologated"])
+
+    def test_unobserved_closing_is_incomplete(self):
+        rows = basic()
+        next(row for row in rows if row["stage"] == "closing")["outcome"] = "not_observed"
+        result = inspect(packet(*rows))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+
+    def test_closing_send_without_delivery_requires_review(self):
+        for status in ("sent", "accepted", None):
+            with self.subTest(status=status):
+                rows = basic()
+                closing = next(row for row in rows if row["stage"] == "closing")
+                if status is None:
+                    closing.pop("delivery_status", None)
+                else:
+                    closing["delivery_status"] = status
+                result = inspect(packet(*rows))
+                self.assertEqual(result["classification"], "REVIEW_REQUIRED")
+                self.assertIn("closing_delivery_unverified", result["review_flags"])
+                self.assertFalse(result["v7_homologated"])
+
+    def test_closing_failed_delivery_requires_review(self):
+        rows = basic()
+        next(row for row in rows if row["stage"] == "closing")["delivery_status"] = "failed"
+        result = inspect(packet(*rows))
+        self.assertEqual(result["classification"], "REVIEW_REQUIRED")
+        self.assertIn("closing_delivery_failed", result["review_flags"])
+
+    def test_closing_delivery_declarations_are_not_homologation(self):
+        for status in ("delivered", "read"):
+            with self.subTest(status=status):
+                rows = basic()
+                next(row for row in rows if row["stage"] == "closing")["delivery_status"] = status
+                result = inspect(packet(*rows))
+                self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+                self.assertFalse(result["v7_homologated"])
+
+    def test_closing_before_patient_confirmation_is_inconsistent(self):
+        rows = basic()
+        next(row for row in rows if row["stage"] == "closing")["occurred_at_utc"] = (
+            "2026-11-17T19:16:00-03:00")
+        result = inspect(packet(*rows))
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("booking_sequence_reversed", result["inconsistencies"])
+
+    def test_invalid_closing_status_is_inconsistent(self):
+        rows = basic()
+        next(row for row in rows if row["stage"] == "closing")["delivery_status"] = "unverified_future_status"
+        result = inspect(packet(*rows))
+        self.assertEqual(result["classification"], "INCONSISTENT")
+        self.assertIn("invalid_outbound_delivery_status", result["inconsistencies"])
+
+    def test_cli_missing_closing_nonzero_without_private_echo(self):
+        rows = [row for row in basic() if row["stage"] != "closing"]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sanitized.json"
+            p.write_text(json.dumps(packet(*rows)))
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 exit_code = main([str(p)])
