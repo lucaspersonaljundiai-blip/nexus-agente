@@ -24,6 +24,8 @@ STAGES = (
     "booking", "calendar_visible", "patient_confirmation", "closing",
 )
 AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
+# Delivery claims only: neither provider authentication nor proof of recipient receipt.
+OUTBOUND_DELIVERY_STAGES = ("presentation_image", "patient_confirmation")
 # Optional, declared-only correlation of a pseudonymous slot within one run.
 SLOT_ID_STAGES = ("offer", "selection", "confirmation", "revalidation",
                   "booking", "calendar_visible")
@@ -129,6 +131,10 @@ def inspect(packet):
             delivery = e.get("delivery_status")
             if delivery not in ("delivered", "accepted", "failed", None):
                 inconsistencies.add("invalid_audio_delivery_status")
+        if stage in OUTBOUND_DELIVERY_STAGES:
+            delivery = e.get("delivery_status")
+            if delivery not in ("delivered", "accepted", "failed", None):
+                inconsistencies.add("invalid_outbound_delivery_status")
         present[stage] = (when, e)
 
     def observed(stage):
@@ -234,6 +240,18 @@ def inspect(packet):
             review.add("failed_audio_with_later_progress")
         elif later and e.get("delivery_status") != "delivered":
             review.add("audio_delivery_unverified")
+
+    # A declared send/observation is not the same as a delivered welcome image
+    # or patient booking confirmation. Missing/accepted/failed transport claims
+    # require offline review, including for the terminal confirmation stage.
+    for stage in OUTBOUND_DELIVERY_STAGES:
+        if not observed(stage):
+            continue
+        delivery = present[stage][1].get("delivery_status")
+        if delivery == "failed":
+            review.add(f"{stage}_delivery_failed")
+        elif delivery != "delivered":
+            review.add(f"{stage}_delivery_unverified")
 
     # An audio warning must not hide a missing booking/question receipt.
     # Keep all review flags in output even when incomplete evidence takes priority.
