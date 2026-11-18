@@ -13,12 +13,12 @@ SHA = 'a' * 40
 
 
 def fixture(*, exam_choice='2', exam_kind=False, kind_choice='1'):
-    selected = [s for s in STAGES if s != 'closing' and (exam_kind or not s.startswith('exam_kind_'))]
+    selected = [s for s in STAGES if (exam_kind or not s.startswith('exam_kind_'))]
     events = []
     for i, stage in enumerate(selected):
         event = {'stage': stage, 'run_id': RUN, 'source_sha': SHA,
                  'occurred_at_utc': f'2026-11-17T19:{i:02d}:00Z', 'outcome': 'observed'}
-        if stage.endswith('_audio') or stage in ('presentation_image', 'patient_confirmation'):
+        if stage.endswith('_audio') or stage in ('presentation_image', 'patient_confirmation', 'closing'):
             event['delivery_status'] = 'delivered'
         if stage == 'motive_answer':
             event['choice'] = '1'
@@ -38,6 +38,11 @@ def fixture(*, exam_choice='2', exam_kind=False, kind_choice='1'):
 
 
 class ExamChoiceRegression(unittest.TestCase):
+    def test_complete_fixture_keeps_delivered_closing(self):
+        rows = fixture()['events']
+        closing = next(row for row in rows if row['stage'] == 'closing')
+        self.assertEqual(closing['delivery_status'], 'delivered')
+
     def test_no_choice_must_not_be_green(self):
         result = inspect(fixture(exam_choice=None))
         self.assertEqual(result['classification'], 'INCOMPLETE')
