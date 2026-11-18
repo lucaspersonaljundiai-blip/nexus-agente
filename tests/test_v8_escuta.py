@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from scripts.v8_atendimento import Atendimento
 from scripts.v8_escuta import AudioIncompreensivel, EscutaIndisponivel, _conciliar_leituras, _texto_reconhecido
-from scripts.v8_voz import sintetizar
 
 
 def reconhecimento(texto, tokens):
@@ -130,6 +129,5 @@ class Escuta(unittest.TestCase):
         self.assertEqual(self.nia.resposta_pendente, "Limpeza", msg=(saida[0].texto, detalhe))
         self.assertNotIn("motive", self.nia.respostas)
         self.assertEqual(saida[0].texto, "Você escolheu limpeza. Diga confirmar ou trocar.")
-        self.assertTrue(sintetizar(saida[0].texto).startswith(b"OggS"))
         self.nia.receber("confirmar")
         self.assertEqual(self.nia.respostas["motive"], "Limpeza")

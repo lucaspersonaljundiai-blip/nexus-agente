@@ -1,39 +1,87 @@
-"""Narra uma fala do atendimento localmente, em português do Brasil."""
-import shutil
-import subprocess
+"""Narra o texto do atendimento com as gravações da NIA e síntese local em português."""
 from functools import lru_cache
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from tempfile import NamedTemporaryFile
+from threading import Lock
+import wave
+
+from .v7_reviewed_media import load_audio_release
+
+RAIZ = Path(__file__).resolve().parents[1]
+TRAVA_MODELO = Lock()
 
 
-@lru_cache(maxsize=2)
-def verificar_voz_feminina(motor):
-    vozes = subprocess.run([motor, "--voices=variant"], capture_output=True, text=True,
-                           check=True, timeout=5).stdout
-    for linha in vozes.splitlines():
-        campos = linha.split()
-        if len(campos) >= 5 and campos[2].endswith("F") and campos[4] == "!v/f3":
-            return
-    raise RuntimeError("Instale a variante de voz feminina f3 do eSpeak")
+@lru_cache(maxsize=1)
+def gravacoes():
+    audios = load_audio_release(RAIZ)
+    manifesto = json.loads((RAIZ / "docs/V7_AUDIO_EDITED_RELEASE.json").read_text(encoding="utf-8"))
+    por_texto = {item["automatic_transcript"]: audios[item["stage"]].data
+                 for item in manifesto["assets"] if item["stage"] in audios}
+    return por_texto, audios["conversation_end"].data
+
+
+def converter(dados, entrada, saida):
+    comando = ["ffmpeg", "-nostdin", "-v", "error", "-f", entrada, "-i", "pipe:0", "-ac", "1"]
+    if saida == "ogg":
+        comando += ["-ar", "48000", "-c:a", "libopus", "-application", "voip", "-b:a", "32k"]
+    else:
+        comando += ["-ar", "24000", "-c:a", "pcm_s16le"]
+    return subprocess.run(comando + ["-f", saida, "pipe:1"], input=dados,
+                          capture_output=True, check=True, timeout=90).stdout
+
+
+@lru_cache(maxsize=1)
+def carregar_modelo(pasta, dispositivo):
+    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+
+    modelo = ChatterboxMultilingualTTS.from_local(pasta, device=dispositivo)
+    _, referencia = gravacoes()
+    with NamedTemporaryFile(suffix=".wav") as amostra:
+        amostra.write(converter(referencia, "mp3", "wav"))
+        amostra.flush()
+        modelo.prepare_conditionals(amostra.name, exaggeration=0.4)
+    return modelo
+
+
+def trechos(fala, limite=160):
+    """Separa pausas naturais e limita cada inferência, preservando todas as palavras."""
+    trecho = ""
+    for palavra in fala.split():
+        if trecho and len(trecho) + len(palavra) + 1 > limite:
+            yield trecho
+            trecho = ""
+        trecho = (trecho + " " + palavra).strip()
+        if re.search(r"[.!?]$", palavra):
+            yield trecho
+            trecho = ""
+    if trecho:
+        yield trecho
 
 
 def sintetizar(fala):
-    """Produz Ogg/Opus mono com eSpeak NG (ou eSpeak) e FFmpeg, sem rede."""
     if not isinstance(fala, str) or not fala.strip() or "\0" in fala:
         raise ValueError("Fala vazia ou inválida")
-    motor = shutil.which("espeak-ng") or shutil.which("espeak")
-    conversor = shutil.which("ffmpeg")
-    if not motor or not conversor:
-        raise RuntimeError("A narração requer eSpeak com voz pt-br e FFmpeg com libopus")
-    verificar_voz_feminina(motor)
-    onda = subprocess.run(
-        [motor, "-v", "pt-br+f3", "-b", "1", "-s", "150", "--stdout", "--stdin"],
-        input=fala.encode("utf-8"), capture_output=True, check=True, timeout=60,
-    ).stdout
-    opus = subprocess.run(
-        [conversor, "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "wav",
-         "-i", "pipe:0", "-ac", "1", "-ar", "48000", "-c:a", "libopus",
-         "-application", "voip", "-b:a", "32k", "-f", "ogg", "pipe:1"],
-        input=onda, capture_output=True, check=True, timeout=60,
-    ).stdout
-    if not opus.startswith(b"OggS") or b"OpusHead" not in opus[:128]:
-        raise ValueError("O conversor não produziu áudio Ogg/Opus")
-    return opus
+    fala = fala.strip()
+    originais, _ = gravacoes()
+    if fala in originais:
+        return converter(originais[fala], "mp3", "ogg")
+    pasta = os.environ.get("NEXUS_V8_MODELO_VOZ")
+    if not pasta:
+        raise RuntimeError("O modelo de voz da NIA precisa estar instalado para narrar uma fala nova")
+    dispositivo = os.environ.get("NEXUS_V8_DISPOSITIVO_VOZ", "cpu")
+    onda = BytesIO()
+    with TRAVA_MODELO, wave.open(onda, "wb") as arquivo:
+        modelo = carregar_modelo(pasta, dispositivo)
+        arquivo.setparams((1, 2, modelo.sr, 0, "NONE", ""))
+        for i, trecho in enumerate(trechos(fala)):
+            if i:
+                arquivo.writeframesraw(b"\0\0" * (modelo.sr // 6))
+            forma = modelo.generate(trecho, language_id="pt", exaggeration=0.4, cfg_weight=0.35)
+            amostras = forma.detach().cpu().flatten().clamp(-1, 1).mul(32767).round().short()
+            arquivo.writeframesraw(amostras.numpy().astype("<i2", copy=False).tobytes())
+    return converter(onda.getvalue(), "wav", "ogg")

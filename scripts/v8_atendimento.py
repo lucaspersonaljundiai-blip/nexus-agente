@@ -72,7 +72,19 @@ def par(fala, texto=None, opcoes=()):
 
 
 class Atendimento:
-    def __init__(self):
+    def __init__(self, *, motivos=None, exames=None):
+        self.opcoes = dict(ROTULOS)
+        for etapa, catalogo in (("motive", motivos), ("exam_kind", exames)):
+            if catalogo is None:
+                continue
+            if isinstance(catalogo, str):
+                raise ValueError("O catálogo precisa conter uma sequência de opções")
+            opcoes = tuple(catalogo)
+            if not opcoes or any(not isinstance(o, str) or not normalizar(o) for o in opcoes):
+                raise ValueError("O catálogo precisa conter opções identificáveis")
+            if len({normalizar(o) for o in opcoes}) != len(opcoes):
+                raise ValueError("Há opções indistinguíveis no catálogo")
+            self.opcoes[etapa] = opcoes
         self.etapa = "aguardando_paciente"
         self.modo = None
         self.respostas = {}
@@ -96,7 +108,7 @@ class Atendimento:
             else:
                 descricao = f"Você escolheu {escolha.lower()}."
             return par(descricao + " Diga confirmar ou trocar.", opcoes=("Confirmar", "Trocar"))
-        opcoes = ROTULOS[self.etapa]
+        opcoes = self.opcoes[self.etapa]
         fala = FALAS[self.etapa]
         if self.etapa != "modo":
             fala += " " + ", ".join(opcoes) + "."
@@ -192,7 +204,7 @@ class Atendimento:
                 chave = chave[3:]
             if self.resposta_pendente is not None:
                 return self.receber(chave) if chave else self.perguntar()
-            opcoes = {normalizar(opcao) for opcao in ROTULOS[self.etapa]}
+            opcoes = {normalizar(opcao) for opcao in self.opcoes[self.etapa]}
             escolha = FRASES_DA_TRIAGEM[self.etapa].get(chave, chave)
             comandos = {"corrigir", "quero corrigir", "voltar"}
             if self.etapa == "modo":
@@ -260,7 +272,7 @@ class Atendimento:
             return self.resumo()
         if self.etapa == "consulta_agenda":
             return []
-        opcoes = ROTULOS[self.etapa]
+        opcoes = self.opcoes[self.etapa]
         nomes = {normalizar(op): op for op in opcoes}
         if self.etapa == "modo":
             nomes.update(voz="Por voz", texto="Por texto")
@@ -281,7 +293,7 @@ class Atendimento:
         self.respostas[etapa] = escolha
         if etapa == "exam_kind" or (etapa == "exams" and escolha != "Sim"):
             self.etapa = "consulta_agenda"
-            return par("Vou consultar os horários disponíveis.")
+            return par("Obrigada pelas informações. Vou verificar os horários disponíveis para a sua consulta. Depois, você poderá escolher a opção que preferir.")
         self.etapa = ETAPAS[ETAPAS.index(etapa) + 1]
         return self.perguntar()
 

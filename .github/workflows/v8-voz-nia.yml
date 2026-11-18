@@ -1,0 +1,59 @@
+name: V8 — voz da NIA com dados de teste
+on:
+  workflow_dispatch:
+  push:
+    branches: [work/v8-atendimento-acessivel]
+    paths:
+      - 'scripts/v8_voz.py'
+      - 'tests/test_v8_voz.py'
+      - '.github/workflows/v8-voz-nia.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  narrar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      OMP_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+      HF_HUB_DISABLE_XET: '1'
+      TOKENIZERS_PARALLELISM: 'false'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar síntese local para CPU
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
+          python -m pip install --disable-pip-version-check chatterbox-tts==0.1.6
+      - name: Preparar pesos públicos, sem transmitir falas
+        run: |
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          caminho = snapshot_download("ResembleAI/chatterbox", revision="5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
+                                      allow_patterns=["ve.pt", "s3gen.pt", "t3_mtl23ls_v2.safetensors",
+                                                      "grapheme_mtl_merged_expanded_v1.json", "Cangjie5_TC.json"])
+          with open(os.environ["GITHUB_ENV"], "a") as arquivo:
+              print(f"NEXUS_V8_MODELO_VOZ={caminho}", file=arquivo)
+          PY
+      - name: Narrar uma escolha e um resumo fictícios
+        run: |
+          export NEXUS_V8_AMOSTRAS_TESTE="$RUNNER_TEMP/amostras"
+          mkdir -p "$NEXUS_V8_AMOSTRAS_TESTE"
+          python -m unittest discover -s tests -p 'test_v8_voz.py' -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NIA-V8-amostras-ficticias
+          path: ${{ runner.temp }}/amostras/*.ogg
+          if-no-files-found: error
+          retention-days: 7
