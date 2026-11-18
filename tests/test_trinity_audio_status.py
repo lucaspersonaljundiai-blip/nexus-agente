@@ -71,6 +71,29 @@ class AudioReceiptStatusTests(unittest.TestCase):
                 self.assertIn("invalid_audio_delivery_status", result["inconsistencies"])
                 self.assertNotIn("NEVER-ECHO-ME", json.dumps(result))
 
+    def test_equal_timestamp_later_steps_still_flag_unverified_audio(self):
+        # Same-second event timestamps do not erase later declared stages.
+        for stage in sorted(AUDIO_STAGES):
+            for status in ("sent", "accepted", None):
+                with self.subTest(stage=stage, status=status):
+                    trace = trace_with(stage, status)
+                    for event_row in trace["events"]:
+                        event_row["occurred_at_utc"] = "2026-11-17T19:00:00-03:00"
+                    result = inspect(trace)
+                    self.assertEqual(result["classification"], "REVIEW_REQUIRED")
+                    self.assertIn("audio_delivery_unverified", result["review_flags"])
+                    self.assertFalse(result["v7_homologated"])
+
+    def test_equal_timestamp_later_steps_still_flag_failed_audio(self):
+        for stage in sorted(AUDIO_STAGES):
+            with self.subTest(stage=stage):
+                trace = trace_with(stage, "failed")
+                for event_row in trace["events"]:
+                    event_row["occurred_at_utc"] = "2026-11-17T19:00:00-03:00"
+                result = inspect(trace)
+                self.assertEqual(result["classification"], "REVIEW_REQUIRED")
+                self.assertIn("failed_audio_with_later_progress", result["review_flags"])
+
     def test_missing_booking_outranks_sent_warning(self):
         rows = [row for row in basic() if row["stage"] != "booking"]
         next(row for row in rows if row["stage"] == "presentation_audio")["delivery_status"] = "sent"
