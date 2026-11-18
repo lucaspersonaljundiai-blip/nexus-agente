@@ -7,10 +7,12 @@ módulo não autentica webhooks, consulta a Agenda nem grava reservas.
 from dataclasses import dataclass
 from datetime import timedelta
 import re
+from threading import RLock
 import unicodedata
 from zoneinfo import ZoneInfo
 
 from nexus_integrado.nexus_adaptacao.rules import available_options
+from .v8_escuta import AudioIncompreensivel, EscutaIndisponivel, transcrever
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
@@ -28,6 +30,18 @@ FALAS = {
     "visit": "É sua primeira consulta ou um retorno?",
     "exams": "Você vai apresentar exames?",
     "exam_kind": "Qual exame você vai apresentar?",
+}
+
+# Frases completas para preservar negações e alternativas na fala espontânea.
+FRASES_DA_TRIAGEM = {
+    "modo": {"prefiro por voz": "Por voz", "quero falar": "Por voz",
+             "prefiro por texto": "Por texto", "quero escrever": "Por texto"},
+    "motive": {"quero uma avaliacao": "Avaliação", "quero uma limpeza": "Limpeza",
+               "quero uma revisao": "Revisão"},
+    "visit": {"e minha primeira consulta": "Primeira consulta", "e um retorno": "Retorno"},
+    "exams": {"vou levar": "Sim", "vou levar exames": "Sim", "nao vou levar": "Não",
+              "nao vou levar exames": "Não", "ainda nao sei": "Não sei"},
+    "exam_kind": {"uma radiografia": "Radiografia", "uma tomografia": "Tomografia"},
 }
 
 
@@ -65,6 +79,9 @@ class Atendimento:
         self.horarios = ()
         self.escolha = None
         self.dia_atual = 0
+        self._entrada_lock = RLock()
+        self._vez = 0
+        self._audios_recebidos = set()
 
     def perguntar(self):
         opcoes = ROTULOS[self.etapa]
@@ -134,7 +151,50 @@ class Atendimento:
                 "Você confirma o agendamento? Pode dizer confirmo ou corrigir.")
         return par(fala, opcoes=("Confirmar", "Corrigir"))
 
+    def receber_audio_triagem(self, evento, audio, *, modelo):
+        """O receptor fornece o ID da mensagem e os bytes da própria sessão."""
+        if not isinstance(evento, str) or not evento.strip():
+            raise ValueError("Áudio sem identificador de mensagem")
+        with self._entrada_lock:
+            if evento in self._audios_recebidos or self.etapa not in (*ROTULOS, "aguardando_paciente"):
+                return []
+            self._audios_recebidos.add(evento)
+            if self.etapa == "aguardando_paciente":
+                return self.receber("Oi")
+            vez = self._vez
+        try:
+            fala = transcrever(audio, modelo=modelo)
+        except AudioIncompreensivel:
+            fala = ""
+        except EscutaIndisponivel:
+            with self._entrada_lock:
+                if self._vez != vez:
+                    return []
+                return par("A escuta está indisponível agora. Você pode tentar por voz mais tarde ou responder por texto.")
+        with self._entrada_lock:
+            if self._vez != vez:
+                return []
+            chave = normalizar(fala)
+            if chave.startswith("eu "):
+                chave = chave[3:]
+            opcoes = {normalizar(opcao) for opcao in ROTULOS[self.etapa]}
+            escolha = FRASES_DA_TRIAGEM[self.etapa].get(chave, chave)
+            comandos = {"corrigir", "quero corrigir", "voltar"}
+            if self.etapa == "modo":
+                comandos.update(("voz", "texto"))
+            if normalizar(escolha) not in opcoes and escolha not in comandos:
+                pergunta, quadro = self.perguntar()
+                return [Mensagem("audio", "Não entendi sua resposta. " + pergunta.texto), quadro]
+            return self.receber(escolha)
+
     def receber(self, entrada):
+        with self._entrada_lock:
+            saida = self._receber(entrada)
+            if saida:
+                self._vez += 1
+            return saida
+
+    def _receber(self, entrada):
         chave = normalizar(entrada)
         if not chave:
             return []
