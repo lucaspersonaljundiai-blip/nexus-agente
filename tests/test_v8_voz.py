@@ -30,7 +30,7 @@ class VozV8(unittest.TestCase):
         for valor in ("Oi", "voz", "confirmar"):
             nia.receber(valor)
         fala = nia.receber("Manutenção do aparelho")[0].texto
-        self.assertEqual(fala, "Você escolheu manutenção do aparelho. Diga confirmar ou trocar.")
+        self.assertEqual(fala, "A opção que você escolheu foi manutenção do aparelho. Diga confirmar ou trocar.")
         nia.receber("trocar")
         self.assertNotIn("motive", nia.respostas)
         for evento, frase in enumerate(("Clareamento", "Confirmar", "Retorno", "Confirmar",

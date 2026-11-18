@@ -1,5 +1,6 @@
 """Narra o texto do atendimento com as gravações da NIA e síntese local em português."""
 from functools import lru_cache
+from hashlib import sha256
 from io import BytesIO
 import json
 import os
@@ -83,6 +84,20 @@ def numeros_por_extenso(fala):
     return re.sub(r"(?<![\w.,])\d{1,4}(?![\w]|[.,]\d)", expandir, fala)
 
 
+def aplicar_timbre(timbre, entrada, trecho):
+    """Usa o mesmo ruído inicial ao renderizar novamente uma fala no mesmo dispositivo."""
+    import torch
+
+    dispositivo = torch.device(timbre.device)
+    semente = int.from_bytes(sha256(trecho.encode()).digest()[:8], "little")
+    gpus = [dispositivo.index if dispositivo.index is not None else torch.cuda.current_device()] if dispositivo.type == "cuda" else []
+    with torch.random.fork_rng(devices=gpus):
+        torch.random.default_generator.manual_seed(semente)
+        if gpus:
+            torch.cuda.default_generators[gpus[0]].manual_seed(semente)
+        return timbre.generate(entrada)
+
+
 def sintetizar(fala):
     if not isinstance(fala, str) or not fala.strip() or "\0" in fala:
         raise ValueError("Fala vazia ou inválida")
@@ -110,7 +125,7 @@ def sintetizar(fala):
                         base = parte.audio.detach().cpu().numpy()
                         temporario.writeframes((base.clip(-1, 1) * 32767).round().astype("<i2").tobytes())
                 entrada.seek(0)
-                forma = timbre.generate(entrada)
+                forma = aplicar_timbre(timbre, entrada, trecho)
                 amostras = forma.detach().cpu().flatten().clamp(-1, 1).mul(32767).round().short()
                 arquivo.writeframesraw(amostras.numpy().astype("<i2", copy=False).tobytes())
     return converter(onda.getvalue(), "wav", "ogg")

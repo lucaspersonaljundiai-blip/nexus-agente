@@ -89,7 +89,7 @@ class Escuta(unittest.TestCase):
 
     def test_troca_e_confirma_por_audio_apos_toque(self):
         saida = self.nia.receber("Limpeza")
-        self.assertEqual(saida[0].texto, "Você escolheu limpeza. Diga confirmar ou trocar.")
+        self.assertEqual(saida[0].texto, "A opção que você escolheu foi limpeza. Diga confirmar ou trocar.")
         self.assertEqual(saida[1].opcoes, ("Confirmar", "Trocar"))
         with patch("scripts.v8_atendimento.transcrever", side_effect=[
                 "Não, talvez", "Trocar", "Quero uma avaliação", "Confirmar"]):
@@ -128,6 +128,6 @@ class Escuta(unittest.TestCase):
         print(f"Amostra sintética inicial: etapa {self.nia.etapa}.")
         self.assertEqual(self.nia.resposta_pendente, "Limpeza", msg=(saida[0].texto, detalhe))
         self.assertNotIn("motive", self.nia.respostas)
-        self.assertEqual(saida[0].texto, "Você escolheu limpeza. Diga confirmar ou trocar.")
+        self.assertEqual(saida[0].texto, "A opção que você escolheu foi limpeza. Diga confirmar ou trocar.")
         self.nia.receber("confirmar")
         self.assertEqual(self.nia.respostas["motive"], "Limpeza")

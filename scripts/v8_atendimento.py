@@ -106,7 +106,7 @@ class Atendimento:
             elif self.etapa == "modo":
                 descricao = f"Você escolheu conversar {escolha.lower()}."
             else:
-                descricao = f"Você escolheu {escolha.lower()}."
+                descricao = f"A opção que você escolheu foi {escolha.lower()}."
             return par(descricao + " Diga confirmar ou trocar.", opcoes=("Confirmar", "Trocar"))
         opcoes = self.opcoes[self.etapa]
         fala = FALAS[self.etapa]
