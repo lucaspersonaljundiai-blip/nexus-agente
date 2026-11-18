@@ -123,14 +123,27 @@ def inspect(packet):
                 missing.add("pre_offer_evidence_missing")
             elif present[stage][0] > offer_at:
                 inconsistencies.add("offer_precedes_required_step")
-        exam = present.get("exams_answer")
-        if exam and exam[1].get("choice") in ("1", "yes"):
-            for step in ("exam_kind_text", "exam_kind_audio", "exam_kind_answer"):
-                if not observed(step):
-                    missing.add("conditional_question_evidence_missing")
-                elif present[step][0] > offer_at:
-                    inconsistencies.add("offer_precedes_conditional_answer" if step == "exam_kind_answer"
-                                        else "offer_precedes_required_step")
+        # A recorded exams_answer without its choice cannot establish whether
+        # the conditional exam-kind question was required. Accept canonical
+        # button codes and explicit sanitized labels; never infer "no".
+        if observed("exams_answer"):
+            choice = present["exams_answer"][1].get("choice")
+            choice = choice.strip().casefold() if isinstance(choice, str) else None
+            if choice not in ("1", "2", "3", "yes", "sim", "no", "não", "nao",
+                              "unknown", "não sei", "nao sei"):
+                missing.add("exams_choice_missing_or_invalid")
+            elif choice in ("1", "yes", "sim"):
+                for step in ("exam_kind_text", "exam_kind_audio", "exam_kind_answer"):
+                    if not observed(step):
+                        missing.add("conditional_question_evidence_missing")
+                    elif present[step][0] > offer_at:
+                        inconsistencies.add("offer_precedes_conditional_answer" if step == "exam_kind_answer"
+                                            else "offer_precedes_required_step")
+                if observed("exam_kind_answer"):
+                    kind = present["exam_kind_answer"][1].get("choice")
+                    kind = kind.strip().casefold() if isinstance(kind, str) else None
+                    if kind not in ("1", "2", "3", "radiografia", "tomografia", "outro"):
+                        missing.add("exam_kind_choice_missing_or_invalid")
         if not observed("availability"):
             missing.add("availability_evidence_missing")
         elif present["availability"][0] > offer_at:
