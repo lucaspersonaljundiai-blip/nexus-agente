@@ -101,3 +101,13 @@ Após cada resposta, inclusive um toque em botão, a NIA deve dizer em voz alta 
 A pessoa deve ouvir também como corrigir uma escolha feita por engano. Exemplo: “Você escolheu limpeza. Se tocou por engano, diga ‘corrigir’.” Ao pedir correção, a pessoa pode refazer a escolha sem reiniciar o atendimento. A NIA confirma por voz a resposta corrigida e usa essa resposta nas etapas seguintes e no resumo.
 
 Critério de aceite: no WhatsApp, uma pessoa seleciona de propósito a opção errada, identifica o erro só pelo áudio, corrige a escolha e ouve a nova confirmação. Verificar que apenas a escolha corrigida aparece no resumo.
+
+### Escolha entre Modo Voz e Modo Texto
+
+O paciente inicia a conversa. A primeira resposta da NIA oferece a escolha em áudio e depois em texto: “Olá, eu sou a NIA. Você prefere conversar por voz ou por texto? Pode me mandar um áudio dizendo ‘por voz’ ou ‘por texto’.” Aceitar a escolha falada desde essa primeira pergunta. A pessoa escolhe por preferência, sem precisar explicar o motivo.
+
+No Modo Voz, aceitar mensagens de áudio em linguagem natural em todas as etapas. Falar uma pergunta por vez, dizer as opções, repetir com contexto a resposta registrada e aceitar pedidos falados para repetir ou corrigir. Na escolha de horário, ler a data e os horários livres daquele dia e permitir ouvir outro dia, repetir as opções ou escolher um horário falando. Nenhuma etapa exige ler, digitar ou tocar num botão de opção ou de confirmação da NIA.
+
+Antes de reservar, narrar o resumo atualizado e perguntar se a pessoa confirma aquele agendamento. Aceitar uma confirmação verbal inequívoca dada em resposta a esse resumo. Um “sim” anterior, por exemplo sobre levar exames, vale apenas para aquela pergunta. Se o áudio estiver ambíguo ou incompreensível, pedir esclarecimento antes de avançar. Depois de verificar a reserva, comunicar o resultado por voz. Se a pessoa preferir Modo Texto, seguir com as mensagens e opções na tela.
+
+Critério de aceite: uma pessoa inicia por áudio, escolhe o Modo Voz por áudio, corrige uma resposta, escolhe dia e horário e confirma a reserva falando, sem usar os botões de resposta da NIA. Validar também o caminho de texto e que uma resposta ambígua ao resumo não cria reserva. Requisito para a próxima versão, pendente de implementação.
