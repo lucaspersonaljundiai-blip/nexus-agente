@@ -17,7 +17,7 @@ class ConditionalExamNoRegression(unittest.TestCase):
                     "occurred_at_utc": (datetime(2026, 11, 17, 19, 0, tzinfo=timezone.utc)
                                          + timedelta(seconds=i)).isoformat(),
                     "outcome": "observed"}
-            if stage.endswith("_audio"):
+            if stage.endswith("_audio") or stage in ("presentation_image", "patient_confirmation"):
                 item["delivery_status"] = "delivered"
             if stage == "motive_answer":
                 item["choice"] = "1"
