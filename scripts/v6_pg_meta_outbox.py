@@ -113,6 +113,10 @@ class V6PgMetaOutbox:
                 and type(offer[3]) is str
                 and _DIGEST.fullmatch(offer[3]) is not None)
 
+    def receipt_available(self, offer_ref):
+        with self._tx() as cur:
+            return self._run_and_offer(cur, offer_ref=offer_ref, kind='RECEIPT')
+
     def claim_once(self, *, offer_ref, message_ref, menu_kind,
                    payload_digest):
         """One durable commit BEFORE any Meta HTTP request."""

@@ -36,6 +36,7 @@ def build_flow(runtime, root):
     if is_v8_run(runtime.config.run_id):
         with closing(runtime.connect()) as conn, conn.cursor() as cur:
             cur.execute('SELECT 1 FROM nexus_v7_test.medical_approvals LIMIT 0')
+            cur.execute('SELECT delivery_state FROM nexus_v7_test.outbox LIMIT 0')
     wire = V7PrivateQuestionSender(runtime=runtime,root=root,enabled=True)
     # Complete the upload check before START or the first patient message.
     for asset in (wire.image,*wire.audios.values()):
@@ -60,14 +61,14 @@ def drive(flow, *, sleep=time.sleep, emit=print):
             last = result
         if result == 'V7_COMPLETE':
             return 'V7_COMPLETE_META_ACCEPTED'
-        if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION',
+        if result in ('WAITING_OR_HELD','WAITING_AUDIO_DELIVERY','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION',
                       'V8_WAITING_MEDICAL_APPROVAL'):
             # A reply may already have advanced the conversation since tick_once().
             if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().stage in ('held', 'stopped', 'human'):
                 return 'V7_INTAKE_HELD_NO_RETRY'
             sleep(2)
         # The last answer can commit between tick_once's snapshot and send_next.
-        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED','READY'):
+        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED','BOOKING_VERIFIED','READY'):
             return 'V7_PHASE_HELD_NO_RETRY'
     return 'V7_TEST_WINDOW_ENDED'
 

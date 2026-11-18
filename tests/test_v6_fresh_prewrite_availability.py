@@ -89,6 +89,21 @@ class V6PrewriteAvailabilityTests(unittest.TestCase):
                 self.intent, calendar_id="different@example.com")))
         self.assertEqual(self.read_count[0], 0)
 
+    def test_prewrite_uses_the_second_day_selected_slot(self):
+        second = replace(self.slot, slot_id='second-day', start=self.slot.start+timedelta(days=1),
+                         end=self.slot.end+timedelta(days=1))
+        options = self.offer.options + ((second.slot_id,second.start.isoformat()),)
+        snapshot = replace(self.snapshot, offer=replace(self.offer, options=options),
+                           selected_slot=second.slot_id)
+        request = replace(self.req, slot_id=second.slot_id)
+        intent = replace(self.intent, start=second.start, end=second.end)
+        guard = V6FinalSlotReadAuthority(trusted_slot=self.slot, additional_slots=(second,),
+            calendar_id=self.intent.calendar_id, clock=lambda:self.now, read_busy_fresh=self.reader,
+            local_authority=lambda *_:True)
+        self.assertFalse(guard(request,snapshot,self.intent))
+        self.assertTrue(guard(request,snapshot,intent))
+        self.assertEqual(self.read_count[0],1)
+
     def test_local_revocation_before_and_after_read(self):
         self.permission[0] = False
         self.assertFalse(self.authority()(self.req, self.snapshot, self.intent))

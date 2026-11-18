@@ -16,7 +16,7 @@ from .v6_pg_meta_outbox import V6PgMetaOutbox
 from .v6_meta_test_transport import (
     V6MetaTestTransport, V6MetaSendResult, booking_receipt_payload,
 )
-from .v6_meta_outbound_payload import build_v6_meta_button_payload
+from .v6_meta_outbound_payload import build_v6_meta_button_payload, build_v8_meta_slot_list
 from .v6_reused_menus import build_v6_slot_menu
 from .v6_whatsapp_confirmation import build_confirmation_menu
 
@@ -108,7 +108,8 @@ class V6PrivateMenuSender:
                     datetime.fromisoformat(selected[0]), recipient=self._recipient)
                 proof = current.confirmation_event_digest
             if kind != "RECEIPT":
-                payload = build_v6_meta_button_payload(
+                builder = build_v8_meta_slot_list if draft['kind'] == 'list' and kind == 'SLOT' else build_v6_meta_button_payload
+                payload = builder(
                     draft, recipient=self._recipient,
                     allowed_recipient=self._recipient)
             # HMAC stable identity: distinct selected event => distinct phase
@@ -138,9 +139,11 @@ class V6PrivateMenuSender:
                 # the final database check and the bounded provider POST.
                 attempted[0] = True
                 try:
-                    return (self._meta.send_receipt_once(payload)
-                            if kind == "RECEIPT"
-                            else self._meta.send_once(payload))
+                    if kind == 'RECEIPT':
+                        return self._meta.send_receipt_once(payload)
+                    if kind == 'SLOT' and payload['interactive']['type'] == 'list':
+                        return self._meta.send_slot_list_once(payload)
+                    return self._meta.send_once(payload)
                 except Exception:
                     return V6MetaSendResult("UNKNOWN")
             response = self._outbox.send_under_fence_once(

@@ -16,6 +16,7 @@ from nexus_integrado.nexus_adaptacao.channel_presentation import (
     MenuChoice, plan_interactive_menu,
 )
 from .v6_reused_menus import V6Offer, _valid
+from .v8_solo_medical_approval import is_v8_run
 from .v6_whatsapp_choice_intake import (
     inspect_v6_choice, V6VerifiedChoice, V6IntakeRejected,
 )
@@ -84,6 +85,10 @@ def build_confirmation_menu(offer: V6Offer, selected_slot: str,
         shown = brasilia.strftime(fmt)
     except (ValueError, TypeError, StopIteration, OverflowError):
         raise V6IntakeRejected("V6 confirmation unavailable") from None
+    if is_v8_run(offer.run_id):
+        return plan_interactive_menu(
+            f"Horário escolhido\n{brasilia:%d/%m/%Y às %H:%M} (horário de Brasília).",
+            (MenuChoice(token, "Confirmar horário"),))
     return plan_interactive_menu(
         f"Confirme: {shown} (horário de Brasília). Ainda não foi agendado.",
         (MenuChoice(token, "Confirmar horario"),))

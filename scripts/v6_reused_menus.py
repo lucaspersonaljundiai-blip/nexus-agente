@@ -12,12 +12,14 @@ from datetime import datetime
 import hashlib
 import hmac
 import re
+from zoneinfo import ZoneInfo
 
 from nexus_integrado.nexus_adaptacao import nia_home_menu
 from nexus_integrado.nexus_adaptacao.channel_presentation import (
     MenuChoice, plan_interactive_menu, validate_menu_reply,
 )
 from nexus_integrado.nexus_adaptacao.family_pilot_buttons import format_slot_label
+from .v8_solo_medical_approval import is_v8_run
 
 _RUN = re.compile(r"nia-v6-[a-z0-9][a-z0-9-]{4,80}\Z")
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
@@ -74,10 +76,33 @@ def build_v6_slot_menu(offer: V6Offer, *, digest_key: bytes,
                        body="Escolha um horário de teste. Nada foi confirmado."):
     """Build the existing NEXUS interactive layout, without sending it."""
     _valid(offer, digest_key)
+    if is_v8_run(offer.run_id):
+        return _build_day_sections(offer, digest_key)
     choices = tuple(MenuChoice(_choice_id(offer, slot, digest_key),
                                 format_slot_label(label))
                     for slot, label in offer.options)
     return plan_interactive_menu(body, choices)
+
+
+def _build_day_sections(offer, digest_key):
+    brasilia = ZoneInfo('America/Sao_Paulo')
+    slots = []
+    for slot, stamp in offer.options:
+        start = datetime.fromisoformat(stamp)
+        if start.utcoffset() is None or start.second or start.microsecond:
+            raise ValueError('A data e o minuto do horário são obrigatórios')
+        slots.append((start.astimezone(brasilia), slot))
+    by_day = {}
+    for start, slot in sorted(slots):
+        rows = by_day.setdefault(start.strftime('%d/%m/%Y'), [])
+        rows.append({'id': _choice_id(offer, slot, digest_key),
+                     'title': start.strftime('%H:%M')})
+    sections = [{'title': day, 'rows': rows} for day, rows in by_day.items()]
+    blocks = ['\n'.join([day, *(r['title'] for r in rows)]) for day, rows in by_day.items()]
+    return {'kind': 'list', 'body': 'Horários livres (Brasília)\n\n' + '\n\n'.join(blocks),
+            'button': 'Escolher horário', 'sections': sections,
+            'choice_ids': [row['id'] for rows in by_day.values() for row in rows],
+            'does_not_confirm': True, 'send_performed': False, 'booking_performed': False}
 
 
 def resolve_v6_slot_choice(offer: V6Offer, choice_id: str, *,

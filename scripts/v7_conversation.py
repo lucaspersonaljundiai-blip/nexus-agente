@@ -1,5 +1,6 @@
 """V7 step-by-step conversation; pure transitions, no provider authority."""
 from dataclasses import dataclass, replace
+import re
 from .v6_intake_sequence import QUESTIONS
 
 WELCOME = ('Olá! Eu sou a NIA, assistente virtual. Vamos fazer um agendamento '
@@ -16,6 +17,7 @@ class Conversation:
     prompt_revision: int | None = None
     deferred_choice: str | None = None
     answers: tuple = ()
+    greeting_digest: str | None = None
 
     @property
     def ready(self):
@@ -44,23 +46,36 @@ def pending(state, *, welcome=WELCOME):
                    QUESTIONS[state.stage][0] if state.phase == 'text' else '')
 
 
-def _advance(state, choice):
+def _advance(state, choice, *, audio_first=False):
     options = QUESTIONS[state.stage][1]
     value = options[int(choice) - 1]
     stage = {'motive': 'visit', 'visit': 'exams',
              'exams': 'exam_kind' if value == 'sim' else 'ready',
              'exam_kind': 'ready'}[state.stage]
-    return replace(state, stage=stage, phase='text', revision=state.revision + 1,
+    phase = 'audio' if audio_first and state.audio_enabled and stage != 'ready' else 'text'
+    return replace(state, stage=stage, phase=phase, revision=state.revision + 1,
                    prompt_revision=None, deferred_choice=None,
                    answers=state.answers + ((state.stage, value),))
 
 
-def acknowledge(state, *, revision, outcome):
+def acknowledge(state, *, revision, outcome, audio_first=False):
     if type(revision) is not int or revision != state.revision or pending(state) is None:
         return state
     if outcome != 'accepted':
         return replace(state, stage='held', phase='text', revision=state.revision + 1,
                        deferred_choice=None)
+    if audio_first:
+        if state.stage == 'welcome':
+            if state.phase == 'image':
+                return replace(state, phase='audio' if state.audio_enabled else 'text',
+                               revision=state.revision + 1)
+            if state.phase == 'text':
+                return replace(state, stage='motive', phase='audio' if state.audio_enabled else 'text',
+                               revision=state.revision + 1)
+        if state.phase == 'audio':
+            return replace(state, phase='text', revision=state.revision + 1)
+        return replace(state, phase='waiting', prompt_revision=state.revision,
+                       revision=state.revision + 1)
     if state.stage == 'welcome':
         if state.phase == 'image':
             return replace(state, phase='text', revision=state.revision + 1)
@@ -75,7 +90,7 @@ def acknowledge(state, *, revision, outcome):
     return replace(state, phase='waiting', revision=state.revision + 1)
 
 
-def answer(state, *, prompt_revision, choice):
+def answer(state, *, prompt_revision, choice, audio_first=False):
     # A fast response may arrive while the matching question's audio is pending.
     # Retain the first valid choice; never let the next question overtake audio.
     if (type(prompt_revision) is not int or prompt_revision != state.prompt_revision
@@ -85,7 +100,7 @@ def answer(state, *, prompt_revision, choice):
         return state
     if state.phase == 'audio':
         return replace(state, deferred_choice=choice)
-    return _advance(state, choice)
+    return _advance(state, choice, audio_first=audio_first)
 
 
 def stop(state, *, human=False):
@@ -99,13 +114,15 @@ def to_dict(state):
 
 
 def from_dict(data):
-    if type(data) is not dict or set(data) != set(Conversation.__dataclass_fields__):
+    if type(data) is not dict or set(data) | {'greeting_digest'} != set(Conversation.__dataclass_fields__):
         raise ValueError('Invalid persisted conversation')
     data = dict(data)
     data['answers'] = tuple(tuple(row) for row in data['answers'])
     state = Conversation(**data)
     if (type(state.revision) is not int or state.revision < 0
             or type(state.audio_enabled) is not bool
+            or state.greeting_digest is not None and (
+                type(state.greeting_digest) is not str or not re.fullmatch(r'[0-9a-f]{64}',state.greeting_digest))
             or state.prompt_revision is not None and (
                 type(state.prompt_revision) is not int or state.prompt_revision < 0)
             or any(len(row) != 2 or row[0] not in QUESTIONS

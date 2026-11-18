@@ -39,6 +39,7 @@ class PgConversationTests(unittest.TestCase):
                 conn.execute('CREATE ROLE nexus_v6_runtime NOLOGIN')
             conn.execute((ROOT/'migrations/v6_independent_test_schema.sql').read_text())
             conn.execute((ROOT/'migrations/v7_conversation.sql').read_text())
+            conn.execute((ROOT/'migrations/v8_solo_audio_delivery.sql').read_text())
             conn.execute('GRANT USAGE ON SCHEMA nexus_v6_test TO nexus_v6_runtime')
             conn.execute('GRANT EXECUTE ON FUNCTION nexus_v6_test.locked_run_state(TEXT) TO nexus_v6_runtime')
 
@@ -120,6 +121,42 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(ingress.receive(raw,'sha256='+'0'*64),'DENIED')
         self.assertEqual(self.store.snapshot(),before)
         self.assertEqual(self.calls,[])
+
+    def test_v8_waits_for_greeting_and_delivery_of_its_own_audio(self):
+        run = 'nia-v6-v7-v8-disposable'
+        self.sql('INSERT INTO nexus_v6_test.runs (run_id,clinic_id,calendar_id,opens_at,closes_at,'
+                 'authority_until,fence_state,relay_enabled,consent_current,calendar_exclusive) '
+                 'SELECT %s,clinic_id,calendar_id,opens_at,closes_at,authority_until,fence_state,'
+                 'relay_enabled,consent_current,calendar_exclusive FROM nexus_v6_test.runs WHERE run_id=%s',
+                 (run, RUN))
+        self.store = V7PgConversation(self.connect, run_id=run, clinic_id=CLINIC,
+            sender_digest=DIGEST, digest_key=KEY, current_authority=lambda:True, enabled=True)
+        self.assertEqual(self.store.provision_once(), 'PROVISIONED')
+        self.assertEqual(self.send(), 'WAITING_OR_HELD')
+        greeting = self.reply('Oi', event_id='wamid.greeting')
+        self.assertEqual(self.receive(greeting), 'GREETING_COMMITTED')
+        self.assertEqual(self.receive(greeting), 'GREETING_REPLAY')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls, [('welcome','image'), ('welcome','audio')])
+        self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
+        ingress = V7QuestionnaireIngress(store=self.store, app_secret=SECRET, phone_id='123456', sender=SENDER)
+
+        def status(message_id):
+            item = {'id':message_id, 'status':'delivered', 'timestamp':str(int(time.time())),
+                    'recipient_id':SENDER}
+            value = {'messaging_product':'whatsapp', 'metadata':{'phone_number_id':'123456'},
+                     'statuses':[item]}
+            entry = {'id':'3490306064464716', 'changes':[{'field':'messages', 'value':value}]}
+            raw = json.dumps({'object':'whatsapp_business_account', 'entry':[entry]}).encode()
+            return ingress.receive(raw, 'sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest())
+
+        self.assertEqual(status('wamid.prompt1'), 'STATUS_COMMITTED')  # the image
+        self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
+        self.assertEqual(status('wamid.prompt2'), 'STATUS_COMMITTED')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls[-1], ('welcome','text'))
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(0,)])
 
     def test_rapid_answer_persists_then_audio_precedes_next_question(self):
         self.first_question()

@@ -95,18 +95,23 @@ class V6PrivateSoloRuntime:
             digest_key=self.digest_key,private_send_authority=lambda *args:self.authority.current(),enabled=True)
         sender=V6PrivateMenuSender(offers=offers,outbox=outbox,meta=meta,digest_key=self.digest_key,
             allowed_recipient=c.recipient,clock=clock,operator_authority=lambda *args:self.authority.current(),enabled=True)
+        primary, *additional = c.slots(b)
+        slots = {slot.slot_id: slot for slot in (primary, *additional)}
         def intent(req):
-            if (req.run_id,req.clinic_id,req.slot_id)!=(c.run_id,b['clinic_id'],c.slot_id):raise ValueError()
+            if (req.run_id,req.clinic_id)!=(c.run_id,b['clinic_id']) or req.slot_id not in slots:raise ValueError()
+            slot = slots[req.slot_id]
             return WriteIntent(b['clinic_id'],b['calendar_id'],b['professional_id'],b['unit_id'],
-                req.run_id+':'+req.operation_ref,req.operation_ref,'create',c.start,c.end)
+                req.run_id+':'+req.operation_ref,req.operation_ref,'create',slot.start,slot.end)
         def local(req,snapshot,*args):
             return (self.authority.current() and snapshot.offer.offer_ref==c.offer_ref
-                    and (req.run_id,req.clinic_id,req.slot_id)==(c.run_id,b['clinic_id'],c.slot_id)
+                    and (req.run_id,req.clinic_id)==(c.run_id,b['clinic_id']) and req.slot_id in slots
+                    and any(slot.slot_id==req.slot_id for slot in c.available_slots(b,(),now=self.clock()))
                     and (not is_v8_run(c.run_id) or approval_recorded(self.connect, snapshot)))
-        fresh=V6FinalSlotReadAuthority(trusted_slot=c.slot(b),calendar_id=b['calendar_id'],clock=clock,
-            read_busy_fresh=self.google.busy,local_authority=local)
+        fresh=V6FinalSlotReadAuthority(trusted_slot=primary,calendar_id=b['calendar_id'],clock=clock,
+            read_busy_fresh=self.google.busy,local_authority=local,additional_slots=tuple(additional))
         candidate=CalendarWriteCandidate(grant,transport=self.google,clock=clock,
-            prewrite_check=lambda i:self.authority.current() and (i.start,i.end)==(c.start,c.end))
+            prewrite_check=lambda i:self.authority.current() and
+                any((i.start,i.end)==(slot.start,slot.end) for slot in slots.values()))
         self.executor=V6ConfirmedPrivateExecutor(offer_store=offers,ledger=ledger,gate=self.gate(False),candidate=candidate,
             intent_for_request=intent,professional_authority=local,offer_ref=c.offer_ref,final_slot_authority=fresh,enabled=True)
         pilot=self.pilot=V6PrivatePilotComposition(run_controller=controller,offer_store=offers,ingress=ingress,
@@ -132,25 +137,46 @@ class V6PrivateSoloRuntime:
             return 'DENIED_LINE_UNVERIFIED'
         return self.host.start_once()
 
+    def offer_availability(self):
+        c,b=self.config,self.binding
+        starts = [start for _,start,_ in c.intervals]
+        ends = [end for _,_,end in c.intervals]
+        return self.google.busy(b['calendar_id'],b['professional_id'],b['unit_id'],min(starts),max(ends))
+
     def issue_offer_once(self):
         c,b=self.config,self.binding
-        evidence=self.google.busy(b['calendar_id'],b['professional_id'],b['unit_id'],c.start,c.end)
+        evidence=self.offer_availability()
         # BUSY never generates a slot. Only the explicitly configured test slot
         # registry/rules above may be offered, and existing blockers deny it.
-        if evidence.blockers:return 'DENIED_BUSY'
-        expires=min(self.clock()+timedelta(minutes=9),c.closes_at-timedelta(seconds=60))
-        offer=V6Offer(c.run_id,b['clinic_id'],self.sender_digest,c.offer_ref,expires,((c.slot_id,c.start.isoformat()),))
+        now = self.clock()
+        v8 = is_v8_run(c.run_id)
+        if v8:
+            expires = now + timedelta(seconds=300)
+            if expires > c.closes_at - timedelta(seconds=60):
+                return 'DENIED_SHORT_WINDOW'
+            free = c.available_slots(b,evidence.blockers,now=now)
+            if not free:
+                return 'DENIED_BUSY'
+            options = tuple((slot.slot_id, slot.start.isoformat()) for slot in free)
+        else:
+            if evidence.blockers:return 'DENIED_BUSY'
+            expires = min(now+timedelta(minutes=9),c.closes_at-timedelta(seconds=60))
+            options = ((c.slot_id,c.start.isoformat()),)
+        offer=V6Offer(c.run_id,b['clinic_id'],self.sender_digest,c.offer_ref,expires,options)
         def approval(approved_offer):
             try:
                 evidence.require_fresh(now=self.clock(),max_age=timedelta(seconds=5))
-                return approved_offer==offer and self.authority.current() and c.eligible(b,now=self.clock())
+                return (approved_offer==offer and self.authority.current()
+                        and (options==tuple((s.slot_id,s.start.isoformat()) for s in
+                            c.available_slots(b,evidence.blockers,now=self.clock())) if v8
+                            else c.eligible(b,now=self.clock())))
             except Exception:return False
         return self.pilot.issue_offer_once(offer,digest_key=self.digest_key,fresh_availability_approval=approval)
 
-    def tick_once(self):
+    def tick_once(self, *, defer_receipt=False):
         snapshot=self.offers.current(self.config.offer_ref)
         req=confirmed_request(snapshot)
-        if req is None:return self.host.tick_once()
+        if req is None:return self.host.tick_once(defer_receipt=defer_receipt)
         # The admission gate's lease evidence must be real, not a literal True.
         # Hold a private outer lease across the host tick; the existing booking
         # coordinator still creates/checks its own exact per-operation lease.
@@ -159,7 +185,7 @@ class V6PrivateSoloRuntime:
             with self.ledger.provider_lease(req) as lease:
                 verified=self.ledger.provider_lease_active_under_lock(req,lease)
                 self.executor._gate=self.gate(verified)
-                return self.host.tick_once()
+                return self.host.tick_once(defer_receipt=defer_receipt)
         finally:
             self.executor._gate=replace(self.executor._gate,lease_valid_verified=False)
 

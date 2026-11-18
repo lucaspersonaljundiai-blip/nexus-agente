@@ -5,6 +5,7 @@ the new schema/assets and inject a current V6 booking runtime for a NEW run.
 The completed V6 booking is never reopened or used as a new offer.
 """
 from contextlib import closing
+from datetime import timedelta
 from .v7_pg_conversation import V7PgConversation
 from .v8_solo_medical_approval import approval_recorded, is_v8_run
 
@@ -34,6 +35,10 @@ class V7PrivateFlow:
         self.runtime, self.conversation, self.wire = runtime, conversation, wire
         runtime.pilot._menu_sender.bind_confirmation_context(self._confirmation_context)
 
+    @property
+    def audio_first(self):
+        return is_v8_run(self.runtime.config.run_id)
+
     def _confirmation_context(self, offer):
         if (offer.offer.run_id != self.runtime.config.run_id
                 or offer.offer.offer_ref != self.runtime.config.offer_ref
@@ -56,7 +61,11 @@ class V7PrivateFlow:
         if not state.ready:
             return self.conversation.send_next(send=self.wire.send,
                                                media_permitted=self.wire.media_permitted)
-        for phase in ('lookup_text','lookup_audio'):
+        if self.audio_first:
+            audio = self._before_text('lookup_audio', lambda: True)
+            if audio is not None:
+                return audio
+        for phase in (('lookup_text',) if self.audio_first else ('lookup_text','lookup_audio')):
             if self.conversation.auxiliary_state(phase)!='ACCEPTED':
                 return self._auxiliary(phase,lambda:True)
         # Availability and TTL start here, after the final valid answer.
@@ -66,6 +75,19 @@ class V7PrivateFlow:
         offer = (self.runtime.offers.current(ref)
                  or self.runtime.offers.confirmed_for_receipt(ref))
         if offer is None:
+            if self.audio_first:
+                if self._menu_state('SLOT') is not None:
+                    return 'V7_OFFER_EXPIRED'
+                r = self.runtime
+                if r.clock()+timedelta(minutes=6) > r.config.closes_at:
+                    return 'V8_OFFER_WINDOW_TOO_SHORT'
+                if self.conversation.auxiliary_state('slots_audio') is None:
+                    busy = r.offer_availability()
+                    if not r.config.available_slots(r.binding,busy.blockers,now=r.clock()):
+                        return 'V7_OFFER_HELD_NO_SEND'
+                audio = self._before_text('slots_audio', lambda: True)
+                if audio is not None:
+                    return audio
             if self.runtime.issue_offer_once() != 'ISSUED':
                 return 'V7_OFFER_HELD_NO_SEND'
             offer = self.runtime.offers.current(ref)
@@ -78,7 +100,7 @@ class V7PrivateFlow:
             return self.runtime.tick_once()
         if slot_state!='ACCEPTED':
             return 'V7_SLOT_TEXT_HELD'
-        if self.conversation.auxiliary_state('slots_audio')!='ACCEPTED':
+        if not self.audio_first and self.conversation.auxiliary_state('slots_audio')!='ACCEPTED':
             return self._auxiliary('slots_audio',lambda:self._menu_state('SLOT')=='ACCEPTED')
         offer = self.runtime.offers.current(ref) or self.runtime.offers.confirmed_for_receipt(ref)
         if offer is None:
@@ -89,10 +111,14 @@ class V7PrivateFlow:
         if confirm_state is None:
             if offer.state!='SELECTED':
                 return 'V7_SUMMARY_TEXT_MISSING_HOLD'
+            if self.audio_first:
+                audio = self._before_text('summary_audio', lambda: self.runtime.offers.current(ref) == offer)
+                if audio is not None:
+                    return audio
             return self.runtime.tick_once()
         if confirm_state!='ACCEPTED':
             return 'V7_SUMMARY_TEXT_HELD'
-        if self.conversation.auxiliary_state('summary_audio')!='ACCEPTED':
+        if not self.audio_first and self.conversation.auxiliary_state('summary_audio')!='ACCEPTED':
             return self._auxiliary('summary_audio',lambda:self._menu_state('CONFIRM')=='ACCEPTED')
         if offer.state!='CONFIRMED':
             return 'V7_WAITING_CONFIRMATION'
@@ -109,10 +135,22 @@ class V7PrivateFlow:
         if receipt is None:
             # Existing runtime creates/reads back at most one booking and only
             # then sends its final receipt. No welcome sidecar is invoked.
+            if self.audio_first:
+                outbox = self.runtime.pilot._menu_sender._outbox
+                if not outbox.receipt_available(ref):
+                    return self.runtime.tick_once(defer_receipt=True)
+                audio = self._before_text('confirmed_audio', lambda: outbox.receipt_available(ref))
+                if audio is not None:
+                    return audio
+                return self.runtime.pilot.send_booking_receipt_once(ref)
             return self.runtime.tick_once()
         if receipt!='ACCEPTED':
             return 'V7_FINAL_RECEIPT_HELD'
-        for phase in ('confirmed_audio','end_text','end_audio'):
+        if self.audio_first:
+            audio = self._before_text('end_audio', lambda: self._menu_state('RECEIPT')=='ACCEPTED')
+            if audio is not None:
+                return audio
+        for phase in (('end_text',) if self.audio_first else ('confirmed_audio','end_text','end_audio')):
             if self.conversation.auxiliary_state(phase)!='ACCEPTED':
                 return self._auxiliary(phase,lambda:self._menu_state('RECEIPT')=='ACCEPTED')
         return 'V7_COMPLETE'
@@ -120,6 +158,15 @@ class V7PrivateFlow:
     def _auxiliary(self, phase, authority):
         return self.conversation.send_auxiliary(phase,send=self.wire.send,
             media_permitted=self.wire.media_permitted,current_phase_authority=authority)
+
+    def _before_text(self, phase, authority):
+        state = self.conversation.auxiliary_state(phase)
+        if state is None:
+            return self._auxiliary(phase, authority)
+        if state != 'ACCEPTED':
+            return 'AUDIO_DELIVERY_FAILED'
+        status = self.conversation.auxiliary_audio_delivery(phase)
+        return None if status == 'DELIVERED' else status
 
     def _menu_state(self, kind):
         r = self.runtime

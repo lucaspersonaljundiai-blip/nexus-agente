@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
     TEST_PHONE_ID as LEGACY_TEST_PHONE_ID, _NoRedirect, _pairs, _PROVIDER,
 )
-from .v6_meta_outbound_payload import build_v6_meta_button_payload
+from .v6_meta_outbound_payload import build_v6_meta_button_payload, build_v8_meta_slot_list
 from .v6_exclusive_meta_line import V6ExclusiveMetaLine, PHONE as TRANSFERRED_TEST_PHONE
 
 _VERSION = re.compile(r"v[0-9]{1,2}\.[0-9]{1,2}\Z")
@@ -140,6 +140,24 @@ class V6MetaTestTransport:
             return self._post_once(payload)
         except Exception:
             return V6MetaSendResult("UNKNOWN")
+
+    def send_slot_list_once(self, payload):
+        """Use the same one-attempt transport for a validated V8 offer list."""
+        try:
+            if self._enabled is not True or type(payload) is not dict:
+                return V6MetaSendResult('UNKNOWN')
+            interactive = payload['interactive']
+            action = interactive['action']
+            draft = {'kind': 'list', 'body': interactive['body']['text'],
+                     'button': action['button'], 'sections': action['sections'],
+                     'choice_ids': [row['id'] for section in action['sections'] for row in section['rows']],
+                     'does_not_confirm': True, 'send_performed': False, 'booking_performed': False}
+            if build_v8_meta_slot_list(draft, recipient=payload['to'],
+                                       allowed_recipient=self._recipient) != payload:
+                return V6MetaSendResult('UNKNOWN')
+            return self._post_once(payload)
+        except Exception:
+            return V6MetaSendResult('UNKNOWN')
 
     def _post_once(self, payload):
         try:

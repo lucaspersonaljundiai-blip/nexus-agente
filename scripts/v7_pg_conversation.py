@@ -5,6 +5,7 @@ transactional private connection and current operator authority. ATTEMPTED is
 never retried: a process crash or uncertain commit requires reconciliation.
 """
 from contextlib import contextmanager, closing
+from dataclasses import replace
 from datetime import datetime, timedelta
 import hashlib
 import hmac
@@ -45,7 +46,8 @@ class V7PgConversation:
                 or type(enabled) is not bool):
             raise ValueError('Private V7 binding required')
         self.connect, self.binding = connect, (run_id, clinic_id, sender_digest)
-        self.welcome = WELCOME_V8 if is_v8_run(run_id) else WELCOME
+        self.audio_first = is_v8_run(run_id)
+        self.welcome = WELCOME_V8 if self.audio_first else WELCOME
         self.key, self.authority, self.enabled = digest_key, current_authority, enabled
 
     @contextmanager
@@ -109,7 +111,8 @@ class V7PgConversation:
         try:
             with self._tx() as cur:
                 self._guard(cur)
-                state = Conversation(audio_enabled=audio_enabled)
+                state = Conversation(audio_enabled=audio_enabled,
+                                     phase='waiting' if self.audio_first else 'image')
                 cur.execute('INSERT INTO nexus_v7_test.conversations '
                             '(run_id,clinic_id,sender_digest,state_json) VALUES (%s,%s,%s,%s::jsonb) '
                             'ON CONFLICT DO NOTHING RETURNING 1',
@@ -139,11 +142,15 @@ class V7PgConversation:
         claimed = False
         try:
             with self._tx() as cur:
-                self._guard(cur)
+                now = self._guard(cur)
                 state = self._state(cur)
                 message = pending(state, welcome=self.welcome)
                 if message is None:
                     return 'READY' if state.ready else 'WAITING_OR_HELD'
+                if self.audio_first and state.audio_enabled and message.kind == 'text':
+                    delivery = self._audio_delivery(cur, message.revision - 1, now)
+                    if delivery != 'DELIVERED':
+                        return delivery
                 if message.kind != 'text' and media_permitted(message) is not True:
                     return 'MEDIA_NOT_VERIFIED'
                 cur.execute("UPDATE nexus_v7_test.outbox SET state='ATTEMPTED',claimed_at=clock_timestamp() "
@@ -176,7 +183,8 @@ class V7PgConversation:
                             (outcome.upper(), provider_id, *self.binding, message.revision))
                 if cur.fetchone() != (1,):
                     raise ValueError('Receipt not committed')
-                self._save(cur, acknowledge(current, revision=message.revision, outcome=outcome))
+                self._save(cur, acknowledge(current, revision=message.revision,
+                    outcome=outcome, audio_first=self.audio_first))
             return 'ACCEPTED_BY_META' if outcome == 'accepted' else 'HELD_NO_RETRY'
         except Exception:
             # Commit of the claim itself can be unknown even if claimed=False.
@@ -210,6 +218,23 @@ class V7PgConversation:
                     return 'DENIED'
                 event_digest = hmac.new(self.key, ('event\0'+self.binding[1]+'\0'+event['id']).encode(),
                                         hashlib.sha256).hexdigest()
+                if self.audio_first:
+                    if state.greeting_digest == event_digest:
+                        return 'GREETING_REPLAY'
+                    if state.stage == 'welcome' and state.phase == 'waiting':
+                        text = event.get('text', {}).get('body') if type(event.get('text')) is dict else None
+                        timestamp = event.get('timestamp')
+                        if (event.get('type') != 'text' or type(text) is not str
+                                or text.strip().casefold().rstrip('!.') not in ('oi','olá','ola')
+                                or type(timestamp) is not str or not re.fullmatch(r'[0-9]{1,12}',timestamp)):
+                            return 'DENIED'
+                        cur.execute('SELECT opens_at FROM nexus_v6_test.runs WHERE run_id=%s', (self.binding[0],))
+                        opened = cur.fetchone()
+                        if opened is None or not int(opened[0].timestamp()) <= int(timestamp) <= int(now.timestamp())+30:
+                            return 'DENIED'
+                        self._save(cur, replace(state, phase='image', revision=state.revision+1,
+                                                greeting_digest=event_digest))
+                        return 'GREETING_COMMITTED'
                 cur.execute('SELECT clinic_id,sender_digest,prompt_revision,choice FROM nexus_v7_test.inbox '
                             'WHERE run_id=%s AND event_digest=%s', (self.binding[0], event_digest))
                 old = cur.fetchone()
@@ -232,7 +257,8 @@ class V7PgConversation:
                 if old is not None:
                     return ('ANSWER_REPLAY' if old == (self.binding[1], self.binding[2], reply.revision, reply.choice)
                             else 'DENIED')
-                new = answer(state, prompt_revision=reply.revision, choice=reply.choice)
+                new = answer(state, prompt_revision=reply.revision, choice=reply.choice,
+                             audio_first=self.audio_first)
                 if new == state:
                     return 'DENIED'
                 cur.execute('INSERT INTO nexus_v7_test.inbox '
@@ -269,6 +295,44 @@ class V7PgConversation:
                         (*self.binding,AUXILIARY[phase][0]))
             row = cur.fetchone()
             return row[0] if row else None
+
+    def _audio_delivery(self, cur, revision, now):
+        cur.execute("SELECT delivery_state,completed_at FROM nexus_v7_test.outbox "
+                    "WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s "
+                    "AND kind='audio' AND state='ACCEPTED'", (*self.binding, revision))
+        row = cur.fetchone()
+        if row is None:
+            return 'AUDIO_DELIVERY_MISSING'
+        delivery, completed = row
+        if delivery in ('DELIVERED','READ'):
+            return 'DELIVERED'
+        if delivery == 'FAILED' or completed + timedelta(seconds=60) <= now:
+            return 'AUDIO_DELIVERY_FAILED'
+        return 'WAITING_AUDIO_DELIVERY'
+
+    def auxiliary_audio_delivery(self, phase):
+        with self._tx() as cur:
+            now = self._guard(cur)
+            return self._audio_delivery(cur, AUXILIARY[phase][0], now)
+
+    def record_audio_delivery(self, statuses):
+        """Persist signed, bound status updates after serializing with the send."""
+        try:
+            with self._tx() as cur:
+                try:
+                    self._guard(cur)
+                except PermissionError:
+                    return 'STATUS_IGNORED_NO_OPERATION'
+                self._state(cur)
+                for provider_id, status in statuses:
+                    cur.execute("UPDATE nexus_v7_test.outbox SET delivery_state=%s "
+                                "WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s "
+                                "AND provider_id=%s AND kind='audio' AND state='ACCEPTED' "
+                                "AND coalesce(delivery_state,'') NOT IN ('DELIVERED','READ')",
+                                (status, *self.binding, provider_id))
+            return 'STATUS_COMMITTED'
+        except Exception:
+            return 'NOT_COMMITTED'
 
     def send_auxiliary(self, phase, *, send, media_permitted, current_phase_authority):
         """Trusted post-intake host only; exact phase facts rechecked under fence.

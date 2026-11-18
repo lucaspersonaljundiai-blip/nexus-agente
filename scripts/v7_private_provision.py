@@ -14,6 +14,7 @@ from .v6_private_credential_preflight import configuration
 from .v6_write_enrollment_policy_once import enrollment_payload,FIELDS,REFERENCE
 from .v6_private_pilot_runtime import owner_connection,WORKER
 from .v6_exclusive_meta_line import V6ExclusiveMetaLine,PHONE
+from .v8_solo_medical_approval import is_v8_run
 from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
 from nexus_integrado.nexus_adaptacao.google_integration_runtime import _KeyProvider
 from nexus_integrado.nexus_adaptacao.google_oauth_pg_storage import EnvelopeCipher
@@ -45,7 +46,8 @@ def provision_once(env,*,clock=lambda:datetime.now(timezone.utc),receipt=None):
     try:
         c=SoloPilotConfig.parse(env['NEXUS_V6_PILOT_CONFIG_JSON'],now=clock())
         b,(key,index)=configuration(env)
-        if not c.run_id.startswith('nia-v6-v7-') or not c.eligible(b,now=clock()):raise ValueError()
+        if (not c.run_id.startswith('nia-v6-v7-') or not c.eligible(b,now=clock())
+                or is_v8_run(c.run_id) and not c.additional_slots):raise ValueError()
         cipher=EnvelopeCipher(_KeyProvider(key))
         connect=lambda:connect_v6_write(env['NEXUS_V6_PRIVATE_DATABASE_URL'])
         vault=PostgresWriteCredentialVault(connect,cipher,index_key=index,clock=clock,storage_profile='v6-isolated-v1')

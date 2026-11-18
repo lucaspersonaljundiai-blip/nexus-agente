@@ -17,7 +17,7 @@ from .v6_pg_offer_store import StoredOffer
 
 class V6FinalSlotReadAuthority:
     def __init__(self, *, trusted_slot, calendar_id, clock,
-                 read_busy_fresh, local_authority):
+                 read_busy_fresh, local_authority, additional_slots=()):
         if (type(trusted_slot) is not Slot
                 or type(calendar_id) is not str or not calendar_id
                 or calendar_id.lower() in (
@@ -28,6 +28,15 @@ class V6FinalSlotReadAuthority:
                 or not all(callable(x) for x in (
                     clock, read_busy_fresh, local_authority))):
             raise PermissionError("Current test slot and Google reader required")
+        if (type(additional_slots) is not tuple or len(additional_slots)>7
+                or any(type(slot) is not Slot or slot.status != 'available'
+                       or (slot.professional_id,slot.unit_id,slot.service_id,slot.source_version) !=
+                          (trusted_slot.professional_id,trusted_slot.unit_id,trusted_slot.service_id,trusted_slot.source_version)
+                       for slot in additional_slots)):
+            raise PermissionError('Different approved test slots required')
+        self._slots = {slot.slot_id: slot for slot in (trusted_slot, *additional_slots)}
+        if len(self._slots) != 1+len(additional_slots):
+            raise PermissionError('Duplicate test slot')
         self._slot = trusted_slot
         self._calendar = calendar_id
         self._clock = clock
@@ -49,7 +58,9 @@ class V6FinalSlotReadAuthority:
                 or type(intent) is not WriteIntent):
             return False
         try:
-            slot = self._slot
+            slot = self._slots.get(req.slot_id)
+            if slot is None:
+                return False
             before = self._clock()
             if (type(before) is not datetime or before.tzinfo is None
                     or before.utcoffset() is None

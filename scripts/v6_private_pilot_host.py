@@ -112,7 +112,7 @@ class V6PrivatePilotHost:
             return "DENIED"
         return self._pilot.hold_once()
 
-    def tick_once(self):
+    def tick_once(self, *, defer_receipt=False):
         """One bounded, authorized action. No infinite polling or autoplay."""
         if not self._approved():
             return V6StepResult(Tick.DENIED, "GATE_CLOSED")
@@ -123,6 +123,8 @@ class V6PrivatePilotHost:
                 # after offer expiry, but may NOT reach Calendar CREATE here.
                 receipt = self._pilot._offers.confirmed_for_receipt(self._offer_ref)
                 if receipt is None or receipt.state != "CONFIRMED":
+                    return V6StepResult(Tick.NO_ACTIVE_OFFER, "NOT_READY")
+                if defer_receipt:
                     return V6StepResult(Tick.NO_ACTIVE_OFFER, "NOT_READY")
                 if not self._approved():
                     return V6StepResult(Tick.DENIED, "GATE_CLOSED")
@@ -151,6 +153,8 @@ class V6PrivatePilotHost:
                 if result is Outcome.CONFIRMED:
                     if not self._approved():
                         return V6StepResult(Tick.DENIED, "GATE_CLOSED")
+                    if defer_receipt:
+                        return 'BOOKING_VERIFIED'
                     return V6StepResult(
                         Tick.BOOKING_CONFIRMED_RECEIPT_ATTEMPTED,
                         self._meta_attempt(
