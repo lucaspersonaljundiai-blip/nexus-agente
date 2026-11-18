@@ -25,7 +25,7 @@ STAGES = (
 )
 AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
 # Delivery claims only: neither provider authentication nor proof of recipient receipt.
-OUTBOUND_DELIVERY_STAGES = ("presentation_image", "patient_confirmation")
+OUTBOUND_DELIVERY_STAGES = ("presentation_image", "patient_confirmation", "closing")
 # Optional, declared-only correlation of a pseudonymous slot within one run.
 SLOT_ID_STAGES = ("offer", "selection", "confirmation", "revalidation",
                   "booking", "calendar_visible")
@@ -47,7 +47,7 @@ MINIMUM_SOLO_STAGES = (
     "visit_text", "visit_audio", "visit_answer",
     "exams_text", "exams_audio", "exams_answer", "availability", "offer",
     "selection", "confirmation", "revalidation", "booking", "calendar_visible",
-    "patient_confirmation",
+    "patient_confirmation", "closing",
 )
 
 
@@ -225,7 +225,8 @@ def inspect(packet):
     for before, after in (("offer", "selection"), ("selection", "confirmation"),
                           ("confirmation", "revalidation"), ("revalidation", "booking"),
                           ("booking", "calendar_visible"),
-                          ("calendar_visible", "patient_confirmation")):
+                          ("calendar_visible", "patient_confirmation"),
+                          ("patient_confirmation", "closing")):
         if observed(before) and observed(after) and present[before][0] > present[after][0]:
             inconsistencies.add("booking_sequence_reversed")
     if observed("patient_confirmation") and not observed("calendar_visible"):
@@ -247,8 +248,8 @@ def inspect(packet):
         elif later and e.get("delivery_status") not in ("delivered", "read", "played"):
             review.add("audio_delivery_unverified")
 
-    # A declared send/observation is not the same as a delivered welcome image
-    # or patient booking confirmation. Missing/accepted/failed transport claims
+    # A declared send/observation is not the same as a delivered welcome image,
+    # booking confirmation, or final closing message. Missing/accepted/failed transport claims
     # require offline review, including for the terminal confirmation stage.
     for stage in OUTBOUND_DELIVERY_STAGES:
         if not observed(stage):
