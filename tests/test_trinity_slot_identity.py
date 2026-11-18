@@ -18,14 +18,14 @@ def trace(refs=None):
     refs = {} if refs is None else refs
     events = []
     for i, stage in enumerate(STAGES):
-        if stage == "closing" or stage.startswith("exam_kind_"):
+        if stage.startswith("exam_kind_"):
             continue
         event = {
             "stage": stage, "run_id": RUN, "source_sha": SHA,
             "occurred_at_utc": f"2026-11-18T04:00:{i:02d}Z",
             "outcome": "observed",
         }
-        if stage.endswith("_audio") or stage in ("presentation_image", "patient_confirmation"):
+        if stage.endswith("_audio") or stage in ("presentation_image", "patient_confirmation", "closing"):
             event["delivery_status"] = "delivered"
         if stage in ("motive_answer", "visit_answer", "exams_answer"):
             event["choice"] = "2"
@@ -40,6 +40,11 @@ def trace(refs=None):
 
 
 class SlotIdentityTests(unittest.TestCase):
+    def test_complete_fixture_keeps_delivered_closing(self):
+        rows = trace()["events"]
+        closing = next(row for row in rows if row["stage"] == "closing")
+        self.assertEqual(closing["delivery_status"], "delivered")
+
     def test_missing_refs_are_unattested_not_e2e_proof(self):
         result = inspect(trace())
         self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
