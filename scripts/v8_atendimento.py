@@ -172,7 +172,7 @@ class Atendimento:
         h = self.escolha
         fala = (f"O motivo da sua consulta é {r['motive']}. O tipo de consulta que você escolheu é {r['visit']}. {exame}. "
                 f"Horário escolhido: {data_falada(h.date())}, {hora_falada(h)}, horário de Brasília. "
-                "Você confirma o agendamento? Pode dizer confirmo ou corrigir.")
+                "Para pedir a reserva, diga confirmo. Para mudar os dados, diga corrigir.")
         return par(fala, opcoes=("Confirmar", "Corrigir"))
 
     def receber_audio_triagem(self, evento, audio, *, modelo):

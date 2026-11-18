@@ -79,7 +79,7 @@ jobs:
               "escolha": [r"manutencao", r"aparelho", r"confirmar", r"trocar"],
               "resumo": [r"clareamento", r"retorno", r"escaneamento", r"digital",
                          r"21|vinte e um", r"marco", r"2028|dois mil e vinte (?:e )?oito",
-                         r"14|quatorze|catorze", r"15|quinze", r"brasilia", r"confirm", r"corrig"],
+                         r"14|quatorze|catorze", r"15|quinze", r"brasilia", r"pedir a reserva", r"confirmo", r"mudar os dados", r"corrigir"],
           }
           pasta = Path(os.environ["RUNNER_TEMP"]) / "amostras"
           falhas = {}
@@ -88,6 +88,8 @@ jobs:
               print(nome, texto, flush=True)
               simples = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if not unicodedata.combining(c))
               faltando = [t for t in termos if not re.search(t, simples)]
+              if nome == "resumo" and re.search(r"confirmou|confirmado|confirmada", simples):
+                  faltando.append("O resumo soou como uma reserva já confirmada")
               if faltando:
                   falhas[nome] = faltando
           if falhas:

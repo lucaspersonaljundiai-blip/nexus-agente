@@ -43,6 +43,7 @@ class VozV8(unittest.TestCase):
         resumo = nia.receber("14:15")[0].texto
         for dado in ("Clareamento", "Retorno", "Escaneamento digital", "21 de março de 2028", "14 horas e 15 minutos"):
             self.assertIn(dado, resumo)
+        self.assertTrue(resumo.endswith("Para pedir a reserva, diga confirmo. Para mudar os dados, diga corrigir."))
         return fala, resumo
 
     def test_catalogo_da_clinica_chega_a_confirmacao_e_ao_resumo(self):
