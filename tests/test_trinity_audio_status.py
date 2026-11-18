@@ -6,11 +6,17 @@ import json
 import unittest
 
 from tools.trinity_v7_trace_check import AUDIO_STAGES, inspect
-from test_trinity_v7_trace_check import basic, packet
+from test_trinity_v7_trace_check import basic, event, packet
 
 
 def trace_with(stage, status):
     rows = basic()
+    if stage == "exam_kind_audio":
+        # Optional conditional question only exists if exams were answered Yes.
+        next(item for item in rows if item["stage"] == "exams_answer")["choice"] = "1"
+        rows.extend((event("exam_kind_text", 10),
+                     event("exam_kind_audio", 10, delivery_status="delivered"),
+                     event("exam_kind_answer", 10, choice="1")))
     row = next(item for item in rows if item["stage"] == stage)
     if status is None:
         row.pop("delivery_status", None)
@@ -23,9 +29,13 @@ class AudioReceiptStatusTests(unittest.TestCase):
     def test_audio_stages_all_have_fixtures(self):
         self.assertEqual(
             set(AUDIO_STAGES),
-            {"presentation_audio", "motive_audio", "visit_audio", "exams_audio"},
+            {"presentation_audio", "motive_audio", "visit_audio", "exams_audio",
+             "exam_kind_audio"},
         )
-        self.assertTrue(set(AUDIO_STAGES).issubset({e["stage"] for e in basic()}))
+        self.assertTrue((set(AUDIO_STAGES) - {"exam_kind_audio"}).issubset(
+            {e["stage"] for e in basic()}))
+        self.assertEqual(inspect(trace_with("exam_kind_audio", "delivered"))["classification"],
+                         "NO_CONTRADICTION_ON_DECLARED_FIELDS")
 
     def test_read_or_played_declares_delivery_but_never_homologates(self):
         for stage in sorted(AUDIO_STAGES):
