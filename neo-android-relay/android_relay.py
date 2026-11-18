@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import ssl
+import threading
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,6 +15,7 @@ from uuid import uuid4
 
 STATES = {'concluido', 'interrompido', 'cancelado'}
 MAX_BODY = 65536
+WAIT_SECONDS = 25
 
 
 class AndroidMailbox:
@@ -79,6 +81,9 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
     if not all(len(token) >= 32 and token.isascii() and not any(c.isspace() for c in token)
                for token in (device_token, chat_token)) or device_token == chat_token:
         raise ValueError('Configure duas chaves distintas com pelo menos 32 caracteres.')
+    changed = threading.Condition()
+    device_listener = threading.BoundedSemaphore(1)
+    chat_listeners = threading.BoundedSemaphore(4)
 
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
@@ -101,20 +106,41 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
             header = self.headers.get('Authorization', '')
             return hmac.compare_digest(header.encode('utf-8'), ('Bearer ' + token).encode('ascii'))
 
+        def await_job(self, lookup, ready, slots):
+            if not slots.acquire(blocking=False):
+                self.reply(429, {'error': 'Já há uma consulta aguardando.'})
+                return
+            try:
+                with changed:
+                    changed.wait_for(lambda: ready(lookup()), timeout=WAIT_SECONDS)
+                    job = lookup()
+                self.reply(200, {'job': job})
+            finally:
+                slots.release()
+
         def do_GET(self):
             if self.path == '/health':
                 self.reply(200, {'ok': True})
-            elif self.path == '/device/next':
+            elif self.path in ('/device/next', '/device/wait'):
                 if not self.authorized(device_token):
                     self.reply(401, {'error': 'Acesso negado.'})
                     return
-                self.reply(200, {'job': store.pending()})
+                if self.path == '/device/wait':
+                    self.await_job(store.pending, bool, device_listener)
+                else:
+                    self.reply(200, {'job': store.pending()})
             elif self.path.startswith('/chat/jobs/'):
                 if not self.authorized(chat_token):
                     self.reply(401, {'error': 'Acesso negado.'})
                     return
-                job = store.get(self.path.removeprefix('/chat/jobs/'))
-                self.reply(200 if job else 404, {'job': job})
+                identifier = self.path.removeprefix('/chat/jobs/')
+                if identifier.endswith('/wait'):
+                    identifier = identifier.removesuffix('/wait')
+                    self.await_job(lambda: store.get(identifier),
+                        lambda job: job is None or job['state'] != 'pendente', chat_listeners)
+                else:
+                    job = store.get(identifier)
+                    self.reply(200 if job else 404, {'job': job})
             else:
                 self.reply(404, {'error': 'Rota inexistente.'})
 
@@ -136,9 +162,14 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
                 if not isinstance(payload, dict):
                     raise ValueError('Corpo inválido.')
                 if self.path == '/chat/jobs':
-                    self.reply(201, {'job': store.enqueue(payload['command'])})
+                    with changed:
+                        job = store.enqueue(payload['command'])
+                        changed.notify_all()
+                    self.reply(201, {'job': job})
                 else:
-                    store.finish(payload['id'], payload['state'], payload['report'])
+                    with changed:
+                        store.finish(payload['id'], payload['state'], payload['report'])
+                        changed.notify_all()
                     self.reply(200, {'ok': True})
             except (ValueError, KeyError, OSError, RecursionError):
                 self.reply(400, {'error': 'Pedido inválido ou já existe uma ordem pendente.'})
