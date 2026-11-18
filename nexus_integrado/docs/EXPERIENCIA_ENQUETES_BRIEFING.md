@@ -25,6 +25,20 @@ O cartão resumido ao profissional possui **exatamente** estas três informaçõ
 
 Cadastro, contato, históricos anteriores, observações, identidade, endereço e outros dados existem **apenas** nas abas próprias, com permissão. Jamais mesclar esses campos no briefing.
 
+## V8 — demonstração do briefing para o médico
+
+No próximo teste, mostrar a Lucas o cartão que o médico verá 10 minutos antes da consulta. Usar a mesma consulta fictícia que o paciente acabou de agendar e que o médico já aprovou. A demonstração acontece depois do aceite, quando o profissional vai se preparar para o atendimento.
+
+**Prévia com respostas fictícias**
+
+| Campo | O que o médico vê |
+| --- | --- |
+| Motivo da consulta | Clareamento |
+| Tipo de consulta | Retorno |
+| Exames que o paciente pretende trazer | Escaneamento digital |
+
+Conferir as três linhas com as últimas respostas confirmadas pelo paciente. Se ele trocou uma escolha, a versão final deve aparecer no cartão. Abrir a visão do médico e mostrar o resultado a Lucas. Registrar a entrega no WhatsApp quando ela for observada no teste.
+
 ## Cenários de verificação
 
 - Preferência horário 14:00, terça ocupada mas quarta livre → oferecer **quarta**, não terça.
