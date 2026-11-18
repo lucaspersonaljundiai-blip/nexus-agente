@@ -55,6 +55,20 @@ class OutboundDeliveryTests(unittest.TestCase):
                 self.assertEqual(result["classification"], "REVIEW_REQUIRED")
                 self.assertIn(stage + "_delivery_failed", result["review_flags"])
 
+    def test_sent_still_needs_delivery_review(self):
+        for stage in OUTBOUND:
+            with self.subTest(stage=stage):
+                result = inspect(trace_with(stage, "sent"))
+                self.assertEqual(result["classification"], "REVIEW_REQUIRED")
+                self.assertIn(stage + "_delivery_unverified", result["review_flags"])
+
+    def test_read_is_a_declared_delivery_not_a_provider_proof(self):
+        for stage in OUTBOUND:
+            with self.subTest(stage=stage):
+                result = inspect(trace_with(stage, "read"))
+                self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+                self.assertFalse(result["v7_homologated"])
+
     def test_invalid_outbound_status_is_inconsistent(self):
         for stage in OUTBOUND:
             with self.subTest(stage=stage):
