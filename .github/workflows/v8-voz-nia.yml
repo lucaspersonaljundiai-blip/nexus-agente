@@ -38,20 +38,30 @@ jobs:
           python -m pip install --disable-pip-version-check -r requirements-v8-voz.txt
       - name: Preparar pesos públicos, sem transmitir falas
         run: |
-          python - <<'PY'
-          import os
-          from huggingface_hub import snapshot_download
-          caminho = snapshot_download("ResembleAI/chatterbox", revision="5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18",
-                                      allow_patterns=["ve.pt", "s3gen.pt", "t3_mtl23ls_v2.safetensors",
-                                                      "grapheme_mtl_merged_expanded_v1.json", "Cangjie5_TC.json"])
-          with open(os.environ["GITHUB_ENV"], "a") as arquivo:
-              print(f"NEXUS_V8_MODELO_VOZ={caminho}", file=arquivo)
-          PY
+          pasta="$RUNNER_TEMP/modelos-nia"
+          mkdir -p "$pasta"
+          cd "$pasta"
+          for modelo in kokoro-v1.0.onnx voices-v1.0.bin; do
+            curl -fsSL --retry 2 --max-time 180 -O "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/$modelo"
+          done
+          echo 'beb0d1848dee9a49da392cc3df26958d46cfa35d321edf434f52949153f0df3a  kokoro-v1.0.onnx' | sha256sum -c
+          echo 'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  voices-v1.0.bin' | sha256sum -c
+          python - <<'PYTHON'
+          from huggingface_hub import hf_hub_download
+          hf_hub_download("ResembleAI/chatterbox", "s3gen.safetensors", revision="5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18", local_dir=".")
+          PYTHON
+          echo "NEXUS_V8_MODELO_VOZ=$pasta" >> "$GITHUB_ENV"
       - name: Narrar uma escolha e um resumo fictícios
         run: |
           export NEXUS_V8_AMOSTRAS_TESTE="$RUNNER_TEMP/amostras"
           mkdir -p "$NEXUS_V8_AMOSTRAS_TESTE"
           python -m unittest discover -s tests -p 'test_v8_voz.py' -v
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NIA-V8-amostras-ficticias
+          path: ${{ runner.temp }}/amostras/*.ogg
+          if-no-files-found: error
+          retention-days: 7
       - name: Conferir as duas narrações por transcrição independente
         run: |
           python - <<'PYTHON'
@@ -61,7 +71,7 @@ jobs:
           import unicodedata
           from transformers import pipeline
 
-          modelo = pipeline("automatic-speech-recognition", model="openai/whisper-small", device=-1)
+          modelo = pipeline("automatic-speech-recognition", model="openai/whisper-small", device=-1, chunk_length_s=25)
           esperados = {
               "escolha": [r"manutencao", r"aparelho", r"confirmar", r"trocar"],
               "resumo": [r"clareamento", r"retorno", r"escaneamento", r"digital",
@@ -69,17 +79,14 @@ jobs:
                          r"14|quatorze|catorze", r"15|quinze", r"brasilia", r"confirm", r"corrig"],
           }
           pasta = Path(os.environ["RUNNER_TEMP"]) / "amostras"
+          falhas = {}
           for nome, termos in esperados.items():
               texto = modelo(str(pasta / f"NIA_V8_{nome}.ogg"), generate_kwargs={"language":"pt","task":"transcribe"})["text"]
               print(nome, texto, flush=True)
               simples = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if not unicodedata.combining(c))
               faltando = [t for t in termos if not re.search(t, simples)]
               if faltando:
-                  raise ValueError(f"Dados ausentes na transcrição de {nome}: {faltando}")
+                  falhas[nome] = faltando
+          if falhas:
+              raise ValueError(f"Dados ausentes na transcrição: {falhas}")
           PYTHON
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NIA-V8-amostras-ficticias
-          path: ${{ runner.temp }}/amostras/*.ogg
-          if-no-files-found: error
-          retention-days: 7

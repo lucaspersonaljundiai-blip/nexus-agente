@@ -22,7 +22,7 @@ def gravacoes():
     manifesto = json.loads((RAIZ / "docs/V7_AUDIO_EDITED_RELEASE.json").read_text(encoding="utf-8"))
     por_texto = {item["automatic_transcript"]: audios[item["stage"]].data
                  for item in manifesto["assets"] if item["stage"] in audios}
-    return por_texto, audios["conversation_end"].data
+    return por_texto, audios["availability_lookup"].data
 
 
 def converter(dados, entrada, saida):
@@ -37,15 +37,18 @@ def converter(dados, entrada, saida):
 
 @lru_cache(maxsize=1)
 def carregar_modelo(pasta, dispositivo):
-    from chatterbox.mtl_tts import ChatterboxMultilingualTTS
+    from chatterbox.vc import ChatterboxVC
+    from kokoro_onnx import Kokoro
 
-    modelo = ChatterboxMultilingualTTS.from_local(pasta, device=dispositivo)
+    raiz = Path(pasta)
+    locucao = Kokoro(str(raiz / "kokoro-v1.0.onnx"), str(raiz / "voices-v1.0.bin"))
+    timbre = ChatterboxVC.from_local(raiz, device=dispositivo)
     _, referencia = gravacoes()
     with NamedTemporaryFile(suffix=".wav") as amostra:
         amostra.write(converter(referencia, "mp3", "wav"))
         amostra.flush()
-        modelo.prepare_conditionals(amostra.name, exaggeration=0.4)
-    return modelo
+        timbre.set_target_voice(amostra.name)
+    return locucao, timbre
 
 
 def trechos(fala, limite=160):
@@ -90,13 +93,19 @@ def sintetizar(fala):
     dispositivo = os.environ.get("NEXUS_V8_DISPOSITIVO_VOZ", "cpu")
     onda = BytesIO()
     with TRAVA_MODELO:
-        modelo = carregar_modelo(pasta, dispositivo)
+        locucao, timbre = carregar_modelo(pasta, dispositivo)
         with wave.open(onda, "wb") as arquivo:
-            arquivo.setparams((1, 2, modelo.sr, 0, "NONE", ""))
+            arquivo.setparams((1, 2, timbre.sr, 0, "NONE", ""))
             for i, trecho in enumerate(trechos(numeros_por_extenso(fala))):
                 if i:
-                    arquivo.writeframesraw(b"\0\0" * (modelo.sr // 6))
-                forma = modelo.generate(trecho, language_id="pt", exaggeration=0.4, cfg_weight=0.35)
+                    arquivo.writeframesraw(b"\0\0" * (timbre.sr // 6))
+                base, taxa = locucao.create(trecho, voice="pf_dora", lang="pt-br", speed=0.97)
+                entrada = BytesIO()
+                with wave.open(entrada, "wb") as temporario:
+                    temporario.setparams((1, 2, taxa, 0, "NONE", ""))
+                    temporario.writeframes((base.clip(-1, 1) * 32767).round().astype("<i2").tobytes())
+                entrada.seek(0)
+                forma = timbre.generate(entrada)
                 amostras = forma.detach().cpu().flatten().clamp(-1, 1).mul(32767).round().short()
                 arquivo.writeframesraw(amostras.numpy().astype("<i2", copy=False).tobytes())
     return converter(onda.getvalue(), "wav", "ogg")
