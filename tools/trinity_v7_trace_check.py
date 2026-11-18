@@ -205,10 +205,13 @@ def inspect(packet):
     # Evidence-quality check only: never authorizes a send or booking.
     for stage in ("selection", "confirmation"):
         if observed(stage):
-            value = present[stage][1].get("choice")
-            value = value.strip().casefold() if isinstance(value, str) else None
+            raw_choice = present[stage][1].get("choice")
+            value = raw_choice.strip().casefold() if isinstance(raw_choice, str) else None
             if stage == "selection":
-                valid = value is not None and 0 < len(value) <= 128
+                # A button-code declaration must be an opaque sanitized token,
+                # not free text or a patient identifier. Do not echo its value.
+                valid = (isinstance(raw_choice, str)
+                         and SLOT_REF.fullmatch(raw_choice.strip()) is not None)
             else:
                 valid = value in ("1", "yes", "sim", "confirm", "confirmar",
                                   "confirmed", "confirmado")
