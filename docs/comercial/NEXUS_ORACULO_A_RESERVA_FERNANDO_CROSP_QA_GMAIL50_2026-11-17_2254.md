@@ -1,0 +1,41 @@
+# Projeto NEXUS — diligência Oráculo, 17/11/2026, 22h54 BRT
+
+**Natureza:** pesquisa e triagem documental, sem comunicação externa. Referências-mãe: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180). **NÃO modifica** os 30 IDs canônicos R01–R10/A01–A10/C01–C10, nem transfere reservas para a cota. Uma organização = uma sequência, mesmo que haja várias pessoas/CNPJs/canais.
+
+## 1. Nova pista nominal qualificada por fonte profissional primária — A-RESERVA/HOLD
+
+**Fernando Costa, contador e perito judicial**, apresentado pelo **Conselho Regional de Odontologia de São Paulo (CROSP)** como palestrante de tributação para cirurgiões-dentistas no evento da APCD Regional Jundiaí **04/04/2023**. [Notícia CROSP 05/04/2023](https://crosp.org.br/noticia/conecta-crosp-faz-sua-primeira-palestra-em-jundiai/). O CROSP também registra participações suas em palestras da classe odontológica em outras localidades de SP, incluindo [edição no Ipiranga (24/05/2023)](https://crosp.org.br/noticia/conecta-crosp-leva-palestra-gratuita-sobre-imposto-de-renda-a-apcd-do-ipiranga/). **Evidência direta de relacionamento profissional histórico com a odontologia e Jundiaí, não prova atendimento atual a clínicas, carteira comercial, contato por WhatsApp nem disponibilidade em novembro/2026.**
+
+O CROSP vinculou-o historicamente às marcas **Costa Contabilidade** e **CASEFISCAL**. O [site próprio Costa Contabilidade — Parcerias](https://www.contabilidadecosta.com.br/parcerias) exibe marca CASEFISCAL, reforçando o vínculo **institucional histórico**, mas **não identifica ali Fernando como gestor atual de pesquisa**. No [contato institucional](https://www.contabilidadecosta.com.br/contato), a empresa de Santos/SP publica telefone fixo **(13) 3233-1334** e e-mail de contato **admin@contabilidadecosta.com**; NÃO inferir que sejam pessoais de Fernando. Há **divergência entre números anunciados como WhatsApp no próprio domínio**: cabeçalho **13 99636-3866**, corpo **13 9969363866** (quantidade de dígitos diferente). **Não escolher, completar ou enviar para nenhum deles.**
+
+**Alerta de identidade jurídica e atualidade:** [consulta cadastral secundária da CPC — Consultoria e Assessoria Empresarial Ltda, CNPJ 07.664.599/0001-07](https://casadosdados.com.br/solucao/cnpj/cpc-consultoria-e-assessoria-empresarial-ltda-07664599000107) indica **BAIXADA em 29/07/2026**, enquanto outra empresa com nome relacionado [Costa Contabilidade e Assessoria Empresarial, CNPJ 27.259.978/0001-29](https://guiadocnpj.com.br/sp/santos/costa-contabilidade-e-assessoria-empresarial---eireli/27259978000129) aparece ativa em fonte secundária. Não está provado qual CNPJ opera o site em 2026; tampouco que houve irregularidade. A própria página mantém rodapé **©2021**. Requer confirmação em fonte cadastral oficial e confirmação institucional do interlocutor/WhatsApp antes de qualquer D0. **HOLD jurídico/canal/interlocutor, sem contato autorizado.**
+
+**Deduplicação de escopo:** antes de registrar esta pista, foram pesquisados os **513 comentários da #168** e **512 da #169** por Fernando Costa/CASEFISCAL/Contabilidade Costa, bem como busca de código GitHub e Gmail por nomes, domínio e telefone; **nenhuma ocorrência identificada no recorte**. Não é prova de inexistência em anexos antigos; é **uma pista complementar documental** e não nova vaga nos dez A nem parceria comprovada. Não confundir com homônimos de Altinópolis/SP ou com outros escritórios Costa.
+
+**Prioridade:** secundária (Santos), atrás de **A01 Consultiva Contabilidade em Jundiaí**. Valor peculiar: atuação nominal em evento da classe odontológica na própria Jundiaí em 2023. Bloqueio: atualidade institucional/WhatsApp conflitante.
+
+## 2. Auditoria real da caixa de mensagens / campanhas separadas
+
+- Gmail conectado **nexusia69@gmail.com**. Filtro **SENT** 28–30/10/2026: **53 mensagens**; três de **outras campanhas** (RD Saúde, FGM e Sicoob), restando **50 SENT** da coorte original de patrocinadores #180. Foi executada leitura das **50 conversas pelos 50 IDs exatos**, retornando **50/50 threads**, **52 mensagens**, **0 erros/truncamentos**.
+- Na coorte #180 houve exatamente **uma resposta humana histórica**: **Cantina Jundiaiense, 05/11/2026, NEGATIVA** (“no momento não temos interesse”). [Conversa](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a6d6b3a832e7). Não há resposta nova a reportar. Não tentar recuperar recusa.
+- **Bounces da coorte, NÃO interessados:** **Grupo Madero**, DSN na [própria conversa](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a5ffb38a135b), erro **550 5.7.1**; **Agência Eccho**, DSN separada [conversa da devolução](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a71147017c21), endereço não encontrado. **Ommed**, DSN 15/11 para partners@ommed.com, é **campanha complementar**, não faz parte dos 50 originais; também não é resposta humana.
+- Foi realizada busca recebidos **in:anywhere after:2026/11/12 -in:sent -in:drafts**, paginada **2 páginas / 109 mensagens**, incluindo spam. Recebimentos desse recorte classificados como notificações automáticas de plataformas, avisos de serviços e **DSN Ommed**; **nenhuma nova resposta humana NEXUS comercial ou dos 50 patrocinadores** identificada. Os bounces de clínicas não entram em #180. Não repetir comentário de “zero resposta” na issue #180.
+- A contagem **50 SENT** é de mensagens submetidas, **não** 50 entregas, respostas, pessoas interessadas ou empresas patrocinadoras.
+
+## 3. Material para Úrsula, NÃO ENVIADO
+
+**Cartão da reserva Fernando/Costa — somente se houver identidade institucional, WhatsApp inequívoco, linha NEXUS própria e autorização individual:**
+
+> Olá, equipe Costa Contabilidade! Sou Úrsula, do Projeto NEXUS, criado pelo Lucas. Encontramos no CROSP a participação do contador Fernando Costa em uma palestra para dentistas em Jundiaí. Estamos realizando uma pesquisa breve e voluntária sobre rotinas administrativas de consultórios. Este é o canal certo para pedir encaminhamento a quem conheça essa área? Não precisamos de dados de clientes ou pacientes.
+
+**Perguntas APÓS aceite:** (1) “Na experiência de vocês, qual costuma ser o maior desafio de organização administrativa para clínicas odontológicas, sem identificar nenhuma clínica?” (2) “Questões de marcação, faltas ou remarcação aparecem nessa rotina, ou outros temas são mais relevantes?” Registro: canal, data, organização, consentimento, feedback, interesse/recusa, próximo passo — sem dados pessoais de pacientes e sem criar segundo ciclo por outro CNPJ.
+
+**Ligação condicional, abertura de até 30 segundos, somente se o WhatsApp D0 foi efetivamente enviado/comprovado e houver autorização específica para ligar:** “Bom dia, sou Úrsula, do NEXUS. Enviei uma mensagem solicitando dois minutos para uma pesquisa voluntária com profissionais da odontologia. Seria um momento adequado ou prefere que não retornemos?” **Não afirmar envio se ainda não ocorreu.** Aguardar **dois dias úteis completos seguintes ao envio real** (não contar **20/11/2026, feriado nacional**) e ausência de resposta/recusa antes de avaliar uma ligação humana única, em horário comercial. Recusa encerra a sequência.
+
+**Fila principal de preparação permanece A01 Consultiva → R10 Supradente → C01 Odonto Consultoria.** A pista Fernando/Costa não altera a fila; não utilizar número de teste Meta para prospecção.
+
+## 4. Controle final — executado vs planejado
+
+**Executado:** conferidas fontes CROSP/site Costa, conflitos de número e CNPJ em fontes distintas; conferidos 513+512 comentários, código e Gmail para duplicidades; reconciliação 50/50 patrocinadores; triagem paginada 109 recebimentos; material de Úrsula escrito nesta ficha. **Zero WhatsApps, ligações, e-mails, reuniões, gastos, novos compromissos ou agentes externos comprovados.**
+
+**Pendente/plano:** verificar situação jurídica em fonte oficial, comprovar entidade/representante e WhatsApp único, confirmar linha comercial NEXUS e obter autorização por contato antes de D0. Não aceitar comissões, enviar proposta vinculante ou contatar terceiros por canais duvidosos.
