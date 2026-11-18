@@ -85,6 +85,10 @@ class Escuta(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("NEXUS_V8_MODELO_WHISPER"), "requer modelo local em português")
     def test_reconhece_audio_ogg_sintetico_em_portugues(self):
         audio = sintetizar("Eu quero uma limpeza.")
-        saida = self.nia.receber_audio_triagem("amostra", audio, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
-        self.assertEqual(self.nia.respostas.get("motive"), "Limpeza")
+        # Diagnóstico restrito a esta amostra sintética. O atendimento não registra falas.
+        with patch("scripts.v8_escuta._texto_reconhecido", wraps=_texto_reconhecido) as interpretar:
+            saida = self.nia.receber_audio_triagem("amostra", audio, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
+        segmentos = interpretar.call_args.args[0]["transcription"] if interpretar.called else []
+        detalhe = [(seg["text"], [(t["text"], t["p"]) for t in seg["tokens"]]) for seg in segmentos]
+        self.assertEqual(self.nia.respostas.get("motive"), "Limpeza", msg=(saida[0].texto, detalhe))
         self.assertIn("limpeza", saida[0].texto)

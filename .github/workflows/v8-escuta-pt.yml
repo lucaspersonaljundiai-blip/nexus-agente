@@ -36,9 +36,9 @@ jobs:
       - name: Obter modelo multilíngue e verificar integridade
         run: |
           cd "$RUNNER_TEMP"
-          curl -fLsS --retry 3 --max-time 180 -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
-          echo '465707469ff3a37a2b9b8d8f89f2f99de7299dac  ggml-base.bin' | sha1sum --check
+          curl -fLsS --retry 3 --max-time 180 -o ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+          echo '55356645c2b361a969dfd0ef2c5a50d530afd8d5  ggml-small.bin' | sha1sum --check
       - name: Reconhecer nota de voz sintética na triagem
         run: |
-          export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-base.bin"
+          export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-small.bin"
           python3 -m unittest discover -s tests -p test_v8_escuta.py -v
