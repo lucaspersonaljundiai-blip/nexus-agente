@@ -1,0 +1,44 @@
+name: V8 — escuta de áudio em português
+on:
+  push:
+    branches: [work/v8-atendimento-acessivel]
+    paths:
+      - 'scripts/v8_escuta.py'
+      - 'scripts/v8_voz.py'
+      - 'scripts/v8_atendimento.py'
+      - 'tests/test_v8_escuta.py'
+      - '.github/workflows/v8-escuta-pt.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  escuta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          path: whisper-src
+          persist-credentials: false
+      - name: Preparar voz e reconhecimento local
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg
+          cmake -S whisper-src -B "$RUNNER_TEMP/whisper-build" -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
+          cmake --build "$RUNNER_TEMP/whisper-build" --target whisper-cli --parallel 3
+          echo "$RUNNER_TEMP/whisper-build/bin" >> "$GITHUB_PATH"
+      - name: Obter modelo multilíngue e verificar integridade
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fLsS --retry 3 --max-time 180 -o ggml-base.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin
+          echo '465707469ff3a37a2b9b8d8f89f2f99de7299dac  ggml-base.bin' | sha1sum --check
+      - name: Reconhecer nota de voz sintética na triagem
+        run: |
+          export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-base.bin"
+          python3 -m unittest discover -s tests -p test_v8_escuta.py -v
