@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
 from scripts.v8_atendimento import Atendimento
 from scripts.v8_entrega import Entrega
@@ -67,3 +68,35 @@ class EntregaV8(unittest.TestCase):
         self.entrega.reservar_envio()
         outra_instancia = Entrega(self.arquivo, **self.identidade)
         self.assertIsNone(outra_instancia.reservar_envio())
+
+    def test_segundo_audio_aguarda_entrega_do_primeiro_texto(self):
+        self.entrega.enfileirar("segunda-pergunta", self.mensagens)
+        audio = Mock(side_effect=["wamid.audio-1", "wamid.audio-2"])
+        texto = Mock(return_value="wamid.texto-1")
+        def despachar():
+            return self.entrega.despachar_proximo(enviar_audio=audio, enviar_texto=texto)
+        with patch("scripts.v8_entrega.sintetizar", return_value=b"audio-do-teste") as voz:
+            self.assertTrue(despachar())
+            voz.assert_called_once_with(self.mensagens[0].texto)
+            audio.assert_called_once_with("20000", b"audio-do-teste")
+            self.assertFalse(despachar())
+            self.status("delivered")
+            self.assertTrue(despachar())
+            texto.assert_called_once_with("20000", self.mensagens[1].texto, self.mensagens[1].opcoes)
+            self.status("sent", provedor="wamid.texto-1")
+            self.assertFalse(despachar())
+            self.status("delivered", provedor="wamid.texto-1")
+            self.assertTrue(despachar())
+            self.assertEqual(audio.call_count, 2)
+
+    def test_pode_repetir_sintese_local_mas_retem_envio_incerto(self):
+        audio = Mock(side_effect=TimeoutError)
+        texto = Mock()
+        with patch("scripts.v8_entrega.sintetizar", side_effect=[RuntimeError, b"audio"]):
+            with self.assertRaises(RuntimeError):
+                self.entrega.despachar_proximo(enviar_audio=audio, enviar_texto=texto)
+            audio.assert_not_called()
+            with self.assertRaises(TimeoutError):
+                self.entrega.despachar_proximo(enviar_audio=audio, enviar_texto=texto)
+        self.assertIsNone(self.entrega.reservar_envio())
+        texto.assert_not_called()

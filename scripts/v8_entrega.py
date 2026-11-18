@@ -12,6 +12,7 @@ import sqlite3
 from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
 
 from .v8_atendimento import Mensagem
+from .v8_voz import sintetizar
 
 _ID_META = re.compile(r"wamid\.[A-Za-z0-9._:+/=-]{1,490}\Z")
 
@@ -106,16 +107,37 @@ class Entrega:
         if not isinstance(provedor, str) or not _ID_META.fullmatch(provedor):
             raise ValueError("Identificador da mensagem ausente")
         with self.conexao() as banco, banco:
-            linha = banco.execute(
-                "UPDATE v8_envios SET estado = CASE WHEN canal = 'audio' THEN 'aguardando' "
-                "ELSE 'concluido' END, provedor = ? WHERE sessao = ? AND posicao = ? "
-                "AND estado = 'reservado' RETURNING canal",
+            alterados = banco.execute(
+                "UPDATE v8_envios SET estado = 'aguardando', provedor = ? "
+                "WHERE sessao = ? AND posicao = ? AND estado = 'reservado'",
                 (provedor, self.sessao, posicao),
-            ).fetchone()
-            if linha is None:
+            ).rowcount
+            if not alterados:
                 raise ValueError("Envio sem reserva")
-            if linha[0] == "audio":
-                self._aplicar_recibo(banco, provedor)
+            self._aplicar_recibo(banco, provedor)
+
+    def despachar_proximo(self, *, enviar_audio, enviar_texto):
+        """Os transportes recebem o destinatário e devolvem o ID da mensagem."""
+        envio = self.reservar_envio()
+        if envio is None:
+            return False
+        mensagem = envio.mensagem
+        destinatario = self.identidade[1]
+        if mensagem.canal == "audio":
+            try:
+                audio = sintetizar(mensagem.texto)
+            except Exception:
+                # Só a síntese local foi tentada. Ainda é seguro repetir esta posição.
+                with self.conexao() as banco, banco:
+                    banco.execute("UPDATE v8_envios SET estado = 'pendente' WHERE sessao = ? "
+                                  "AND posicao = ? AND estado = 'reservado'",
+                                  (self.sessao, envio.posicao))
+                raise
+            provedor = enviar_audio(destinatario, audio)
+        else:
+            provedor = enviar_texto(destinatario, mensagem.texto, mensagem.opcoes)
+        self.aceito(envio.posicao, provedor)
+        return True
 
     def registrar_webhook(self, corpo, assinatura, *, chave_meta):
         """Aceita recibos assinados e aplicáveis à linha e ao destinatário da sessão."""
