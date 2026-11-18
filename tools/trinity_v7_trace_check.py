@@ -234,7 +234,10 @@ def inspect(packet):
         if not observed(stage):
             continue
         audio_at, e = present[stage]
-        later = any(observed(next_stage) and present[next_stage][0] > audio_at
+        # The stage sequence proves declared progress even when multiple
+        # receipts have the same timestamp resolution (for example, seconds).
+        # Timestamp reversals are detected separately above.
+        later = any(observed(next_stage)
                     for next_stage in STAGES[STAGES.index(stage) + 1:])
         if later and e.get("delivery_status") == "failed":
             review.add("failed_audio_with_later_progress")
