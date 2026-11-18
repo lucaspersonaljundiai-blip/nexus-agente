@@ -1,0 +1,155 @@
+"""Fila persistente de entrega por sessão para o ensaio V8.
+
+O receptor fornece somente estados validados do webhook da Meta, vinculados
+à linha e ao destinatário desta sessão. O armazenamento de ensaio usa SQLite.
+"""
+from contextlib import closing
+from dataclasses import dataclass
+import json
+import re
+import sqlite3
+
+from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
+
+from .v8_atendimento import Mensagem
+
+_ID_META = re.compile(r"wamid\.[A-Za-z0-9._:+/=-]{1,490}\Z")
+
+
+@dataclass(frozen=True)
+class Envio:
+    posicao: int
+    mensagem: Mensagem
+
+
+class Entrega:
+    def __init__(self, caminho, *, sessao, linha, destinatario):
+        self.caminho = caminho
+        self.sessao = sessao
+        self.identidade = (linha, destinatario)
+        with self.conexao() as banco:
+            banco.executescript("""
+                CREATE TABLE IF NOT EXISTS v8_sessoes (
+                    sessao TEXT PRIMARY KEY, linha TEXT NOT NULL, destinatario TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS v8_envios (
+                    sessao TEXT NOT NULL, posicao INTEGER NOT NULL,
+                    evento TEXT NOT NULL, indice INTEGER NOT NULL,
+                    canal TEXT NOT NULL, conteudo TEXT NOT NULL,
+                    estado TEXT NOT NULL DEFAULT 'pendente', provedor TEXT,
+                    PRIMARY KEY (sessao, posicao),
+                    UNIQUE (sessao, evento, indice), UNIQUE (sessao, provedor)
+                );
+                CREATE TABLE IF NOT EXISTS v8_recibos (
+                    sessao TEXT NOT NULL, provedor TEXT NOT NULL, estado TEXT NOT NULL,
+                    PRIMARY KEY (sessao, provedor, estado)
+                );
+            """)
+            with banco:
+                banco.execute("INSERT OR IGNORE INTO v8_sessoes VALUES (?, ?, ?)",
+                              (self.sessao, *self.identidade))
+                origem = banco.execute(
+                    "SELECT linha, destinatario FROM v8_sessoes WHERE sessao = ?",
+                    (self.sessao,),
+                ).fetchone()
+                if origem != self.identidade:
+                    raise ValueError("Sessão vinculada a outro destinatário ou linha")
+
+    def conexao(self):
+        return closing(sqlite3.connect(self.caminho))
+
+    def enfileirar(self, evento, mensagens):
+        """Um lote por evento de origem, mantendo a ordem dada pelo atendimento."""
+        itens = [(m.canal, json.dumps([m.texto, m.opcoes], ensure_ascii=False))
+                 for m in mensagens]
+        if any(canal not in ("audio", "texto") for canal, _ in itens):
+            raise ValueError("Canal não suportado")
+        with self.conexao() as banco, banco:
+            banco.execute("BEGIN IMMEDIATE")
+            existente = banco.execute(
+                "SELECT canal, conteudo FROM v8_envios WHERE sessao = ? AND evento = ? ORDER BY indice",
+                (self.sessao, evento),
+            ).fetchall()
+            if existente:
+                if existente != itens:
+                    raise ValueError("Evento já registrado com outro conteúdo")
+                return
+            ultima = banco.execute(
+                "SELECT COALESCE(MAX(posicao), 0) FROM v8_envios WHERE sessao = ?",
+                (self.sessao,),
+            ).fetchone()[0]
+            banco.executemany(
+                "INSERT INTO v8_envios (sessao, posicao, evento, indice, canal, conteudo) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [(self.sessao, ultima + i + 1, evento, i, canal, conteudo)
+                 for i, (canal, conteudo) in enumerate(itens)],
+            )
+
+    def reservar_envio(self):
+        """Marca o próximo envio antes da chamada externa. Resultados incertos ficam retidos."""
+        with self.conexao() as banco, banco:
+            banco.execute("BEGIN IMMEDIATE")
+            proximo = banco.execute(
+                "SELECT posicao, canal, conteudo, estado FROM v8_envios "
+                "WHERE sessao = ? AND estado <> 'concluido' ORDER BY posicao LIMIT 1",
+                (self.sessao,),
+            ).fetchone()
+            if proximo is None or proximo[3] != "pendente":
+                return None
+            posicao, canal, conteudo, _ = proximo
+            fala, opcoes = json.loads(conteudo)
+            banco.execute("UPDATE v8_envios SET estado = 'reservado' WHERE sessao = ? AND posicao = ?",
+                          (self.sessao, posicao))
+            return Envio(posicao, Mensagem(canal, fala, tuple(opcoes)))
+
+    def aceito(self, posicao, provedor):
+        if not isinstance(provedor, str) or not _ID_META.fullmatch(provedor):
+            raise ValueError("Identificador da mensagem ausente")
+        with self.conexao() as banco, banco:
+            linha = banco.execute(
+                "UPDATE v8_envios SET estado = CASE WHEN canal = 'audio' THEN 'aguardando' "
+                "ELSE 'concluido' END, provedor = ? WHERE sessao = ? AND posicao = ? "
+                "AND estado = 'reservado' RETURNING canal",
+                (provedor, self.sessao, posicao),
+            ).fetchone()
+            if linha is None:
+                raise ValueError("Envio sem reserva")
+            if linha[0] == "audio":
+                self._aplicar_recibo(banco, provedor)
+
+    def registrar_webhook(self, corpo, assinatura, *, chave_meta):
+        """Aceita recibos assinados e aplicáveis à linha e ao destinatário da sessão."""
+        linha, destinatario = self.identidade
+        inspect_signed_webhook(corpo, assinatura, app_secret=chave_meta,
+                               clinic_phone_ids={self.sessao: linha})
+        recibos = set()
+        for entrada in json.loads(corpo)["entry"]:
+            for mudanca in entrada["changes"]:
+                for status in mudanca["value"].get("statuses", ()):
+                    if not isinstance(status, dict):
+                        raise ValueError("Estado de entrega inválido")
+                    if status.get("recipient_id") != destinatario:
+                        continue
+                    estado = status.get("status")
+                    if estado not in ("delivered", "read", "failed"):
+                        continue
+                    provedor = status.get("id")
+                    if not isinstance(provedor, str) or not _ID_META.fullmatch(provedor):
+                        raise ValueError("Identificador da mensagem ausente")
+                    recibos.add((provedor, estado))
+        with self.conexao() as banco, banco:
+            banco.executemany("INSERT OR IGNORE INTO v8_recibos VALUES (?, ?, ?)",
+                              [(self.sessao, provedor, estado) for provedor, estado in recibos])
+            for provedor in {provedor for provedor, _ in recibos}:
+                self._aplicar_recibo(banco, provedor)
+
+    def _aplicar_recibo(self, banco, provedor):
+        estados = {linha[0] for linha in banco.execute(
+            "SELECT estado FROM v8_recibos WHERE sessao = ? AND provedor = ?",
+            (self.sessao, provedor),
+        )}
+        if not estados:
+            return
+        resultado = "concluido" if estados.intersection(("delivered", "read")) else "falhou"
+        banco.execute("UPDATE v8_envios SET estado = ? WHERE sessao = ? AND provedor = ? "
+                      "AND estado IN ('aguardando', 'falhou')", (resultado, self.sessao, provedor))
