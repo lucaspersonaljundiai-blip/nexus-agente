@@ -85,3 +85,11 @@ A rodada solo foi configurada com um único horário. A NIA pediu para escolher 
 A NIA deve apresentar um quadro por dia, em ordem de data. Cada quadro começa com a data e reúne, logo abaixo, todos os horários livres daquele dia, em ordem de horário. O dia seguinte recebe seu próprio quadro. O paciente escolhe um horário no quadro da data desejada e depois confirma a combinação de data e hora.
 
 Validar no WhatsApp com pelo menos dois dias que tenham mais de um horário livre. Conferir que cada data aparece no topo do respectivo quadro, que a lista corresponde à disponibilidade daquele dia e que o resumo de confirmação reproduz exatamente a data e o horário escolhidos.
+
+### Narração do resumo de cada agendamento
+
+Para frases fixas, a NIA pode usar os áudios já gravados. Para mensagens cujo conteúdo depende das respostas do paciente ou da disponibilidade da agenda, usar síntese de voz em tempo de atendimento. O primeiro caso obrigatório é o resumo antes da confirmação.
+
+Gerar o texto e a narração do resumo a partir das mesmas respostas registradas e do mesmo horário selecionado. Ler o motivo, o tipo de consulta, as informações de exames que o paciente forneceu e a data e hora escolhidas. Omitir campos que não se aplicam. Falar a data e a hora por extenso e terminar perguntando se o paciente confirma. Enviar primeiro o áudio e depois o resumo escrito com a opção de confirmar. Se o paciente mudar uma escolha, gerar a narração do resumo atualizado.
+
+Na validação, usar dois agendamentos fictícios com escolhas diferentes. Ouvir os áudios no WhatsApp, comparar cada um com o texto e verificar se é possível decidir ouvindo apenas o resumo. A fala de agendamento confirmado só entra depois da confirmação do paciente e da verificação da reserva.
