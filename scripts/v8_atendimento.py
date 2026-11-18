@@ -5,12 +5,12 @@ e aguardar entrega do áudio antes de liberar o texto correspondente. Este
 módulo não autentica webhooks, consulta a Agenda nem grava reservas.
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import timedelta
 import re
 import unicodedata
 from zoneinfo import ZoneInfo
 
-from .v6_intake_sequence import QUESTIONS
+from nexus_integrado.nexus_adaptacao.rules import available_options
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
@@ -86,6 +86,27 @@ class Atendimento:
             quadro = dia.strftime("%d/%m/%Y") + "\n" + "\n".join(h.strftime("%H:%M") for h in horas)
             mensagens.extend(par(fala, quadro, opcoes))
         return mensagens
+
+    def consultar_agenda(self, *, transporte, calendario, profissional, unidade,
+                         pedido, servico, vagas, compromissos_locais, relogio):
+        """Consulta um calendário vinculado e filtra apenas vagas cadastradas."""
+        if self.etapa != "consulta_agenda":
+            raise ValueError("A triagem precisa terminar antes da consulta")
+        candidatas = [vaga for vaga in vagas if vaga.professional_id == profissional.professional_id
+                      and vaga.unit_id == unidade and vaga.service_id == pedido.service_id]
+        if not candidatas:
+            return self.disponibilizar(())
+        inicio = min(vaga.start for vaga in candidatas) - timedelta(minutes=servico.buffer_before_minutes)
+        fim = max(vaga.end for vaga in candidatas)
+        leitura = transporte.busy(calendario, profissional.professional_id, unidade, inicio, fim)
+        if (leitura.calendar_id, leitura.professional_id, leitura.unit_id) != (
+                calendario, profissional.professional_id, unidade) or not leitura.covers(inicio, fim):
+            raise ValueError("A leitura não cobre a agenda e o período solicitados")
+        agora = relogio()
+        leitura.require_fresh(now=agora, max_age=timedelta(seconds=30))
+        livres = available_options(pedido, servico, {profissional.professional_id: profissional},
+                                   candidatas, (*compromissos_locais, *leitura.blockers), now=agora)
+        return self.disponibilizar([vaga.start for vaga in livres])
 
     def disponibilizar(self, livres):
         """Recebe somente horários livres apurados pelo adaptador, com fuso."""
