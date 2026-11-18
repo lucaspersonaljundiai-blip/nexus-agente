@@ -24,6 +24,7 @@ STAGES = (
     "booking", "calendar_visible", "patient_confirmation", "closing",
 )
 AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
+TEXT_STAGES = {s for s in STAGES if s.endswith("_text")}
 # Delivery claims only: neither provider authentication nor proof of recipient receipt.
 OUTBOUND_DELIVERY_STAGES = ("presentation_image", "patient_confirmation", "closing")
 # Optional, declared-only correlation of a pseudonymous slot within one run.
@@ -135,6 +136,10 @@ def inspect(packet):
             delivery = e.get("delivery_status")
             if delivery not in ("delivered", "read", "sent", "accepted", "failed", None):
                 inconsistencies.add("invalid_outbound_delivery_status")
+        if stage in TEXT_STAGES:
+            delivery = e.get("delivery_status")
+            if delivery not in ("delivered", "read", "sent", "accepted", "failed", None):
+                inconsistencies.add("invalid_text_delivery_status")
         present[stage] = (when, e)
 
     def observed(stage):
@@ -258,6 +263,18 @@ def inspect(packet):
         if delivery == "failed":
             review.add(f"{stage}_delivery_failed")
         elif delivery not in ("delivered", "read"):
+            review.add(f"{stage}_delivery_unverified")
+
+    # Only EXPLICIT text transport claims are evaluated. A missing status in
+    # legacy sanitized traces remains neutral; it does not prove delivery.
+    # Provider origin/authentication is not established by this offline audit.
+    for stage in TEXT_STAGES:
+        if not observed(stage):
+            continue
+        delivery = present[stage][1].get("delivery_status")
+        if delivery == "failed":
+            review.add(f"{stage}_delivery_failed")
+        elif delivery in ("sent", "accepted"):
             review.add(f"{stage}_delivery_unverified")
 
     # An audio warning must not hide a missing booking/question receipt.
