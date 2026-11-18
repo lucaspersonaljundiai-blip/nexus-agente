@@ -235,12 +235,14 @@ def inspect(packet):
         elif later and e.get("delivery_status") != "delivered":
             review.add("audio_delivery_unverified")
 
+    # An audio warning must not hide a missing booking/question receipt.
+    # Keep all review flags in output even when incomplete evidence takes priority.
     if inconsistencies:
         classification = "INCONSISTENT"
-    elif review:
-        classification = "REVIEW_REQUIRED"
     elif missing:
         classification = "INCOMPLETE"
+    elif review:
+        classification = "REVIEW_REQUIRED"
     else:
         classification = "NO_CONTRADICTION_ON_DECLARED_FIELDS"
     return {"classification": classification, "inconsistencies": sorted(inconsistencies),
