@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~15h BRT | encerramento da sessão solo (QA pós-run)
+
+**Achado de fonte do Analista A602:** a trilha declarada do roteiro V7 solo terminava em `closing`, porém o auditor offline o aceitava como estágio opcional e não verificava a condição de entrega da mensagem final. É um falso verde potencial na **auditoria de declarações sintéticas**, não demonstração de falha no WhatsApp real.
+
+**Correção restrita à PR #301:** `closing` passou a integrar `MINIMUM_SOLO_STAGES` no perfil **solo concluído**; sem `closing` observado a trilha é `INCOMPLETE` (CLI 1). Como mensagem de saída, `closing` também integra `OUTBOUND_DELIVERY_STAGES`: `sent/accepted/failed/ausente` geram sinal de revisão de entrega, e `delivered/read` são apenas declarações, **não recibos autenticados**. Fechamento anterior à confirmação em timestamps estritamente diferentes sinaliza `INCONSISTENT`; empates de timestamps não permitem atestar ordem real. Caminhos STOP/abort/handoff não pertencem ao perfil de sucesso solo deste auditor e continuam incompletos, sem ser considerados falha real de provedor.
+
+**Regressões adicionadas:** fechamento ausente/não observado, status de transporte incerto ou falho, `delivered/read` declarativos, inversão temporal, status desconhecido e CLI sem eco de identificador. A fixture sintética de sucesso inclui `closing` e mantém estáveis os índices históricos, com ajuste da contagem de observados. **Não constitui gate pré-START, nem homologação M0/E2E, e `v7_homologated=false` permanece.** A execução efetiva de testes, quando houver, é registrada separadamente em #46; não inferir CI.
+
+**Fronteiras:** somente QA e dados fictícios, sem alteração em #300/Meta/PostgreSQL/Google/Render nem em #302/Morpheus; sem autorização de envio ou custo.
+
+---
+
 ## Trinity — 18/11/2026 ~10h BRT | progressão de áudio no mesmo segundo
 
 **Bloqueio de QA independente:** o auditor pós-run usava diferença estritamente positiva de timestamps para detectar progresso após um áudio. Se áudio e resposta/booking tivessem a mesma resolução temporal (por exemplo, segundos), o progresso era ignorado e um áudio com status `sent`, `accepted`, `failed` ou sem status podia não gerar alerta, embora as etapas seguintes constassem como `observed`. É um **falso negativo do auditor de declarações**, não um incidente de entrega real constatado.
