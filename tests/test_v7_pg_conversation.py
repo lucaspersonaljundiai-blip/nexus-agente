@@ -126,7 +126,7 @@ class PgConversationTests(unittest.TestCase):
         run = 'nia-v6-v7-v8-disposable'
         self.sql('INSERT INTO nexus_v6_test.runs (run_id,clinic_id,calendar_id,opens_at,closes_at,'
                  'authority_until,fence_state,relay_enabled,consent_current,calendar_exclusive) '
-                 'SELECT %s,clinic_id,calendar_id,opens_at,closes_at,authority_until,fence_state,'
+                 "SELECT %s,clinic_id,'v8-test-calendar',opens_at,closes_at,authority_until,fence_state,"
                  'relay_enabled,consent_current,calendar_exclusive FROM nexus_v6_test.runs WHERE run_id=%s',
                  (run, RUN))
         self.store = V7PgConversation(self.connect, run_id=run, clinic_id=CLINIC,

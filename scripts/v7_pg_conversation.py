@@ -228,7 +228,7 @@ class V7PgConversation:
                                 or text.strip().casefold().rstrip('!.') not in ('oi','olá','ola')
                                 or type(timestamp) is not str or not re.fullmatch(r'[0-9]{1,12}',timestamp)):
                             return 'DENIED'
-                        cur.execute('SELECT opens_at FROM nexus_v6_test.runs WHERE run_id=%s', (self.binding[0],))
+                        cur.execute('SELECT opens_at FROM nexus_v6_test.locked_run_state(%s)', (self.binding[0],))
                         opened = cur.fetchone()
                         if opened is None or not int(opened[0].timestamp()) <= int(timestamp) <= int(now.timestamp())+30:
                             return 'DENIED'
