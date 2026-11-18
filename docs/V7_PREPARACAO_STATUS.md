@@ -93,3 +93,11 @@ Para frases fixas, a NIA pode usar os áudios já gravados. Para mensagens cujo 
 Gerar o texto e a narração do resumo a partir das mesmas respostas registradas e do mesmo horário selecionado. Ler o motivo, o tipo de consulta, as informações de exames que o paciente forneceu e a data e hora escolhidas. Omitir campos que não se aplicam. Falar a data e a hora por extenso e terminar perguntando se o paciente confirma. Enviar primeiro o áudio e depois o resumo escrito com a opção de confirmar. Se o paciente mudar uma escolha, gerar a narração do resumo atualizado.
 
 Na validação, usar dois agendamentos fictícios com escolhas diferentes. Ouvir os áudios no WhatsApp, comparar cada um com o texto e verificar se é possível decidir ouvindo apenas o resumo. A fala de agendamento confirmado só entra depois da confirmação do paciente e da verificação da reserva.
+
+### Retorno por voz e correção de cada resposta
+
+Após cada resposta, inclusive um toque em botão, a NIA deve dizer em voz alta exatamente o que registrou, com o contexto da pergunta, antes de apresentar a próxima. Isso vale desde a primeira escolha, inclusive para respostas sim/não, tipo de exame, data e horário. O resumo final complementa esse retorno.
+
+A pessoa deve ouvir também como corrigir uma escolha feita por engano. Exemplo: “Você escolheu limpeza. Se tocou por engano, diga ‘corrigir’.” Ao pedir correção, a pessoa pode refazer a escolha sem reiniciar o atendimento. A NIA confirma por voz a resposta corrigida e usa essa resposta nas etapas seguintes e no resumo.
+
+Critério de aceite: no WhatsApp, uma pessoa seleciona de propósito a opção errada, identifica o erro só pelo áudio, corrige a escolha e ouve a nova confirmação. Verificar que apenas a escolha corrigida aparece no resumo.
