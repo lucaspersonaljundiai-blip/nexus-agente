@@ -1,5 +1,6 @@
 """Fila autenticada para tarefas Android. O HTTP local deve ficar atrás de HTTPS."""
 import argparse
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -10,6 +11,7 @@ import threading
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
 
@@ -72,7 +74,7 @@ class AndroidMailbox:
             db.execute('UPDATE android_jobs SET state=?, report=? WHERE id=?', (state, report, identifier))
 
 
-def make_server(address, store, device_token, chat_token, *, tls=None, render_proxy=False):
+def make_server(address, store, device_token, chat_token, *, tls=None, render_proxy=False, agents=None):
     host = ipaddress.ip_address(address[0])
     render_ingress = render_proxy and host.is_unspecified and os.getenv('RENDER') == 'true'
     if not render_ingress and not host.is_loopback and (
@@ -94,7 +96,7 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
             pass
 
         def reply(self, status, content):
-            body = json.dumps(content, ensure_ascii=True).encode('utf-8')
+            body = json.dumps(content, ensure_ascii=False).encode('utf-8')
             self.send_response(status)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Cache-Control', 'no-store')
@@ -118,6 +120,44 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
             finally:
                 slots.release()
 
+        def agent_view(self):
+            if not self.authorized(device_token):
+                self.reply(401, {'error': 'Acesso negado.'})
+                return
+            if agents is None:
+                self.reply(503, {'error': 'As conversas da API ainda não estão ativas na ponte.'})
+                return
+            query = parse_qs(urlsplit(self.path).query, max_num_fields=2)
+            selected = query.get('id', [''])[0]
+            previous = query.get('revision', [''])[0]
+            try:
+                agents.restore(selected)
+            except (RuntimeError, OSError):
+                self.reply(502, {'error': 'A API não respondeu à recuperação de conversas.'})
+                return
+
+            def view():
+                chats = agents.snapshot()
+                chosen = selected if any(chat['id'] == selected for chat in chats) else ''
+                if not chosen and chats:
+                    chosen = chats[0]['id']
+                content = {'chats': chats, 'selected': agents.details(chosen) if chosen else None}
+                content['revision'] = hashlib.sha256(json.dumps(content).encode()).hexdigest()
+                return content
+
+            if not agents.waiters.acquire(blocking=False):
+                self.reply(429, {'error': 'Já há consultas aguardando.'})
+                return
+            try:
+                with agents.changed:
+                    result = view()
+                    if previous == result['revision']:
+                        agents.changed.wait_for(lambda: view()['revision'] != previous, timeout=WAIT_SECONDS)
+                        result = view()
+                self.reply(200, result)
+            finally:
+                agents.waiters.release()
+
         def do_GET(self):
             if self.path == '/health':
                 self.reply(200, {'ok': True})
@@ -129,6 +169,11 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
                     self.await_job(store.pending, bool, device_listener)
                 else:
                     self.reply(200, {'job': store.pending()})
+            elif self.path.split('?', 1)[0] == '/device/agents/view':
+                try:
+                    self.agent_view()
+                except ValueError:
+                    self.reply(400, {'error': 'Consulta inválida.'})
             elif self.path.startswith('/chat/jobs/'):
                 if not self.authorized(chat_token):
                     self.reply(401, {'error': 'Acesso negado.'})
@@ -145,7 +190,8 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
                 self.reply(404, {'error': 'Rota inexistente.'})
 
         def do_POST(self):
-            token = {'/chat/jobs': chat_token, '/device/result': device_token}.get(self.path)
+            token = {'/chat/jobs': chat_token, '/device/result': device_token,
+                     '/device/agents/create': device_token, '/device/agents/message': device_token}.get(self.path)
             if token is None:
                 self.reply(404, {'error': 'Rota inexistente.'})
                 return
@@ -161,7 +207,26 @@ def make_server(address, store, device_token, chat_token, *, tls=None, render_pr
                 payload = json.loads(self.rfile.read(int(lengths[0])))
                 if not isinstance(payload, dict):
                     raise ValueError('Corpo inválido.')
-                if self.path == '/chat/jobs':
+                if self.path.startswith('/device/agents/'):
+                    if agents is None:
+                        self.reply(503, {'error': 'As conversas da API ainda não estão ativas na ponte.'})
+                        return
+                    try:
+                        if self.path == '/device/agents/create':
+                            agents.create(payload['id'])
+                        else:
+                            agents.submit(payload['id'], payload['message'], payload['submission'])
+                    except ValueError as invalid:
+                        self.reply(400, {'error': str(invalid)})
+                        return
+                    except KeyError:
+                        self.reply(404, {'error': 'Conversa ou campo obrigatório não encontrado.'})
+                        return
+                    except (RuntimeError, OSError):
+                        self.reply(502, {'error': 'A API não respondeu à recuperação de conversas.'})
+                        return
+                    self.reply(200, {'ok': True})
+                elif self.path == '/chat/jobs':
                     with changed:
                         job = store.enqueue(payload['command'])
                         changed.notify_all()
@@ -200,10 +265,16 @@ def main():
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.minimum_version = ssl.TLSVersion.TLSv1_2
         tls.load_cert_chain(args.certificate, args.private_key)
+    agents = None
+    chat_token = os.environ.get('NEO_ANDROID_CHAT_TOKEN', '')
+    if os.getenv('NEO_AGENTS_ENABLED') == '1' and os.getenv('OPENAI_API_KEY') and chat_token:
+        from neo_agent_panel import AgentAPI, AgentPanel
+        namespace = hashlib.sha256(('neo-agents:' + chat_token).encode()).hexdigest()
+        agents = AgentPanel(args.database, AgentAPI(os.environ['OPENAI_API_KEY']), namespace=namespace)
     with make_server((args.host, args.port), AndroidMailbox(args.database),
                      os.environ.get('NEO_ANDROID_DEVICE_TOKEN', ''),
-                     os.environ.get('NEO_ANDROID_CHAT_TOKEN', ''), tls=tls,
-                     render_proxy=args.render_proxy) as server:
+                     chat_token, tls=tls,
+                     render_proxy=args.render_proxy, agents=agents) as server:
         server.serve_forever()
 
 
