@@ -129,7 +129,7 @@ def inspect(packet):
             missing.add("not_observed")
         if stage in AUDIO_STAGES:
             delivery = e.get("delivery_status")
-            if delivery not in ("delivered", "accepted", "failed", None):
+            if delivery not in ("delivered", "read", "played", "sent", "accepted", "failed", None):
                 inconsistencies.add("invalid_audio_delivery_status")
         if stage in OUTBOUND_DELIVERY_STAGES:
             delivery = e.get("delivery_status")
@@ -238,7 +238,7 @@ def inspect(packet):
                     for next_stage in STAGES[STAGES.index(stage) + 1:])
         if later and e.get("delivery_status") == "failed":
             review.add("failed_audio_with_later_progress")
-        elif later and e.get("delivery_status") != "delivered":
+        elif later and e.get("delivery_status") not in ("delivered", "read", "played"):
             review.add("audio_delivery_unverified")
 
     # A declared send/observation is not the same as a delivered welcome image
