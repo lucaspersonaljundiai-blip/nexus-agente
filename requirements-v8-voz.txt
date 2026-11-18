@@ -1,0 +1,2 @@
+chatterbox-tts @ git+https://github.com/resemble-ai/chatterbox.git@c883726b15cc22e00b2c656004e52402ca9ee1c9
+num2words==0.5.14

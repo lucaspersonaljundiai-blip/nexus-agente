@@ -63,6 +63,20 @@ def trechos(fala, limite=160):
         yield trecho
 
 
+def numeros_por_extenso(fala):
+    """Expande dias, horas, minutos e anos escritos pelo atendimento antes da narração."""
+    from num2words import num2words
+
+    def expandir(ocorrencia):
+        palavra = num2words(int(ocorrencia.group()), lang="pt_BR")
+        if fala[ocorrencia.end():].startswith(" horas"):
+            palavra = re.sub(r"\bum$", "uma", palavra)
+            palavra = re.sub(r"\bdois$", "duas", palavra)
+        return palavra
+
+    return re.sub(r"(?<![\w.,])\d{1,4}(?![\w]|[.,]\d)", expandir, fala)
+
+
 def sintetizar(fala):
     if not isinstance(fala, str) or not fala.strip() or "\0" in fala:
         raise ValueError("Fala vazia ou inválida")
@@ -75,13 +89,14 @@ def sintetizar(fala):
         raise RuntimeError("O modelo de voz da NIA precisa estar instalado para narrar uma fala nova")
     dispositivo = os.environ.get("NEXUS_V8_DISPOSITIVO_VOZ", "cpu")
     onda = BytesIO()
-    with TRAVA_MODELO, wave.open(onda, "wb") as arquivo:
+    with TRAVA_MODELO:
         modelo = carregar_modelo(pasta, dispositivo)
-        arquivo.setparams((1, 2, modelo.sr, 0, "NONE", ""))
-        for i, trecho in enumerate(trechos(fala)):
-            if i:
-                arquivo.writeframesraw(b"\0\0" * (modelo.sr // 6))
-            forma = modelo.generate(trecho, language_id="pt", exaggeration=0.4, cfg_weight=0.35)
-            amostras = forma.detach().cpu().flatten().clamp(-1, 1).mul(32767).round().short()
-            arquivo.writeframesraw(amostras.numpy().astype("<i2", copy=False).tobytes())
+        with wave.open(onda, "wb") as arquivo:
+            arquivo.setparams((1, 2, modelo.sr, 0, "NONE", ""))
+            for i, trecho in enumerate(trechos(numeros_por_extenso(fala))):
+                if i:
+                    arquivo.writeframesraw(b"\0\0" * (modelo.sr // 6))
+                forma = modelo.generate(trecho, language_id="pt", exaggeration=0.4, cfg_weight=0.35)
+                amostras = forma.detach().cpu().flatten().clamp(-1, 1).mul(32767).round().short()
+                arquivo.writeframesraw(amostras.numpy().astype("<i2", copy=False).tobytes())
     return converter(onda.getvalue(), "wav", "ogg")

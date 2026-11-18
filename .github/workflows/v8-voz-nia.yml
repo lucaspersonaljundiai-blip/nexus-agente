@@ -6,6 +6,7 @@ on:
     paths:
       - 'scripts/v8_voz.py'
       - 'tests/test_v8_voz.py'
+      - 'requirements-v8-voz.txt'
       - '.github/workflows/v8-voz-nia.yml'
 
 permissions:
@@ -34,7 +35,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends ffmpeg
           fi
           python -m pip install --disable-pip-version-check --index-url https://download.pytorch.org/whl/cpu torch==2.6.0 torchaudio==2.6.0
-          python -m pip install --disable-pip-version-check chatterbox-tts==0.1.6
+          python -m pip install --disable-pip-version-check -r requirements-v8-voz.txt
       - name: Preparar pesos públicos, sem transmitir falas
         run: |
           python - <<'PY'
@@ -51,6 +52,31 @@ jobs:
           export NEXUS_V8_AMOSTRAS_TESTE="$RUNNER_TEMP/amostras"
           mkdir -p "$NEXUS_V8_AMOSTRAS_TESTE"
           python -m unittest discover -s tests -p 'test_v8_voz.py' -v
+      - name: Conferir as duas narrações por transcrição independente
+        run: |
+          python - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import re
+          import unicodedata
+          from transformers import pipeline
+
+          modelo = pipeline("automatic-speech-recognition", model="openai/whisper-small", device=-1)
+          esperados = {
+              "escolha": [r"manutencao", r"aparelho", r"confirmar", r"trocar"],
+              "resumo": [r"clareamento", r"retorno", r"escaneamento", r"digital",
+                         r"21|vinte e um", r"marco", r"2028|dois mil e vinte (?:e )?oito",
+                         r"14|quatorze|catorze", r"15|quinze", r"brasilia", r"confirm", r"corrig"],
+          }
+          pasta = Path(os.environ["RUNNER_TEMP"]) / "amostras"
+          for nome, termos in esperados.items():
+              texto = modelo(str(pasta / f"NIA_V8_{nome}.ogg"), generate_kwargs={"language":"pt","task":"transcribe"})["text"]
+              print(nome, texto, flush=True)
+              simples = "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if not unicodedata.combining(c))
+              faltando = [t for t in termos if not re.search(t, simples)]
+              if faltando:
+                  raise ValueError(f"Dados ausentes na transcrição de {nome}: {faltando}")
+          PYTHON
       - uses: actions/upload-artifact@v4
         with:
           name: NIA-V8-amostras-ficticias
