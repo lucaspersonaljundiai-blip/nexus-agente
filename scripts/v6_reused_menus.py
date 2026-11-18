@@ -8,7 +8,7 @@ The trusted private host must persist the offer and check expiry/ownership
 from PostgreSQL before accepting either click or sending a payload.
 """
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import re
@@ -67,9 +67,16 @@ def _choice_id(offer, slot_id, digest_key):
     # Only the V6 namespace differs from the historic NXS1 pattern.
     data = ("v6_offer_choice\0" + "\0".join((
         offer.run_id, offer.clinic_id, offer.sender_digest,
-        offer.offer_ref, slot_id, offer.expires_at.isoformat(),
+        offer.offer_ref, slot_id, offer_expiry_token_value(offer),
     ))).encode("utf-8")
     return "NXS6." + hmac.new(digest_key, data, hashlib.sha256).hexdigest()
+
+
+def offer_expiry_token_value(offer):
+    expiry = offer.expires_at
+    if is_v8_run(offer.run_id):
+        expiry = expiry.astimezone(timezone.utc)
+    return expiry.isoformat()
 
 
 def build_v6_slot_menu(offer: V6Offer, *, digest_key: bytes,

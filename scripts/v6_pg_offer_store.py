@@ -14,6 +14,7 @@ import re
 from .v6_existing_whatsapp_choice_bridge import V6SelectedSlot
 from .v6_whatsapp_confirmation import V6SecondClick
 from .v6_reused_menus import V6Offer, _valid
+from .v8_solo_medical_approval import is_v8_run
 
 _REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}\Z")
 _RUN = re.compile(r"nia-v6-[a-z0-9][a-z0-9-]{4,80}\Z")
@@ -31,6 +32,15 @@ class StoredOffer:
     selected_slot: str | None
     selection_event_digest: str | None
     confirmation_event_digest: str | None = None
+    review_index: int = 0
+
+    @property
+    def review_audio_revision(self):
+        return 200000 + 2*self.review_index
+
+    @property
+    def review_text_revision(self):
+        return self.review_audio_revision + 1
 
 
 class V6PgOfferStore:
@@ -43,6 +53,7 @@ class V6PgOfferStore:
             raise V6OfferStoreUnavailable("Trusted V6 offer store required")
         self._connect = connect
         self._binding = (run_id, clinic_id, sender_digest)
+        self._v8 = is_v8_run(run_id)
 
     @contextmanager
     def _tx(self):
@@ -80,8 +91,9 @@ class V6PgOfferStore:
         return now
 
     def _offer(self, cur, offer_ref, now, *, receipt_only=False):
-        cur.execute("""SELECT expires_at, options_json, state,
-                    selected_slot, selection_event_digest, confirmation_event_digest
+        history_column = ', v8_previous_selections' if self._v8 else ''
+        cur.execute(f"""SELECT expires_at, options_json, state,
+                    selected_slot, selection_event_digest, confirmation_event_digest{history_column}
                     FROM nexus_v6_test.offers
                     WHERE run_id=%s AND clinic_id=%s
                       AND sender_digest=%s AND offer_ref=%s FOR UPDATE""",
@@ -89,7 +101,7 @@ class V6PgOfferStore:
         row = cur.fetchone()
         if row is None:
             return None
-        expires, options, state, selected, selection_digest, confirmation_digest = row
+        expires, options, state, selected, selection_digest, confirmation_digest = row[:6]
         if (type(expires) is not datetime or expires.tzinfo is None
                 or (not now < expires and not (
                     receipt_only is True and state == "CONFIRMED"))
@@ -105,7 +117,11 @@ class V6PgOfferStore:
             offer = V6Offer(*self._binding, offer_ref, expires, pairs)
         except Exception:
             return None
-        return (offer, state, selected, selection_digest, confirmation_digest)
+        return (offer, state, selected, selection_digest, confirmation_digest, row[6] if self._v8 else ())
+
+    @staticmethod
+    def _snapshot(row):
+        return StoredOffer(*row[:5], review_index=len(row[5]))
 
     def current(self, offer_ref):
         """Read only an active bound offer, never a grant to write Calendar."""
@@ -119,7 +135,7 @@ class V6PgOfferStore:
                 row = self._offer(cur, offer_ref, now)
                 if row is None:
                     return None
-                return StoredOffer(row[0], row[1], row[2], row[3], row[4])
+                return self._snapshot(row)
         except Exception:
             return None
 
@@ -139,7 +155,7 @@ class V6PgOfferStore:
                 row = self._offer(cur, offer_ref, now, receipt_only=True)
                 if row is None or row[1] != "CONFIRMED":
                     return None
-                return StoredOffer(row[0], row[1], row[2], row[3], row[4])
+                return self._snapshot(row)
         except Exception:
             return None
 
@@ -213,14 +229,23 @@ class V6PgOfferStore:
                 row = self._offer(cur, click.offer_ref, now) if now else None
                 if row is None or click.slot_id not in (x[0] for x in row[0].options):
                     return "DENIED"
-                _, state, slot, selection_digest, _ = row
+                _, state, slot, selection_digest, _, previous = row
                 # Meta may redeliver the original first-click webhook even
                 # after the second click has been committed. Treat the exact
-                # same signed event as an idempotent replay in both states;
-                # never overwrite a different selection.
+                # same signed event as an idempotent replay in both states.
                 if state in ("SELECTED", "CONFIRMED") and (slot, selection_digest) == (
                         click.slot_id, click.event_digest):
                     return "SELECTION_REPLAY"
+                if self._v8 and click.event_digest in previous:
+                    return 'SELECTION_REPLAY'
+                if self._v8 and state == 'SELECTED':
+                    cur.execute("""UPDATE nexus_v6_test.offers
+                        SET selected_slot=%s, selection_event_digest=%s,
+                            v8_previous_selections=array_append(v8_previous_selections, selection_event_digest)
+                        WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s
+                          AND offer_ref=%s AND state='SELECTED'""",
+                        (click.slot_id, click.event_digest, *self._binding, click.offer_ref))
+                    return 'SELECTED' if cur.rowcount == 1 else 'DENIED'
                 if state != "OFFERED":
                     return "DENIED"
                 cur.execute("""UPDATE nexus_v6_test.offers
@@ -257,7 +282,7 @@ class V6PgOfferStore:
                 row = self._offer(cur, click.offer_ref, now) if now else None
                 if row is None:
                     return "DENIED"
-                _, state, slot, selection_digest, confirmation_digest = row
+                _, state, slot, selection_digest, confirmation_digest, _ = row
                 if (slot, selection_digest) != (click.slot_id,
                                                 click.selection_event_digest):
                     return "DENIED"
@@ -267,6 +292,13 @@ class V6PgOfferStore:
                             else "DENIED")
                 if state != "SELECTED":
                     return "DENIED"
+                if self._v8:
+                    cur.execute("SELECT 1 FROM nexus_v7_test.outbox WHERE run_id=%s AND clinic_id=%s "
+                                "AND sender_digest=%s AND revision=%s AND stage='slot_review' "
+                                "AND kind='text' AND state='ACCEPTED'",
+                                (*self._binding, self._snapshot(row).review_text_revision))
+                    if cur.fetchone() is None:
+                        return 'DENIED'
                 cur.execute("""UPDATE nexus_v6_test.offers
                     SET state='CONFIRMED', confirmation_event_digest=%s
                     WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s

@@ -12,8 +12,7 @@ import hmac
 import json
 import re
 
-from .v6_intake_sequence import QUESTIONS
-from .v7_conversation import Conversation, Message, WELCOME, WELCOME_V8, pending, acknowledge, answer, stop, to_dict, from_dict
+from .v7_conversation import Conversation, Message, WELCOME, WELCOME_V8, pending, acknowledge, answer, stop, to_dict, from_dict, prompt_labels
 from .v7_question_payload import SYSTEM_TEXT
 from .v7_whatsapp_answer_intake import inspect_answer
 from .v8_solo_medical_approval import is_v8_run
@@ -89,8 +88,10 @@ class V7PgConversation:
         return from_dict(row[0])
 
     def _payload_digest(self, message):
-        value = json.dumps([message.stage, message.kind, message.revision, message.text],
-                           ensure_ascii=False, separators=(',', ':'))
+        fields = [message.stage, message.kind, message.revision, message.text]
+        if message.choice_id is not None:
+            fields.append(message.choice_id)
+        value = json.dumps(fields, ensure_ascii=False, separators=(',', ':'))
         return hashlib.sha256(value.encode()).hexdigest()
 
     def _save(self, cur, state):
@@ -239,19 +240,19 @@ class V7PgConversation:
                             'WHERE run_id=%s AND event_digest=%s', (self.binding[0], event_digest))
                 old = cur.fetchone()
                 prompt_revision = old[2] if old is not None else state.prompt_revision
-                if prompt_revision is None or old is None and state.stage not in QUESTIONS:
+                if prompt_revision is None or old is None and not prompt_labels(state.stage):
                     return 'NO_CURRENT_QUESTION'
                 cur.execute('SELECT provider_id, floor(extract(epoch FROM claimed_at))::bigint,stage '
                             'FROM nexus_v7_test.outbox WHERE run_id=%s AND clinic_id=%s '
                             "AND sender_digest=%s AND revision=%s AND kind='text' AND state='ACCEPTED'",
                             (*self.binding, prompt_revision))
                 row = cur.fetchone()
-                if row is None or row[2] not in QUESTIONS:
+                if row is None or not prompt_labels(row[2]):
                     return 'DENIED'
                 reply = inspect_answer(raw, signature, app_secret=app_secret, digest_key=self.key,
                     clinic_id=self.binding[1], phone_id=phone_id, sender=sender,
                     prompt_id=row[0], revision=prompt_revision,
-                    choices=tuple(str(i+1) for i in range(len(QUESTIONS[row[2]][1]))),
+                    choices=tuple(str(i+1) for i in range(len(prompt_labels(row[2])))),
                     prompt_sent_at=row[1], now=int(now.timestamp()), enabled=True,
                     conversation_ref=self.binding[0])
                 if old is not None:
@@ -288,11 +289,14 @@ class V7PgConversation:
     def auxiliary_state(self, phase):
         if phase not in AUXILIARY:
             return None
+        return self.outbox_state(AUXILIARY[phase][0])
+
+    def outbox_state(self, revision):
         with self._tx() as cur:
             self._guard(cur)
             cur.execute('SELECT state FROM nexus_v7_test.outbox WHERE '
                         'run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s',
-                        (*self.binding,AUXILIARY[phase][0]))
+                        (*self.binding,revision))
             row = cur.fetchone()
             return row[0] if row else None
 
@@ -311,9 +315,12 @@ class V7PgConversation:
         return 'WAITING_AUDIO_DELIVERY'
 
     def auxiliary_audio_delivery(self, phase):
+        return self.audio_delivery(AUXILIARY[phase][0])
+
+    def audio_delivery(self, revision):
         with self._tx() as cur:
             now = self._guard(cur)
-            return self._audio_delivery(cur, AUXILIARY[phase][0], now)
+            return self._audio_delivery(cur, revision, now)
 
     def record_audio_delivery(self, statuses):
         """Persist signed, bound status updates after serializing with the send."""
@@ -340,11 +347,24 @@ class V7PgConversation:
         Intake completion alone never authorizes confirmation/receipt audio.
         Caller must separately verify its paired text and booking phase.
         """
-        if (phase not in AUXILIARY or not callable(send) or not callable(media_permitted)
-                or not callable(current_phase_authority)):
+        if phase not in AUXILIARY:
             return 'DENIED'
         revision, stage, kind = AUXILIARY[phase]
         message = Message(stage,kind,revision,SYSTEM_TEXT.get(stage,'') if kind=='text' else '')
+        return self._send_auxiliary(message, send=send, media_permitted=media_permitted,
+                                    current_phase_authority=current_phase_authority)
+
+    def send_slot_review(self, message, *, send, media_permitted, current_phase_authority):
+        if (not self.audio_first or type(message) is not Message or message.stage != 'slot_review'
+                or message.kind not in ('audio','text') or message.revision < 200000):
+            return 'DENIED'
+        return self._send_auxiliary(message, send=send, media_permitted=media_permitted,
+                                    current_phase_authority=current_phase_authority)
+
+    def _send_auxiliary(self, message, *, send, media_permitted, current_phase_authority):
+        if not all(callable(callback) for callback in (send,media_permitted,current_phase_authority)):
+            return 'DENIED'
+        revision, stage, kind = message.revision, message.stage, message.kind
         claimed = False
         try:
             with self._tx() as cur:
@@ -367,6 +387,11 @@ class V7PgConversation:
             with self._tx() as cur:
                 self._guard(cur)
                 if not self._state(cur).ready or current_phase_authority() is not True:
+                    if stage == 'slot_review':
+                        cur.execute("UPDATE nexus_v7_test.outbox SET state='REJECTED',completed_at=clock_timestamp() "
+                                    "WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s "
+                                    "AND state='ATTEMPTED'", (*self.binding,revision))
+                        return 'REVIEW_REPLACED'
                     return 'CLAIM_HELD_NO_SEND'
                 if kind!='text' and media_permitted(message) is not True:
                     return 'CLAIM_HELD_NO_SEND'

@@ -15,7 +15,7 @@ import re
 from nexus_integrado.nexus_adaptacao.channel_presentation import (
     MenuChoice, plan_interactive_menu,
 )
-from .v6_reused_menus import V6Offer, _valid
+from .v6_reused_menus import V6Offer, _valid, offer_expiry_token_value
 from .v8_solo_medical_approval import is_v8_run
 from .v6_whatsapp_choice_intake import (
     inspect_v6_choice, V6VerifiedChoice, V6IntakeRejected,
@@ -55,7 +55,7 @@ def confirmation_choice_id(offer: V6Offer, selected_slot: str,
     _check(offer, selected_slot, selection_event_digest, digest_key, now)
     parts = ("v6_confirm_choice", offer.run_id, offer.clinic_id,
              offer.sender_digest, offer.offer_ref, selected_slot,
-             selection_event_digest, offer.expires_at.isoformat())
+             selection_event_digest, offer_expiry_token_value(offer))
     message = "\0".join(parts).encode("utf-8")
     return "NXS6." + hmac.new(digest_key, message, hashlib.sha256).hexdigest()
 

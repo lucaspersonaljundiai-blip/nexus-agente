@@ -83,6 +83,13 @@ class SoloMedicalApprovalTests(unittest.TestCase):
             self.assertEqual((message.stage, message.kind), (stage, kind))
             state = acknowledge(state, revision=message.revision, outcome='accepted', audio_first=True)
         state = answer(state, prompt_revision=state.prompt_revision, choice='2', audio_first=True)
+        self.assertEqual(state.answers, ())
+        for kind in ('audio','text'):
+            message = pending(state)
+            self.assertEqual((message.stage,message.kind), ('review_motive',kind))
+            self.assertIn('Você escolheu limpeza.', message.text)
+            state = acknowledge(state, revision=message.revision, outcome='accepted', audio_first=True)
+        state = answer(state, prompt_revision=state.prompt_revision, choice='1', audio_first=True)
         self.assertEqual(state.answers, (('motive','limpeza_ficticia'),))
         self.assertEqual((pending(state).stage, pending(state).kind), ('visit','audio'))
 

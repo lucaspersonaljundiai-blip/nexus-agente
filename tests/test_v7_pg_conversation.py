@@ -9,12 +9,17 @@ import time
 import unittest
 import io
 from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
 
 from scripts.v7_pg_conversation import V7PgConversation
 from scripts.v7_questionnaire_wsgi import V7QuestionnaireIngress, V7QuestionnaireApplication
 from scripts.v7_question_payload import question_payload
-from scripts.v7_conversation import Message
+from scripts.v7_conversation import Conversation, Message, to_dict
 from scripts.v7_private_flow import V7PrivateFlow, briefing
+from scripts.v6_pg_offer_store import V6PgOfferStore
+from scripts.v6_reused_menus import V6Offer, build_v6_slot_menu
+from scripts.v6_signed_ingress import V6SignedIngress
+from scripts.v6_whatsapp_confirmation import confirmation_choice_id
 
 DSN = os.environ.get('NEXUS_V7_DISPOSABLE_TEST_DSN')
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,8 +45,10 @@ class PgConversationTests(unittest.TestCase):
             conn.execute((ROOT/'migrations/v6_independent_test_schema.sql').read_text())
             conn.execute((ROOT/'migrations/v7_conversation.sql').read_text())
             conn.execute((ROOT/'migrations/v8_solo_audio_delivery.sql').read_text())
+            conn.execute((ROOT/'migrations/v8_solo_slot_reviews.sql').read_text())
             conn.execute('GRANT USAGE ON SCHEMA nexus_v6_test TO nexus_v6_runtime')
             conn.execute('GRANT EXECUTE ON FUNCTION nexus_v6_test.locked_run_state(TEXT) TO nexus_v6_runtime')
+            conn.execute('GRANT SELECT, INSERT, UPDATE ON nexus_v6_test.offers TO nexus_v6_runtime')
 
     def sql(self, statement, args=()):
         with self.psycopg.connect(DSN, autocommit=True) as conn:
@@ -122,7 +129,7 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot(),before)
         self.assertEqual(self.calls,[])
 
-    def test_v8_waits_for_greeting_and_delivery_of_its_own_audio(self):
+    def start_v8(self):
         run = 'nia-v6-v7-v8-disposable'
         self.sql('INSERT INTO nexus_v6_test.runs (run_id,clinic_id,calendar_id,opens_at,closes_at,'
                  'authority_until,fence_state,relay_enabled,consent_current,calendar_exclusive) '
@@ -132,6 +139,10 @@ class PgConversationTests(unittest.TestCase):
         self.store = V7PgConversation(self.connect, run_id=run, clinic_id=CLINIC,
             sender_digest=DIGEST, digest_key=KEY, current_authority=lambda:True, enabled=True)
         self.assertEqual(self.store.provision_once(), 'PROVISIONED')
+        return run
+
+    def test_v8_waits_for_greeting_and_delivery_of_its_own_audio(self):
+        self.start_v8()
         self.assertEqual(self.send(), 'WAITING_OR_HELD')
         greeting = self.reply('Oi', event_id='wamid.greeting')
         self.assertEqual(self.receive(greeting), 'GREETING_COMMITTED')
@@ -157,6 +168,90 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.send(), 'ACCEPTED_BY_META')
         self.assertEqual(self.calls[-1], ('welcome','text'))
         self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(0,)])
+
+        def send_pair(stage):
+            revision = self.store.snapshot().revision
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+            self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
+            self.assertEqual(status(f'wamid.prompt{revision}'), 'STATUS_COMMITTED')
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+            self.assertEqual(self.calls[-2:], [(stage,'audio'),(stage,'text')])
+
+        send_pair('motive')
+        first = self.reply('2', event_id='wamid.first-answer')
+        self.assertEqual(self.receive(first), 'ANSWER_COMMITTED')
+        send_pair('review_motive')
+        self.assertEqual(self.store.snapshot().answers, ())
+        self.assertEqual(self.receive(self.reply('2',event_id='wamid.correct-answer')), 'ANSWER_COMMITTED')
+        self.assertEqual(self.receive(first), 'ANSWER_REPLAY')
+        send_pair('motive')
+        self.assertEqual(self.receive(self.reply('3',event_id='wamid.new-answer')), 'ANSWER_COMMITTED')
+        send_pair('review_motive')
+        self.assertEqual(self.receive(self.reply('1',event_id='wamid.confirm-answer')), 'ANSWER_COMMITTED')
+        self.assertEqual(self.store.snapshot().answers, (('motive','revisao_ficticia'),))
+        self.assertEqual(self.store.snapshot().stage, 'visit')
+
+    def test_v8_reselected_slot_has_its_own_audio_and_confirmation(self):
+        run = self.start_v8()
+        state = Conversation(stage='ready', answers=(('motive','limpeza_ficticia'),('visit','retorno'),('exams','nao')))
+        self.sql('UPDATE nexus_v7_test.conversations SET state_json=%s::jsonb WHERE run_id=%s',
+                 (json.dumps(to_dict(state)),run))
+        now = datetime.now(timezone.utc).replace(second=0,microsecond=0)
+        first = now+timedelta(hours=2)
+        second = first+timedelta(days=1)
+        offer = V6Offer(run,CLINIC,DIGEST,'offer-v8',now+timedelta(minutes=5),
+                        (('slot-today',first.isoformat()),('slot-next',second.isoformat())))
+        offers = V6PgOfferStore(self.connect, run_id=run, clinic_id=CLINIC, sender_digest=DIGEST)
+        self.assertEqual(offers.issue_once(offer,digest_key=KEY,fresh_availability_approval=lambda _:True),'ISSUED')
+        self.assertEqual(offers.current(offer.offer_ref).offer,offer)
+        ingress = V6SignedIngress(offers=offers, app_secret=SECRET, clinic_phone_ids={CLINIC:'123456'},
+            test_phone_number_id='123456',allowed_sender=SENDER,digest_key=KEY,enabled=True)
+
+        def click(token, event, kind):
+            message = {'id':event,'from':SENDER,'type':'interactive',
+                       'interactive':{'type':kind,kind:{'id':token}}}
+            value = {'messaging_product':'whatsapp','metadata':{'phone_number_id':'123456'},'messages':[message]}
+            raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
+                {'field':'messages','value':value}]}]}).encode()
+            return ingress.receive(raw,'sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest(),
+                                   offer_ref=offer.offer_ref,now=now)
+
+        choices = build_v6_slot_menu(offer,digest_key=KEY)['choice_ids']
+        self.assertEqual(click(choices[0],'wamid.old-slot','list_reply'),'SELECTED')
+        original = offers.current(offer.offer_ref)
+        old_token = confirmation_choice_id(offer,original.selected_slot,original.selection_event_digest,digest_key=KEY,now=now)
+        self.assertEqual(click(old_token,'wamid.early-confirm','button_reply'),'DENIED')
+        seen = []
+
+        def wire(message):
+            seen.append(message)
+            return self.wire(message)
+
+        runtime = SimpleNamespace(config=SimpleNamespace(run_id=run,offer_ref=offer.offer_ref),
+            binding={'clinic_id':CLINIC},sender_digest=DIGEST,offers=offers,digest_key=KEY,clock=lambda:now,
+            pilot=SimpleNamespace(_menu_sender=SimpleNamespace(bind_confirmation_context=lambda _:None)))
+        flow = V7PrivateFlow(runtime=runtime,conversation=self.store,
+            wire=SimpleNamespace(send=wire,media_permitted=lambda _:True))
+        self.assertEqual(flow._send_slot_review(state,original),'ACCEPTED_BY_META')
+        self.assertEqual(flow._send_slot_review(state,original),'WAITING_AUDIO_DELIVERY')
+        self.assertEqual(self.store.record_audio_delivery(((f'wamid.prompt{original.review_audio_revision}','DELIVERED'),)),
+                         'STATUS_COMMITTED')
+        self.assertEqual(flow._send_slot_review(state,original),'ACCEPTED_BY_META')
+        self.assertEqual(click(choices[1],'wamid.new-slot','list_reply'),'SELECTED')
+        replacement = offers.current(offer.offer_ref)
+        self.assertEqual(click(choices[0],'wamid.old-slot','list_reply'),'SELECTION_REPLAY')
+        self.assertEqual(click(old_token,'wamid.old-confirm','button_reply'),'DENIED')
+        self.assertEqual(offers.current(offer.offer_ref),replacement)
+        self.assertEqual(flow._send_slot_review(state,replacement),'ACCEPTED_BY_META')
+        self.assertNotEqual(seen[-1].text,seen[0].text)
+        self.assertIn('não vai apresentar exames',seen[-1].text)
+        self.assertEqual(flow._send_slot_review(state,replacement),'WAITING_AUDIO_DELIVERY')
+        self.assertEqual(self.store.record_audio_delivery(((f'wamid.prompt{replacement.review_audio_revision}','DELIVERED'),)),
+                         'STATUS_COMMITTED')
+        self.assertEqual(flow._send_slot_review(state,replacement),'ACCEPTED_BY_META')
+        self.assertEqual(click(seen[-1].choice_id,'wamid.new-confirm','button_reply'),'CONFIRMED_CLICK')
+        self.assertEqual(offers.current(offer.offer_ref).selected_slot,'slot-next')
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v6_test.bookings'),[(0,)])
 
     def test_rapid_answer_persists_then_audio_precedes_next_question(self):
         self.first_question()

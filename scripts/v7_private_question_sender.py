@@ -1,7 +1,7 @@
 """Private finite V7 question transport. Must be called by the durable outbox.
 
-Uses only pinned/reviewed bytes and ready registry uploads for the same test
-line. No upload, fallback recording, grant or provider request on construction.
+Uses pinned assets for fixed prompts and synthesizes V8 reviews locally.
+No upload, grant or provider request on construction.
 """
 from contextlib import closing
 import json
@@ -10,6 +10,8 @@ import re
 from .v7_conversation import Message
 from .v7_question_payload import question_payload
 from .v7_reviewed_media import ReviewedAsset, load_audio_release
+from .v8_solo_medical_approval import is_v8_run
+from .v8_review_audio import narrate_mp3
 
 
 class V7PrivateQuestionSender:
@@ -51,10 +53,17 @@ class V7PrivateQuestionSender:
         try:
             if self.runtime.authority.current() is not True:
                 return False
+            if self._review_audio(message):
+                return type(message.text) is str and bool(message.text.strip()) and len(message.text)<=900
             self._media_id(self._asset(message))
             return True
         except Exception:
             return False
+
+    def _review_audio(self, message):
+        return (type(message) is Message and message.kind=='audio'
+                and is_v8_run(self.runtime.config.run_id)
+                and (message.stage=='slot_review' or message.stage.startswith('review_')))
 
     def send(self, message):
         from nexus_integrado.nexus_adaptacao.nia_audio import GraphResult
@@ -73,6 +82,13 @@ class V7PrivateQuestionSender:
                 if len(data)>8192:
                     return 'rejected',None
                 result = self.wire._post('messages',data,'application/json',upload=False)
+            elif self._review_audio(message):
+                upload = self.wire.upload_mp3(narrate_mp3(message.text))
+                if type(upload) is not GraphResult or upload.state != 'accepted':
+                    return (upload.state if type(upload) is GraphResult else 'unknown'), None
+                if r.authority.current() is not True:
+                    return 'rejected', None
+                result = self.wire.send_audio(r.config.recipient, upload.reference)
             else:
                 asset = self._asset(message)
                 reference = self._media_id(asset)

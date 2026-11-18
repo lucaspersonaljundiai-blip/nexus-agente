@@ -6,6 +6,32 @@ from .v6_intake_sequence import QUESTIONS
 WELCOME = ('Olá! Eu sou a NIA, assistente virtual. Vamos fazer um agendamento '
            'de teste, com informações fictícias. Vou te fazer uma pergunta por vez.')
 WELCOME_V8 = WELCOME + ' Sua consulta só será confirmada depois que o profissional aceitar o pedido.'
+QUESTION_LABELS = {'motive':('Avaliação','Limpeza','Revisão'),
+                   'visit':('Primeira consulta','Retorno'),
+                   'exams':('Sim','Não','Não sei'),
+                   'exam_kind':('Radiografia','Tomografia','Outro')}
+REVIEW_LABELS = ('Confirmar', 'Corrigir')
+EXAM_ANSWERS = ('Você informou que vai apresentar exames.',
+                'Você informou que não vai apresentar exames.',
+                'Você informou que ainda não sabe se vai apresentar exames.')
+
+
+def prompt_labels(stage):
+    if stage.startswith('review_') and stage[7:] in QUESTIONS:
+        return REVIEW_LABELS
+    return QUESTION_LABELS.get(stage, ())
+
+
+def review_text(stage, choice):
+    question = stage[7:]
+    labels = prompt_labels(question)
+    if not stage.startswith('review_') or not labels or choice not in tuple(
+            str(index) for index in range(1, len(labels)+1)):
+        raise ValueError('Exact review answer required')
+    index = int(choice)-1
+    selection = (EXAM_ANSWERS[index] if question == 'exams'
+                 else f'Você escolheu {labels[index].lower()}.')
+    return selection + ' Confirme ou corrija a sua resposta.'
 
 
 @dataclass(frozen=True)
@@ -30,6 +56,7 @@ class Message:
     kind: str
     revision: int
     text: str = ''
+    choice_id: str | None = None
 
 
 def pending(state, *, welcome=WELCOME):
@@ -40,6 +67,9 @@ def pending(state, *, welcome=WELCOME):
             raise ValueError('Unknown welcome phase')
         return Message('welcome', state.phase, state.revision,
                        welcome if state.phase == 'text' else '')
+    if state.stage.startswith('review_') and state.phase in ('audio', 'text'):
+        return Message(state.stage, state.phase, state.revision,
+                       review_text(state.stage, state.deferred_choice))
     if state.stage not in QUESTIONS or state.phase not in ('text', 'audio'):
         raise ValueError('Unknown question phase')
     return Message(state.stage, state.phase, state.revision,
@@ -94,10 +124,21 @@ def answer(state, *, prompt_revision, choice, audio_first=False):
     # A fast response may arrive while the matching question's audio is pending.
     # Retain the first valid choice; never let the next question overtake audio.
     if (type(prompt_revision) is not int or prompt_revision != state.prompt_revision
-            or state.stage not in QUESTIONS or state.phase not in ('audio', 'waiting')
-            or type(choice) is not str or state.deferred_choice is not None
-            or choice not in tuple(str(i + 1) for i in range(len(QUESTIONS[state.stage][1])))):
+            or type(choice) is not str
+            or choice not in tuple(str(i+1) for i in range(len(prompt_labels(state.stage))))):
         return state
+    if state.stage.startswith('review_'):
+        if not audio_first or state.phase != 'waiting' or state.deferred_choice is None:
+            return state
+        question = replace(state, stage=state.stage[7:], prompt_revision=None, deferred_choice=None)
+        if choice == '2':
+            return replace(question, phase='audio', revision=state.revision+1)
+        return _advance(question, state.deferred_choice, audio_first=True)
+    if state.phase not in ('audio', 'waiting') or state.deferred_choice is not None:
+        return state
+    if audio_first and state.audio_enabled and state.phase == 'waiting':
+        return replace(state, stage='review_'+state.stage, phase='audio',
+                       revision=state.revision+1, prompt_revision=None, deferred_choice=choice)
     if state.phase == 'audio':
         return replace(state, deferred_choice=choice)
     return _advance(state, choice, audio_first=audio_first)
@@ -128,5 +169,7 @@ def from_dict(data):
             or any(len(row) != 2 or row[0] not in QUESTIONS
                    or row[1] not in QUESTIONS[row[0]][1] for row in state.answers)):
         raise ValueError('Invalid persisted conversation')
+    if state.stage.startswith('review_'):
+        review_text(state.stage, state.deferred_choice)
     pending(state)
     return state

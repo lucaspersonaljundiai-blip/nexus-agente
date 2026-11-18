@@ -5,8 +5,11 @@ the new schema/assets and inject a current V6 booking runtime for a NEW run.
 The completed V6 booking is never reopened or used as a new offer.
 """
 from contextlib import closing
-from datetime import timedelta
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+from .v7_conversation import EXAM_ANSWERS, Message
 from .v7_pg_conversation import V7PgConversation
+from .v6_whatsapp_confirmation import confirmation_choice_id
 from .v8_solo_medical_approval import approval_recorded, is_v8_run
 
 LABELS = {'avaliacao_ficticia':'Avaliação','limpeza_ficticia':'Limpeza',
@@ -15,6 +18,8 @@ LABELS = {'avaliacao_ficticia':'Avaliação','limpeza_ficticia':'Limpeza',
           'radiografia_ficticia':'Radiografia','tomografia_ficticia':'Tomografia',
           'outro_exame_ficticio':'Outro'}
 FIELDS = {'motive':'Motivo','visit':'Tipo','exams':'Exames','exam_kind':'Exame'}
+MONTHS = 'janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro'.split()
+SLOT_CORRECTION = 'Para corrigir o horário, escolha outro na lista de horários.'
 
 
 def briefing(state):
@@ -22,6 +27,29 @@ def briefing(state):
         raise PermissionError('Completed questionnaire required')
     return 'Resumo da consulta de teste:\n'+'\n'.join(
         FIELDS[stage]+': '+LABELS[value] for stage, value in state.answers)
+
+
+def slot_review(state, offer):
+    stamp = datetime.fromisoformat(dict(offer.offer.options)[offer.selected_slot])
+    if stamp.utcoffset() is None:
+        raise ValueError('Exact time zone required')
+    when = stamp.astimezone(ZoneInfo('America/Sao_Paulo'))
+    date = f'{when.day} de {MONTHS[when.month-1]} de {when.year}'
+    hours = {0:'meia-noite',1:'uma hora',2:'duas horas',12:'meio-dia'}.get(when.hour, f'{when.hour} horas')
+    if when.minute:
+        hours += f' e {when.minute} minutos'
+    written = (briefing(state) + f'\nHorário escolhido: {when:%d/%m/%Y às %H:%M} (horário de Brasília).'
+               f'\n{SLOT_CORRECTION}')
+    when_intro = {0:'à',1:'à',12:'ao'}.get(when.hour,'às')
+    answers = dict(state.answers)
+    exam = EXAM_ANSWERS[('sim','nao','nao_sei').index(answers['exams'])]
+    if 'exam_kind' in answers:
+        exam += f" O exame escolhido é {LABELS[answers['exam_kind']].lower()}."
+    spoken = (f'Você escolheu {date}, {when_intro} {hours}, horário de Brasília. '
+              f"O motivo da consulta é {LABELS[answers['motive']].lower()}. "
+              f"Você escolheu {LABELS[answers['visit']].lower()}. {exam} {SLOT_CORRECTION} "
+              'Se estiver tudo certo, toque em Confirmar horário.')
+    return spoken, written
 
 
 class V7PrivateFlow:
@@ -107,19 +135,19 @@ class V7PrivateFlow:
             return 'V7_OFFER_EXPIRED'
         if offer.state=='OFFERED':
             return 'V7_WAITING_SELECTION'
-        confirm_state = self._menu_state('CONFIRM')
-        if confirm_state is None:
-            if offer.state!='SELECTED':
-                return 'V7_SUMMARY_TEXT_MISSING_HOLD'
-            if self.audio_first:
-                audio = self._before_text('summary_audio', lambda: self.runtime.offers.current(ref) == offer)
-                if audio is not None:
-                    return audio
-            return self.runtime.tick_once()
-        if confirm_state!='ACCEPTED':
-            return 'V7_SUMMARY_TEXT_HELD'
-        if not self.audio_first and self.conversation.auxiliary_state('summary_audio')!='ACCEPTED':
-            return self._auxiliary('summary_audio',lambda:self._menu_state('CONFIRM')=='ACCEPTED')
+        if self.audio_first:
+            if offer.state == 'SELECTED':
+                return self._send_slot_review(state, offer)
+        else:
+            confirm_state = self._menu_state('CONFIRM')
+            if confirm_state is None:
+                if offer.state!='SELECTED':
+                    return 'V7_SUMMARY_TEXT_MISSING_HOLD'
+                return self.runtime.tick_once()
+            if confirm_state!='ACCEPTED':
+                return 'V7_SUMMARY_TEXT_HELD'
+            if self.conversation.auxiliary_state('summary_audio')!='ACCEPTED':
+                return self._auxiliary('summary_audio',lambda:self._menu_state('CONFIRM')=='ACCEPTED')
         if offer.state!='CONFIRMED':
             return 'V7_WAITING_CONFIRMATION'
         if is_v8_run(self.runtime.config.run_id):
@@ -154,6 +182,34 @@ class V7PrivateFlow:
             if self.conversation.auxiliary_state(phase)!='ACCEPTED':
                 return self._auxiliary(phase,lambda:self._menu_state('RECEIPT')=='ACCEPTED')
         return 'V7_COMPLETE'
+
+    def _send_slot_review(self, state, offer):
+        ref = offer.offer.offer_ref
+        spoken, written = slot_review(state, offer)
+        audio_revision = offer.review_audio_revision
+        audio_state = self.conversation.outbox_state(audio_revision)
+        if audio_state is None:
+            message = Message('slot_review','audio',audio_revision,spoken)
+        else:
+            delivery = self.conversation.audio_delivery(audio_revision)
+            if delivery != 'DELIVERED':
+                return delivery
+            text_state = self.conversation.outbox_state(offer.review_text_revision)
+            if text_state == 'ACCEPTED':
+                return 'V7_WAITING_CONFIRMATION'
+            if text_state is not None:
+                return 'V7_SUMMARY_TEXT_HELD'
+            if self.runtime.offers.current(ref) != offer:
+                return 'REVIEW_REPLACED'
+            token = confirmation_choice_id(offer.offer, offer.selected_slot, offer.selection_event_digest,
+                digest_key=self.runtime.digest_key, now=self.runtime.clock())
+            message = Message('slot_review','text',offer.review_text_revision,written,token)
+        result = self.conversation.send_slot_review(message, send=self.wire.send,
+            media_permitted=self.wire.media_permitted,
+            current_phase_authority=lambda:self.runtime.offers.current(ref)==offer)
+        if result == 'DENIED' and self.runtime.offers.current(ref) != offer:
+            return 'REVIEW_REPLACED'
+        return result
 
     def _auxiliary(self, phase, authority):
         return self.conversation.send_auxiliary(phase,send=self.wire.send,

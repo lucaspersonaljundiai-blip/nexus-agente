@@ -1,14 +1,10 @@
 """Exact question buttons; no patient data, provider call or booking effect."""
 import re
 from .v6_intake_sequence import QUESTIONS
-from .v7_conversation import Message, WELCOME, WELCOME_V8
+from .v7_conversation import Message, WELCOME, WELCOME_V8, prompt_labels, review_text
 from .v7_whatsapp_answer_intake import question_token
 from .v8_solo_medical_approval import is_v8_run
 
-LABELS = {'motive':('Avaliação','Limpeza','Revisão'),
-          'visit':('Primeira consulta','Retorno'),
-          'exams':('Sim','Não','Não sei'),
-          'exam_kind':('Radiografia','Tomografia','Outro')}
 SYSTEM_TEXT = {
     'approval_pending':'Recebi seu pedido. A consulta ainda aguarda o aceite do profissional. Vou avisar você por aqui quando houver uma confirmação.',
     'availability_lookup':'Obrigada pelas informações! Vou verificar os horários disponíveis para a sua consulta. Depois, você poderá escolher a opção que preferir.',
@@ -27,10 +23,23 @@ def question_payload(message, *, recipient, clinic_id, conversation_ref, digest_
             return {**base,'type':'text','text':{'body':welcome,'preview_url':False}}
     if message.stage in SYSTEM_TEXT and message.text == SYSTEM_TEXT[message.stage]:
         return {**base,'type':'text','text':{'body':message.text,'preview_url':False}}
-    if message.stage not in QUESTIONS or message.text != QUESTIONS[message.stage][0]:
+    if message.stage == 'slot_review' and is_v8_run(conversation_ref):
+        if (type(message.choice_id) is not str or not re.fullmatch(r'NXS6\.[0-9a-f]{64}', message.choice_id)
+                or not message.text.startswith('Resumo da consulta de teste:\n')
+                or len(message.text)>1024):
+            raise ValueError('Exact slot review required')
+        return {**base,'type':'interactive','interactive':{'type':'button',
+            'body':{'text':message.text},'action':{'buttons':[{'type':'reply',
+                'reply':{'id':message.choice_id,'title':'Confirmar horário'}}]}}}
+    labels = prompt_labels(message.stage)
+    if is_v8_run(conversation_ref) and message.stage.startswith('review_') and labels:
+        options = prompt_labels(message.stage[7:])
+        if message.text not in tuple(review_text(message.stage, str(i+1)) for i in range(len(options))):
+            raise ValueError('Exact review text required')
+    elif message.stage not in QUESTIONS or message.text != QUESTIONS[message.stage][0]:
         raise ValueError('Exact question message required')
     buttons = []
-    for index, title in enumerate(LABELS[message.stage], 1):
+    for index, title in enumerate(labels, 1):
         token = question_token(digest_key=digest_key, conversation_ref=conversation_ref,
             clinic_id=clinic_id, sender=recipient, revision=message.revision, choice=str(index))
         buttons.append({'type':'reply','reply':{'id':token,'title':title}})

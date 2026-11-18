@@ -64,7 +64,7 @@ class V6SignedIngress:
                     first = verify_first_click(
                         raw, signature, offer=snapshot.offer, **common)
                     replay = self._offers.record_selection(first)
-                    if replay == "SELECTION_REPLAY":
+                    if replay in ("SELECTION_REPLAY", "SELECTED"):
                         return replay
                 except Exception:
                     pass
