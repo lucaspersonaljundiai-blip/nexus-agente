@@ -233,7 +233,7 @@ def inspect(packet):
     for stage in AUDIO_STAGES:
         if not observed(stage):
             continue
-        audio_at, e = present[stage]
+        e = present[stage][1]
         # The stage sequence proves declared progress even when multiple
         # receipts have the same timestamp resolution (for example, seconds).
         # Timestamp reversals are detected separately above.
