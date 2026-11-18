@@ -98,6 +98,12 @@ class Atendimento:
         self._vez = 0
         self._audios_recebidos = set()
 
+    def _responder_modo(self, fala, texto=None, opcoes=()):
+        modo = self.resposta_pendente if self.etapa == "modo" else self.modo
+        if modo == "Por texto":
+            return [Mensagem("texto", texto or fala, tuple(opcoes))]
+        return par(fala, texto, opcoes)
+
     def perguntar(self):
         if self.resposta_pendente is not None:
             escolha = self.resposta_pendente
@@ -109,12 +115,16 @@ class Atendimento:
                 descricao = f"Você escolheu conversar {escolha.lower()}."
             else:
                 descricao = f"A opção que você escolheu foi {escolha.lower()}."
-            return par(descricao + " Diga confirmar ou trocar.", opcoes=("Confirmar", "Trocar"))
+            return self._responder_modo(
+                descricao + " Diga confirmar ou trocar.",
+                descricao + " Confirme ou troque sua escolha.",
+                ("Confirmar", "Trocar"),
+            )
         opcoes = self.opcoes[self.etapa]
         fala = FALAS[self.etapa]
         if self.etapa != "modo":
             fala += " " + ", ".join(opcoes) + "."
-        return par(fala, FALAS[self.etapa], opcoes)
+        return self._responder_modo(fala, FALAS[self.etapa], opcoes)
 
     def quadros(self):
         dias = sorted({h.date() for h in self.horarios})
@@ -127,7 +137,7 @@ class Atendimento:
                 fala += " Diga o horário. Você também pode pedir outro dia ou repetir."
             opcoes = tuple(h.strftime("%d/%m/%Y %H:%M") for h in horas)
             quadro = dia.strftime("%d/%m/%Y") + "\n" + "\n".join(h.strftime("%H:%M") for h in horas)
-            mensagens.extend(par(fala, quadro, opcoes))
+            mensagens.extend(self._responder_modo(fala, quadro, opcoes))
         return mensagens
 
     def consultar_agenda(self, *, transporte, calendario, profissional, unidade,
@@ -160,7 +170,7 @@ class Atendimento:
             raise ValueError("Horários devem incluir fuso")
         self.horarios = tuple(sorted({h.astimezone(FUSO) for h in livres}))
         if not self.horarios:
-            return par("Não encontrei horários livres para esses dias.")
+            return self._responder_modo("Não encontrei horários livres para esses dias.")
         self.etapa = "horario"
         self.dia_atual = 0
         return self.quadros()
@@ -176,14 +186,20 @@ class Atendimento:
                 f"Horário escolhido: {data_falada(h.date())}, {hora_falada(h)}, horário de Brasília.")
 
     def resumo(self):
-        return par(self.dados_do_pedido() + " Para pedir a reserva, diga confirmo. Para mudar os dados, diga corrigir.",
-                   opcoes=("Confirmar", "Corrigir"))
+        dados = self.dados_do_pedido()
+        return self._responder_modo(
+            dados + " Para pedir a reserva, diga confirmo. Para mudar os dados, diga corrigir.",
+            dados + " Confirme o pedido ou corrija os dados.",
+            ("Confirmar", "Corrigir"),
+        )
 
     def receber_audio_triagem(self, evento, audio, *, modelo):
         """O receptor fornece o ID e os bytes, ou uma leitura adiada da mídia."""
         if not isinstance(evento, str) or not evento.strip():
             raise ValueError("Áudio sem identificador de mensagem")
         with self._entrada_lock:
+            if self.modo == "Por texto" and self.etapa != "modo":
+                return []
             if evento in self._audios_recebidos or self.etapa not in (*ROTULOS, "aguardando_paciente"):
                 return []
             self._audios_recebidos.add(evento)
@@ -258,7 +274,9 @@ class Atendimento:
             if chave in ("confirmo", "sim confirmo", "sim", "confirmar"):
                 self.pedido_medico = uuid4().hex
                 self.etapa = "aguardando_medico"
-                return par("Recebi seu pedido. A consulta ainda aguarda a confirmação do médico. Vou avisar você por aqui.")
+                return self._responder_modo(
+                    "Recebi seu pedido. A consulta ainda aguarda a confirmação do médico. Vou avisar você por aqui."
+                )
             return self.resumo()
         if self.etapa == "horario":
             dias = sorted({h.date() for h in self.horarios})
@@ -300,7 +318,10 @@ class Atendimento:
         self.respostas[etapa] = escolha
         if etapa == "exam_kind" or (etapa == "exams" and escolha != "Sim"):
             self.etapa = "consulta_agenda"
-            return par("Obrigada pelas informações. Vou verificar os horários disponíveis para a sua consulta. Depois, você poderá escolher a opção que preferir.")
+            return self._responder_modo(
+                "Obrigada pelas informações. Vou verificar os horários disponíveis para a sua consulta. "
+                "Depois, você poderá escolher a opção que preferir."
+            )
         self.etapa = ETAPAS[ETAPAS.index(etapa) + 1]
         return self.perguntar()
 
@@ -312,7 +333,9 @@ class Atendimento:
             if aprovada:
                 self.etapa = "reserva_pendente"
                 return []
-            mensagens = par("O médico não pôde atender nesse horário. Vou procurar outras opções para você.")
+            mensagens = self._responder_modo(
+                "O médico não pôde atender nesse horário. Vou procurar outras opções para você."
+            )
             enfileirar(mensagens)
             self.pedido_medico = None
             self.escolha = None
@@ -328,8 +351,11 @@ class Atendimento:
                 return []
             if self.etapa != "reserva_pendente" or horario != self.escolha:
                 raise ValueError("Reserva divergente ou sem aceite do médico")
-            mensagens = par(f"Agendamento confirmado para {data_falada(horario.date())}, "
-                            f"{hora_falada(horario)}, horário de Brasília.")
+            mensagens = par(
+                f"Agendamento confirmado para {data_falada(horario.date())}, "
+                f"{hora_falada(horario)}, horário de Brasília.",
+                f"Consulta confirmada para *{horario:%d/%m/%Y às %H:%M}* (horário de Brasília).",
+            )
             if enfileirar is not None:
                 enfileirar(mensagens)
             self.etapa = "concluido"
