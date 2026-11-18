@@ -69,3 +69,9 @@ Até esta atualização não houve START V7, mensagem WhatsApp V7 nem evento V7.
 - Critério de aceite no aparelho. Uma pessoa que acompanha o atendimento por áudio consegue identificar a pergunta, conhecer as opções e ouvir qual resposta ficou registrada a cada etapa. Conferir a ordem em que as mensagens chegam no WhatsApp, inclusive quando a pessoa responde rapidamente.
 
 Requisito registrado para a próxima versão. Implementação e validação no WhatsApp pendentes.
+
+## Início da conversa no próximo teste
+
+O paciente inicia a conversa no WhatsApp. Ao abrir a sessão de teste, a NIA aguarda a primeira mensagem do paciente. Uma saudação como “Oi” é um exemplo válido. Só depois de receber essa mensagem a NIA se apresenta e inicia o atendimento.
+
+Critério de aceite: na conversa do teste, a primeira mensagem é do paciente e a apresentação da NIA aparece como resposta. Abrir a sessão, por si só, não dispara imagem, áudio, texto ou pergunta.
