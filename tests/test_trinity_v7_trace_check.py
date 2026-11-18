@@ -191,7 +191,7 @@ class TraceTests(unittest.TestCase):
     def test_conditional_exam_complete_question_and_answer(self):
         entries = basic() + [event("exam_kind_text", 10),
                              event("exam_kind_audio", 10, delivery_status="delivered"),
-                             event("exam_kind_answer", 10)]
+                             event("exam_kind_answer", 10, choice="1")]
         next(e for e in entries if e["stage"] == "exams_answer")["choice"] = "yes"
         result = inspect(packet(*entries))
         self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
