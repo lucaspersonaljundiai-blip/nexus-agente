@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~05h BRT | prioridade de lacunas sobre avisos de áudio
+
+**Bloqueio independente:** no auditor offline, uma evidência obrigatória ausente (por exemplo, `booking`) podia ser rotulada `REVIEW_REQUIRED`, e não `INCOMPLETE`, caso um áudio tivesse `delivery_status=accepted` ou `failed` e houvesse progressão posterior. O motivo era a ordem dos predicados na classificação. A CLI já retornava exit 1, mas o diagnóstico principal ocultava a lacuna de recibo. **Isto é classificação de evidência fictícia, NÃO uma falha real comprovada na entrega WhatsApp.**
+
+**Correção isolada:** precedência `INCONSISTENT > INCOMPLETE > REVIEW_REQUIRED > NO_CONTRADICTION_ON_DECLARED_FIELDS`; todos os `review_flags` continuam visíveis. Arquivo `tools/trinity_v7_trace_check.py` alterado no branch exclusivo da Trinity, sem mudanças em runtime, contratos de Skynet/NEO, serviços, START ou aprovação operacional. Criado `tests/test_trinity_evidence_priority.py` com **5 testes de regressão sintéticos** para ausência de booking com áudio aceito/falho, alerta isolado, contradição concorrente e CLI sem vazamento de `run_id`.
+
+**Evidência executada nesta rodada:** **5/5 microtestes Python** da precedência reproduzida em uma função local fiel ao bloco do código, incluindo reprodução da classificação equivocada anterior; o teste local **NÃO importou o módulo integral do repositório**. Os **5 testes integrados publicados NÃO foram executados**; tampouco os 9 testes integrados de `slot_ref` anteriores ou a suíte completa. **CI deste HEAD: nenhuma execução associada observada.** Não declarar 62/62 PASS nem equivalência à integração. O histórico de 48/48 pertence ao HEAD de ~03h BRT, antes dessas alterações.
+
+**Revisão independente exigida:** Engenheiro testar em checkout limpo a suíte Trinity completa, revisar a precedência e a ausência de vazamento de PII. A PR #301 segue DRAFT, sem merge. `v7_homologated=false` preservado; não cria gate de START. Skynet/NEO seguem responsáveis pelo P0 operacional da PR #300 (inbound inicial, 2 erros do workflow PG, recibos E2E da mesma run). Morpheus intocado. Render não foi revalidado nesta rodada: nenhum workspace estava selecionado. Nenhum deploy, credencial, contato WhatsApp, transação SQL ou gasto foi provocado pela Trinity.
+
+---
+
 ## Trinity — 18/11/2026 ~04h BRT | identidade declarada do horário ofertado até a agenda
 
 **Bloqueio QA independente:** o auditor offline da V7 não conferia a identidade do horário nos passos oferta, primeiro clique, confirmação, revalidação, agendamento e visibilidade na agenda. Um pacote com escolha diferente da oferta podia permanecer sem contradição porque o esquema não possuía identificador comum. É **lacuna na prova sanitizada**, não defeito provado do WhatsApp/Calendar/PG.
