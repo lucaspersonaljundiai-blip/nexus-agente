@@ -26,7 +26,7 @@ def basic():
     return [event("inbound", 0), event("presentation_image", 1),
             event("presentation_text", 2),
             event("presentation_audio", 3, delivery_status="delivered"),
-            event("motive_answer", 5), event("visit_answer", 7),
+            event("motive_answer", 5, choice="1"), event("visit_answer", 7, choice="2"),
             event("exams_answer", 9, choice="2"),
             event("availability", 10), event("offer", 11),
             event("selection", 12), event("confirmation", 13),
@@ -232,6 +232,73 @@ class TraceTests(unittest.TestCase):
             p.write_text("X" * (256 * 1024 + 1))
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main([str(p)]), 2)
+
+
+class ChoiceEvidenceTests(unittest.TestCase):
+    """Choice evidence is not implied by a timestamp or an observed marker."""
+
+    @staticmethod
+    def with_choice(stage, choice):
+        entries = basic()
+        event_record = next(row for row in entries if row["stage"] == stage)
+        if choice is None:
+            event_record.pop("choice", None)
+        else:
+            event_record["choice"] = choice
+        return packet(*entries)
+
+    def test_missing_motive_choice_is_incomplete(self):
+        result = inspect(self.with_choice("motive_answer", None))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("motive_answer_choice_missing_or_invalid", result["missing_evidence"])
+
+    def test_missing_visit_choice_is_incomplete(self):
+        result = inspect(self.with_choice("visit_answer", None))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("visit_answer_choice_missing_or_invalid", result["missing_evidence"])
+
+    def test_invalid_motive_and_visit_choices_are_incomplete(self):
+        for stage, choice in (("motive_answer", "unknown"), ("visit_answer", "3"),
+                              ("motive_answer", 1), ("visit_answer", "")):
+            with self.subTest(stage=stage, choice_type=type(choice).__name__):
+                result = inspect(self.with_choice(stage, choice))
+                self.assertEqual(result["classification"], "INCOMPLETE")
+                self.assertIn(stage + "_choice_missing_or_invalid", result["missing_evidence"])
+
+    def test_canonical_persisted_motive_and_visit_choices(self):
+        entries = basic()
+        next(e for e in entries if e["stage"] == "motive_answer")["choice"] = "avaliacao_ficticia"
+        next(e for e in entries if e["stage"] == "visit_answer")["choice"] = "retorno"
+        self.assertEqual(inspect(packet(*entries))["classification"],
+                         "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+
+    def test_canonical_exams_not_sure_is_accepted(self):
+        entries = basic()
+        next(e for e in entries if e["stage"] == "exams_answer")["choice"] = "nao_sei"
+        self.assertEqual(inspect(packet(*entries))["classification"],
+                         "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+
+    def test_canonical_exam_kind_is_accepted(self):
+        entries = basic() + [event("exam_kind_text", 10),
+                             event("exam_kind_audio", 10, delivery_status="delivered"),
+                             event("exam_kind_answer", 10, choice="radiografia_ficticia")]
+        next(e for e in entries if e["stage"] == "exams_answer")["choice"] = "sim"
+        self.assertEqual(inspect(packet(*entries))["classification"],
+                         "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+
+    def test_cli_missing_choice_exits_nonzero_without_private_echo(self):
+        entries = basic()
+        next(e for e in entries if e["stage"] == "visit_answer").pop("choice")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "synthetic.json"
+            p.write_text(json.dumps(packet(*entries)))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                status = main([str(p)])
+            self.assertEqual(status, 1)
+            self.assertIn("visit_answer_choice_missing_or_invalid",
+                          json.loads(out.getvalue())["missing_evidence"])
+            self.assertNotIn(RUN, out.getvalue())
 
 
 if __name__ == "__main__":
