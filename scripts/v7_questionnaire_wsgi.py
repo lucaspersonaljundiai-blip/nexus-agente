@@ -13,7 +13,7 @@ from .v7_pg_conversation import V7PgConversation
 
 class V7QuestionnaireIngress:
     def __init__(self, *, store, app_secret, phone_id, sender,
-                 booking_ingress=None, offer_ref=None):
+                 booking_ingress=None, offer_ref=None, medical_receiver=None):
         if (type(store) is not V7PgConversation or type(app_secret) is not bytes
                 or len(app_secret) < 32 or type(phone_id) is not str
                 or not re.fullmatch(r'[0-9]{5,40}', phone_id)
@@ -30,6 +30,15 @@ class V7QuestionnaireIngress:
                     or type(offer_ref) is not str
                     or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}',offer_ref)):
                 raise ValueError('Exact V7 booking ingress required')
+        if medical_receiver is not None:
+            from .v8_whatsapp_ingress import EntradaWhatsApp
+            if (type(medical_receiver) is not EntradaWhatsApp
+                    or medical_receiver.sessao != store.binding[0]
+                    or medical_receiver.linha != phone_id
+                    or medical_receiver.papeis.get(sender) != 'paciente'
+                    or not hmac.compare_digest(medical_receiver._chave_meta, app_secret)):
+                raise ValueError('Exact private V8 medical receiver required')
+        self.medical_receiver = medical_receiver
         self.booking, self.offer_ref = booking_ingress, offer_ref
 
     def receive(self, raw, signature):
@@ -39,6 +48,8 @@ class V7QuestionnaireIngress:
                                   clinic_phone_ids={self.store.binding[1]:self.phone})
         except Exception:
             return 'DENIED'
+        if self.medical_receiver is not None and self.medical_receiver.receber_medico(raw, signature):
+            return 'MEDICAL_EVENT_COMMITTED'
         import json
         from .v6_meta_status_intake import classify_status
         status = classify_status(raw,binding_json=json.dumps(dict(
@@ -130,12 +141,13 @@ class V7QuestionnaireApplication:
         except Exception:
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         if result not in ('ANSWER_COMMITTED','ANSWER_REPLAY','SELECTED','SELECTION_REPLAY',
-                           'CONFIRMED_CLICK','CONFIRMATION_REPLAY','STATUS_IGNORED_NO_OPERATION'):
+                           'CONFIRMED_CLICK','CONFIRMATION_REPLAY','STATUS_IGNORED_NO_OPERATION',
+                           'MEDICAL_EVENT_COMMITTED'):
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         return response(start, '200 OK', 'EVENT_COMMITTED')
 
 
-def build_ingress(env):
+def build_ingress(env, *, medical_receiver=None):
     import base64
     import hashlib
     import json
@@ -168,12 +180,13 @@ def build_ingress(env):
         clinic_phone_ids={binding['clinic_id']:binding['phone_id']},
         test_phone_number_id=binding['phone_id'],allowed_sender=binding['sender'],digest_key=key,enabled=True)
     return V7QuestionnaireIngress(store=store,app_secret=secret,phone_id=binding['phone_id'],
-                                   sender=binding['sender'],booking_ingress=booking,offer_ref=binding['offer_ref'])
+                                   sender=binding['sender'],booking_ingress=booking,offer_ref=binding['offer_ref'],
+                                   medical_receiver=medical_receiver)
 
 
-def build_application(env):
+def build_application(env, *, medical_receiver=None):
     enabled = (env.get('NEXUS_V7_META_INGRESS_ENABLED')=='YES'
                and env.get('RENDER_SERVICE_ID')=='srv-dbt3p661egvs73fb8q7g')
-    return V7QuestionnaireApplication(ingress_factory=lambda:build_ingress(dict(env)),
+    return V7QuestionnaireApplication(ingress_factory=lambda:build_ingress(dict(env), medical_receiver=medical_receiver),
         host='nexus-v6-standby-teste.onrender.com',enabled=enabled,
         verify_token=env.get('NEXUS_V6_META_VERIFY_TOKEN') if enabled else None)

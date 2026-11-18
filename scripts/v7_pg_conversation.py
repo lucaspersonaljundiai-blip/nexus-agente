@@ -30,6 +30,7 @@ AUXILIARY = {
     'confirmed_audio':(100004,'booking_confirmed','audio'),
     'end_text':(100005,'conversation_end','text'),
     'end_audio':(100006,'conversation_end','audio'),
+    'medical_pending':(100007,'medical_pending','text'),
 }
 
 
@@ -100,13 +101,14 @@ class V7PgConversation:
                         (*self.binding, message.revision, message.stage, message.kind,
                          self._payload_digest(message)))
 
-    def provision_once(self, *, audio_enabled=True):
-        if type(audio_enabled) is not bool:
+    def provision_once(self, *, audio_enabled=True, medical_review_required=False):
+        if type(audio_enabled) is not bool or type(medical_review_required) is not bool:
             return 'DENIED'
         try:
             with self._tx() as cur:
                 self._guard(cur)
-                state = Conversation(audio_enabled=audio_enabled)
+                state = Conversation(audio_enabled=audio_enabled,
+                                     medical_review_required=medical_review_required)
                 cur.execute('INSERT INTO nexus_v7_test.conversations '
                             '(run_id,clinic_id,sender_digest,state_json) VALUES (%s,%s,%s,%s::jsonb) '
                             'ON CONFLICT DO NOTHING RETURNING 1',
@@ -278,11 +280,16 @@ class V7PgConversation:
             return 'DENIED'
         revision, stage, kind = AUXILIARY[phase]
         message = Message(stage,kind,revision,SYSTEM_TEXT.get(stage,'') if kind=='text' else '')
+        def phase_permitted(cur):
+            state = self._state(cur)
+            return (state.ready and (phase != 'medical_pending' or state.medical_review_required)
+                    and current_phase_authority() is True)
+
         claimed = False
         try:
             with self._tx() as cur:
                 self._guard(cur)
-                if not self._state(cur).ready or current_phase_authority() is not True:
+                if not phase_permitted(cur):
                     return 'DENIED'
                 if kind!='text' and media_permitted(message) is not True:
                     return 'MEDIA_NOT_VERIFIED'
@@ -299,7 +306,7 @@ class V7PgConversation:
             claimed = True
             with self._tx() as cur:
                 self._guard(cur)
-                if not self._state(cur).ready or current_phase_authority() is not True:
+                if not phase_permitted(cur):
                     return 'CLAIM_HELD_NO_SEND'
                 if kind!='text' and media_permitted(message) is not True:
                     return 'CLAIM_HELD_NO_SEND'

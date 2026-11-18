@@ -170,6 +170,19 @@ class EntradaWhatsApp:
                     raise ValueError("Evento reenviado com conteúdo diferente")
         return inseridos
 
+    def receber_medico(self, corpo, assinatura):
+        """Route a doctor's batch from the existing private test callback."""
+        remetentes = set()
+        for entrada in json.loads(corpo)['entry']:
+            for mudanca in entrada['changes']:
+                valor = mudanca['value']
+                remetentes.update(item.get('from') for item in valor.get('messages', ()))
+                remetentes.update(item.get('recipient_id') for item in valor.get('statuses', ()))
+        if not remetentes or any(self.papeis.get(numero) != 'medico' for numero in remetentes):
+            return False
+        self.receber(corpo, assinatura)
+        return True
+
 
 def aplicacao_teste(entrada, *, host, token_verificacao):
     """Build the dedicated test endpoint with no automatic public mount."""

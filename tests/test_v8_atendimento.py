@@ -42,17 +42,18 @@ class EnsaioV8(unittest.TestCase):
         self.assertEqual(self.responder("sim"), [])
 
     def test_texto_um_quadro_por_dia(self):
-        self.responder("Oi", "texto", "confirmar", "Revisão", "confirmar",
-                       "retorno", "confirmar", "não", "confirmar")
+        self.assertEqual([m.canal for m in self.responder("Oi, quero marcar um horário")], ["audio", "texto"])
+        for entrada in ("texto", "confirmar", "Revisão", "confirmar", "retorno", "confirmar", "não", "confirmar"):
+            self.assertEqual([m.canal for m in self.responder(entrada)], ["texto"])
         saida = self.nia.disponibilizar(list(reversed(self.livres)))
-        self.assertEqual([m.canal for m in saida], ["audio", "texto", "audio", "texto"])
-        self.assertEqual(saida[1].texto.splitlines(), ["19/11/2026", "10:30", "12:30"])
-        self.assertEqual(saida[3].texto.splitlines(), ["20/11/2026", "10:30", "12:30"])
+        self.assertEqual([m.canal for m in saida], ["texto", "texto"])
+        self.assertEqual(saida[0].texto.splitlines(), ["19/11/2026", "10:30", "12:30"])
+        self.assertEqual(saida[1].texto.splitlines(), ["20/11/2026", "10:30", "12:30"])
         self.responder("10:30")
         self.assertEqual(self.nia.etapa, "horario")
-        self.responder(saida[3].opcoes[1])
+        self.assertEqual([m.canal for m in self.responder(saida[1].opcoes[1])], ["texto"])
         self.assertEqual(self.nia.escolha, self.livres[3])
-        self.responder("corrigir", saida[1].opcoes[0])
+        self.responder("corrigir", saida[0].opcoes[0])
         self.assertEqual(self.nia.escolha, self.inicio)
 
     def test_sem_disponibilidade(self):

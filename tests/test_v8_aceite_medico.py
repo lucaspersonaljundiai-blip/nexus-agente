@@ -65,6 +65,7 @@ class AceiteMedicoV8(unittest.TestCase):
         self.assertEqual([m.canal for m in saida], ["audio", "texto"])
         self.assertIn("Agendamento confirmado", saida[0].texto)
         self.assertIn("14 horas e 15 minutos", saida[0].texto)
+        self.assertIn("*21/03/2028 às 14:15*", saida[1].texto)
         self.assertEqual(self.paciente.comunicar_reserva_verificada(self.nia, self.hora), [])
         self.assertEqual(self.paciente.reservar_envio().mensagem, saida[0])
 
