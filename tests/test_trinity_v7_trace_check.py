@@ -31,7 +31,12 @@ def basic():
             event("availability", 10), event("offer", 11),
             event("selection", 12), event("confirmation", 13),
             event("revalidation", 14), event("booking", 15),
-            event("calendar_visible", 16), event("patient_confirmation", 17)]
+            event("calendar_visible", 16), event("patient_confirmation", 17),
+            # V7 solo requires both text and audio for each question before its answer.
+            # Appended after legacy positions to keep historic fixture indices stable.
+            event("motive_text", 4), event("motive_audio", 4, delivery_status="delivered"),
+            event("visit_text", 6), event("visit_audio", 6, delivery_status="delivered"),
+            event("exams_text", 8), event("exams_audio", 8, delivery_status="delivered")]
 
 
 class TraceTests(unittest.TestCase):
@@ -39,6 +44,43 @@ class TraceTests(unittest.TestCase):
         result = inspect(packet(*basic()))
         self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
         self.assertFalse(result["v7_homologated"])
+
+    def test_answers_without_question_prompts_cannot_be_green(self):
+        # Regression: all answers exist, but the user was never shown/heard questions.
+        missing = {"motive_text", "motive_audio", "visit_text", "visit_audio",
+                   "exams_text", "exams_audio"}
+        legacy = [e for e in basic() if e["stage"] not in missing]
+        result = inspect(packet(*legacy))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+        self.assertEqual(result["observed_stages"], 15)
+        self.assertFalse(result["v7_homologated"])
+
+    def test_each_missing_question_prompt_is_incomplete(self):
+        for stage in ("motive_text", "motive_audio", "visit_text", "visit_audio",
+                      "exams_text", "exams_audio"):
+            with self.subTest(stage=stage):
+                partial = [e for e in basic() if e["stage"] != stage]
+                result = inspect(packet(*partial))
+                self.assertEqual(result["classification"], "INCOMPLETE")
+                self.assertIn("solo_path_evidence_incomplete", result["missing_evidence"])
+
+    def test_declared_but_unobserved_question_audio_is_incomplete(self):
+        entries = basic()
+        next(e for e in entries if e["stage"] == "visit_audio")["outcome"] = "not_observed"
+        self.assertEqual(inspect(packet(*entries))["classification"], "INCOMPLETE")
+
+    def test_cli_missing_question_prompt_nonzero_no_private_values(self):
+        entries = [e for e in basic() if e["stage"] != "motive_text"]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "sanitized.json"
+            p.write_text(json.dumps(packet(*entries)))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                exit_code = main([str(p)])
+            self.assertEqual(exit_code, 1)
+            self.assertEqual(json.loads(out.getvalue())["classification"], "INCOMPLETE")
+            self.assertNotIn(RUN, out.getvalue())
 
     def test_empty_trace_is_incomplete_not_success(self):
         result = inspect(packet())
@@ -141,7 +183,7 @@ class TraceTests(unittest.TestCase):
 
     def test_reversed_booking_confirmation(self):
         events = basic()
-        events[-1] = event("patient_confirmation", 12)
+        events[next(i for i, e in enumerate(events) if e["stage"] == "patient_confirmation")] = event("patient_confirmation", 12)
         self.assertIn("booking_sequence_reversed", inspect(packet(*events))["inconsistencies"])
 
     def test_cli_duplicate_json_key_fails_without_echo(self):
