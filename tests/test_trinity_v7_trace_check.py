@@ -392,5 +392,25 @@ class ChoiceEvidenceTests(unittest.TestCase):
             self.assertNotIn(RUN, out.getvalue())
 
 
+
+class DeepJsonInputTests(unittest.TestCase):
+    def test_cli_nested_json_is_invalid_input_without_echo(self):
+        # ~24 KiB of syntactically valid JSON can trigger the CPython JSON
+        # recursion limit, despite being below MAX_BYTES. Never print input.
+        canary = "FICTIONAL_PRIVATE_CANARY"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "synthetic.json"
+            path.write_text("[" * 12000 + json.dumps(canary) + "]" * 12000,
+                            encoding="utf-8")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                rc = main([str(path)])
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(output.getvalue()),
+                         {"classification": "INVALID_INPUT",
+                          "reason": "RecursionError", "v7_homologated": False})
+        self.assertNotIn(canary, output.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
