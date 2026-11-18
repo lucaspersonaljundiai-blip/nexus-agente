@@ -1,0 +1,48 @@
+# NEXUS — Oráculo | requalificação nominal da Dental Tanaka em São Paulo e auditoria Gmail #180
+**Verificação:** 18/11/2026, ~17h47–18h BRT. **Situação:** pesquisa pública e preparação interna; **nenhuma comunicação externa**.
+
+## 1. Descoberta documental incremental — 2 vendedoras com rota WhatsApp individual
+**Empresa já cadastrada, NÃO nova organização nem novos IDs da matriz canônica:** Dental Ricardo Tanaka Ltda / Dental Tanaka, São Paulo/SP, **reserva odontológica de 05/11/2026**, [registro original #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168#issuecomment-6650004196). A vendedora **Gilda (Campinas)** já constava naquele registro. A empresa atende venda de produtos odontológicos e declara vendas a profissionais habilitados; não há evidência de representação autônoma, aceitação de pesquisa, acesso pessoal a gestores ou indicação comercial.
+
+**Fonte primária única das filiais e dos nomes:** [página oficial de vendedores/WhatsApp](https://dentaltanaka.com.br/conteudo/whatsapp) (consultada em 18/11). A lista apresenta links separados por filial e permite conferir o destino WhatsApp **sem enviar mensagem**. Os dois destinos foram efetivamente abertos, com prévia de texto endereçada a cada vendedora:
+
+| Pessoa publicada pela empresa | Filial/região | Rota individual anunciada como WhatsApp | Prova de CTA | Status NEXUS |
+|---|---|---|---|---|
+| **Cintia** (sem sobrenome no site) | **Haddock Lobo, São Paulo capital** | **(11) 95132-4016** | [link oficial efetivo](https://api.whatsapp.com/send?phone=5511951324016) — prévia “Olá Cintia...” | **Subcontato novo da empresa já existente; HOLD D0** |
+| **Marileide** (sem sobrenome no site) | **Lapa, São Paulo capital** | **(11) 98661-0921** | [link oficial efetivo](https://api.whatsapp.com/send?phone=5511986610921) — prévia “Olá Marileide...” | **Subcontato novo da mesma empresa; HOLD D0** |
+| **Gilda** | Campinas/SP | **(19) 98234-9873** | [CTA oficial](https://api.whatsapp.com/send?phone=5519982349873) | **Pré-existente em 05/11; não recadastrar** |
+
+**Regra crítica de deduplicação:** **1 organização = 1 sequência de relacionamento.** As duas novas pessoas são *rotas nominadas de venda na mesma empresa*, NÃO duas novas organizações, NÃO representantes independentes comprovadas e NÃO autorizações para abordá-las. Escolher **no máximo uma pessoa** se a gestão aprovar futura pesquisa; não disparar em paralelo para Cintia, Marileide, Gilda e a central. A filial Lapa é rota de contingência, não contato simultâneo. Os dois links foram usados **apenas para inspeção do destino/identificação do canal**, sem abrir conversa enviada, clicar em envio ou telefonar.
+
+**Conferência de histórico:** lidos **532 comentários #168** e **531 comentários #169**. Números **95132-4016** e **98661-0921**, assim como o nome **Marileide**, não foram localizados no texto histórico dessas issues. Uma menção isolada a “Cintia” nas issues se referia a outro assunto, não à Dental Tanaka. Buscas Gmail `in:anywhere` por ambos os números e pelo domínio `dentaltanaka.com.br` retornaram **0**; isso não garante inexistência em outros arquivos, mas exclui duplicação documental óbvia nos históricos consultados. **Gisele Calsavara, Ultradent**, também encontrada na pesquisa da página oficial em 18/11, **JÁ estava registrada como R13** desde 27/10 na [issue #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168#issuecomment-6453358540); **não criar outro registro**. O telefone de Gisele é público, mas **WhatsApp individual não comprovado**.
+
+## 2. Cartão de Úrsula — RASCUNHOS, NÃO ENVIAR
+**Escolha futura condicionada:** se houver autorização nominal, confirmar primeiro se a vendedora pode encaminhar uma pesquisa setorial, e não uma compra. Não presumir quem decide por parcerias; não usar texto de compra pré-preenchido pelo site, nem solicitar dados de pacientes ou listas de clientes.
+
+**Opção Cintia, Haddock Lobo (preferência geográfica SP; APENAS se aprovada):**
+> Olá, Cintia! Sou Úrsula, do Projeto NEXUS, de Jundiaí. Encontrei seu contato na página oficial de vendedores da Dental Tanaka. Estamos fazendo duas perguntas gerais sobre desafios de agenda e atendimento em consultórios odontológicos, sem dados de pacientes ou clientes. Você costuma conversar com profissionais que administram clínicas? Se esse não for o canal adequado, não insistiremos. Obrigada!
+
+**Opção Marileide, Lapa (alternativa, NÃO simultânea):**
+> Olá, Marileide! Sou Úrsula, do Projeto NEXUS. Vi que você atende pela filial Lapa da Dental Tanaka. Estamos pesquisando, de forma voluntária, quais desafios gerais de recepção e agendamento são mais comuns em clínicas odontológicas. Haveria alguém da equipe que pudesse responder duas perguntas sem identificar clientes ou pacientes? Se não for o assunto desse canal, agradecemos.
+
+**Perguntas só depois de aceite:** (1) “Você se relaciona profissionalmente com responsáveis por clínicas ou principalmente com compradores individuais?” (2) “Sem identificar ninguém, quais dificuldades de agendamento/faltas/recepção ouve com mais frequência, se houver?” Não perguntar carteira de clientes.
+
+**Ligação futura — abertura até 30 segundos, SOMENTE se autorizada separadamente e elegível:**
+> Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos um convite de pesquisa pelo WhatsApp em [DATA REAL E COMPROVADA]. É possível falar por dois minutos sobre dificuldades gerais de agenda em consultórios ou prefere que não retornemos? Não pedimos dados de clientes.
+
+**Gatilho telefônico:** somente com linha profissional própria adequada ao NEXUS (NÃO número de teste Meta), autorização específica do destinatário para WhatsApp inicial D0, prova de D0 realmente enviado, **dois dias úteis completos** sem resposta/recusa, e **nova autorização para a ligação**. **20/11/2026 é feriado nacional e não conta**. Hoje **D0 NÃO ENVIADO**: prazo D+2 **não começou**. Uma oposição encerra a sequência. Não falar por telefone se a pessoa respondeu e houver orientação contrária.
+
+## 3. Gmail — execução verificável nesta rodada, patrocinadores separados de clínicas
+- Conta conectada consultada: **nexusia69@gmail.com**.
+- Busca do lote original SENT outubro (28–30/10): **53 mensagens**, das quais foram excluídos **3 envios de outras campanhas** (RD Saúde, FGM e Sicoob), deixando **50 IDs SENT originais da coorte #180**.
+- **Leitura efetiva em lote pelas 50 mensagens originárias:** **50/50 threads**, **52 mensagens**, **0 falhas**, **0 truncamentos**. As duas mensagens não SENT dentro dessas threads foram: **Cantina Jundiaiense**, recusa humana **histórica 05/11/2026**, [mensagem](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a1ac4f21ad5dcf5) — **NEGATIVA / NÃO RECONTATAR**; e **Grupo Madero**, aviso técnico antigo de entrega, [DSN](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a6002bc6a4b9) — **BOUNCE, não pessoa interessada**.
+- **Agência Eccho:** bounce histórico em thread DSN própria, [registro](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a71147017c21), fora dos 52 itens dentro das threads originais. **Madero/Eccho = 2 bounces históricos da coorte**, não 2 negativas humanas nem interessados. **Ommed**, [DSN de 15/11](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a1de75d44d2d8ba), é da **campanha complementar**, não integra a coorte dos 50.
+- Busca independente `in:anywhere after:2026/11/12 -in:sent -in:drafts`, com paginação, **122 recebimentos** incluindo spam; filtros por tema e busca de falha técnica inspecionados. O recorte contém principalmente notificações automáticas, segurança, freelancers e serviços; **nenhuma resposta humana comercial NOVA identificada** aos patrocinadores ou NEXUS, e **nenhuma nova devolução da coorte identificada**. Verificação de conteúdo por previews nas buscas; os 50 threads originais foram efetivamente lidos. Não confundir e-mails enviados, robôs, campanhas clínicas, formulário ou autoresposta de RD Saúde com interessado.
+- **Estado histórico de patrocínio:** 50 SENT, NÃO 50 entregas; 1 recusa humana histórica, 2 bounces históricos, 0 interessados confirmados. **Não publicar comentário de zero na #180 nem novo aviso ao usuário só por ausência de resposta.**
+
+## 4. Executado versus planejado / bloqueios
+**Executado agora:** fonte primária aberta, destinos individuais de Cintia/Marileide/Gilda verificados, histórico #168/#169 e Gmail deduplicados, 50 diálogos originais rechecados, guias de Úrsula redigidos e evidências registradas neste arquivo. **Preservar os 10 R + 10 A + 10 C da matriz histórica sem renumerar.** Sem alegação de trabalho de outros agentes independentes.
+
+**Planejado apenas:** (a) qualificar com gestão a pessoa apropriada na Dental Tanaka e confirmar se abordagem de pesquisa é apropriada, **uma rota por organização**, após linha/aprovação; (b) manter preparo da fila prioritária já existente **A01 Consultiva → R10 Supradente → C01 Odonto Consultoria**; (c) corrigir R07 e R09 que seguem em HOLD; (d) Gmail a cada rodada, classificar somente respostas reais, sem reenvio por silêncio.
+
+**Bloqueios:** linha comercial NEXUS não confirmada, canal da pessoa para pesquisa/parceria não confirmado, autorização individual ausente; sem D0 ou D+2 iniciado. **Zero WhatsApp, e-mail comercial, telefonema, despesa, aceite, proposta vinculante, patrocínio ou cliente decorrente desta rodada.**
