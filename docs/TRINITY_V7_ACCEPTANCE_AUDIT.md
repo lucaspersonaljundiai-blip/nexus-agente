@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~01h BRT | segundo clique precisa de escolha explícita no recibo
+
+**Bloqueio QA próprio:** no verificador opcional, pacote sintético com `selection` e `confirmation` marcados `outcome=observed`, mas sem nenhuma escolha efetiva, podia retornar `NO_CONTRADICTION_ON_DECLARED_FIELDS`/exit 0. Isso **não** demonstra problema na V7 real; demonstra falso verde possível de evidência sintética de dois cliques.
+
+**Correção isolada na PR #301:** `selection.choice` deve ser texto não vazio (até 128 caracteres, token sanitizado), e `confirmation.choice` deve representar aprovação explícita (`1`, `yes`, `sim`, `confirm`, `confirmar`, `confirmed`, `confirmado`). Campo ausente, não textual, ou negativa explícita gera `INCOMPLETE`/exit 1 com código fixo, sem eco de dados. Ajustadas as duas fixtures positivas; publicados três testes de regressão negativos. **O formato `choice` é contrato de pacote sintético sanitizado**, não afirmação de que provedores ou runtime já entreguem esses campos; o custódio deve mapear evidência genuína antes de submeter.
+
+**Validação exata:** 9/9 microtestes Python offline sobre o predicado de aceitação proposto PASS, `py_compile` desse módulo de ensaio PASS; inspeção/readback dos três blobs GitHub PASS. Os **três novos testes integrados à suíte GitHub não foram executados nesta rodada**, nem a suíte combinada (41 anteriores + 3 novos) ou CI do novo HEAD (0 runs no momento da consulta). Não apresentar 9/9 como sucesso de suíte. O `v7_homologated=false` do auditor e o caráter pós-run facultativo permanecem inalterados; nenhum novo pré-gate de START.
+
+**Dependências separadas:** PR técnica #300 segue OPEN/DRAFT, HEAD `36140a23`, com lacuna estática do primeiro inbound (A588) e 2 ERROR no CI PostgreSQL (A587), dono Skynet/NEO; falta a conciliação dos recibos da mesma run. Base `main` avançou 11 commits comerciais sem sobreposição de arquivos com os quatro arquivos Trinity, mas GitHub reporta `mergeable=false`; exigir revisão em vez de presumir causa. Render não foi reconsultado: `no workspace selected`. Sem merge/deploy/START/SEND/CREATE/SQL/credencial/custo.
+
+---
+
 ## Trinity — 17/11/2026 ~23h BRT | escolha de resposta sem prova não pode ficar verde
 
 **Bloqueio próprio (QA offline, NÃO runtime):** o auditor permitia `NO_CONTRADICTION_ON_DECLARED_FIELDS`/CLI 0 para evidência completa com `motive_answer` ou `visit_answer` contendo `outcome=observed` mas sem `choice`. Ao mesmo tempo, rejeitava valores persistidos reais do contrato V7/V5: `exams=nao_sei` e `exam_kind=radiografia_ficticia`. O problema é uma classificação local falsa positiva/falsa negativa, não prova de erro em Meta/Google/PostgreSQL ou na conversa efetiva.
