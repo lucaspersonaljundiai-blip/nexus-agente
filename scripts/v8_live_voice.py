@@ -162,7 +162,7 @@ def _model(path):
 
     if not path.is_file() or not _check_model(path):
         raise ValueError('Speech model unavailable')
-    return Model(str(path), language='pt', translate=False, no_context=True, n_threads=2,
+    return Model(str(path), language='pt', translate=False, no_context=True, n_threads=1,
                  print_progress=False, print_realtime=False, redirect_whispercpp_logs_to=None,
                  no_timestamps=True, temperature_inc=0.0,
                  params_sampling_strategy=1, beam_search={'beam_size':3, 'patience':1.0},
@@ -187,10 +187,14 @@ def transcribe(audio, *, model_path, stage=None):
     waveform = _decode(audio)
     with _LOCK:
         model = _model(model_path)
-        deadline = monotonic() + 24
+        deadline = monotonic() + 30
 
-        def decode(signal):
-            segments = model.transcribe(signal, abort_callback=lambda: monotonic() >= deadline)
+        def decode(signal, minimum_context):
+            # Whisper frames span 20 ms. Use the actual note length plus
+            # padding instead of encoding 30 seconds of silence for a reply.
+            context = min(1500, max(minimum_context, (len(signal)+319)//320 + 128))
+            segments = model.transcribe(signal, audio_ctx=context,
+                                        abort_callback=lambda: monotonic() >= deadline)
             if not segments or monotonic() >= deadline:
                 return '', ()
             ctx = model._ctx
@@ -203,7 +207,7 @@ def transcribe(audio, *, model_path, stage=None):
                         words.append((word.strip(), whisper.whisper_full_get_token_p(ctx,i,j)))
             return ' '.join(part.text for part in segments), tuple(words)
 
-        first, probabilities = decode(waveform)
+        first, probabilities = decode(waveform, 512)
         if probabilities and all(math.isfinite(p) and p >= 0.65 for _,p in probabilities):
             return first
         is_review = stage is not None and stage.startswith('review_')
@@ -211,7 +215,9 @@ def transcribe(audio, *, model_path, stage=None):
                 and all(math.isfinite(p) and p >= 0.25 for _,p in probabilities)
                 and sum(p for _,p in probabilities)/len(probabilities) >= 0.67):
             return first
-        second, repeated = decode(np.pad(waveform,(RATE//2,RATE//2)))
+        if monotonic() >= deadline:
+            raise ValueError('Voice recognition deadline reached')
+        second, repeated = decode(np.pad(waveform,(RATE//2,RATE//2)), 640)
         strict = (bool(repeated)
                   and all(math.isfinite(p) and p >= (0.4 if i == 0 and normalize(word) in ('eu','com')
                           and len(repeated)>1 else 0.65) for i,(word,p) in enumerate(repeated)))
