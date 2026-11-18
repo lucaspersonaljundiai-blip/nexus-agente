@@ -20,6 +20,10 @@ def fixture(*, exam_choice='2', exam_kind=False, kind_choice='1'):
                  'occurred_at_utc': f'2026-11-17T19:{i:02d}:00Z', 'outcome': 'observed'}
         if stage.endswith('_audio'):
             event['delivery_status'] = 'delivered'
+        if stage == 'motive_answer':
+            event['choice'] = '1'
+        if stage == 'visit_answer':
+            event['choice'] = '2'
         if stage == 'exams_answer':
             if exam_choice is not None:
                 event['choice'] = exam_choice
