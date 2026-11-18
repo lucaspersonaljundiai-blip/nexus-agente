@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from scripts.v7_pg_conversation import V7PgConversation
 from scripts.v7_questionnaire_wsgi import V7QuestionnaireIngress, V7QuestionnaireApplication
 from scripts.v7_question_payload import question_payload
-from scripts.v7_conversation import Conversation, Message, to_dict
+from scripts.v7_conversation import Conversation, Message, MODE_PROMPT, pending, to_dict
 from scripts.v7_private_flow import V7PrivateFlow, briefing
 from scripts.v6_pg_offer_store import V6PgOfferStore
 from scripts.v6_reused_menus import V6Offer, build_v6_slot_menu
@@ -99,10 +99,11 @@ class PgConversationTests(unittest.TestCase):
         event = {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time())),
                  'context':{'id':prompt_id},'text':{'body':choice}}
         if button:
-            from scripts.v6_intake_sequence import QUESTIONS
-            message = Message(state.stage,'text',state.prompt_revision,QUESTIONS[state.stage][0])
+            message = pending(Conversation(stage=state.stage, phase='text',
+                                           revision=state.prompt_revision,
+                                           deferred_choice=state.deferred_choice))
             payload = question_payload(message, recipient=SENDER,clinic_id=CLINIC,
-                                       conversation_ref=RUN,digest_key=KEY)
+                                       conversation_ref=self.store.binding[0],digest_key=KEY)
             token = payload['interactive']['action']['buttons'][int(choice)-1]['reply']['id']
             event.pop('context');event.pop('text');event['type']='interactive'
             event['interactive']={'type':'button_reply','button_reply':{'id':token}}
@@ -142,15 +143,7 @@ class PgConversationTests(unittest.TestCase):
         return run
 
     def test_v8_waits_for_greeting_and_delivery_of_its_own_audio(self):
-        self.start_v8()
-        self.assertEqual(self.send(), 'WAITING_OR_HELD')
-        greeting = self.reply('Oi', event_id='wamid.greeting')
-        self.assertEqual(self.receive(greeting), 'GREETING_COMMITTED')
-        self.assertEqual(self.receive(greeting), 'GREETING_REPLAY')
-        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
-        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
-        self.assertEqual(self.calls, [('welcome','image'), ('welcome','audio')])
-        self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
+        self.open_mode_question()
         ingress = V7QuestionnaireIngress(store=self.store, app_secret=SECRET, phone_id='123456', sender=SENDER)
 
         def status(message_id):
@@ -162,16 +155,13 @@ class PgConversationTests(unittest.TestCase):
             raw = json.dumps({'object':'whatsapp_business_account', 'entry':[entry]}).encode()
             return ingress.receive(raw, 'sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest())
 
-        self.assertEqual(status('wamid.prompt1'), 'STATUS_COMMITTED')  # the image
-        self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
-        self.assertEqual(status('wamid.prompt2'), 'STATUS_COMMITTED')
-        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
-        self.assertEqual(self.calls[-1], ('welcome','text'))
-        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(0,)])
+        self.assertEqual(self.receive(self.reply('1', button=True)), 'ANSWER_COMMITTED')
+        self.assertTrue(self.store.snapshot().audio_enabled)
 
         def send_pair(stage):
             revision = self.store.snapshot().revision
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+            self.assertEqual(status('wamid.prompt2'), 'STATUS_COMMITTED')  # the welcome
             self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
             self.assertEqual(status(f'wamid.prompt{revision}'), 'STATUS_COMMITTED')
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
@@ -190,6 +180,39 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.receive(self.reply('1',event_id='wamid.confirm-answer')), 'ANSWER_COMMITTED')
         self.assertEqual(self.store.snapshot().answers, (('motive','revisao_ficticia'),))
         self.assertEqual(self.store.snapshot().stage, 'visit')
+
+    def open_mode_question(self):
+        self.start_v8()
+        self.assertEqual(self.send(), 'WAITING_OR_HELD')
+        greeting = self.reply('Oi', event_id='wamid.greeting')
+        self.assertEqual(self.receive(greeting), 'GREETING_COMMITTED')
+        self.assertEqual(self.receive(greeting), 'GREETING_REPLAY')
+        for _ in range(3):
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls, [('welcome','image'), ('welcome','audio'), ('mode','text')])
+        state = self.store.snapshot()
+        payload = question_payload(Message('mode','text',state.prompt_revision,MODE_PROMPT),
+            recipient=SENDER,clinic_id=CLINIC,conversation_ref=self.store.binding[0],digest_key=KEY)
+        self.assertEqual([button['reply']['title'] for button in
+            payload['interactive']['action']['buttons']], ['Por voz','Por texto'])
+        self.assertEqual(self.send(), 'WAITING_OR_HELD')
+        self.assertEqual(self.receive(self.reply('Ok', event_id='wamid.unspecified')), 'NOT_COMMITTED')
+        self.assertEqual(self.store.snapshot(), state)
+
+    def test_v8_text_preference_has_text_questions_and_reviews(self):
+        self.open_mode_question()
+        mode = self.reply('2', button=True)
+        self.assertEqual(self.receive(mode), 'ANSWER_COMMITTED')
+        self.assertFalse(self.store.snapshot().audio_enabled)
+        for stage, choice in (('motive','2'), ('visit','2'), ('exams','2')):
+            self.assertEqual(self.receive(mode), 'ANSWER_REPLAY')
+            for question, answer in ((stage,choice), ('review_'+stage,'1')):
+                self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+                self.assertEqual(self.calls[-1], (question,'text'))
+                reply = self.reply(answer, event_id=f'wamid.{question}', button=True)
+                self.assertEqual(self.receive(reply), 'ANSWER_COMMITTED')
+        self.assertTrue(self.store.snapshot().ready)
+        self.assertNotIn(('motive','audio'),self.calls)
 
     def test_v8_reselected_slot_has_its_own_audio_and_confirmation(self):
         run = self.start_v8()

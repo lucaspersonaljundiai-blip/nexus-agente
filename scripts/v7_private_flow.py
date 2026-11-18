@@ -89,7 +89,8 @@ class V7PrivateFlow:
         if not state.ready:
             return self.conversation.send_next(send=self.wire.send,
                                                media_permitted=self.wire.media_permitted)
-        if self.audio_first:
+        v8_voice = self.audio_first and state.audio_enabled
+        if v8_voice:
             audio = self._before_text('lookup_audio', lambda: True)
             if audio is not None:
                 return audio
@@ -109,13 +110,14 @@ class V7PrivateFlow:
                 r = self.runtime
                 if r.clock()+timedelta(minutes=6) > r.config.closes_at:
                     return 'V8_OFFER_WINDOW_TOO_SHORT'
-                if self.conversation.auxiliary_state('slots_audio') is None:
+                if v8_voice and self.conversation.auxiliary_state('slots_audio') is None:
                     busy = r.offer_availability()
                     if not r.config.available_slots(r.binding,busy.blockers,now=r.clock()):
                         return 'V7_OFFER_HELD_NO_SEND'
-                audio = self._before_text('slots_audio', lambda: True)
-                if audio is not None:
-                    return audio
+                if v8_voice:
+                    audio = self._before_text('slots_audio', lambda: True)
+                    if audio is not None:
+                        return audio
             if self.runtime.issue_offer_once() != 'ISSUED':
                 return 'V7_OFFER_HELD_NO_SEND'
             offer = self.runtime.offers.current(ref)
@@ -163,7 +165,7 @@ class V7PrivateFlow:
         if receipt is None:
             # Existing runtime creates/reads back at most one booking and only
             # then sends its final receipt. No welcome sidecar is invoked.
-            if self.audio_first:
+            if v8_voice:
                 outbox = self.runtime.pilot._menu_sender._outbox
                 if not outbox.receipt_available(ref):
                     return self.runtime.tick_once(defer_receipt=True)
@@ -174,7 +176,7 @@ class V7PrivateFlow:
             return self.runtime.tick_once()
         if receipt!='ACCEPTED':
             return 'V7_FINAL_RECEIPT_HELD'
-        if self.audio_first:
+        if v8_voice:
             audio = self._before_text('end_audio', lambda: self._menu_state('RECEIPT')=='ACCEPTED')
             if audio is not None:
                 return audio
@@ -187,13 +189,15 @@ class V7PrivateFlow:
         ref = offer.offer.offer_ref
         spoken, written = slot_review(state, offer)
         audio_revision = offer.review_audio_revision
-        audio_state = self.conversation.outbox_state(audio_revision)
-        if audio_state is None:
-            message = Message('slot_review','audio',audio_revision,spoken)
-        else:
-            delivery = self.conversation.audio_delivery(audio_revision)
-            if delivery != 'DELIVERED':
-                return delivery
+        message = None
+        if state.audio_enabled:
+            if self.conversation.outbox_state(audio_revision) is None:
+                message = Message('slot_review','audio',audio_revision,spoken)
+            else:
+                delivery = self.conversation.audio_delivery(audio_revision)
+                if delivery != 'DELIVERED':
+                    return delivery
+        if message is None:
             text_state = self.conversation.outbox_state(offer.review_text_revision)
             if text_state == 'ACCEPTED':
                 return 'V7_WAITING_CONFIRMATION'

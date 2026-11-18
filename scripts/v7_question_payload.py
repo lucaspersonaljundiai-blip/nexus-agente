@@ -1,7 +1,7 @@
 """Exact question buttons; no patient data, provider call or booking effect."""
 import re
 from .v6_intake_sequence import QUESTIONS
-from .v7_conversation import Message, WELCOME, WELCOME_V8, prompt_labels, review_text
+from .v7_conversation import Message, MODE_PROMPT, WELCOME, WELCOME_V8, prompt_labels, review_text
 from .v7_whatsapp_answer_intake import question_token
 from .v8_solo_medical_approval import is_v8_run
 
@@ -36,7 +36,8 @@ def question_payload(message, *, recipient, clinic_id, conversation_ref, digest_
         options = prompt_labels(message.stage[7:])
         if message.text not in tuple(review_text(message.stage, str(i+1)) for i in range(len(options))):
             raise ValueError('Exact review text required')
-    elif message.stage not in QUESTIONS or message.text != QUESTIONS[message.stage][0]:
+    elif not (message.stage in QUESTIONS and message.text == QUESTIONS[message.stage][0]
+              or is_v8_run(conversation_ref) and message.stage == 'mode' and message.text == MODE_PROMPT):
         raise ValueError('Exact question message required')
     buttons = []
     for index, title in enumerate(labels, 1):

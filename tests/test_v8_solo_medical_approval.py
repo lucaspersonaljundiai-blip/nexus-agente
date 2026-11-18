@@ -28,7 +28,7 @@ class SoloMedicalApprovalTests(unittest.TestCase):
             connect=Mock(), tick_once=Mock(return_value='BOOKING'),
         )
         self.flow.conversation = Mock()
-        self.flow.conversation.snapshot.return_value = SimpleNamespace(stage='ready', ready=True)
+        self.flow.conversation.snapshot.return_value = Conversation(stage='ready')
         self.flow.conversation.auxiliary_state.return_value = 'ACCEPTED'
         self.flow.conversation.auxiliary_audio_delivery.return_value = 'DELIVERED'
         self.flow.runtime.pilot = SimpleNamespace(_menu_sender=SimpleNamespace(
@@ -77,10 +77,15 @@ class SoloMedicalApprovalTests(unittest.TestCase):
 
     def test_v8_sends_audio_before_the_corresponding_text(self):
         state = Conversation()
-        for stage, kind in (('welcome','image'), ('welcome','audio'), ('welcome','text'),
-                            ('motive','audio'), ('motive','text')):
+        for stage, kind in (('welcome','image'), ('welcome','audio'), ('mode','text')):
             message = pending(state)
             self.assertEqual((message.stage, message.kind), (stage, kind))
+            state = acknowledge(state, revision=message.revision, outcome='accepted', audio_first=True)
+        self.assertIsNone(pending(state))
+        state = answer(state, prompt_revision=state.prompt_revision, choice='1', audio_first=True)
+        for kind in ('audio','text'):
+            message = pending(state)
+            self.assertEqual((message.stage, message.kind), ('motive', kind))
             state = acknowledge(state, revision=message.revision, outcome='accepted', audio_first=True)
         state = answer(state, prompt_revision=state.prompt_revision, choice='2', audio_first=True)
         self.assertEqual(state.answers, ())
@@ -116,3 +121,13 @@ class SoloMedicalApprovalTests(unittest.TestCase):
         self.assertEqual(self.flow.tick_once(), 'WAITING_AUDIO_DELIVERY')
         self.flow.runtime.tick_once.assert_not_called()
         self.flow._auxiliary.assert_not_called()
+
+    def test_v8_text_needs_medical_approval_and_sends_receipt_without_audio(self):
+        self.flow.conversation.snapshot.return_value = Conversation(stage='ready', audio_enabled=False)
+        with patch('scripts.v7_private_flow.approval_recorded', return_value=False):
+            self.assertEqual(self.flow.tick_once(), 'V8_WAITING_MEDICAL_APPROVAL')
+        self.flow.runtime.tick_once.assert_not_called()
+        with patch('scripts.v7_private_flow.approval_recorded', return_value=True):
+            self.assertEqual(self.flow.tick_once(), 'BOOKING')
+        self.flow.runtime.tick_once.assert_called_once_with()
+        self.flow.conversation.auxiliary_audio_delivery.assert_not_called()

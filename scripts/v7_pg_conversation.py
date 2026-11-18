@@ -148,7 +148,8 @@ class V7PgConversation:
                 message = pending(state, welcome=self.welcome)
                 if message is None:
                     return 'READY' if state.ready else 'WAITING_OR_HELD'
-                if self.audio_first and state.audio_enabled and message.kind == 'text':
+                if (self.audio_first and state.audio_enabled and message.kind == 'text'
+                        and message.stage != 'mode'):
                     delivery = self._audio_delivery(cur, message.revision - 1, now)
                     if delivery != 'DELIVERED':
                         return delivery

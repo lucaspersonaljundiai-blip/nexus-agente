@@ -6,10 +6,13 @@ from .v6_intake_sequence import QUESTIONS
 WELCOME = ('Olá! Eu sou a NIA, assistente virtual. Vamos fazer um agendamento '
            'de teste, com informações fictícias. Vou te fazer uma pergunta por vez.')
 WELCOME_V8 = WELCOME + ' Sua consulta só será confirmada depois que o profissional aceitar o pedido.'
+MODE_PROMPT = ('Sua consulta só será confirmada depois que o profissional aceitar o pedido. '
+               'Você prefere ser atendido por voz ou por texto?')
 QUESTION_LABELS = {'motive':('Avaliação','Limpeza','Revisão'),
                    'visit':('Primeira consulta','Retorno'),
                    'exams':('Sim','Não','Não sei'),
-                   'exam_kind':('Radiografia','Tomografia','Outro')}
+                   'exam_kind':('Radiografia','Tomografia','Outro'),
+                   'mode':('Por voz','Por texto')}
 REVIEW_LABELS = ('Confirmar', 'Corrigir')
 EXAM_ANSWERS = ('Você informou que vai apresentar exames.',
                 'Você informou que não vai apresentar exames.',
@@ -67,6 +70,8 @@ def pending(state, *, welcome=WELCOME):
             raise ValueError('Unknown welcome phase')
         return Message('welcome', state.phase, state.revision,
                        welcome if state.phase == 'text' else '')
+    if state.stage == 'mode' and state.phase == 'text':
+        return Message('mode', 'text', state.revision, MODE_PROMPT)
     if state.stage.startswith('review_') and state.phase in ('audio', 'text'):
         return Message(state.stage, state.phase, state.revision,
                        review_text(state.stage, state.deferred_choice))
@@ -99,9 +104,7 @@ def acknowledge(state, *, revision, outcome, audio_first=False):
             if state.phase == 'image':
                 return replace(state, phase='audio' if state.audio_enabled else 'text',
                                revision=state.revision + 1)
-            if state.phase == 'text':
-                return replace(state, stage='motive', phase='audio' if state.audio_enabled else 'text',
-                               revision=state.revision + 1)
+            return replace(state, stage='mode', phase='text', revision=state.revision + 1)
         if state.phase == 'audio':
             return replace(state, phase='text', revision=state.revision + 1)
         return replace(state, phase='waiting', prompt_revision=state.revision,
@@ -127,17 +130,25 @@ def answer(state, *, prompt_revision, choice, audio_first=False):
             or type(choice) is not str
             or choice not in tuple(str(i+1) for i in range(len(prompt_labels(state.stage))))):
         return state
+    if state.stage == 'mode':
+        if not audio_first or state.phase != 'waiting':
+            return state
+        audio_enabled = choice == '1'
+        return replace(state, stage='motive', phase='audio' if audio_enabled else 'text',
+                       audio_enabled=audio_enabled, revision=state.revision+1,
+                       prompt_revision=None)
     if state.stage.startswith('review_'):
         if not audio_first or state.phase != 'waiting' or state.deferred_choice is None:
             return state
         question = replace(state, stage=state.stage[7:], prompt_revision=None, deferred_choice=None)
         if choice == '2':
-            return replace(question, phase='audio', revision=state.revision+1)
+            return replace(question, phase='audio' if state.audio_enabled else 'text',
+                           revision=state.revision+1)
         return _advance(question, state.deferred_choice, audio_first=True)
     if state.phase not in ('audio', 'waiting') or state.deferred_choice is not None:
         return state
-    if audio_first and state.audio_enabled and state.phase == 'waiting':
-        return replace(state, stage='review_'+state.stage, phase='audio',
+    if audio_first and state.phase == 'waiting':
+        return replace(state, stage='review_'+state.stage, phase='audio' if state.audio_enabled else 'text',
                        revision=state.revision+1, prompt_revision=None, deferred_choice=choice)
     if state.phase == 'audio':
         return replace(state, deferred_choice=choice)
