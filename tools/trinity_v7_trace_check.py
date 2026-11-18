@@ -133,7 +133,7 @@ def inspect(packet):
                 inconsistencies.add("invalid_audio_delivery_status")
         if stage in OUTBOUND_DELIVERY_STAGES:
             delivery = e.get("delivery_status")
-            if delivery not in ("delivered", "accepted", "failed", None):
+            if delivery not in ("delivered", "read", "sent", "accepted", "failed", None):
                 inconsistencies.add("invalid_outbound_delivery_status")
         present[stage] = (when, e)
 
@@ -250,7 +250,7 @@ def inspect(packet):
         delivery = present[stage][1].get("delivery_status")
         if delivery == "failed":
             review.add(f"{stage}_delivery_failed")
-        elif delivery != "delivered":
+        elif delivery not in ("delivered", "read"):
             review.add(f"{stage}_delivery_unverified")
 
     # An audio warning must not hide a missing booking/question receipt.
