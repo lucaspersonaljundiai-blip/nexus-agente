@@ -25,6 +25,14 @@ STAGES = (
 )
 AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
 CORE_ANSWERS = ("motive_answer", "visit_answer", "exams_answer")
+# Sanitized button codes and canonical persisted values from
+# scripts/v6_intake_sequence.py; alternate labels are only presentation forms.
+ANSWER_CHOICES = {
+    "motive_answer": ("1", "2", "3", "avaliacao_ficticia", "limpeza_ficticia",
+                      "revisao_ficticia", "avaliação", "avaliacao", "limpeza",
+                      "revisão", "revisao"),
+    "visit_answer": ("1", "2", "primeira_consulta", "primeira consulta", "retorno"),
+}
 # A partial trace can have zero contradictions without covering the solo path.
 # This is a reporting invariant only, never a provider or pre-START gate.
 MINIMUM_SOLO_STAGES = (
@@ -123,6 +131,14 @@ def inspect(packet):
                 missing.add("pre_offer_evidence_missing")
             elif present[stage][0] > offer_at:
                 inconsistencies.add("offer_precedes_required_step")
+        # An observed answer without its button choice/canonical value does not
+        # prove the patient answered the actual question. No raw value is logged.
+        for stage, allowed in ANSWER_CHOICES.items():
+            if observed(stage):
+                value = present[stage][1].get("choice")
+                value = value.strip().casefold() if isinstance(value, str) else None
+                if value not in allowed:
+                    missing.add(f"{stage}_choice_missing_or_invalid")
         # A recorded exams_answer without its choice cannot establish whether
         # the conditional exam-kind question was required. Accept canonical
         # button codes and explicit sanitized labels; never infer "no".
@@ -130,7 +146,7 @@ def inspect(packet):
             choice = present["exams_answer"][1].get("choice")
             choice = choice.strip().casefold() if isinstance(choice, str) else None
             if choice not in ("1", "2", "3", "yes", "sim", "no", "não", "nao",
-                              "unknown", "não sei", "nao sei"):
+                              "unknown", "não sei", "nao sei", "nao_sei", "não_sei"):
                 missing.add("exams_choice_missing_or_invalid")
             elif choice in ("1", "yes", "sim"):
                 for step in ("exam_kind_text", "exam_kind_audio", "exam_kind_answer"):
@@ -142,7 +158,9 @@ def inspect(packet):
                 if observed("exam_kind_answer"):
                     kind = present["exam_kind_answer"][1].get("choice")
                     kind = kind.strip().casefold() if isinstance(kind, str) else None
-                    if kind not in ("1", "2", "3", "radiografia", "tomografia", "outro"):
+                    if kind not in ("1", "2", "3", "radiografia", "tomografia", "outro",
+                                     "radiografia_ficticia", "tomografia_ficticia",
+                                     "outro_exame_ficticio"):
                         missing.add("exam_kind_choice_missing_or_invalid")
         if not observed("availability"):
             missing.add("availability_evidence_missing")
