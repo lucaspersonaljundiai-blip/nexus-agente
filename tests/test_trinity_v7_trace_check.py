@@ -29,7 +29,7 @@ def basic():
             event("motive_answer", 5, choice="1"), event("visit_answer", 7, choice="2"),
             event("exams_answer", 9, choice="2"),
             event("availability", 10), event("offer", 11),
-            event("selection", 12), event("confirmation", 13),
+            event("selection", 12, choice="slot-a"), event("confirmation", 13, choice="confirmar"),
             event("revalidation", 14), event("booking", 15),
             event("calendar_visible", 16), event("patient_confirmation", 17),
             # V7 solo requires both text and audio for each question before its answer.
