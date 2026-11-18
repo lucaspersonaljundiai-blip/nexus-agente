@@ -57,7 +57,8 @@ def drive(flow, *, sleep=time.sleep, emit=print):
             if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().stage in ('held', 'stopped', 'human'):
                 return 'V7_INTAKE_HELD_NO_RETRY'
             sleep(2)
-        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED'):
+        # The last answer can commit between tick_once's snapshot and send_next.
+        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED','READY'):
             return 'V7_PHASE_HELD_NO_RETRY'
     return 'V7_TEST_WINDOW_ENDED'
 
