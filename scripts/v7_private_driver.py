@@ -22,7 +22,7 @@ from .v7_private_question_sender import V7PrivateQuestionSender
 from .v7_private_flow import V7PrivateFlow
 
 
-def build_flow(runtime, root):
+def build_flow(runtime, root, *, medical_review=None):
     if type(runtime) is not V6PrivateSoloRuntime or not runtime.config.run_id.startswith('nia-v6-v7-'):
         raise PermissionError('New bound V7 runtime required')
     conversation = V7PgConversation(runtime.connect, run_id=runtime.config.run_id,
@@ -32,7 +32,8 @@ def build_flow(runtime, root):
     # Complete the upload check before START or the first patient message.
     for asset in (wire.image,*wire.audios.values()):
         wire._media_id(asset)
-    return V7PrivateFlow(runtime=runtime,conversation=conversation,wire=wire)
+    return V7PrivateFlow(runtime=runtime,conversation=conversation,wire=wire,
+                         medical_review=medical_review)
 
 
 def drive(flow, *, sleep=time.sleep, emit=print):
@@ -52,7 +53,8 @@ def drive(flow, *, sleep=time.sleep, emit=print):
             last = result
         if result == 'V7_COMPLETE':
             return 'V7_COMPLETE_META_ACCEPTED'
-        if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION'):
+        if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION',
+                      'V8_WAITING_MEDICAL_REVIEW','V8_WAITING_BRIEFING'):
             # A reply may already have advanced the conversation since tick_once().
             if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().stage in ('held', 'stopped', 'human'):
                 return 'V7_INTAKE_HELD_NO_RETRY'

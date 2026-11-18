@@ -191,14 +191,17 @@ class Entrega:
 
     def solicitar_revisao_medica(self, atendimento, *, telefone_medico):
         """O adaptador fornece o contato do médico responsável cadastrado na clínica."""
+        if atendimento.etapa != "aguardando_medico" or not atendimento.pedido_medico:
+            raise ValueError("Pedido ainda não encaminhado pelo paciente")
+        return self._solicitar_revisao(atendimento.pedido_medico, atendimento.escolha,
+                                       atendimento.dados_do_pedido(), telefone_medico)
+
+    def _solicitar_revisao(self, pedido, horario, resumo, telefone_medico):
         linha, paciente = self.identidade
         if not isinstance(telefone_medico, str) or not re.fullmatch(r"[0-9]{5,40}", telefone_medico) or telefone_medico == paciente:
             raise ValueError("Contato do médico inválido")
-        if atendimento.etapa != "aguardando_medico" or not atendimento.pedido_medico:
-            raise ValueError("Pedido ainda não encaminhado pelo paciente")
-        pedido = atendimento.pedido_medico
         revisao = Entrega(self.caminho, sessao=f"medico-{pedido}", linha=linha, destinatario=telefone_medico)
-        dados = (self.sessao, revisao.sessao, telefone_medico, atendimento.escolha.isoformat())
+        dados = (self.sessao, revisao.sessao, telefone_medico, horario.isoformat())
         with self.conexao() as db, db:
             db.execute("INSERT OR IGNORE INTO v8_revisoes_medicas "
                        "(pedido, paciente_sessao, medico_sessao, medico, horario) VALUES (?, ?, ?, ?, ?)",
@@ -208,7 +211,7 @@ class Entrega:
             if salvo != dados:
                 raise ValueError("O pedido já está vinculado a outra revisão")
         revisao.enfileirar(pedido, [Mensagem("texto", "Pedido de consulta para sua avaliação. " +
-                                            atendimento.dados_do_pedido(), ("Aprovar pedido", "Recusar pedido"))])
+                                            resumo, ("Aprovar pedido", "Recusar pedido"))])
         return revisao
 
     def receber_decisao_medica(self, atendimento, corpo, assinatura, *, chave_meta):
@@ -285,17 +288,14 @@ class Entrega:
             with self.conexao() as banco, banco:
                 banco.execute("BEGIN IMMEDIATE")
                 self._guardar_lote(banco, self.sessao, "reserva-" + pedido, mensagens)
-                self._guardar_briefing(banco, atendimento, aprovacao[0])
+                self._guardar_briefing(banco, pedido, atendimento.escolha, atendimento.respostas, aprovacao[0])
 
         return atendimento.reserva_verificada(horario, enfileirar=registrar)
 
-    def _guardar_briefing(self, banco, atendimento, medico):
-        pedido = atendimento.pedido_medico
-        horario = atendimento.escolha
+    def _guardar_briefing(self, banco, pedido, horario, respostas, medico):
         sessao = f"briefing-{pedido}"
         if banco.execute("SELECT 1 FROM v8_briefings WHERE sessao=?", (sessao,)).fetchone():
             return
-        respostas = atendimento.respostas
         exame = {"Sim": respostas.get("exam_kind") or "Tipo não informado",
                  "Não": "Não pretende apresentar", "Não sei": "Paciente ainda não sabe"}[respostas["exams"]]
         texto = (f"Briefing da consulta\nMotivo da consulta: {respostas['motive']}\n"
@@ -334,7 +334,7 @@ class Entrega:
             ).fetchone()
             if registro is None:
                 return None
-            self._guardar_briefing(banco, atendimento, registro[0])
+            self._guardar_briefing(banco, pedido, horario, atendimento.respostas, registro[0])
         return Entrega(self.caminho, sessao=f"briefing-{pedido}", linha=self.identidade[0],
                        destinatario=registro[0])
 

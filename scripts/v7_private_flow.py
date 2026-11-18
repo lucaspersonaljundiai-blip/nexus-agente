@@ -23,14 +23,24 @@ def briefing(state):
 
 
 class V7PrivateFlow:
-    def __init__(self, *, runtime, conversation, wire):
+    def __init__(self, *, runtime, conversation, wire, medical_review=None):
         if (type(conversation) is not V7PgConversation
                 or conversation.binding != (runtime.config.run_id,
                     runtime.binding['clinic_id'], runtime.sender_digest)
                 or not callable(getattr(wire,'send',None))
                 or not callable(getattr(wire,'media_permitted',None))):
             raise PermissionError('Exact private V7 composition required')
+        if medical_review is not None:
+            from .v8_v7_review import V8V7Review
+            if (type(medical_review) is not V8V7Review
+                    or medical_review.entrada.sessao != runtime.config.run_id
+                    or medical_review.entrada.linha != runtime.pilot._ingress._test_phone_number_id
+                    or medical_review.paciente != runtime.config.recipient):
+                raise PermissionError('Exact private V8 review required')
+            runtime.bind_professional_review(reviewed=lambda offer:
+                medical_review.decision(offer) == 'aprovar pedido')
         self.runtime, self.conversation, self.wire = runtime, conversation, wire
+        self.medical_review = medical_review
         runtime.pilot._menu_sender.bind_confirmation_context(self._confirmation_context)
 
     def _confirmation_context(self, offer):
@@ -45,11 +55,14 @@ class V7PrivateFlow:
         result = self.runtime.start_once()
         if result != 'STARTED':
             return 'V7_START_DENIED'
-        result = self.conversation.provision_once(audio_enabled=True)
+        result = self.conversation.provision_once(audio_enabled=True,
+            medical_review_required=self.medical_review is not None)
         return 'V7_STARTED' if result == 'PROVISIONED' else 'V7_HELD_PROVISION_REQUIRED'
 
     def tick_once(self):
         state = self.conversation.snapshot()
+        if state.medical_review_required is not (self.medical_review is not None):
+            return 'V8_REVIEW_BINDING_HELD'
         if state.stage in ('held','stopped','human'):
             return 'V7_INTAKE_HELD'
         if not state.ready:
@@ -95,6 +108,21 @@ class V7PrivateFlow:
             return self._auxiliary('summary_audio',lambda:self._menu_state('CONFIRM')=='ACCEPTED')
         if offer.state!='CONFIRMED':
             return 'V7_WAITING_CONFIRMATION'
+        if self.medical_review is not None:
+            if self.conversation.auxiliary_state('medical_pending') != 'ACCEPTED':
+                if self._confirmed_offer() != offer:
+                    return 'V8_MEDICAL_REVIEW_OFFER_EXPIRED'
+                return self._auxiliary('medical_pending',
+                    lambda: self.runtime.clock() < offer.offer.expires_at)
+            respostas = {stage: LABELS[value] for stage, value in state.answers}
+            decision = self.medical_review.decision(offer)
+            if decision == 'recusar pedido':
+                return 'V8_MEDICAL_REVIEW_DECLINED'
+            if decision != 'aprovar pedido':
+                if self._confirmed_offer() != offer:
+                    return 'V8_MEDICAL_REVIEW_OFFER_EXPIRED'
+                self.medical_review.request_once(offer, respostas, agora=self.runtime.clock())
+                return 'V8_WAITING_MEDICAL_REVIEW'
         receipt = self._menu_state('RECEIPT')
         if receipt is None:
             # Existing runtime creates/reads back at most one booking and only
@@ -102,10 +130,21 @@ class V7PrivateFlow:
             return self.runtime.tick_once()
         if receipt!='ACCEPTED':
             return 'V7_FINAL_RECEIPT_HELD'
+        if self.medical_review is not None:
+            self.medical_review.schedule_verified_briefing(offer, respostas)
         for phase in ('confirmed_audio','end_text','end_audio'):
             if self.conversation.auxiliary_state(phase)!='ACCEPTED':
                 return self._auxiliary(phase,lambda:self._menu_state('RECEIPT')=='ACCEPTED')
+        if self.medical_review is not None:
+            resultado = self.medical_review.dispatch_briefing(offer, relogio=self.runtime.clock,
+                reserva_vigente=lambda: self.runtime.reviewed_booking_exists(offer))
+            if resultado != 'V8_BRIEFING_DELIVERED':
+                return resultado
         return 'V7_COMPLETE'
+
+    def _confirmed_offer(self):
+        offer = self.runtime.offers.current(self.runtime.config.offer_ref)
+        return offer if offer is not None and offer.state == 'CONFIRMED' else None
 
     def _auxiliary(self, phase, authority):
         return self.conversation.send_auxiliary(phase,send=self.wire.send,

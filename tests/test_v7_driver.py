@@ -9,7 +9,7 @@ from scripts.v7_meta_host_wsgi import V7HostApplication
 
 
 class DriverTests(unittest.TestCase):
-    def flow(self, results, *, phase='waiting', started='V7_STARTED'):
+    def flow(self, results, *, stage='motive', started='V7_STARTED'):
         self.now=datetime.now(timezone.utc)
         self.calls=[]
         results=iter(results)
@@ -20,7 +20,7 @@ class DriverTests(unittest.TestCase):
             runtime=SimpleNamespace(clock=lambda:self.now,
                 config=SimpleNamespace(closes_at=self.now+timedelta(minutes=20))),
             start_once=lambda:started,tick_once=tick,
-            conversation=SimpleNamespace(snapshot=lambda:SimpleNamespace(phase=phase)))
+            conversation=SimpleNamespace(snapshot=lambda:SimpleNamespace(stage=stage)))
 
     def test_questions_wait_without_issuing_offer_then_complete(self):
         flow=self.flow(['ACCEPTED_BY_META','WAITING_OR_HELD','ACCEPTED_BY_META',
@@ -47,8 +47,14 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(self.calls,[])
 
     def test_unknown_intake_state_is_not_polled(self):
-        flow=self.flow(['WAITING_OR_HELD'],phase='held')
+        flow=self.flow(['WAITING_OR_HELD'],stage='held')
         self.assertEqual(drive(flow,emit=lambda *a,**kw:None),'V7_INTAKE_HELD_NO_RETRY')
+
+    def test_v8_waits_for_medical_review_and_briefing_delivery(self):
+        flow=self.flow(['V8_WAITING_MEDICAL_REVIEW','V8_WAITING_BRIEFING','V7_COMPLETE'])
+        waits=[]
+        self.assertEqual(drive(flow,sleep=waits.append,emit=lambda *a,**kw:None),'V7_COMPLETE_META_ACCEPTED')
+        self.assertEqual(waits,[2,2])
 
     def test_default_cli_never_bootstraps(self):
         self.assertEqual(main({},['run']),2)

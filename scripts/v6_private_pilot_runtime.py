@@ -59,6 +59,7 @@ class V6PrivateSoloRuntime:
         if (env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')!='YES'
                 or env.get('RENDER_SERVICE_ID')!=WORKER):raise PermissionError('Private solo pilot disabled')
         self.env,self.clock=env,clock
+        self._professional_review = None
         self.config=c=SoloPilotConfig.parse(env['NEXUS_V6_PILOT_CONFIG_JSON'],now=clock())
         self.binding,(key,index)=configuration(env);b=self.binding
         self.digest_key=base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'],validate=True)
@@ -100,7 +101,8 @@ class V6PrivateSoloRuntime:
                 req.run_id+':'+req.operation_ref,req.operation_ref,'create',c.start,c.end)
         def local(req,snapshot,*args):
             return (self.authority.current() and snapshot.offer.offer_ref==c.offer_ref
-                    and (req.run_id,req.clinic_id,req.slot_id)==(c.run_id,b['clinic_id'],c.slot_id))
+                    and (req.run_id,req.clinic_id,req.slot_id)==(c.run_id,b['clinic_id'],c.slot_id)
+                    and (self._professional_review is None or self._professional_review(snapshot) is True))
         fresh=V6FinalSlotReadAuthority(trusted_slot=c.slot(b),calendar_id=b['calendar_id'],clock=clock,
             read_busy_fresh=self.google.busy,local_authority=local)
         candidate=CalendarWriteCandidate(grant,transport=self.google,clock=clock,
@@ -113,6 +115,28 @@ class V6PrivateSoloRuntime:
             binding==run_binding and ref==c.offer_ref and self.authority.current(),
             current_stop_authority=lambda binding,ref:binding==run_binding and ref==c.offer_ref
                 and env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')=='YES',enabled=True)
+
+    def bind_professional_review(self, *, reviewed):
+        if self._professional_review is not None or not callable(reviewed):
+            raise PermissionError('One fixed review authority per test runtime')
+        self._professional_review = reviewed
+
+    def reviewed_booking_exists(self, snapshot):
+        """Revalidate a confirmed test event with a read-only Calendar call."""
+        req = confirmed_request(snapshot)
+        if (req is None or self._professional_review is None
+                or self._professional_review(snapshot) is not True
+                or not self.authority.current()):
+            return False
+        intent = self.executor._resolve(req)
+        with closing(self.connect()) as conn, conn.cursor() as cur:
+            cur.execute("SELECT event_id FROM nexus_v6_test.bookings WHERE run_id=%s AND clinic_id=%s "
+                        "AND calendar_id=%s AND operation_ref=%s AND slot_id=%s AND state='CONFIRMED'",
+                        (req.run_id, req.clinic_id, intent.calendar_id, req.operation_ref, req.slot_id))
+            if cur.fetchone() != (intent.event_id,):
+                return False
+        outcome = self.executor._candidate.reconcile(intent)
+        return outcome.state == 'applied' and outcome.event_id == intent.event_id
 
     def gate(self,lease_verified):
         c,b=self.config,self.binding

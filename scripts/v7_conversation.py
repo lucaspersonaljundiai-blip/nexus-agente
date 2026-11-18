@@ -4,6 +4,7 @@ from .v6_intake_sequence import QUESTIONS
 
 WELCOME = ('Olá! Eu sou a NIA, assistente virtual. Vamos fazer um agendamento '
            'de teste, com informações fictícias. Vou te fazer uma pergunta por vez.')
+WELCOME_V8 = WELCOME + ' A consulta depende da aprovação do médico.'
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,7 @@ class Conversation:
     prompt_revision: int | None = None
     deferred_choice: str | None = None
     answers: tuple = ()
+    medical_review_required: bool = False
 
     @property
     def ready(self):
@@ -35,8 +37,9 @@ def pending(state):
     if state.stage == 'welcome':
         if state.phase not in ('image', 'text', 'audio'):
             raise ValueError('Unknown welcome phase')
+        greeting = WELCOME_V8 if state.medical_review_required else WELCOME
         return Message('welcome', state.phase, state.revision,
-                       WELCOME if state.phase == 'text' else '')
+                       greeting if state.phase == 'text' else '')
     if state.stage not in QUESTIONS or state.phase not in ('text', 'audio'):
         raise ValueError('Unknown question phase')
     return Message(state.stage, state.phase, state.revision,
@@ -94,17 +97,22 @@ def stop(state, *, human=False):
 
 def to_dict(state):
     from dataclasses import asdict
-    return asdict(state)
+    data = asdict(state)
+    if not state.medical_review_required:
+        del data['medical_review_required']
+    return data
 
 
 def from_dict(data):
-    if type(data) is not dict or set(data) != set(Conversation.__dataclass_fields__):
+    fields = set(Conversation.__dataclass_fields__)
+    if type(data) is not dict or set(data) not in (fields, fields - {'medical_review_required'}):
         raise ValueError('Invalid persisted conversation')
     data = dict(data)
     data['answers'] = tuple(tuple(row) for row in data['answers'])
     state = Conversation(**data)
     if (type(state.revision) is not int or state.revision < 0
             or type(state.audio_enabled) is not bool
+            or type(state.medical_review_required) is not bool
             or state.prompt_revision is not None and (
                 type(state.prompt_revision) is not int or state.prompt_revision < 0)
             or any(len(row) != 2 or row[0] not in QUESTIONS
