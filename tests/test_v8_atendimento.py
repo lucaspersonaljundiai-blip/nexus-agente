@@ -57,6 +57,13 @@ class EnsaioV8(unittest.TestCase):
         self.assertIn("Não encontrei", self.nia.disponibilizar([])[0].texto)
         self.assertIsNone(self.nia.escolha)
 
+    def test_horarios_de_uma_consulta_iteravel_aparecem_em_cada_quadro(self):
+        self.responder("Oi", "texto", "avaliação", "retorno", "não")
+        horarios = iter([*reversed(self.livres), self.inicio])
+        quadros = self.nia.disponibilizar(horarios)
+        self.assertEqual([m.texto.splitlines() for m in quadros if m.canal == "texto"],
+                         [["19/11/2026", "10:30", "12:30"], ["20/11/2026", "10:30", "12:30"]])
+
     def test_sim_da_triagem_nao_confirma_reserva(self):
         self.responder("Oi", "voz", "avaliação", "retorno", "sim")
         self.assertEqual(self.nia.etapa, "exam_kind")

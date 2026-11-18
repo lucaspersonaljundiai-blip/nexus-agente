@@ -112,6 +112,7 @@ class Atendimento:
         """Recebe somente horários livres apurados pelo adaptador, com fuso."""
         if self.etapa != "consulta_agenda":
             raise ValueError("A triagem precisa terminar antes da oferta")
+        livres = tuple(livres)
         if any(h.utcoffset() is None for h in livres):
             raise ValueError("Horários devem incluir fuso")
         self.horarios = tuple(sorted({h.astimezone(FUSO) for h in livres}))
