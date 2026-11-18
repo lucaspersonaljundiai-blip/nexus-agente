@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~10h BRT | progressão de áudio no mesmo segundo
+
+**Bloqueio de QA independente:** o auditor pós-run usava diferença estritamente positiva de timestamps para detectar progresso após um áudio. Se áudio e resposta/booking tivessem a mesma resolução temporal (por exemplo, segundos), o progresso era ignorado e um áudio com status `sent`, `accepted`, `failed` ou sem status podia não gerar alerta, embora as etapas seguintes constassem como `observed`. É um **falso negativo do auditor de declarações**, não um incidente de entrega real constatado.
+
+**Correção isolada na PR #301:** a presença de uma etapa posterior na ordem canônica V7 passa a sinalizar progresso declarado, independentemente de empate de timestamp; a checagem separada de cronologia invertida permanece. Status `delivered/read/played` continuam apenas declarações, nunca prova autenticada. Adicionados dois testes de regressão sintéticos com timestamps empatados cobrindo os cinco áudios, incluindo o ramo condicional de exames.
+
+**Evidência desta rodada:** revisão da fonte original GitHub; 4/4 microcasos de reprodução do predicado (1 demonstra o falso negativo anterior) PASS; 5/5 microtestes isolados do predicado corrigido e `py_compile` dos microensaios PASS. **Não foi executado o módulo original completo, a suíte integrada (78 testes no HEAD anterior + 2 novos no atual) nem CI nesta rodada**; não reutilizar os 78 PASS do commit `4a91060e` como aprovação do novo HEAD. A regressão integrada foi publicada para execução independente. `v7_homologated=false` e nenhum gate de START criado.
+
+**Fronteiras:** PR #300 inbound/PostgreSQL/OAuth/Google/Meta ficam com Skynet/NEO; PR #302/V8 e Morpheus não alterados. Nenhum merge, deploy, envio ou custo criado.
+
+---
+
 ## Trinity — 18/11/2026 ~07h BRT | evidência de entrega da imagem e confirmação ao paciente
 
 **Bloqueio independente:** na versão anterior, somente as etapas `*_audio` avaliavam o status de entrega. Um recibo sintético com `presentation_image` ou `patient_confirmation` em `outcome=observed`, mas com `delivery_status` ausente, `accepted` ou `failed`, podia ser rotulado como sem contradição — sem nenhuma advertência de que a entrega da imagem/confirmacão não fora atestada. Isto é uma **lacuna de QA em declarações offline**, não comprovação de falha Meta ou de mensagem real não recebida.
