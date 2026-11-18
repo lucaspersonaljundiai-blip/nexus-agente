@@ -166,6 +166,20 @@ def inspect(packet):
             missing.add("availability_evidence_missing")
         elif present["availability"][0] > offer_at:
             inconsistencies.add("offer_precedes_availability")
+    # Two explicit clicks cannot be inferred solely from two timestamps.
+    # Evidence-quality check only: never authorizes a send or booking.
+    for stage in ("selection", "confirmation"):
+        if observed(stage):
+            value = present[stage][1].get("choice")
+            value = value.strip().casefold() if isinstance(value, str) else None
+            if stage == "selection":
+                valid = value is not None and 0 < len(value) <= 128
+            else:
+                valid = value in ("1", "yes", "sim", "confirm", "confirmar",
+                                  "confirmed", "confirmado")
+            if not valid:
+                missing.add(f"{stage}_choice_missing_or_invalid")
+
     for before, after in (("offer", "selection"), ("selection", "confirmation"),
                           ("confirmation", "revalidation"), ("revalidation", "booking"),
                           ("booking", "calendar_visible"),
