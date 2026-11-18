@@ -78,27 +78,68 @@ class AceiteMedicoV8(unittest.TestCase):
             self.paciente.comunicar_reserva_verificada(self.nia, self.hora)
         self.assertEqual(self.paciente.reservar_envio().mensagem, resposta[0])
 
-    def test_briefing_usa_respostas_finais_e_entra_uma_vez_na_fila_do_medico(self):
+    def test_briefing_automatico_preserva_a_escolha_final_apos_reinicio(self):
         dez_minutos_antes = self.hora - timedelta(minutes=10)
-        self.encaminhar()
-        self.assertIsNone(self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes))
-        self.decidir("Aprovar pedido")
-        self.assertIsNone(self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes))
-        self.paciente.comunicar_reserva_verificada(self.nia, self.hora)
-        self.assertIsNone(self.paciente.preparar_briefing_medico(
-            self.nia, agora=dez_minutos_antes - timedelta(seconds=1)))
-        fila = self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes)
+        agora = dez_minutos_antes
+        vigente = True
+        envios = []
 
         def capturar(destino, texto, opcoes):
-            self.assertEqual(destino, "30000")
-            self.assertEqual(texto.splitlines(), [
-                "Briefing da consulta", "Motivo da consulta: Revisão",
-                "Tipo de consulta: Retorno", "Exames: Não pretende apresentar",
-            ])
-            self.assertEqual(opcoes, ())
+            envios.append((destino, texto, opcoes))
             return "wamid.briefing"
 
-        self.assertTrue(fila.despachar_proximo(enviar_audio=None, enviar_texto=capturar))
-        novamente = self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes)
-        self.assertIsNone(novamente.reservar_envio())
-        self.assertIsNone(self.paciente.preparar_briefing_medico(self.nia, agora=self.hora))
+        def consultar_reserva(pedido, horario):
+            self.assertEqual(pedido, self.nia.pedido_medico)
+            self.assertEqual(horario, self.hora)
+            return vigente
+
+        def ciclo(fila):
+            return fila.despachar_briefings(
+                relogio=lambda: agora, reserva_vigente=consultar_reserva, enviar_texto=capturar,
+            )
+
+        self.encaminhar()
+        self.assertEqual(ciclo(self.paciente), 0)
+        self.decidir("Aprovar pedido")
+        self.assertEqual(ciclo(self.paciente), 0)
+        self.paciente.comunicar_reserva_verificada(self.nia, self.hora)
+
+        linha, destinatario = self.paciente.identidade
+        reiniciada = Entrega(self.paciente.caminho, sessao=self.paciente.sessao, linha=linha,
+                             destinatario=destinatario)
+        agora = dez_minutos_antes - timedelta(seconds=1)
+        self.assertEqual(ciclo(reiniciada), 0)
+        agora = dez_minutos_antes
+        vigente = False
+        self.assertEqual(ciclo(reiniciada), 0)
+        vigente = True
+        self.assertEqual(ciclo(reiniciada), 1)
+        self.assertEqual(ciclo(reiniciada), 0)
+        self.assertEqual(envios, [("30000", "Briefing da consulta\nMotivo da consulta: Revisão\n"
+                                            "Tipo de consulta: Retorno\nExames: Não pretende apresentar", ())])
+
+        fila_medico = Entrega(self.paciente.caminho, sessao=f"briefing-{self.nia.pedido_medico}",
+                             linha=linha, destinatario="30000")
+        status = {"id": "wamid.briefing", "recipient_id": "30000", "status": "delivered"}
+        valor = {"messaging_product": "whatsapp", "metadata": {"phone_number_id": linha},
+                 "statuses": [status]}
+        corpo = json.dumps({"object": "whatsapp_business_account",
+                            "entry": [{"changes": [{"field": "messages", "value": valor}]}]}).encode()
+        assinatura = "sha256=" + hmac.new(self.chave, corpo, hashlib.sha256).hexdigest()
+        fila_medico.registrar_webhook(corpo, assinatura, chave_meta=self.chave)
+        with fila_medico.conexao() as banco:
+            estado = banco.execute("SELECT estado FROM v8_envios WHERE sessao=?",
+                                   (fila_medico.sessao,)).fetchone()
+        self.assertEqual(estado, ("concluido",))
+
+        agora = self.hora
+        self.assertEqual(ciclo(reiniciada), 0)
+
+    def test_briefing_expira_mesmo_se_o_primeiro_ciclo_for_apos_o_horario(self):
+        self.encaminhar()
+        self.decidir("Aprovar pedido")
+        self.paciente.comunicar_reserva_verificada(self.nia, self.hora)
+        self.assertEqual(self.paciente.despachar_briefings(
+            relogio=lambda: self.hora, reserva_vigente=lambda *_: self.fail("Reserva expirada"),
+            enviar_texto=lambda *_: self.fail("Envio fora da janela"),
+        ), 0)

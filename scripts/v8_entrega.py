@@ -5,7 +5,7 @@ O receptor fornece somente estados validados do webhook da Meta, vinculados
 """
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 import base64
 import hashlib
 import json
@@ -50,6 +50,10 @@ class Entrega:
                     medico_sessao TEXT NOT NULL, medico TEXT NOT NULL, horario TEXT NOT NULL,
                     decisao TEXT, evento TEXT UNIQUE
                 );
+                CREATE TABLE IF NOT EXISTS v8_briefings (
+                    sessao TEXT PRIMARY KEY, pedido TEXT NOT NULL UNIQUE, horario TEXT NOT NULL,
+                    inicio REAL NOT NULL, fim REAL NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS v8_recibos (
                     sessao TEXT NOT NULL, provedor TEXT NOT NULL, estado TEXT NOT NULL,
                     PRIMARY KEY (sessao, provedor, estado)
@@ -70,35 +74,46 @@ class Entrega:
 
     def enfileirar(self, evento, mensagens):
         """Um lote por evento de origem, mantendo a ordem dada pelo atendimento."""
+        with self.conexao() as banco, banco:
+            banco.execute("BEGIN IMMEDIATE")
+            self._guardar_lote(banco, self.sessao, evento, mensagens)
+
+    @staticmethod
+    def _guardar_lote(banco, sessao, evento, mensagens):
         itens = [(m.canal, json.dumps([m.texto, m.opcoes], ensure_ascii=False))
                  for m in mensagens]
         if any(canal not in ("audio", "texto") for canal, _ in itens):
             raise ValueError("Canal não suportado")
-        with self.conexao() as banco, banco:
-            banco.execute("BEGIN IMMEDIATE")
-            existente = banco.execute(
-                "SELECT canal, conteudo FROM v8_envios WHERE sessao = ? AND evento = ? ORDER BY indice",
-                (self.sessao, evento),
-            ).fetchall()
-            if existente:
-                if existente != itens:
-                    raise ValueError("Evento já registrado com outro conteúdo")
-                return
-            ultima = banco.execute(
-                "SELECT COALESCE(MAX(posicao), 0) FROM v8_envios WHERE sessao = ?",
-                (self.sessao,),
-            ).fetchone()[0]
-            banco.executemany(
-                "INSERT INTO v8_envios (sessao, posicao, evento, indice, canal, conteudo) "
-                "VALUES (?, ?, ?, ?, ?, ?)",
-                [(self.sessao, ultima + i + 1, evento, i, canal, conteudo)
-                 for i, (canal, conteudo) in enumerate(itens)],
-            )
+        existente = banco.execute(
+            "SELECT canal, conteudo FROM v8_envios WHERE sessao = ? AND evento = ? ORDER BY indice",
+            (sessao, evento),
+        ).fetchall()
+        if existente:
+            if existente != itens:
+                raise ValueError("Evento já registrado com outro conteúdo")
+            return
+        ultima = banco.execute(
+            "SELECT COALESCE(MAX(posicao), 0) FROM v8_envios WHERE sessao = ?", (sessao,),
+        ).fetchone()[0]
+        banco.executemany(
+            "INSERT INTO v8_envios (sessao, posicao, evento, indice, canal, conteudo) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            [(sessao, ultima + i + 1, evento, i, canal, conteudo)
+             for i, (canal, conteudo) in enumerate(itens)],
+        )
 
-    def reservar_envio(self):
+    def reservar_envio(self, *, agora=None):
         """Marca o próximo envio antes da chamada externa. Resultados incertos ficam retidos."""
+        agora = agora if agora is not None else datetime.now(timezone.utc)
+        if agora.utcoffset() is None:
+            raise ValueError("A hora da entrega precisa incluir o fuso")
         with self.conexao() as banco, banco:
             banco.execute("BEGIN IMMEDIATE")
+            janela = banco.execute(
+                "SELECT inicio, fim FROM v8_briefings WHERE sessao = ?", (self.sessao,),
+            ).fetchone()
+            if janela and not janela[0] <= agora.timestamp() < janela[1]:
+                return None
             proximo = banco.execute(
                 "SELECT posicao, canal, conteudo, estado FROM v8_envios "
                 "WHERE sessao = ? AND estado <> 'concluido' ORDER BY posicao LIMIT 1",
@@ -125,9 +140,9 @@ class Entrega:
                 raise ValueError("Envio sem reserva")
             self._aplicar_recibo(banco, provedor)
 
-    def despachar_proximo(self, *, enviar_audio, enviar_texto):
+    def despachar_proximo(self, *, enviar_audio, enviar_texto, agora=None):
         """Os transportes recebem o destinatário e devolvem o ID da mensagem."""
-        envio = self.reservar_envio()
+        envio = self.reservar_envio(agora=agora)
         if envio is None:
             return False
         mensagem = envio.mensagem
@@ -255,19 +270,51 @@ class Entrega:
         )
 
     def comunicar_reserva_verificada(self, atendimento, horario):
-        """O adaptador chama após verificar banco e Agenda. O aceite humano é obrigatório."""
+        """Registra na mesma transação a confirmação do paciente e o briefing do médico."""
         pedido = atendimento.pedido_medico
-        with self.conexao() as db:
-            registro = db.execute("SELECT decisao, horario FROM v8_revisoes_medicas "
-                                  "WHERE pedido=? AND paciente_sessao=?", (pedido, self.sessao)).fetchone()
-        if registro != ("aprovar pedido", horario.isoformat()):
+        horario_registrado = horario.isoformat()
+        with self.conexao() as banco:
+            aprovacao = banco.execute(
+                "SELECT medico FROM v8_revisoes_medicas WHERE pedido=? AND paciente_sessao=? "
+                "AND horario=? AND decisao='aprovar pedido'", (pedido, self.sessao, horario_registrado),
+            ).fetchone()
+        if aprovacao is None:
             raise ValueError("Falta o aceite do médico para este pedido e horário")
-        return atendimento.reserva_verificada(
-            horario, enfileirar=lambda mensagens: self.enfileirar("reserva-" + pedido, mensagens),
+
+        def registrar(mensagens):
+            with self.conexao() as banco, banco:
+                banco.execute("BEGIN IMMEDIATE")
+                self._guardar_lote(banco, self.sessao, "reserva-" + pedido, mensagens)
+                self._guardar_briefing(banco, atendimento, aprovacao[0])
+
+        return atendimento.reserva_verificada(horario, enfileirar=registrar)
+
+    def _guardar_briefing(self, banco, atendimento, medico):
+        pedido = atendimento.pedido_medico
+        horario = atendimento.escolha
+        sessao = f"briefing-{pedido}"
+        if banco.execute("SELECT 1 FROM v8_briefings WHERE sessao=?", (sessao,)).fetchone():
+            return
+        respostas = atendimento.respostas
+        exame = {"Sim": respostas.get("exam_kind") or "Tipo não informado",
+                 "Não": "Não pretende apresentar", "Não sei": "Paciente ainda não sabe"}[respostas["exams"]]
+        texto = (f"Briefing da consulta\nMotivo da consulta: {respostas['motive']}\n"
+                 f"Tipo de consulta: {respostas['visit']}\nExames: {exame}")
+        vinculo = (self.identidade[0], medico)
+        banco.execute("INSERT OR IGNORE INTO v8_sessoes VALUES (?, ?, ?)", (sessao, *vinculo))
+        if banco.execute(
+            "SELECT linha, destinatario FROM v8_sessoes WHERE sessao=?", (sessao,),
+        ).fetchone() != vinculo:
+            raise ValueError("Briefing já vinculado a outro destinatário ou linha")
+        banco.execute(
+            "INSERT INTO v8_briefings VALUES (?, ?, ?, ?, ?)",
+            (sessao, pedido, horario.isoformat(), (horario - timedelta(minutes=10)).timestamp(),
+             horario.timestamp()),
         )
+        self._guardar_lote(banco, sessao, pedido, [Mensagem("texto", texto)])
 
     def preparar_briefing_medico(self, atendimento, *, agora):
-        """Enfileira o briefing quando faltam até dez minutos para a consulta verificada."""
+        """Recupera o briefing e inclui confirmações registradas antes do agendamento automático."""
         if agora.utcoffset() is None:
             raise ValueError("A hora da conferência precisa incluir o fuso")
         if atendimento.etapa != "concluido":
@@ -277,25 +324,41 @@ class Entrega:
             return None
 
         pedido = atendimento.pedido_medico
-        with self.conexao() as banco:
+        with self.conexao() as banco, banco:
+            banco.execute("BEGIN IMMEDIATE")
             registro = banco.execute(
                 "SELECT r.medico FROM v8_revisoes_medicas r JOIN v8_envios e "
                 "ON e.sessao=r.paciente_sessao AND e.evento=? AND e.indice=0 "
                 "WHERE r.pedido=? AND r.paciente_sessao=? AND r.horario=? AND r.decisao='aprovar pedido'",
                 ("reserva-" + pedido, pedido, self.sessao, horario.isoformat()),
             ).fetchone()
-        if registro is None:
-            return None
-
-        respostas = atendimento.respostas
-        exame = {"Sim": respostas.get("exam_kind") or "Tipo não informado",
-                 "Não": "Não pretende apresentar", "Não sei": "Paciente ainda não sabe"}[respostas["exams"]]
-        texto = (f"Briefing da consulta\nMotivo da consulta: {respostas['motive']}\n"
-                 f"Tipo de consulta: {respostas['visit']}\nExames: {exame}")
-        fila = Entrega(self.caminho, sessao=f"briefing-{pedido}", linha=self.identidade[0],
+            if registro is None:
+                return None
+            self._guardar_briefing(banco, atendimento, registro[0])
+        return Entrega(self.caminho, sessao=f"briefing-{pedido}", linha=self.identidade[0],
                        destinatario=registro[0])
-        fila.enfileirar(pedido, [Mensagem("texto", texto)])
-        return fila
+
+    def despachar_briefings(self, *, relogio, reserva_vigente, enviar_texto):
+        """Executa um ciclo da fila desta linha e revalida a consulta antes do envio."""
+        agora = relogio()
+        if agora.utcoffset() is None:
+            raise ValueError("A hora da entrega precisa incluir o fuso")
+        instante = agora.timestamp()
+        with self.conexao() as banco:
+            prontos = banco.execute(
+                "SELECT b.sessao, b.pedido, b.horario, s.destinatario FROM v8_briefings b "
+                "JOIN v8_sessoes s ON s.sessao=b.sessao "
+                "JOIN v8_envios e ON e.sessao=b.sessao AND e.evento=b.pedido "
+                "WHERE s.linha=? AND e.estado='pendente' AND b.inicio<=? AND b.fim>? "
+                "ORDER BY b.fim, b.sessao", (self.identidade[0], instante, instante),
+            ).fetchall()
+        enviados = 0
+        for sessao, pedido, horario, medico in prontos:
+            if reserva_vigente(pedido, datetime.fromisoformat(horario)) is not True:
+                continue
+            fila = Entrega(self.caminho, sessao=sessao, linha=self.identidade[0], destinatario=medico)
+            enviados += fila.despachar_proximo(enviar_audio=None, enviar_texto=enviar_texto, agora=relogio())
+        return enviados
 
     def receber_audio(self, corpo, assinatura, *, evento, chave_meta, atendimento, modelo, baixar_midia):
         """Processa uma nota do lote assinado no atendimento da própria sessão."""
