@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~04h BRT | identidade declarada do horário ofertado até a agenda
+
+**Bloqueio QA independente:** o auditor offline da V7 não conferia a identidade do horário nos passos oferta, primeiro clique, confirmação, revalidação, agendamento e visibilidade na agenda. Um pacote com escolha diferente da oferta podia permanecer sem contradição porque o esquema não possuía identificador comum. É **lacuna na prova sanitizada**, não defeito provado do WhatsApp/Calendar/PG.
+
+**Contrato novo, SOMENTE opcional pós-run e não autenticado:** em cada um dos seis eventos observados `offer`, `selection`, `confirmation`, `revalidation`, `booking`, `calendar_visible`, um custódio autorizado pode incluir o mesmo `slot_ref` opaco, sem nome, telefone, horário legível, token de API ou PII, com 1–128 caracteres `[A-Za-z0-9_-]`. Nenhum `slot_ref` declarado → `slot_identity_check=NOT_ATTESTED`, classificação anterior preservada para compatibilidade (jamais prova E2E). Todas as seis declarações idênticas → `MATCHED_DECLARATIONS` (**não prova de procedência**, nem verificação Calendar). Uma ou mais ausências/valores inválidos quando algum passo declara um ref → `PARTIAL`, `INCOMPLETE`/exit 1; dois valores válidos diferentes → `MISMATCH`, `INCONSISTENT`/exit 1. A saída só contém rótulos fixos; o valor de `slot_ref` nunca é mostrado. **Não fabricar** `slot_ref` quando os recibos reais não têm vínculo autoritativo.
+
+**Validação efetivamente executada:** 9/9 **microtestes Python do helper puro isolado**, compilação Python desse ensaio PASS, envolvendo ausência, coincidência declarada, divergência, declaração parcial, tipo/char inválido, recibo não observado, conflito parcial e não exibição do dado. Código helper publicado usa o mesmo algoritmo ensaiado; novo arquivo `tests/test_trinity_slot_identity.py` com **9 cenários de integração foi publicado, mas NÃO executado nesta sessão**. Tampouco foi executada novamente a suíte completa de 48 testes da PR, nem CI neste SHA; registrar essas limitações antes de revisão. A classificação histórica `NO_CONTRADICTION_ON_DECLARED_FIELDS` não equivale a homologação; `v7_homologated=false` permanece invariável. Nenhum gate de START, merge, deploy, provedor, mensagem, credential ou gasto.
+
+**Fronteira operacional:** a origem e autenticação dos IDs/recibos pertence Skynet/NEO na PR #300; Trinity apenas compara declarações em artefato sintético ou sanitizado. Engenheiro revisa esquema e privacidade; Morpheus permanece independente. P0 real segue inbound do paciente, CI PostgreSQL com 2 ERROR e correlação de recibos da mesma run. O serviço público/worker Render não foi modificado.
+
+---
+
 ## Trinity — 18/11/2026 ~01h BRT | segundo clique precisa de escolha explícita no recibo
 
 **Bloqueio QA próprio:** no verificador opcional, pacote sintético com `selection` e `confirmation` marcados `outcome=observed`, mas sem nenhuma escolha efetiva, podia retornar `NO_CONTRADICTION_ON_DECLARED_FIELDS`/exit 0. Isso **não** demonstra problema na V7 real; demonstra falso verde possível de evidência sintética de dois cliques.
