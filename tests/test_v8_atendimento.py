@@ -36,8 +36,9 @@ class EnsaioV8(unittest.TestCase):
         self.responder("sim, confirmo")
         with self.assertRaises(ValueError):
             self.nia.reserva_verificada(self.inicio)
-        recibo = self.nia.reserva_verificada(self.livres[2])
-        self.assertIn("Agendamento confirmado", recibo[0].texto)
+        self.assertEqual(self.nia.etapa, "aguardando_medico")
+        with self.assertRaises(ValueError):
+            self.nia.reserva_verificada(self.livres[2])
         self.assertEqual(self.responder("sim"), [])
 
     def test_texto_um_quadro_por_dia(self):

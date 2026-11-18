@@ -9,6 +9,7 @@ from datetime import timedelta
 import re
 from threading import RLock
 import unicodedata
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from nexus_integrado.nexus_adaptacao.rules import available_options
@@ -25,7 +26,7 @@ ROTULOS = {
     "modo": ("Por voz", "Por texto"),
 }
 FALAS = {
-    "modo": "Olá, eu sou a NIA. Você prefere conversar por voz ou por texto? Pode responder por áudio.",
+    "modo": "Você prefere conversar por voz ou por texto? Pode responder por áudio.",
     "motive": "Qual é o motivo da consulta?",
     "visit": "É sua primeira consulta ou um retorno?",
     "exams": "Você vai apresentar exames?",
@@ -91,6 +92,7 @@ class Atendimento:
         self.resposta_pendente = None
         self.horarios = ()
         self.escolha = None
+        self.pedido_medico = None
         self.dia_atual = 0
         self._entrada_lock = RLock()
         self._vez = 0
@@ -163,17 +165,19 @@ class Atendimento:
         self.dia_atual = 0
         return self.quadros()
 
-    def resumo(self):
+    def dados_do_pedido(self):
         r = self.respostas
         exame = {"Sim": "Você vai trazer o exame indicado", "Não": "Você informou que não vai trazer exames",
                  "Não sei": "Você ainda não sabe se vai trazer exames"}[r["exams"]]
         if "exam_kind" in r:
             exame += f": {r['exam_kind']}"
         h = self.escolha
-        fala = (f"O motivo da sua consulta é {r['motive']}. O tipo de consulta que você escolheu é {r['visit']}. {exame}. "
-                f"Horário escolhido: {data_falada(h.date())}, {hora_falada(h)}, horário de Brasília. "
-                "Para pedir a reserva, diga confirmo. Para mudar os dados, diga corrigir.")
-        return par(fala, opcoes=("Confirmar", "Corrigir"))
+        return (f"O motivo da sua consulta é {r['motive']}. O tipo de consulta que você escolheu é {r['visit']}. {exame}. "
+                f"Horário escolhido: {data_falada(h.date())}, {hora_falada(h)}, horário de Brasília.")
+
+    def resumo(self):
+        return par(self.dados_do_pedido() + " Para pedir a reserva, diga confirmo. Para mudar os dados, diga corrigir.",
+                   opcoes=("Confirmar", "Corrigir"))
 
     def receber_audio_triagem(self, evento, audio, *, modelo):
         """O receptor fornece o ID e os bytes, ou uma leitura adiada da mídia."""
@@ -227,8 +231,10 @@ class Atendimento:
             return []
         if self.etapa == "aguardando_paciente":
             self.etapa = "modo"
-            return self.perguntar()
-        if self.etapa in ("reserva_pendente", "concluido"):
+            boas_vindas = ("Olá, eu sou a NIA. Vou ajudar com o seu pedido. A consulta só fica marcada "
+                           "quando o médico aprovar. Você prefere conversar por voz ou por texto? Pode responder por áudio.")
+            return par(boas_vindas, opcoes=self.opcoes["modo"])
+        if self.etapa in ("aguardando_medico", "reserva_pendente", "concluido"):
             return []
         if self.resposta_pendente is not None:
             if chave in ("trocar", "troca", "quero trocar", "corrigir", "quero corrigir", "voltar"):
@@ -250,8 +256,9 @@ class Atendimento:
             return self.perguntar()
         if self.etapa == "confirmacao":
             if chave in ("confirmo", "sim confirmo", "sim", "confirmar"):
-                self.etapa = "reserva_pendente"
-                return par("Você confirmou esse horário. Vou verificar a reserva.")
+                self.pedido_medico = uuid4().hex
+                self.etapa = "aguardando_medico"
+                return par("Recebi seu pedido. A consulta ainda aguarda a confirmação do médico. Vou avisar você por aqui.")
             return self.resumo()
         if self.etapa == "horario":
             dias = sorted({h.date() for h in self.horarios})
@@ -297,9 +304,33 @@ class Atendimento:
         self.etapa = ETAPAS[ETAPAS.index(etapa) + 1]
         return self.perguntar()
 
-    def reserva_verificada(self, horario):
+    def _aplicar_decisao_medica(self, pedido, aprovada, *, enfileirar):
+        """Chamado pela entrega após vincular a resposta do médico ao pedido atual."""
+        with self._entrada_lock:
+            if self.etapa != "aguardando_medico" or pedido != self.pedido_medico:
+                return []
+            if aprovada:
+                self.etapa = "reserva_pendente"
+                return []
+            mensagens = par("O médico não pôde atender nesse horário. Vou procurar outras opções para você.")
+            enfileirar(mensagens)
+            self.pedido_medico = None
+            self.escolha = None
+            self.horarios = ()
+            self.dia_atual = 0
+            self.etapa = "consulta_agenda"
+            return mensagens
+
+    def reserva_verificada(self, horario, *, enfileirar=None):
         """Chamar somente após verificar a reserva no banco e na Agenda."""
-        if self.etapa != "reserva_pendente" or horario != self.escolha:
-            raise ValueError("Reserva divergente ou sem confirmação")
-        self.etapa = "concluido"
-        return par(f"Agendamento confirmado para {data_falada(horario.date())}, {hora_falada(horario)}, horário de Brasília.")
+        with self._entrada_lock:
+            if self.etapa == "concluido" and self.escolha == horario:
+                return []
+            if self.etapa != "reserva_pendente" or horario != self.escolha:
+                raise ValueError("Reserva divergente ou sem aceite do médico")
+            mensagens = par(f"Agendamento confirmado para {data_falada(horario.date())}, "
+                            f"{hora_falada(horario)}, horário de Brasília.")
+            if enfileirar is not None:
+                enfileirar(mensagens)
+            self.etapa = "concluido"
+            return mensagens

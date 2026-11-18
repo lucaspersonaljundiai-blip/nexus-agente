@@ -13,7 +13,7 @@ import sqlite3
 
 from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
 
-from .v8_atendimento import Mensagem
+from .v8_atendimento import Mensagem, normalizar
 from .v8_escuta import EscutaIndisponivel
 from .v8_voz import sintetizar
 
@@ -43,6 +43,11 @@ class Entrega:
                     estado TEXT NOT NULL DEFAULT 'pendente', provedor TEXT,
                     PRIMARY KEY (sessao, posicao),
                     UNIQUE (sessao, evento, indice), UNIQUE (sessao, provedor)
+                );
+                CREATE TABLE IF NOT EXISTS v8_revisoes_medicas (
+                    pedido TEXT PRIMARY KEY, paciente_sessao TEXT NOT NULL,
+                    medico_sessao TEXT NOT NULL, medico TEXT NOT NULL, horario TEXT NOT NULL,
+                    decisao TEXT, evento TEXT UNIQUE
                 );
                 CREATE TABLE IF NOT EXISTS v8_recibos (
                     sessao TEXT NOT NULL, provedor TEXT NOT NULL, estado TEXT NOT NULL,
@@ -167,6 +172,98 @@ class Entrega:
                               [(self.sessao, provedor, estado) for provedor, estado in recibos])
             for provedor in {provedor for provedor, _ in recibos}:
                 self._aplicar_recibo(banco, provedor)
+
+    def solicitar_revisao_medica(self, atendimento, *, telefone_medico):
+        """O adaptador fornece o contato do médico responsável cadastrado na clínica."""
+        linha, paciente = self.identidade
+        if not isinstance(telefone_medico, str) or not re.fullmatch(r"[0-9]{5,40}", telefone_medico) or telefone_medico == paciente:
+            raise ValueError("Contato do médico inválido")
+        if atendimento.etapa != "aguardando_medico" or not atendimento.pedido_medico:
+            raise ValueError("Pedido ainda não encaminhado pelo paciente")
+        pedido = atendimento.pedido_medico
+        revisao = Entrega(self.caminho, sessao=f"medico-{pedido}", linha=linha, destinatario=telefone_medico)
+        dados = (self.sessao, revisao.sessao, telefone_medico, atendimento.escolha.isoformat())
+        with self.conexao() as db, db:
+            db.execute("INSERT OR IGNORE INTO v8_revisoes_medicas "
+                       "(pedido, paciente_sessao, medico_sessao, medico, horario) VALUES (?, ?, ?, ?, ?)",
+                       (pedido, *dados))
+            salvo = db.execute("SELECT paciente_sessao, medico_sessao, medico, horario FROM v8_revisoes_medicas "
+                               "WHERE pedido=?", (pedido,)).fetchone()
+            if salvo != dados:
+                raise ValueError("O pedido já está vinculado a outra revisão")
+        revisao.enfileirar(pedido, [Mensagem("texto", "Pedido de consulta para sua avaliação. " +
+                                            atendimento.dados_do_pedido(), ("Aprovar pedido", "Recusar pedido"))])
+        return revisao
+
+    def receber_decisao_medica(self, atendimento, corpo, assinatura, *, chave_meta):
+        """Consome a decisão explícita do médico em resposta à mensagem deste pedido."""
+        linha, _ = self.identidade
+        inspect_signed_webhook(corpo, assinatura, app_secret=chave_meta, clinic_phone_ids={self.sessao: linha})
+        pedido = atendimento.pedido_medico
+        if atendimento.etapa != "aguardando_medico" or not pedido:
+            return []
+        with self.conexao() as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            registro = db.execute(
+                "SELECT r.medico, e.provedor, r.decisao FROM v8_revisoes_medicas r JOIN v8_envios e "
+                "ON e.sessao=r.medico_sessao AND e.evento=r.pedido AND e.indice=0 "
+                "WHERE r.pedido=? AND r.paciente_sessao=? AND r.horario=? AND e.provedor IS NOT NULL",
+                (pedido, self.sessao, atendimento.escolha.isoformat()),
+            ).fetchone()
+            if registro is None:
+                return []
+            medico, mensagem_enviada, decisao = registro
+            respostas = []
+            for entrada in json.loads(corpo)["entry"]:
+                for mudanca in entrada["changes"]:
+                    for msg in mudanca["value"].get("messages", []):
+                        if not isinstance(msg, dict) or msg.get("from") != medico:
+                            continue
+                        contexto = msg.get("context")
+                        if not isinstance(contexto, dict) or contexto.get("id") != mensagem_enviada:
+                            continue
+                        if msg.get("type") == "interactive":
+                            escolha = msg.get("interactive") or {}
+                            if not isinstance(escolha, dict) or escolha.get("type") != "button_reply":
+                                continue
+                            botao = escolha.get("button_reply")
+                            texto = botao.get("title") if isinstance(botao, dict) else None
+                        elif msg.get("type") == "text":
+                            resposta = msg.get("text")
+                            texto = resposta.get("body") if isinstance(resposta, dict) else None
+                        else:
+                            continue
+                        evento = msg.get("id")
+                        if not isinstance(evento, str) or not _ID_META.fullmatch(evento) or not isinstance(texto, str):
+                            continue
+                        op = normalizar(texto)
+                        if op in ("aprovar pedido", "recusar pedido"):
+                            respostas.append((op, evento))
+            if not respostas or len({op for op, _ in respostas}) != 1:
+                return []
+            recebida, evento = respostas[0]
+            if decisao is None:
+                db.execute("UPDATE v8_revisoes_medicas SET decisao=?, evento=? WHERE pedido=?",
+                           (recebida, evento, pedido))
+                decisao = recebida
+            elif decisao != recebida:
+                return []
+        return atendimento._aplicar_decisao_medica(
+            pedido, decisao == "aprovar pedido",
+            enfileirar=lambda mensagens: self.enfileirar("decisao-" + pedido, mensagens),
+        )
+
+    def comunicar_reserva_verificada(self, atendimento, horario):
+        """O adaptador chama após verificar banco e Agenda. O aceite humano é obrigatório."""
+        pedido = atendimento.pedido_medico
+        with self.conexao() as db:
+            registro = db.execute("SELECT decisao, horario FROM v8_revisoes_medicas "
+                                  "WHERE pedido=? AND paciente_sessao=?", (pedido, self.sessao)).fetchone()
+        if registro != ("aprovar pedido", horario.isoformat()):
+            raise ValueError("Falta o aceite do médico para este pedido e horário")
+        return atendimento.reserva_verificada(
+            horario, enfileirar=lambda mensagens: self.enfileirar("reserva-" + pedido, mensagens),
+        )
 
     def receber_audio(self, corpo, assinatura, *, evento, chave_meta, atendimento, modelo, baixar_midia):
         """Processa uma nota do lote assinado no atendimento da própria sessão."""

@@ -9,6 +9,8 @@ on:
       - 'scripts/v8_entrega.py'
       - 'tests/test_v8_escuta.py'
       - 'tests/test_v8_entrega.py'
+      - 'tests/test_v8_atendimento.py'
+      - 'tests/test_v8_aceite_medico.py'
       - '.github/workflows/v8-escuta-pt.yml'
 
 permissions:
