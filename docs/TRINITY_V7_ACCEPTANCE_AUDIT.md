@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~19h BRT | declarações de transporte das cinco mensagens de texto (A606)
+
+**Achado independente do Analista [A606](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/301#issuecomment-6992428660):** as cinco etapas `*_text` constavam da sequência obrigatória/condicional, mas não eram avaliadas quanto a `delivery_status` explícito. Uma declaração sintética `motive_text=failed` podia ser classificada como sem contradição, sem alertar a auditoria pós-run. **Não há prova de falha em provedor real.**
+
+**Correção somente na branch isolada da Trinity/PR #301:** o auditor offline agora valida as cinco etapas `presentation_text`, `motive_text`, `visit_text`, `exams_text`, `exam_kind_text`. Um status explícito `failed` acrescenta o código fixo `<stage>_delivery_failed`; `sent/accepted` acrescenta `<stage>_delivery_unverified`, ambos exigindo `REVIEW_REQUIRED` quando não houver outras lacunas. `delivered/read` permanecem **declarações não autenticadas**, e valores não reconhecidos geram `INCONSISTENT/invalid_text_delivery_status`, sem eco de entrada. **Ausência de status textual continua neutra**, para não invalidar 94 fixtures e recibos antigos; portanto nunca se presume que texto foi entregue. `INCOMPLETE` mantém precedência sobre avisos de entrega, e `v7_homologated=false` é invariável.
+
+**Teste executado nesta rodada:** microensaio offline isolado do predicado proposto: **6/6 microtestes PASS** (cobrindo as cinco etapas, status ausente, failed, sent, accepted, delivered/read, invalidez sem eco e homologação sempre falsa), log SHA256 `b59690239ea943b7f0f130fc24f8e3384c235cc7562956e3c2a72f755054332d`. **Não é teste do módulo original.** Publicadas sete regressões de integração em `tests/test_trinity_text_delivery.py` (incluindo falta de booking e CLI sem eco), **ainda não executadas**; suíte total Python da PR e GitHub CI também **não executadas no novo HEAD**. Os **94/94 PASS anteriores pertencem ao SHA `6779f18e`** e não validam estes commits. Pedir execução e revisão independente do Engenheiro.
+
+**Escopo de segurança:** auditor opcional pós-run, não criar gate de START nem comprovante E2E; não tocar #300 (Skynet/NEO), #302/Morpheus, serviços, credenciais, pacientes, produção, merge/deploy, custos.
+
+---
+
 ## Trinity — 18/11/2026 ~15h BRT | encerramento da sessão solo (QA pós-run)
 
 **Achado de fonte do Analista A602:** a trilha declarada do roteiro V7 solo terminava em `closing`, porém o auditor offline o aceitava como estágio opcional e não verificava a condição de entrega da mensagem final. É um falso verde potencial na **auditoria de declarações sintéticas**, não demonstração de falha no WhatsApp real.
