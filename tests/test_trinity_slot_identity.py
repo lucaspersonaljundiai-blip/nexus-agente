@@ -25,7 +25,7 @@ def trace(refs=None):
             "occurred_at_utc": f"2026-11-18T04:00:{i:02d}Z",
             "outcome": "observed",
         }
-        if stage.endswith("_audio"):
+        if stage.endswith("_audio") or stage in ("presentation_image", "patient_confirmation"):
             event["delivery_status"] = "delivered"
         if stage in ("motive_answer", "visit_answer", "exams_answer"):
             event["choice"] = "2"
