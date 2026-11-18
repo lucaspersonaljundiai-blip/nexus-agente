@@ -1,5 +1,16 @@
 # Trinity — auditoria independente da experiência e elegibilidade dos áudios V7
 
+
+## Corte Trinity — 17/11/2026, ~21h BRT | recibos de perguntas V7 ausentes não podem produzir falso verde
+
+**Foco próprio:** o roteiro solo V7 exige **texto e áudio** de motivo, primeira consulta/retorno e exames, sempre antes da resposta correspondente. O fixture sintético anterior do auditor continha 15 etapas (respostas e oferta, mas **zero perguntas exibidas/áudios dessas perguntas**) e mesmo assim retornava `NO_CONTRADICTION_ON_DECLARED_FIELDS` com CLI exit 0. A reprodução foi executada sobre o blob GitHub original (`8203e902...`, conferido por Git blob SHA); isso é **lacuna de verificador offline**, não evidência de defeito do WhatsApp.
+
+**Correção na [PR #301 DRAFT](https://github.com/lucaspersonaljundiai-blip/nexus-agente/pull/301):** as seis etapas `motive_text/audio`, `visit_text/audio` e `exams_text/audio` passam a integrar a presença mínima de evidência **somente para análise de recibos do solo áudio+texto**. Pacote sem uma delas recebe `INCOMPLETE`/exit 1; o pacote sintético com 21 etapas observadas, mensagens coerentes e todos áudios `delivered` mantém `NO_CONTRADICTION_ON_DECLARED_FIELDS`, **sempre** `v7_homologated=false`. Preferência texto-somente fora do ensaio solo aprovado não é coberta por este perfil; o verificador não deve ser gate de START ou de operações reais.
+
+**Validação executada offline:** antes 21/21 `unittest` PASS sobre fontes originais reproduzidas e SHA verificado; após correção 25/25 PASS + `compileall` PASS. Há quatro testes novos (incluindo seis subcasos de ausência de uma pergunta), fixture atualizada sem mudar índices legados, e regressão CLI (saída não revela `run_id`). Blobs publicados conferidos com os testados: código `159f628ca06be1d63d922484690001262d32325f` e testes `b80fa918fc462174839981b3ed7728e29ba8377c`. Nenhuma suíte integral, provider, PG/Meta/Google, E2E, SEND, CREATE ou deploy realizada por Trinity.
+
+**Estado operacional distinto:** V7 #300 sofreu novos commits técnicos e implantação da frente Skynet/NEO, sem ação Trinity. Read-only Render nesta rodada lista `nexus-admin-terminal-temporario` como `not_suspended` (serviço privado potencialmente faturável); cabe ao executor conferir sessão ativa e suspender ao terminar, sem intervenção Trinity. Última evidência #299 confirma disponibilidade de 18/11 10h30–11h **somente no instante consultado** e não comprova novo aceite de experiência V7. V6 técnico não substitui UX V7; #47 continua sem homologação integral.
+
 ## Corte Trinity — 17/11/2026, ~20h07 BRT | corrigir falso verde de pacote vazio/antecipado
 
 **P0 externo reconciliado com a evidência mais recente:** [#299/6963186228](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/299#issuecomment-6963186228) relata **preflight Google renovado e consulta de disponibilidade de 18/11/2026 10h30–11h BRT**, livre **no instante consultado**, preservando o evento V6 das 10h–10h30. Receptor público V7 já reportado implantado. A evidência não relata START/SEND/CREATE de V7 nem aceite de UX pelo aparelho. Preparação, política de ativação e execução solo continuam com Skynet/NEO; não reabrir bloqueio de Google como se não tivesse sido verificado. #47 G01–G10 continuam sem homologação integral.
