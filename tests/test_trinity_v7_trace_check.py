@@ -181,6 +181,29 @@ class TraceTests(unittest.TestCase):
         events[6]["choice"] = "1"
         self.assertIn("conditional_question_evidence_missing", inspect(packet(*events))["missing_evidence"])
 
+    def test_conditional_exam_answer_without_question_prompts_is_incomplete(self):
+        entries = basic() + [event("exam_kind_answer", 10)]
+        next(e for e in entries if e["stage"] == "exams_answer")["choice"] = "1"
+        result = inspect(packet(*entries))
+        self.assertEqual(result["classification"], "INCOMPLETE")
+        self.assertIn("conditional_question_evidence_missing", result["missing_evidence"])
+
+    def test_conditional_exam_complete_question_and_answer(self):
+        entries = basic() + [event("exam_kind_text", 10),
+                             event("exam_kind_audio", 10, delivery_status="delivered"),
+                             event("exam_kind_answer", 10)]
+        next(e for e in entries if e["stage"] == "exams_answer")["choice"] = "yes"
+        result = inspect(packet(*entries))
+        self.assertEqual(result["classification"], "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+        self.assertFalse(result["v7_homologated"])
+
+    def test_conditional_exam_prompt_after_offer_is_inconsistent(self):
+        entries = basic() + [event("exam_kind_text", 12),
+                             event("exam_kind_audio", 10, delivery_status="delivered"),
+                             event("exam_kind_answer", 10)]
+        next(e for e in entries if e["stage"] == "exams_answer")["choice"] = "1"
+        self.assertIn("offer_precedes_required_step", inspect(packet(*entries))["inconsistencies"])
+
     def test_reversed_booking_confirmation(self):
         events = basic()
         events[next(i for i, e in enumerate(events) if e["stage"] == "patient_confirmation")] = event("patient_confirmation", 12)
