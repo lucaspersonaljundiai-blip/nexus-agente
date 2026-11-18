@@ -170,7 +170,7 @@ class Atendimento:
         if "exam_kind" in r:
             exame += f": {r['exam_kind']}"
         h = self.escolha
-        fala = (f"{r['motive']}. {r['visit']}. {exame}. "
+        fala = (f"O motivo da sua consulta é {r['motive']}. O tipo de consulta que você escolheu é {r['visit']}. {exame}. "
                 f"Horário escolhido: {data_falada(h.date())}, {hora_falada(h)}, horário de Brasília. "
                 "Você confirma o agendamento? Pode dizer confirmo ou corrigir.")
         return par(fala, opcoes=("Confirmar", "Corrigir"))

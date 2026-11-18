@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import textwrap
 from tempfile import NamedTemporaryFile
 from threading import Lock
 import wave
@@ -55,17 +56,17 @@ def carregar_modelo(pasta, dispositivo):
 
 def trechos(fala, limite=160):
     """Separa pausas naturais e limita cada inferência, preservando todas as palavras."""
-    trecho = ""
-    for palavra in fala.split():
-        if trecho and len(trecho) + len(palavra) + 1 > limite:
-            yield trecho
-            trecho = ""
-        trecho = (trecho + " " + palavra).strip()
-        if re.search(r"[.!?]$", palavra):
-            yield trecho
-            trecho = ""
-    if trecho:
-        yield trecho
+    atual = ""
+    for frase in re.split(r"(?<=[.!?])\s+", " ".join(fala.split())):
+        for parte in textwrap.wrap(frase, width=limite, break_long_words=False, break_on_hyphens=False):
+            junto = f"{atual} {parte}".strip()
+            if atual and len(junto) > limite:
+                yield atual
+                atual = parte
+            else:
+                atual = junto
+    if atual:
+        yield atual
 
 
 def numeros_por_extenso(fala):

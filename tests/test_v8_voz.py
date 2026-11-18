@@ -21,6 +21,7 @@ class VozV8(unittest.TestCase):
     def test_trechos_preservam_resumo_completo(self):
         fala = " ".join(["Você escolheu manutenção do aparelho."] * 15) + " O horário é quinze horas e vinte minutos."
         segmentos = list(trechos(fala))
+        self.assertEqual(list(trechos("Retorno. Confira o horário.")), ["Retorno. Confira o horário."])
         self.assertEqual(" ".join(segmentos), fala)
         self.assertTrue(all(len(s) <= 160 for s in segmentos))
 
