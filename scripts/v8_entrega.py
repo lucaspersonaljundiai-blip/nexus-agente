@@ -5,6 +5,8 @@ O receptor fornece somente estados validados do webhook da Meta, vinculados
 """
 from contextlib import closing
 from dataclasses import dataclass
+import base64
+import hashlib
 import json
 import re
 import sqlite3
@@ -12,6 +14,7 @@ import sqlite3
 from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
 
 from .v8_atendimento import Mensagem
+from .v8_escuta import EscutaIndisponivel
 from .v8_voz import sintetizar
 
 _ID_META = re.compile(r"wamid\.[A-Za-z0-9._:+/=-]{1,490}\Z")
@@ -164,6 +167,47 @@ class Entrega:
                               [(self.sessao, provedor, estado) for provedor, estado in recibos])
             for provedor in {provedor for provedor, _ in recibos}:
                 self._aplicar_recibo(banco, provedor)
+
+    def receber_audio(self, corpo, assinatura, *, evento, chave_meta, atendimento, modelo, baixar_midia):
+        """Processa uma nota do lote assinado no atendimento da própria sessão."""
+        linha, paciente = self.identidade
+        inspect_signed_webhook(corpo, assinatura, app_secret=chave_meta,
+                               clinic_phone_ids={self.sessao: linha})
+        if not isinstance(evento, str) or not _ID_META.fullmatch(evento):
+            raise ValueError("Identificador de mensagem inválido")
+        candidatas = [msg for entrada in json.loads(corpo)["entry"] for mudanca in entrada["changes"]
+                      for msg in mudanca["value"].get("messages", [])
+                      if isinstance(msg, dict) and msg.get("id") == evento and msg.get("from") == paciente
+                      and msg.get("type") == "audio"]
+        if not candidatas:
+            return []
+        if len(candidatas) != 1:
+            raise ValueError("Mensagem repetida no mesmo lote")
+        midia = candidatas[0]["audio"]
+        if (not isinstance(midia, dict) or not re.fullmatch(r"[0-9]{1,40}", str(midia.get("id", "")))
+                or str(midia.get("mime_type", "")).partition(";")[0].strip().lower() != "audio/ogg"):
+            raise ValueError("Nota de voz inválida")
+        resumo = midia.get("sha256")
+        if not isinstance(resumo, str):
+            raise ValueError("Mídia sem hash")
+        try:
+            esperado = (bytes.fromhex(resumo) if re.fullmatch(r"[0-9a-fA-F]{64}", resumo)
+                        else base64.b64decode(resumo, validate=True))
+        except ValueError as exc:
+            raise ValueError("Hash da mídia inválido") from exc
+        if len(esperado) != 32:
+            raise ValueError("Hash da mídia inválido")
+
+        def ler_bytes():
+            try:
+                conteudo = baixar_midia(str(midia["id"]))
+            except OSError as exc:
+                raise EscutaIndisponivel("Mídia temporariamente indisponível") from exc
+            if not isinstance(conteudo, bytes) or hashlib.sha256(conteudo).digest() != esperado:
+                raise EscutaIndisponivel("O áudio recebido diverge da mídia da mensagem")
+            return conteudo
+
+        return atendimento.receber_audio_triagem(evento, ler_bytes, modelo=modelo)
 
     def _aplicar_recibo(self, banco, provedor):
         estados = {linha[0] for linha in banco.execute(

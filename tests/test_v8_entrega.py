@@ -1,4 +1,5 @@
 import hmac
+import hashlib
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -68,6 +69,35 @@ class EntregaV8(unittest.TestCase):
         self.entrega.reservar_envio()
         outra_instancia = Entrega(self.arquivo, **self.identidade)
         self.assertIsNone(outra_instancia.reservar_envio())
+
+    def test_nota_da_sessao_com_integridade_e_sem_repeticao(self):
+        nia = Atendimento()
+        nia.receber("Oi")
+        nia.receber("voz")
+        chave = b"t" * 32
+        audio = b"nota-ficticia"
+        baixar = Mock(return_value=audio)
+        def enviar(origem, evento, hash_midia, adulterar=False):
+            msg = {"id": evento, "from": origem, "type": "audio",
+                   "audio": {"id": "12345", "mime_type": "audio/ogg; codecs=opus", "sha256": hash_midia}}
+            valor = dict(messaging_product="whatsapp", metadata={"phone_number_id": "10000"}, messages=[msg])
+            corpo = json.dumps(dict(object="whatsapp_business_account", entry=[
+                {"changes": [{"field": "messages", "value": valor}]}])).encode()
+            assinatura = "sha256=" + hmac.new(chave, corpo, "sha256").hexdigest()
+            return self.entrega.receber_audio(corpo + (b" " if adulterar else b""), assinatura,
+                evento=evento, chave_meta=chave, atendimento=nia, modelo="teste", baixar_midia=baixar)
+        esperado = hashlib.sha256(audio).hexdigest()
+        with patch("scripts.v8_atendimento.transcrever", return_value="limpeza") as motor:
+            self.assertEqual(enviar("20001", "wamid.a", esperado), [])
+            with self.assertRaises(PermissionError):
+                enviar("20000", "wamid.a", esperado, adulterar=True)
+            baixar.assert_not_called()
+            self.assertIn("indisponível", enviar("20000", "wamid.a", "0" * 64)[0].texto)
+            motor.assert_not_called()
+            self.assertIn("limpeza", enviar("20000", "wamid.b", esperado)[0].texto)
+            self.assertEqual(enviar("20000", "wamid.b", esperado), [])
+            self.assertEqual(baixar.call_count, 2)
+            motor.assert_called_once_with(audio, modelo="teste")
 
     def test_segundo_audio_aguarda_entrega_do_primeiro_texto(self):
         self.entrega.enfileirar("segunda-pergunta", self.mensagens)

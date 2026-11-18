@@ -6,7 +6,9 @@ on:
       - 'scripts/v8_escuta.py'
       - 'scripts/v8_voz.py'
       - 'scripts/v8_atendimento.py'
+      - 'scripts/v8_entrega.py'
       - 'tests/test_v8_escuta.py'
+      - 'tests/test_v8_entrega.py'
       - '.github/workflows/v8-escuta-pt.yml'
 
 permissions:
@@ -28,8 +30,10 @@ jobs:
           persist-credentials: false
       - name: Preparar voz e reconhecimento local
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq espeak-ng ffmpeg
+          if ! command -v espeak-ng || ! command -v ffmpeg; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
+            sudo apt-get install -y -qq --no-install-recommends espeak-ng ffmpeg
+          fi
           cmake -S whisper-src -B "$RUNNER_TEMP/whisper-build" -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
           cmake --build "$RUNNER_TEMP/whisper-build" --target whisper-cli --parallel 3
           echo "$RUNNER_TEMP/whisper-build/bin" >> "$GITHUB_PATH"
@@ -41,4 +45,4 @@ jobs:
       - name: Reconhecer nota de voz sintética na triagem
         run: |
           export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-small.bin"
-          python3 -m unittest discover -s tests -p test_v8_escuta.py -v
+          python3 -m unittest discover -s tests -p 'test_v8_*.py' -v

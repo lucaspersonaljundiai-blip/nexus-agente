@@ -152,7 +152,7 @@ class Atendimento:
         return par(fala, opcoes=("Confirmar", "Corrigir"))
 
     def receber_audio_triagem(self, evento, audio, *, modelo):
-        """O receptor fornece o ID da mensagem e os bytes da própria sessão."""
+        """O receptor fornece o ID e os bytes, ou uma leitura adiada da mídia."""
         if not isinstance(evento, str) or not evento.strip():
             raise ValueError("Áudio sem identificador de mensagem")
         with self._entrada_lock:
@@ -163,7 +163,8 @@ class Atendimento:
                 return self.receber("Oi")
             vez = self._vez
         try:
-            fala = transcrever(audio, modelo=modelo)
+            conteudo = audio() if callable(audio) else audio
+            fala = transcrever(conteudo, modelo=modelo)
         except AudioIncompreensivel:
             fala = ""
         except EscutaIndisponivel:
