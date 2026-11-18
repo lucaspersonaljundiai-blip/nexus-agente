@@ -24,6 +24,10 @@ STAGES = (
     "booking", "calendar_visible", "patient_confirmation", "closing",
 )
 AUDIO_STAGES = {s for s in STAGES if s.endswith("_audio")}
+# Optional, declared-only correlation of a pseudonymous slot within one run.
+SLOT_ID_STAGES = ("offer", "selection", "confirmation", "revalidation",
+                  "booking", "calendar_visible")
+SLOT_REF = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
 CORE_ANSWERS = ("motive_answer", "visit_answer", "exams_answer")
 # Sanitized button codes and canonical persisted values from
 # scripts/v6_intake_sequence.py; alternate labels are only presentation forms.
@@ -66,6 +70,24 @@ def _time(value):
         return d if d.utcoffset() is not None else None
     except ValueError:
         return None
+
+
+def _slot_identity_check(present, observed, missing, inconsistencies):
+    """Only compare declared opaque refs; neither authenticate nor prove booking."""
+    refs = {}
+    for stage in SLOT_ID_STAGES:
+        if observed(stage) and "slot_ref" in present[stage][1]:
+            value = present[stage][1]["slot_ref"]
+            refs[stage] = value if isinstance(value, str) and SLOT_REF.fullmatch(value) else None
+    if not refs:
+        return "NOT_ATTESTED"
+    if len({value for value in refs.values() if value is not None}) > 1:
+        inconsistencies.add("slot_identity_mismatch")
+        return "MISMATCH"
+    if len(refs) != len(SLOT_ID_STAGES) or any(value is None for value in refs.values()):
+        missing.add("slot_correlation_evidence_incomplete")
+        return "PARTIAL"
+    return "MATCHED_DECLARATIONS"
 
 
 def inspect(packet):
@@ -187,6 +209,10 @@ def inspect(packet):
             if not valid:
                 missing.add(f"{stage}_choice_missing_or_invalid")
 
+    # A missing attestation remains explicitly NOT_ATTESTED rather than a green proof.
+    # These declarations are never trusted as signed/provider-backed evidence.
+    slot_identity_check = _slot_identity_check(present, observed, missing, inconsistencies)
+
     for before, after in (("offer", "selection"), ("selection", "confirmation"),
                           ("confirmation", "revalidation"), ("revalidation", "booking"),
                           ("booking", "calendar_visible"),
@@ -220,6 +246,7 @@ def inspect(packet):
     return {"classification": classification, "inconsistencies": sorted(inconsistencies),
             "review_flags": sorted(review), "missing_evidence": sorted(missing),
             "observed_stages": sum(observed(s) for s in STAGES),
+            "slot_identity_check": slot_identity_check,
             "v7_homologated": False, "scope": "offline_sanitized_trace_only"}
 
 
