@@ -18,7 +18,7 @@ def fixture(*, exam_choice='2', exam_kind=False, kind_choice='1'):
     for i, stage in enumerate(selected):
         event = {'stage': stage, 'run_id': RUN, 'source_sha': SHA,
                  'occurred_at_utc': f'2026-11-17T19:{i:02d}:00Z', 'outcome': 'observed'}
-        if stage.endswith('_audio'):
+        if stage.endswith('_audio') or stage in ('presentation_image', 'patient_confirmation'):
             event['delivery_status'] = 'delivered'
         if stage == 'motive_answer':
             event['choice'] = '1'
