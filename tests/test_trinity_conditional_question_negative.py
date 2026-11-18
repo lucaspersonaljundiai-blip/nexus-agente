@@ -6,18 +6,23 @@ from tools.trinity_v7_trace_check import STAGES, inspect
 
 
 class ConditionalExamNoRegression(unittest.TestCase):
+    def test_complete_fixture_keeps_delivered_closing(self):
+        rows = self.trace("2", include_kind=False)["events"]
+        closing = next(row for row in rows if row["stage"] == "closing")
+        self.assertEqual(closing["delivery_status"], "delivered")
+
     @staticmethod
     def trace(answer, *, include_kind):
         run, sha = "synthetic-run", "a" * 40
         rows = []
         for i, stage in enumerate(STAGES):
-            if stage == "closing" or (not include_kind and stage.startswith("exam_kind_")):
+            if not include_kind and stage.startswith("exam_kind_"):
                 continue
             item = {"stage": stage, "run_id": run, "source_sha": sha,
                     "occurred_at_utc": (datetime(2026, 11, 17, 19, 0, tzinfo=timezone.utc)
                                          + timedelta(seconds=i)).isoformat(),
                     "outcome": "observed"}
-            if stage.endswith("_audio") or stage in ("presentation_image", "patient_confirmation"):
+            if stage.endswith("_audio") or stage in ("presentation_image", "patient_confirmation", "closing"):
                 item["delivery_status"] = "delivered"
             if stage == "motive_answer":
                 item["choice"] = "1"
