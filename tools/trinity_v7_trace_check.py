@@ -291,7 +291,7 @@ def main(argv=None):
         result = inspect(packet)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["classification"] == "NO_CONTRADICTION_ON_DECLARED_FIELDS" else 1
-    except (OSError, ValueError, UnicodeError) as exc:
+    except (OSError, ValueError, UnicodeError, RecursionError) as exc:
         # Do not echo filesystem path, JSON string, or sensitive contents.
         print(json.dumps({"classification": "INVALID_INPUT", "reason": type(exc).__name__,
                           "v7_homologated": False}, sort_keys=True))
