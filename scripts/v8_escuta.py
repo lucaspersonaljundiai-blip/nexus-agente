@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
+import unicodedata
 import wave
 
 
@@ -14,6 +15,14 @@ class AudioIncompreensivel(ValueError):
 
 class EscutaIndisponivel(RuntimeError):
     pass
+
+
+class PalavraIncerta(AudioIncompreensivel):
+    pass
+
+
+def _palavras(texto):
+    return "".join(c if c.isalnum() else " " for c in unicodedata.normalize("NFC", texto).casefold()).split()
 
 
 def _texto_reconhecido(resultado):
@@ -31,7 +40,7 @@ def _texto_reconhecido(resultado):
         for token in palavras:
             p = token["p"]
             if type(p) not in (float, int) or not math.isfinite(p) or not 0.65 <= p <= 1.0:
-                raise AudioIncompreensivel()
+                raise PalavraIncerta()
         partes.append(texto)
     if not partes:
         raise AudioIncompreensivel()
@@ -64,12 +73,29 @@ def transcrever(audio, *, modelo):
                     raise AudioIncompreensivel()
                 if pcm.getnframes() > 120 * pcm.getframerate():
                     raise AudioIncompreensivel("Envie uma resposta com até dois minutos")
-            subprocess.run(
-                [motor, "-m", str(modelo), "-l", "pt", "-ng", "-ojf", "-of", str(saida), "-f", str(onda)],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120,
-            )
-            with saida.with_suffix(".json").open(encoding="utf-8") as arquivo:
-                return _texto_reconhecido(json.load(arquivo))
+            def reconhecer(entrada):
+                subprocess.run(
+                    [motor, "-m", str(modelo), "-l", "pt", "-ng", "-ojf", "-of", str(saida), "-f", str(entrada)],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=120,
+                )
+                with saida.with_suffix(".json").open(encoding="utf-8") as arquivo:
+                    return json.load(arquivo)
+
+            primeira = reconhecer(onda)
+            try:
+                return _texto_reconhecido(primeira)
+            except PalavraIncerta:
+                # Altera o alinhamento da janela acústica mantendo a fala completa.
+                acolchoada = Path(pasta) / "segunda.wav"
+                with wave.open(str(onda), "rb") as origem, wave.open(str(acolchoada), "wb") as destino:
+                    destino.setparams(origem.getparams())
+                    silencio = bytes(origem.getframerate() * origem.getsampwidth() // 2)
+                    destino.writeframes(silencio + origem.readframes(origem.getnframes()) + silencio)
+                segunda = _texto_reconhecido(reconhecer(acolchoada))
+                anterior = " ".join(s["text"] for s in primeira["transcription"])
+                if _palavras(anterior) != _palavras(segunda):
+                    raise AudioIncompreensivel()
+                return segunda
         except (OSError, subprocess.SubprocessError, json.JSONDecodeError, KeyError, TypeError,
                 AttributeError, wave.Error, EOFError) as exc:
             raise EscutaIndisponivel("Falha no reconhecimento local") from exc

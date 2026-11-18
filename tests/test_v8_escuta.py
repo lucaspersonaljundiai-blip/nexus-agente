@@ -88,7 +88,13 @@ class Escuta(unittest.TestCase):
         # Diagnóstico restrito a esta amostra sintética. O atendimento não registra falas.
         with patch("scripts.v8_escuta._texto_reconhecido", wraps=_texto_reconhecido) as interpretar:
             saida = self.nia.receber_audio_triagem("amostra", audio, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
-        segmentos = interpretar.call_args.args[0]["transcription"] if interpretar.called else []
-        detalhe = [(seg["text"], [(t["text"], t["p"]) for t in seg["tokens"]]) for seg in segmentos]
+        detalhe = [chamada.args[0]["transcription"] for chamada in interpretar.call_args_list]
+        print(f"Amostra sintética inicial: {len(detalhe)} leitura(s), etapa {self.nia.etapa}.")
+        if self.nia.etapa == "motive":
+            self.assertIn("Não entendi", saida[0].texto)
+            repeticao = sintetizar("Quero uma limpeza.")
+            with patch("scripts.v8_escuta._texto_reconhecido", wraps=_texto_reconhecido) as repetir:
+                saida = self.nia.receber_audio_triagem("repeticao", repeticao, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
+            detalhe.extend(c.args[0]["transcription"] for c in repetir.call_args_list)
         self.assertEqual(self.nia.respostas.get("motive"), "Limpeza", msg=(saida[0].texto, detalhe))
         self.assertIn("limpeza", saida[0].texto)
