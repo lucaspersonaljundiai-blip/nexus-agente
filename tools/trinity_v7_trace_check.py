@@ -162,6 +162,13 @@ def inspect(packet):
                                      "radiografia_ficticia", "tomografia_ficticia",
                                      "outro_exame_ficticio"):
                         missing.add("exam_kind_choice_missing_or_invalid")
+            elif choice in ("2", "3", "no", "não", "nao", "unknown",
+                                  "não sei", "nao sei", "nao_sei", "não_sei"):
+                # Only a 'yes' answer justifies the conditional exam-kind prompt.
+                # A declared prompt on 'no'/'unsure' contradicts the solo UX flow.
+                if any(observed(step) for step in
+                       ("exam_kind_text", "exam_kind_audio", "exam_kind_answer")):
+                    inconsistencies.add("unexpected_conditional_question")
         if not observed("availability"):
             missing.add("availability_evidence_missing")
         elif present["availability"][0] > offer_at:
