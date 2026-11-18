@@ -29,7 +29,9 @@ CORE_ANSWERS = ("motive_answer", "visit_answer", "exams_answer")
 # This is a reporting invariant only, never a provider or pre-START gate.
 MINIMUM_SOLO_STAGES = (
     "inbound", "presentation_image", "presentation_text", "presentation_audio",
-    "motive_answer", "visit_answer", "exams_answer", "availability", "offer",
+    "motive_text", "motive_audio", "motive_answer",
+    "visit_text", "visit_audio", "visit_answer",
+    "exams_text", "exams_audio", "exams_answer", "availability", "offer",
     "selection", "confirmation", "revalidation", "booking", "calendar_visible",
     "patient_confirmation",
 )
