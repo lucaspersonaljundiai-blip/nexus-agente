@@ -19,15 +19,23 @@ from .v6_private_pilot_host import V6StepResult
 from .v7_private_provision import provision_once
 from .v7_pg_conversation import V7PgConversation
 from .v7_private_question_sender import V7PrivateQuestionSender
-from .v7_private_flow import V7PrivateFlow
+from .v7_private_flow import V7PrivateFlow, briefing
+from .v8_solo_medical_approval import approval_recorded, is_v8_run, record_approval, review_reference
+
+
+def _conversation(runtime):
+    return V7PgConversation(runtime.connect, run_id=runtime.config.run_id,
+        clinic_id=runtime.binding['clinic_id'],sender_digest=runtime.sender_digest,
+        digest_key=runtime.digest_key,current_authority=runtime.authority.current,enabled=True)
 
 
 def build_flow(runtime, root):
     if type(runtime) is not V6PrivateSoloRuntime or not runtime.config.run_id.startswith('nia-v6-v7-'):
         raise PermissionError('New bound V7 runtime required')
-    conversation = V7PgConversation(runtime.connect, run_id=runtime.config.run_id,
-        clinic_id=runtime.binding['clinic_id'],sender_digest=runtime.sender_digest,
-        digest_key=runtime.digest_key,current_authority=runtime.authority.current,enabled=True)
+    conversation = _conversation(runtime)
+    if is_v8_run(runtime.config.run_id):
+        with closing(runtime.connect()) as conn, conn.cursor() as cur:
+            cur.execute('SELECT 1 FROM nexus_v7_test.medical_approvals LIMIT 0')
     wire = V7PrivateQuestionSender(runtime=runtime,root=root,enabled=True)
     # Complete the upload check before START or the first patient message.
     for asset in (wire.image,*wire.audios.values()):
@@ -52,7 +60,8 @@ def drive(flow, *, sleep=time.sleep, emit=print):
             last = result
         if result == 'V7_COMPLETE':
             return 'V7_COMPLETE_META_ACCEPTED'
-        if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION'):
+        if result in ('WAITING_OR_HELD','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION',
+                      'V8_WAITING_MEDICAL_APPROVAL'):
             # A reply may already have advanced the conversation since tick_once().
             if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().stage in ('held', 'stopped', 'human'):
                 return 'V7_INTAKE_HELD_NO_RETRY'
@@ -63,13 +72,39 @@ def drive(flow, *, sleep=time.sleep, emit=print):
     return 'V7_TEST_WINDOW_ENDED'
 
 
+def _medical_review(runtime, args):
+    if not is_v8_run(runtime.config.run_id) or runtime.authority.current() is not True:
+        return 2
+    offer = runtime.offers.current(runtime.config.offer_ref)
+    if offer is None or offer.state != 'CONFIRMED':
+        return 2
+    conversation = _conversation(runtime)
+    if conversation.auxiliary_state('approval_pending') != 'ACCEPTED':
+        return 2
+    if args == ['review']:
+        slot = dict(offer.offer.options)[offer.selected_slot]
+        print(json.dumps({'status': 'V8_MEDICAL_REVIEW', 'reference': review_reference(offer),
+                          'briefing': briefing(conversation.snapshot()), 'slot': slot},
+                         ensure_ascii=False), flush=True)
+        return 0
+    reference = args[1]
+    if record_approval(lambda: owner_connection(runtime.env), offer, reference):
+        print('V8_MEDICAL_APPROVAL_RECORDED', flush=True)
+        return 0
+    if reference == review_reference(offer) and approval_recorded(runtime.connect, offer):
+        print('V8_MEDICAL_APPROVAL_ALREADY_RECORDED', flush=True)
+        return 0
+    return 2
+
+
 def main(env=None,args=None):
     env = os.environ if env is None else env
     args = sys.argv[1:] if args is None else args
+    review = args == ['review'] or len(args) == 2 and args[0] == 'approve'
     if (env.get('RENDER_SERVICE_ID')!=WORKER
             or env.get('NEXUS_V7_PRIVATE_PILOT_APPROVED')!='YES'
             or env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')!='YES'
-            or args not in (['prepare'],['run'],['stop'])):
+            or not (review or args in (['prepare'],['run'],['stop']))):
         print('V7_PRIVATE_DRIVER_DISABLED'); return 2
     config=binding=revision=None
     try:
@@ -91,13 +126,15 @@ def main(env=None,args=None):
             result='V7_PRIVATE_STOP_REQUESTED'
         else:
             runtime=V6PrivateSoloRuntime(env)
+            if review:
+                return _medical_review(runtime, args)
             result=drive(build_flow(runtime,Path(__file__).resolve().parents[1]))
         print(result,flush=True)
         return 0 if result=='V7_COMPLETE_META_ACCEPTED' else 2
     except Exception:
         print('V7_PRIVATE_DRIVER_HELD_NO_RETRY',flush=True); return 2
     finally:
-        if args!=['prepare'] and config is not None and binding is not None:
+        if args in (['run'], ['stop']) and config is not None and binding is not None:
             print(stop_once(env,config,binding,policy_revision=revision),flush=True)
 
 

@@ -4,6 +4,7 @@ from .v6_intake_sequence import QUESTIONS
 
 WELCOME = ('Olá! Eu sou a NIA, assistente virtual. Vamos fazer um agendamento '
            'de teste, com informações fictícias. Vou te fazer uma pergunta por vez.')
+WELCOME_V8 = WELCOME + ' Sua consulta só será confirmada depois que o profissional aceitar o pedido.'
 
 
 @dataclass(frozen=True)
@@ -29,14 +30,14 @@ class Message:
     text: str = ''
 
 
-def pending(state):
+def pending(state, *, welcome=WELCOME):
     if state.stage in ('ready', 'held', 'stopped', 'human') or state.phase == 'waiting':
         return None
     if state.stage == 'welcome':
         if state.phase not in ('image', 'text', 'audio'):
             raise ValueError('Unknown welcome phase')
         return Message('welcome', state.phase, state.revision,
-                       WELCOME if state.phase == 'text' else '')
+                       welcome if state.phase == 'text' else '')
     if state.stage not in QUESTIONS or state.phase not in ('text', 'audio'):
         raise ValueError('Unknown question phase')
     return Message(state.stage, state.phase, state.revision,

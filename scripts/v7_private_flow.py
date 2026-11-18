@@ -6,6 +6,7 @@ The completed V6 booking is never reopened or used as a new offer.
 """
 from contextlib import closing
 from .v7_pg_conversation import V7PgConversation
+from .v8_solo_medical_approval import approval_recorded, is_v8_run
 
 LABELS = {'avaliacao_ficticia':'Avaliação','limpeza_ficticia':'Limpeza',
           'revisao_ficticia':'Revisão','primeira_consulta':'Primeira consulta',
@@ -95,6 +96,15 @@ class V7PrivateFlow:
             return self._auxiliary('summary_audio',lambda:self._menu_state('CONFIRM')=='ACCEPTED')
         if offer.state!='CONFIRMED':
             return 'V7_WAITING_CONFIRMATION'
+        if is_v8_run(self.runtime.config.run_id):
+            pending = self.conversation.auxiliary_state('approval_pending')
+            if pending is None:
+                return self._auxiliary('approval_pending',
+                    lambda: self.runtime.clock() < offer.offer.expires_at)
+            if pending != 'ACCEPTED':
+                return 'V8_APPROVAL_NOTICE_HELD'
+            if not approval_recorded(self.runtime.connect, offer):
+                return 'V8_WAITING_MEDICAL_APPROVAL'
         receipt = self._menu_state('RECEIPT')
         if receipt is None:
             # Existing runtime creates/reads back at most one booking and only

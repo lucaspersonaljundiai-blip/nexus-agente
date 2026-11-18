@@ -12,9 +12,10 @@ import json
 import re
 
 from .v6_intake_sequence import QUESTIONS
-from .v7_conversation import Conversation, Message, pending, acknowledge, answer, stop, to_dict, from_dict
+from .v7_conversation import Conversation, Message, WELCOME, WELCOME_V8, pending, acknowledge, answer, stop, to_dict, from_dict
 from .v7_question_payload import SYSTEM_TEXT
 from .v7_whatsapp_answer_intake import inspect_answer
+from .v8_solo_medical_approval import is_v8_run
 from nexus_integrado.nexus_adaptacao.integration_envelope import (
     inspect_signed_webhook, _reject_duplicate_json_fields,
 )
@@ -30,6 +31,7 @@ AUXILIARY = {
     'confirmed_audio':(100004,'booking_confirmed','audio'),
     'end_text':(100005,'conversation_end','text'),
     'end_audio':(100006,'conversation_end','audio'),
+    'approval_pending':(100007,'approval_pending','text'),
 }
 
 
@@ -43,6 +45,7 @@ class V7PgConversation:
                 or type(enabled) is not bool):
             raise ValueError('Private V7 binding required')
         self.connect, self.binding = connect, (run_id, clinic_id, sender_digest)
+        self.welcome = WELCOME_V8 if is_v8_run(run_id) else WELCOME
         self.key, self.authority, self.enabled = digest_key, current_authority, enabled
 
     @contextmanager
@@ -92,7 +95,7 @@ class V7PgConversation:
         cur.execute('UPDATE nexus_v7_test.conversations SET state_json=%s::jsonb, '
                     'updated_at=clock_timestamp() WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s',
                     (json.dumps(to_dict(state)), *self.binding))
-        message = pending(state)
+        message = pending(state, welcome=self.welcome)
         if message is not None:
             cur.execute('INSERT INTO nexus_v7_test.outbox '
                         '(run_id,clinic_id,sender_digest,revision,stage,kind,payload_digest) '
@@ -138,7 +141,7 @@ class V7PgConversation:
             with self._tx() as cur:
                 self._guard(cur)
                 state = self._state(cur)
-                message = pending(state)
+                message = pending(state, welcome=self.welcome)
                 if message is None:
                     return 'READY' if state.ready else 'WAITING_OR_HELD'
                 if message.kind != 'text' and media_permitted(message) is not True:
@@ -156,7 +159,7 @@ class V7PgConversation:
             with self._tx() as cur:
                 self._guard(cur)
                 current = self._state(cur)
-                current_message = pending(current)
+                current_message = pending(current, welcome=self.welcome)
                 # A fast reply can add deferred_choice without changing output.
                 if current_message != message:
                     return 'CLAIM_HELD_NO_SEND'

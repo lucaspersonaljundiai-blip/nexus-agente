@@ -29,6 +29,7 @@ from .v6_private_pilot_host import V6PrivatePilotHost,Tick
 from .v6_fresh_prewrite_availability import V6FinalSlotReadAuthority
 from .v6_independent_gate import V6WriteGate
 from .v6_reused_menus import V6Offer
+from .v8_solo_medical_approval import approval_recorded, is_v8_run
 from nexus_integrado.nexus_adaptacao.calendar_write_candidate import CalendarWriteCandidate,WriteIntent
 from nexus_integrado.nexus_adaptacao.google_integration_runtime import _KeyProvider
 from nexus_integrado.nexus_adaptacao.google_oauth_pg_storage import EnvelopeCipher
@@ -100,7 +101,8 @@ class V6PrivateSoloRuntime:
                 req.run_id+':'+req.operation_ref,req.operation_ref,'create',c.start,c.end)
         def local(req,snapshot,*args):
             return (self.authority.current() and snapshot.offer.offer_ref==c.offer_ref
-                    and (req.run_id,req.clinic_id,req.slot_id)==(c.run_id,b['clinic_id'],c.slot_id))
+                    and (req.run_id,req.clinic_id,req.slot_id)==(c.run_id,b['clinic_id'],c.slot_id)
+                    and (not is_v8_run(c.run_id) or approval_recorded(self.connect, snapshot)))
         fresh=V6FinalSlotReadAuthority(trusted_slot=c.slot(b),calendar_id=b['calendar_id'],clock=clock,
             read_busy_fresh=self.google.busy,local_authority=local)
         candidate=CalendarWriteCandidate(grant,transport=self.google,clock=clock,
