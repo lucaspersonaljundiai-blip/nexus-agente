@@ -1,0 +1,191 @@
+"""Fluxo de preparação V8. Entradas de voz chegam já transcritas em português.
+
+O adaptador deve vincular cada entrada à sessão/pergunta, deduplicar eventos
+e aguardar entrega do áudio antes de liberar o texto correspondente. Este
+módulo não autentica webhooks, consulta a Agenda nem grava reservas.
+"""
+from dataclasses import dataclass
+from datetime import datetime
+import re
+import unicodedata
+from zoneinfo import ZoneInfo
+
+from .v6_intake_sequence import QUESTIONS
+
+FUSO = ZoneInfo("America/Sao_Paulo")
+MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
+ETAPAS = ("motive", "visit", "exams", "exam_kind")
+ROTULOS = {
+    "motive": ("Avaliação", "Limpeza", "Revisão"),
+    "visit": ("Primeira consulta", "Retorno"),
+    "exams": ("Sim", "Não", "Não sei"),
+    "exam_kind": ("Radiografia", "Tomografia", "Outro"),
+    "modo": ("Por voz", "Por texto"),
+}
+FALAS = {
+    "modo": "Olá, eu sou a NIA. Você prefere conversar por voz ou por texto? Pode responder por áudio.",
+    "motive": "Qual é o motivo da consulta?",
+    "visit": "É sua primeira consulta ou um retorno?",
+    "exams": "Você vai apresentar exames?",
+    "exam_kind": "Qual exame você vai apresentar?",
+}
+
+
+def normalizar(texto):
+    texto = unicodedata.normalize("NFKD", texto.casefold())
+    return " ".join(re.sub(r"[^a-z0-9 ]", " ", "".join(c for c in texto if not unicodedata.combining(c))).split())
+
+
+def data_falada(dia):
+    return f"{dia.day} de {MESES[dia.month - 1]} de {dia.year}"
+
+
+def hora_falada(horario):
+    hora = horario.hour
+    inicio = {0: "meia-noite", 1: "uma hora", 2: "duas horas", 12: "meio-dia"}.get(hora, f"{hora} horas")
+    return inicio if not horario.minute else f"{inicio} e {horario.minute} minutos"
+
+
+@dataclass(frozen=True)
+class Mensagem:
+    canal: str
+    texto: str
+    opcoes: tuple = ()
+
+
+def par(fala, texto=None, opcoes=()):
+    return [Mensagem("audio", fala), Mensagem("texto", texto or fala, tuple(opcoes))]
+
+
+class Atendimento:
+    def __init__(self):
+        self.etapa = "aguardando_paciente"
+        self.modo = None
+        self.respostas = {}
+        self.horarios = ()
+        self.escolha = None
+        self.dia_atual = 0
+
+    def perguntar(self):
+        opcoes = ROTULOS[self.etapa]
+        fala = FALAS[self.etapa]
+        if self.etapa != "modo":
+            fala += " " + ", ".join(opcoes) + "."
+        return par(fala, FALAS[self.etapa], opcoes)
+
+    def quadros(self):
+        dias = sorted({h.date() for h in self.horarios})
+        selecionados = [dias[self.dia_atual]] if self.modo == "Por voz" else dias
+        mensagens = []
+        for dia in selecionados:
+            horas = [h for h in self.horarios if h.date() == dia]
+            fala = f"Para {data_falada(dia)}, tenho " + ", ".join(hora_falada(h) for h in horas) + "."
+            if self.modo == "Por voz":
+                fala += " Diga o horário. Você também pode pedir outro dia ou repetir."
+            opcoes = tuple(h.strftime("%d/%m/%Y %H:%M") for h in horas)
+            quadro = dia.strftime("%d/%m/%Y") + "\n" + "\n".join(h.strftime("%H:%M") for h in horas)
+            mensagens.extend(par(fala, quadro, opcoes))
+        return mensagens
+
+    def disponibilizar(self, livres):
+        """Recebe somente horários livres apurados pelo adaptador, com fuso."""
+        if self.etapa != "consulta_agenda":
+            raise ValueError("A triagem precisa terminar antes da oferta")
+        if any(h.utcoffset() is None for h in livres):
+            raise ValueError("Horários devem incluir fuso")
+        self.horarios = tuple(sorted({h.astimezone(FUSO) for h in livres}))
+        if not self.horarios:
+            return par("Não encontrei horários livres para esses dias.")
+        self.etapa = "horario"
+        self.dia_atual = 0
+        return self.quadros()
+
+    def resumo(self):
+        r = self.respostas
+        exame = {"Sim": "Você vai trazer o exame indicado", "Não": "Você informou que não vai trazer exames",
+                 "Não sei": "Você ainda não sabe se vai trazer exames"}[r["exams"]]
+        if "exam_kind" in r:
+            exame += f": {r['exam_kind']}"
+        h = self.escolha
+        fala = (f"{r['motive']}. {r['visit']}. {exame}. "
+                f"Horário escolhido: {data_falada(h.date())}, {hora_falada(h)}, horário de Brasília. "
+                "Você confirma o agendamento? Pode dizer confirmo ou corrigir.")
+        return par(fala, opcoes=("Confirmar", "Corrigir"))
+
+    def receber(self, entrada):
+        chave = normalizar(entrada)
+        if not chave:
+            return []
+        if self.etapa == "aguardando_paciente":
+            self.etapa = "modo"
+            return self.perguntar()
+        if self.etapa in ("reserva_pendente", "concluido"):
+            return []
+        if chave in ("corrigir", "quero corrigir", "voltar"):
+            if self.escolha is not None:
+                self.escolha = None
+                self.etapa = "horario"
+                return self.quadros()
+            if self.respostas:
+                self.etapa, _ = self.respostas.popitem()
+                self.horarios = ()
+            else:
+                self.etapa = "modo"
+            return self.perguntar()
+        if self.etapa == "confirmacao":
+            if chave in ("confirmo", "sim confirmo", "sim", "confirmar"):
+                self.etapa = "reserva_pendente"
+                return par("Você confirmou esse horário. Vou verificar a reserva.")
+            return self.resumo()
+        if self.etapa == "horario":
+            dias = sorted({h.date() for h in self.horarios})
+            if chave in ("outro dia", "proximo dia"):
+                self.dia_atual = (self.dia_atual + 1) % len(dias)
+                return self.quadros()
+            candidatos = []
+            for h in self.horarios:
+                nomes = {normalizar(h.strftime("%d/%m/%Y %H:%M"))}
+                if self.modo != "Por voz" or h.date() == dias[self.dia_atual]:
+                    nomes.update((normalizar(h.strftime("%H:%M")), normalizar(hora_falada(h))))
+                if chave in nomes:
+                    candidatos.append(h)
+            if len(candidatos) != 1:
+                return self.quadros()
+            self.escolha = candidatos[0]
+            self.etapa = "confirmacao"
+            return self.resumo()
+        if self.etapa == "consulta_agenda":
+            return []
+        opcoes = ROTULOS[self.etapa]
+        nomes = {normalizar(op): op for op in opcoes}
+        if self.etapa == "modo":
+            nomes.update(voz="Por voz", texto="Por texto")
+        escolha = nomes.get(chave)
+        if escolha is None:
+            return self.perguntar()
+        if self.etapa == "modo":
+            self.modo = escolha
+            self.etapa = "motive"
+            return [Mensagem("audio", f"Vamos conversar {escolha.lower()}.")] + self.perguntar()
+        etapa = self.etapa
+        self.respostas[etapa] = escolha
+        retorno = {
+            "motive": f"Você escolheu {escolha.lower()}.",
+            "visit": f"Você informou: {escolha.lower()}.",
+            "exams": {"Sim": "Você informou que vai trazer exames.", "Não": "Você informou que não vai trazer exames.",
+                      "Não sei": "Você ainda não sabe se vai trazer exames."}.get(escolha),
+            "exam_kind": f"O exame escolhido foi {escolha.lower()}.",
+        }[etapa]
+        mensagens = [Mensagem("audio", retorno + " Se quiser mudar, diga corrigir.")]
+        if etapa == "exam_kind" or (etapa == "exams" and escolha != "Sim"):
+            self.etapa = "consulta_agenda"
+            return mensagens
+        self.etapa = ETAPAS[ETAPAS.index(etapa) + 1]
+        return mensagens + self.perguntar()
+
+    def reserva_verificada(self, horario):
+        """Chamar somente após verificar a reserva no banco e na Agenda."""
+        if self.etapa != "reserva_pendente" or horario != self.escolha:
+            raise ValueError("Reserva divergente ou sem confirmação")
+        self.etapa = "concluido"
+        return par(f"Agendamento confirmado para {data_falada(horario.date())}, {hora_falada(horario)}, horário de Brasília.")
