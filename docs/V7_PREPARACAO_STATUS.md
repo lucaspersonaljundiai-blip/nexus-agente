@@ -78,4 +78,10 @@ Critério de aceite: na conversa do teste, a primeira mensagem é do paciente e 
 
 ## Retorno sobre a escolha de horário na V7
 
-A rodada solo foi configurada com um único horário. A NIA pediu para escolher e ofereceu 18/11/2026 às 10h30. O paciente selecionou o horário e recebeu a confirmação pelo WhatsApp após o segundo clique. Lucas apontou um problema na etapa de escolha. A quantidade, os períodos e a forma de apresentar as alternativas ainda precisam ser especificados com ele.
+A rodada solo foi configurada com um único horário. A NIA pediu para escolher e ofereceu 18/11/2026 às 10h30. O paciente selecionou o horário e recebeu a confirmação pelo WhatsApp após o segundo clique. Lucas escolheu o único horário para concluir o teste. Essa escolha não representa preferência por esse horário.
+
+### Apresentação dos horários no próximo teste
+
+A NIA deve apresentar um quadro por dia, em ordem de data. Cada quadro começa com a data e reúne, logo abaixo, todos os horários livres daquele dia, em ordem de horário. O dia seguinte recebe seu próprio quadro. O paciente escolhe um horário no quadro da data desejada e depois confirma a combinação de data e hora.
+
+Validar no WhatsApp com pelo menos dois dias que tenham mais de um horário livre. Conferir que cada data aparece no topo do respectivo quadro, que a lista corresponde à disponibilidade daquele dia e que o resumo de confirmação reproduz exatamente a data e o horário escolhidos.
