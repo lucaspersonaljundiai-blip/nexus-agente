@@ -59,3 +59,13 @@ São testes com provedores simulados e bancos descartáveis; não comprovam entr
 3. Iniciar e concluir o teste solo, verificar entrega e booking/readback; depois conter o run, remover configuração temporária e suspender o executor.
 
 Até esta atualização não houve START V7, mensagem WhatsApp V7 nem evento V7. O terminal está temporariamente ativo para preparação; a suspensão deve ser conferida ao encerrar o trabalho. Código e evidências simuladas continuam distintos da prova ponta a ponta.
+
+## Acessibilidade auditiva no WhatsApp para a próxima versão
+
+- Em cada pergunta, a pessoa deve receber primeiro o áudio com a pergunta e todas as opções de resposta. O texto e os botões correspondentes devem chegar depois.
+- Assim que o NEXUS registrar uma resposta, a NIA deve confirmar por áudio a escolha exata antes de fazer a próxima pergunta. A regra vale também para respostas como “Sim”, “Não” e “Não sei”. A fala deve identificar a pergunta quando uma resposta isolada puder gerar dúvida.
+- Exemplo do teste de exames. Ao registrar “Sim”, a NIA diz “Você informou que vai apresentar exames”. Em seguida pergunta por áudio “Qual exame você vai apresentar? Radiografia, tomografia ou outro?”. Depois envia o texto e os botões. Ao registrar a escolha, diz “Você escolheu radiografia”.
+- Ao selecionar um horário, a pessoa ouve a data, a hora e o pedido de confirmação. A NIA anuncia o agendamento confirmado somente após verificar a reserva na agenda e no banco.
+- Critério de aceite no aparelho. Uma pessoa que acompanha o atendimento por áudio consegue identificar a pergunta, conhecer as opções e ouvir qual resposta ficou registrada a cada etapa. Conferir a ordem em que as mensagens chegam no WhatsApp, inclusive quando a pessoa responde rapidamente.
+
+Requisito registrado para a próxima versão. Implementação e validação no WhatsApp pendentes.
