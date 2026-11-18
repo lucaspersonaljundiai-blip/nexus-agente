@@ -75,3 +75,7 @@ Requisito registrado para a próxima versão. Implementação e validação no W
 O paciente inicia a conversa no WhatsApp. Ao abrir a sessão de teste, a NIA aguarda a primeira mensagem do paciente. Uma saudação como “Oi” é um exemplo válido. Só depois de receber essa mensagem a NIA se apresenta e inicia o atendimento.
 
 Critério de aceite: na conversa do teste, a primeira mensagem é do paciente e a apresentação da NIA aparece como resposta. Abrir a sessão, por si só, não dispara imagem, áudio, texto ou pergunta.
+
+## Retorno sobre a escolha de horário na V7
+
+A rodada solo foi configurada com um único horário. A NIA pediu para escolher e ofereceu 18/11/2026 às 10h30. O paciente selecionou o horário e recebeu a confirmação pelo WhatsApp após o segundo clique. Lucas apontou um problema na etapa de escolha. A quantidade, os períodos e a forma de apresentar as alternativas ainda precisam ser especificados com ele.
