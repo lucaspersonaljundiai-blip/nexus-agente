@@ -1,3 +1,15 @@
+## Trinity — 17/11/2026 ~23h BRT | escolha de resposta sem prova não pode ficar verde
+
+**Bloqueio próprio (QA offline, NÃO runtime):** o auditor permitia `NO_CONTRADICTION_ON_DECLARED_FIELDS`/CLI 0 para evidência completa com `motive_answer` ou `visit_answer` contendo `outcome=observed` mas sem `choice`. Ao mesmo tempo, rejeitava valores persistidos reais do contrato V7/V5: `exams=nao_sei` e `exam_kind=radiografia_ficticia`. O problema é uma classificação local falsa positiva/falsa negativa, não prova de erro em Meta/Google/PostgreSQL ou na conversa efetiva.
+
+**Mudança isolada na PR #301:** conferir `choice` dos dois passos de motivo/visita com códigos numéricos e valores sanitizados previstos em `scripts/v6_intake_sequence.py`, classificar campos ausentes/estranhos como `INCOMPLETE`/exit 1; reconhecer valores canônicos `nao_sei` e os três exames fictícios. Nenhuma entrada livre ou identificador é ecoado; `v7_homologated=false` invariável. O verificador continua voluntário, pós-run e não bloqueia START/SEND da frente técnica.
+
+**Reprodução e ensaio concretos:** fonte base Git blob `18cf5fc4abcfb2fb500e1a69d91bac3b70c28a81` reproduzida byte a byte em ambiente Python isolado; matriz independente de 7 casos sintéticos: **6 FAIL antes da correção** (lacunas não detectadas e rótulos legítimos recusados) e **7/7 PASS após correção**, com `compileall` PASS. Hash do novo código ensaiado e publicado: `b942f1342e61bddc793bdf224dbc1f685d6fa9a7`. Sete testes adicionais também foram registrados em `tests/test_trinity_v7_trace_check.py`; **a suíte integral combinada da PR e CI ainda NÃO foram executadas neste HEAD**. Não interpretar 7/7 como 41/41 ou como E2E.
+
+**Prioridade operacional externa:** A586 encontrou lacuna de pré-condição do primeiro inbound (a saudação do paciente deve anteceder apresentação NIA), sob análise/revisão da Skynet/NEO na PR #300; a mesma PR relata seleção+segunda confirmação no aparelho, mas sem conciliação de recibos PG/Calendar/STOP em um só run. O workflow PostgreSQL do HEAD consultado `36140a23` falhou com 2 erros de fixture `stage`. O Render em leitura mostrou deploy público mais recente `dep-dbuesrmc6qcc73di8rqg` LIVE no SHA `e9f2a301`, e worker temporário `nexus-admin-terminal-temporario` ainda `not_suspended` na consulta. Não foi feita alteração ou cobrança pela Trinity. **Próximo:** Engenheiro rever PR #301; Skynet/NEO provar inbound→ordem→booking/Calendar→STOP com run_id sanitizado, e avaliar suspensão do worker ao concluir a operação.
+
+---
+
 # Trinity — auditoria independente da experiência e elegibilidade dos áudios V7
 
 
