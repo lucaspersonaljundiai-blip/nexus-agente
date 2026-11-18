@@ -19,10 +19,11 @@ class EnsaioV8(unittest.TestCase):
         self.assertEqual(self.nia.etapa, "aguardando_paciente")
         primeira = self.responder("Olá")
         self.assertEqual([m.canal for m in primeira], ["audio", "texto"])
-        self.responder("por voz")
+        self.responder("por voz", "confirmar")
         erro = self.responder("Limpeza")
         self.assertIn("limpeza", erro[0].texto)
-        self.responder("corrigir", "Avaliação", "primeira consulta", "sim", "radiografia")
+        self.responder("trocar", "Avaliação", "confirmar", "primeira consulta", "confirmar",
+                       "sim", "confirmar", "radiografia", "confirmar")
         quadros = self.nia.disponibilizar(self.livres)
         self.assertEqual(len(quadros), 2)
         self.responder("outro dia")
@@ -40,7 +41,8 @@ class EnsaioV8(unittest.TestCase):
         self.assertEqual(self.responder("sim"), [])
 
     def test_texto_um_quadro_por_dia(self):
-        self.responder("Oi", "texto", "Revisão", "retorno", "não")
+        self.responder("Oi", "texto", "confirmar", "Revisão", "confirmar",
+                       "retorno", "confirmar", "não", "confirmar")
         saida = self.nia.disponibilizar(list(reversed(self.livres)))
         self.assertEqual([m.canal for m in saida], ["audio", "texto", "audio", "texto"])
         self.assertEqual(saida[1].texto.splitlines(), ["19/11/2026", "10:30", "12:30"])
@@ -53,19 +55,22 @@ class EnsaioV8(unittest.TestCase):
         self.assertEqual(self.nia.escolha, self.inicio)
 
     def test_sem_disponibilidade(self):
-        self.responder("Oi", "voz", "avaliação", "retorno", "não sei")
+        self.responder("Oi", "voz", "confirmar", "avaliação", "confirmar",
+                       "retorno", "confirmar", "não sei", "confirmar")
         self.assertIn("Não encontrei", self.nia.disponibilizar([])[0].texto)
         self.assertIsNone(self.nia.escolha)
 
     def test_horarios_de_uma_consulta_iteravel_aparecem_em_cada_quadro(self):
-        self.responder("Oi", "texto", "avaliação", "retorno", "não")
+        self.responder("Oi", "texto", "confirmar", "avaliação", "confirmar",
+                       "retorno", "confirmar", "não", "confirmar")
         horarios = iter([*reversed(self.livres), self.inicio])
         quadros = self.nia.disponibilizar(horarios)
         self.assertEqual([m.texto.splitlines() for m in quadros if m.canal == "texto"],
                          [["19/11/2026", "10:30", "12:30"], ["20/11/2026", "10:30", "12:30"]])
 
     def test_sim_da_triagem_nao_confirma_reserva(self):
-        self.responder("Oi", "voz", "avaliação", "retorno", "sim")
+        self.responder("Oi", "voz", "confirmar", "avaliação", "confirmar",
+                       "retorno", "confirmar", "sim", "confirmar")
         self.assertEqual(self.nia.etapa, "exam_kind")
         with self.assertRaises(ValueError):
             self.nia.reserva_verificada(self.inicio)

@@ -76,6 +76,7 @@ class Atendimento:
         self.etapa = "aguardando_paciente"
         self.modo = None
         self.respostas = {}
+        self.resposta_pendente = None
         self.horarios = ()
         self.escolha = None
         self.dia_atual = 0
@@ -84,6 +85,17 @@ class Atendimento:
         self._audios_recebidos = set()
 
     def perguntar(self):
+        if self.resposta_pendente is not None:
+            escolha = self.resposta_pendente
+            if self.etapa == "exams":
+                descricao = {"Sim": "Você informou que vai trazer exames.",
+                             "Não": "Você informou que não vai trazer exames.",
+                             "Não sei": "Você ainda não sabe se vai trazer exames."}[escolha]
+            elif self.etapa == "modo":
+                descricao = f"Você escolheu conversar {escolha.lower()}."
+            else:
+                descricao = f"Você escolheu {escolha.lower()}."
+            return par(descricao + " Diga confirmar ou trocar.", opcoes=("Confirmar", "Trocar"))
         opcoes = ROTULOS[self.etapa]
         fala = FALAS[self.etapa]
         if self.etapa != "modo":
@@ -178,6 +190,8 @@ class Atendimento:
             chave = normalizar(fala)
             if chave.startswith("eu "):
                 chave = chave[3:]
+            if self.resposta_pendente is not None:
+                return self.receber(chave) if chave else self.perguntar()
             opcoes = {normalizar(opcao) for opcao in ROTULOS[self.etapa]}
             escolha = FRASES_DA_TRIAGEM[self.etapa].get(chave, chave)
             comandos = {"corrigir", "quero corrigir", "voltar"}
@@ -204,6 +218,13 @@ class Atendimento:
             return self.perguntar()
         if self.etapa in ("reserva_pendente", "concluido"):
             return []
+        if self.resposta_pendente is not None:
+            if chave in ("trocar", "troca", "quero trocar", "corrigir", "quero corrigir", "voltar"):
+                self.resposta_pendente = None
+                return self.perguntar()
+            if chave in ("confirmar", "confirmo", "quero confirmar", "pode confirmar", "sim confirmo"):
+                return self._aceitar_resposta()
+            return self.perguntar()
         if chave in ("corrigir", "quero corrigir", "voltar"):
             if self.escolha is not None:
                 self.escolha = None
@@ -246,25 +267,23 @@ class Atendimento:
         escolha = nomes.get(chave)
         if escolha is None:
             return self.perguntar()
+        self.resposta_pendente = escolha
+        return self.perguntar()
+
+    def _aceitar_resposta(self):
+        escolha = self.resposta_pendente
+        self.resposta_pendente = None
         if self.etapa == "modo":
             self.modo = escolha
             self.etapa = "motive"
-            return [Mensagem("audio", f"Vamos conversar {escolha.lower()}.")] + self.perguntar()
+            return self.perguntar()
         etapa = self.etapa
         self.respostas[etapa] = escolha
-        retorno = {
-            "motive": f"Você escolheu {escolha.lower()}.",
-            "visit": f"Você informou: {escolha.lower()}.",
-            "exams": {"Sim": "Você informou que vai trazer exames.", "Não": "Você informou que não vai trazer exames.",
-                      "Não sei": "Você ainda não sabe se vai trazer exames."}.get(escolha),
-            "exam_kind": f"O exame escolhido foi {escolha.lower()}.",
-        }[etapa]
-        mensagens = [Mensagem("audio", retorno + " Se quiser mudar, diga corrigir.")]
         if etapa == "exam_kind" or (etapa == "exams" and escolha != "Sim"):
             self.etapa = "consulta_agenda"
-            return mensagens
+            return par("Vou consultar os horários disponíveis.")
         self.etapa = ETAPAS[ETAPAS.index(etapa) + 1]
-        return mensagens + self.perguntar()
+        return self.perguntar()
 
     def reserva_verificada(self, horario):
         """Chamar somente após verificar a reserva no banco e na Agenda."""

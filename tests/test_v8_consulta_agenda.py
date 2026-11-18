@@ -11,7 +11,8 @@ from scripts.v8_atendimento import Atendimento, FUSO
 class ConsultaAgenda(unittest.TestCase):
     def setUp(self):
         self.nia = Atendimento()
-        for entrada in ("Oi", "texto", "avaliação", "retorno", "não"):
+        for entrada in ("Oi", "texto", "confirmar", "avaliação", "confirmar",
+                        "retorno", "confirmar", "não", "confirmar"):
             self.nia.receber(entrada)
         self.agora = datetime(2026, 11, 18, 8, tzinfo=FUSO)
         self.inicios = [self.agora + timedelta(days=d, hours=h) for d in (1, 2) for h in (1, 2, 3)]

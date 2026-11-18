@@ -74,6 +74,7 @@ class EntregaV8(unittest.TestCase):
         nia = Atendimento()
         nia.receber("Oi")
         nia.receber("voz")
+        nia.receber("confirmar")
         chave = b"t" * 32
         audio = b"nota-ficticia"
         baixar = Mock(return_value=audio)

@@ -1,4 +1,5 @@
 import os
+import subprocess
 from threading import Event, Thread
 import unittest
 from unittest.mock import patch
@@ -18,6 +19,7 @@ class Escuta(unittest.TestCase):
         self.nia = Atendimento()
         self.nia.receber("Oi")
         self.nia.receber("voz")
+        self.nia.receber("confirmar")
 
     def ouvir(self, evento):
         return self.nia.receber_audio_triagem(evento, b"ensaio", modelo="ficticio")
@@ -31,11 +33,15 @@ class Escuta(unittest.TestCase):
 
     def test_nega_exames_e_deduplica_o_audio(self):
         self.nia.receber("Avaliação")
+        self.nia.receber("confirmar")
         self.nia.receber("Retorno")
+        self.nia.receber("confirmar")
         with patch("scripts.v8_atendimento.transcrever", return_value="Eu não vou levar exames.") as motor:
             saida = self.ouvir("1")
             self.assertEqual(self.ouvir("1"), [])
             motor.assert_called_once()
+        self.assertNotIn("exams", self.nia.respostas)
+        self.nia.receber("confirmar")
         self.assertEqual(self.nia.respostas["exams"], "Não")
         self.assertIn("não vai trazer exames", saida[0].texto)
 
@@ -82,6 +88,21 @@ class Escuta(unittest.TestCase):
         tokens[0]["p"] = 0.99
         self.assertEqual(_texto_reconhecido(reconhecimento("Não vou", tokens)), "Não vou")
 
+    def test_troca_e_confirma_por_audio_apos_toque(self):
+        saida = self.nia.receber("Limpeza")
+        self.assertEqual(saida[0].texto, "Você escolheu limpeza. Diga confirmar ou trocar.")
+        self.assertEqual(saida[1].opcoes, ("Confirmar", "Trocar"))
+        with patch("scripts.v8_atendimento.transcrever", side_effect=[
+                "Não, talvez", "Trocar", "Quero uma avaliação", "Confirmar"]):
+            self.assertEqual(self.ouvir("incerto")[1].opcoes, ("Confirmar", "Trocar"))
+            self.assertEqual(self.ouvir("troca")[1].opcoes, ("Avaliação", "Limpeza", "Revisão"))
+            self.assertFalse(self.nia.respostas)
+            self.assertIn("avaliação", self.ouvir("nova")[0].texto)
+            self.assertFalse(self.nia.respostas)
+            self.assertEqual(self.ouvir("aceite")[1].opcoes, ("Primeira consulta", "Retorno"))
+            self.assertEqual(self.ouvir("aceite"), [])
+        self.assertEqual(self.nia.respostas, {"motive": "Avaliação"})
+
     def test_releitura_precisa_preservar_a_frase_inteira(self):
         a = reconhecimento("Eu quero limpeza", [{"text": t, "p": p}
                            for t, p in [(" Eu", 0.46), (" quero", 0.8), (" limpeza", 0.96)]])
@@ -95,11 +116,20 @@ class Escuta(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("NEXUS_V8_MODELO_WHISPER"), "requer modelo local em português")
     def test_reconhece_audio_ogg_sintetico_em_portugues(self):
-        audio = sintetizar("Eu quero uma limpeza.")
+        # A voz do paciente da amostra permanece independente da voz da NIA.
+        onda = subprocess.run(["espeak-ng", "-v", "pt-br", "-b", "1", "-s", "150", "--stdout", "--stdin"],
+                              input=b"Eu quero uma limpeza.", capture_output=True, check=True).stdout
+        audio = subprocess.run(["ffmpeg", "-v", "error", "-f", "wav", "-i", "pipe:0", "-ac", "1",
+                                "-ar", "48000", "-c:a", "libopus", "-application", "voip", "-b:a", "32k",
+                                "-f", "ogg", "pipe:1"], input=onda, capture_output=True, check=True).stdout
         # Diagnóstico restrito a esta amostra sintética. O atendimento não registra falas.
         with patch("scripts.v8_escuta._texto_reconhecido", wraps=_texto_reconhecido) as interpretar:
             saida = self.nia.receber_audio_triagem("amostra", audio, modelo=os.environ["NEXUS_V8_MODELO_WHISPER"])
         detalhe = [chamada.args[0]["transcription"] for chamada in interpretar.call_args_list]
         print(f"Amostra sintética inicial: etapa {self.nia.etapa}.")
-        self.assertEqual(self.nia.respostas.get("motive"), "Limpeza", msg=(saida[0].texto, detalhe))
-        self.assertIn("limpeza", saida[0].texto)
+        self.assertEqual(self.nia.resposta_pendente, "Limpeza", msg=(saida[0].texto, detalhe))
+        self.assertNotIn("motive", self.nia.respostas)
+        self.assertEqual(saida[0].texto, "Você escolheu limpeza. Diga confirmar ou trocar.")
+        self.assertTrue(sintetizar(saida[0].texto).startswith(b"OggS"))
+        self.nia.receber("confirmar")
+        self.assertEqual(self.nia.respostas["motive"], "Limpeza")
