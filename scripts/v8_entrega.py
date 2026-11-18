@@ -5,6 +5,7 @@ O receptor fornece somente estados validados do webhook da Meta, vinculados
 """
 from contextlib import closing
 from dataclasses import dataclass
+from datetime import timedelta
 import base64
 import hashlib
 import json
@@ -264,6 +265,37 @@ class Entrega:
         return atendimento.reserva_verificada(
             horario, enfileirar=lambda mensagens: self.enfileirar("reserva-" + pedido, mensagens),
         )
+
+    def preparar_briefing_medico(self, atendimento, *, agora):
+        """Enfileira o briefing quando faltam até dez minutos para a consulta verificada."""
+        if agora.utcoffset() is None:
+            raise ValueError("A hora da conferência precisa incluir o fuso")
+        if atendimento.etapa != "concluido":
+            return None
+        horario = atendimento.escolha
+        if not horario - timedelta(minutes=10) <= agora < horario:
+            return None
+
+        pedido = atendimento.pedido_medico
+        with self.conexao() as banco:
+            registro = banco.execute(
+                "SELECT r.medico FROM v8_revisoes_medicas r JOIN v8_envios e "
+                "ON e.sessao=r.paciente_sessao AND e.evento=? AND e.indice=0 "
+                "WHERE r.pedido=? AND r.paciente_sessao=? AND r.horario=? AND r.decisao='aprovar pedido'",
+                ("reserva-" + pedido, pedido, self.sessao, horario.isoformat()),
+            ).fetchone()
+        if registro is None:
+            return None
+
+        respostas = atendimento.respostas
+        exame = {"Sim": respostas.get("exam_kind") or "Tipo não informado",
+                 "Não": "Não pretende apresentar", "Não sei": "Paciente ainda não sabe"}[respostas["exams"]]
+        texto = (f"Briefing da consulta\nMotivo da consulta: {respostas['motive']}\n"
+                 f"Tipo de consulta: {respostas['visit']}\nExames: {exame}")
+        fila = Entrega(self.caminho, sessao=f"briefing-{pedido}", linha=self.identidade[0],
+                       destinatario=registro[0])
+        fila.enfileirar(pedido, [Mensagem("texto", texto)])
+        return fila
 
     def receber_audio(self, corpo, assinatura, *, evento, chave_meta, atendimento, modelo, baixar_midia):
         """Processa uma nota do lote assinado no atendimento da própria sessão."""

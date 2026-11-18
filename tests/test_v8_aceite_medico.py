@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -77,3 +77,28 @@ class AceiteMedicoV8(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.paciente.comunicar_reserva_verificada(self.nia, self.hora)
         self.assertEqual(self.paciente.reservar_envio().mensagem, resposta[0])
+
+    def test_briefing_usa_respostas_finais_e_entra_uma_vez_na_fila_do_medico(self):
+        dez_minutos_antes = self.hora - timedelta(minutes=10)
+        self.encaminhar()
+        self.assertIsNone(self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes))
+        self.decidir("Aprovar pedido")
+        self.assertIsNone(self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes))
+        self.paciente.comunicar_reserva_verificada(self.nia, self.hora)
+        self.assertIsNone(self.paciente.preparar_briefing_medico(
+            self.nia, agora=dez_minutos_antes - timedelta(seconds=1)))
+        fila = self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes)
+
+        def capturar(destino, texto, opcoes):
+            self.assertEqual(destino, "30000")
+            self.assertEqual(texto.splitlines(), [
+                "Briefing da consulta", "Motivo da consulta: Revisão",
+                "Tipo de consulta: Retorno", "Exames: Não pretende apresentar",
+            ])
+            self.assertEqual(opcoes, ())
+            return "wamid.briefing"
+
+        self.assertTrue(fila.despachar_proximo(enviar_audio=None, enviar_texto=capturar))
+        novamente = self.paciente.preparar_briefing_medico(self.nia, agora=dez_minutos_antes)
+        self.assertIsNone(novamente.reservar_envio())
+        self.assertIsNone(self.paciente.preparar_briefing_medico(self.nia, agora=self.hora))
