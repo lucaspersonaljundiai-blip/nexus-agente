@@ -125,10 +125,12 @@ def inspect(packet):
                 inconsistencies.add("offer_precedes_required_step")
         exam = present.get("exams_answer")
         if exam and exam[1].get("choice") in ("1", "yes"):
-            if not observed("exam_kind_answer"):
-                missing.add("conditional_question_evidence_missing")
-            elif present["exam_kind_answer"][0] > offer_at:
-                inconsistencies.add("offer_precedes_conditional_answer")
+            for step in ("exam_kind_text", "exam_kind_audio", "exam_kind_answer"):
+                if not observed(step):
+                    missing.add("conditional_question_evidence_missing")
+                elif present[step][0] > offer_at:
+                    inconsistencies.add("offer_precedes_conditional_answer" if step == "exam_kind_answer"
+                                        else "offer_precedes_required_step")
         if not observed("availability"):
             missing.add("availability_evidence_missing")
         elif present["availability"][0] > offer_at:
