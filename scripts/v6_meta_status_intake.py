@@ -10,6 +10,7 @@ import hashlib
 import hmac
 
 WABA='3490306064464716'
+_DELIVERY_STATES = {'delivered':'DELIVERED', 'read':'READ', 'played':'READ', 'failed':'FAILED'}
 
 
 def _unique(pairs):
@@ -85,3 +86,40 @@ def audit_records(raw, *, binding_json, digest_key):
                               status['id'].encode(), hashlib.sha256).hexdigest()
             records.append((status['status'].upper(), digest, tuple(sorted(codes))))
     return tuple(records)
+
+
+def audio_delivery_records(raw, *, phone, sender):
+    """Extract bound receipt facts from an already signature-verified V8 envelope."""
+    data = json.loads(raw, object_pairs_hook=_unique)
+    result = []
+    status_packet = False
+    for entry in data['entry']:
+        for change in entry['changes']:
+            value = change['value']
+            if 'statuses' not in value:
+                continue
+            status_packet = True
+            if (entry.get('id') != WABA or value['metadata'].get('phone_number_id') != phone
+                    or value.get('messages')):
+                raise ValueError('Foreign or mixed audio receipt')
+            for item in value['statuses']:
+                if type(item) is not dict:
+                    continue
+                recipient = item.get('recipient_id')
+                message_id = item.get('id')
+                stamp = item.get('timestamp')
+                status = item.get('status')
+                if (recipient not in (None, '', sender)
+                        or type(status) is not str or status not in _DELIVERY_STATES
+                        or type(message_id) is not str
+                        or not re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,490}', message_id)
+                        or type(stamp) is not str or not re.fullmatch(r'[0-9]{1,12}', stamp)):
+                    continue
+                # The outbox additionally binds the exact provider message ID
+                # to the active sender, including callbacks without a phone.
+                result.append((message_id, _DELIVERY_STATES[status]))
+    if not status_packet:
+        return None
+    if any(change['value'].get('messages') for entry in data['entry'] for change in entry['changes']):
+        raise ValueError('Mixed audio receipt')
+    return tuple(result)

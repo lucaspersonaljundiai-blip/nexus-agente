@@ -6,6 +6,7 @@ or conversation provisioning is ever performed by a patient webhook.
 """
 import re
 import hmac
+import logging
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 from .v7_pg_conversation import V7PgConversation
@@ -40,25 +41,29 @@ class V7QuestionnaireIngress:
         except Exception:
             return 'DENIED'
         import json
-        from .v6_meta_status_intake import classify_status
+        from .v6_meta_status_intake import audio_delivery_records, classify_status
+        if self.store.audio_first:
+            try:
+                observations = audio_delivery_records(raw, phone=self.phone, sender=self.sender)
+            except (TypeError, ValueError, KeyError):
+                logging.getLogger(__name__).warning('NIA_V8_STATUS_REJECTED')
+                return 'DENIED'
+            if observations is not None:
+                if not observations:
+                    return 'STATUS_IGNORED_NO_OPERATION'
+                return self.store.record_audio_delivery(observations)
         status = classify_status(raw,binding_json=json.dumps(dict(
             run_id=self.store.binding[0],clinic_id=self.store.binding[1],
             sender=self.sender,phone_id=self.phone,offer_ref=self.offer_ref)))
         if status is True:
-            if self.store.audio_first:
-                payload = json.loads(raw)
-                observations = tuple((item['id'], item['status'].upper())
-                    for change in payload['entry'][0]['changes']
-                    for item in change['value']['statuses']
-                    if item['status'] in ('delivered','read','failed'))
-                if observations:
-                    return self.store.record_audio_delivery(observations)
             return 'STATUS_IGNORED_NO_OPERATION'
         if status is False:
             return 'DENIED'
         result = self.store.receive(raw, signature, app_secret=self.secret,
                                     phone_id=self.phone, sender=self.sender)
-        if result in ('ANSWER_COMMITTED','ANSWER_REPLAY','GREETING_COMMITTED','GREETING_REPLAY') or self.booking is None:
+        if result in ('ANSWER_COMMITTED','ANSWER_REPLAY','GREETING_COMMITTED','GREETING_REPLAY',
+                      'VOICE_QUEUED','VOICE_REPLAY','VOICE_IGNORED','VOICE_FALLBACK_COMMITTED',
+                      'VOICE_FALLBACK_REPLAY') or self.booking is None:
             return result
         # Existing booking buttons cannot skip the questionnaire, even when
         # supplied with a correctly signed Meta envelope.
@@ -138,6 +143,8 @@ class V7QuestionnaireApplication:
         except Exception:
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         if result not in ('ANSWER_COMMITTED','ANSWER_REPLAY','GREETING_COMMITTED','GREETING_REPLAY',
+                           'VOICE_QUEUED','VOICE_REPLAY','VOICE_IGNORED',
+                           'VOICE_FALLBACK_COMMITTED','VOICE_FALLBACK_REPLAY',
                            'SELECTED','SELECTION_REPLAY',
                            'CONFIRMED_CLICK','CONFIRMATION_REPLAY','STATUS_IGNORED_NO_OPERATION',
                            'STATUS_COMMITTED'):

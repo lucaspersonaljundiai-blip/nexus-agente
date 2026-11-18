@@ -29,7 +29,7 @@ def briefing(state):
         FIELDS[stage]+': '+LABELS[value] for stage, value in state.answers)
 
 
-def slot_review(state, offer):
+def slot_time(offer):
     stamp = datetime.fromisoformat(dict(offer.offer.options)[offer.selected_slot])
     if stamp.utcoffset() is None:
         raise ValueError('Exact time zone required')
@@ -38,14 +38,25 @@ def slot_review(state, offer):
     hours = {0:'meia-noite',1:'uma hora',2:'duas horas',12:'meio-dia'}.get(when.hour, f'{when.hour} horas')
     if when.minute:
         hours += f' e {when.minute} minutos'
+    when_intro = {0:'à',1:'à',12:'ao'}.get(when.hour,'às')
+    return when, f'{date}, {when_intro} {hours}, horário de Brasília'
+
+
+def confirmation_speech(offer):
+    if offer.state != 'CONFIRMED':
+        raise PermissionError('Confirmed offer required')
+    return f'Pronto, sua consulta está confirmada para {slot_time(offer)[1]}.'
+
+
+def slot_review(state, offer):
+    when, spoken_time = slot_time(offer)
     written = (briefing(state) + f'\nHorário escolhido: {when:%d/%m/%Y às %H:%M} (horário de Brasília).'
                f'\n{SLOT_CORRECTION}')
-    when_intro = {0:'à',1:'à',12:'ao'}.get(when.hour,'às')
     answers = dict(state.answers)
     exam = EXAM_ANSWERS[('sim','nao','nao_sei').index(answers['exams'])]
     if 'exam_kind' in answers:
         exam += f" O exame escolhido é {LABELS[answers['exam_kind']].lower()}."
-    spoken = (f'Você escolheu {date}, {when_intro} {hours}, horário de Brasília. '
+    spoken = (f'Você escolheu {spoken_time}. '
               f"O motivo da consulta é {LABELS[answers['motive']].lower()}. "
               f"Você escolheu {LABELS[answers['visit']].lower()}. {exam} {SLOT_CORRECTION} "
               'Se estiver tudo certo, toque em Confirmar horário.')
@@ -84,9 +95,23 @@ class V7PrivateFlow:
 
     def tick_once(self):
         state = self.conversation.snapshot()
+        result = self._tick_once(state)
+        if (self.audio_first and state.audio_enabled and result in (
+                'AUDIO_DELIVERY_FAILED','AUDIO_DELIVERY_UNCONFIRMED',
+                'AUDIO_DELIVERY_MISSING','MEDIA_NOT_VERIFIED')):
+            if self.conversation.auxiliary_state('voice_fallback') == 'ACCEPTED':
+                return 'V8_WAITING_TEXT_FALLBACK'
+            return self._auxiliary('voice_fallback', lambda: True)
+        return result
+
+    def _tick_once(self, state):
         if state.stage in ('held','stopped','human'):
             return 'V7_INTAKE_HELD'
         if not state.ready:
+            if self.audio_first and state.phase == 'waiting' and state.voice_reply is not None:
+                voice = state.voice_reply
+                choice = self.wire.recognize(voice, stage=state.stage)
+                return self.conversation.resolve_voice(voice, stage=state.stage, choice=choice)
             return self.conversation.send_next(send=self.wire.send,
                                                media_permitted=self.wire.media_permitted)
         v8_voice = self.audio_first and state.audio_enabled
@@ -155,8 +180,12 @@ class V7PrivateFlow:
         if is_v8_run(self.runtime.config.run_id):
             pending = self.conversation.auxiliary_state('approval_pending')
             if pending is None:
-                return self._auxiliary('approval_pending',
-                    lambda: self.runtime.clock() < offer.offer.expires_at)
+                current_request = lambda: self.runtime.clock() < offer.offer.expires_at
+                if v8_voice:
+                    audio = self._before_text('approval_pending_audio', current_request)
+                    if audio is not None:
+                        return audio
+                return self._auxiliary('approval_pending', current_request)
             if pending != 'ACCEPTED':
                 return 'V8_APPROVAL_NOTICE_HELD'
             if not approval_recorded(self.runtime.connect, offer):
@@ -169,7 +198,8 @@ class V7PrivateFlow:
                 outbox = self.runtime.pilot._menu_sender._outbox
                 if not outbox.receipt_available(ref):
                     return self.runtime.tick_once(defer_receipt=True)
-                audio = self._before_text('confirmed_audio', lambda: outbox.receipt_available(ref))
+                audio = self._before_text('confirmed_audio', lambda: outbox.receipt_available(ref),
+                                          speech=confirmation_speech(offer))
                 if audio is not None:
                     return audio
                 return self.runtime.pilot.send_booking_receipt_once(ref)
@@ -215,13 +245,15 @@ class V7PrivateFlow:
             return 'REVIEW_REPLACED'
         return result
 
-    def _auxiliary(self, phase, authority):
+    def _auxiliary(self, phase, authority, *, speech=None):
         return self.conversation.send_auxiliary(phase,send=self.wire.send,
-            media_permitted=self.wire.media_permitted,current_phase_authority=authority)
+            media_permitted=self.wire.media_permitted,current_phase_authority=authority,speech=speech)
 
-    def _before_text(self, phase, authority):
+    def _before_text(self, phase, authority, *, speech=None):
         state = self.conversation.auxiliary_state(phase)
         if state is None:
+            if speech is not None:
+                return self._auxiliary(phase, authority, speech=speech)
             return self._auxiliary(phase, authority)
         if state != 'ACCEPTED':
             return 'AUDIO_DELIVERY_FAILED'

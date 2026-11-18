@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from scripts.v7_pg_conversation import V7PgConversation
 from scripts.v7_questionnaire_wsgi import V7QuestionnaireIngress, V7QuestionnaireApplication
-from scripts.v7_question_payload import question_payload
+from scripts.v7_question_payload import VOICE_FALLBACK, VOICE_FALLBACK_REVISION, question_payload
 from scripts.v7_conversation import Conversation, Message, MODE_PROMPT, pending, to_dict
 from scripts.v7_private_flow import V7PrivateFlow, briefing
 from scripts.v6_pg_offer_store import V6PgOfferStore
@@ -148,7 +148,7 @@ class PgConversationTests(unittest.TestCase):
 
         def status(message_id):
             item = {'id':message_id, 'status':'delivered', 'timestamp':str(int(time.time())),
-                    'recipient_id':SENDER}
+                    'recipient_id':SENDER, 'unrelated_provider_metadata':{'flag':True}}
             value = {'messaging_product':'whatsapp', 'metadata':{'phone_number_id':'123456'},
                      'statuses':[item]}
             entry = {'id':'3490306064464716', 'changes':[{'field':'messages', 'value':value}]}
@@ -213,6 +213,64 @@ class PgConversationTests(unittest.TestCase):
                 self.assertEqual(self.receive(reply), 'ANSWER_COMMITTED')
         self.assertTrue(self.store.snapshot().ready)
         self.assertNotIn(('motive','audio'),self.calls)
+
+    def test_v8_voice_reply_quoted_to_audio_releases_its_text_and_waits_for_confirmation(self):
+        self.open_mode_question()
+        self.assertEqual(self.receive(self.reply('1', button=True)), 'ANSWER_COMMITTED')
+        audio_revision = self.store.snapshot().revision
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
+        event = {'id':'wamid.asked-by-voice','from':SENDER,'type':'audio',
+                 'timestamp':str(int(time.time())), 'context':{'id':f'wamid.prompt{audio_revision}'},
+                 'audio':{'id':'123456','sha256':'a'*43+'=','mime_type':'audio/ogg; codecs=opus'}}
+        value = {'messaging_product':'whatsapp','metadata':{'phone_number_id':'123456'},'messages':[event]}
+        raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
+            {'field':'messages','value':value}]}]}).encode()
+        packet = raw, 'sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+        self.assertEqual(self.receive(packet), 'VOICE_QUEUED')
+        self.assertEqual(self.receive(packet), 'VOICE_REPLAY')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        state = self.store.snapshot()
+        self.assertEqual(self.store.resolve_voice(state.voice_reply,stage='motive',choice='2'),
+                         'VOICE_ANSWER_COMMITTED')
+        state = self.store.snapshot()
+        self.assertEqual((state.stage,state.answers,state.deferred_choice),
+                         ('review_motive',(),'2'))
+        self.assertIsNone(state.voice_reply)
+        self.assertEqual(self.receive(packet), 'VOICE_REPLAY')
+
+    def test_v8_missing_receipt_offers_text_and_resumes_same_question(self):
+        run = self.start_v8()
+        self.assertEqual(self.receive(self.reply('Oi',event_id='wamid.greeting')), 'GREETING_COMMITTED')
+        for _ in range(3):
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.receive(self.reply('1',button=True)), 'ANSWER_COMMITTED')
+        revision = self.store.snapshot().revision
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.sql("UPDATE nexus_v7_test.outbox SET completed_at=clock_timestamp()-interval '61 seconds'"
+                 " WHERE run_id=%s AND revision=%s", (run,revision))
+        self.assertEqual(self.send(), 'AUDIO_DELIVERY_UNCONFIRMED')
+        flow = V7PrivateFlow(runtime=SimpleNamespace(config=SimpleNamespace(run_id=run),
+            binding={'clinic_id':CLINIC},sender_digest=DIGEST,
+            pilot=SimpleNamespace(_menu_sender=SimpleNamespace(bind_confirmation_context=lambda _:None))),
+            conversation=self.store,wire=SimpleNamespace(send=self.wire,media_permitted=lambda _:True))
+        self.assertEqual(flow.tick_once(), 'ACCEPTED_BY_META')
+        self.assertEqual(flow.tick_once(), 'V8_WAITING_TEXT_FALLBACK')
+        self.assertEqual(self.calls[-1], ('voice_fallback','text'))
+        payload = question_payload(Message('voice_fallback','text',VOICE_FALLBACK_REVISION,VOICE_FALLBACK),
+            recipient=SENDER,clinic_id=CLINIC,conversation_ref=run,digest_key=KEY)
+        token = payload['interactive']['action']['buttons'][0]['reply']['id']
+        event = {'id':'wamid.switch','from':SENDER,'type':'interactive','timestamp':str(int(time.time())),
+                 'interactive':{'type':'button_reply','button_reply':{'id':token}}}
+        value = {'messaging_product':'whatsapp','metadata':{'phone_number_id':'123456'},'messages':[event]}
+        raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
+            {'field':'messages','value':value}]}]}).encode()
+        packet = raw, 'sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+        self.assertEqual(self.receive(packet), 'VOICE_FALLBACK_COMMITTED')
+        self.assertEqual(self.receive(packet), 'VOICE_FALLBACK_REPLAY')
+        self.assertEqual(flow.tick_once(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls[-1], ('motive','text'))
+        self.assertFalse(self.store.snapshot().audio_enabled)
 
     def test_v8_reselected_slot_has_its_own_audio_and_confirmation(self):
         run = self.start_v8()

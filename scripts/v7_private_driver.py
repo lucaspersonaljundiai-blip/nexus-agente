@@ -22,6 +22,7 @@ from .v7_private_question_sender import V7PrivateQuestionSender
 from .v7_private_flow import V7PrivateFlow, briefing
 from .v8_solo_medical_approval import approval_recorded, is_v8_run, record_approval, review_reference
 from .v8_review_audio import narrate_mp3
+from .v8_live_voice import prepare_recognizer
 
 
 def _conversation(runtime):
@@ -34,13 +35,15 @@ def build_flow(runtime, root):
     if type(runtime) is not V6PrivateSoloRuntime or not runtime.config.run_id.startswith('nia-v6-v7-'):
         raise PermissionError('New bound V7 runtime required')
     conversation = _conversation(runtime)
+    model_path = None
     if is_v8_run(runtime.config.run_id):
         with closing(runtime.connect()) as conn, conn.cursor() as cur:
             cur.execute('SELECT 1 FROM nexus_v7_test.medical_approvals LIMIT 0')
             cur.execute('SELECT delivery_state FROM nexus_v7_test.outbox LIMIT 0')
             cur.execute('SELECT v8_previous_selections FROM nexus_v6_test.offers LIMIT 0')
         narrate_mp3('Teste local da voz da NIA.')
-    wire = V7PrivateQuestionSender(runtime=runtime,root=root,enabled=True)
+        model_path = prepare_recognizer()
+    wire = V7PrivateQuestionSender(runtime=runtime,root=root,model_path=model_path,enabled=True)
     # Complete the upload check before START or the first patient message.
     for asset in (wire.image,*wire.audios.values()):
         wire._media_id(asset)
@@ -65,13 +68,15 @@ def drive(flow, *, sleep=time.sleep, emit=print):
         if result == 'V7_COMPLETE':
             return 'V7_COMPLETE_META_ACCEPTED'
         if result in ('WAITING_OR_HELD','WAITING_AUDIO_DELIVERY','V7_WAITING_SELECTION','V7_WAITING_CONFIRMATION',
-                      'V8_WAITING_MEDICAL_APPROVAL'):
+                      'V8_WAITING_MEDICAL_APPROVAL','V8_WAITING_TEXT_FALLBACK'):
             # A reply may already have advanced the conversation since tick_once().
             if result == 'WAITING_OR_HELD' and flow.conversation.snapshot().stage in ('held', 'stopped', 'human'):
                 return 'V7_INTAKE_HELD_NO_RETRY'
             sleep(2)
         # The last answer can commit between tick_once's snapshot and send_next.
-        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED','BOOKING_VERIFIED','READY','REVIEW_REPLACED'):
+        elif result not in ('ACCEPTED_BY_META','V7_BOOKING_PHASE_ACCEPTED','BOOKING_VERIFIED','READY','REVIEW_REPLACED',
+                            'VOICE_ANSWER_COMMITTED','VOICE_REPROMPTED','VOICE_SUPERSEDED',
+                            'VOICE_FALLBACK_COMMITTED','V8_WELCOME_ADVANCED'):
             return 'V7_PHASE_HELD_NO_RETRY'
     return 'V7_TEST_WINDOW_ENDED'
 
@@ -159,6 +164,10 @@ def stop_once(env,config,binding,*,policy_revision=None):
             if row[:3]!=(config.opens_at,config.closes_at,config.authority_until):raise ValueError()
             cur.execute("UPDATE nexus_v6_test.runs SET fence_state='HOLD',relay_enabled=FALSE WHERE run_id=%s AND fence_state<>'CLOSED'",
                         (config.run_id,))
+            if is_v8_run(config.run_id):
+                cur.execute("UPDATE nexus_v7_test.conversations SET state_json=state_json-'voice_reply' "
+                            "WHERE run_id=%s AND clinic_id=%s AND state_json->>'voice_reply' IS NOT NULL",
+                            (config.run_id,binding['clinic_id']))
             cur.execute('SELECT revision,create_authorized FROM nexus_v6_google_write_policy_v1.policies WHERE binding_hash=%s FOR UPDATE',(locator,))
             policy=cur.fetchone()
             if policy is None:raise ValueError()

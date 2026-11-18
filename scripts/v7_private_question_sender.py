@@ -12,16 +12,18 @@ from .v7_question_payload import question_payload
 from .v7_reviewed_media import ReviewedAsset, load_audio_release
 from .v8_solo_medical_approval import is_v8_run
 from .v8_review_audio import narrate_mp3
+from .v8_live_voice import answer_choice, download_voice, transcribe
 
 
 class V7PrivateQuestionSender:
-    def __init__(self, *, runtime, root, enabled=False):
+    def __init__(self, *, runtime, root, model_path=None, enabled=False):
         from .v6_private_pilot_runtime import V6PrivateSoloRuntime
         from .v6_welcome_assets import load_welcome_assets
         from nexus_integrado.nexus_adaptacao.nia_welcome_image import MetaImageTransport
         if type(runtime) is not V6PrivateSoloRuntime or enabled is not True:
             raise PermissionError('Private V7 sender unavailable')
         self.runtime = runtime
+        self.model_path = model_path
         self.audios = load_audio_release(root)
         image, _ = load_welcome_assets(root)
         self.image = ReviewedAsset('welcome','image',
@@ -53,17 +55,27 @@ class V7PrivateQuestionSender:
         try:
             if self.runtime.authority.current() is not True:
                 return False
-            if self._review_audio(message):
+            if self._synthetic_audio(message):
                 return type(message.text) is str and bool(message.text.strip()) and len(message.text)<=900
             self._media_id(self._asset(message))
             return True
         except Exception:
             return False
 
-    def _review_audio(self, message):
+    def _synthetic_audio(self, message):
         return (type(message) is Message and message.kind=='audio'
                 and is_v8_run(self.runtime.config.run_id)
-                and (message.stage=='slot_review' or message.stage.startswith('review_')))
+                and bool(message.text))
+
+    def recognize(self, reply, *, stage):
+        if self.model_path is None or not self.runtime.authority.current():
+            return None
+        try:
+            audio = download_voice(reply, token=self.runtime.env['NEXUS_V6_META_ACCESS_TOKEN'])
+            return answer_choice(stage, transcribe(audio, model_path=self.model_path, stage=stage))
+        except Exception:
+            # Never log a participant's message ID, raw audio, or transcription.
+            return None
 
     def send(self, message):
         from nexus_integrado.nexus_adaptacao.nia_audio import GraphResult
@@ -82,7 +94,7 @@ class V7PrivateQuestionSender:
                 if len(data)>8192:
                     return 'rejected',None
                 result = self.wire._post('messages',data,'application/json',upload=False)
-            elif self._review_audio(message):
+            elif self._synthetic_audio(message):
                 upload = self.wire.upload_mp3(narrate_mp3(message.text))
                 if type(upload) is not GraphResult or upload.state != 'accepted':
                     return (upload.state if type(upload) is GraphResult else 'unknown'), None

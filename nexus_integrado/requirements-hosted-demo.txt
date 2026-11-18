@@ -10,3 +10,5 @@ cryptography==50.0.2
 # Local pt-BR narration for the isolated V8 pilot.
 espeakng-loader==0.2.4
 lameenc==1.9.0
+av==16.1.0
+pywhispercpp==1.5.1

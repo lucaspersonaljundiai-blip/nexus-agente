@@ -1,5 +1,5 @@
 """V7 step-by-step conversation; pure transitions, no provider authority."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import re
 from .v6_intake_sequence import QUESTIONS
 
@@ -8,6 +8,7 @@ WELCOME = ('Olá! Eu sou a NIA, assistente virtual. Vamos fazer um agendamento '
 WELCOME_V8 = WELCOME + ' Sua consulta só será confirmada depois que o profissional aceitar o pedido.'
 MODE_PROMPT = ('Sua consulta só será confirmada depois que o profissional aceitar o pedido. '
                'Você prefere ser atendido por voz ou por texto?')
+VOICE_RETRY = 'Não consegui entender seu áudio. Pode tentar de novo ou tocar numa das opções.'
 QUESTION_LABELS = {'motive':('Avaliação','Limpeza','Revisão'),
                    'visit':('Primeira consulta','Retorno'),
                    'exams':('Sim','Não','Não sei'),
@@ -38,6 +39,21 @@ def review_text(stage, choice):
 
 
 @dataclass(frozen=True)
+class VoiceReply:
+    event_digest: str = field(repr=False)
+    media_id: str = field(repr=False)
+    media_sha256: str = field(repr=False)
+    prompt_revision: int
+
+    def __post_init__(self):
+        if (not re.fullmatch(r'[0-9a-f]{64}', self.event_digest)
+                or not re.fullmatch(r'[0-9]{5,40}', self.media_id)
+                or not re.fullmatch(r'[A-Fa-f0-9]{64}|[A-Za-z0-9+/]{43}=', self.media_sha256)
+                or type(self.prompt_revision) is not int or self.prompt_revision < 0):
+            raise ValueError('Invalid voice reply')
+
+
+@dataclass(frozen=True)
 class Conversation:
     stage: str = 'welcome'
     phase: str = 'image'
@@ -47,6 +63,9 @@ class Conversation:
     deferred_choice: str | None = None
     answers: tuple = ()
     greeting_digest: str | None = None
+    voice_reply: VoiceReply | None = field(default=None, repr=False)
+    last_voice_digest: str | None = field(default=None, repr=False)
+    voice_retry: bool = False
 
     @property
     def ready(self):
@@ -73,12 +92,18 @@ def pending(state, *, welcome=WELCOME):
     if state.stage == 'mode' and state.phase == 'text':
         return Message('mode', 'text', state.revision, MODE_PROMPT)
     if state.stage.startswith('review_') and state.phase in ('audio', 'text'):
+        text = review_text(state.stage, state.deferred_choice)
+        if state.phase == 'audio' and state.voice_retry:
+            text = VOICE_RETRY + ' ' + text
         return Message(state.stage, state.phase, state.revision,
-                       review_text(state.stage, state.deferred_choice))
+                       text)
     if state.stage not in QUESTIONS or state.phase not in ('text', 'audio'):
         raise ValueError('Unknown question phase')
-    return Message(state.stage, state.phase, state.revision,
-                   QUESTIONS[state.stage][0] if state.phase == 'text' else '')
+    question = QUESTIONS[state.stage][0]
+    text = question if state.phase == 'text' else ''
+    if state.phase == 'audio' and state.voice_retry:
+        text = VOICE_RETRY + ' ' + question
+    return Message(state.stage, state.phase, state.revision, text)
 
 
 def _advance(state, choice, *, audio_first=False):
@@ -96,9 +121,10 @@ def _advance(state, choice, *, audio_first=False):
 def acknowledge(state, *, revision, outcome, audio_first=False):
     if type(revision) is not int or revision != state.revision or pending(state) is None:
         return state
-    if outcome != 'accepted':
+    if outcome != 'accepted' and not (
+            outcome == 'rejected' and audio_first and state.phase == 'audio'):
         return replace(state, stage='held', phase='text', revision=state.revision + 1,
-                       deferred_choice=None)
+                       deferred_choice=None, voice_reply=None, voice_retry=False)
     if audio_first:
         if state.stage == 'welcome':
             if state.phase == 'image':
@@ -130,6 +156,8 @@ def answer(state, *, prompt_revision, choice, audio_first=False):
             or type(choice) is not str
             or choice not in tuple(str(i+1) for i in range(len(prompt_labels(state.stage))))):
         return state
+    if audio_first:
+        state = replace(state, voice_reply=None, voice_retry=False)
     if state.stage == 'mode':
         if not audio_first or state.phase != 'waiting':
             return state
@@ -157,7 +185,8 @@ def answer(state, *, prompt_revision, choice, audio_first=False):
 
 def stop(state, *, human=False):
     return replace(state, stage='human' if human else 'stopped', phase='text',
-                   revision=state.revision + 1, prompt_revision=None, deferred_choice=None)
+                   revision=state.revision + 1, prompt_revision=None, deferred_choice=None,
+                   voice_reply=None, voice_retry=False)
 
 
 def to_dict(state):
@@ -166,13 +195,24 @@ def to_dict(state):
 
 
 def from_dict(data):
-    if type(data) is not dict or set(data) | {'greeting_digest'} != set(Conversation.__dataclass_fields__):
+    optional = {'greeting_digest', 'voice_reply', 'last_voice_digest', 'voice_retry'}
+    if type(data) is not dict or set(data) | optional != set(Conversation.__dataclass_fields__):
         raise ValueError('Invalid persisted conversation')
     data = dict(data)
     data['answers'] = tuple(tuple(row) for row in data['answers'])
+    if data.get('voice_reply') is not None:
+        data['voice_reply'] = VoiceReply(**data['voice_reply'])
     state = Conversation(**data)
     if (type(state.revision) is not int or state.revision < 0
             or type(state.audio_enabled) is not bool
+            or type(state.voice_retry) is not bool
+            or state.last_voice_digest is not None and (
+                type(state.last_voice_digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', state.last_voice_digest))
+            or state.voice_reply is not None and not (
+                state.audio_enabled
+                and (state.phase == 'waiting' and state.prompt_revision == state.voice_reply.prompt_revision
+                     or state.phase == 'text' and state.revision == state.voice_reply.prompt_revision)
+                and prompt_labels(state.stage))
             or state.greeting_digest is not None and (
                 type(state.greeting_digest) is not str or not re.fullmatch(r'[0-9a-f]{64}',state.greeting_digest))
             or state.prompt_revision is not None and (

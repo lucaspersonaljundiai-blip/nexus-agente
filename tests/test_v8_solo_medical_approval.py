@@ -19,6 +19,8 @@ class SoloMedicalApprovalTests(unittest.TestCase):
         self.offer = SimpleNamespace(
             state='CONFIRMED', selected_slot='slot-1', confirmation_event_digest='a' * 64,
             offer=SimpleNamespace(run_id=self.run_id, offer_ref='offer-1', clinic_id='clinic',
+                                  options=(('slot-1','2026-11-18T14:00:00+00:00'),
+                                           ('slot-2','2026-11-19T15:30:00+00:00')),
                                   sender_digest='b' * 64, expires_at=self.now + timedelta(minutes=1)),
         )
         self.flow = V7PrivateFlow.__new__(V7PrivateFlow)
@@ -131,3 +133,26 @@ class SoloMedicalApprovalTests(unittest.TestCase):
             self.assertEqual(self.flow.tick_once(), 'BOOKING')
         self.flow.runtime.tick_once.assert_called_once_with()
         self.flow.conversation.auxiliary_audio_delivery.assert_not_called()
+
+    def test_closing_messages_wait_for_their_audio_and_use_the_confirmed_slot(self):
+        accepted = {'lookup_audio','lookup_text'}
+        self.flow.conversation.auxiliary_state.side_effect = lambda phase: (
+            'ACCEPTED' if phase in accepted else None)
+        self.assertEqual(self.flow.tick_once(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.flow._auxiliary.call_args.args[0], 'approval_pending_audio')
+        accepted.add('approval_pending_audio')
+        self.flow.conversation.auxiliary_audio_delivery.return_value = 'WAITING_AUDIO_DELIVERY'
+        self.assertEqual(self.flow.tick_once(), 'WAITING_AUDIO_DELIVERY')
+        self.flow.conversation.auxiliary_audio_delivery.return_value = 'DELIVERED'
+        self.assertEqual(self.flow.tick_once(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.flow._auxiliary.call_args.args[0], 'approval_pending')
+        accepted.add('approval_pending')
+        receipt = self.flow.runtime.pilot._menu_sender._outbox.receipt_available
+        self.offer.selected_slot = 'slot-2'
+        with patch('scripts.v7_private_flow.approval_recorded', return_value=True):
+            self.assertEqual(self.flow.tick_once(), 'BOOKING')
+            receipt.return_value = True
+            self.assertEqual(self.flow.tick_once(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.flow._auxiliary.call_args.args[0], 'confirmed_audio')
+        self.assertIn('19 de novembro de 2026, ao meio-dia e 30 minutos',
+                      self.flow._auxiliary.call_args.kwargs['speech'])
