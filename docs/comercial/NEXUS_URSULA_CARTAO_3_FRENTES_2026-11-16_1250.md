@@ -87,6 +87,11 @@ A [página oficial de contato](https://dentalworld.com.br/fale-conosco) indica o
 
 
 
+### A02 Planemp — detalhe de localização para Úrsula (18/11/2026, 03h53 BRT) <!-- ORACULO-URSULA-A02-CEP-20261118-0353 -->
+**Somente preparação; A02 continua suplente e a fila principal A01 → R10 → C01 não muda.** A [página atual de contato](https://planemp.com.br/contato/) publica WhatsApp **(11) 96853-6468**, fixo **(11) 4521-6648**, `contato@planemp.com.br` e endereço **Rua Abílio Figueiredo, 92, conjuntos 81/82, Anhangabaú, Jundiaí (CEP informado: 13208-140)**. Há divergência de CEP em [material próprio de 2025](https://planemp.com.br/wp-content/uploads/2025/02/Informativo-Mensal-40-Planemp.pdf) (**13208-761**) e referência de rua anterior em material de 2021; **não organizar visita nem enviar correspondência sem confirmar o CEP diretamente**. O canal é da empresa, não necessariamente de Dário Letang; não afirmar que ele lê o WhatsApp.
+
+**WhatsApp se autorizado individualmente, NÃO ENVIADO:** “Olá, equipe Planemp! Sou Úrsula, do Projeto NEXUS, em Jundiaí. Vimos no site que vocês atendem o setor médico-odontológico. Poderiam encaminhar duas perguntas breves sobre desafios gerais de agenda e atendimento a quem conhece a rotina de clínicas? Não solicitamos dados de clientes ou pacientes; se não for adequado, não insistiremos.” **Se aceitarem:** (1) “Vocês têm experiência com quem administra clínicas odontológicas?” (2) “Sem identificar terceiros, qual é um desafio recorrente de agenda ou recepção?” **Ligação só após WhatsApp real autorizado + 2 dias úteis completos sem resposta/recusa + autorização de ligação específica; 20/11 não conta.**
+
 ## Suplentes locais requalificados — 17/11/2026, 07h53 BRT (somente PREPARAÇÃO) <!-- ORACULO-20261117-0753-REFORCO-A02-A03-R01 -->
 [**Diligência documental R01/A02/A03/C02 + auditoria Gmail dos 50**](NEXUS_ORACULO_REQUALIFICACAO_A02_A03_R01_C02_GMAIL50_2026-11-17_0753.md). **A fila principal A01 → R10 → C01 NÃO muda.**
 
