@@ -65,7 +65,10 @@ def connect_v6_write(dsn):
                             for permission in ('SELECT',)}
                 expected.update((table, 'INSERT') for table in ('conversations', 'outbox', 'inbox'))
                 expected.update((table, 'UPDATE') for table in ('conversations', 'outbox'))
-                if set(cur.fetchall()) != expected:
+                # V8 adds only read access to the operator-recorded approval.
+                # Existing V7 deployments without the new table remain valid.
+                granted = set(cur.fetchall())
+                if granted - {('medical_approvals', 'SELECT')} != expected:
                     raise ValueError()
             for schema in ('nexus_v6_google_write_oauth_v1', 'nexus_v6_google_write_policy_v1'):
                 cur.execute('SELECT pg_get_userbyid(nspowner)<>current_user, '

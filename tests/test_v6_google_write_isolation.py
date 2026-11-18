@@ -132,6 +132,7 @@ class ConfigurationTests(unittest.TestCase):
             closed = False
             legacy_access = False
             write_policy_mutable = False
+            approval_privileges = ()
             def cursor(self): return self
             def __enter__(self): return self
             def __exit__(self, *args): pass
@@ -139,13 +140,22 @@ class ConfigurationTests(unittest.TestCase):
                 if 'rolsuper' in sql:
                     self.row = (DATABASE, ROLE, ROLE, False, False, False, False)
                 elif 'pg_auth_members' in sql: self.row = (False,)
-                elif "nspname LIKE 'nexus_%'" in sql: self.row = (self.legacy_access,)
+                elif "nspname LIKE 'nexus_%'" in sql:
+                    self.rows = ([('nexus_legacy',)] if self.legacy_access else
+                                 [('nexus_v7_test',)] if self.approval_privileges else [])
+                elif "'nexus_v7_test','CREATE'" in sql: self.row = (False,)
                 elif 'FROM pg_namespace' in sql: self.row = (True, True, False)
+                elif 'p.name' in sql:
+                    self.rows = [(t, 'SELECT') for t in ('conversations', 'outbox', 'inbox', 'media_assets')]
+                    self.rows += [(t, 'INSERT') for t in ('conversations', 'outbox', 'inbox')]
+                    self.rows += [(t, 'UPDATE') for t in ('conversations', 'outbox')]
+                    self.rows += [('medical_approvals', p) for p in self.approval_privileges]
                 elif 'FROM pg_class' in sql:
                     mutable = '.policies' not in params[0] or self.write_policy_mutable
                     self.row = (True, True, mutable, mutable, False, False, False, False)
                 else: raise AssertionError(sql)
             def fetchone(self): return self.row
+            def fetchall(self): return self.rows
             def rollback(self): pass
             def close(self): self.closed = True
         dsn = f'postgresql://{ROLE}:synthetic@{HOST}/{DATABASE}'
@@ -158,6 +168,15 @@ class ConfigurationTests(unittest.TestCase):
                 with patch('nexus_adaptacao.google_service_scram_pg.connect_service', return_value=db):
                     with self.assertRaises(ValueError): connect_v6_write(dsn)
                     self.assertTrue(db.closed)
+            db = Connection()
+            db.approval_privileges = ('SELECT',)
+            with patch('nexus_adaptacao.google_service_scram_pg.connect_service', return_value=db):
+                self.assertIs(connect_v6_write(dsn), db)
+            db = Connection()
+            db.approval_privileges = ('SELECT', 'UPDATE')
+            with patch('nexus_adaptacao.google_service_scram_pg.connect_service', return_value=db):
+                with self.assertRaises(ValueError): connect_v6_write(dsn)
+                self.assertTrue(db.closed)
 
     def test_v6_factory_requires_its_dsn_before_io(self):
         from nexus_adaptacao.google_write_enrollment_runtime import build_write_enrollment_application
