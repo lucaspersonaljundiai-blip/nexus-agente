@@ -286,6 +286,25 @@ class ChoiceEvidenceTests(unittest.TestCase):
         self.assertEqual(inspect(packet(*entries))["classification"],
                          "NO_CONTRADICTION_ON_DECLARED_FIELDS")
 
+    def test_selection_rejects_unsanitized_choice_without_echo(self):
+        # Sanitized button-code evidence must not accept free text or PII.
+        for choice in ("patient@example.com", "hora 14:00", "🦷", "x" * 129):
+            with self.subTest(choice_type=type(choice).__name__, length=len(choice)):
+                result = inspect(self.with_choice("selection", choice))
+                self.assertEqual(result["classification"], "INCOMPLETE")
+                self.assertIn("selection_choice_missing_or_invalid",
+                              result["missing_evidence"])
+                self.assertNotIn(choice, json.dumps(result))
+                self.assertFalse(result["v7_homologated"])
+
+    def test_selection_accepts_opaque_sanitized_button_codes(self):
+        for choice in ("slot-a", "slot_button_2", "X" * 128):
+            with self.subTest(length=len(choice)):
+                result = inspect(self.with_choice("selection", choice))
+                self.assertEqual(result["classification"],
+                                 "NO_CONTRADICTION_ON_DECLARED_FIELDS")
+                self.assertFalse(result["v7_homologated"])
+
     def test_cli_missing_choice_exits_nonzero_without_private_echo(self):
         entries = basic()
         next(e for e in entries if e["stage"] == "visit_answer").pop("choice")
