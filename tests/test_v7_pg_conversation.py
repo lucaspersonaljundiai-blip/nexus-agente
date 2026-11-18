@@ -161,7 +161,7 @@ class PgConversationTests(unittest.TestCase):
         def send_pair(stage):
             revision = self.store.snapshot().revision
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
-            self.assertEqual(status('wamid.prompt2'), 'STATUS_COMMITTED')  # the welcome
+            self.assertEqual(status('wamid.prompt1'), 'STATUS_COMMITTED')  # the welcome
             self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
             self.assertEqual(status(f'wamid.prompt{revision}'), 'STATUS_COMMITTED')
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
@@ -181,15 +181,23 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().answers, (('motive','revisao_ficticia'),))
         self.assertEqual(self.store.snapshot().stage, 'visit')
 
-    def open_mode_question(self):
+    def send_opening_audio(self):
         self.start_v8()
         self.assertEqual(self.send(), 'WAITING_OR_HELD')
         greeting = self.reply('Oi', event_id='wamid.greeting')
         self.assertEqual(self.receive(greeting), 'GREETING_COMMITTED')
         self.assertEqual(self.receive(greeting), 'GREETING_REPLAY')
-        for _ in range(3):
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.send(), 'WAITING_AUDIO_DELIVERY')
+        self.assertEqual(self.calls, [('welcome','audio')])
+
+    def open_mode_question(self):
+        self.send_opening_audio()
+        self.assertEqual(self.store.record_audio_delivery((('wamid.prompt1','DELIVERED'),)),
+                         'STATUS_COMMITTED')
+        for _ in range(2):
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
-        self.assertEqual(self.calls, [('welcome','image'), ('welcome','audio'), ('mode','text')])
+        self.assertEqual(self.calls, [('welcome','audio'), ('welcome','image'), ('mode','text')])
         state = self.store.snapshot()
         payload = question_payload(Message('mode','text',state.prompt_revision,MODE_PROMPT),
             recipient=SENDER,clinic_id=CLINIC,conversation_ref=self.store.binding[0],digest_key=KEY)
@@ -198,6 +206,31 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.send(), 'WAITING_OR_HELD')
         self.assertEqual(self.receive(self.reply('Ok', event_id='wamid.unspecified')), 'NOT_COMMITTED')
         self.assertEqual(self.store.snapshot(), state)
+
+    def test_v8_quoted_voice_can_choose_mode_before_image_and_buttons(self):
+        self.send_opening_audio()
+        event = {'id':'wamid.mode-by-voice','from':SENDER,'type':'audio',
+                 'timestamp':str(int(time.time())), 'context':{'id':'wamid.prompt1'},
+                 'audio':{'id':'123456','sha256':'a'*43+'=','mime_type':'audio/ogg'}}
+        value = {'messaging_product':'whatsapp','metadata':{'phone_number_id':'123456'},
+                 'messages':[event]}
+        raw = json.dumps({'object':'whatsapp_business_account','entry':[
+            {'changes':[{'field':'messages','value':value}]}]}).encode()
+        signature = 'sha256='+hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+        self.assertEqual(self.receive((raw, signature)), 'VOICE_QUEUED')
+        for _ in range(2):
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        state = self.store.snapshot()
+        self.assertEqual(self.store.resolve_voice(state.voice_reply,stage='mode',choice='1'),
+                         'VOICE_ANSWER_COMMITTED')
+        self.assertEqual((self.store.snapshot().stage,self.store.snapshot().phase), ('motive','audio'))
+
+    def test_v8_initial_audio_failure_holds_image_and_buttons(self):
+        self.send_opening_audio()
+        self.assertEqual(self.store.record_audio_delivery((('wamid.prompt1','FAILED'),)),
+                         'STATUS_COMMITTED')
+        self.assertEqual(self.send(), 'V8_OPENING_AUDIO_HELD')
+        self.assertEqual(self.calls, [('welcome','audio')])
 
     def test_v8_text_preference_has_text_questions_and_reviews(self):
         self.open_mode_question()
@@ -240,10 +273,8 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.receive(packet), 'VOICE_REPLAY')
 
     def test_v8_missing_receipt_offers_text_and_resumes_same_question(self):
-        run = self.start_v8()
-        self.assertEqual(self.receive(self.reply('Oi',event_id='wamid.greeting')), 'GREETING_COMMITTED')
-        for _ in range(3):
-            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.open_mode_question()
+        run = self.store.binding[0]
         self.assertEqual(self.receive(self.reply('1',button=True)), 'ANSWER_COMMITTED')
         revision = self.store.snapshot().revision
         self.assertEqual(self.send(), 'ACCEPTED_BY_META')

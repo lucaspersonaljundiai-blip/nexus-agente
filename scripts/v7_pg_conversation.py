@@ -115,7 +115,7 @@ class V7PgConversation:
         try:
             with self._tx() as cur:
                 self._guard(cur)
-                state = Conversation(audio_enabled=audio_enabled,
+                state = Conversation(audio_enabled=audio_enabled, opening_audio_first=self.audio_first,
                                      phase='waiting' if self.audio_first else 'image')
                 cur.execute('INSERT INTO nexus_v7_test.conversations '
                             '(run_id,clinic_id,sender_digest,state_json) VALUES (%s,%s,%s,%s::jsonb) '
@@ -151,10 +151,14 @@ class V7PgConversation:
                 message = pending(state, welcome=self.welcome)
                 if message is None:
                     return 'READY' if state.ready else 'WAITING_OR_HELD'
-                if (self.audio_first and state.audio_enabled and message.kind == 'text'
-                        and message.stage != 'mode'):
+                opening_image = state.opening_audio_first and message.stage == 'welcome' and message.kind == 'image'
+                paired_text = (self.audio_first and state.audio_enabled and message.kind == 'text'
+                               and (message.stage != 'mode' or state.voice_retry))
+                if opening_image or paired_text:
                     delivery = self._audio_delivery(cur, message.revision - 1, now)
                     if delivery != 'DELIVERED':
+                        if opening_image and delivery != 'WAITING_AUDIO_DELIVERY':
+                            return 'V8_OPENING_AUDIO_HELD'
                         return delivery
                 if message.kind != 'text' and media_permitted(message) is not True:
                     if self.audio_first and message.kind == 'audio':
@@ -164,7 +168,7 @@ class V7PgConversation:
                                     "AND revision=%s AND state='PREPARED'", (*self.binding, message.revision))
                         self._save(cur, acknowledge(state, revision=message.revision,
                             outcome='rejected', audio_first=True))
-                        return 'V8_WELCOME_ADVANCED' if message.stage == 'welcome' else 'AUDIO_DELIVERY_FAILED'
+                        return self._rejected_audio_result(state, message)
                     return 'MEDIA_NOT_VERIFIED'
                 cur.execute("UPDATE nexus_v7_test.outbox SET state='ATTEMPTED',claimed_at=clock_timestamp() "
                             "WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s AND revision=%s "
@@ -205,12 +209,18 @@ class V7PgConversation:
                 self._save(cur, acknowledge(current, revision=message.revision,
                     outcome=outcome, audio_first=self.audio_first))
             if self.audio_first and message.kind == 'audio' and outcome == 'rejected':
-                return 'V8_WELCOME_ADVANCED' if message.stage == 'welcome' else 'AUDIO_DELIVERY_FAILED'
+                return self._rejected_audio_result(current, message)
             return 'ACCEPTED_BY_META' if outcome == 'accepted' else 'HELD_NO_RETRY'
         except Exception:
             # Commit of the claim itself can be unknown even if claimed=False.
             # Next invocation must inspect the durable row; never force retry.
             return 'UNKNOWN_NO_RETRY' if claimed else 'NOT_COMMITTED_OR_UNKNOWN'
+
+    @staticmethod
+    def _rejected_audio_result(state, message):
+        if message.stage == 'welcome':
+            return 'V8_OPENING_AUDIO_HELD' if state.opening_audio_first else 'V8_WELCOME_ADVANCED'
+        return 'AUDIO_DELIVERY_FAILED'
 
     def receive(self, raw, signature, *, app_secret, phone_id, sender):
         """Verify inside the state lock; commit inbox, transition and outbox together."""
@@ -253,7 +263,8 @@ class V7PgConversation:
                         opened = cur.fetchone()
                         if opened is None or not int(opened[0].timestamp()) <= int(timestamp) <= int(now.timestamp())+30:
                             return 'DENIED'
-                        self._save(cur, replace(state, phase='image', revision=state.revision+1,
+                        self._save(cur, replace(state, phase='audio' if state.opening_audio_first else 'image',
+                                                revision=state.revision+1,
                                                 greeting_digest=event_digest))
                         return 'GREETING_COMMITTED'
                     if event.get('type') == 'audio':
@@ -300,16 +311,16 @@ class V7PgConversation:
     def _receive_voice(self, cur, state, event, event_digest, now):
         if event_digest == state.last_voice_digest:
             return 'VOICE_REPLAY'
-        revision = state.revision if state.phase == 'text' else state.prompt_revision
-        if (not state.audio_enabled or state.voice_reply is not None
-                or state.stage == 'mode' or state.phase not in ('text','waiting')
-                or revision is None or not prompt_labels(state.stage)):
+        prompt = state.voice_prompt
+        if prompt is None or state.voice_reply is not None:
             return 'VOICE_IGNORED'
+        stage, revision = prompt
         cur.execute('SELECT provider_id, floor(extract(epoch FROM claimed_at))::bigint, kind '
                     'FROM nexus_v7_test.outbox WHERE run_id=%s AND clinic_id=%s AND sender_digest=%s '
-                    "AND stage=%s AND state='ACCEPTED' AND ((revision=%s AND kind='text') "
-                    "OR (revision=%s AND kind='audio')) ORDER BY revision DESC",
-                    (*self.binding, state.stage, revision, revision-1))
+                    "AND state='ACCEPTED' AND ((stage=%s AND ((revision=%s AND kind='text') "
+                    "OR (revision=%s AND kind='audio'))) OR (%s='mode' AND stage='welcome' "
+                    "AND revision=%s AND kind='audio')) ORDER BY revision DESC",
+                    (*self.binding, stage, revision, revision-1, stage, revision-2))
         rows = cur.fetchall()
         timestamp = event.get('timestamp')
         context = event.get('context', {})
@@ -317,8 +328,11 @@ class V7PgConversation:
                 or type(context) is not dict):
             return 'VOICE_IGNORED'
         quote = context.get('id')
-        row = next((item for item in rows if quote is None or item[0] == quote), None)
-        if row is None or not max(row[1], int(now.timestamp()) - 180) <= int(timestamp) <= int(now.timestamp()):
+        received = int(timestamp)
+        current = int(now.timestamp())
+        row = next((item for item in rows if (quote is None or item[0] == quote)
+                    and max(item[1], current - 180) <= received <= current), None)
+        if row is None:
             return 'VOICE_IGNORED'
         audio = event.get('audio')
         if (type(audio) is not dict or type(audio.get('mime_type')) is not str
