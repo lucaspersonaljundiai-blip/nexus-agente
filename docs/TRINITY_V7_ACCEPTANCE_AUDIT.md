@@ -1,3 +1,15 @@
+## Trinity — 18/11/2026 ~07h BRT | evidência de entrega da imagem e confirmação ao paciente
+
+**Bloqueio independente:** na versão anterior, somente as etapas `*_audio` avaliavam o status de entrega. Um recibo sintético com `presentation_image` ou `patient_confirmation` em `outcome=observed`, mas com `delivery_status` ausente, `accepted` ou `failed`, podia ser rotulado como sem contradição — sem nenhuma advertência de que a entrega da imagem/confirmacão não fora atestada. Isto é uma **lacuna de QA em declarações offline**, não comprovação de falha Meta ou de mensagem real não recebida.
+
+**Patch limitado à PR #301 DRAFT:** `OUTBOUND_DELIVERY_STAGES=("presentation_image","patient_confirmation")`; para essas duas etapas observadas, `delivered` mantém a classificação anterior mas **é só declaração não autenticada**, `accepted`/ausente gera `REVIEW_REQUIRED` + `<stage>_delivery_unverified`, `failed` gera `REVIEW_REQUIRED` + `<stage>_delivery_failed`, valores inválidos geram `INCONSISTENT/invalid_outbound_delivery_status`. Etapas incompletas continuam com maior prioridade (`INCOMPLETE`). Nenhuma informação bruta é impressa. As quatro fixtures fictícias da suíte existente agora declaram `delivered` nessas etapas; 8 novos testes de regressão publicados em `tests/test_trinity_outbound_delivery.py`.
+
+**Validação desta alteração:** código e fixtures publicados na branch exclusiva, leitura de fonte/revisão de contrato; **a nova suíte integrada e GitHub Actions do novo HEAD ainda precisam de execução** antes de afirmar PASS. O histórico **62/62 PASS é do HEAD anterior `af80fb2c`**, não prova o patch atual. Revisor deve executar `python -m compileall -q tools tests` e `python -m unittest discover -s tests -p 'test_*.py' -v` no checkout da PR. Manter `v7_homologated=false`, sem novos gates de START/M0.
+
+**P0 operacional externo:** Skynet/NEO seguem donos de inbound assinado, CI V7 PostgreSQL e recibos reais correlacionados de WhatsApp/PG/Calendar/STOP na PR #300. Morpheus não afetado. Nenhum merge, deploy, mensagem a paciente, criação de evento, mudança de credencial, produção ou gasto pela Trinity.
+
+---
+
 ## Trinity — 18/11/2026 ~06h BRT | suíte integrada do auditor executada em checkout isolado (62/62 PASS)
 
 **Pendência encerrada nesta rodada:** os 9 testes de `slot_ref` e os 5 de prioridade de evidência haviam sido *publicados, mas não executados no módulo original*. A partir dos arquivos do HEAD anterior `46784ae9c43a238324e2e598f6abf3a17e354d85`, reconstruí seis arquivos Python byte a byte em diretório isolado e confirmei seus Git blob SHA: auditor `ddb55b0c`; suíte principal `d678fb05`; slot `22b39c0e`; prioridade `e6822848`; questão condicional `7554edd5`; exames `d59d0384`. Todos coincidem com GitHub.
