@@ -35,14 +35,15 @@ jobs:
             sudo apt-get install -y -qq --no-install-recommends espeak-ng ffmpeg
           fi
           cmake -S whisper-src -B "$RUNNER_TEMP/whisper-build" -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF
-          cmake --build "$RUNNER_TEMP/whisper-build" --target whisper-cli --parallel 3
+          cmake --build "$RUNNER_TEMP/whisper-build" --target whisper-cli quantize --parallel 3
           echo "$RUNNER_TEMP/whisper-build/bin" >> "$GITHUB_PATH"
       - name: Obter modelo multilíngue e verificar integridade
         run: |
           cd "$RUNNER_TEMP"
           curl -fLsS --retry 3 --max-time 180 -o ggml-small.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
           echo '55356645c2b361a969dfd0ef2c5a50d530afd8d5  ggml-small.bin' | sha1sum --check
+          "$RUNNER_TEMP/whisper-build/bin/quantize" ggml-small.bin ggml-small-q5_1.bin q5_1
       - name: Reconhecer nota de voz sintética na triagem
         run: |
-          export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-small.bin"
+          export NEXUS_V8_MODELO_WHISPER="$RUNNER_TEMP/ggml-small-q5_1.bin"
           /usr/bin/time -f 'Pico de memória (KiB): %M' python3 -m unittest discover -s tests -p 'test_v8_*.py' -v
