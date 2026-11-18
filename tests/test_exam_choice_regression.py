@@ -24,6 +24,10 @@ def fixture(*, exam_choice='2', exam_kind=False, kind_choice='1'):
             event['choice'] = '1'
         if stage == 'visit_answer':
             event['choice'] = '2'
+        if stage == 'selection':
+            event['choice'] = 'slot-a'
+        if stage == 'confirmation':
+            event['choice'] = 'confirmar'
         if stage == 'exams_answer':
             if exam_choice is not None:
                 event['choice'] = exam_choice
@@ -58,6 +62,27 @@ class ExamChoiceRegression(unittest.TestCase):
         result = inspect(fixture(exam_choice='sim', exam_kind=True, kind_choice='1'))
         self.assertEqual(result['classification'], 'NO_CONTRADICTION_ON_DECLARED_FIELDS')
         self.assertFalse(result['v7_homologated'])
+
+    def test_selection_without_explicit_choice_is_incomplete(self):
+        data = fixture()
+        next(e for e in data['events'] if e['stage'] == 'selection').pop('choice')
+        result = inspect(data)
+        self.assertEqual(result['classification'], 'INCOMPLETE')
+        self.assertIn('selection_choice_missing_or_invalid', result['missing_evidence'])
+
+    def test_confirmation_without_explicit_choice_is_incomplete(self):
+        data = fixture()
+        next(e for e in data['events'] if e['stage'] == 'confirmation').pop('choice')
+        result = inspect(data)
+        self.assertEqual(result['classification'], 'INCOMPLETE')
+        self.assertIn('confirmation_choice_missing_or_invalid', result['missing_evidence'])
+
+    def test_negative_confirmation_is_not_second_click(self):
+        data = fixture()
+        next(e for e in data['events'] if e['stage'] == 'confirmation')['choice'] = 'não'
+        result = inspect(data)
+        self.assertEqual(result['classification'], 'INCOMPLETE')
+        self.assertIn('confirmation_choice_missing_or_invalid', result['missing_evidence'])
 
     def test_invalid_nested_choice_cli_nonzero_without_echo(self):
         data = fixture(exam_choice={'patient': 'DO_NOT_ECHO'})
