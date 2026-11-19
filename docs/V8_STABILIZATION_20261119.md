@@ -1,5 +1,50 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Publicação e preparação confirmadas — 19/11, 11h14 de Brasília
+
+O estado atual está nesta seção; as seções seguintes preservam o histórico.
+A aplicação publicada é o commit aaf81d6a85f085b5db6744b052ea10502c828f4b,
+com a abertura gravada, fallback gravado e mecanismo de retomada privada.
+
+- Worker nexus-admin-terminal-temporario: deploy dep-dbvg3bbm8hqs739sstl0,
+  LIVE em 19/11 às 14h03min59s UTC (11h03min59s Brasília).
+- Receptor nexus-v6-standby-teste: deploy dep-dbvg4h3l550s739m6nog,
+  LIVE às 14h06min42s UTC (11h06min42s Brasília).
+- Ambos receberam exatamente esse SHA. O vínculo do receptor permaneceu na
+  rodada encerrada anterior; não se iniciou um atendimento pela publicação.
+- A migration v8_resume.sql foi aplicada uma única vez pelo owner, com COMMIT
+  confirmado. Foram verificados SELECT+INSERT somente para o runtime e zero
+  linhas na proveniência. Uma conexão real pela validação de runtime publicada
+  passou depois da migration.
+- O uploader V8 confirmou todos os 12 ativos: imagem e 11 áudios. Onze
+  retornaram EXISTING_READY, incluindo a abertura aprovada; o fallback de voz
+  retornou READY. Resultado final: V8_APPROVED_ASSETS_READY 12 e
+  WHATSAPP_MESSAGES_SENT 0.
+- READ posterior confirmou a origem real elegível, revisão 21 e hash canônico
+  ae62661d7780591ea2178776614192ce5e4d3bbd33a07ea52fda40a38d8ff2b9 inalterado.
+  As duas gravações estavam READY, com os tamanhos e hashes aprovados.
+  Permaneciam zero rodadas ativas, zero retomadas, CREATE=false e refresh=false.
+
+Esta etapa não transferiu respostas, não enviou mensagem e não criou evento.
+A continuação está preparada, mas ainda não foi executada no WhatsApp. Deve
+preservar a escolha Por texto e avançar do questionário concluído para a
+consulta de disponibilidade. A confirmação do agendamento continua dependendo
+do aceite do profissional.
+
+Antes de iniciar, coordenar a interação imediata com Lucas: a janela atual
+continua limitada a 20 minutos desde sua abertura, a oferta dura cinco minutos,
+e esta versão consome a origem uma única vez no COMMIT da transferência. Não
+iniciar outra espera ociosa nem fabricar interações para concluir o teste.
+Preparar uma nova rodada pelo procedimento original, conferir/renovar a
+credencial Google pelo módulo original quando necessário, atualizar somente o
+novo vínculo de teste e executar a retomada com o descritor exato. A origem
+CLOSED permanece preservada; não reutilizar o helper da rodada antiga.
+
+Continuam pendentes DIA→HORÁRIO em etapas, seleção/confirmação de horário por
+voz, timbre aprovado nas falas dinâmicas, operação contínua e briefing T−10.
+O bloqueio de filtro encontrado na tentativa do módulo DIA→HORÁRIO não foi
+contornado. O estado LIVE dos serviços não é prova de agendamento concluído.
+
 ## Correções preparadas e comprovadas no banco — 19/11, 11h de Brasília
 
 A abertura aprovada com volume reduzido e a gravação de incompreensão foram
@@ -27,8 +72,8 @@ O ajuste posterior que remove o aviso duplicado passou em 21 testes dirigidos.
 READ da origem real nia-v6-v7-v8-20261119123938 confirmou elegibilidade,
 revisão 21 e hash ae62661d7780591ea2178776614192ce5e4d3bbd33a07ea52fda40a38d8ff2b9.
 Não houve transferência real, nova rodada, mensagem ou agendamento nesta etapa.
-A configuração efetiva dos serviços ainda precisa receber a correção testada;
-registrar separadamente o deploy, a migration e a preparação das novas mídias.
+Nesse ponto, deploy, migration e preparação de mídia ainda estavam pendentes.
+Sua execução posterior está comprovada na seção de estado atual acima.
 
 A tentativa do módulo DIA→HORÁRIO/voz recebeu aviso de filtro de conteúdo
 sem motivo específico. Não se repetiu a tentativa por outro agente ou rota.

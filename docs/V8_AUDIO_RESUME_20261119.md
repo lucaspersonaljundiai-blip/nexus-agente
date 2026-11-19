@@ -81,3 +81,27 @@ Seleção de dia e horário em duas etapas, escolha de horário por voz, timbre
 das revisões dinâmicas, operação contínua e briefing automático T−10 continuam
 pendentes. A tentativa do novo módulo dia/horário recebeu bloqueio de filtro
 de conteúdo sem motivo específico; não foi repetida por outro agente ou rota.
+
+## Publicação observada
+
+O commit aaf81d6a85f085b5db6744b052ea10502c828f4b está LIVE nos dois serviços
+existentes: worker às 11h03min59s e receptor às 11h06min42s de Brasília, em
+19/11/2026. O registro de estabilização contém os identificadores dos deploys.
+
+A migration de retomada recebeu COMMIT confirmado, sem rodadas ativas. A
+conexão real do runtime passou com SELECT+INSERT somente na proveniência.
+O uploader V8 confirmou os 12 ativos (imagem e 11 áudios); onze já estavam
+prontos, incluindo a abertura aprovada, e somente o fallback exigiu novo upload.
+Nenhuma mensagem WhatsApp foi enviada por esse comando.
+
+A leitura posterior do estado publicado confirmou elegibilidade e hash original
+inalterados, ambas as gravações READY, nenhuma retomada consumida e nenhuma
+rodada ativa. CREATE e refresh continuaram desautorizados. A etapa de horários
+não foi executada nesta publicação, e nenhuma reserva foi criada.
+
+A próxima rodada preserva Por texto. Precisa de interação imediata: a janela
+continua contando desde a abertura e a transferência consome a origem no seu
+COMMIT, antes do aviso. Não há encadeamento ou repetição automática da retomada
+se uma falha posterior ocorrer. A oferta atual dura cinco minutos; coordenar o
+teste antes de abrir a rodada e revalidar as credenciais pelo fluxo original.
+
