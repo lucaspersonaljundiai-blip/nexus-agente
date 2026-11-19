@@ -1,5 +1,56 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Resultado real e mensagem pedida por Lucas — 10h06–10h13 de Brasília
+
+A rodada nia-v6-v7-v8-20261119123938 recebeu uma interação real. Na leitura
+das 13h05min38s UTC, greeting_seen=true e a conversa havia avançado até
+exams/text, revisão 13. O áudio de abertura estava ACCEPTED e DELIVERED.
+A imagem e as perguntas anteriores estavam ACCEPTED. O ATTEMPTED da pergunta
+sobre exames foi apenas uma captura em voo: a segunda leitura confirmou
+ACCEPTED, sem repetição de envio.
+
+Às 13h06min28s UTC (10h06min28s Brasília), o driver havia encerrado; run CLOSED,
+relay=false, política 74, CREATE=false e refresh=false. A conversa concluiu
+a coleta em ready/text, revisão 21. As 11 saídas da rodada estavam ACCEPTED:
+abertura em áudio, imagem, modo, perguntas e revisões. O áudio de abertura
+possuía confirmação DELIVERED; não generalizar esse recibo às demais saídas.
+Não houve reserva. O fechamento ocorreu no guard dos últimos 30 segundos da
+janela, com V7_PRIVATE_DRIVER_HELD_NO_RETRY seguido de
+V7_RUN_CLOSED_CREATE_DISABLED. Não reabrir esse run nem apagar seus registros.
+
+Durante a verificação, Lucas pediu expressamente no chat: “Me manda msg vc”.
+Para cumprir esse pedido, foi usada a função ORIGINAL
+operator_whatsapp_send.send_once(), separada do piloto V7/V8. Não foi necessário
+falsificar greeting, alterar fase, reabrir a rodada ou introduzir código no app.
+
+- Mensagem: “Oi, Lucas! Aqui é a NIA. Esta é a mensagem que você pediu pelo chat.”
+- Request ID único: lucas-chat-message-20261119-130303.
+- Duas tabelas de operador existentes confirmadas; nenhum DDL ou deploy.
+- Destinatário validado pelo config privado do teste e pelo HMAC da conversa,
+  clínica/agenda exatas, consentimento vigente e áudio anterior DELIVERED.
+- Antes da chamada e no pre_http_check: linha exclusiva verificada por READ,
+  janela operacional desta ação limitada até 13h17 UTC, run CLOSED, nenhuma
+  rodada ativa, nenhuma saída V7 incerta e CREATE/refresh desabilitados.
+- A função persistiu a tentativa no PostgreSQL antes de UM POST e persistiu o
+  resultado: state=accepted, provider_accepted=true, external_attempts_this_call=1,
+  result_persisted=true, retry_allowed=false, sem erro do provedor.
+- delivery_confirmed=false e read_confirmed=false para esta mensagem direta.
+  Aceitação do envio não prova entrega. O receiver V7 pode não encaminhar esses
+  recibos ao ledger de operador; aguardar confirmação de Lucas ou recibo válido.
+- A rota pública de operador permaneceu desabilitada; a chamada privada usou a
+  autorização específica do usuário e os guardrails descritos acima.
+- Intenção privada guardada em
+  /tmp/nexus-v8-20261119123938/operator-chat-130303-intent.json.
+  Nunca repetir essa solicitação se o resultado ficar incerto.
+
+Os logs de aplicação do receiver também mostraram TERM às 12h59min34s UTC e
+nova instância às 13h03min51s–56s, sem novo deploy; ambas no mesmo baseline.
+Os logs HTTP vazios não comprovaram ausência de callback: o banco comprovou
+o greeting e o avanço real. A causa do reinício não foi comprovada nesta leitura.
+
+Falta a etapa de horários, aceite médico, reserva e confirmação final.
+O complemento de briefing continua separado e não publicado.
+
 ## Nova rodada aberta após continuar — prova às 09h47 de Brasília
 
 Lucas pediu para continuar. A rodada anterior permanece encerrada e preservada.
