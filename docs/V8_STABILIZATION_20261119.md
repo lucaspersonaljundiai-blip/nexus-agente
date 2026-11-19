@@ -1,5 +1,32 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Rodada aberta após a autorização específica — 08h01 de Brasília
+
+- Lucas autorizou expressamente a publicação do receptor e a abertura da rodada
+  solo de 20 minutos, somente no seu WhatsApp e na agenda NEXUS — Testes.
+- Receptor publicado uma única vez, deploy dep-dbvdcnmk1f9s73c7tcjg,
+  confirmado LIVE às 07h59min23s de Brasília. Receptor e worker continuam no SHA
+  b547111a4c66cf3464c1a36d64350ae68b4c7efe.
+- Como o acesso Google anterior havia vencido durante a espera, o módulo
+  original fez uma renovação, com V6_REFRESH_STORED_VERIFIED_NO_CREATE e
+  preflight V6_ACCESS_READY_CREATE_STILL_CLOSED. Acesso válido até
+  19/11/2026 às 12h00min05s UTC (09h00min05s Brasília).
+- O helper revisado foi executado uma única vez. A rodada
+  nia-v6-v7-v8-20261119095421 abriu às 11h01min53s UTC e fecha às
+  11h21min53s UTC: 08h01min53s–08h21min53s de Brasília.
+- Prova às 08h02min52s de Brasília: processo PID 164 vivo em estado S,
+  confirmado por segunda Shell depois de sair da primeira; banco RUNNING,
+  relay=true; conversa welcome/waiting; política 69, CREATE=true e
+  refresh=false. CREATE está restrito à rodada e seus guards originais.
+- Abertura com áudio primeiro, sem exceção de skip. Nenhum oi ou aceite médico
+  foi simulado. O próximo passo é Lucas enviar oi ao WhatsApp da NIA.
+- Não reiniciar o worker durante essa janela. A prova acima confirma execução
+  e espera; entrega de áudio, respostas, aceite médico, reserva Google e
+  confirmação ao paciente ainda precisam ser observados na interação real.
+
+O complemento de briefing permanece separado e não publicado. Este registro
+não declara conclusão ponta a ponta nem entrega do briefing agendado.
+
 ## Atualização após a autorização de Lucas — 07h08 de Brasília
 
 - Aplicadas as concessões autorizadas ao usuário de sistema Employee: gerenciar
