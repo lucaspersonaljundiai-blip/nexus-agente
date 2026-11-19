@@ -1,0 +1,34 @@
+# Oráculo / NEXUS — A01 Consultiva: lacuna de diferenciação WhatsApp na oferta APCD–SPDATA
+**Conferência documental:** 19/11/2026, ~13h55 BRT. **Natureza:** complemento ao R47 de 29/10 e ao guia #169; **não é contato novo, concorrente validado, parceria, teste de integração nem envio**.
+
+## 1. Evidência incremental verificada na fonte primária
+- **A01 Consultiva Contabilidade permanece candidata canônica e primeiro contato somente para PREPARAÇÃO**, em Jundiaí. A APCD publica especialidade em saúde/odontologia, atendimento em Jundiaí e WhatsApp institucional **(11) 93905-2840**. Fonte da associação: https://www.apcd.org.br/beneficios/consultiva-contabilidade (consultada em 19/11).
+- **A APCD também divulga a plataforma SPDATA Minha Clínica Odonto**, parceria já documentada na rodada **R47 de 29/10/2026**; agendamento online e prontuário não são novidade nem justificam novo cadastro. Fontes primárias: https://www.apcd.org.br/beneficios/spdata-minha-clinica-odonto e https://www.apcd.org.br/clube-de-descontos/produtos/produtos-odontologicos/spdata .
+- **Detalhe operacional antes não explicitado na matriz nem nos 1.102 comentários combinados de #168/#169:** a página de apresentação APCD–SPDATA https://apcd.spdataminhaclinica.com.br/ declara, na seção **Agendamento**, que o sistema pode **notificar pacientes por e-mail ou WhatsApp** e na lista de funcionalidades menciona agendamento com notificação WhatsApp. Consulta realizada em 19/11/2026. Isso amplia a área de sobreposição funcional pesquisada: **não é correto apresentar notificação de agendamento por WhatsApp como diferencial exclusivo do NEXUS**.
+- **Limite importante:** a afirmação comercial da SPDATA NÃO demonstra que o software receba mensagens livres, interprete áudios, converse bilateralmente, faça confirmação pelo profissional em 2 cliques, ou tenha qualquer integração com NEXUS/Google Calendar. Não afirmar que SPDATA faz essas coisas; nem que NEXUS já as executa plenamente, antes do teste V8 validado. Não assumir compatibilidade ou incompatibilidade sem prova.
+- A página pública APCD–SPDATA contém preços com validade **até 31/07/2025**; **não usar preços antigos** para comparativo ou objeção.
+
+## 2. Deduplicação real
+Comparados corpos de **552 comentários #168 e 550 comentários #169**, a matriz canônica `NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md` (10R+10A+10C) e a pesquisa de novas pistas públicas. **Poul Sorensen/Cristiane/Héber já constavam de R8 (27/10) e R24; KNF, Synergy, Tissei, Dentflex/Jumed Max e Labordental também já documentados**. Não abrir registros ou IDs adicionais. R47 de 29/10 registra expressamente SPDATA/APCD; este complemento somente detalha **notificações por WhatsApp**. A01/Consultiva/APCD = um único escritório na carteira; benefício da associação não comprova adesão do NEXUS, recomendação da APCD, interesse em pesquisa ou acesso a lista de associados.
+
+## 3. Material de Úrsula, SOMENTE RASCUNHO
+**WhatsApp A01 (D0, não enviado):**
+> Olá, equipe Consultiva! Sou Úrsula, do Projeto NEXUS, de Jundiaí. Vimos no site da APCD que vocês apoiam a gestão de profissionais de odontologia. Estamos realizando uma pesquisa breve sobre o que ainda toma tempo de recepção e atendimento das clínicas, mesmo quando elas já usam sistemas de agenda. Haveria alguém do escritório que acompanhe esse tema e queira responder duas perguntas, sem compromisso e sem dados de clientes?
+
+**Se houver aceitação, duas perguntas para diagnóstico:**
+1. De modo geral, quando um consultório já usa agenda eletrônica com lembretes, quais atividades continuam exigindo resposta humana no WhatsApp? (Não pedir exemplos identificáveis nem dados de pacientes/clientes.)
+2. Quem costuma decidir sobre mudanças no fluxo de recepção: profissional, gerente ou recepcionista? (Não pedir nome ou telefone dos clientes.)
+
+**Objeção “já usamos software e WhatsApp”:** “Perfeito, não queremos sugerir que vocês troquem sistema. Estamos justamente estudando a diferença entre *enviar avisos de agenda* e *atender conversas recebidas* para entender o que, se algo, ainda exige trabalho manual. Posso registrar apenas uma percepção geral?”
+
+**Ligação posterior, SEM AUTORIZAÇÃO ainda:** “Bom dia, sou Úrsula, do Projeto NEXUS. Encaminhamos uma mensagem sobre pesquisa de rotina de atendimento e gostaria de confirmar se esse assunto chegou à pessoa adequada. Se não for oportuno, agradeço e não insisto.”
+
+**Regra obrigatória:** número comercial próprio do NEXUS e autorização INDIVIDUAL → WA enviado de fato, com registro D0 → **dois dias úteis completos** sem resposta/recusa, excluindo **20/11/2026** e fim de semana → **aprovação telefônica separada** → no máximo uma ligação em expediente. **D0 não começou.** Não ligar para “validar” WhatsApp. Respeitar recusa, finalidade e LGPD.
+
+## 4. Auditoria Gmail real, coorte #180 e outras campanhas
+Gmail conectado confirmado `nexusia69@gmail.com`. Busca `in:sent after:2026/10/27 before:2026/10/31`: **53 SENT**, três excluídos por serem **FGM, Sicoob e RD Saúde/projetos sociais**, **50 envios únicos da campanha #180**. Relidas as **50 conversas, com 52 mensagens, zero erro/truncamento**. Resposta humana **negativa histórica** da Cantina Jundiaiense em **05/11/2026** (https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a6d6b3a832e7); **bounce técnico histórico** Madero na mesma thread (https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a5ffb38a135b), **bounce histórico separado** Eccho (https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a71147017c21). Ommed e campanhas de clínicas fora da coorte. Buscados **32 recebimentos desde 18/11** `in:anywhere after:2026/11/18 -in:sent -in:trash -in:drafts`, incluindo avisos de serviços/99Freelas e notificações: **nenhuma resposta humana nova de patrocinador ou comercial NEXUS** no conjunto inspecionado. Não marcar enviada/autoresposta/bounce como interessado, não atualizar #180 só pelo zero. SENT não prova entrega ou leitura.
+
+## 5. Execução versus planejamento
+**EXECUTADO:** verificação das fontes APCD/SPDATA atuais, conciliação de 1.102 comentários e matriz para evitar falso cadastro, pesquisa externa, Gmail 50/50 + recentes, novo roteiro de qualificação diferencial para Úrsula e esta anotação de risco de posicionamento.
+**PLANEJADO:** revisar linguagem comercial geral para distinguir comunicação de lembretes de eventual recepção conversacional após evidência técnica V8, qualificar interlocutores de cada um dos 30 e aguardar linha + aprovações antes do D0.
+**NÃO EXECUTADO:** novo cadastro canônico; envio de WhatsApp, e-mail, telefonema, despesa, compromisso de preço/comissão, treinamento humano da Úrsula ou atividade de agentes separados sem prova. Carteira 10R+10A+10C, 18 HOLD históricos e fila A01 → R10 → C01 preservadas.
