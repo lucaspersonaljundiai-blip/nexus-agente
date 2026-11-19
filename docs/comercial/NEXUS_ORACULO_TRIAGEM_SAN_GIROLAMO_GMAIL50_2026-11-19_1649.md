@@ -3,7 +3,7 @@ Data da verificação: **19/11/2026, ~16h49 BRT**. Escopo: issues #168 (10 repre
 
 ## 1. Pesquisa efetivamente realizada — pista C-TRIAGEM, NÃO contato aprovado
 
-**San Girolamo Serviços em Tecnologia LTA / San Girolamo** (grafia corporativa como consta na fonte oficial: **San Girolamo Serviços em Tecnologia LTDA**); consultoria de gestão para consultórios e clínicas, atendimento **online** nacional ou **presencial em São Paulo/SP** conforme autodeclaração. **Status: RESERVA C-TRIAGEM / HOLD**, fora de C01–C10 e fora da primeira fila. Não é novo parceiro ou contato comercial realizado.
+**San Girolamo / San Girolamo Serviços em Tecnologia LTDA** (razão social conforme a página oficial da própria empresa); consultoria de gestão para consultórios e clínicas, atendimento **online** nacional ou **presencial em São Paulo/SP** conforme autodeclaração. **Status: RESERVA C-TRIAGEM / HOLD**, fora de C01–C10 e fora da primeira fila. Não é novo parceiro ou contato comercial realizado.
 
 **Fontes primárias consultadas em 19/11/2026:**
 - https://sangirolamo.com.br/consultoria-de-gestao/ — lista expressamente **dentistas** entre públicos atendidos e oferece mapeamento de processos de **agenda, recepção, atendimento, cobrança e pós-atendimento**; declara atendimento presencial em São Paulo ou online. Os depoimentos/cases de clínicas não são divulgados por sigilo. Publica **contato@sangirolamo.com.br** e um botão de WhatsApp com destino numérico ainda **não verificado**.
