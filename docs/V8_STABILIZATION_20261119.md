@@ -1,5 +1,47 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Resultado encerrado, sem reserva — 19/11, 15h34 de Brasília
+
+Leitura real às 18h34min25s UTC, pelo Shell do mesmo worker (instância 9dvt9),
+em transação PostgreSQL READ ONLY. Esta seção é o estado mais recente.
+
+- Rodada nia-v6-v7-v8-20261119162211: CLOSED, relay=false.
+- O processo original PID125 não está mais executando o helper.
+  child-result.json: V8_ORIGINAL_DRIVER_RETURNED, exit_code=2,
+  automatic_retry=false.
+- Log terminal: V8_WAITING_MEDICAL_APPROVAL, depois
+  V7_PRIVATE_DRIVER_HELD_NO_RETRY e V7_RUN_CLOSED_CREATE_DISABLED.
+  A mensagem genérica de HOLD não determina, sozinha, a exceção interna exata.
+- Oferta v8-offer-20261119162211 permanece CONFIRMED no registro histórico;
+  expires_at=19/11/2026 13h44min45s Brasília e validade atual=false.
+  CONFIRMED significa confirmação do paciente, não agendamento concluído.
+- Zero medical_approvals e zero bookings para a rodada.
+- Política Google revisão78: CREATE=false, refresh=false.
+- Uma proveniência de retomada preservada. Menu SLOT e os quatro textos
+  (resume_notice, availability_lookup, slot_review, approval_pending)
+  continuam ACCEPTED, sem delivery_state. Nenhum envio foi repetido.
+- O horário anteriormente escolhido, 15h00–15h30 de 19/11, já passou na
+  verificação. Não pedir aceite tardio nem criar reserva usando essa oferta.
+
+A revisão somente leitura do código publicado confirmou que não há renovação
+simples disponível: a origem já transferida é rejeitada por
+source_already_transferred e pela unicidade de intake_resumptions; o destino
+da retomada é rejeitado como nova origem (source_is_resumption).
+issue_once() não oferece renew/reissue, e confirmed_for_receipt() não autoriza
+nova reserva. Não reexecutar o iniciador, apagar proveniência, reabrir CLOSED,
+estender expires_at antigo ou copiar aceite.
+
+Próxima alternativa técnica, ainda não implementada nem validada nesta etapa:
+um ciclo explícito de nova oferta que preserve as respostas, consulte novamente
+a disponibilidade, obtenha nova confirmação do paciente e novo aceite do
+profissional. Deve preservar o histórico expirado e ser validado antes de
+publicação. Isso não exige recriar o módulo DIA→HORÁRIO anteriormente bloqueado.
+A outra rota já existente reiniciaria o questionário; ela não foi utilizada.
+
+Esta checagem não iniciou rodada, não aprovou pedido, não enviou WhatsApp e não
+fez chamada de criação à agenda. O teste ponta a ponta permanece incompleto.
+
+
 ## Retomada executada; escolha confirmada; aceite profissional pendente — 19/11, 13h42 de Brasília
 
 Estado observado às 16h41min44s UTC e conferido às 16h42min32s UTC.
