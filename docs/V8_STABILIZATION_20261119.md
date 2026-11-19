@@ -1,5 +1,38 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Auditoria após os prints de Lucas — 19/11, após 10h19 de Brasília
+
+Lucas confirmou visualmente o recebimento da mensagem manual das 10h12 e
+mostrou o fluxo até a confirmação de Radiografia. Em seguida pediu:
+“Tá faltando um monte de coisa aí dá uma olhada”.
+
+A auditoria completa está em docs/V8_AUDIT_SCREENSHOTS_20261119.md.
+A abertura e o questionário funcionaram, mas a V8 permanece incompleta:
+gravação aprovada substituída por síntese na rota V8; fallback gravado não
+integrado; voz sem cliques não cobre horário/confirmação; lista por data não é
+DIA→HORÁRIO em etapas; briefing T−10 não está conectado; não há retomada do
+questionário concluído em uma nova rodada. Resumo/aceite/Agenda/confirmação
+não foram alcançados. A escolha Por texto explica a ausência de áudio nas
+perguntas dessa captura, sem comprovar falha do modo voz.
+
+A janela começou às 09h46min50s; o limite de seis minutos para uma oferta
+acabou às 10h00min50s, antes do áudio mostrado às 10h04. A reprodução local do
+fluxo original com ready às 10h04/10h06 retornou V8_OFFER_WINDOW_TOO_SHORT.
+Isso não identifica a exceção genérica do log REAL: o fechamento observado às
+10h06min28s é compatível com o guard de 10h06min20s, não prova inequívoca da
+causa terminal. Não repetir essa atribuição como certeza.
+
+Preservar respostas/rodada antiga. Não reabrir CLOSED, fabricar greeting,
+copiar aceite médico ou tratar a mensagem manual como continuação do agendamento.
+Preparar continuação com vínculo persistente à origem e tempo útil de atendimento,
+junto das demais correções descritas. Não abrir nova rodada idêntica para afirmar
+que as lacunas foram resolvidas.
+
+Esta etapa fez auditoria e registros, sem mudar aplicação, configuração,
+serviços ou enviar mensagens. Dez testes locais existentes passaram; os testes
+PostgreSQL do complemento continuam sem prova real. Confirmação visual da
+mensagem manual não foi convertida artificialmente em recibo Meta no banco.
+
 ## Resultado real e mensagem pedida por Lucas — 10h06–10h13 de Brasília
 
 A rodada nia-v6-v7-v8-20261119123938 recebeu uma interação real. Na leitura
