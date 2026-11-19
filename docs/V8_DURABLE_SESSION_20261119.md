@@ -1,5 +1,7 @@
 # V8 — sessão durável de 24 horas: checkpoint e operação
 
+> **Atualização mais recente — imagem da NIA (19/11, 20h43 de Brasília):** o código `bfab8468fa2615976a70b9ea175cb40872a02731` está ativo nos dois serviços, com imagem habilitada no worker para novos planos. Os sete recibos anteriores e o agendamento foram preservados. Consulte [o checkpoint da imagem](V8_NIA_IMAGEM_20261119.md) para implantação, testes e evidências. Os checkpoints abaixo mantêm o registro das etapas anteriores.
+
 Data do checkpoint: 19/11/2026. Escopo: Option A autorizada para o teste solo de
 Lucas, em texto, no calendário isolado já existente. Este documento descreve a
 implementação, o procedimento operacional e o resultado real do teste. Auditoria

@@ -1,5 +1,7 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+> **Atualização mais recente — imagem da NIA (19/11, 20h43 de Brasília):** o código `bfab8468fa2615976a70b9ea175cb40872a02731` está ativo nos dois serviços, com imagem habilitada no worker para novos planos. Os sete recibos anteriores e o agendamento foram preservados. Consulte [o checkpoint da imagem](V8_NIA_IMAGEM_20261119.md) para implantação, testes e evidências. Os checkpoints abaixo mantêm o registro das etapas anteriores.
+
 ## Agendamento concluído e refinamentos ativos — 19/11, 19h57 de Brasília
 
 A sessão `v8s-solo-20261119-a` está `BOOKED`, geração 1. O agendamento de teste
