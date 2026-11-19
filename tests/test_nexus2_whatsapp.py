@@ -1,8 +1,10 @@
 import json
+from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from scripts.nexus2_whatsapp import consultar_whatsapp
+from scripts.nexus2_whatsapp import consultar_whatsapp, verificar_piloto
+from scripts.v6_exclusive_meta_line import LEGACY_META
 
 
 class ProntidaoWhatsApp(unittest.TestCase):
@@ -79,3 +81,34 @@ class ProntidaoWhatsApp(unittest.TestCase):
         get = Mock(side_effect=TimeoutError("mensagem privada"))
         self.assertEqual(consultar_whatsapp(self.env, get=get), {"estado": "META_INDISPONIVEL"})
         get.assert_called_once()
+
+    def test_piloto_verifica_app_e_midia_antes_de_indicar_prontidao(self):
+        self.env.update(
+            NEXUS_META_PILOT_ENABLED="YES",
+            NEXUS_META_APP_ID="10000000004",
+            NEXUS_META_CALLBACK_URL="https://pilot.example.test/webhooks/whatsapp/v7",
+            NEXUS_META_TEST_RECIPIENT="15550000001",
+            NEXUS_META_ACCESS_TOKEN="token-local-sintetico-exclusivo-dos-testes",
+        )
+        get = Mock()
+
+        def consultar():
+            get.return_value = (200, json.dumps(self.resposta).encode())
+            return verificar_piloto(self.env, root=Path("."), get=get)
+
+        with (patch("scripts.v6_welcome_assets.load_welcome_assets"),
+              patch("scripts.v7_reviewed_media.load_audio_release"),
+              patch("scripts.v7_reviewed_media.load_v8_welcome") as abertura):
+            self.assertEqual(consultar()["estado"], "CONTA_E_MIDIA_VALIDADAS")
+            self.resposta["health_status"]["entities"][-1]["id"] = "29999999999"
+            self.assertEqual(consultar()["meta"]["estado"], "VINCULO_NAO_CONFIRMADO")
+            self.resposta["health_status"]["entities"][-1]["id"] = self.env["NEXUS_META_APP_ID"]
+            abertura.side_effect = FileNotFoundError("private path")
+            pendente = consultar()
+            self.assertEqual(pendente["estado"], "PILOTO_PENDENTE")
+            self.assertEqual(pendente["midia"]["audio_abertura"], "PENDENTE")
+            self.assertNotIn("private path", json.dumps(pendente))
+            get.reset_mock()
+            self.env["NEXUS_META_WABA_ID"] = LEGACY_META.waba_id
+            self.assertEqual(consultar()["meta"]["estado"], "CONTA_OU_APP_ANTIGO")
+            get.assert_not_called()

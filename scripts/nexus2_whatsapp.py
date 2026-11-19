@@ -2,6 +2,8 @@
 
 Execute com `python -m scripts.nexus2_whatsapp` no ambiente da integração.
 A consulta usa apenas GET e nunca imprime a credencial nem o corpo da API.
+`python -m scripts.nexus2_whatsapp --pilot` valida a mídia e a prontidão
+da conta configurada antes de qualquer envio do piloto.
 
 O piloto configurável usa NEXUS_META_PILOT_ENABLED=YES e o mesmo vínculo de
 conta, número, aplicativo, versão, callback e destinatário nos dois serviços.
@@ -17,7 +19,9 @@ from dataclasses import dataclass
 import http.client
 import json
 import os
+from pathlib import Path
 import re
+import sys
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -96,7 +100,7 @@ def _resultado_invalido():
     return {"estado": "RESPOSTA_INVALIDA"}
 
 
-def _diagnostico(body, *, linha, conta):
+def _diagnostico(body, *, linha, conta, app=None):
     if not isinstance(body, dict) or body.get("id") != linha:
         return {"estado": "VINCULO_NAO_CONFIRMADO"}
     health = body.get("health_status")
@@ -108,6 +112,8 @@ def _diagnostico(body, *, linha, conta):
         return _resultado_invalido()
 
     vinculos = {"PHONE_NUMBER": linha, "WABA": conta}
+    if app is not None:
+        vinculos["APP"] = app
     niveis = {}
     for entity in entities:
         if not isinstance(entity, dict):
@@ -142,6 +148,9 @@ def consultar_whatsapp(env: Mapping[str, str], *, get=_get):
     ausentes = [nome for nome in _CONFIG if not env.get(nome)]
     invalidos = [nome for nome, padrao in _CONFIG.items()
                  if nome not in ausentes and not re.fullmatch(padrao, env[nome])]
+    app = env.get("NEXUS_META_APP_ID")
+    if app is not None and not re.fullmatch(_CONFIG["NEXUS_META_WABA_ID"], app):
+        invalidos.append("NEXUS_META_APP_ID")
     if ausentes or invalidos:
         return {"estado": "CONFIGURACAO_PENDENTE", "ausentes": ausentes, "invalidos": invalidos}
 
@@ -168,13 +177,60 @@ def consultar_whatsapp(env: Mapping[str, str], *, get=_get):
         if type(codigo) is int and 0 < codigo <= 99999999:
             resultado["codigo"] = codigo
         return resultado
-    return _diagnostico(body, linha=linha, conta=env["NEXUS_META_WABA_ID"])
+    return _diagnostico(body, linha=linha, conta=env["NEXUS_META_WABA_ID"], app=app)
 
 
-def main():
-    resultado = consultar_whatsapp(os.environ)
+def verificar_piloto(env, *, root, get=_get):
+    """Verifica o piloto sem modificar a Meta, o banco ou o calendário."""
+    from .v6_exclusive_meta_line import LEGACY_META, V6ExclusiveMetaLine
+    from .v6_welcome_assets import load_welcome_assets
+    from .v7_reviewed_media import load_audio_release, load_v8_welcome
+
+    resultado = {"estado": "PILOTO_PENDENTE", "midia": {}}
+    for nome, carregar in (
+        ("audio_abertura", load_v8_welcome),
+        ("audios_atendimento", load_audio_release),
+        ("kit_apresentacao", load_welcome_assets),
+    ):
+        try:
+            carregar(root)
+        except (OSError, ValueError, TypeError, KeyError):
+            resultado["midia"][nome] = "PENDENTE"
+        else:
+            resultado["midia"][nome] = "VALIDADA"
+
+    try:
+        binding = PilotMetaBinding.from_env(env)
+        if binding is None:
+            resultado["meta"] = {"estado": "CONFIGURACAO_PILOTO_AUSENTE"}
+            return resultado
+        if (binding.waba_id == LEGACY_META.waba_id or binding.phone_id == LEGACY_META.phone_id
+                or binding.app_id == LEGACY_META.app_id):
+            resultado["meta"] = {"estado": "CONTA_OU_APP_ANTIGO"}
+            return resultado
+        # Validate the worker's exact token requirements before making a GET.
+        V6ExclusiveMetaLine.from_env(env)
+    except (PermissionError, KeyError, TypeError, ValueError):
+        resultado["meta"] = {"estado": "CONFIGURACAO_PILOTO_INVALIDA"}
+        return resultado
+    resultado["meta"] = consultar_whatsapp(env, get=get)
+    if (resultado["meta"]["estado"] == "AVAILABLE"
+            and all(status == "VALIDADA" for status in resultado["midia"].values())):
+        resultado["estado"] = "CONTA_E_MIDIA_VALIDADAS"
+    return resultado
+
+
+def main(args=None):
+    args = sys.argv[1:] if args is None else args
+    if args == ["--pilot"]:
+        resultado = verificar_piloto(os.environ, root=Path(__file__).resolve().parents[1])
+    elif not args:
+        resultado = consultar_whatsapp(os.environ)
+    else:
+        print("Uso: python -m scripts.nexus2_whatsapp [--pilot]", file=sys.stderr)
+        return 2
     print(json.dumps(resultado, ensure_ascii=False))
-    return 0 if resultado["estado"] == "AVAILABLE" else 1
+    return 0 if resultado["estado"] in {"AVAILABLE", "CONTA_E_MIDIA_VALIDADAS"} else 1
 
 
 if __name__ == "__main__":
