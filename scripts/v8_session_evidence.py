@@ -13,6 +13,8 @@ import hmac
 
 from .v8_session_flow import approval_is_current, instant
 from .v8_session_protocol import build_message, inspect_incoming, verify_action, _PROMPT_SKEW
+from .v8_session_presentation import resolve_presentation
+from .v8_session_store import _presentations_for_messages
 
 
 _STEPS = (
@@ -24,7 +26,7 @@ _MESSAGE_FIELDS = ("message_key", "session_revision", "generation", "phase", "pa
                    "expires_at", "state", "provider_id", "attempted_at")
 
 
-def _plan(snapshot, kind, phase, digest_key):
+def _plan(snapshot, kind, phase, digest_key, *, presentation=None):
     """Only the semantic state that existed before this particular action."""
     prior = deepcopy(snapshot)
     prior["phase"] = phase
@@ -36,7 +38,7 @@ def _plan(snapshot, kind, phase, digest_key):
         prior["state"].update(confirmation_event_digest=state["confirmation_event_digest"],
                               professional_expires_at=state["professional_expires_at"])
     recipient = snapshot["professional_sender"] if kind == "professional_review" else snapshot["patient_sender"]
-    return build_message(prior, kind, digest_key, recipient)
+    return build_message(prior, kind, digest_key, recipient, presentation=presentation)
 
 
 def verify_booking_evidence(store, snapshot, *, app_secret, digest_key, now):
@@ -75,12 +77,18 @@ def verify_booking_evidence(store, snapshot, *, app_secret, digest_key, now):
                         "expires_at,state,provider_id,attempted_at FROM nexus_v7_test.v8_session_outbox "
                         "WHERE session_id=%s AND message_key=ANY(%s)", (session_id, keys))
             message_rows = cur.fetchall()
+            if (len(message_rows) != 3
+                    or any(len(row) != len(_MESSAGE_FIELDS) for row in message_rows)):
+                return False
+            messages = {row[0]: dict(zip(_MESSAGE_FIELDS, row)) for row in message_rows}
+            if set(messages) != set(keys):
+                return False
+            _presentations_for_messages(cur, session_id, list(messages.values()))
         if (len(inbox_rows) != 3 or len(message_rows) != 3
                 or any(len(row) != 3 for row in inbox_rows)
                 or any(len(row) != len(_MESSAGE_FIELDS) for row in message_rows)):
             return False
         inbox = {row[0]: (row[1], row[2]) for row in inbox_rows}
-        messages = {row[0]: dict(zip(_MESSAGE_FIELDS, row)) for row in message_rows}
         if set(inbox) != set(proof_ids) or set(messages) != set(keys):
             return False
 
@@ -89,6 +97,8 @@ def verify_booking_evidence(store, snapshot, *, app_secret, digest_key, now):
         event_ids, prompt_ids = set(), set()
         for (proof_field, kind, phase, role, action_name), plan in zip(_STEPS, plans):
             receipt = messages[plan["message_key"]]
+            presentation = resolve_presentation(receipt, session_id=session_id, digest_key=digest_key)
+            plan = _plan(snapshot, kind, phase, digest_key, presentation=presentation)
             if (receipt["state"] != "ACCEPTED" or receipt["generation"] != snapshot["generation"]
                     or receipt["phase"] != phase or type(receipt["session_revision"]) is not int
                     or not 0 <= receipt["session_revision"] <= snapshot["revision"]

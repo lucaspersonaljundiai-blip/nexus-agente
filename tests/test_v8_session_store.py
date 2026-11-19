@@ -13,11 +13,14 @@ import os
 from pathlib import Path
 from threading import Barrier
 import unittest
+from unittest.mock import patch
 
 from scripts.v7_conversation import Conversation, to_dict
 from scripts.v8_private_resume import resumed_conversation, source_state_sha256
 from scripts.v8_session_flow import action_transition, offer_transition
 from scripts.v8_session_protocol import build_message, inspect_incoming, sender_digest
+from scripts.v8_session_presentation import presentation_event_ref, resolve_presentation
+from tests.test_v8_session_presentation import PRESENTATION
 from scripts.v8_session_store import (
     V8SessionStore, SessionStoreUnavailable, _Denied, _context, _hash,
     _no_credentials, _time, _validate_binding, _validate_state, initial_state,
@@ -467,6 +470,67 @@ class SessionPgTests(unittest.TestCase):
         self.assertEqual(self.store().record_send(SESSION, plan['message_key'], outcome='ACCEPTED',
             provider_id='wamid.synthetic-protocol')['status'], 'RECORDED')
         self.assertEqual(self.store().claim_message(SESSION, plan['message_key'])['status'], 'ALREADY_CLAIMED')
+
+    def image_plan(self):
+        self.ready(); snapshot = self.offer()
+        descriptor = {**PRESENTATION, 'expires_at':
+            (self.now() + timedelta(days=29)).isoformat(timespec='microseconds').replace('+00:00', 'Z')}
+        return snapshot, build_message(snapshot, 'offer', KEY, BINDING['patient_sender'],
+                                       presentation=descriptor)
+
+    def test_image_presentation_and_outbox_commit_together_and_replay_one_immutable_event(self):
+        snapshot, plan = self.image_plan()
+        planned = self.store().plan_message(SESSION, **plan, expected_revision=snapshot['revision'])
+        self.assertEqual(planned['status'], 'PLANNED', planned)
+        reference = presentation_event_ref(plan['message_key'])
+        rows = self.sql('SELECT event_kind,from_revision,to_revision,inbox_event_digest,data_json '
+            'FROM nexus_v7_test.v8_session_events WHERE session_id=%s AND event_ref=%s', (SESSION, reference))
+        self.assertEqual(len(rows), 1)
+        kind, before, after, inbox, data = rows[0]
+        self.assertEqual((kind,before,after,inbox),
+            ('MESSAGE_PRESENTATION',snapshot['revision'],snapshot['revision'],None))
+        self.assertEqual(data, {name: plan[name] for name in
+            ('message_key','presentation','presentation_hmac')})
+        restarted = self.store().list_messages(SESSION)[0]
+        self.assertEqual(restarted, planned['message'])
+        self.assertEqual(resolve_presentation(restarted, session_id=SESSION, digest_key=KEY), plan['presentation'])
+        replay = self.store().plan_message(SESSION, **plan, expected_revision=snapshot['revision'])
+        self.assertEqual(replay['status'], 'ALREADY_PLANNED', replay)
+        self.assertEqual(replay['message'], restarted)
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_events '
+            'WHERE session_id=%s AND event_ref=%s', (SESSION,reference)), [(1,)])
+        self.assertEqual(self.store().claim_message(SESSION,plan['message_key'])['status'],'CLAIMED')
+        self.assertEqual(self.store().record_send(SESSION,plan['message_key'],outcome='ACCEPTED',
+            provider_id='wamid.synthetic-image')['status'],'RECORDED')
+        self.assertEqual(resolve_presentation(self.store().list_messages(SESSION)[0],
+            session_id=SESSION,digest_key=KEY),plan['presentation'])
+
+    def test_failed_presentation_event_rolls_back_new_outbox_intent(self):
+        snapshot, plan = self.image_plan()
+        with patch.object(V8SessionStore, '_event', side_effect=RuntimeError('synthetic event write failure')):
+            result = self.store().plan_message(SESSION, **plan, expected_revision=snapshot['revision'])
+        self.assertEqual(result['status'], 'NOT_COMMITTED', result)
+        self.assertEqual(self.store().list_messages(SESSION), [])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_events '
+            'WHERE session_id=%s AND event_ref=%s',
+            (SESSION,presentation_event_ref(plan['message_key']))), [(0,)])
+        self.assertEqual(self.session(),snapshot)
+
+    def test_existing_legacy_planned_intent_cannot_be_replaced_by_image_or_new_seal(self):
+        snapshot, media = self.image_plan()
+        legacy = build_message(snapshot,'offer',KEY,BINDING['patient_sender'])
+        original = self.store().plan_message(SESSION,**legacy,expected_revision=snapshot['revision'])
+        self.assertEqual(original['status'],'PLANNED',original)
+        conflict = self.store().plan_message(SESSION,**media,expected_revision=snapshot['revision'])
+        self.assertEqual(conflict['status'],'CONFLICT',conflict)
+        self.assertEqual(conflict['message'],original['message'])
+        self.assertEqual(self.store().list_messages(SESSION),[original['message']])
+        self.assertNotIn('presentation',original['message'])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_events '
+            'WHERE session_id=%s AND event_ref=%s',
+            (SESSION,presentation_event_ref(legacy['message_key']))),[(0,)])
+        self.assertEqual(self.store().plan_message(SESSION,**legacy,
+            expected_revision=snapshot['revision'])['status'],'ALREADY_PLANNED')
 
     def test_unknown_delivery_is_permanent_and_receipt_cannot_be_fabricated_before_claim(self):
         self.ready(); self.plan()

@@ -12,9 +12,11 @@ import json
 from types import SimpleNamespace
 import unittest
 
-from scripts.v8_session_protocol import inspect_incoming, sender_digest
+from scripts.v8_session_protocol import build_message, inspect_incoming, sender_digest
+from scripts.v8_session_presentation import resolve_presentation
 from scripts.v8_session_store import initial_state, _validate_state
 from scripts.v8_session_worker import SessionCoordinator, SessionHalted, test_candidates
+from tests.test_v8_session_presentation import PRESENTATION
 
 
 KEY, SECRET = b'k'*32, b's'*32
@@ -55,10 +57,14 @@ class Store:
         if inbox_event_digest: self.processed.add(inbox_event_digest)
         self.view.update(phase=phase, generation=generation, state=deepcopy(state), revision=expected_revision+1)
         return dict(status='COMMITTED', session=self.snapshot(sid))
-    def plan_message(self, sid, *, message_key, payload, actions, expected_revision, expires_at):
+    def plan_message(self, sid, *, message_key, payload, actions, expected_revision, expires_at,
+                     presentation=None, presentation_hmac=None):
         if message_key not in self.messages:
             self.messages[message_key] = dict(message_key=message_key, payload=deepcopy(payload), actions=deepcopy(actions),
                 state='PLANNED', expires_at=expires_at, provider_id=None, attempted_at=None)
+            if presentation is not None:
+                self.messages[message_key].update(presentation=deepcopy(presentation),
+                    presentation_hmac=presentation_hmac)
         return dict(status='ALREADY_PLANNED', message=deepcopy(self.messages[message_key]))
     def claim_message(self, sid, key):
         self.claims.append(key)
@@ -73,8 +79,12 @@ class Store:
 
 class Transport:
     def __init__(self, store): self.store, self.calls, self.outcome = store, [], 'ACCEPTED'
-    def send_session_once(self, payload, *, session, kind, digest_key):
+    def send_session_once(self, payload, *, session, kind, digest_key, presentation=None):
         assert any(m['state']=='ATTEMPTED' and m['payload']==payload for m in self.store.messages.values())
+        canonical = build_message(session, kind, digest_key, BINDING['sender'], presentation=presentation)
+        assert payload == canonical['payload']
+        persisted = self.store.messages[canonical['message_key']]
+        assert resolve_presentation(persisted, session_id=session['session_id'], digest_key=digest_key) == presentation
         self.calls.append((kind, deepcopy(payload)))
         return SimpleNamespace(state=self.outcome, provider_id='wamid.sent'+str(len(self.calls)) if self.outcome=='ACCEPTED' else None)
 
@@ -95,14 +105,24 @@ class Calendar:
     def refresh_if_eligible(self, sid): return {'status':'WAIT_FOR_TOKEN_EXPIRY','not_before':(self.clock()+timedelta(minutes=2)).isoformat()}
 
 
+class ImageAuthority:
+    def __init__(self, descriptor=PRESENTATION, *, unavailable=False):
+        self.descriptor, self.unavailable, self.resolves = deepcopy(descriptor), unavailable, 0
+    def resolve(self):
+        self.resolves += 1
+        if self.unavailable: raise AssertionError('Existing message must not resolve fresh media')
+        return deepcopy(self.descriptor)
+
+
 class WorkerTest(unittest.TestCase):
     def setUp(self):
         self.clock=Clock(); self.store=Store(self.clock)
         self.transport=Transport(self.store); self.calendar=Calendar(self.store,self.clock)
         self.worker=self.new_worker()
-    def new_worker(self):
+    def new_worker(self, image_authority=None):
         return SessionCoordinator(store=self.store,session_id=BINDING['session_id'],binding=BINDING,
-            app_secret=SECRET,digest_key=KEY,transport=self.transport,calendar=self.calendar,clock=self.clock)
+            app_secret=SECRET,digest_key=KEY,transport=self.transport,calendar=self.calendar,clock=self.clock,
+            image_authority=image_authority)
     def add(self, *, text=None, action=None, kind=None, duplicate=False, invalid=False):
         self.clock.advance(seconds=2)
         event=dict(id='wamid.input'+str(len(self.store.inputs)), **{'from':BINDING['sender']},
@@ -442,6 +462,94 @@ class WorkerTest(unittest.TestCase):
         candidates=test_candidates(NOW.replace(minute=17,second=40))
         self.assertEqual(candidates[0]['start'],'2026-11-19T20:30:00+00:00')
         self.assertTrue(all(x['slot_id'].startswith('v8test-') for x in candidates))
+
+    def test_image_flow_accepts_all_three_signed_actions_and_restart_never_resends_final(self):
+        authority=ImageAuthority(); self.worker=self.new_worker(authority)
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        self.assertEqual(self.store.view['phase'],'BOOKED')
+        self.assertEqual(len(self.calendar.books),1)
+        self.assertEqual(authority.resolves,6)
+        self.assertEqual(len(self.transport.calls),6)
+        self.assertTrue(all('presentation' in m for m in self.store.messages.values()))
+        original=deepcopy(self.store.messages)
+        unavailable=ImageAuthority(unavailable=True)
+        self.assertEqual(self.new_worker(unavailable).tick(),'BOOKED')
+        self.assertEqual(unavailable.resolves,0)
+        self.assertEqual(self.store.messages,original)
+        self.assertEqual(len(self.transport.calls),6)
+
+    def test_enabling_image_after_seven_accepted_legacy_messages_never_resends_history(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        self.add(text='status'); self.worker.tick()
+        self.assertEqual(len(self.transport.calls),7)
+        original=deepcopy(self.store.messages)
+        unavailable=ImageAuthority(unavailable=True)
+        self.assertEqual(self.new_worker(unavailable).tick(),'BOOKED')
+        self.assertEqual(self.store.messages,original)
+        self.assertEqual(unavailable.resolves,0)
+        authority=ImageAuthority(); self.worker=self.new_worker(authority)
+        self.add(text='situação'); self.worker.tick()
+        self.assertEqual(authority.resolves,1)
+        self.assertEqual(len(self.transport.calls),8)
+        self.assertEqual(self.transport.calls[-1][0],'status')
+        self.assertEqual(self.transport.calls[-1][1]['type'],'image')
+        self.assertTrue(all(self.store.messages[k]==v for k,v in original.items()))
+        self.assertEqual(len(self.calendar.books),1)
+
+    def test_existing_legacy_planned_message_stays_legacy_after_enabling_image(self):
+        self.add(text='continuar'); self.worker._input(self.store.inputs[-1])
+        current=self.store.snapshot(BINDING['session_id'])
+        plan=build_message(current,'resume',KEY,BINDING['sender'])
+        self.store.plan_message(BINDING['session_id'],**plan,expected_revision=current['revision'])
+        unavailable=ImageAuthority(unavailable=True)
+        self.assertEqual(self.new_worker(unavailable)._send(current,'resume'),'SENT')
+        receipt=self.store.messages[plan['message_key']]
+        self.assertEqual(receipt['payload'],plan['payload'])
+        self.assertNotIn('presentation',receipt)
+        self.assertEqual(unavailable.resolves,0)
+        self.assertEqual(len(self.transport.calls),1)
+
+    def test_existing_image_planned_message_uses_persisted_descriptor_after_restart(self):
+        self.add(text='continuar'); self.worker._input(self.store.inputs[-1])
+        current=self.store.snapshot(BINDING['session_id'])
+        plan=build_message(current,'resume',KEY,BINDING['sender'],presentation=PRESENTATION)
+        self.store.plan_message(BINDING['session_id'],**plan,expected_revision=current['revision'])
+        unavailable=ImageAuthority(unavailable=True)
+        worker=self.new_worker(unavailable)
+        self.assertEqual(worker._send(current,'resume'),'SENT')
+        self.assertEqual(unavailable.resolves,0)
+        self.assertEqual(self.transport.calls[-1][1],plan['payload'])
+        self.assertEqual(worker._send(current,'resume'),'ALREADY_SENT')
+        self.assertEqual(len(self.transport.calls),1)
+
+    def test_tampered_image_intent_never_claims_or_posts(self):
+        for change in ('seal','payload','missing'):
+            with self.subTest(change=change):
+                self.setUp(); self.add(text='continuar'); self.worker._input(self.store.inputs[-1])
+                current=self.store.snapshot(BINDING['session_id'])
+                plan=build_message(current,'resume',KEY,BINDING['sender'],presentation=PRESENTATION)
+                self.store.plan_message(BINDING['session_id'],**plan,expected_revision=current['revision'])
+                receipt=self.store.messages[plan['message_key']]
+                if change=='seal': receipt['presentation_hmac']='0'*64
+                elif change=='payload': receipt['payload']['image']['caption']+=' altered'
+                else: receipt.pop('presentation'); receipt.pop('presentation_hmac')
+                with self.assertRaises((PermissionError,SessionHalted)):
+                    self.new_worker(ImageAuthority(unavailable=True))._send(current,'resume')
+                self.assertEqual(self.store.claims,[])
+                self.assertEqual(self.transport.calls,[])
+
+    def test_image_status_accepted_before_crash_is_cleared_without_lookup_or_repeat(self):
+        self.start(); self.add(text='status'); self.worker._input(self.store.inputs[-1])
+        current=self.store.snapshot(BINDING['session_id'])
+        authority=ImageAuthority(); image_worker=self.new_worker(authority)
+        self.assertEqual(image_worker._send(current,'status'),'SENT')
+        self.assertIn('status_event_digest',self.store.view['state'])
+        count=len(self.transport.calls)
+        unavailable=ImageAuthority(unavailable=True)
+        self.assertEqual(self.new_worker(unavailable).tick(),'OFFERED')
+        self.assertNotIn('status_event_digest',self.store.view['state'])
+        self.assertEqual(len(self.transport.calls),count)
+        self.assertEqual(unavailable.resolves,0)
 
 
 if __name__=='__main__': unittest.main()

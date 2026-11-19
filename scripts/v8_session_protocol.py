@@ -242,7 +242,7 @@ def _confirmed_text(session, state, options):
             + " (horário de Brasília).")
 
 
-def build_message(session, kind, digest_key, recipient):
+def build_message(session, kind, digest_key, recipient, *, presentation=None):
     """Return JSON-safe ``payload/actions/message_key/expires_at`` to persist.
 
     Dates come from the immutable owner snapshot; no wall-clock check occurs
@@ -408,15 +408,36 @@ def build_message(session, kind, digest_key, recipient):
         # A text-only status/receipt may explain an expired session within a
         # separately proved real user-message window. The semantic hash remains
         # pinned to the ORIGINAL intake deadline; no action gains more time.
-        return {"payload": payload, "actions": actions, "message_key": message_key,
+        plan = {"payload": payload, "actions": actions, "message_key": message_key,
                 "expires_at": None if notification_only else expires_at}
+        if presentation is not None:
+            from .v8_session_image import validate_presentation
+            from .v8_session_presentation import seal_presentation
+            descriptor = validate_presentation(presentation)
+            if descriptor != presentation:
+                raise ValueError()
+            if payload['type'] == 'text':
+                caption = payload['text']['body']
+                if not 1 <= len(caption) <= 1024:
+                    raise ValueError()
+                payload = {key: value for key, value in payload.items() if key not in ('type', 'text')}
+                payload.update(type='image', image={'id': descriptor['media_id'], 'caption': caption})
+            elif payload['type'] == 'interactive' and payload['interactive']['type'] == 'button':
+                payload['interactive']['header'] = {'type': 'image', 'image': {'id': descriptor['media_id']}}
+            else:
+                raise ValueError()
+            if len(_json(payload)) > 8192:
+                raise ValueError()
+            plan.update(payload=payload, presentation=descriptor)
+            plan['presentation_hmac'] = seal_presentation(session['session_id'], plan, digest_key=digest_key)
+        return plan
     except Exception:
         raise PermissionError("V8 session message unavailable") from None
 
 
-def validate_session_payload(payload, *, session, kind, digest_key, recipient):
+def validate_session_payload(payload, *, session, kind, digest_key, recipient, presentation=None):
     """Reject all edits, extra fields, recipients, and foreign token namespaces."""
-    expected = build_message(session, kind, digest_key, recipient)["payload"]
+    expected = build_message(session, kind, digest_key, recipient, presentation=presentation)["payload"]
     if type(payload) is not dict or payload != expected:
         raise PermissionError("Exact V8 session payload required")
     return expected

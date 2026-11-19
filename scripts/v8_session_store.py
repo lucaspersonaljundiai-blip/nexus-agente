@@ -14,6 +14,8 @@ import re
 
 from .v7_conversation import from_dict, to_dict
 from .v8_private_resume import resumed_conversation, source_state_sha256
+from .v8_session_image import validate_presentation
+from .v8_session_presentation import presentation_event_ref
 
 
 _REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}\Z')
@@ -188,6 +190,30 @@ def _message_row(row):
     for key in ('expires_at', 'created_at', 'attempted_at', 'completed_at'):
         value[key] = _iso(value[key])
     return value
+
+
+def _presentations_for_messages(cur, session_id, messages):
+    """Attach owner-only immutable metadata, never infer it from wire payload."""
+    if not messages:
+        return messages
+    expected = {presentation_event_ref(message['message_key']): message for message in messages}
+    _require(len(expected) == len(messages), 'ambiguous_message_identity')
+    cur.execute('SELECT event_ref,event_kind,data_json FROM nexus_v7_test.v8_session_events '
+                'WHERE session_id=%s AND event_ref=ANY(%s)', (session_id, list(expected)))
+    seen = set()
+    for reference, kind, data in cur.fetchall():
+        _require(reference in expected and reference not in seen
+                 and kind == 'MESSAGE_PRESENTATION' and type(data) is dict
+                 and set(data) == {'message_key', 'presentation', 'presentation_hmac'},
+                 'presentation_record_invalid')
+        message = expected[reference]
+        _require(data['message_key'] == message['message_key']
+                 and _digest(data['presentation_hmac'])
+                 and validate_presentation(data['presentation']) == data['presentation'],
+                 'presentation_binding_invalid')
+        message.update(presentation=data['presentation'], presentation_hmac=data['presentation_hmac'])
+        seen.add(reference)
+    return messages
 
 
 def _epoch_row(row):
@@ -574,17 +600,21 @@ class V8SessionStore:
             _require(_ref(session_id))
             cur.execute('SELECT ' + _OUTBOX_COLUMNS + ' FROM nexus_v7_test.v8_session_outbox '
                         'WHERE session_id=%s ORDER BY created_at,message_key', (session_id,))
-            return [_message_row(r) for r in cur.fetchall()]
+            messages = [_message_row(r) for r in cur.fetchall()]
+            return _presentations_for_messages(cur, session_id, messages)
         return self._read(read)
 
     @staticmethod
     def _message(cur, session_id, message_key, locked=False):
         cur.execute('SELECT ' + _OUTBOX_COLUMNS + ' FROM nexus_v7_test.v8_session_outbox '
             'WHERE session_id=%s AND message_key=%s' + (' FOR UPDATE' if locked else ''), (session_id, message_key))
-        return _message_row(cur.fetchone())
+        message = _message_row(cur.fetchone())
+        if message is not None:
+            _presentations_for_messages(cur, session_id, [message])
+        return message
 
     def plan_message(self, session_id, *, message_key, payload, actions,
-                     expected_revision=None, expires_at=None):
+                     expected_revision=None, expires_at=None, presentation=None, presentation_hmac=None):
         def action(cur):
             _require(_ref(message_key) and type(payload) is dict and type(actions) is list and len(actions) <= 10)
             _json(payload, 32768); _json(actions, 32768)
@@ -601,7 +631,13 @@ class V8SessionStore:
                     and item.get('role') in ('PATIENT', 'PROFESSIONAL_TEST'), 'action_binding_mismatch')
                 _require(_time(item['expires_at']) <= _time(session['expires_at']), 'action_deadline_invalid')
             deadline = _time(expires_at) if expires_at is not None else None
-            fingerprint = _hash(dict(payload=payload, actions=actions, expires_at=expires_at))
+            intent = dict(payload=payload, actions=actions, expires_at=expires_at)
+            if presentation is not None or presentation_hmac is not None:
+                _require(type(presentation) is dict and _digest(presentation_hmac)
+                         and validate_presentation(presentation) == presentation,
+                         'presentation_intent_invalid')
+                intent.update(presentation=presentation, presentation_hmac=presentation_hmac)
+            fingerprint = _hash(intent)
             current = self._message(cur, session_id, message_key)
             if current:
                 return {'status': 'ALREADY_PLANNED' if current['payload_sha256'] == fingerprint else 'CONFLICT',
@@ -611,6 +647,10 @@ class V8SessionStore:
                 'payload_sha256,expires_at) VALUES(%s,%s,%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s)',
                 (session_id, message_key, session['revision'], session['generation'], session['phase'],
                  _context(session, message_key), _json(payload), _json(actions), fingerprint, deadline))
+            if presentation is not None:
+                self._event(cur, session_id, presentation_event_ref(message_key), 'MESSAGE_PRESENTATION',
+                    session['revision'], session['revision'], dict(message_key=message_key,
+                        presentation=presentation, presentation_hmac=presentation_hmac))
             return {'status': 'PLANNED', 'message': self._message(cur, session_id, message_key)}, True
         return self._write(action)
 

@@ -48,7 +48,7 @@ class V6MetaSendResult:
 class V6MetaTestTransport:
     def __init__(self, *, access_token, graph_version, test_phone_number_id,
                  allowed_recipient, opener=None, enabled=False,
-                 exclusive_line_authority=None):
+                 exclusive_line_authority=None, session_image_authority=None):
         if (type(enabled) is not bool
                 or type(access_token) is not str or not 32 <= len(access_token) <= 8192
                 or any(ord(c) < 33 or ord(c) > 126 for c in access_token)
@@ -69,6 +69,13 @@ class V6MetaTestTransport:
                 or not re.fullmatch(r"[1-9][0-9]{9,14}", allowed_recipient)
                 or opener is not None and not callable(opener)):
             raise PermissionError("Private Meta test transport unavailable")
+        if session_image_authority is not None:
+            from .v8_session_image import SessionImageAuthority
+            if (type(session_image_authority) is not SessionImageAuthority
+                    or not session_image_authority.permits_binding(
+                        access_token=access_token, graph_version=graph_version,
+                        phone_id=test_phone_number_id)):
+                raise PermissionError("Private session image authority unavailable")
         self._token = access_token
         self._version = graph_version
         self._phone = test_phone_number_id
@@ -76,6 +83,7 @@ class V6MetaTestTransport:
         self._opener = opener
         self._enabled = enabled
         self._line_authority = exclusive_line_authority
+        self._session_image_authority = session_image_authority
 
     def __repr__(self):
         return "V6MetaTestTransport(<private test-line grant>)"
@@ -159,7 +167,7 @@ class V6MetaTestTransport:
         except Exception:
             return V6MetaSendResult('UNKNOWN')
 
-    def send_session_once(self, payload, *, session, kind, digest_key):
+    def send_session_once(self, payload, *, session, kind, digest_key, presentation=None):
         """Send only the exact canonical solo-session payload, once.
 
         The owner must already have committed ATTEMPTED for this immutable
@@ -173,12 +181,19 @@ class V6MetaTestTransport:
             from .v8_session_protocol import validate_session_payload
             validated = validate_session_payload(
                 payload, session=session, kind=kind, digest_key=digest_key,
-                recipient=self._recipient)
-            return self._post_once(validated)
+                recipient=self._recipient, presentation=presentation)
+            if presentation is not None:
+                from .v8_session_image import SessionImageAuthority
+                authority = self._session_image_authority
+                if (type(authority) is not SessionImageAuthority
+                        or not authority.permits_binding(access_token=self._token,
+                            graph_version=self._version, phone_id=self._phone)):
+                    return V6MetaSendResult('REJECTED')
+            return self._post_once(validated, presentation=presentation)
         except Exception:
             return V6MetaSendResult('UNKNOWN')
 
-    def _post_once(self, payload):
+    def _post_once(self, payload, *, presentation=None):
         try:
             # The legacy line remains forbidden unless its transfer is proved
             # with fresh Meta reads before EACH POST, using the same V6 token.
@@ -188,6 +203,12 @@ class V6MetaTestTransport:
                     or not self._line_authority.verify(
                         access_token=self._token, graph_version=self._version,
                         phone_number_id=self._phone)):
+                return V6MetaSendResult('REJECTED')
+            # Check media after the line's network reads: a descriptor can
+            # expire while those reads run. No provider I/O remains between
+            # this fresh image check and the one message POST.
+            if (presentation is not None
+                    and self._session_image_authority.verify(presentation) is not True):
                 return V6MetaSendResult('REJECTED')
             data = json.dumps(
                 payload, sort_keys=True, separators=(",", ":"),

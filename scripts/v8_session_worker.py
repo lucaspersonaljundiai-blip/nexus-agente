@@ -18,6 +18,7 @@ import threading
 from .v8_session_flow import (action_transition, booking_authority, instant,
                               offer_transition, time_transition)
 from .v8_session_protocol import build_message, inspect_incoming, verify_action
+from .v8_session_presentation import resolve_presentation
 from .v8_session_store import V8SessionStore, SessionStoreUnavailable, _hash
 from .v8_session_wsgi import session_binding, PATIENT, PHONE
 
@@ -69,10 +70,11 @@ def test_candidates(now):
 
 class SessionCoordinator:
     def __init__(self, *, store, session_id, binding, app_secret, digest_key,
-                 transport, calendar, clock=utcnow):
+                 transport, calendar, clock=utcnow, image_authority=None):
         self.store, self.session_id, self.binding = store, session_id, dict(binding)
         self.secret, self.key, self.transport, self.calendar, self.clock = (
             app_secret, digest_key, transport, calendar, clock)
+        self.image_authority = image_authority
 
     def snapshot(self):
         value = self.store.snapshot(self.session_id)
@@ -124,7 +126,8 @@ class SessionCoordinator:
             raise PermissionError('One accepted current prompt required')
         message, action = matches[0]
         kind = message['message_key'].split(':', 1)[0]
-        expected = build_message(snapshot, kind, self.key, self.binding['sender'])
+        presentation = resolve_presentation(message, session_id=self.session_id, digest_key=self.key)
+        expected = build_message(snapshot, kind, self.key, self.binding['sender'], presentation=presentation)
         if (expected['message_key'] != message['message_key']
                 or expected['payload'] != message['payload']
                 or expected['actions'] != message['actions']):
@@ -188,11 +191,28 @@ class SessionCoordinator:
         last = snapshot['state'].get('last_user_at')
         if not last or not now < instant(last) + timedelta(hours=24):
             return 'WAIT_USER_MESSAGE'
-        plan = build_message(snapshot, kind, self.key, self.binding['sender'])
-        result = self.store.plan_message(self.session_id, **plan, expected_revision=snapshot['revision'])
-        if result.get('status') not in ('PLANNED', 'ALREADY_PLANNED'):
-            raise SessionHalted('MESSAGE_PLAN_NOT_ACKNOWLEDGED')
-        message = result['message']
+        semantic = build_message(snapshot, kind, self.key, self.binding['sender'])
+        existing = [message for message in self.store.list_messages(self.session_id)
+                    if message['message_key'] == semantic['message_key']]
+        if len(existing) > 1:
+            raise SessionHalted('MESSAGE_IDENTITY_AMBIGUOUS')
+        if existing:
+            message = existing[0]
+            presentation = resolve_presentation(message, session_id=self.session_id, digest_key=self.key)
+            plan = build_message(snapshot, kind, self.key, self.binding['sender'], presentation=presentation)
+        else:
+            presentation = self.image_authority.resolve() if self.image_authority is not None else None
+            plan = build_message(snapshot, kind, self.key, self.binding['sender'], presentation=presentation)
+            result = self.store.plan_message(self.session_id, **plan, expected_revision=snapshot['revision'])
+            if result.get('status') not in ('PLANNED', 'ALREADY_PLANNED'):
+                raise SessionHalted('MESSAGE_PLAN_NOT_ACKNOWLEDGED')
+            message = result['message']
+        recorded_presentation = resolve_presentation(message, session_id=self.session_id, digest_key=self.key)
+        if (recorded_presentation != presentation or message['message_key'] != plan['message_key']
+                or message['payload'] != plan['payload'] or message['actions'] != plan['actions']
+                or (message['expires_at'] is None) != (plan['expires_at'] is None)
+                or plan['expires_at'] is not None and instant(message['expires_at']) != instant(plan['expires_at'])):
+            raise SessionHalted('MESSAGE_PLAN_MISMATCH')
         if message['state'] == 'ACCEPTED':
             return 'ALREADY_SENT'
         if message['state'] != 'PLANNED':
@@ -204,12 +224,15 @@ class SessionCoordinator:
         # the attempt and stops. It cannot silently send a different message.
         current = self.snapshot()
         checked = self.clock()
-        if (build_message(current, kind, self.key, self.binding['sender']) != plan
+        if (build_message(current, kind, self.key, self.binding['sender'], presentation=presentation) != plan
                 or not current['state'].get('last_user_at')
                 or checked >= instant(current['state']['last_user_at']) + timedelta(hours=24)
                 or plan['expires_at'] is not None and checked >= instant(plan['expires_at'])):
             raise SessionHalted('MESSAGE_CONTEXT_CHANGED')
-        outcome = self.transport.send_session_once(plan['payload'], session=current, kind=kind, digest_key=self.key)
+        send_args = dict(session=current, kind=kind, digest_key=self.key)
+        if presentation is not None:
+            send_args['presentation'] = presentation
+        outcome = self.transport.send_session_once(plan['payload'], **send_args)
         recorded = self.store.record_send(self.session_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
         if recorded.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
@@ -265,16 +288,19 @@ class SessionCoordinator:
         requested = snapshot['state'].get('status_event_digest')
         if not requested:
             return snapshot
-        plan = build_message(snapshot, 'status', self.key, self.binding['sender'])
+        semantic = build_message(snapshot, 'status', self.key, self.binding['sender'])
         matches = [message for message in messages
             if message.get('state') == 'ACCEPTED'
-            and message.get('message_key') == plan['message_key']
-            and message.get('payload') == plan['payload']
-            and message.get('actions') == plan['actions'] == []
+            and message.get('message_key') == semantic['message_key']
             and type(message.get('provider_id')) is str
             and re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,490}', message['provider_id'])]
         if len(matches) != 1:
             return snapshot
+        receipt = matches[0]
+        presentation = resolve_presentation(receipt, session_id=self.session_id, digest_key=self.key)
+        plan = build_message(snapshot, 'status', self.key, self.binding['sender'], presentation=presentation)
+        if receipt.get('payload') != plan['payload'] or receipt.get('actions') != plan['actions'] or plan['actions'] != []:
+            raise SessionHalted('STATUS_PRESENTATION_MISMATCH')
         state = deepcopy(snapshot['state'])
         state.pop('status_event_digest')
         return self._commit(snapshot, self._same(snapshot, state),
@@ -374,6 +400,7 @@ def build_worker(env):
     from .v6_exclusive_meta_line import V6ExclusiveMetaLine
     from .v6_meta_test_transport import V6MetaTestTransport
     from .v8_session_calendar import OriginalCalendarProvider, SessionCalendarAdapter
+    from .v8_session_image import SessionImageAuthority
     if (env.get('RENDER_SERVICE_ID') != WORKER
             or env.get('NEXUS_V8_SESSION_WORKER_ENABLED') != 'YES'
             or env.get('NEXUS_V8_SESSION_SELF_REVIEW_APPROVED') != 'YES'):
@@ -394,11 +421,16 @@ def build_worker(env):
             app_secret=secret, digest_key=key, now=utcnow()))
     calendar = SessionCalendarAdapter(provider=provider, store=store, session_authority=admission, enabled=True)
     token = env['NEXUS_V6_META_ACCESS_TOKEN']
+    image_authority = (SessionImageAuthority(lambda: owner_connection(env), access_token=token,
+        phone_id=PHONE, enabled=True) if env.get('NEXUS_V8_SESSION_IMAGE_ENABLED') == 'YES' else None)
     line = V6ExclusiveMetaLine(access_token=token, graph_version='v27.0', enabled=True)
-    transport = V6MetaTestTransport(access_token=token, graph_version='v27.0', test_phone_number_id=PHONE,
+    transport_args = dict(access_token=token, graph_version='v27.0', test_phone_number_id=PHONE,
         allowed_recipient=PATIENT, exclusive_line_authority=line, enabled=True)
+    if image_authority is not None:
+        transport_args['session_image_authority'] = image_authority
+    transport = V6MetaTestTransport(**transport_args)
     return SessionCoordinator(store=store, session_id=b['session_id'], binding=b,
-        app_secret=secret, digest_key=key, transport=transport, calendar=calendar)
+        app_secret=secret, digest_key=key, transport=transport, calendar=calendar, image_authority=image_authority)
 
 
 def main():

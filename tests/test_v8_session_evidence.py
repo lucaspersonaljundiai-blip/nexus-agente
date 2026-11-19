@@ -10,7 +10,9 @@ import unittest
 from scripts.v8_session_evidence import verify_booking_evidence
 from scripts.v8_session_protocol import build_message, inspect_incoming, sender_digest
 from scripts.v8_session_flow import _SOLO_PATIENT as RECIPIENT
+from scripts.v8_session_presentation import presentation_event_ref, seal_presentation
 from tests.test_v8_session_protocol import KEY, SECRET, PHONE, NOW, snapshot, interactive_event, envelope
+from tests.test_v8_session_presentation import PRESENTATION
 
 
 def signed(event):
@@ -21,6 +23,7 @@ def signed(event):
 class EvidenceStore:
     def __init__(self, session_id):
         self.session_id, self.inbox, self.messages, self.reads = session_id, {}, {}, []
+        self.presentations = {}
         self.duplicate = False
 
     @contextmanager
@@ -37,6 +40,9 @@ class EvidenceStore:
             names = ("message_key", "session_revision", "generation", "phase", "payload", "actions",
                      "expires_at", "state", "provider_id", "attempted_at")
             self.rows = [tuple(self.messages[key][name] for name in names) for key in params[1] if key in self.messages]
+        elif "v8_session_events" in sql:
+            self.rows = [(ref, 'MESSAGE_PRESENTATION', self.presentations[ref])
+                         for ref in params[1] if ref in self.presentations]
         else:
             raise AssertionError("Unexpected evidence table")
         if self.duplicate and self.rows:
@@ -101,8 +107,40 @@ class EvidenceTests(unittest.TestCase):
 
     def test_real_signatures_and_canonical_accepted_prompts_validate_after_offer_expiry(self):
         self.assertTrue(self.verify())
-        self.assertEqual(len(self.store.reads), 2)
+        self.assertEqual(len(self.store.reads), 3)
         self.assertTrue(all(sql.startswith("SELECT ") for sql in self.store.reads))
+
+    def media_receipt(self, index):
+        """Owner-sealed historical variant; keep the existing signed choices."""
+        receipt = self.store.messages[self.keys[index]]
+        descriptor = {**PRESENTATION, 'expires_at': '2006-01-01T00:00:00.000000Z'}
+        receipt['payload']['interactive']['header'] = {
+            'type': 'image', 'image': {'id': descriptor['media_id']}}
+        planned = {**receipt, 'presentation': descriptor}
+        self.store.presentations[presentation_event_ref(receipt['message_key'])] = dict(
+            message_key=receipt['message_key'], presentation=descriptor,
+            presentation_hmac=seal_presentation(self.session['session_id'], planned, digest_key=KEY))
+
+    def test_mixed_legacy_and_image_receipts_preserve_all_three_real_signed_proofs(self):
+        self.media_receipt(0)
+        self.media_receipt(2)
+        self.assertTrue(self.verify())
+        self.assertEqual(len(self.store.reads), 3)
+        self.assertEqual(len(self.store.presentations), 2)
+
+    def test_image_receipt_requires_immutable_matching_seal_and_canonical_payload(self):
+        for change in ('missing', 'seal', 'media_id', 'caption', 'descriptor', 'event_key'):
+            with self.subTest(change=change):
+                self.setUp(); self.media_receipt(2)
+                key = self.keys[2]
+                event = self.store.presentations[presentation_event_ref(key)]
+                if change == 'missing': self.store.presentations.clear()
+                elif change == 'seal': event['presentation_hmac'] = '0' * 64
+                elif change == 'media_id': self.store.messages[key]['payload']['interactive']['header']['image']['id'] = '9988776655'
+                elif change == 'caption': self.store.messages[key]['payload']['interactive']['body']['text'] += ' altered'
+                elif change == 'descriptor': event['presentation']['media_id'] = '9988776655'
+                elif change == 'event_key': event['message_key'] = self.keys[0]
+                self.assertFalse(self.verify())
 
     def test_current_professional_deadline_and_explicit_test_role_are_required(self):
         for mutate in (lambda s: s.update(self_review_approved=False),

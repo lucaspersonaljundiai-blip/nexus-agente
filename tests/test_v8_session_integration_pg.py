@@ -6,6 +6,7 @@ Only the Meta transport and Calendar provider are synthetic ports. They never
 construct a production provider or a network client.
 """
 from copy import deepcopy
+from datetime import datetime, timedelta
 import hashlib
 import hmac
 import json
@@ -15,6 +16,8 @@ import unittest
 
 from scripts.v6_independent_booking import Request
 from scripts.v8_session_evidence import verify_booking_evidence
+from scripts.v8_session_image import IMAGE_SHA
+from scripts.v8_session_presentation import presentation_event_ref, resolve_presentation
 from scripts.v8_session_protocol import build_message, inspect_incoming
 from scripts.v8_session_worker import SessionCoordinator, authorize_booking
 from tests import test_v8_session_store as pg_fixture
@@ -31,16 +34,46 @@ class _MetaPort:
     def __init__(self, case):
         self.case, self.calls = case, []
 
-    def send_session_once(self, payload, *, session, kind, digest_key):
+    def send_session_once(self, payload, *, session, kind, digest_key, presentation=None):
         case = self.case
-        plan = build_message(session, kind, digest_key, pg_fixture.BINDING["patient_sender"])
+        plan = build_message(session, kind, digest_key, pg_fixture.BINDING["patient_sender"],
+                             presentation=presentation)
         case.assertEqual(payload, plan["payload"])
         attempts = [m for m in case.store.list_messages(pg_fixture.SESSION)
                     if m["message_key"] == plan["message_key"] and m["state"] == "ATTEMPTED"]
         case.assertEqual(len(attempts), 1, "Meta port requires a real committed PG send claim")
         case.assertIsNotNone(attempts[0]["attempted_at"])
+        case.assertEqual(attempts[0]["payload"], payload)
+        case.assertEqual(attempts[0]["actions"], plan["actions"])
+        case.assertEqual(resolve_presentation(attempts[0], session_id=pg_fixture.SESSION,
+                                              digest_key=digest_key), presentation)
+        recorded = case.db.sql("SELECT event_kind,data_json FROM nexus_v7_test.v8_session_events "
+            "WHERE session_id=%s AND event_ref=%s",
+            (pg_fixture.SESSION, presentation_event_ref(plan["message_key"])))
+        if presentation is None:
+            case.assertEqual(recorded, [])
+        else:
+            case.assertEqual(recorded, [("MESSAGE_PRESENTATION", dict(
+                message_key=plan["message_key"], presentation=presentation,
+                presentation_hmac=plan["presentation_hmac"]))],
+                "The immutable presentation must be committed before the synthetic send")
         self.calls.append(kind)
         return SimpleNamespace(state="ACCEPTED", provider_id="wamid.synthetic-v8pg-prompt-" + str(len(self.calls)))
+
+
+class _ImagePort:
+    """Pure media-resolution fixture; no registry connection or metadata GET."""
+    def __init__(self, case):
+        self.calls, self.available = 0, True
+        self.descriptor = dict(version=1, asset_sha256=IMAGE_SHA, media_id="123456789012345",
+            expires_at=(case.clock() + timedelta(minutes=20)).isoformat(
+                timespec="microseconds").replace("+00:00", "Z"))
+
+    def resolve(self):
+        self.calls += 1
+        if not self.available:
+            raise AssertionError("A saved plan must not resolve media again")
+        return deepcopy(self.descriptor)
 
 
 class _CalendarPort:
@@ -124,6 +157,7 @@ class SessionIntegrationPgTests(unittest.TestCase):
         # Meta message timestamps: no frozen or advanced time in this suite.
         self.clock = self.db.now
         self.meta, self.calendar = _MetaPort(self), _CalendarPort(self)
+        self.image_authority = None
         self.inputs = []
         self.worker = self.new_worker()
 
@@ -131,7 +165,8 @@ class SessionIntegrationPgTests(unittest.TestCase):
         route = dict(session_id=pg_fixture.SESSION, clinic_id=pg_fixture.CLINIC, calendar_id=pg_fixture.CALENDAR,
                      sender=pg_fixture.BINDING["patient_sender"], phone_id=pg_fixture.BINDING["phone_id"])
         return SessionCoordinator(store=self.store, session_id=pg_fixture.SESSION, binding=route,
-            app_secret=_SECRET, digest_key=pg_fixture.KEY, transport=self.meta, calendar=self.calendar, clock=self.clock)
+            app_secret=_SECRET, digest_key=pg_fixture.KEY, transport=self.meta, calendar=self.calendar,
+            clock=self.clock, image_authority=self.image_authority)
 
     def enqueue(self, *, text=None, kind=None, action=None):
         message = dict(id="wamid.synthetic-v8pg-input-" + str(len(self.inputs) + 1),
@@ -227,6 +262,73 @@ class SessionIntegrationPgTests(unittest.TestCase):
         self.assertEqual(self.db.sql("SELECT status FROM nexus_v7_test.v8_session_booking_claims WHERE session_id=%s",
                                     (pg_fixture.SESSION,)), [("CLAIMED",)])
         self.assertNotIn("confirmed", self.meta.calls)
+        self.assertEqual(self.db.sql("SELECT count(*) FROM nexus_v6_test.bookings"), [(0,)])
+
+    def test_image_plans_survive_restart_and_historical_three_role_evidence(self):
+        self.image_authority = _ImagePort(self)
+        initial = self.store.snapshot(pg_fixture.SESSION)
+        planned = build_message(initial, "resume", pg_fixture.KEY,
+            pg_fixture.BINDING["patient_sender"], presentation=self.image_authority.descriptor)
+        persisted = self.store.plan_message(pg_fixture.SESSION, **planned,
+                                            expected_revision=initial["revision"])
+        self.assertEqual(persisted["status"], "PLANNED")
+        self.assertEqual(resolve_presentation(persisted["message"], session_id=pg_fixture.SESSION,
+                                              digest_key=pg_fixture.KEY), self.image_authority.descriptor)
+        self.worker = self.new_worker()
+        self.patient_confirmed()
+        self.enqueue(kind="professional_review", action="APPROVE")
+        self.assertEqual(self.worker.tick(), "BOOKED")
+        self.assertEqual(self.calendar.authorizations, [False, True])
+        messages = self.store.list_messages(pg_fixture.SESSION)
+        self.assertEqual(len(messages), 6)
+        self.assertEqual(self.image_authority.calls, 5,
+                         "The preexisting PLANNED resume and every ACCEPTED prompt must be reused")
+        for receipt in messages:
+            self.assertEqual(receipt["state"], "ACCEPTED")
+            self.assertEqual(resolve_presentation(receipt, session_id=pg_fixture.SESSION,
+                                                  digest_key=pg_fixture.KEY), self.image_authority.descriptor)
+            payload = receipt["payload"]
+            image = payload["image"] if payload["type"] == "image" else payload["interactive"]["header"]["image"]
+            self.assertEqual(image["id"], self.image_authority.descriptor["media_id"])
+        self.assertEqual(self.db.sql("SELECT count(*) FROM nexus_v7_test.v8_session_events "
+            "WHERE session_id=%s AND event_kind='MESSAGE_PRESENTATION'", (pg_fixture.SESSION,)), [(6,)])
+
+        # The snapshot at actual admission is only an input to historical proof
+        # verification here. The live session stays BOOKED; no new admission,
+        # mutable clock, epoch or provider operation is requested.
+        approved = self.calendar.calls[0]
+        historical_at = datetime.fromisoformat(self.image_authority.descriptor["expires_at"]) + timedelta(seconds=1)
+        self.assertLess(historical_at, datetime.fromisoformat(approved["state"]["professional_expires_at"]))
+        self.assertTrue(verify_booking_evidence(self.store, approved, app_secret=_SECRET,
+                                               digest_key=pg_fixture.KEY, now=historical_at),
+                        "Media expiry must not erase the three already signed role events")
+        for kind, phase in (("offer", "OFFERED"), ("patient_review", "SELECTED"),
+                            ("professional_review", "AWAITING_PROFESSIONAL")):
+            prior = deepcopy(approved)
+            prior["phase"] = phase
+            semantic = build_message(prior, kind, pg_fixture.KEY, pg_fixture.BINDING["patient_sender"])
+            receipt = next(m for m in messages if m["message_key"] == semantic["message_key"])
+            self.assertEqual(receipt["actions"], semantic["actions"],
+                             "Adding presentation must not change role, choice, deadline or token")
+
+        self.image_authority.available = False
+        before = list(self.meta.calls)
+        self.assertEqual(self.store.enqueue_raw(pg_fixture.SESSION, **self.inputs[-1])["status"], "ALREADY_ENQUEUED")
+        self.worker = self.new_worker()
+        self.assertEqual(self.worker.tick(), "BOOKED")
+        self.assertEqual(self.meta.calls, before)
+        self.assertEqual(self.image_authority.calls, 5)
+        self.assertEqual(len(self.calendar.calls), 1)
+
+        # Corrupt only the guarded disposable outbox. The immutable seal stays
+        # intact, so a substituted media ID cannot pass as an accepted prompt.
+        review = next(m for m in messages if m["message_key"].startswith("professional_review:"))
+        self.db.sql("UPDATE nexus_v7_test.v8_session_outbox SET payload_json="
+            "jsonb_set(payload_json,'{interactive,header,image,id}',to_jsonb(%s::text)) "
+            "WHERE session_id=%s AND message_key=%s",
+            ("999999999999999", pg_fixture.SESSION, review["message_key"]))
+        self.assertFalse(verify_booking_evidence(self.store, approved, app_secret=_SECRET,
+                                                digest_key=pg_fixture.KEY, now=historical_at))
         self.assertEqual(self.db.sql("SELECT count(*) FROM nexus_v6_test.bookings"), [(0,)])
 
 
