@@ -1,5 +1,46 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Atualização após a autorização de Lucas — 07h08 de Brasília
+
+- Aplicadas as concessões autorizadas ao usuário de sistema Employee: gerenciar
+  o aplicativo NEXUS V6 Teste Isolado; mensagens e visualização dos números da
+  conta WhatsApp de teste. O acesso existente à Messaging Account foi preservado.
+- Criada credencial SYSTEM_USER de 60 dias, com permissões WhatsApp de
+  gerenciamento e mensagens. A Meta também retorna public_profile como escopo
+  basal. O primeiro token apareceu indevidamente numa saída de diagnóstico e foi
+  revogado de forma específica: success=true, seguido de debug is_valid=false e
+  erro 190. Foi gerado e validado um substituto equivalente; nenhum valor de
+  credencial é registrado aqui.
+- O substituto foi salvo apenas no worker, na chave já existente. O receptor não
+  tinha essa chave e não recebeu uma nova. Worker publicado no mesmo SHA b547111,
+  deploy dep-dbvciqjm8hqs739k5nkg, confirmado LIVE às 07h03min54s de Brasília.
+- No worker novo, a verificação de linha exclusiva retornou true: os dois GETs
+  conferiram aplicativos, callback e número fixados pelo código. Síntese e
+  reconhecimento de voz carregaram. O manifesto local confirmou 11 mídias
+  disponíveis e nenhuma ausente. Esses resultados não comprovam entrega.
+- READ privado confirmou vínculo anterior por clínica, agenda, número e HMAC.
+  Havia zero rodadas não encerradas, leases ativos, reservas não confirmadas e
+  tentativas incertas de saída/mídia V6/V7. Política na revisão 66, CREATE=false,
+  refresh=false, paused=false, revoked=false; zero locks de credencial.
+- Google verificado às 10h07min39s UTC: acesso válido até 10h41min09s UTC de
+  19/11. A validade deve ser conferida novamente antes de abrir a janela; não
+  houve outra renovação nesta etapa.
+- O binding do receptor foi salvo com Save Only para a rodada
+  `nia-v6-v7-v8-20261119095421`, oferta `v8-offer-20261119095421`, preservando
+  clínica, remetente e número. A flag V7 já estava habilitada.
+- **A publicação do receptor não ocorreu.** A revisão automática recusou o
+  clique por considerar que o último sim autorizava Meta/credencial, mas não o
+  deploy desse segundo serviço. O modal está preparado para o mesmo SHA b547111.
+  Não houve repetição por outra rota. É necessária confirmação explícita dessa
+  publicação e da abertura da rodada antes de continuar.
+- O helper privado de abertura foi revisado, verifica o SHA, confere o vínculo
+  anterior por READ e usa prepare/run originais uma única vez. Sua janela de
+  20 minutos começa somente na execução. Ele não foi executado. A exceção de
+  pular áudio será removida do ambiente do processo de teste.
+
+Nenhuma mensagem WhatsApp, criação de evento ou abertura de rodada ocorreu
+nesta atualização. O complemento de briefing permanece separado e não publicado.
+
 ## Base preservada
 
 O ponto de partida é o commit publicado `b547111a4c66cf3464c1a36d64350ae68b4c7efe`.
@@ -11,7 +52,7 @@ PostgreSQL. Seus módulos são `v8_live_voice.py`, `v8_review_audio.py` e
 `v8_solo_medical_approval.py`, ligados ao fluxo V7. Não se deve inferir ausência
 dessas funções apenas do texto antigo da PR #302.
 
-## Diagnóstico executado no terminal existente, sem envio
+## Diagnóstico inicial no terminal existente, sem envio
 
 - Nenhum processo de atendimento foi encontrado no worker; seu comando principal
   mantém um terminal disponível. A configuração de rodada e as flags de ativação
