@@ -1,5 +1,34 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Resultado da rodada — verificação às 08h23 de Brasília
+
+A rodada nia-v6-v7-v8-20261119095421 terminou CLOSED, relay=false,
+CREATE=false e refresh=false (política 70), sem leases ativos. O processo
+encerrou. A conversa permaneceu welcome/waiting, revisão 0, greeting_seen=false.
+Não houve tentativa de saída de áudio, outbox V7 ou reserva nesta rodada.
+
+O log contém WAITING_OR_HELD, V7_PRIVATE_DRIVER_HELD_NO_RETRY e
+V7_RUN_CLOSED_CREATE_DISABLED, nessa ordem (78 bytes). A última gravação foi
+11h21min24s UTC, aproximadamente 29 segundos antes do prazo nominal. O guard
+original permite operar até closes_at menos 30 segundos; o loop externo só
+testa closes_at. A sequência é compatível com esse encerramento por tempo,
+sem evidência de falha antes do primeiro tick ou de recusa Meta de envio.
+
+O primeiro filtro de log omitiu WAITING_OR_HELD por procurar apenas prefixos V*;
+a leitura por igualdade exata corrigiu a interpretação. O estado inicial passou
+no roundtrip puro de serialização. Nenhum código foi alterado por esse indício.
+
+A consulta Render não retornou logs de POST do callback no intervalo da rodada.
+Os dois logs de aplicação encontrados eram de detecção/documentação da porta.
+A métrica HTTP filtrada pelo callback também retornou data vazio; isso não
+comprova zero requisições. Não foi possível distinguir, pelos registros
+disponíveis, oi não enviado de callback não roteado ou recusado.
+
+É necessário saber se Lucas enviou oi ao WhatsApp durante a janela e ficou sem
+resposta. Nenhuma nova rodada, tentativa de envio, aprovação médica ou evento
+foi iniciada na verificação. Não reutilizar o run nem apagar evidências para
+repetir o helper.
+
 ## Rodada aberta após a autorização específica — 08h01 de Brasília
 
 - Lucas autorizou expressamente a publicação do receptor e a abertura da rodada
