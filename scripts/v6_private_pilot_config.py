@@ -5,6 +5,7 @@ import json
 import re
 
 from nexus_integrado.nexus_adaptacao.rules import Slot, ServiceProfile, Practitioner, OfferRequest, available_options
+from .v6_exclusive_meta_line import LEGACY_META
 from .v8_solo_medical_approval import is_v8_run
 
 
@@ -29,7 +30,7 @@ class SoloPilotConfig:
     additional_slots: tuple[tuple[str,datetime,datetime], ...] = ()
 
     @classmethod
-    def parse(cls,raw,*,now):
+    def parse(cls,raw,*,now,recipient=LEGACY_META.recipient):
         data=json.loads(raw,object_pairs_hook=unique)
         if type(data) is not dict or set(data)-{'additional_slots'}!=set(cls.__dataclass_fields__)-{'additional_slots'}:
             raise ValueError()
@@ -45,7 +46,7 @@ class SoloPilotConfig:
         if (not re.fullmatch(r'nia-v6-[a-z0-9-]{5,40}',c.run_id)
                 or any(type(v) is not str or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}',v)
                        for v in (c.offer_ref,c.service_id,c.slot_id))
-                or type(c.recipient) is not str or c.recipient!='5511995814886'
+                or type(c.recipient) is not str or c.recipient!=recipient
                 or not c.opens_at<=now<c.closes_at<=c.authority_until
                 or not timedelta(minutes=5)<=c.closes_at-c.opens_at<=timedelta(minutes=20)
                 or not timedelta(0)<=c.authority_until-c.closes_at<=timedelta(minutes=10)
@@ -87,6 +88,6 @@ class SoloPilotConfig:
             ServiceProfile(self.service_id,'test',30,minimum_notice_minutes=5),
             {professional.professional_id: professional}, self.slots(binding), blockers, now=now)
 
-    def ingress_binding(self,clinic):
+    def ingress_binding(self,clinic,*,phone_id=LEGACY_META.phone_id):
         return dict(run_id=self.run_id,clinic_id=clinic,sender=self.recipient,
-                    phone_id='1368227223044885',offer_ref=self.offer_ref)
+                    phone_id=phone_id,offer_ref=self.offer_ref)

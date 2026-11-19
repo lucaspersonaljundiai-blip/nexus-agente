@@ -6,21 +6,28 @@ or conversation provisioning is ever performed by a patient webhook.
 """
 import re
 import hmac
+import json
 import logging
 from datetime import datetime, timezone
 from urllib.parse import parse_qsl
 from .v7_pg_conversation import V7PgConversation
+from .nexus2_whatsapp import PilotMetaBinding
 
 
 class V7QuestionnaireIngress:
     def __init__(self, *, store, app_secret, phone_id, sender,
-                 booking_ingress=None, offer_ref=None):
+                 booking_ingress=None, offer_ref=None, meta_binding=None):
         if (type(store) is not V7PgConversation or type(app_secret) is not bytes
                 or len(app_secret) < 32 or type(phone_id) is not str
                 or not re.fullmatch(r'[0-9]{5,40}', phone_id)
                 or type(sender) is not str or not re.fullmatch(r'[0-9]{10,15}', sender)):
             raise ValueError('Trusted V7 ingress binding required')
         self.store, self.secret, self.phone, self.sender = store, app_secret, phone_id, sender
+        if meta_binding is not None and (
+                type(meta_binding) is not PilotMetaBinding
+                or (phone_id, sender) != (meta_binding.phone_id, meta_binding.recipient)):
+            raise ValueError('Exact configured Meta pilot binding required')
+        self.meta_binding = meta_binding
         if booking_ingress is not None:
             from .v6_signed_ingress import V6SignedIngress
             if (type(booking_ingress) is not V6SignedIngress
@@ -35,16 +42,18 @@ class V7QuestionnaireIngress:
 
     def receive(self, raw, signature):
         from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
+        from .v6_meta_status_intake import WABA, audio_delivery_records, classify_status
+        waba_id = self.meta_binding.waba_id if self.meta_binding else WABA
         try:
             inspect_signed_webhook(raw,signature,app_secret=self.secret,
                                   clinic_phone_ids={self.store.binding[1]:self.phone})
+            if self.meta_binding and any(entry.get('id') != waba_id for entry in json.loads(raw)['entry']):
+                return 'DENIED'
         except Exception:
             return 'DENIED'
-        import json
-        from .v6_meta_status_intake import audio_delivery_records, classify_status
         if self.store.audio_first:
             try:
-                observations = audio_delivery_records(raw, phone=self.phone, sender=self.sender)
+                observations = audio_delivery_records(raw, phone=self.phone, sender=self.sender, waba_id=waba_id)
             except (TypeError, ValueError, KeyError):
                 logging.getLogger(__name__).warning('NIA_V8_STATUS_REJECTED')
                 return 'DENIED'
@@ -54,7 +63,7 @@ class V7QuestionnaireIngress:
                 return self.store.record_audio_delivery(observations)
         status = classify_status(raw,binding_json=json.dumps(dict(
             run_id=self.store.binding[0],clinic_id=self.store.binding[1],
-            sender=self.sender,phone_id=self.phone,offer_ref=self.offer_ref)))
+            sender=self.sender,phone_id=self.phone,offer_ref=self.offer_ref)),waba_id=waba_id)
         if status is True:
             return 'STATUS_IGNORED_NO_OPERATION'
         if status is False:
@@ -155,18 +164,20 @@ class V7QuestionnaireApplication:
 def build_ingress(env):
     import base64
     import hashlib
-    import json
     from .v6_pg_offer_store import V6PgOfferStore
     from .v6_signed_ingress import V6SignedIngress
     from nexus_integrado.nexus_adaptacao.integration_envelope import _reject_duplicate_json_fields
     from nexus_integrado.nexus_adaptacao.v6_google_write_connection import (
         connect_v6_write, validate_v6_write_dsn,
     )
+    meta = PilotMetaBinding.from_env(env)
     binding = json.loads(env['NEXUS_V6_INGRESS_BINDING_JSON'],object_pairs_hook=_reject_duplicate_json_fields)
     if (type(binding) is not dict
             or set(binding)!={'run_id','clinic_id','sender','phone_id','offer_ref'}
             or any(type(v) is not str or not 1<=len(v)<=128 for v in binding.values())):
         raise ValueError('Exact private V7 binding required')
+    if meta and (binding['phone_id'], binding['sender']) != (meta.phone_id, meta.recipient):
+        raise ValueError('Configured Meta line does not match ingress binding')
     key = base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'],validate=True)
     if len(key)!=32:
         raise ValueError('Private V7 key required')
@@ -175,7 +186,7 @@ def build_ingress(env):
     connect = lambda:connect_v6_write(dsn)
     sender_digest = hmac.new(key,('sender\0'+binding['clinic_id']+'\0'+binding['sender']).encode(),
                              hashlib.sha256).hexdigest()
-    secret = env['NEXUS_V6_META_APP_SECRET'].encode('ascii')
+    secret = env['NEXUS_META_APP_SECRET' if meta else 'NEXUS_V6_META_APP_SECRET'].encode('ascii')
     store = V7PgConversation(connect,run_id=binding['run_id'],clinic_id=binding['clinic_id'],
         sender_digest=sender_digest,digest_key=key,
         current_authority=lambda:env.get('NEXUS_V7_META_INGRESS_ENABLED')=='YES',enabled=True)
@@ -185,12 +196,24 @@ def build_ingress(env):
         clinic_phone_ids={binding['clinic_id']:binding['phone_id']},
         test_phone_number_id=binding['phone_id'],allowed_sender=binding['sender'],digest_key=key,enabled=True)
     return V7QuestionnaireIngress(store=store,app_secret=secret,phone_id=binding['phone_id'],
-                                   sender=binding['sender'],booking_ingress=booking,offer_ref=binding['offer_ref'])
+                                   sender=binding['sender'],booking_ingress=booking,
+                                   offer_ref=binding['offer_ref'],meta_binding=meta)
 
 
 def build_application(env):
+    try:
+        meta = PilotMetaBinding.from_env(env)
+    except PermissionError:
+        return V7QuestionnaireApplication(ingress_factory=lambda:build_ingress(env),
+                                          host='localhost', enabled=False)
+    host = meta.host if meta else 'nexus-v6-standby-teste.onrender.com'
+    expected_service = env.get('NEXUS_META_INGRESS_SERVICE_ID') if meta else 'srv-dbt3p661egvs73fb8q7g'
+    verify_token = env.get('NEXUS_META_VERIFY_TOKEN' if meta else 'NEXUS_V6_META_VERIFY_TOKEN')
+    pilot_ready = (not meta or (isinstance(expected_service, str)
+                   and re.fullmatch(r'srv-[a-z0-9]{8,40}', expected_service) is not None
+                   and re.fullmatch(r'[!-~]{32,128}', verify_token or '') is not None
+                   and re.fullmatch(r'[!-~]{32,128}', env.get('NEXUS_META_APP_SECRET', '')) is not None))
     enabled = (env.get('NEXUS_V7_META_INGRESS_ENABLED')=='YES'
-               and env.get('RENDER_SERVICE_ID')=='srv-dbt3p661egvs73fb8q7g')
+               and pilot_ready and env.get('RENDER_SERVICE_ID')==expected_service)
     return V7QuestionnaireApplication(ingress_factory=lambda:build_ingress(dict(env)),
-        host='nexus-v6-standby-teste.onrender.com',enabled=enabled,
-        verify_token=env.get('NEXUS_V6_META_VERIFY_TOKEN') if enabled else None)
+        host=host,enabled=enabled,verify_token=verify_token if enabled else None)

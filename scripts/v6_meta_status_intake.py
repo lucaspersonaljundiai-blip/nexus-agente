@@ -9,7 +9,7 @@ import re
 import hashlib
 import hmac
 
-WABA='3490306064464716'
+from .v6_exclusive_meta_line import WABA
 _DELIVERY_STATES = {'delivered':'DELIVERED', 'read':'READ', 'played':'READ', 'failed':'FAILED'}
 
 
@@ -18,7 +18,7 @@ def _unique(pairs):
     return dict(pairs)
 
 
-def classify_status(raw, *, binding_json):
+def classify_status(raw, *, binding_json, waba_id=WABA):
     try:
         data=json.loads(raw,object_pairs_hook=_unique)
         # Search structurally so a mixed batch cannot hide a status from the
@@ -37,7 +37,7 @@ def classify_status(raw, *, binding_json):
         entries=data['entry']
         if type(entries) is not list or len(entries)!=1:return False
         entry=entries[0]
-        if type(entry) is not dict or set(entry)!={'id','changes'} or entry['id']!=WABA:return False
+        if type(entry) is not dict or set(entry)!={'id','changes'} or entry['id']!=waba_id:return False
         changes=entry['changes']
         if type(changes) is not list or not 1<=len(changes)<=20:return False
         for change in changes:
@@ -88,7 +88,7 @@ def audit_records(raw, *, binding_json, digest_key):
     return tuple(records)
 
 
-def audio_delivery_records(raw, *, phone, sender):
+def audio_delivery_records(raw, *, phone, sender, waba_id=WABA):
     """Extract bound receipt facts from an already signature-verified V8 envelope."""
     data = json.loads(raw, object_pairs_hook=_unique)
     result = []
@@ -99,7 +99,7 @@ def audio_delivery_records(raw, *, phone, sender):
             if 'statuses' not in value:
                 continue
             status_packet = True
-            if (entry.get('id') != WABA or value['metadata'].get('phone_number_id') != phone
+            if (entry.get('id') != waba_id or value['metadata'].get('phone_number_id') != phone
                     or value.get('messages')):
                 raise ValueError('Foreign or mixed audio receipt')
             for item in value['statuses']:

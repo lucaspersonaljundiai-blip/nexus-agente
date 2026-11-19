@@ -12,6 +12,8 @@ import sys
 import time
 
 from .v6_private_pilot_config import SoloPilotConfig
+from .nexus2_whatsapp import PilotMetaBinding
+from .v6_exclusive_meta_line import LEGACY_META
 from .v6_private_pilot_runtime import V6PrivateSoloRuntime, owner_connection, WORKER
 from .v6_private_credential_preflight import configuration
 from .v6_write_enrollment_policy_once import enrollment_payload
@@ -120,7 +122,8 @@ def main(env=None,args=None):
         raw=env['NEXUS_V6_PILOT_CONFIG_JSON']
         at=(datetime.fromisoformat(json.loads(raw)['opens_at']) if args==['stop']
             else datetime.now(timezone.utc))
-        config=SoloPilotConfig.parse(raw,now=at)
+        meta = PilotMetaBinding.from_env(env) or LEGACY_META
+        config=SoloPilotConfig.parse(raw,now=at,recipient=meta.recipient)
         if not config.run_id.startswith('nia-v6-v7-'):
             raise PermissionError('V7 never reuses a V6 run')
         binding,_=configuration(env)

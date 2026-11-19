@@ -17,6 +17,8 @@ class V7HostApplication:
             return privacy_response(self.env,environ,start)
         if environ.get('PATH_INFO') == '/healthz' and environ.get('REQUEST_METHOD') == 'GET':
             return response(start,'200 OK','V7_CODE_PRESENT_NOT_OPERATIONAL_PROOF')
+        if 'NEXUS_META_PILOT_ENABLED' in self.env:
+            return self.v7(environ,start)
         if self.env.get('NEXUS_V7_META_INGRESS_ENABLED') == 'YES':
             request = dict(environ)
             # Preserve the already verified Meta callback and exclusive-line

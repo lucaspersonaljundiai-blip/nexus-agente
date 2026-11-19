@@ -46,3 +46,9 @@ class LocalVoiceTransportTests(unittest.TestCase):
         metadata['sha256'] = 'b'*64
         with self.assertRaises(ValueError):
             download_voice(voice,token='synthetic',opener=open_mock)
+        requested.clear()
+        metadata['sha256'] = digest.hexdigest()
+        self.assertEqual(download_voice(voice,token='synthetic',phone_id='10000000002',
+                                        graph_version='v26.0',opener=open_mock),data)
+        self.assertEqual(requested, [
+            'https://graph.facebook.com/v26.0/112233?phone_number_id=10000000002',base])

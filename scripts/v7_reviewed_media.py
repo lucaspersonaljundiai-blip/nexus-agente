@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 
 RELEASE_SHA256 = 'db40f963c18bef798412f8fca300eaf870e81d022d098c74dfdd9aa6b9c75185'
+V8_WELCOME_SHA256 = '66fc530270087d83442a749197edfaf645044a696f99f4ea5fdc14db11f47e3f'
+V8_WELCOME_SIZE = 301235
 
 
 @dataclass(frozen=True, repr=False)
@@ -14,6 +16,19 @@ class ReviewedAsset:
     kind: str
     sha256: str
     data: bytes = field(repr=False)
+
+
+def load_v8_welcome(root):
+    root = Path(root).resolve(strict=True)
+    source = root / 'private_assets' / 'v8_welcome.mp3'
+    if (source.is_symlink() or source.resolve(strict=True).parent != root / 'private_assets'
+            or source.stat().st_size != V8_WELCOME_SIZE):
+        raise PermissionError('Reviewed V8 welcome recording unavailable')
+    with source.open('rb') as stream:
+        data = stream.read(V8_WELCOME_SIZE + 1)
+    if hashlib.sha256(data).hexdigest() != V8_WELCOME_SHA256:
+        raise PermissionError('Reviewed V8 welcome recording mismatch')
+    return ReviewedAsset('welcome', 'audio', V8_WELCOME_SHA256, data)
 
 
 def load_audio_release(root):

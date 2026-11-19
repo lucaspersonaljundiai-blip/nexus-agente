@@ -142,9 +142,11 @@ class GraphResult:
 
 
 class MetaAudioTransport:
-    """Fixed Meta test line, TLS, no proxy/redirect/retry and bounded replies."""
-    def __init__(self, config, *, enabled=False):
-        require(enabled is True and type(config) is dict and config.get('phone') == PHONE)
+    """Explicitly bound Meta test line, TLS and bounded replies."""
+    def __init__(self, config, *, enabled=False, allowed_phone_id=PHONE):
+        require(enabled is True and type(config) is dict
+            and type(allowed_phone_id) is str and re.fullmatch(r'[1-9][0-9]{4,39}', allowed_phone_id)
+            and config.get('phone') == allowed_phone_id)
         require(type(config.get('version')) is str and operator._VERSION.fullmatch(config['version']) is not None)
         token = config.get('meta_token')
         require(type(token) is str and 32 <= len(token) <= 8192 and all(33 <= ord(c) <= 126 for c in token))
@@ -158,7 +160,7 @@ class MetaAudioTransport:
             con = http.client.HTTPSConnection('graph.facebook.com', timeout=10,
                 context=ssl.create_default_context())
             con.set_debuglevel(0)
-            con.request('POST','/'+self._config['version']+'/'+PHONE+'/'+suffix,
+            con.request('POST','/'+self._config['version']+'/'+self._config['phone']+'/'+suffix,
                 body=data, headers={'Authorization':'Bearer '+self._config['meta_token'],
                     'Content-Type':content_type,'Accept':'application/json'})
             response = con.getresponse()

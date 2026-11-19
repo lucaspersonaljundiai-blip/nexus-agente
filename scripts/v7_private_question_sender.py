@@ -8,8 +8,9 @@ import json
 import re
 
 from .v7_conversation import Message
+from .v6_exclusive_meta_line import LEGACY_META
 from .v7_question_payload import question_payload
-from .v7_reviewed_media import ReviewedAsset, load_audio_release
+from .v7_reviewed_media import ReviewedAsset, load_audio_release, load_v8_welcome
 from .v8_solo_medical_approval import is_v8_run
 from .v8_review_audio import narrate_mp3
 from .v8_live_voice import answer_choice, download_voice, transcribe
@@ -25,11 +26,13 @@ class V7PrivateQuestionSender:
         self.runtime = runtime
         self.model_path = model_path
         self.audios = load_audio_release(root)
+        if runtime.line.binding is not LEGACY_META and is_v8_run(runtime.config.run_id):
+            self.audios['welcome'] = load_v8_welcome(root)
         image, _ = load_welcome_assets(root)
         self.image = ReviewedAsset('welcome','image',
             'b3ed3012891ccb0f6c926a961a4b53139818826a1f086ae73deeb2e925a2a1b1',image.data)
-        self.wire = MetaImageTransport(dict(phone='1368227223044885',version='v27.0',
-            meta_token=runtime.env['NEXUS_V6_META_ACCESS_TOKEN'],recipient=runtime.config.recipient),enabled=True)
+        self.wire = MetaImageTransport(runtime.line.transport_config(), enabled=True,
+                                       allowed_phone_id=runtime.line.binding.phone_id)
 
     def _asset(self, message):
         if type(message) is not Message:
@@ -45,7 +48,7 @@ class V7PrivateQuestionSender:
             cur.execute('SELECT media_id FROM nexus_v7_test.media_assets '
                         "WHERE phone_id=%s AND asset_sha256=%s AND asset_size=%s AND state='READY' "
                         "AND updated_at>clock_timestamp()-interval '29 days'",
-                        ('1368227223044885',asset.sha256,len(asset.data)))
+                        (self.runtime.line.binding.phone_id,asset.sha256,len(asset.data)))
             row = cur.fetchone()
         if not row or type(row[0]) is not str or not re.fullmatch(r'[0-9]{5,40}',row[0]):
             raise PermissionError('Reviewed upload not available')
@@ -65,13 +68,16 @@ class V7PrivateQuestionSender:
     def _synthetic_audio(self, message):
         return (type(message) is Message and message.kind=='audio'
                 and is_v8_run(self.runtime.config.run_id)
+                and not (message.stage == 'welcome' and self.runtime.line.binding is not LEGACY_META)
                 and bool(message.text))
 
     def recognize(self, reply, *, stage):
         if self.model_path is None or not self.runtime.authority.current():
             return None
         try:
-            audio = download_voice(reply, token=self.runtime.env['NEXUS_V6_META_ACCESS_TOKEN'])
+            line = self.runtime.line
+            audio = download_voice(reply, token=line._token, phone_id=line.binding.phone_id,
+                                   graph_version=line.binding.version)
             return answer_choice(stage, transcribe(audio, model_path=self.model_path, stage=stage))
         except Exception:
             # Never log a participant's message ID, raw audio, or transcription.
@@ -82,8 +88,7 @@ class V7PrivateQuestionSender:
         r = self.runtime
         try:
             if (r.authority.current() is not True
-                    or not r.line.verify(access_token=r.env['NEXUS_V6_META_ACCESS_TOKEN'],
-                        graph_version='v27.0',phone_number_id='1368227223044885')
+                    or not r.line.verify_configured()
                     or r.authority.current() is not True):
                 return 'rejected', None
             if message.kind == 'text':

@@ -12,7 +12,7 @@ import hmac
 import re
 
 from .v6_welcome_assets import WelcomeAsset,SPECS,load_welcome_assets
-from .v6_exclusive_meta_line import V6ExclusiveMetaLine,PHONE
+from .v6_exclusive_meta_line import V6ExclusiveMetaLine
 from .v6_pg_offer_store import V6PgOfferStore
 from .v6_pg_ledger import V6PgStore
 from .v6_independent_booking import Request
@@ -108,17 +108,18 @@ class V6MediaStore:
 
 class V6WelcomeWire:
     def __init__(self,*,token,recipient,line,current_authority):
-        if (type(line) is not V6ExclusiveMetaLine or line._token!=token or line._version!='v27.0'
-                or line._enabled is not True or recipient!='5511995814886' or not callable(current_authority)):
+        if (type(line) is not V6ExclusiveMetaLine or line._token!=token
+                or line._enabled is not True or recipient!=line.binding.recipient or not callable(current_authority)):
             raise PermissionError()
-        self.token,self.line,self.authority=token,line,current_authority
-        self.wire=MetaImageTransport(dict(phone=PHONE,version='v27.0',meta_token=token,recipient=recipient),enabled=True)
+        self.line,self.authority=line,current_authority
+        self.wire=MetaImageTransport(line.transport_config(), enabled=True,
+                                     allowed_phone_id=line.binding.phone_id)
         self.recipient=recipient
 
     def call(self,asset,phase,media_id,*,guard):
         asset.validate()
         if (not guard() or self.authority() is not True
-                or not self.line.verify(access_token=self.token,graph_version='v27.0',phone_number_id=PHONE)
+                or not self.line.verify_configured()
                 or not guard() or self.authority() is not True):raise PermissionError()
         if phase=='UPLOAD':
             return self.wire.upload_png(asset.data) if asset.kind=='IMAGE' else self.wire.upload_mp3(asset.data)
@@ -160,7 +161,7 @@ def welcome_once(runtime,root):
         if type(runtime.authority) is not V6CurrentWriteAuthority:raise PermissionError()
         store=V6MediaStore(offers=runtime.offers,ledger=runtime.ledger,offer_ref=runtime.config.offer_ref,
             digest_key=runtime.digest_key,current_authority=runtime.authority.current,enabled=True)
-        wire=V6WelcomeWire(token=runtime.env['NEXUS_V6_META_ACCESS_TOKEN'],recipient=runtime.config.recipient,
+        wire=V6WelcomeWire(token=runtime.line._token,recipient=runtime.config.recipient,
             line=runtime.line,current_authority=runtime.authority.current)
         request=Request(runtime.config.run_id,runtime.binding['clinic_id'],
             'v6-media-'+hashlib.sha256(runtime.config.offer_ref.encode()).hexdigest(),runtime.config.slot_id)

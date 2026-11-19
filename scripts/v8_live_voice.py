@@ -16,7 +16,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 import urllib.request
 
 from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import _NoRedirect
-from .v6_exclusive_meta_line import PHONE
+from .v6_exclusive_meta_line import LEGACY_META
 from .v7_conversation import prompt_labels
 
 MODEL_NAME = 'ggml-small-q5_1.bin'
@@ -98,11 +98,15 @@ def _checksum(data, supplied):
     return hmac.compare_digest(base64.b64encode(digest).decode('ascii'), supplied)
 
 
-def download_voice(reply, *, token, opener=None):
-    """Only the signed note ID and pinned Meta line can be fetched."""
+def download_voice(reply, *, token, phone_id=LEGACY_META.phone_id,
+                   graph_version=LEGACY_META.version, opener=None):
+    """Only the signed note ID and bound Meta line can be fetched."""
+    if (not re.fullmatch(r'[1-9][0-9]{4,39}', phone_id)
+            or not re.fullmatch(r'v[0-9]{1,2}\.[0-9]{1,2}', graph_version)):
+        raise ValueError('Invalid Meta media binding')
     open_url = opener or urllib.request.build_opener(_NoRedirect()).open
     headers = {'Authorization': 'Bearer ' + token}
-    meta_url = f'https://graph.facebook.com/v27.0/{reply.media_id}?' + urlencode({'phone_number_id': PHONE})
+    meta_url = f'https://graph.facebook.com/{graph_version}/{reply.media_id}?' + urlencode({'phone_number_id': phone_id})
     with open_url(urllib.request.Request(meta_url, headers=headers), timeout=8) as response:
         raw = response.read(8193)
         if response.status != 200 or len(raw) > 8192:

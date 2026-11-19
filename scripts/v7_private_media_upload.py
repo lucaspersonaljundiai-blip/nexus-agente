@@ -9,18 +9,18 @@ import hashlib
 from pathlib import Path
 import re
 
-from .v7_reviewed_media import ReviewedAsset, load_audio_release
+from .v7_reviewed_media import ReviewedAsset, load_audio_release, load_v8_welcome
+from .v6_exclusive_meta_line import LEGACY_META, V6ExclusiveMetaLine
 
-PHONE = '1368227223044885'
 IMAGE_SHA = 'b3ed3012891ccb0f6c926a961a4b53139818826a1f086ae73deeb2e925a2a1b1'
 
 
-def upload_once(connect, asset, upload, guard):
+def upload_once(connect, asset, upload, guard, *, phone_id=LEGACY_META.phone_id):
     if (type(asset) is not ReviewedAsset or asset.kind not in ('image', 'audio')
             or not asset.data or hashlib.sha256(asset.data).hexdigest() != asset.sha256
             or len(asset.data) > 16000000 or guard() is not True):
         raise PermissionError('Approved upload unavailable')
-    binding = (PHONE, asset.sha256)
+    binding = (phone_id, asset.sha256)
     with closing(connect()) as conn, conn:
         claimed = conn.execute(
             'INSERT INTO nexus_v7_test.media_assets '
@@ -59,7 +59,6 @@ def main():
     import os
     import sys
     from .v6_private_pilot_runtime import owner_connection, WORKER
-    from .v6_exclusive_meta_line import V6ExclusiveMetaLine
     from .v6_welcome_assets import load_welcome_assets
     from nexus_integrado.nexus_adaptacao.nia_welcome_image import MetaImageTransport
     env = os.environ
@@ -67,20 +66,21 @@ def main():
             or env.get('NEXUS_V7_REVIEWED_UPLOAD_APPROVED') != 'YES'):
         raise PermissionError('Explicit private upload approval required')
     root = Path(__file__).resolve().parents[1]
+    line = V6ExclusiveMetaLine.from_env(env)
     audios = load_audio_release(root)
+    if line.binding is not LEGACY_META:
+        audios['welcome'] = load_v8_welcome(root)
     image, _ = load_welcome_assets(root)
     assets = (ReviewedAsset('welcome','image',IMAGE_SHA,image.data), *audios.values())
-    token = env['NEXUS_V6_META_ACCESS_TOKEN']
-    line = V6ExclusiveMetaLine(access_token=token,graph_version='v27.0',enabled=True)
-    wire = MetaImageTransport(dict(phone=PHONE,version='v27.0',meta_token=token,
-                                  recipient='5511995814886'),enabled=True)
+    wire = MetaImageTransport(line.transport_config(), enabled=True,
+                              allowed_phone_id=line.binding.phone_id)
     until = datetime.now(timezone.utc) + timedelta(minutes=15)
     def guard():
-        return (datetime.now(timezone.utc) < until and
-                line.verify(access_token=token,graph_version='v27.0',phone_number_id=PHONE))
+        return datetime.now(timezone.utc) < until and line.verify_configured()
     for asset in assets:
         state = upload_once(lambda:owner_connection(env),asset,
-            lambda a: wire.upload_png(a.data) if a.kind=='image' else wire.upload_mp3(a.data),guard)
+            lambda a: wire.upload_png(a.data) if a.kind=='image' else wire.upload_mp3(a.data),
+            guard, phone_id=line.binding.phone_id)
         print(asset.stage,asset.kind,state,flush=True)
         if state not in ('READY','EXISTING_READY'):
             sys.exit(2)

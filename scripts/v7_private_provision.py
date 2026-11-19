@@ -13,7 +13,7 @@ from .v6_private_pilot_config import SoloPilotConfig,unique
 from .v6_private_credential_preflight import configuration
 from .v6_write_enrollment_policy_once import enrollment_payload,FIELDS,REFERENCE
 from .v6_private_pilot_runtime import owner_connection,WORKER
-from .v6_exclusive_meta_line import V6ExclusiveMetaLine,PHONE
+from .v6_exclusive_meta_line import V6ExclusiveMetaLine
 from .v8_solo_medical_approval import is_v8_run
 from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
 from nexus_integrado.nexus_adaptacao.google_integration_runtime import _KeyProvider
@@ -44,7 +44,9 @@ def provision_once(env,*,clock=lambda:datetime.now(timezone.utc),receipt=None):
         return 'V7_PILOT_PROVISION_DISABLED'
     conn=None;committing=False;stage='CONFIG'
     try:
-        c=SoloPilotConfig.parse(env['NEXUS_V6_PILOT_CONFIG_JSON'],now=clock())
+        line = V6ExclusiveMetaLine.from_env(env)
+        c=SoloPilotConfig.parse(env['NEXUS_V6_PILOT_CONFIG_JSON'],now=clock(),
+                                recipient=line.binding.recipient)
         b,(key,index)=configuration(env)
         if (not c.run_id.startswith('nia-v6-v7-') or not c.eligible(b,now=clock())
                 or is_v8_run(c.run_id) and not c.additional_slots):raise ValueError()
@@ -56,8 +58,7 @@ def provision_once(env,*,clock=lambda:datetime.now(timezone.utc),receipt=None):
         credential=vault._load_access_binding(fields,c.closes_at)
         if credential.granted_scopes!=WRITE_SCOPES or c.authority_until+timedelta(minutes=2)>=credential.expires_at:raise ValueError()
         stage='META_LINE'
-        line=V6ExclusiveMetaLine(access_token=env['NEXUS_V6_META_ACCESS_TOKEN'],graph_version='v27.0',enabled=True)
-        if not line.verify(access_token=env['NEXUS_V6_META_ACCESS_TOKEN'],graph_version='v27.0',phone_number_id=PHONE):raise ValueError()
+        if not line.verify_configured():raise ValueError()
         stage='CALENDAR_METADATA'
         verify_calendar_metadata(b,c,credential)
         checked=clock();locator,_=enrollment_payload(env)

@@ -57,14 +57,18 @@ class V6MetaTestTransport:
                 or type(test_phone_number_id) is not str
                 or re.fullmatch(r"[1-9][0-9]{4,39}",
                                 test_phone_number_id) is None
+                or (exclusive_line_authority is not None and (
+                    type(exclusive_line_authority) is not V6ExclusiveMetaLine
+                    or exclusive_line_authority.binding.phone_id != test_phone_number_id
+                    or exclusive_line_authority.binding.recipient != allowed_recipient
+                    or exclusive_line_authority._token != access_token
+                    or exclusive_line_authority._version != graph_version
+                    or exclusive_line_authority._enabled is not True))
                 # Reusing the legacy V5 line would route replies to the old
                 # webhook and could disturb its ongoing custody.
                 or (test_phone_number_id == LEGACY_TEST_PHONE_ID and (
                     test_phone_number_id != TRANSFERRED_TEST_PHONE
-                    or type(exclusive_line_authority) is not V6ExclusiveMetaLine
-                    or exclusive_line_authority._token != access_token
-                    or exclusive_line_authority._version != graph_version
-                    or exclusive_line_authority._enabled is not True))
+                    or exclusive_line_authority is None))
                 or type(allowed_recipient) is not str
                 or not re.fullmatch(r"[1-9][0-9]{9,14}", allowed_recipient)
                 or opener is not None and not callable(opener)):
@@ -161,14 +165,11 @@ class V6MetaTestTransport:
 
     def _post_once(self, payload):
         try:
-            # The legacy line remains forbidden unless its transfer is proved
-            # with fresh Meta reads before EACH POST, using the same V6 token.
-            # Any uncertainty consumes the outbox attempt without a SEND.
-            if self._phone == LEGACY_TEST_PHONE_ID and (
-                    type(self._line_authority) is not V6ExclusiveMetaLine
-                    or not self._line_authority.verify(
-                        access_token=self._token, graph_version=self._version,
-                        phone_number_id=self._phone)):
+            # A bound pilot line requires fresh Meta reads before each POST.
+            # Any uncertainty consumes the outbox attempt without a send.
+            if self._line_authority is not None and not self._line_authority.verify(
+                    access_token=self._token, graph_version=self._version,
+                    phone_number_id=self._phone):
                 return V6MetaSendResult('REJECTED')
             data = json.dumps(
                 payload, sort_keys=True, separators=(",", ":"),

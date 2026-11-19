@@ -15,7 +15,7 @@ import os
 from .v6_private_pilot_config import SoloPilotConfig
 from .v6_private_credential_preflight import configuration
 from .v6_private_google_capability import V6CurrentWriteAuthority,V6GoogleCalendarTransport
-from .v6_exclusive_meta_line import V6ExclusiveMetaLine,PHONE
+from .v6_exclusive_meta_line import V6ExclusiveMetaLine,LEGACY_META
 from .v6_meta_test_transport import V6MetaTestTransport
 from .v6_pg_offer_store import V6PgOfferStore
 from .v6_pg_meta_outbox import V6PgMetaOutbox
@@ -60,7 +60,12 @@ class V6PrivateSoloRuntime:
         if (env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')!='YES'
                 or env.get('RENDER_SERVICE_ID')!=WORKER):raise PermissionError('Private solo pilot disabled')
         self.env,self.clock=env,clock
-        self.config=c=SoloPilotConfig.parse(env['NEXUS_V6_PILOT_CONFIG_JSON'],now=clock())
+        self.line=V6ExclusiveMetaLine.from_env(env)
+        meta_binding = self.line.binding
+        self.config=c=SoloPilotConfig.parse(env['NEXUS_V6_PILOT_CONFIG_JSON'],now=clock(),
+                                           recipient=meta_binding.recipient)
+        app_secret_name = ('NEXUS_V6_META_APP_SECRET' if meta_binding is LEGACY_META
+                           else 'NEXUS_META_APP_SECRET')
         self.binding,(key,index)=configuration(env);b=self.binding
         self.digest_key=base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'],validate=True)
         if len(self.digest_key)!=32:raise ValueError()
@@ -79,17 +84,16 @@ class V6PrivateSoloRuntime:
                 or int(env['NEXUS_V6_PILOT_APPROVED_POLICY_REVISION'])!=self.authority.initial[0].revision):
             raise PermissionError('Exact private provision receipt required')
         self.google=V6GoogleCalendarTransport(self.authority)
-        self.line=V6ExclusiveMetaLine(access_token=env['NEXUS_V6_META_ACCESS_TOKEN'],graph_version='v27.0',enabled=True)
         offers=self.offers=V6PgOfferStore(self.connect,run_id=c.run_id,clinic_id=b['clinic_id'],sender_digest=self.sender_digest)
         ledger=self.ledger=V6PgStore(self.connect,run_id=c.run_id,clinic_id=b['clinic_id'],calendar_id=b['calendar_id'])
         run_binding=(c.run_id,b['clinic_id'],b['calendar_id'])
         controller=V6RunController(self.owner_connect,run_id=c.run_id,clinic_id=b['clinic_id'],calendar_id=b['calendar_id'],
             operator_start_authority=lambda binding:binding==run_binding and self.authority.current(),
             operator_stop_authority=lambda binding:binding==run_binding and env.get('NEXUS_V6_PRIVATE_PILOT_APPROVED')=='YES')
-        ingress=V6SignedIngress(offers=offers,app_secret=env['NEXUS_V6_META_APP_SECRET'].encode('ascii'),
-            clinic_phone_ids={b['clinic_id']:PHONE},test_phone_number_id=PHONE,allowed_sender=c.recipient,
+        ingress=V6SignedIngress(offers=offers,app_secret=env[app_secret_name].encode('ascii'),
+            clinic_phone_ids={b['clinic_id']:meta_binding.phone_id},test_phone_number_id=meta_binding.phone_id,allowed_sender=c.recipient,
             digest_key=self.digest_key,enabled=True)
-        meta=V6MetaTestTransport(access_token=env['NEXUS_V6_META_ACCESS_TOKEN'],graph_version='v27.0',test_phone_number_id=PHONE,
+        meta=V6MetaTestTransport(access_token=self.line._token,graph_version=meta_binding.version,test_phone_number_id=meta_binding.phone_id,
             allowed_recipient=c.recipient,exclusive_line_authority=self.line,enabled=True)
         outbox=V6PgMetaOutbox(self.connect,run_id=c.run_id,clinic_id=b['clinic_id'],sender_digest=self.sender_digest,
             digest_key=self.digest_key,private_send_authority=lambda *args:self.authority.current(),enabled=True)
@@ -133,7 +137,7 @@ class V6PrivateSoloRuntime:
             row[3]=='RUNNING' and row[4] is True,lease_verified is True,row[6] is True,row[5] is True)
 
     def start_once(self):
-        if not self.line.verify(access_token=self.env['NEXUS_V6_META_ACCESS_TOKEN'],graph_version='v27.0',phone_number_id=PHONE):
+        if not self.line.verify_configured():
             return 'DENIED_LINE_UNVERIFIED'
         return self.host.start_once()
 
