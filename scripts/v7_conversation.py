@@ -71,6 +71,7 @@ class Conversation:
     last_voice_digest: str | None = field(default=None, repr=False)
     voice_retry: bool = False
     opening_audio_first: bool = False
+    skip_opening_audio: bool = False
 
     @property
     def ready(self):
@@ -80,7 +81,8 @@ class Conversation:
     def voice_prompt(self):
         if not self.audio_enabled:
             return None
-        if self.opening_audio_first and self.stage == 'welcome' and self.phase == 'image':
+        if (self.opening_audio_first and not self.skip_opening_audio
+                and self.stage == 'welcome' and self.phase == 'image'):
             return 'mode', self.revision + 1
         if not prompt_labels(self.stage) or (self.stage == 'mode' and not self.opening_audio_first):
             return None
@@ -220,11 +222,15 @@ def stop(state, *, human=False):
 
 def to_dict(state):
     from dataclasses import asdict
-    return asdict(state)
+    data = asdict(state)
+    if not state.skip_opening_audio:
+        del data['skip_opening_audio']
+    return data
 
 
 def from_dict(data):
-    optional = {'greeting_digest', 'voice_reply', 'last_voice_digest', 'voice_retry', 'opening_audio_first'}
+    optional = {'greeting_digest', 'voice_reply', 'last_voice_digest', 'voice_retry',
+                'opening_audio_first', 'skip_opening_audio'}
     if type(data) is not dict or set(data) | optional != set(Conversation.__dataclass_fields__):
         raise ValueError('Invalid persisted conversation')
     data = dict(data)
@@ -236,6 +242,8 @@ def from_dict(data):
             or type(state.audio_enabled) is not bool
             or type(state.voice_retry) is not bool
             or type(state.opening_audio_first) is not bool
+            or type(state.skip_opening_audio) is not bool
+            or state.skip_opening_audio and not state.opening_audio_first
             or state.last_voice_digest is not None and (
                 type(state.last_voice_digest) is not str or not re.fullmatch(r'[0-9a-f]{64}', state.last_voice_digest))
             or state.voice_reply is not None and not (

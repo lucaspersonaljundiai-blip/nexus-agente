@@ -26,9 +26,14 @@ from .v8_live_voice import prepare_recognizer
 
 
 def _conversation(runtime):
-    return V7PgConversation(runtime.connect, run_id=runtime.config.run_id,
+    run_id = runtime.config.run_id
+    skip_opening_audio = (
+        is_v8_run(run_id) and runtime.env.get('NEXUS_V8_SKIP_OPENING_AUDIO_RUN') == run_id
+    )
+    return V7PgConversation(runtime.connect, run_id=run_id,
         clinic_id=runtime.binding['clinic_id'],sender_digest=runtime.sender_digest,
-        digest_key=runtime.digest_key,current_authority=runtime.authority.current,enabled=True)
+        digest_key=runtime.digest_key,current_authority=runtime.authority.current,enabled=True,
+        skip_opening_audio=skip_opening_audio)
 
 
 def build_flow(runtime, root):
@@ -45,7 +50,9 @@ def build_flow(runtime, root):
         model_path = prepare_recognizer()
     wire = V7PrivateQuestionSender(runtime=runtime,root=root,model_path=model_path,enabled=True)
     # Complete the upload check before START or the first patient message.
-    for asset in (wire.image,*wire.audios.values()):
+    for asset in (wire.image, *wire.audios.values()):
+        if conversation.skip_opening_audio and asset.kind == 'audio' and asset.stage == 'welcome':
+            continue
         wire._media_id(asset)
     return V7PrivateFlow(runtime=runtime,conversation=conversation,wire=wire)
 

@@ -130,7 +130,7 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot(),before)
         self.assertEqual(self.calls,[])
 
-    def start_v8(self):
+    def start_v8(self, *, skip_opening_audio=False):
         run = 'nia-v6-v7-v8-disposable'
         self.sql('INSERT INTO nexus_v6_test.runs (run_id,clinic_id,calendar_id,opens_at,closes_at,'
                  'authority_until,fence_state,relay_enabled,consent_current,calendar_exclusive) '
@@ -138,7 +138,8 @@ class PgConversationTests(unittest.TestCase):
                  'relay_enabled,consent_current,calendar_exclusive FROM nexus_v6_test.runs WHERE run_id=%s',
                  (run, RUN))
         self.store = V7PgConversation(self.connect, run_id=run, clinic_id=CLINIC,
-            sender_digest=DIGEST, digest_key=KEY, current_authority=lambda:True, enabled=True)
+            sender_digest=DIGEST, digest_key=KEY, current_authority=lambda:True, enabled=True,
+            skip_opening_audio=skip_opening_audio)
         self.assertEqual(self.store.provision_once(), 'PROVISIONED')
         return run
 
@@ -231,6 +232,23 @@ class PgConversationTests(unittest.TestCase):
                          'STATUS_COMMITTED')
         self.assertEqual(self.send(), 'V8_OPENING_AUDIO_HELD')
         self.assertEqual(self.calls, [('welcome','audio')])
+
+    def test_v8_can_skip_only_the_opening_audio_for_one_run(self):
+        run = self.start_v8(skip_opening_audio=True)
+        self.assertEqual(self.send(), 'WAITING_OR_HELD')
+        # The receiver reads the selected behavior from the persisted conversation.
+        receiver = V7PgConversation(self.connect, run_id=run, clinic_id=CLINIC,
+            sender_digest=DIGEST, digest_key=KEY, current_authority=lambda:True, enabled=True)
+        self.assertEqual(receiver.receive(*self.reply('Oi'), app_secret=SECRET,
+            phone_id='123456', sender=SENDER), 'GREETING_COMMITTED')
+
+        for _ in range(2):
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls, [('welcome','image'), ('mode','text')])
+        self.assertEqual(self.receive(self.reply('1', event_id='wamid.mode', button=True)),
+                         'ANSWER_COMMITTED')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls[-1], ('motive','audio'))
 
     def test_v8_text_preference_has_text_questions_and_reviews(self):
         self.open_mode_question()

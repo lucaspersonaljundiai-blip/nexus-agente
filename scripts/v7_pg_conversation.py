@@ -40,15 +40,17 @@ AUXILIARY = {
 
 class V7PgConversation:
     def __init__(self, connect, *, run_id, clinic_id, sender_digest,
-                 digest_key, current_authority, enabled=False):
+                 digest_key, current_authority, enabled=False, skip_opening_audio=False):
         if (not callable(connect) or not callable(current_authority)
                 or any(type(v) is not str or not _REF.fullmatch(v) for v in (run_id, clinic_id))
                 or type(sender_digest) is not str or not _DIGEST.fullmatch(sender_digest)
                 or type(digest_key) is not bytes or len(digest_key) < 32
-                or type(enabled) is not bool):
+                or type(enabled) is not bool or type(skip_opening_audio) is not bool
+                or skip_opening_audio and not is_v8_run(run_id)):
             raise ValueError('Private V7 binding required')
         self.connect, self.binding = connect, (run_id, clinic_id, sender_digest)
         self.audio_first = is_v8_run(run_id)
+        self.skip_opening_audio = skip_opening_audio
         self.welcome = WELCOME_V8 if self.audio_first else WELCOME
         self.key, self.authority, self.enabled = digest_key, current_authority, enabled
 
@@ -116,6 +118,7 @@ class V7PgConversation:
             with self._tx() as cur:
                 self._guard(cur)
                 state = Conversation(audio_enabled=audio_enabled, opening_audio_first=self.audio_first,
+                                     skip_opening_audio=self.skip_opening_audio,
                                      phase='waiting' if self.audio_first else 'image')
                 cur.execute('INSERT INTO nexus_v7_test.conversations '
                             '(run_id,clinic_id,sender_digest,state_json) VALUES (%s,%s,%s,%s::jsonb) '
@@ -151,7 +154,8 @@ class V7PgConversation:
                 message = pending(state, welcome=self.welcome)
                 if message is None:
                     return 'READY' if state.ready else 'WAITING_OR_HELD'
-                opening_image = state.opening_audio_first and message.stage == 'welcome' and message.kind == 'image'
+                opening_image = (state.opening_audio_first and not state.skip_opening_audio
+                                 and message.stage == 'welcome' and message.kind == 'image')
                 paired_text = (self.audio_first and state.audio_enabled and message.kind == 'text'
                                and (message.stage != 'mode' or state.voice_retry))
                 if opening_image or paired_text:
@@ -263,7 +267,8 @@ class V7PgConversation:
                         opened = cur.fetchone()
                         if opened is None or not int(opened[0].timestamp()) <= int(timestamp) <= int(now.timestamp())+30:
                             return 'DENIED'
-                        self._save(cur, replace(state, phase='audio' if state.opening_audio_first else 'image',
+                        opening = 'audio' if state.opening_audio_first and not state.skip_opening_audio else 'image'
+                        self._save(cur, replace(state, phase=opening,
                                                 revision=state.revision+1,
                                                 greeting_digest=event_digest))
                         return 'GREETING_COMMITTED'
