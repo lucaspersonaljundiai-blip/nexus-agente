@@ -172,6 +172,9 @@ class WorkerTest(unittest.TestCase):
         self.pending(); self.calendar.outcome='CONFLICT'
         self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
         self.assertEqual(self.store.view['phase'],'NEEDS_REOFFER')
+        self.assertEqual(self.store.view['state']['reason_message_version'],1)
+        self.assertIn('O horário escolhido não está mais disponível',
+                      self.transport.calls[-1][1]['interactive']['body']['text'])
         self.assertNotIn('confirmed',[k for k,_ in self.transport.calls])
 
     def test_bad_signature_is_durably_ignored_without_sending(self):
@@ -191,6 +194,145 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(len(self.transport.calls),count+1)
         self.assertEqual(self.transport.calls[-1][0],'status')
         self.worker.tick(); self.assertEqual(len(self.transport.calls),count+1)
+
+    def test_initial_query_and_duplicate_do_not_start_work_in_current_or_later_ticks(self):
+        original=deepcopy(self.store.view)
+        self.add(text='status',duplicate=True)
+        self.assertEqual(self.worker.tick(),'WAIT_USER_CONTINUATION')
+        self.assertEqual([kind for kind,_ in self.transport.calls],['status'])
+        self.assertIn('Envie continuar',self.transport.calls[-1][1]['text']['body'])
+        self.assertTrue(self.store.view['state']['initial_query_only'])
+        self.assertIsNotNone(self.store.view['state']['last_user_at'])
+        self.assertEqual(self.store.view['phase'],'NEEDS_OFFER')
+        self.assertEqual(self.store.view['generation'],0)
+        self.assertEqual(self.store.view['expires_at'],original['expires_at'])
+        self.assertEqual(self.store.view['answers'],original['answers'])
+        for worker in (self.worker,self.new_worker()):
+            self.assertEqual(worker.tick(),'WAIT_USER_CONTINUATION')
+        self.assertEqual(len(self.transport.calls),1)
+        self.assertEqual(self.calendar.reads,0); self.assertEqual(self.calendar.books,[])
+        self.add(text='situação'); self.worker.tick()
+        self.assertEqual(len(self.transport.calls),2)
+        self.assertEqual(self.calendar.reads,0)
+        self.add(text='continuar')
+        self.assertEqual(self.worker.tick(),'OFFERED')
+        self.assertNotIn('initial_query_only',self.store.view['state'])
+        self.assertEqual(self.calendar.reads,1)
+        self.assertEqual([kind for kind,_ in self.transport.calls[-2:]],['resume','offer'])
+
+    def test_initial_query_commit_survives_restart_without_starting_calendar(self):
+        self.add(text='status')
+        self.worker._input(self.store.inputs[-1])
+        self.assertEqual(self.transport.calls,[])
+        self.assertTrue(self.store.view['state']['initial_query_only'])
+        restarted=self.new_worker()
+        self.assertEqual(restarted.tick(),'WAIT_USER_CONTINUATION')
+        self.assertEqual([kind for kind,_ in self.transport.calls],['status'])
+        self.assertEqual(restarted.tick(),'WAIT_USER_CONTINUATION')
+        self.assertEqual(len(self.transport.calls),1)
+        self.assertEqual(self.calendar.reads,0); self.assertEqual(self.calendar.books,[])
+
+    def test_query_does_not_discard_real_continuation_in_either_batch_order(self):
+        for texts in (('status','continuar'),('continuar','status')):
+            with self.subTest(order=texts):
+                self.setUp()
+                for text in texts: self.add(text=text)
+                self.assertEqual(self.worker.tick(),'OFFERED')
+                self.assertNotIn('initial_query_only',self.store.view['state'])
+                self.assertEqual(self.calendar.reads,1)
+                self.assertEqual(self.calendar.books,[])
+                self.assertIsNone(self.store.view['state']['confirmation_event_digest'])
+                self.assertIsNone(self.store.view['state']['professional_event_digest'])
+
+    def test_query_preserves_current_phase_and_never_selects_confirms_or_renews(self):
+        for phase in ('OFFERED','SELECTED','AWAITING_PROFESSIONAL','NEEDS_REOFFER','HOLD','EXPIRED'):
+            with self.subTest(phase=phase):
+                self.setUp()
+                if phase in ('AWAITING_PROFESSIONAL','HOLD'):
+                    self.pending()
+                    if phase=='HOLD': self.store.view['phase']='HOLD'
+                else:
+                    self.start()
+                    if phase=='SELECTED':
+                        self.add(action='SELECT',kind='offer'); self.worker.tick()
+                    elif phase=='NEEDS_REOFFER':
+                        self.clock.advance(minutes=6); self.worker.tick()
+                    elif phase=='EXPIRED':
+                        self.clock.advance(hours=24); self.worker.tick()
+                original=deepcopy(self.store.view)
+                reads,calls=self.calendar.reads,len(self.transport.calls)
+                self.add(text='meu horário'); self.worker.tick()
+                self.assertEqual(self.store.view['phase'],phase)
+                self.assertEqual(self.store.view['generation'],original['generation'])
+                self.assertEqual(self.store.view['expires_at'],original['expires_at'])
+                for key in ('options','offer_expires_at','selected_slot','selection_event_digest',
+                        'confirmation_event_digest','professional_event_digest',
+                        'professional_expires_at','booking'):
+                    self.assertEqual(self.store.view['state'][key],original['state'][key])
+                self.assertEqual(self.calendar.reads,reads)
+                self.assertEqual(self.calendar.books,[])
+                self.assertEqual(len(self.transport.calls),calls+1)
+                self.assertEqual(self.transport.calls[-1][0],'status')
+                self.assertEqual(list(self.store.messages.values())[-1]['actions'],[])
+
+    def test_query_after_booking_repeats_receipt_without_touching_claim_or_final(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        original=deepcopy(self.store.view)
+        final_key=next(key for key in self.store.messages if key.startswith('confirmed:'))
+        final=deepcopy(self.store.messages[final_key])
+        reads,calls=self.calendar.reads,len(self.transport.calls)
+        self.add(text='meu horario',duplicate=True)
+        self.assertEqual(self.worker.tick(),'BOOKED')
+        self.assertEqual(self.store.view['state']['booking'],original['state']['booking'])
+        self.assertEqual(self.store.view['state']['professional_event_digest'],
+                         original['state']['professional_event_digest'])
+        self.assertEqual(self.store.messages[final_key],final)
+        self.assertEqual(self.store.view['generation'],original['generation'])
+        self.assertEqual(self.store.view['expires_at'],original['expires_at'])
+        self.assertEqual(self.calendar.reads,reads); self.assertEqual(len(self.calendar.books),1)
+        self.assertEqual(len(self.transport.calls),calls+1)
+        self.assertEqual(self.transport.calls[-1][0],'status')
+        self.assertEqual(self.transport.calls[-1][1],final['payload'])
+        self.new_worker().tick()
+        self.assertEqual(len(self.transport.calls),calls+1)
+        self.assertEqual(self.store.messages[final_key],final)
+
+    def test_query_preserves_prior_approval_for_next_authorized_cycle(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review')
+        self.worker._input(self.store.inputs[-1])
+        original=deepcopy(self.store.view)
+        self.assertEqual(original['phase'],'APPROVED')
+        self.add(text='situação')
+        self.assertEqual(self.worker.tick(),'APPROVED')
+        self.assertEqual(self.calendar.books,[])
+        self.assertEqual(self.transport.calls[-1][0],'status')
+        for key in ('selected_slot','selection_event_digest','confirmation_event_digest',
+                    'professional_event_digest','professional_expires_at','booking'):
+            self.assertEqual(self.store.view['state'][key],original['state'][key])
+        self.assertNotIn('initial_query_only',self.store.view['state'])
+        self.assertEqual(self.worker.tick(),'BOOKED')
+        self.assertEqual(len(self.calendar.books),1)
+        self.assertEqual(self.store.view['state']['professional_event_digest'],
+                         original['state']['professional_event_digest'])
+
+    def test_meta_delivery_status_never_opens_user_window_or_requests_a_reply(self):
+        event=dict(id='wamid.notice',recipient_id=BINDING['sender'],status='delivered',
+                   timestamp=str(int(self.clock().timestamp())))
+        raw=json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[{
+            'field':'messages','value':{'messaging_product':'whatsapp',
+                'metadata':{'phone_number_id':BINDING['phone_id']},'statuses':[event]}}]}]}).encode()
+        signature='sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+        parsed=inspect_incoming(raw,signature,app_secret=SECRET,digest_key=KEY,
+            clinic_id=BINDING['clinic_id'],phone_id=BINDING['phone_id'],
+            sender=BINDING['sender'],now=self.clock())
+        self.assertEqual(parsed['kind'],'STATUS')
+        self.store.inputs.append(dict(raw=raw,signature=signature,event_digest=parsed['event_digest']))
+        self.assertEqual(self.worker.tick(),'WAIT_USER_MESSAGE')
+        self.assertIsNone(self.store.view['state']['last_user_at'])
+        self.assertNotIn('status_event_digest',self.store.view['state'])
+        self.assertNotIn('initial_query_only',self.store.view['state'])
+        self.assertEqual(self.transport.calls,[])
+        self.assertEqual(self.calendar.reads,0); self.assertEqual(self.calendar.books,[])
 
     def test_needs_offer_access_wait_answers_each_explicit_request_once(self):
         self.store.view['state'].update(access_status='ACCESS_RENEWAL_REQUIRED',

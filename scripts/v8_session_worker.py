@@ -133,7 +133,7 @@ class SessionCoordinator:
             prompt_id=message['provider_id'], prompt_sent_at=message['attempted_at'],
             self_review_approved=snapshot['self_review_approved'])
 
-    def _input(self, row):
+    def _input(self, row, *, report_intent=False):
         snapshot, now = self.snapshot(), self.clock()
         state = deepcopy(snapshot['state'])
         transition, label = self._same(snapshot, state), 'INPUT_IGNORED'
@@ -151,6 +151,15 @@ class SessionCoordinator:
                     instant(previous) if previous else event['timestamp']).isoformat()
             if event['kind'] == 'STATUS':
                 label = 'DELIVERY_STATUS'
+            elif event['kind'] == 'QUERY':
+                label = 'STATUS_QUERY'
+                state['status_event_digest'] = event['event_digest']
+                # A genuine user query proves a messaging window, but must not
+                # grant the first continuation merely by setting last_user_at.
+                # Existing in-progress work and accepted roles are untouched.
+                if (snapshot['phase'] == 'NEEDS_OFFER' and snapshot['generation'] == 0
+                        and snapshot['state'].get('last_user_at') is None):
+                    state['initial_query_only'] = True
             elif event['kind'] == 'ACTION':
                 try:
                     verified = self._current_action(snapshot, event, now)
@@ -163,14 +172,16 @@ class SessionCoordinator:
                     label = 'STALE_ACTION'
             elif event['kind'] == 'RENEW':
                 label = 'USER_CONTINUATION'
+                state.pop('initial_query_only', None)
                 if snapshot['phase'] == 'NEEDS_REOFFER' and now < instant(snapshot['expires_at']):
                     transition = action_transition(snapshot, role='PATIENT', action='RENEW',
                         event_digest=event['event_digest'], occurred_at=event['timestamp'], now=now)
                 elif (snapshot['phase'] != 'NEEDS_OFFER'
                         or state.get('access_status') or state.get('next_calendar_check_at')):
                     state['status_event_digest'] = event['event_digest']
-        return self._commit(snapshot, transition, event_ref='input:' + row['event_digest'],
-                            event_kind=label, inbox=row['event_digest'])
+        committed = self._commit(snapshot, transition, event_ref='input:' + row['event_digest'],
+                                 event_kind=label, inbox=row['event_digest'])
+        return (committed, label) if report_intent else committed
 
     def _send(self, snapshot, kind):
         now = self.clock()
@@ -284,8 +295,11 @@ class SessionCoordinator:
         if timed:
             snapshot = self._commit(snapshot, timed, event_ref=_ref('deadline', snapshot['revision']),
                                     event_kind='DEADLINE')
+        query_seen, progression_seen = False, False
         for row in self.store.pending_inputs(self.session_id, limit=50):
-            snapshot = self._input(row)
+            snapshot, intent = self._input(row, report_intent=True)
+            query_seen = query_seen or intent == 'STATUS_QUERY'
+            progression_seen = progression_seen or intent == 'USER_CONTINUATION' or intent.startswith('ACTION_')
         snapshot = self.snapshot()
         phase, state, now = snapshot['phase'], snapshot['state'], self.clock()
         if not state.get('last_user_at'):
@@ -293,6 +307,13 @@ class SessionCoordinator:
         if blocked:
             return 'HOLD'
         if phase in ('HOLD', 'EXPIRED'):
+            return phase
+        if phase == 'NEEDS_OFFER' and snapshot['generation'] == 0 and state.get('initial_query_only') is True:
+            return 'WAIT_USER_CONTINUATION'
+        # The common status path answers this cycle without starting provider
+        # work. Prior approvals remain available for a later normal cycle; a
+        # genuine continuation/action in the same batch retains its authority.
+        if query_seen and not progression_seen:
             return phase
         if phase == 'NEEDS_OFFER':
             if snapshot['generation'] == 0:
@@ -328,6 +349,9 @@ class SessionCoordinator:
             if booked.get('status') == 'CONFLICT':
                 state = deepcopy(state)
                 state['reason'] = 'SLOT_NO_LONGER_AVAILABLE'
+                # Version only a new conflict. Previously accepted renewal
+                # prompts retain their exact payload, key and button token.
+                state['reason_message_version'] = 1
                 snapshot = self._commit(snapshot, dict(phase='NEEDS_REOFFER', generation=snapshot['generation'], state=state),
                     event_ref=_ref('conflict', snapshot['revision']), event_kind='SLOT_CONFLICT')
                 self._send(snapshot, 'renew')

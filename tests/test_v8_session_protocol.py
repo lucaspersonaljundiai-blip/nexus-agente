@@ -414,6 +414,94 @@ class SessionProtocolTests(unittest.TestCase):
             self.assertEqual(parsed["kind"], "IGNORED")
             self.assertIsNone(parsed["token"])
 
+    def test_explicit_queries_are_distinct_from_renewal_and_delivery_status(self):
+        base = {"id": "wamid.query", "from": RECIPIENT,
+                "timestamp": str(int(NOW.timestamp())), "type": "text"}
+        expected = hmac.new(KEY, ("event\0solo\0wamid.query").encode(), hashlib.sha256).hexdigest()
+        for text in ("status", "situação", "situacao", "meu horário", "meu horario",
+                     "meus horários", "meus horarios", " STATUS "):
+            with self.subTest(text=text):
+                parsed = inspect({**base, "text": {"body": text}})
+                self.assertEqual(parsed["kind"], "QUERY")
+                self.assertIsNone(parsed["token"])
+                self.assertEqual(parsed["event_digest"], expected)
+                with self.assertRaises(PermissionError):
+                    self.verify(parsed, plan("professional_review")["actions"][0], self_review_approved=True)
+        query = {**base, "text": {"body": "status"}}
+        with self.assertRaises(PermissionError):
+            inspect(query, bad_signature=True)
+        with self.assertRaises(PermissionError):
+            inspect({**query, "from": "5511888888888"})
+        for timestamp in (NOW-timedelta(hours=24), NOW+timedelta(seconds=31)):
+            with self.subTest(timestamp=timestamp), self.assertRaises(PermissionError):
+                inspect({**query, "timestamp": str(int(timestamp.timestamp()))})
+
+    def test_legacy_message_vectors_remain_byte_identical(self):
+        # Frozen from the pre-refinement module, including payload, actions,
+        # tokens, key and deadline. No production identifiers or keys appear.
+        vectors = (
+            ("offer", "OFFERED", "a4c0c873e81d2c5263093aca4e0f66155c0312cf9c1ae99bacc7ba43497376d4"),
+            ("patient_review", "SELECTED", "245759ec7f69f9eccdde35c7254ba670285792612c770fc7266c0b7a27cbe29a"),
+            ("professional_review", "AWAITING_PROFESSIONAL", "563f95b9dbf7cf5f9c450d5ab305dc81d73be06e5130de39e6c962eb10269a3d"),
+            ("renew", "NEEDS_REOFFER", "0b956672fdb9e2f705c89ccb7281ca479acd02c628b07114094c90634b093d59"),
+            ("status", "NEEDS_REOFFER", "1ff3df98c4ae1d26f3acada60a4e44a45b7d07695db511967c25945f6f39b016"),
+            ("status", "NEEDS_OFFER", "031171b1ba41845e2db636cf4de4eb4caaf201b46c4d514e05fcfc04c0e81fd4"),
+            ("confirmed", "BOOKED", "2dc8e8fe2c62773bcc5f6e1df24986b6ba5d186661fb6274d9da1e54186df790"),
+            ("status", "BOOKED", "1cc6115332db1919240ca8ac37f2172d82a94b84c0fa3c58692dcdb438740e7b"),
+        )
+        for kind, phase, expected in vectors:
+            for reason in (None, "OFFER_EXPIRED", "REVIEW_EXPIRED", "SLOT_NO_LONGER_AVAILABLE"):
+                session = booked_snapshot() if phase == "BOOKED" else snapshot(phase)
+                if kind == "status":
+                    session["state"]["status_event_digest"] = "4" * 64
+                if reason is not None:
+                    session["state"]["reason"] = reason
+                raw = json.dumps(plan(kind, session), sort_keys=True,
+                                 separators=(",", ":"), ensure_ascii=True).encode("ascii")
+                with self.subTest(kind=kind, phase=phase, reason=reason):
+                    self.assertEqual(hashlib.sha256(raw).hexdigest(), expected)
+
+    def test_new_unavailable_notice_is_versioned_without_rewriting_legacy_renewals(self):
+        session = snapshot("NEEDS_REOFFER")
+        session["state"].update(reason="SLOT_NO_LONGER_AVAILABLE", status_event_digest="4" * 64)
+        for kind in ("renew", "status"):
+            legacy = plan(kind, session)
+            changed = copy.deepcopy(session)
+            changed["state"]["reason_message_version"] = 1
+            updated = plan(kind, changed)
+            text = (updated["payload"]["interactive"]["body"]["text"] if kind == "renew"
+                    else updated["payload"]["text"]["body"])
+            self.assertIn("O horário escolhido não está mais disponível", text)
+            self.assertNotIn("prazo", text)
+            self.assertNotEqual(legacy["message_key"], updated["message_key"])
+            self.assertEqual(legacy["expires_at"], updated["expires_at"])
+            if kind == "renew":
+                self.assertNotEqual(legacy["actions"][0]["token"], updated["actions"][0]["token"])
+                self.assertEqual(updated["actions"][0]["action"], "RENEW")
+            for version in (None, True, "1"):
+                changed["state"]["reason_message_version"] = version
+                self.assertEqual(plan(kind, changed), legacy)
+        for kind, phase in (("offer", "OFFERED"), ("patient_review", "SELECTED"),
+                            ("professional_review", "AWAITING_PROFESSIONAL"), ("confirmed", "BOOKED")):
+            protected = booked_snapshot() if phase == "BOOKED" else snapshot(phase)
+            original = plan(kind, protected)
+            protected["state"].update(reason="SLOT_NO_LONGER_AVAILABLE", reason_message_version=1,
+                                      initial_query_only=True)
+            self.assertEqual(plan(kind, protected), original)
+
+    def test_initial_consultative_contact_does_not_promise_calendar_work(self):
+        session = snapshot("NEEDS_OFFER")
+        session["state"]["status_event_digest"] = "4" * 64
+        legacy = plan("status", session)
+        session["state"]["initial_query_only"] = True
+        result = plan("status", session)
+        self.assertEqual(result["payload"]["text"]["body"],
+            "Suas respostas estão salvas. Envie continuar para consultar horários disponíveis.")
+        self.assertEqual(result["actions"], [])
+        self.assertNotEqual(result["message_key"], legacy["message_key"])
+        session["state"]["access_status"] = "TOKEN_WAIT"
+        self.assertEqual(plan("status", session), result)
+
     def test_legacy_foreign_and_malformed_tokens_are_ignored_without_authority(self):
         for token in ("NXS6." + "a" * 64, "NXS7." + "b" * 64, "NXS8S.bad", "APPROVE"):
             self.assertEqual(inspect(interactive_event(token))["kind"], "IGNORED")

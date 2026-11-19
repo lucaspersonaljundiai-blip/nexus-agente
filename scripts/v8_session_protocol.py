@@ -254,6 +254,9 @@ def build_message(session, kind, digest_key, recipient):
             raise ValueError()
         base = _base(session, recipient, digest_key)
         state, phase = session["state"], session["phase"]
+        slot_unavailable_notice = (state.get("reason") == "SLOT_NO_LONGER_AVAILABLE"
+            and type(state.get("reason_message_version")) is int
+            and state["reason_message_version"] == 1)
         deadline = _utc(base["expires_at"])
         context = {"session": base, "kind": kind}
         if kind == "status":
@@ -321,8 +324,14 @@ def build_message(session, kind, digest_key, recipient):
         elif kind == "renew":
             if phase != "NEEDS_REOFFER":
                 raise ValueError()
-            body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
-                    "Quer consultar novos horários?")
+            if slot_unavailable_notice:
+                context["reason"] = state["reason"]
+                context["reason_message_version"] = 1
+                body = ("O horário escolhido não está mais disponível. Suas respostas foram "
+                        "preservadas. Quer consultar novos horários?")
+            else:
+                body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
+                        "Quer consultar novos horários?")
             specs = [("RENEW", "", "Ver novos horários")]
         elif kind == "confirmed" or (kind == "status" and phase == "BOOKED"):
             body = _confirmed_text(session, state, _options(state))
@@ -352,10 +361,20 @@ def build_message(session, kind, digest_key, recipient):
                 raise ValueError()
             body = bodies[phase]
             context["phase"] = phase
+            if phase == "NEEDS_REOFFER" and slot_unavailable_notice:
+                context["reason"] = state["reason"]
+                context["reason_message_version"] = 1
+                body = ("O horário escolhido não está mais disponível. "
+                        "Envie continuar para consultar novos horários.")
+            if phase == "NEEDS_OFFER" and state.get("initial_query_only") is True:
+                context["initial_query_only"] = True
+                body = ("Suas respostas estão salvas. Envie continuar para consultar "
+                        "horários disponíveis.")
             access = state.get("access_status")
             if phase in ("NEEDS_OFFER", "APPROVED") and access in (
                     "ACCESS_RENEWAL_REQUIRED", "ACCESS_UNAVAILABLE", "TOKEN_WAIT",
-                    "WAIT_FOR_TOKEN_EXPIRY"):
+                    "WAIT_FOR_TOKEN_EXPIRY") and not (
+                    phase == "NEEDS_OFFER" and state.get("initial_query_only") is True):
                 context["access_status"] = access
                 if access in ("TOKEN_WAIT", "WAIT_FOR_TOKEN_EXPIRY"):
                     body = "Seu pedido está salvo. Aguarde um pouco para continuarmos."
@@ -411,6 +430,7 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id,
     reconstruction, and atomic owner transition. Unknown/legacy tokens and
     ordinary text are IGNORED so the owner can record and ACK them durably.
     Only oi/continuar/horarios request RENEW, never CONFIRM or APPROVE.
+    QUERY is a separate read-only user question, not permission to continue.
     STATUS is harmless delivery data and cannot authorize a session action.
     """
     try:
@@ -473,6 +493,9 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id,
             word = unicodedata.normalize("NFC", body).strip().casefold()
             if word in ("oi", "continuar", "horarios", "horários"):
                 result["kind"] = "RENEW"
+            elif word in ("status", "situação", "situacao", "meu horário", "meu horario",
+                           "meus horários", "meus horarios"):
+                result["kind"] = "QUERY"
         elif event.get("type") == "interactive":
             if "text" in event or type(event.get("interactive")) is not dict:
                 raise ValueError()
