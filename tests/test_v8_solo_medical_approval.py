@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from scripts.v6_meta_outbound_payload import build_v8_meta_slot_list
 from scripts.v6_reused_menus import V6Offer, build_v6_slot_menu, resolve_v6_slot_choice
 from scripts.v6_whatsapp_confirmation import build_confirmation_menu
-from scripts.v7_conversation import Conversation, LEGACY_MODE_PROMPT, MODE_PROMPT, WELCOME, WELCOME_V8, acknowledge, answer, pending
+from scripts.v7_conversation import Conversation, MODE_PROMPT, WELCOME, WELCOME_V8, acknowledge, answer, pending
 from scripts.v7_private_flow import V7PrivateFlow
 from scripts.v7_question_payload import question_payload
 from scripts.v8_solo_medical_approval import record_approval, review_reference
@@ -87,7 +87,7 @@ class SoloMedicalApprovalTests(unittest.TestCase):
             message = pending(state)
             self.assertEqual((message.stage, message.kind), (stage, kind))
             if stage == 'mode':
-                self.assertEqual(message.text, LEGACY_MODE_PROMPT)
+                self.assertEqual(message.text, MODE_PROMPT)
             state = acknowledge(state, revision=message.revision, outcome='accepted', audio_first=True)
         self.assertIsNone(pending(state))
         state = answer(state, prompt_revision=state.prompt_revision, choice='1', audio_first=True)

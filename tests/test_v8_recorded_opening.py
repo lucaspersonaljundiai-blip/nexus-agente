@@ -142,15 +142,20 @@ class RecordedOpeningTests(unittest.TestCase):
         sender.wire.send_audio.assert_not_called()
         sender.wire.upload_mp3.assert_not_called()
 
-    def test_opening_keeps_stage_order_and_one_initial_approval_notice(self):
+    def test_opening_keeps_stage_order_without_repeating_the_recorded_approval_notice(self):
         state = Conversation(phase='audio', revision=1, opening_audio_first=True)
         self.assertEqual(pending(state).kind, 'audio')
         state = acknowledge(state, revision=state.revision, outcome='accepted', audio_first=True)
         self.assertEqual((pending(state).stage, pending(state).kind), ('welcome', 'image'))
         state = acknowledge(state, revision=state.revision, outcome='accepted', audio_first=True)
         message = pending(state)
-        self.assertEqual((message.stage, message.kind, message.text), ('mode', 'text', LEGACY_MODE_PROMPT))
-        self.assertEqual(message.text.count(APPROVAL_NOTICE), 1)
+        self.assertEqual((message.stage, message.kind, message.text), ('mode', 'text', MODE_PROMPT))
+        self.assertNotIn(APPROVAL_NOTICE, message.text)
+
+    def test_explicit_legacy_skip_keeps_the_initial_notice_in_text(self):
+        state = Conversation(stage='mode', phase='text', revision=2,
+                             opening_audio_first=True, skip_opening_audio=True)
+        self.assertEqual(pending(state).text, LEGACY_MODE_PROMPT)
 
     def test_text_choice_preserves_text_questions_and_reviews(self):
         state = Conversation(stage='mode', phase='waiting', revision=4,

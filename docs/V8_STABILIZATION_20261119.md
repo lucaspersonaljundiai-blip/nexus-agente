@@ -1,5 +1,42 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Correções preparadas e comprovadas no banco — 19/11, 11h de Brasília
+
+A abertura aprovada com volume reduzido e a gravação de incompreensão foram
+recuperadas com os bytes originais e integradas por manifesto fixado. A abertura
+não passa pelo TTS. A transcrição local da gravação confirmou que ela já contém
+o aviso de aceite médico; o texto de escolha de modo foi ajustado para não
+repetir esse aviso. As revisões dinâmicas ainda usam o timbre anterior.
+
+A retomada privada agora valida origem encerrada, respostas confirmadas,
+abertura entregue, destinatário, clínica e agenda, e copia somente as respostas
+e o modo para uma nova rodada. Registra proveniência append-only em transação,
+sem reabrir a origem ou copiar ofertas, aceite médico, greeting ou recibos.
+Commit incerto encerra o driver sem retry automático. A conexão de runtime
+reconhece somente o par SELECT+INSERT da nova tabela e rejeita privilégios extras.
+
+O commit d849e9601b641956010cd8147b26832ad4dd26cc foi persistido na branch de
+estabilização. Os 23 blobs locais foram comparados ao GitHub, sem divergência.
+Uma cópia isolada no worker existente executou 112 testes em 130,921 segundos:
+todos PASS, nenhum SKIP, incluindo 40 testes PostgreSQL. O banco v7_disposable
+foi criado no servidor existente, vazio e identificado como descartável; não
+houve nova instância nem firewall público. Usaram-se conexões distintas com as
+credenciais já existentes de owner e runtime, sem mudar membership de roles.
+O ajuste posterior que remove o aviso duplicado passou em 21 testes dirigidos.
+
+READ da origem real nia-v6-v7-v8-20261119123938 confirmou elegibilidade,
+revisão 21 e hash ae62661d7780591ea2178776614192ce5e4d3bbd33a07ea52fda40a38d8ff2b9.
+Não houve transferência real, nova rodada, mensagem ou agendamento nesta etapa.
+A configuração efetiva dos serviços ainda precisa receber a correção testada;
+registrar separadamente o deploy, a migration e a preparação das novas mídias.
+
+A tentativa do módulo DIA→HORÁRIO/voz recebeu aviso de filtro de conteúdo
+sem motivo específico. Não se repetiu a tentativa por outro agente ou rota.
+Dia e horário em duas etapas, seleção por voz, timbre dinâmico, operação
+contínua e briefing T−10 permanecem pendentes. Não apresentar esta correção
+parcial como V8 concluída. Detalhes: docs/V8_AUDIO_RESUME_20261119.md.
+
+
 ## Auditoria após os prints de Lucas — 19/11, após 10h19 de Brasília
 
 Lucas confirmou visualmente o recebimento da mensagem manual das 10h12 e

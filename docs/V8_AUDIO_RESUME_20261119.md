@@ -23,6 +23,12 @@ O áudio de incompreensão preserva a pergunta/revisão atual; não reinicia o
 questionário. A escolha Por texto continua preservada. Revisões dinâmicas
 ainda usam a síntese anterior e não devem ser apresentadas como voz aprovada.
 
+A conferência da abertura pelo reconhecedor local já instalado produziu uma
+transcrição completa, dentro do prazo, incluindo o aviso de que a consulta só
+será confirmada depois do aceite do profissional. Por isso, o texto da escolha
+de modo não repete esse aviso. A exceção histórica de pular a abertura mantém
+o aviso por texto; ela não é ativada pela retomada nem pelo novo teste.
+
 ## Retomada privada
 
 Antes de START, o operador obtém por leitura um descritor exato da conversa
@@ -57,8 +63,20 @@ separadas de owner e runtime por variáveis privadas para não conceder o papel
 runtime ao owner apenas para testes. As suítes que truncam fixtures devem
 rodar sequencialmente.
 
-A comprovação de execução PostgreSQL, publicação e entrega real deve ser
-registrada separadamente; testes locais não são prova de WhatsApp entregue.
+Na cópia isolada dos 23 arquivos do commit d849e960, todos os 112 testes
+passaram em 130,921 segundos, sem skips, incluindo 40 cenários PostgreSQL.
+O banco descartável foi criado no servidor existente, sem nova instância e
+sem abrir firewall. Foram usadas as identidades existentes de owner e runtime,
+em conexões separadas; não se concedeu o papel runtime ao owner.
+
+A inspeção somente leitura da conversa real confirmou a elegibilidade da
+origem encerrada, revisão 21, hash canônico
+`ae62661d7780591ea2178776614192ce5e4d3bbd33a07ea52fda40a38d8ff2b9`.
+Essa inspeção não transferiu respostas, abriu rodada ou enviou mensagem.
+
+Após conferir o áudio, o ajuste do aviso duplicado recebeu sua própria
+verificação de regressão. Publicação e entrega real devem ser registradas
+separadamente; testes não são prova de WhatsApp entregue.
 Seleção de dia e horário em duas etapas, escolha de horário por voz, timbre
 das revisões dinâmicas, operação contínua e briefing automático T−10 continuam
 pendentes. A tentativa do novo módulo dia/horário recebeu bloqueio de filtro

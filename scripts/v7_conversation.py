@@ -112,7 +112,8 @@ def pending(state, *, welcome=WELCOME):
         return Message('welcome', state.phase, state.revision, text, recording=recording)
     if state.stage == 'mode' and state.phase == 'text':
         return Message('mode', 'text', state.revision,
-                       MODE_PROMPT if state.voice_retry else LEGACY_MODE_PROMPT)
+                       LEGACY_MODE_PROMPT if state.skip_opening_audio and not state.voice_retry
+                       else MODE_PROMPT)
     if state.stage == 'mode' and state.phase == 'audio' and state.opening_audio_first:
         return Message('mode', 'audio', state.revision, recording='voice_retry')
     if state.stage.startswith('review_') and state.phase in ('audio', 'text'):
