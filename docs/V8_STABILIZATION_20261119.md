@@ -1,8 +1,74 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Retomada executada; escolha confirmada; aceite profissional pendente — 19/11, 13h42 de Brasília
+
+Estado observado às 16h41min44s UTC e conferido às 16h42min32s UTC.
+Esta seção substitui o estado operacional das seções históricas abaixo.
+
+- Rodada nova: nia-v6-v7-v8-20261119162211, oferta v8-offer-20261119162211.
+  RUNNING, relay=true. Janela de 13h39min09s até 13h59min09s Brasília.
+- Origem nia-v6-v7-v8-20261119123938 transferida uma única vez; proveniência
+  persistida. Origem histórica preservada. Destino ready/text, revisão 0,
+  audio_enabled=false. Avaliação, primeira consulta, exames sim, radiografia.
+- Avisos resume_notice e availability_lookup ACCEPTED; menu SLOT ACCEPTED.
+  Houve seleção e confirmação reais recebidas: oferta CONFIRMED, selecionado
+  v8-slot-20261119162211-1, em 19/11/2026 às 15h00 Brasília, duração de teste
+  30 minutos. slot_review e approval_pending também ACCEPTED.
+- Driver no estado V8_WAITING_MEDICAL_APPROVAL. Zero aprovações profissionais
+  e zero bookings na leitura. CONFIRMED na oferta representa a confirmação
+  do paciente, não um evento criado no Google Calendar.
+- Prazo desta oferta e do registro de aceite: 13h44min45s Brasília.
+  A janela de atendimento até 13h59min09s não prolonga esse prazo.
+  Referência exata de revisão: 052e0be0f3042241bd279065.
+  O próximo passo exige aceite profissional explícito para essa seleção.
+  Não interpretar “continue” anterior à seleção como esse aceite, nem emitir
+  approve automaticamente. Revalidar prazo e estado antes de qualquer ação.
+- O processo isolado PID 125 foi observado vivo, com o helper r2 esperado.
+  Política Google revisão 77: CREATE=true no escopo e janela do teste,
+  refresh=false. O driver original mantém o STOP em finally.
+- Não há comprovação de agendamento concluído. ACCEPTED não foi convertido
+  em DELIVERED: delivery_state das saídas V7 estava nulo. As interações
+  autenticadas de seleção/confirmação demonstram avanço real do usuário.
+
+### Preparação e falha local resolvida
+
+A credencial Google foi renovada uma única vez pelo módulo original:
+V6_REFRESH_STORED_VERIFIED_NO_CREATE, seguida de
+V6_ACCESS_READY_CREATE_STILL_CLOSED. A linha Meta e os 12 ativos foram
+verificados. Nenhum serviço adicional ou abertura de firewall foi necessário.
+
+Somente run_id e offer_ref do vínculo do receptor foram atualizados, com
+leitura de confirmação. O receptor recebeu o SHA exato
+aaf81d6a85f085b5db6744b052ea10502c828f4b no deploy
+dep-dbvi8d0n74is739l2840, LIVE às 16h32min16s UTC (13h32min16s Brasília).
+Worker permaneceu no mesmo SHA e deploy dep-dbvg3bbm8hqs739sstl0.
+
+A primeira tentativa local foi recusada antes de Popen/START/transferência/envio:
+V8_PRIVATE_ATTEMPT_DIRECTORY_DENIED. A pasta nova herdou SGID (02700) do
+servidor. READ confirmou pasta vazia, nenhuma rodada nova e nenhuma proveniência.
+Helper e pasta dessa tentativa foram preservados sem reutilização.
+
+A alternativa foi testada em uma pasta de prova nova no mesmo servidor:
+normalizar apenas o diretório recém-criado e de propriedade do processo,
+por descriptor O_DIRECTORY|O_NOFOLLOW, de 02700 para 0700; arquivo de prova
+0600. Resultado V8_PRIVATE_DIRECTORY_NORMALIZATION_VERIFIED.
+O helper r2 mantém o guard estrito 0700, cria outra pasta exclusiva, verifica
+a tentativa anterior vazia e o banco não consumido antes de iniciar.
+
+Helper r2: ops/private_launchers/v8_resume_20261119162211_r2.py,
+SHA-256 ef4807f22e3cb2a1c1a581b864c703974d4394494c805b79658d0896bacca78a.
+Executado uma única vez. Não executar novamente: a origem já foi consumida.
+Evidências privadas no worker: /tmp/nexus-v8-resume-20261119162211-r2.
+Não reabrir run encerrado, não alterar expires_at nem copiar aceite profissional.
+
+Permanecem pendentes DIA→HORÁRIO em etapas, seleção/confirmação por voz,
+timbre aprovado nas falas dinâmicas, operação contínua e briefing T−10.
+Nenhuma tentativa de contornar o bloqueio anterior do módulo DIA→HORÁRIO.
+
+
 ## Publicação e preparação confirmadas — 19/11, 11h14 de Brasília
 
-O estado atual está nesta seção; as seções seguintes preservam o histórico.
+Estado histórico anterior à retomada; o estado mais recente está no topo.
 A aplicação publicada é o commit aaf81d6a85f085b5db6744b052ea10502c828f4b,
 com a abertura gravada, fallback gravado e mecanismo de retomada privada.
 
