@@ -17,6 +17,11 @@ LEGACY_GRANTS = {
 }
 RESUME_GRANTS = {('intake_resumptions', 'SELECT'), ('intake_resumptions', 'INSERT')}
 MEDICAL_GRANTS = {('medical_approvals', 'SELECT')}
+SESSION_GRANTS = {
+    ('v8_session_sessions', 'SELECT'),
+    ('v8_session_inbox', 'SELECT'), ('v8_session_inbox', 'INSERT'),
+    ('v8_session_outbox', 'SELECT'),
+}
 SERVICE_MODULE = 'nexus_integrado.nexus_adaptacao.google_service_scram_pg'
 
 
@@ -150,6 +155,48 @@ class ResumeConnectionPermissionTests(unittest.TestCase):
         for privilege in ('SELECT', 'INSERT'):
             with self.subTest(privilege=privilege):
                 self.assert_denied(LEGACY_GRANTS | {('intake_resumptions', privilege)})
+
+    def test_exact_session_receiver_group_is_optional_and_independent_of_prior_extensions(self):
+        for resume in (set(), RESUME_GRANTS):
+            for medical in (set(), MEDICAL_GRANTS):
+                for session in (set(), SESSION_GRANTS):
+                    with self.subTest(resume=bool(resume), medical=bool(medical), session=bool(session)):
+                        self.assert_allowed(LEGACY_GRANTS | resume | medical | session)
+
+    def test_every_nonempty_partial_session_group_is_denied(self):
+        privileges = sorted(SESSION_GRANTS)
+        for mask in range(1, (1 << len(privileges)) - 1):
+            partial = {item for index, item in enumerate(privileges) if mask & (1 << index)}
+            with self.subTest(partial=partial):
+                self.assert_denied(LEGACY_GRANTS | RESUME_GRANTS | MEDICAL_GRANTS | partial)
+
+    def test_receiver_cannot_mutate_sessions_or_read_owner_only_journals_and_claims(self):
+        tables = ('v8_session_sessions', 'v8_session_inbox', 'v8_session_outbox',
+                  'v8_session_events', 'v8_session_booking_claims', 'v8_session_epochs')
+        privileges = ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+        for table in tables:
+            for privilege in privileges:
+                extra = (table, privilege)
+                if extra in SESSION_GRANTS:
+                    continue
+                with self.subTest(extra=extra):
+                    self.assert_denied(LEGACY_GRANTS | RESUME_GRANTS | MEDICAL_GRANTS | SESSION_GRANTS | {extra})
+
+    def test_session_grants_do_not_replace_legacy_permissions_or_complete_partial_resume(self):
+        for missing in LEGACY_GRANTS:
+            with self.subTest(missing=missing):
+                self.assert_denied((LEGACY_GRANTS - {missing}) | SESSION_GRANTS | RESUME_GRANTS | MEDICAL_GRANTS)
+        for permission in ('SELECT', 'INSERT'):
+            with self.subTest(partial_resume=permission):
+                self.assert_denied(LEGACY_GRANTS | SESSION_GRANTS | {('intake_resumptions', permission)})
+
+    def test_exact_session_group_never_weakens_identity_schema_or_read_only_policy(self):
+        cases = ({'elevated': True}, {'membership': True}, {'schema_create': True},
+                 {'additional': [('nexus_v7_test',), ('nexus_unexpected',)]},
+                 {'policy_update': True})
+        for options in cases:
+            with self.subTest(options=options):
+                self.assert_denied(LEGACY_GRANTS | RESUME_GRANTS | MEDICAL_GRANTS | SESSION_GRANTS, **options)
 
     def test_resume_provenance_cannot_gain_mutation_or_other_privileges(self):
         for privilege in ('UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'):

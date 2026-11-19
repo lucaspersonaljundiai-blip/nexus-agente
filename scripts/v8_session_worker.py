@@ -1,0 +1,413 @@
+"""Private, restart-safe supervisor for the explicitly authorized solo V8 session.
+
+Business state survives for 24 hours; Google grants retain their original short
+windows. The receiver only queues signed envelopes. This owner worker verifies
+them again, commits every intent before effects, and never replays uncertainty.
+"""
+from copy import deepcopy
+from datetime import datetime, timedelta, timezone
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import signal
+import threading
+
+from .v8_session_flow import (action_transition, booking_authority, instant,
+                              offer_transition, time_transition)
+from .v8_session_protocol import build_message, inspect_incoming, verify_action
+from .v8_session_store import V8SessionStore, SessionStoreUnavailable, _hash
+from .v8_session_wsgi import session_binding, PATIENT, PHONE
+
+
+def utcnow():
+    return datetime.now(timezone.utc)
+
+
+def _ref(*parts):
+    return hashlib.sha256(json.dumps(parts, sort_keys=True, separators=(',', ':'),
+                                     ensure_ascii=True).encode()).hexdigest()
+
+
+class SessionHalted(RuntimeError):
+    """A categorical result only; no provider details or automatic retry."""
+
+
+def authorize_booking(store, expected, request, *, app_secret, digest_key, now):
+    """Fresh locked business request, real global claim and signed role evidence."""
+    from .v8_session_evidence import verify_booking_evidence
+    try:
+        with store.owner_transaction() as cur:
+            current = store._session(cur, expected['session_id'], locked=True)
+            claim = store._booking(cur, expected['session_id'])
+            if not current or not claim or claim['status'] != 'CLAIMED':
+                return False
+            state = deepcopy(current['state'])
+            recorded = {k: claim[k] for k in ('status', 'run_id', 'operation_ref', 'event_id', 'verified_at')}
+            state['booking'] = None
+            proof = _hash(dict(binding_hash=current['binding_hash'], generation=current['generation'], state=state))
+            return (recorded == current['state'].get('booking')
+                and claim['generation'] == current['generation']
+                and hmac.compare_digest(proof, claim['approval_sha256'])
+                and booking_authority(current, expected, request, now=now)
+                and verify_booking_evidence(store, current, app_secret=app_secret, digest_key=digest_key, now=now))
+    except Exception:
+        return False
+
+
+def test_candidates(now):
+    """Three future half-hour intervals in the explicitly isolated test calendar."""
+    first = instant(now) + timedelta(minutes=60)
+    first = first.replace(second=0, microsecond=0)
+    first += timedelta(minutes=(-first.minute) % 30)
+    return [dict(slot_id='v8test-' + (first + timedelta(minutes=30*i)).strftime('%Y%m%d%H%M'),
+        start=(first + timedelta(minutes=30*i)).isoformat(),
+        end=(first + timedelta(minutes=30*(i+1))).isoformat()) for i in range(3)]
+
+
+class SessionCoordinator:
+    def __init__(self, *, store, session_id, binding, app_secret, digest_key,
+                 transport, calendar, clock=utcnow):
+        self.store, self.session_id, self.binding = store, session_id, dict(binding)
+        self.secret, self.key, self.transport, self.calendar, self.clock = (
+            app_secret, digest_key, transport, calendar, clock)
+
+    def snapshot(self):
+        value = self.store.snapshot(self.session_id)
+        b = self.binding
+        if (not value or value.get('self_review_approved') is not True
+                or (value.get('session_id'), value.get('clinic_id'), value.get('calendar_id'),
+                    value.get('patient_sender'), value.get('professional_sender'), value.get('phone_id'))
+                != (self.session_id, b['clinic_id'], b['calendar_id'], b['sender'], b['sender'], b['phone_id'])):
+            raise SessionHalted('SESSION_BINDING_UNAVAILABLE')
+        return value
+
+    def _commit(self, snapshot, transition, *, event_ref, event_kind='TRANSITION', inbox=None):
+        result = self.store.commit_transition(self.session_id, expected_revision=snapshot['revision'],
+            **transition, event_ref=event_ref, event_kind=event_kind, inbox_event_digest=inbox)
+        if result.get('status') not in ('COMMITTED', 'ALREADY_COMMITTED'):
+            raise SessionHalted('STATE_COMMIT_NOT_ACKNOWLEDGED')
+        return result['session']
+
+    def _same(self, snapshot, state):
+        return dict(phase=snapshot['phase'], generation=snapshot['generation'], state=state)
+
+    def _hold(self, snapshot, reason):
+        state = deepcopy(snapshot['state'])
+        state['reason'] = reason
+        # A verified Calendar receipt remains a fact even if STOP needs review.
+        phase = 'BOOKED' if snapshot['phase'] == 'BOOKED' else 'HOLD'
+        if (snapshot['phase'], snapshot['state']) != (phase, state):
+            self._commit(snapshot, dict(phase=phase, generation=snapshot['generation'], state=state),
+                event_ref=_ref('hold', reason, snapshot['revision']), event_kind='HOLD')
+        return 'HOLD'
+
+    def _inspect(self, row, now):
+        b = self.binding
+        event = inspect_incoming(row['raw'], row['signature'], app_secret=self.secret, digest_key=self.key,
+            clinic_id=b['clinic_id'], phone_id=b['phone_id'], sender=b['sender'], now=now)
+        if not hmac.compare_digest(row['event_digest'], event['event_digest']):
+            raise PermissionError('Envelope identity mismatch')
+        return event
+
+    def _current_action(self, snapshot, event, now):
+        matches = []
+        for message in self.store.list_messages(self.session_id):
+            if message['state'] != 'ACCEPTED':
+                continue
+            for action in message['actions']:
+                if action.get('token') == event.get('token'):
+                    matches.append((message, action))
+        if len(matches) != 1:
+            raise PermissionError('One accepted current prompt required')
+        message, action = matches[0]
+        kind = message['message_key'].split(':', 1)[0]
+        expected = build_message(snapshot, kind, self.key, self.binding['sender'])
+        if (expected['message_key'] != message['message_key']
+                or expected['payload'] != message['payload']
+                or expected['actions'] != message['actions']):
+            raise PermissionError('Prompt no longer matches current request')
+        return verify_action(event, action, digest_key=self.key, now=now,
+            prompt_id=message['provider_id'], prompt_sent_at=message['attempted_at'],
+            self_review_approved=snapshot['self_review_approved'])
+
+    def _input(self, row):
+        snapshot, now = self.snapshot(), self.clock()
+        state = deepcopy(snapshot['state'])
+        transition, label = self._same(snapshot, state), 'INPUT_IGNORED'
+        try:
+            event = self._inspect(row, now)
+        except PermissionError:
+            # Append-only receiver data is independently authenticated here.
+            # Invalid or >24h-old input can never become an authorization.
+            event = None
+            label = 'INPUT_REJECTED'
+        if event is not None:
+            if event['kind'] != 'STATUS':
+                previous = state.get('last_user_at')
+                state['last_user_at'] = max(event['timestamp'],
+                    instant(previous) if previous else event['timestamp']).isoformat()
+            if event['kind'] == 'STATUS':
+                label = 'DELIVERY_STATUS'
+            elif event['kind'] == 'ACTION':
+                try:
+                    verified = self._current_action(snapshot, event, now)
+                    transition = action_transition(snapshot, role=verified['role'], action=verified['action'],
+                        choice=verified['choice'], event_digest=event['event_digest'],
+                        occurred_at=event['timestamp'], now=now)
+                    label = 'ACTION_' + verified['action']
+                except (PermissionError, ValueError, KeyError, TypeError):
+                    state['status_event_digest'] = event['event_digest']
+                    label = 'STALE_ACTION'
+            elif event['kind'] == 'RENEW':
+                label = 'USER_CONTINUATION'
+                if snapshot['phase'] == 'NEEDS_REOFFER' and now < instant(snapshot['expires_at']):
+                    transition = action_transition(snapshot, role='PATIENT', action='RENEW',
+                        event_digest=event['event_digest'], occurred_at=event['timestamp'], now=now)
+                elif (snapshot['phase'] != 'NEEDS_OFFER'
+                        or state.get('access_status') or state.get('next_calendar_check_at')):
+                    state['status_event_digest'] = event['event_digest']
+        return self._commit(snapshot, transition, event_ref='input:' + row['event_digest'],
+                            event_kind=label, inbox=row['event_digest'])
+
+    def _send(self, snapshot, kind):
+        now = self.clock()
+        last = snapshot['state'].get('last_user_at')
+        if not last or not now < instant(last) + timedelta(hours=24):
+            return 'WAIT_USER_MESSAGE'
+        plan = build_message(snapshot, kind, self.key, self.binding['sender'])
+        result = self.store.plan_message(self.session_id, **plan, expected_revision=snapshot['revision'])
+        if result.get('status') not in ('PLANNED', 'ALREADY_PLANNED'):
+            raise SessionHalted('MESSAGE_PLAN_NOT_ACKNOWLEDGED')
+        message = result['message']
+        if message['state'] == 'ACCEPTED':
+            return 'ALREADY_SENT'
+        if message['state'] != 'PLANNED':
+            raise SessionHalted('MESSAGE_ATTEMPT_REQUIRES_REVIEW')
+        claimed = self.store.claim_message(self.session_id, plan['message_key'])
+        if claimed.get('status') != 'CLAIMED':
+            raise SessionHalted('MESSAGE_CLAIM_NOT_ACKNOWLEDGED')
+        # This check occurs after ATTEMPTED: a crash or changed context consumes
+        # the attempt and stops. It cannot silently send a different message.
+        current = self.snapshot()
+        checked = self.clock()
+        if (build_message(current, kind, self.key, self.binding['sender']) != plan
+                or not current['state'].get('last_user_at')
+                or checked >= instant(current['state']['last_user_at']) + timedelta(hours=24)
+                or plan['expires_at'] is not None and checked >= instant(plan['expires_at'])):
+            raise SessionHalted('MESSAGE_CONTEXT_CHANGED')
+        outcome = self.transport.send_session_once(plan['payload'], session=current, kind=kind, digest_key=self.key)
+        recorded = self.store.record_send(self.session_id, plan['message_key'],
+            outcome=outcome.state, provider_id=outcome.provider_id)
+        if recorded.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
+            raise SessionHalted('MESSAGE_RESULT_REQUIRES_REVIEW')
+        return 'SENT'
+
+    def _calendar_wait(self, snapshot, result):
+        status, now = result.get('status', 'UNAVAILABLE'), self.clock()
+        if status in ('TOKEN_UNAVAILABLE', 'WINDOW_TOO_SHORT'):
+            result = self.calendar.refresh_if_eligible(self.session_id)
+            status = result.get('status', 'REFRESH_UNAVAILABLE')
+        if status == 'HOLD':
+            return self._hold(self.snapshot(), 'CALENDAR_EPOCH_REQUIRES_REVIEW')
+        state = deepcopy(snapshot['state'])
+        state['access_status'] = status
+        not_before = result.get('not_before')
+        state['next_calendar_check_at'] = (now if status == 'REFRESHED' else
+            max(now + timedelta(seconds=60), instant(not_before)) if not_before
+            else now + timedelta(seconds=60)).isoformat()
+        self._commit(snapshot, self._same(snapshot, state),
+            event_ref=_ref('calendar_wait', snapshot['revision'], status), event_kind='CALENDAR_WAIT')
+        return status
+
+    def tick(self):
+        # Session-level lock remains held across network calls. Individual
+        # transactions are short; no SQL transaction spans provider I/O.
+        with self.store.leader_lock(self.session_id) as acquired:
+            if not acquired:
+                return 'OTHER_WORKER_ACTIVE'
+            result = self._tick_locked()
+            self._reply_status()
+            return result
+
+    def _reply_status(self):
+        current = self.snapshot()
+        requested = current['state'].get('status_event_digest')
+        if not requested:
+            return
+        sent = self._send(current, 'status')
+        if sent in ('SENT', 'ALREADY_SENT'):
+            self._clear_accepted_status(current, self.store.list_messages(self.session_id))
+
+    def _clear_accepted_status(self, snapshot, messages):
+        """Acknowledge this exact answered query without advancing any role.
+
+        A crash can leave an ACCEPTED status and its pending query together.
+        Resolve that pair before the phase or intake generation can change,
+        otherwise a fresh rendering could send the same query's reply again.
+        The request digest participates in the canonical message identity.
+        This only removes its notification flag through the ordinary CAS; it
+        cannot supply a patient confirmation or professional approval proof.
+        """
+        requested = snapshot['state'].get('status_event_digest')
+        if not requested:
+            return snapshot
+        plan = build_message(snapshot, 'status', self.key, self.binding['sender'])
+        matches = [message for message in messages
+            if message.get('state') == 'ACCEPTED'
+            and message.get('message_key') == plan['message_key']
+            and message.get('payload') == plan['payload']
+            and message.get('actions') == plan['actions'] == []
+            and type(message.get('provider_id')) is str
+            and re.fullmatch(r'wamid\.[A-Za-z0-9._:+/=-]{1,490}', message['provider_id'])]
+        if len(matches) != 1:
+            return snapshot
+        state = deepcopy(snapshot['state'])
+        state.pop('status_event_digest')
+        return self._commit(snapshot, self._same(snapshot, state),
+            event_ref=_ref('status_answered', requested, snapshot['revision']), event_kind='STATUS_ANSWERED')
+
+    def _tick_locked(self):
+        snapshot = self.snapshot()
+        messages = self.store.list_messages(self.session_id)
+        snapshot = self._clear_accepted_status(snapshot, messages)
+        blocked = False
+        if any(x['state'] in ('ATTEMPTED', 'UNKNOWN', 'REJECTED') for x in messages):
+            self._hold(snapshot, 'MESSAGE_ATTEMPT_REQUIRES_REVIEW')
+            snapshot, blocked = self.snapshot(), True
+        elif any(x['phase'] != 'CLOSED' for x in self.store.list_epochs(self.session_id)):
+            self._hold(snapshot, 'CALENDAR_EPOCH_REQUIRES_REVIEW')
+            snapshot, blocked = self.snapshot(), True
+        timed = time_transition(snapshot, now=self.clock())
+        if timed:
+            snapshot = self._commit(snapshot, timed, event_ref=_ref('deadline', snapshot['revision']),
+                                    event_kind='DEADLINE')
+        for row in self.store.pending_inputs(self.session_id, limit=50):
+            snapshot = self._input(row)
+        snapshot = self.snapshot()
+        phase, state, now = snapshot['phase'], snapshot['state'], self.clock()
+        if not state.get('last_user_at'):
+            return 'WAIT_USER_MESSAGE'
+        if blocked:
+            return 'HOLD'
+        if phase in ('HOLD', 'EXPIRED'):
+            return phase
+        if phase == 'NEEDS_OFFER':
+            if snapshot['generation'] == 0:
+                self._send(snapshot, 'resume')
+            if state.get('next_calendar_check_at') and now < instant(state['next_calendar_check_at']):
+                return state.get('access_status', 'WAIT_CALENDAR')
+            started = self.clock()
+            available = self.calendar.availability(test_candidates(started))
+            if available.get('status') != 'AVAILABLE':
+                return self._calendar_wait(snapshot, available)
+            if not available.get('slots'):
+                return self._calendar_wait(snapshot, dict(status='NO_FREE_TEST_SLOTS'))
+            transition = offer_transition(snapshot, available['slots'][:3],
+                checked_at=available.get('checked_at', started), now=self.clock())
+            transition['state'].pop('next_calendar_check_at', None)
+            transition['state'].pop('access_status', None)
+            snapshot = self._commit(snapshot, transition,
+                event_ref=_ref('offer', snapshot['revision'], transition['generation']), event_kind='FRESH_OFFER')
+            self._send(snapshot, 'offer')
+        elif phase == 'OFFERED':
+            self._send(snapshot, 'offer')
+        elif phase == 'SELECTED':
+            self._send(snapshot, 'patient_review')
+        elif phase == 'AWAITING_PROFESSIONAL':
+            self._send(snapshot, 'patient_pending')
+            self._send(snapshot, 'professional_review')
+        elif phase == 'NEEDS_REOFFER':
+            self._send(snapshot, 'renew')
+        elif phase == 'APPROVED':
+            if state.get('next_calendar_check_at') and now < instant(state['next_calendar_check_at']):
+                return state.get('access_status', 'WAIT_CALENDAR')
+            booked = self.calendar.book(snapshot)
+            if booked.get('status') == 'CONFLICT':
+                state = deepcopy(state)
+                state['reason'] = 'SLOT_NO_LONGER_AVAILABLE'
+                snapshot = self._commit(snapshot, dict(phase='NEEDS_REOFFER', generation=snapshot['generation'], state=state),
+                    event_ref=_ref('conflict', snapshot['revision']), event_kind='SLOT_CONFLICT')
+                self._send(snapshot, 'renew')
+            elif booked.get('status') == 'CONFIRMED':
+                self._send(self.snapshot(), 'confirmed')
+            else:
+                current = self.snapshot()
+                if current['state'].get('booking') or booked.get('status') in ('HOLD', 'DENIED', 'DISABLED'):
+                    return self._hold(current, 'BOOKING_REQUIRES_REVIEW')
+                return self._calendar_wait(current, booked)
+        elif phase == 'BOOKED':
+            self._send(snapshot, 'confirmed')
+        elif phase == 'BOOKING':
+            return self._hold(snapshot, 'BOOKING_REQUIRES_REVIEW')
+        return self.snapshot()['phase']
+
+
+def build_worker(env):
+    from .v6_private_pilot_runtime import WORKER, owner_connection
+    from .v6_exclusive_meta_line import V6ExclusiveMetaLine
+    from .v6_meta_test_transport import V6MetaTestTransport
+    from .v8_session_calendar import OriginalCalendarProvider, SessionCalendarAdapter
+    if (env.get('RENDER_SERVICE_ID') != WORKER
+            or env.get('NEXUS_V8_SESSION_WORKER_ENABLED') != 'YES'
+            or env.get('NEXUS_V8_SESSION_SELF_REVIEW_APPROVED') != 'YES'):
+        raise PermissionError('Explicit private solo-session opt-in required')
+    b = session_binding(env)
+    key = base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'], validate=True)
+    secret = env['NEXUS_V6_META_APP_SECRET'].encode('ascii')
+    if len(key) != 32 or len(secret) < 32:
+        raise PermissionError('Private session authentication required')
+    authority = lambda: (env.get('NEXUS_V8_SESSION_WORKER_ENABLED') == 'YES'
+        and env.get('NEXUS_V8_SESSION_SELF_REVIEW_APPROVED') == 'YES')
+    store = V8SessionStore(lambda: owner_connection(env), current_authority=authority, enabled=True)
+    provider = OriginalCalendarProvider(env, service_id='v8-solo-test-30min')
+    if (b['clinic_id'], b['calendar_id']) != (provider.binding['clinic_id'], provider.binding['calendar_id']):
+        raise PermissionError('Calendar session binding mismatch')
+    def admission(expected, request):
+        return (authority() and authorize_booking(store, expected, request,
+            app_secret=secret, digest_key=key, now=utcnow()))
+    calendar = SessionCalendarAdapter(provider=provider, store=store, session_authority=admission, enabled=True)
+    token = env['NEXUS_V6_META_ACCESS_TOKEN']
+    line = V6ExclusiveMetaLine(access_token=token, graph_version='v27.0', enabled=True)
+    transport = V6MetaTestTransport(access_token=token, graph_version='v27.0', test_phone_number_id=PHONE,
+        allowed_recipient=PATIENT, exclusive_line_authority=line, enabled=True)
+    return SessionCoordinator(store=store, session_id=b['session_id'], binding=b,
+        app_secret=secret, digest_key=key, transport=transport, calendar=calendar)
+
+
+def main():
+    stop = threading.Event()
+    for signum in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(signum, lambda *_: stop.set())
+    try:
+        worker = build_worker(dict(os.environ))
+        from psycopg import OperationalError, InterfaceError
+    except Exception:
+        print('V8_SESSION_CONFIGURATION_UNAVAILABLE', flush=True)
+        return 2
+    previous, last_log, halted = None, utcnow(), False
+    while not stop.is_set():
+        if not halted:
+            try:
+                result = worker.tick()
+            except (SessionStoreUnavailable, OperationalError, InterfaceError):
+                # Reconnect only after a database read/connection failure. The
+                # next tick first checks durable journals, so a recorded or
+                # uncertain effect is never repeated by this recovery path.
+                result = 'WAIT_DATABASE_RECONNECT'
+            except Exception:
+                # A new process also checks persisted uncertain journals before
+                # any effect. Never replay a tick after an unclassified failure.
+                result, halted = 'HOLD_PRIVATE_REVIEW', True
+        if result != previous or utcnow() - last_log >= timedelta(seconds=60):
+            print('V8_SESSION_' + result, flush=True)
+            previous, last_log = result, utcnow()
+        stop.wait(10 if result == 'WAIT_DATABASE_RECONNECT' else 2)
+    print('V8_SESSION_SUPERVISOR_STOPPED', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

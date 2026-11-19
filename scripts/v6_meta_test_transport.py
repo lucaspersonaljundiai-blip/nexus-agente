@@ -159,6 +159,25 @@ class V6MetaTestTransport:
         except Exception:
             return V6MetaSendResult('UNKNOWN')
 
+    def send_session_once(self, payload, *, session, kind, digest_key):
+        """Send only the exact canonical solo-session payload, once.
+
+        The owner must already have committed ATTEMPTED for this immutable
+        snapshot and rechecked current session authority and the actual user
+        messaging window. Reconstruction does not extend either permission.
+        Legacy V6 send methods and their token namespace remain unchanged.
+        """
+        try:
+            if self._enabled is not True:
+                return V6MetaSendResult('UNKNOWN')
+            from .v8_session_protocol import validate_session_payload
+            validated = validate_session_payload(
+                payload, session=session, kind=kind, digest_key=digest_key,
+                recipient=self._recipient)
+            return self._post_once(validated)
+        except Exception:
+            return V6MetaSendResult('UNKNOWN')
+
     def _post_once(self, payload):
         try:
             # The legacy line remains forbidden unless its transfer is proved

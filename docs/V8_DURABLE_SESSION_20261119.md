@@ -1,0 +1,350 @@
+# V8 — sessão durável de 24 horas: checkpoint e operação
+
+Data do checkpoint: 19/11/2026. Escopo: Option A autorizada para o teste solo de
+Lucas, em texto, no calendário isolado já existente. Este documento descreve a
+implementação e o procedimento operacional; o estado de implantação e os
+resultados posteriores devem ser preenchidos com evidência observada.
+
+## Estado deste checkpoint
+
+| Etapa | Evidência disponível | Estado |
+|---|---|---|
+| Implementação da sessão, protocolo, receiver, worker e Calendar adapter | Arquivos locais revisados; módulos indicados abaixo | Preparada |
+| Primeira execução no ambiente PostgreSQL descartável | 142 testes aprovados, sem skips; inclui os 25 casos PG iniciais do store | Comprovada pela execução informada pela coordenação |
+| Regressão legada | 98 testes aprovados em execução separada | Comprovada pela execução informada pela coordenação |
+| Gate final, compatibilidade UTC e composição PG | **261 testes aprovados em 179,049 segundos, OK, exit 0, zero skips**, no PostgreSQL `v7_disposable` do Render; 158 do grupo novo, incluindo 28 PG, e 103 legados; inclui 2 casos de composição e 13 de ACL | **Concluída pela execução confirmada pela coordenação** |
+| SHA final publicado e revisão dos dois serviços | Nenhum SHA desta implementação é declarado publicado neste checkpoint | **Pendente** |
+| Migração de sessão no banco operacional isolado | Deve possuir recibo de commit e leitura das ACLs após aplicação | **Pendente** |
+| Adoção do questionário real | Deve possuir uma única sessão e evento de adoção, com prazo original conferido | **Pendente** |
+| Ativação do receiver/worker e primeira mensagem real | Exige bindings conferidos, entrada assinada persistida e recibos observados | **Pendente** |
+| Agendamento real do teste | Exige as três ações, claim global, execução Calendar verificada e fechamento do epoch | **Não comprovado por este checkpoint** |
+
+As execuções de testes acima são registros separados; os totais não devem
+ser somados como se todos os casos fossem distintos. A primeira execução de 142
+casos ocorreu no ambiente com PostgreSQL e inclui testes puros. Ela não significa
+que existam 142 testes de integração PG nem que tenha ocorrido um envio ou
+agendamento real. Os testes de composição usam portas sintéticas para Meta e
+Calendar, com persistência PostgreSQL real.
+
+O gate final usou o overlay de SHA-256
+`d1636c39b2ae3dfbef1954d596fd467d0b5178e57a2dd4624526ce4c72f44b84`.
+Esse hash identifica o pacote de validação; não é SHA Git nem recibo de deploy.
+
+## Comportamento autorizado
+
+A sessão mantém o questionário já confirmado durante **24 horas contadas da
+confirmação original**. Recomeçar um processo, renovar uma oferta ou renovar uma
+credencial não altera esse prazo. A adoção não copia oferta, seleção, aprovação,
+reserva ou recibo de envio do teste anterior.
+
+A linhagem permitida pelo bootstrap é exata:
+
+| Campo | Valor técnico |
+|---|---|
+| Origem do questionário | `nia-v6-v7-v8-20261119123938` |
+| Rodada que recebeu a retomada anterior | `nia-v6-v7-v8-20261119162211` |
+| Revisão da origem | `21` |
+| SHA-256 canônico da origem | `ae62661d7780591ea2178776614192ce5e4d3bbd33a07ea52fda40a38d8ff2b9` |
+
+O store confere os hashes da origem e do estado transferido, a linha de
+`intake_resumptions`, a completude do questionário e os vínculos de clínica,
+remetente e calendário. Exige ambos os runs `CLOSED`, relay desligado, abertura
+recebida e confirmação final persistida. Também exige ausência de booking,
+aprovação profissional legada, lease ativo, oferta ainda válida e tentativas
+incertas nos registros examinados. Origem, rodada retomada e ledger de
+transferência permanecem intactos. Uma segunda adoção da mesma linhagem não cria
+outra sessão.
+
+O `confirmed_at` vem da confirmação final autenticada e persistida no intake
+original; `expires_at = confirmed_at + 24 horas`. O novo registro inicia em
+`NEEDS_OFFER`, geração zero, com as respostas e o modo preservados. Este fluxo
+foi limitado ao modo texto escolhido no teste. O estado inicial não inventa uma
+mensagem recente do WhatsApp: `last_user_at` começa vazio.
+
+Referências: [bootstrap](../scripts/v8_session_bootstrap.py),
+[store](../scripts/v8_session_store.py) e
+[migração](../migrations/v8_durable_session.sql).
+
+## Prazos separados
+
+| Prazo | Origem e efeito |
+|---|---|
+| Validade do questionário | Confirmação original + 24 horas; imutável |
+| Janela para envio no WhatsApp | Última mensagem real do remetente, verificada por assinatura, + 24 horas; callbacks de status não a abrem |
+| Oferta ao paciente | Até cinco minutos, limitada também pelo fim da sessão |
+| Aprovação profissional | Após a confirmação do paciente, até o menor entre o fim da sessão e cinco minutos antes do horário escolhido |
+| Epoch de escrita Calendar | Curto, separado da sessão; o adapter usa no máximo dez minutos e exige espaço suficiente, dentro das restrições originais |
+
+Uma confirmação do paciente feita dentro do prazo mantém sua validade para a
+análise profissional mesmo depois de terminar o prazo da oferta. Se o prazo
+profissional expirar, a sessão pede renovação; não converte a demora em aprovação.
+Uma oferta expirada também exige ação explícita para consultar e apresentar
+horários novos. Nenhuma renovação amplia a validade do questionário.
+
+Os candidatos atuais são três intervalos futuros de trinta minutos no calendário
+isolado. O worker os consulta antes de apresentar a oferta. A aplicação deste
+checkpoint não inclui o módulo DAY→TIME bloqueado nem representa conclusão de
+todas as funcionalidades V8.
+
+Referências: [FSM](../scripts/v8_session_flow.py),
+[coordenador](../scripts/v8_session_worker.py) e
+[Calendar adapter](../scripts/v8_session_calendar.py).
+
+## Papéis e provas de autorização
+
+No teste solo, o mesmo número previamente vinculado de Lucas recebe mensagens
+identificadas como **Paciente — teste** e **Profissional — teste**. A identidade positiva
+dos dois papéis precisa coincidir com o vínculo autorizado. A opção de revisão
+solo é explícita no ambiente e fica registrada na sessão; o número completo não
+é reproduzido neste documento.
+
+Há três eventos distintos necessários para reservar:
+
+1. `PATIENT / SELECT`: escolha de um intervalo da oferta atual.
+2. `PATIENT / CONFIRM`: confirmação posterior desse mesmo intervalo.
+3. `PROFESSIONAL_TEST / APPROVE`: aprovação explícita da solicitação confirmada.
+
+Cada evento passa pela assinatura Meta, identidade do remetente, digest do evento,
+token do botão, papel, geração, prazo, contexto da mensagem e recibo do prompt
+correspondente. O worker revalida o envelope bruto recebido pelo receiver. Um
+texto livre como “sim” não substitui a aprovação profissional. A ação `CHANGE`
+permite ao paciente ou ao profissional do teste pedir outro horário nas fases
+previstas. `RENEW`, ou o texto de continuidade aceito pelo protocolo quando a
+fase exige renovação, inicia uma nova consulta de horários.
+
+Antes da operação Calendar, a admissão relê a sessão e o claim global sob lock,
+compara a prova do pedido e reconstrói os três prompts canônicos a partir dos
+recibos `ACCEPTED` e dos envelopes assinados. O prazo original de cada ação é
+conferido. A precisão em segundos dos timestamps Meta é tratada com a mesma
+tolerância curta do protocolo, sem ampliar o prazo da sessão ou do pedido.
+
+Referências: [protocolo](../scripts/v8_session_protocol.py),
+[evidência de agendamento](../scripts/v8_session_evidence.py) e
+`authorize_booking` no [worker](../scripts/v8_session_worker.py).
+
+## Persistência e execução única
+
+As novas tabelas ficam em `nexus_v7_test` e usam o prefixo `v8_session_`:
+
+| Tabela | Responsabilidade |
+|---|---|
+| `sessions` | Identidade, respostas e prazo imutáveis; fase, geração e revisão por CAS |
+| `inbox` | Bytes recebidos, assinatura e digest; inclusão única, sem edição ou exclusão pela aplicação |
+| `events` | Histórico imutável de adoção, transições, processamento e epochs |
+| `outbox` | Payload e ações exatos, chave semântica única, tentativa e recibo |
+| `booking_claims` | Uma única reserva de execução por sessão, independente do número de reinícios ou runs |
+| `epochs` | Configuração e progresso dos trabalhos externos, incluindo recibo de política e resultado |
+
+O outbox percorre `PLANNED → ATTEMPTED → ACCEPTED/REJECTED/UNKNOWN`.
+`ATTEMPTED` precisa ter seu commit reconhecido antes do único POST. Um plano
+ainda não tentado pode ser retomado se contexto e prazos continuarem válidos.
+`ATTEMPTED`, `UNKNOWN` e resultados de commit incertos exigem revisão; reiniciar
+o worker não concede outra tentativa. `ACCEPTED` registra a aceitação pela Meta,
+sem afirmar leitura pelo destinatário.
+
+As transições usam revisão exata, vinculam as provas ao inbox e registram o
+processamento de cada entrada uma vez. Um advisory lock por sessão impede dois
+workers de executarem simultaneamente o mesmo ciclo. O estado confirmado ou
+incerto de booking não pode voltar a uma sessão disponível para outra reserva.
+
+Para agendar, o adapter registra primeiro o epoch, depois exige o claim global
+vinculado ao mesmo run, operação, binding e intervalo. Só então segue os caminhos
+originais de provisionamento, START, lease, verificação fresca de disponibilidade,
+criação e verificação do evento. O prefixo `nia-v6-v7-epoch-` identifica uma
+execução curta nova; ele não reabre nem reutiliza as rodadas históricas.
+
+O resultado `BOOKED` exige recibo Calendar verificado no caminho de execução.
+O bloco de encerramento tenta o STOP original com a configuração e a revisão
+exatas. Se o evento já foi confirmado e o STOP ficar pendente, o fato do booking
+é preservado e o epoch permanece para revisão. Nunca se cria um segundo evento
+para resolver uma dúvida sobre o primeiro.
+
+## Acesso Calendar e credenciais
+
+O questionário durável não mantém CREATE aberto por 24 horas. Cada execução
+mantém os controles originais de consentimento, calendário exclusivo, escopos,
+metadados do calendário de teste, token válido, janela curta, revisão de política
+e lease. O adapter limita a janela também pelo vencimento da sessão, da política
+e da credencial; falta de tempo suficiente impede a execução.
+
+O refresh usa exclusivamente o mecanismo privado já existente e a flag própria.
+A elegibilidade mantém as regras originais: credencial suficientemente expirada,
+runs fechados, CREATE desligado e ausência de I/O pendente. O epoch de refresh é
+vinculado ao hash da versão cifrada da credencial; não armazena os tokens.
+Resultado incerto bloqueia repetição. Refresh não prorroga consentimento. Um
+resultado `ACCESS_RENEWAL_REQUIRED` depende da recuperação legítima do acesso ou
+do consentimento necessário e não deve ser resolvido alterando prazos em SQL.
+
+Nenhum serviço pago adicional faz parte desta mudança.
+
+## Configuração privada
+
+Valores de credenciais, chaves, números, IDs de conta e DSNs devem permanecer na
+custódia já existente. Os nomes abaixo documentam o contrato; não constituem
+instrução para ativar flags indiscriminadamente.
+
+| Variável | Local e finalidade |
+|---|---|
+| `NEXUS_V8_SESSION_BINDING_JSON` | Receiver, worker e bootstrap: mesmo objeto exato com `session_id`, `clinic_id`, `calendar_id`, `sender`, `phone_id` |
+| `NEXUS_V8_SESSION_INGRESS_ENABLED=YES` | Receiver: habilita a rota da sessão após a adoção e conferência do binding |
+| `NEXUS_V8_SESSION_WORKER_ENABLED=YES` | Worker privado: habilita o supervisor desta sessão |
+| `NEXUS_V8_SESSION_SELF_REVIEW_APPROVED=YES` | Worker e bootstrap: opção explícita do teste solo com os dois papéis |
+| `NEXUS_V8_SESSION_ADOPTION_APPROVED=YES` | Bootstrap: autoriza a única adoção da linhagem fixada; retirar após registrar seu resultado |
+| `NEXUS_V6_PRIVATE_PILOT_APPROVED=YES` | Caminhos privados existentes de Calendar e STOP; permanece sujeito às verificações originais |
+| `NEXUS_V6_PRIVATE_REFRESH_APPROVED=YES` | Somente quando o refresh privado já estiver autorizado; não altera o consentimento |
+| `RENDER_SERVICE_ID` | Identidade efetiva do serviço, conferida pelo código; não substituir por atestado manual |
+
+O `session_id` deve satisfazer o formato privado `v8s-...`. Os bindings de rota,
+enrollment, sessão e calendário precisam coincidir. Não reutilizar os descritores
+de retomada do helper anterior, revisões herdadas de política, flags para pular
+abertura ou configuração estática de uma rodada antiga. O adapter gera a
+configuração de cada epoch e usa a revisão recebida pelo provisionamento atual.
+
+Dependências privadas existentes:
+
+- Receiver: `NEXUS_V6_INGRESS_DATABASE_URL` com papel runtime restrito,
+  `NEXUS_V6_META_APP_SECRET`, `NEXUS_V6_INGRESS_DIGEST_KEY_B64` e, para a verificação
+  do callback, `NEXUS_V6_META_VERIFY_TOKEN`. Não precisa do DSN owner nem do token
+  de envio para apenas enfileirar entradas.
+- Worker: `NEXUS_CATALOG_DATABASE_URL` para as escritas protegidas;
+  `NEXUS_V6_PRIVATE_DATABASE_URL` para o conector restrito V6; chaves Meta já
+  existentes e `NEXUS_V6_META_ACCESS_TOKEN` para o transporte aprovado.
+- Calendar: enrollment privado, chaves de cifra/índice e configuração OAuth já
+  existentes (`NEXUS_GOOGLE_WRITE_ENROLLMENTS_JSON`,
+  `NEXUS_GOOGLE_ENCRYPTION_KEY_B64`, `NEXUS_GOOGLE_INDEX_KEY_B64`,
+  `NEXUS_GOOGLE_CLIENT_ID`, `NEXUS_GOOGLE_CLIENT_SECRET`).
+
+O conector runtime aceita o grupo opcional **exato**: SELECT de `sessions`,
+`inbox` e `outbox`, mais INSERT de `inbox`. Grupo incompleto ou privilégio
+adicional é negado. `events`, `booking_claims` e `epochs` não recebem acesso
+runtime. A aplicação das tabelas cabe ao owner; não existe DDL no import,
+webhook, START ou supervisor, nem função SECURITY DEFINER nova.
+
+Referências: [receiver](../scripts/v8_session_wsgi.py),
+[roteador público](../scripts/v7_meta_host_wsgi.py),
+[verificador de conexão](../nexus_integrado/nexus_adaptacao/v6_google_write_connection.py)
+e [migração](../migrations/v8_durable_session.sql).
+
+## Sequência de rollout
+
+1. **Fechar o gate final.** Registrar o resultado do delta UTC, da composição PG,
+   das permissões e da regressão; conferir o diff e fixar o SHA candidato. Os
+   resultados anteriores não substituem esse registro.
+2. **Publicar código compatível com V8 desativado.** Conferir o mesmo SHA nos
+   serviços existentes, mantendo a rota/worker de sessão desligados. O conector
+   atualizado aceita tanto a ausência quanto a presença do grupo opcional exato.
+   Esta publicação precisa preceder a concessão das permissões novas; o conector
+   antigo pode rejeitá-las.
+3. **Aplicar a migração revisada com o owner.** Conferir identidade e banco
+   operacional isolado antes da operação. Registrar reconhecimento de commit,
+   existência das seis tabelas, triggers e ACLs. Não executar os testes
+   destrutivos do banco descartável nesse banco.
+4. **Revalidar a linhagem e preparar o binding privado.** Confirmar os dois runs
+   fechados, zero operação incerta e validade restante do intake. Não mudar o
+   horário original de confirmação nem reabrir um run para fazer a adoção passar.
+5. **Executar o bootstrap uma vez no worker autorizado.** O entrypoint é
+   `python -m scripts.v8_session_bootstrap`. Registrar o resultado categórico e
+   reler a sessão/evento de adoção. `ADOPTED` cria a sessão; `ALREADY_ADOPTED`
+   significa o mesmo registro existente. `COMMIT_UNKNOWN_NO_RETRY` requer
+   reconciliação por leitura antes de qualquer nova ação. Remover a flag de
+   adoção depois de registrar o desfecho.
+6. **Ativar a rota e o supervisor com o mesmo binding.** O host mantém o callback
+   existente `/webhooks/whatsapp/v6` e, com a flag V8, o encaminha para a aplicação
+   `/webhooks/whatsapp/v8`. Conferir HTTPS, host esperado e identidade real do
+   receiver. Iniciar uma instância privada de
+   `python -m scripts.v8_session_worker`, com a autorização solo explícita.
+7. **Observar a primeira entrada real.** Sem envelope recente autenticado, o
+   estado esperado é `WAIT_USER_MESSAGE`. Uma mensagem nesta conversa do ChatGPT
+   não é uma entrada do WhatsApp. Depois de uma entrada real válida, conferir o
+   inbox, evento de processamento, oferta e recibos. O healthcheck apenas prova
+   presença de código; não prova atendimento operacional.
+8. **Acompanhar a sequência dos dois papéis.** Conferir seleção, confirmação,
+   aprovação profissional, verificação fresca Calendar, claim único, resultado
+   verificado e STOP. Atualizar este checkpoint apenas com evidência observada.
+
+Não executar helper antigo de lançamento nem criar outro session_id para
+contornar uma tentativa incerta ou uma adoção já registrada.
+
+## Pausa, recuperação e rollback
+
+Para conter novos trabalhos, parar a entrada/execução da sessão e solicitar a
+parada normal do supervisor. As flags são lidas na configuração dos processos;
+editar uma variável no painel, isoladamente, não é recibo de STOP. Preservar a
+capacidade do caminho STOP original até verificar o encerramento do epoch com
+sua configuração e sua revisão exatas. Conferir relay, lease, política CREATE e
+resultado de encerramento antes de declarar o teste contido.
+
+| Estado observado | Próximo passo permitido |
+|---|---|
+| Plano de mensagem `PLANNED`, ainda válido | Retomar pelo mesmo worker/chave; o claim reconfere contexto e janela |
+| Mensagem `ACCEPTED` | Preservar o recibo e continuar a partir do estado atual; não reenviar para testar |
+| `ATTEMPTED`, `UNKNOWN`, commit desconhecido ou epoch incompleto | Conter efeitos e reconciliar por leitura; nenhum retry automático |
+| `NEEDS_REOFFER`, sessão ainda válida | Aguardar `RENEW` ou ação autorizada; consultar disponibilidade nova |
+| `WAIT_DATABASE_RECONNECT` após falha de leitura/conexão | O supervisor pode reconectar; o ciclo seguinte relê journals antes de qualquer efeito |
+| `ACCESS_RENEWAL_REQUIRED` | Recuperar acesso/consentimento pelo processo original, sem alterar seu vencimento |
+| `HOLD` | Revisão privada com evidências; não apagar claims ou mudar a fase em SQL |
+| `EXPIRED` | Encerrar esta sessão; a adoção e o prazo não são reiniciados |
+| Booking verificado com STOP pendente | Preservar o booking e resolver o fechamento; não criar outro evento |
+
+O rollback operacional preferencial desativa a rota e o supervisor V8 mantendo o
+código que conhece as ACLs opcionais. Não apagar tabelas, inbox, recibos, eventos,
+claims ou epochs; não zerar revisão/geração nem fazer `ATTEMPTED → PLANNED`.
+
+Se for necessário voltar também ao binário anterior ao suporte de sessão, a
+revisão de rollback precisa considerar o verificador de permissões: o grupo
+novo pode ser rejeitado pelo conector antigo. Nesse caso, após conter receiver e
+worker e conferir os efeitos pendentes, o owner deve retirar o grupo opcional
+inteiro de permissões runtime e verificar a compatibilidade legada. Os dados e
+as permissões legadas permanecem preservados. Não deixar um grupo parcial nem
+ampliar privilégios para forçar a conexão.
+
+## Testes e evidência para fechar o checkpoint
+
+O harness PG aceita somente `current_database() = 'v7_disposable'` antes de DDL
+ou TRUNCATE. Usa `NEXUS_V7_DISPOSABLE_TEST_DSN` para o owner e, quando configurado,
+`NEXUS_V7_DISPOSABLE_RUNTIME_DSN` para as provas de receiver. A conexão runtime é
+conferida antes de `SET ROLE`. Não imprimir esses valores. As suítes que truncam
+o banco descartável devem executar em sequência, nunca em paralelo.
+
+Casos relevantes abrangidos pelo gate final:
+
+- [Store](../tests/test_v8_session_store.py): adoção e prazo original, linhagem,
+  ausência de efeitos legados incertos, concorrência/CAS, imutabilidade, renovação,
+  prazos separados, perda do reconhecimento de commit, claim global e ACLs.
+- [Composição PG](../tests/test_v8_session_integration_pg.py): coordinator,
+  protocolo e evidência reais sobre PostgreSQL; três ações assinadas; claim
+  obrigatório; negação de prova adulterada; reinício sem reenviar. Meta e Calendar
+  são portas sintéticas nesse teste.
+- [Permissões de conexão](../tests/test_v8_resume_connection_permissions.py):
+  grupo opcional ausente/exato aceito, 14 grupos parciais negados, 38 privilégios
+  extras negados e restrições legadas preservadas. A execução local de 13 testes
+  passou; trata-se de catálogo sintético, sem libpq, DDL ou conexão externa.
+- [Protocolo](../tests/test_v8_session_protocol.py),
+  [FSM](../tests/test_v8_session_flow.py),
+  [worker](../tests/test_v8_session_worker.py),
+  [evidência](../tests/test_v8_session_evidence.py),
+  [Calendar](../tests/test_v8_session_calendar.py) e testes de receiver/legado
+  selecionados para o gate.
+
+A correção UTC preserva os dois formatos usados: estado com `+00:00` e protocolo
+assinado com `Z` e seis casas decimais. O teste PG do delta usa envelope sintético
+realmente assinado, janela derivada do evento, `build_message`, plano, claim e
+recibo persistido; não reescreve os metadados assinados.
+
+### Registro a completar pela coordenação
+
+| Evidência | Valor neste checkpoint |
+|---|---|
+| SHA final revisado/publicado | PENDENTE |
+| Resultado final do delta PG e composição | 261 testes, OK, exit 0, zero skips, 179,049 segundos; inclui 28 casos PG e 2 casos de composição |
+| Lista e resultado da regressão final | Grupo final de 103 testes legados aprovado, dentro dos 261; preservar log sanitizado da execução |
+| Deploy receiver: SHA, estado e horário UTC | PENDENTE |
+| Deploy worker: SHA, estado e horário UTC | PENDENTE |
+| Recibo de migração e ACLs | PENDENTE |
+| Session_id, resultado da adoção, confirmed_at e expires_at | PENDENTE — registrar apenas metadados autorizados |
+| Entrada real, ofertas e três provas por digest | PENDENTE — sem copiar conteúdo pessoal |
+| Booking/epoch/STOP finais | PENDENTE |
+
+Até esses campos terem evidência, a descrição correta é: **implementação
+preparada e validada no gate final de testes; implantação e adoção reais ainda
+não comprovadas por este checkpoint**.

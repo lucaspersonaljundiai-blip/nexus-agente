@@ -10,6 +10,8 @@ class V7HostApplication:
         self.env = env
         self.v7 = build_application(env)
         self.v6 = V6MetaWebhookApplication(env)
+        from .v8_session_wsgi import build_session_application
+        self.v8_session = build_session_application(env)
 
     def __call__(self, environ, start):
         if environ.get('PATH_INFO') == '/privacidade':
@@ -17,6 +19,11 @@ class V7HostApplication:
             return privacy_response(self.env,environ,start)
         if environ.get('PATH_INFO') == '/healthz' and environ.get('REQUEST_METHOD') == 'GET':
             return response(start,'200 OK','V7_CODE_PRESENT_NOT_OPERATIONAL_PROOF')
+        if self.env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES':
+            request = dict(environ)
+            if request.get('PATH_INFO') == '/webhooks/whatsapp/v6':
+                request['PATH_INFO'] = '/webhooks/whatsapp/v8'
+            return self.v8_session(request, start)
         if self.env.get('NEXUS_V7_META_INGRESS_ENABLED') == 'YES':
             request = dict(environ)
             # Preserve the already verified Meta callback and exclusive-line
