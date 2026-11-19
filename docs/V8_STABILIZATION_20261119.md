@@ -56,10 +56,19 @@ Este checkpoint não publica uma nova versão no Render. O complemento ainda
 precisa ser ligado ao fluxo, ao receptor de status e a um executor de notificação
 do worker existente. Não afirmar que o briefing automático foi entregue.
 
-Os testes unitários do complemento passaram localmente. Os cenários PostgreSQL
-dependem de um banco descartável chamado `v7_disposable`; o workflow específico
-foi adicionado para executá-los sem acessar os bancos reais. O status do CI deve
-ser consultado no SHA deste checkpoint, nunca inferido de testes anteriores.
+Os 11 testes unitários do complemento passaram localmente. Os oito cenários
+PostgreSQL dependem de um banco descartável chamado `v7_disposable`; o workflow
+específico foi adicionado para executá-los sem acessar os bancos reais.
+
+A execução GitHub Actions 44499097486, no commit
+`6f1f50da17c92ca6acc18d2fe8acce9c55da80e4`, terminou com `failure` antes de
+iniciar qualquer etapa: o job não recebeu runner e a lista de steps está vazia.
+Os logs não estavam disponíveis; o conector não permite ler a URL da anotação e
+o navegador não possui sessão GitHub autenticada. O motivo não foi confirmado.
+Não atribuir a falha ao código ou a cobrança sem evidência. Os oito testes de
+banco continuam sem execução comprovada. Não houve repetição do workflow.
+
+Execução: https://github.com/lucaspersonaljundiai-blip/nexus-agente/actions/runs/44499097486
 
 A próxima ação externa é concluir o acesso de serviço no app correto após a
 confirmação exigida pela ferramenta, atualizar somente o segredo correspondente
