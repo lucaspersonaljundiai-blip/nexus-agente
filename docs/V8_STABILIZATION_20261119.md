@@ -1,9 +1,20 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Sessão durável ativa — 19/11, 16h37 de Brasília
+
+A opção A escolhida foi implementada, validada com 261 testes e implantada nos dois serviços existentes. O código ativo é `ac62debfb329daf59c87612546a436849fa8b7eb`.
+
+O questionário foi adotado uma única vez na sessão `v8s-solo-20261119-a`, com validade original até 20/11 às 10h06min19s de Brasília. Os runs históricos continuam fechados. A consulta real à agenda retornou três opções de teste; o supervisor está ativo em `WAIT_USER_MESSAGE`, sem nova mensagem enviada nem reserva criada nesta sessão.
+
+O próximo passo depende de uma mensagem real “continuar” no WhatsApp do teste. Depois são necessárias escolha e confirmação no papel de paciente e aprovação no papel profissional. O consentimento atual da agenda termina em 19/11 às 21h58min25s; o prazo do questionário não amplia esse acesso.
+
+Veja o [checkpoint e runbook da sessão durável](V8_DURABLE_SESSION_20261119.md), com deploys, migração, adoção, limites e captura da implantação. As seções abaixo preservam o histórico anterior.
+
+
 ## Resultado encerrado, sem reserva — 19/11, 15h34 de Brasília
 
 Leitura real às 18h34min25s UTC, pelo Shell do mesmo worker (instância 9dvt9),
-em transação PostgreSQL READ ONLY. Esta seção é o estado mais recente.
+em transação PostgreSQL READ ONLY. Esta seção registra o encerramento histórico dessa rodada.
 
 - Rodada nia-v6-v7-v8-20261119162211: CLOSED, relay=false.
 - O processo original PID125 não está mais executando o helper.

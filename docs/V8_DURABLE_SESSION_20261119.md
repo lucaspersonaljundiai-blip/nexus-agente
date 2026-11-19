@@ -2,21 +2,22 @@
 
 Data do checkpoint: 19/11/2026. Escopo: Option A autorizada para o teste solo de
 Lucas, em texto, no calendário isolado já existente. Este documento descreve a
-implementação e o procedimento operacional; o estado de implantação e os
-resultados posteriores devem ser preenchidos com evidência observada.
+implementação, o procedimento operacional e a ativação observada. Última checagem
+operacional: 19/11/2026 às 19:37:45 UTC (16:37:45 em Brasília).
 
 ## Estado deste checkpoint
 
 | Etapa | Evidência disponível | Estado |
 |---|---|---|
-| Implementação da sessão, protocolo, receiver, worker e Calendar adapter | Arquivos locais revisados; módulos indicados abaixo | Preparada |
+| Implementação da sessão, protocolo, receiver, worker e Calendar adapter | Código `ac62debfb329daf59c87612546a436849fa8b7eb`, publicado e ativo nos dois serviços | Implantada |
 | Primeira execução no ambiente PostgreSQL descartável | 142 testes aprovados, sem skips; inclui os 25 casos PG iniciais do store | Comprovada pela execução informada pela coordenação |
 | Regressão legada | 98 testes aprovados em execução separada | Comprovada pela execução informada pela coordenação |
 | Gate final, compatibilidade UTC e composição PG | **261 testes aprovados em 179,049 segundos, OK, exit 0, zero skips**, no PostgreSQL `v7_disposable` do Render; 158 do grupo novo, incluindo 28 PG, e 103 legados; inclui 2 casos de composição e 13 de ACL | **Concluída pela execução confirmada pela coordenação** |
-| SHA final publicado e revisão dos dois serviços | Nenhum SHA desta implementação é declarado publicado neste checkpoint | **Pendente** |
-| Migração de sessão no banco operacional isolado | Deve possuir recibo de commit e leitura das ACLs após aplicação | **Pendente** |
-| Adoção do questionário real | Deve possuir uma única sessão e evento de adoção, com prazo original conferido | **Pendente** |
-| Ativação do receiver/worker e primeira mensagem real | Exige bindings conferidos, entrada assinada persistida e recibos observados | **Pendente** |
+| SHA final publicado e revisão dos dois serviços | `ac62debfb329daf59c87612546a436849fa8b7eb`; ambos os deploys finais `live` | **Concluída** |
+| Migração de sessão no banco operacional isolado | `V8_SESSION_MIGRATION_APPLIED`; conector runtime validado após a aplicação | **Concluída** |
+| Adoção do questionário real | `ADOPTED`, sessão `v8s-solo-20261119-a`, um evento `LEGACY_ADOPTED`, prazo original conferido | **Concluída** |
+| Ativação do receiver/worker | Bindings e flags reais conferidos; um supervisor em `WAIT_USER_MESSAGE`; receptor ativo e rotas protegidas | **Concluída** |
+| Primeira mensagem real nesta sessão | Nenhum envelope de usuário ou envio novo observado na checagem final | **Aguarda mensagem no WhatsApp** |
 | Agendamento real do teste | Exige as três ações, claim global, execução Calendar verificada e fechamento do epoch | **Não comprovado por este checkpoint** |
 
 As execuções de testes acima são registros separados; os totais não devem
@@ -29,6 +30,48 @@ Calendar, com persistência PostgreSQL real.
 O gate final usou o overlay de SHA-256
 `d1636c39b2ae3dfbef1954d596fd467d0b5178e57a2dd4624526ce4c72f44b84`.
 Esse hash identifica o pacote de validação; não é SHA Git nem recibo de deploy.
+
+## Ativação verificada em 19/11/2026
+
+O worker existente `srv-dbrclc56e07s73b94ceg` executa uma única instância de
+`python -u -m scripts.v8_session_worker`. O primeiro log de espera foi
+`V8_SESSION_WAIT_USER_MESSAGE` às 19:36:23.855928821 UTC. O receiver existente
+`srv-dbt3p661egvs73fb8q7g` conserva o entrypoint Gunicorn e o callback previamente
+configurado. Os dois serviços usam a branch `work/v8-stabilization-20261119`,
+com auto-deploy desligado e o mesmo SHA de código validado.
+
+A mudança da referência do serviço foi necessária: a atualização de variáveis
+pelo caminho operacional observado disparou uma implantação da antiga branch
+configurada, apesar do deploy anterior por SHA específico. A referência dos
+serviços foi então alinhada à branch V8 e ambos foram implantados novamente.
+A branch histórica V7 no GitHub não foi alterada. Em futuras mudanças de
+configuração, conferir a branch e o SHA efetivamente implantado antes de liberar
+atendimento; auto-deploy desligado não impediu aquele deploy de configuração.
+
+A migração foi aplicada antes da ativação do supervisor. A adoção conferiu a
+linhagem e preservou as duas execuções antigas como `CLOSED`, relay desligado.
+A configuração viva não conserva `NEXUS_V8_SESSION_ADOPTION_APPROVED`; a opção
+foi usada somente pelo comando de adoção. A leitura operacional final encontrou
+uma sessão, geração e revisão zero, um evento de adoção e nenhum envio ou booking.
+
+O acesso Calendar passou por uma única renovação legítima da credencial vencida,
+registrada no epoch `v8refresh-b92c0187c215049b373bafdaf6dcea87`, encerrado como
+`CLOSED`. A consulta real de disponibilidade retornou três candidatos de teste
+às 19:31:40.370420 UTC. Essa consulta foi um preflight: o worker consulta de novo
+quando a mensagem real chega e antes da escrita. Nenhum horário foi reservado.
+A política observada depois do refresh está na revisão `80`, com CREATE e
+refresh desligados fora de uma execução autorizada. O vencimento do consentimento
+continua `2026-11-20T00:58:25.917634+00:00` (**19/11 às 21:58:25 em Brasília**).
+O prazo do questionário é posterior e não amplia esse consentimento.
+
+Na checagem final, `/healthz` respondeu 200 com a categoria estática esperada.
+GETs sem credencial para `/webhooks/whatsapp/v8` e para o callback preservado
+`/webhooks/whatsapp/v6` responderam 403 `DENIED`, como esperado. Isso confere a
+rota habilitada e a recusa de chamadas sem verificação; não substitui um envelope
+real da Meta. O estado final permanece `WAIT_USER_MESSAGE`, sem inventar uma
+entrada assinada nem uma aprovação profissional.
+
+![Implantação ativa e supervisor aguardando mensagem real](evidence/NEXUS_V8_ativa_20261119.jpg)
 
 ## Comportamento autorizado
 
@@ -331,20 +374,23 @@ assinado com `Z` e seis casas decimais. O teste PG do delta usa envelope sintét
 realmente assinado, janela derivada do evento, `build_message`, plano, claim e
 recibo persistido; não reescreve os metadados assinados.
 
-### Registro a completar pela coordenação
+### Registro operacional observado
 
 | Evidência | Valor neste checkpoint |
 |---|---|
-| SHA final revisado/publicado | PENDENTE |
+| SHA do código revisado/publicado e ativo | `ac62debfb329daf59c87612546a436849fa8b7eb` |
 | Resultado final do delta PG e composição | 261 testes, OK, exit 0, zero skips, 179,049 segundos; inclui 28 casos PG e 2 casos de composição |
 | Lista e resultado da regressão final | Grupo final de 103 testes legados aprovado, dentro dos 261; preservar log sanitizado da execução |
-| Deploy receiver: SHA, estado e horário UTC | PENDENTE |
-| Deploy worker: SHA, estado e horário UTC | PENDENTE |
-| Recibo de migração e ACLs | PENDENTE |
-| Session_id, resultado da adoção, confirmed_at e expires_at | PENDENTE — registrar apenas metadados autorizados |
-| Entrada real, ofertas e três provas por digest | PENDENTE — sem copiar conteúdo pessoal |
-| Booking/epoch/STOP finais | PENDENTE |
+| Deploy receiver | `dep-dbvkv4m1egvs73ajuqm0`, código `ac62deb`, `live` em 19/11/2026 19:36:56.216562 UTC |
+| Deploy worker | `dep-dbvkv459fdbs73birqjg`, código `ac62deb`, `live` em 19/11/2026 19:36:20.214420 UTC |
+| Recibo de migração e ACLs | Migração aplicada uma vez; `connect_v6_write` aceitou a identidade e o grupo exato de permissões; leituras da sessão confirmadas |
+| Sessão e adoção | `v8s-solo-20261119-a`, `ADOPTED`, `NEEDS_OFFER`, geração/revisão zero |
+| Confirmação original e vencimento | `2026-11-19T13:06:19.867414+00:00` e `2026-11-20T13:06:19.867414+00:00` — vencimento em 20/11 às 10:06:19 em Brasília |
+| Entrada real, ofertas e três provas por digest | Ainda ausentes nesta sessão; `last_user_at` vazio e nenhum outbox novo. Aguarda “continuar” pelo WhatsApp |
+| Booking e epochs | Nenhum claim de booking; somente um epoch de refresh `CLOSED`. Nenhum agendamento ou confirmação final real foi produzido |
 
-Até esses campos terem evidência, a descrição correta é: **implementação
-preparada e validada no gate final de testes; implantação e adoção reais ainda
-não comprovadas por este checkpoint**.
+A descrição atual é: **código implantado, sessão adotada, agenda consultada e
+supervisor ativo aguardando uma nova mensagem real no WhatsApp**. O próximo
+percurso exige escolha e confirmação do paciente, seguidas de aprovação no papel
+profissional do teste. O agendamento real permanece não comprovado até o evento
+Calendar verificado e o fechamento da execução correspondente.
