@@ -20,7 +20,7 @@ class DriverTests(unittest.TestCase):
             runtime=SimpleNamespace(clock=lambda:self.now,
                 config=SimpleNamespace(closes_at=self.now+timedelta(minutes=20))),
             start_once=lambda:started,tick_once=tick,
-            conversation=SimpleNamespace(snapshot=lambda:SimpleNamespace(phase=phase)))
+            conversation=SimpleNamespace(snapshot=lambda:SimpleNamespace(stage=phase)))
 
     def test_questions_wait_without_issuing_offer_then_complete(self):
         flow=self.flow(['ACCEPTED_BY_META','WAITING_OR_HELD','ACCEPTED_BY_META',

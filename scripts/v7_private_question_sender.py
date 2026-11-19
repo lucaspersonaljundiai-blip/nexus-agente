@@ -7,7 +7,7 @@ from contextlib import closing
 import json
 import re
 
-from .v7_conversation import Message
+from .v7_conversation import Message, prompt_labels
 from .v7_question_payload import question_payload
 from .v7_reviewed_media import ReviewedAsset, load_audio_release
 from .v8_solo_medical_approval import is_v8_run
@@ -24,7 +24,7 @@ class V7PrivateQuestionSender:
             raise PermissionError('Private V7 sender unavailable')
         self.runtime = runtime
         self.model_path = model_path
-        self.audios = load_audio_release(root)
+        self.audios = load_audio_release(root, v8=is_v8_run(runtime.config.run_id))
         image, _ = load_welcome_assets(root)
         self.image = ReviewedAsset('welcome','image',
             'b3ed3012891ccb0f6c926a961a4b53139818826a1f086ae73deeb2e925a2a1b1',image.data)
@@ -34,9 +34,18 @@ class V7PrivateQuestionSender:
     def _asset(self, message):
         if type(message) is not Message:
             raise PermissionError('Exact V7 message required')
+        if message.recording is not None:
+            if (not is_v8_run(self.runtime.config.run_id) or message.kind != 'audio' or message.text
+                    or message.recording not in ('welcome', 'voice_retry')
+                    or message.recording == 'welcome' and message.stage != 'welcome'
+                    or message.recording == 'voice_retry' and not prompt_labels(message.stage)):
+                raise PermissionError('Exact V8 recording required')
+            return self.audios[message.recording]
         if message.kind == 'image' and message.stage == 'welcome':
             return self.image
         if message.kind == 'audio' and message.stage in self.audios:
+            if message.stage == 'welcome' and message.text:
+                raise PermissionError('Opening requires the exact reviewed recording')
             return self.audios[message.stage]
         raise PermissionError('No reviewed asset for this stage')
 
@@ -65,6 +74,8 @@ class V7PrivateQuestionSender:
     def _synthetic_audio(self, message):
         return (type(message) is Message and message.kind=='audio'
                 and is_v8_run(self.runtime.config.run_id)
+                and message.stage != 'welcome'
+                and message.recording is None
                 and bool(message.text))
 
     def recognize(self, reply, *, stage):

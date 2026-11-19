@@ -23,6 +23,32 @@ from .v7_private_flow import V7PrivateFlow, briefing
 from .v8_solo_medical_approval import approval_recorded, is_v8_run, record_approval, review_reference
 from .v8_review_audio import narrate_mp3
 from .v8_live_voice import prepare_recognizer
+from .v8_private_resume import ResumeSource, V8PrivateResume, inspect_resume_source
+
+
+def private_resume_source(env, *, run_id):
+    """Optional exact descriptor; it cannot opt an ordinary V7 run into V8."""
+    raw = env.get('NEXUS_V8_PRIVATE_RESUME_SOURCE_JSON')
+    approved = env.get('NEXUS_V8_PRIVATE_RESUME_APPROVED')
+    if raw is None and approved is None:
+        return None
+    if (approved != 'YES' or type(raw) is not str or len(raw) > 512
+            or not is_v8_run(run_id)):
+        raise PermissionError('Exact private continuation approval required')
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError('Duplicate continuation field')
+            result[key] = value
+        return result
+    document = json.loads(raw, object_pairs_hook=unique_fields)
+    if type(document) is not dict or set(document) != {'run_id', 'revision', 'state_sha256'}:
+        raise ValueError('Exact completed intake descriptor required')
+    source = ResumeSource(**document)
+    if source.run_id == run_id:
+        raise PermissionError('A continuation must use a new run')
+    return source
 
 
 def _conversation(runtime):
@@ -40,6 +66,23 @@ def build_flow(runtime, root):
     if type(runtime) is not V6PrivateSoloRuntime or not runtime.config.run_id.startswith('nia-v6-v7-'):
         raise PermissionError('New bound V7 runtime required')
     conversation = _conversation(runtime)
+    source = private_resume_source(runtime.env, run_id=runtime.config.run_id)
+    resumer = None
+    if source is not None:
+        if conversation.skip_opening_audio:
+            raise PermissionError('Continuation requires a verified original opening')
+        current = inspect_resume_source(runtime.connect, source_run_id=source.run_id,
+            clinic_id=runtime.binding['clinic_id'], sender_digest=runtime.sender_digest,
+            calendar_id=runtime.binding['calendar_id'],
+            read_authority=runtime.authority.current)
+        if current != source:
+            raise PermissionError('Completed intake changed')
+        with closing(runtime.connect()) as conn, conn.cursor() as cur:
+            cur.execute('SELECT target_run_id FROM nexus_v7_test.intake_resumptions LIMIT 0')
+        resumer = V8PrivateResume(runtime.connect, run_id=runtime.config.run_id,
+            clinic_id=runtime.binding['clinic_id'], sender_digest=runtime.sender_digest,
+            calendar_id=runtime.binding['calendar_id'],
+            current_authority=runtime.authority.current, enabled=True)
     model_path = None
     if is_v8_run(runtime.config.run_id):
         with closing(runtime.connect()) as conn, conn.cursor() as cur:
@@ -54,12 +97,16 @@ def build_flow(runtime, root):
         if conversation.skip_opening_audio and asset.kind == 'audio' and asset.stage == 'welcome':
             continue
         wire._media_id(asset)
-    return V7PrivateFlow(runtime=runtime,conversation=conversation,wire=wire)
+    return V7PrivateFlow(runtime=runtime,conversation=conversation,wire=wire,
+                         resume_source=source,resumer=resumer)
 
 
 def drive(flow, *, sleep=time.sleep, emit=print):
     runtime = flow.runtime
-    if flow.start_once() != 'V7_STARTED':
+    started = flow.start_once()
+    if started in ('V8_RESUME_COMMIT_UNKNOWN_NO_RETRY', 'V8_RESUME_HELD_NO_RETRY'):
+        return started
+    if started != 'V7_STARTED':
         return 'V7_START_DENIED_NO_RETRY'
     last = None
     while runtime.clock() < runtime.config.closes_at:

@@ -11,6 +11,7 @@ from .v7_conversation import EXAM_ANSWERS, Message
 from .v7_pg_conversation import V7PgConversation
 from .v6_whatsapp_confirmation import confirmation_choice_id
 from .v8_solo_medical_approval import approval_recorded, is_v8_run
+from .v8_private_resume import ResumeSource, V8PrivateResume
 
 LABELS = {'avaliacao_ficticia':'Avaliação','limpeza_ficticia':'Limpeza',
           'revisao_ficticia':'Revisão','primeira_consulta':'Primeira consulta',
@@ -64,14 +65,25 @@ def slot_review(state, offer):
 
 
 class V7PrivateFlow:
-    def __init__(self, *, runtime, conversation, wire):
+    def __init__(self, *, runtime, conversation, wire, resume_source=None, resumer=None):
         if (type(conversation) is not V7PgConversation
                 or conversation.binding != (runtime.config.run_id,
                     runtime.binding['clinic_id'], runtime.sender_digest)
                 or not callable(getattr(wire,'send',None))
                 or not callable(getattr(wire,'media_permitted',None))):
             raise PermissionError('Exact private V7 composition required')
+        if (resume_source is None) != (resumer is None):
+            raise PermissionError('Exact private continuation required')
+        if resume_source is not None and (
+                not is_v8_run(runtime.config.run_id)
+                or type(resume_source) is not ResumeSource
+                or type(resumer) is not V8PrivateResume
+                or resumer.binding != conversation.binding
+                or resumer.calendar_id != runtime.binding['calendar_id']
+                or resume_source.run_id == runtime.config.run_id):
+            raise PermissionError('Exact private continuation required')
         self.runtime, self.conversation, self.wire = runtime, conversation, wire
+        self.resume_source, self.resumer = resume_source, resumer
         runtime.pilot._menu_sender.bind_confirmation_context(self._confirmation_context)
 
     @property
@@ -90,6 +102,12 @@ class V7PrivateFlow:
         result = self.runtime.start_once()
         if result != 'STARTED':
             return 'V7_START_DENIED'
+        if self.resume_source is not None:
+            result = self.resumer.provision_once(self.resume_source)
+            if result == 'RESUME_COMMIT_UNKNOWN_NO_RETRY':
+                return 'V8_RESUME_COMMIT_UNKNOWN_NO_RETRY'
+            # An existing transfer is a reconciliation case, not a fresh START.
+            return 'V7_STARTED' if result == 'PROVISIONED' else 'V8_RESUME_HELD_NO_RETRY'
         result = self.conversation.provision_once(audio_enabled=True)
         return 'V7_STARTED' if result == 'PROVISIONED' else 'V7_HELD_PROVISION_REQUIRED'
 
@@ -115,6 +133,13 @@ class V7PrivateFlow:
             return self.conversation.send_next(send=self.wire.send,
                                                media_permitted=self.wire.media_permitted)
         v8_voice = self.audio_first and state.audio_enabled
+        if self.resume_source is not None:
+            if v8_voice:
+                audio = self._before_text('resume_notice_audio', lambda: True)
+                if audio is not None:
+                    return audio
+            if self.conversation.auxiliary_state('resume_notice_text') != 'ACCEPTED':
+                return self._auxiliary('resume_notice_text', lambda: True)
         if v8_voice:
             audio = self._before_text('lookup_audio', lambda: True)
             if audio is not None:

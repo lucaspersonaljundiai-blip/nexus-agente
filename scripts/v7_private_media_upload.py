@@ -55,7 +55,7 @@ def upload_once(connect, asset, upload, guard):
     return state
 
 
-def main():
+def main(args=None):
     import os
     import sys
     from .v6_private_pilot_runtime import owner_connection, WORKER
@@ -63,11 +63,17 @@ def main():
     from .v6_welcome_assets import load_welcome_assets
     from nexus_integrado.nexus_adaptacao.nia_welcome_image import MetaImageTransport
     env = os.environ
+    args = sys.argv[1:] if args is None else args
     if (env.get('RENDER_SERVICE_ID') != WORKER
             or env.get('NEXUS_V7_REVIEWED_UPLOAD_APPROVED') != 'YES'):
         raise PermissionError('Explicit private upload approval required')
+    if args not in ([], ['v8']):
+        raise ValueError('Explicit approved audio release required')
+    v8 = args == ['v8']
+    if v8 and env.get('NEXUS_V8_REVIEWED_UPLOAD_APPROVED') != 'YES':
+        raise PermissionError('Explicit private V8 upload approval required')
     root = Path(__file__).resolve().parents[1]
-    audios = load_audio_release(root)
+    audios = load_audio_release(root, v8=v8)
     image, _ = load_welcome_assets(root)
     assets = (ReviewedAsset('welcome','image',IMAGE_SHA,image.data), *audios.values())
     token = env['NEXUS_V6_META_ACCESS_TOKEN']
@@ -84,7 +90,7 @@ def main():
         print(asset.stage,asset.kind,state,flush=True)
         if state not in ('READY','EXISTING_READY'):
             sys.exit(2)
-    print('V7_APPROVED_ASSETS_READY 11; WHATSAPP_MESSAGES_SENT 0',flush=True)
+    print(f'{"V8" if v8 else "V7"}_APPROVED_ASSETS_READY {len(assets)}; WHATSAPP_MESSAGES_SENT 0',flush=True)
 
 
 if __name__ == '__main__':

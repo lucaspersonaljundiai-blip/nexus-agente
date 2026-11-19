@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from scripts.v6_meta_outbound_payload import build_v8_meta_slot_list
 from scripts.v6_reused_menus import V6Offer, build_v6_slot_menu, resolve_v6_slot_choice
 from scripts.v6_whatsapp_confirmation import build_confirmation_menu
-from scripts.v7_conversation import Conversation, MODE_PROMPT, WELCOME, WELCOME_V8, acknowledge, answer, pending
+from scripts.v7_conversation import Conversation, LEGACY_MODE_PROMPT, MODE_PROMPT, WELCOME, WELCOME_V8, acknowledge, answer, pending
 from scripts.v7_private_flow import V7PrivateFlow
 from scripts.v7_question_payload import question_payload
 from scripts.v8_solo_medical_approval import record_approval, review_reference
@@ -24,6 +24,7 @@ class SoloMedicalApprovalTests(unittest.TestCase):
                                   sender_digest='b' * 64, expires_at=self.now + timedelta(minutes=1)),
         )
         self.flow = V7PrivateFlow.__new__(V7PrivateFlow)
+        self.flow.resume_source = self.flow.resumer = None
         self.flow.runtime = SimpleNamespace(
             config=SimpleNamespace(run_id=self.run_id, offer_ref='offer-1'),
             offers=Mock(current=Mock(return_value=self.offer)), clock=lambda: self.now,
@@ -80,13 +81,13 @@ class SoloMedicalApprovalTests(unittest.TestCase):
     def test_v8_sends_audio_before_the_corresponding_text(self):
         state = Conversation(phase='audio', opening_audio_first=True)
         opening = pending(state)
-        self.assertIn(MODE_PROMPT, opening.text)
-        self.assertIn('responder em áudio', opening.text)
+        self.assertEqual(opening.recording, 'welcome')
+        self.assertEqual(opening.text, '')
         for stage, kind in (('welcome','audio'), ('welcome','image'), ('mode','text')):
             message = pending(state)
             self.assertEqual((message.stage, message.kind), (stage, kind))
             if stage == 'mode':
-                self.assertEqual(message.text, MODE_PROMPT)
+                self.assertEqual(message.text, LEGACY_MODE_PROMPT)
             state = acknowledge(state, revision=message.revision, outcome='accepted', audio_first=True)
         self.assertIsNone(pending(state))
         state = answer(state, prompt_revision=state.prompt_revision, choice='1', audio_first=True)

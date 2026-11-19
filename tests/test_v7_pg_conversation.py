@@ -22,6 +22,7 @@ from scripts.v6_signed_ingress import V6SignedIngress
 from scripts.v6_whatsapp_confirmation import confirmation_choice_id
 
 DSN = os.environ.get('NEXUS_V7_DISPOSABLE_TEST_DSN')
+RUNTIME_DSN = os.environ.get('NEXUS_V7_DISPOSABLE_RUNTIME_DSN') or DSN
 ROOT = Path(__file__).resolve().parents[1]
 KEY = b'd' * 32
 SECRET = b'a' * 32
@@ -69,8 +70,11 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.store.provision_once(), 'PROVISIONED')
 
     def connect(self):
-        conn = self.psycopg.connect(DSN, autocommit=False,
+        conn = self.psycopg.connect(RUNTIME_DSN, autocommit=False,
                                   options='-c statement_timeout=5000 -c lock_timeout=2000')
+        if conn.execute('SELECT current_database()').fetchone() != ('v7_disposable',):
+            conn.close()
+            raise RuntimeError('Refusing non-disposable runtime database')
         conn.execute('SET ROLE nexus_v6_runtime')
         conn.commit()
         return conn

@@ -6,6 +6,7 @@ from .v7_whatsapp_answer_intake import question_token
 from .v8_solo_medical_approval import is_v8_run
 
 SYSTEM_TEXT = {
+    'resume_notice':'Vamos continuar de onde você parou. Suas respostas confirmadas foram preservadas. A consulta só será confirmada após o aceite do profissional.',
     'approval_pending':'Recebi seu pedido. A consulta ainda aguarda o aceite do profissional. Vou avisar você por aqui quando houver uma confirmação.',
     'availability_lookup':'Obrigada pelas informações! Vou verificar os horários disponíveis para a sua consulta. Depois, você poderá escolher a opção que preferir.',
     'conversation_end':'Obrigada por procurar nossa clínica. Se precisar de ajuda com seu agendamento, é só chamar por aqui.',
@@ -15,7 +16,7 @@ VOICE_FALLBACK_REVISION = 100009
 
 
 def question_payload(message, *, recipient, clinic_id, conversation_ref, digest_key):
-    if (type(message) is not Message or message.kind != 'text'
+    if (type(message) is not Message or message.kind != 'text' or message.recording is not None
             or type(recipient) is not str or not re.fullmatch(r'[1-9][0-9]{9,14}',recipient)):
         raise ValueError('Exact question message required')
     base = dict(messaging_product='whatsapp',recipient_type='individual',to=recipient)

@@ -10,8 +10,6 @@ WELCOME_V8 = WELCOME + ' ' + APPROVAL_NOTICE
 MODE_PROMPT = 'Você prefere ser atendido por voz ou por texto?'
 LEGACY_MODE_PROMPT = APPROVAL_NOTICE + ' ' + MODE_PROMPT
 SPOKEN_MODE_PROMPT = MODE_PROMPT + ' Se quiser responder em áudio, diga por voz ou por texto.'
-WELCOME_V8_AUDIO = ('Olá! Eu sou a NIA, assistente virtual da clínica. '
-                    + SPOKEN_MODE_PROMPT + ' Este é um agendamento de teste. ' + APPROVAL_NOTICE)
 VOICE_RETRY = 'Não consegui entender seu áudio. Pode tentar de novo ou tocar numa das opções.'
 QUESTION_LABELS = {'motive':('Avaliação','Limpeza','Revisão'),
                    'visit':('Primeira consulta','Retorno'),
@@ -100,6 +98,7 @@ class Message:
     revision: int
     text: str = ''
     choice_id: str | None = None
+    recording: str | None = None
 
 
 def pending(state, *, welcome=WELCOME):
@@ -109,18 +108,17 @@ def pending(state, *, welcome=WELCOME):
         if state.phase not in ('image', 'text', 'audio'):
             raise ValueError('Unknown welcome phase')
         text = welcome if state.phase == 'text' else ''
-        if state.opening_audio_first and state.phase == 'audio':
-            text = WELCOME_V8_AUDIO
-        return Message('welcome', state.phase, state.revision, text)
+        recording = 'welcome' if state.opening_audio_first and state.phase == 'audio' else None
+        return Message('welcome', state.phase, state.revision, text, recording=recording)
     if state.stage == 'mode' and state.phase == 'text':
         return Message('mode', 'text', state.revision,
-                       MODE_PROMPT if state.opening_audio_first else LEGACY_MODE_PROMPT)
+                       MODE_PROMPT if state.voice_retry else LEGACY_MODE_PROMPT)
     if state.stage == 'mode' and state.phase == 'audio' and state.opening_audio_first:
-        return Message('mode', 'audio', state.revision, VOICE_RETRY + ' ' + SPOKEN_MODE_PROMPT)
+        return Message('mode', 'audio', state.revision, recording='voice_retry')
     if state.stage.startswith('review_') and state.phase in ('audio', 'text'):
         text = review_text(state.stage, state.deferred_choice)
         if state.phase == 'audio' and state.voice_retry:
-            text = VOICE_RETRY + ' ' + text
+            return Message(state.stage, 'audio', state.revision, recording='voice_retry')
         return Message(state.stage, state.phase, state.revision,
                        text)
     if state.stage not in QUESTIONS or state.phase not in ('text', 'audio'):
@@ -128,7 +126,7 @@ def pending(state, *, welcome=WELCOME):
     question = QUESTIONS[state.stage][0]
     text = question if state.phase == 'text' else ''
     if state.phase == 'audio' and state.voice_retry:
-        text = VOICE_RETRY + ' ' + question
+        return Message(state.stage, 'audio', state.revision, recording='voice_retry')
     return Message(state.stage, state.phase, state.revision, text)
 
 

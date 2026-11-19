@@ -35,6 +35,8 @@ AUXILIARY = {
     'approval_pending':(100007,'approval_pending','text'),
     'approval_pending_audio':(100008,'approval_pending','audio'),
     'voice_fallback':(VOICE_FALLBACK_REVISION,'voice_fallback','text'),
+    'resume_notice_text':(100010,'resume_notice','text'),
+    'resume_notice_audio':(100011,'resume_notice','audio'),
 }
 
 
@@ -96,6 +98,8 @@ class V7PgConversation:
         fields = [message.stage, message.kind, message.revision, message.text]
         if message.choice_id is not None:
             fields.append(message.choice_id)
+        if message.recording is not None:
+            fields.append({'recording': message.recording})
         value = json.dumps(fields, ensure_ascii=False, separators=(',', ':'))
         return hashlib.sha256(value.encode()).hexdigest()
 
@@ -498,7 +502,7 @@ class V7PgConversation:
         if speech is not None and (not self.audio_first or phase != 'confirmed_audio'):
             return 'DENIED'
         text = speech if speech is not None else ''
-        if kind == 'text' or phase == 'approval_pending_audio':
+        if kind == 'text' or phase in ('approval_pending_audio', 'resume_notice_audio'):
             text = SYSTEM_TEXT.get(stage,'')
         if phase == 'voice_fallback':
             if not self.audio_first:

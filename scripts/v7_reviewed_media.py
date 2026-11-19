@@ -16,7 +16,9 @@ class ReviewedAsset:
     data: bytes = field(repr=False)
 
 
-def load_audio_release(root):
+def load_audio_release(root, *, v8=False):
+    if type(v8) is not bool:
+        raise ValueError('Exact audio release required')
     root = Path(root).resolve(strict=True)
     path = root/'docs'/'V7_AUDIO_EDITED_RELEASE.json'
     if path.is_symlink():
@@ -45,4 +47,7 @@ def load_audio_release(root):
                        'availability_lookup','slot_choice','summary_confirmation',
                        'booking_confirmed','conversation_end'}:
         raise PermissionError('Incomplete solo audio release')
+    if v8:
+        from .v8_reviewed_audio import load_v8_recordings
+        assets.update(load_v8_recordings(root))
     return assets
