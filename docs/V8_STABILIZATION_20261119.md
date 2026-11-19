@@ -1,5 +1,44 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
+## Nova rodada aberta após continuar — prova às 09h47 de Brasília
+
+Lucas pediu para continuar. A rodada anterior permanece encerrada e preservada.
+Foi preparada e aberta uma nova rodada solo, somente para Lucas e a agenda
+NEXUS — Testes, preservando áudio primeiro e o aceite médico obrigatório.
+
+- READ da inscrição do aplicativo Meta confirmou WhatsApp active=true,
+  messages_subscribed=true e callback correspondente ao receptor. Isso confirma
+  configuração, sem comprovar recebimento de uma mensagem real.
+- Antes da abertura: zero rodadas ativas, leases, reservas pendentes ou saídas
+  incertas. O módulo original renovou Google uma vez, com
+  V6_REFRESH_STORED_VERIFIED_NO_CREATE; preflight READY e validade até
+  13h43min06s UTC (10h43min06s Brasília).
+- O binding do receptor recebeu os novos run/offer, preservando clínica,
+  remetente e número. Publicação única dep-dbveu1mtlv9c738m18e0, LIVE às
+  09h44min34s Brasília, no SHA b547111a4c66cf3464c1a36d64350ae68b4c7efe.
+  O worker permaneceu no mesmo deploy e não foi reiniciado.
+- Os 11 ativos exatos do manifesto foram conferidos READY; a linha extra
+  histórica não foi usada como evidência da disponibilidade dos ativos.
+- Helper executado uma única vez; SHA-256
+  fff0729e7d1de87c0989535b12cec3f093f9c07c5dbb7a5e9020726b10c7428a.
+  Rodada nia-v6-v7-v8-20261119123938, oferta v8-offer-20261119123938,
+  artefatos privados em /tmp/nexus-v8-20261119123938.
+- Janela: 12h46min50s–13h06min50s UTC, isto é,
+  09h46min50s–10h06min50s Brasília, em 19/11/2026.
+- Prova às 12h47min18s UTC: RUNNING, relay=true, welcome/waiting,
+  áudio habilitado e primeiro; política 73, CREATE=true e refresh=false.
+  PID 327 vivo em estado S, com WAITING_OR_HELD, confirmado na segunda Shell
+  depois de sair da primeira para Events.
+- Próximo passo: Lucas enviar uma NOVA mensagem de TEXTO exatamente oi e
+  confirmar enviei no chat. Nenhum greeting ou aceite médico foi simulado.
+  Não reiniciar o worker enquanto a janela estiver ativa.
+
+O recebimento do oi, a entrega do áudio, o agendamento e a confirmação ao
+paciente ainda dependem da interação real e da leitura dos respectivos estados.
+A publicação acima manteve o código b547; o complemento de briefing permanece
+separado e não publicado. O guard original encerra o processamento nos últimos
+30 segundos da janela. Não reutilizar o helper/run após encerrar.
+
 ## Resultado da rodada — verificação às 08h23 de Brasília
 
 A rodada nia-v6-v7-v8-20261119095421 terminou CLOSED, relay=false,
