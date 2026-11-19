@@ -39,7 +39,7 @@ class _MetaPort:
         plan = build_message(session, kind, digest_key, pg_fixture.BINDING["patient_sender"],
                              presentation=presentation)
         case.assertEqual(payload, plan["payload"])
-        attempts = [m for m in case.store.list_messages(pg_fixture.SESSION)
+        attempts = [m for m in case.store.list_messages(pg_fixture.SESSION, with_presentation=True)
                     if m["message_key"] == plan["message_key"] and m["state"] == "ATTEMPTED"]
         case.assertEqual(len(attempts), 1, "Meta port requires a real committed PG send claim")
         case.assertIsNotNone(attempts[0]["attempted_at"])
@@ -174,7 +174,7 @@ class SessionIntegrationPgTests(unittest.TestCase):
         if text is not None:
             message.update(type="text", text={"body": text})
         else:
-            prompts = [m for m in self.store.list_messages(pg_fixture.SESSION)
+            prompts = [m for m in self.store.list_messages(pg_fixture.SESSION, with_presentation=True)
                        if m["message_key"].startswith(kind + ":") and m["state"] == "ACCEPTED"]
             self.assertEqual(len(prompts), 1)
             prompt = prompts[0]
@@ -221,7 +221,7 @@ class SessionIntegrationPgTests(unittest.TestCase):
         self.assertEqual(booked["state"]["booking"]["event_id"], "synthetic-v8pg-calendar-event")
         self.assertEqual(len({booked["state"][k] for k in (
             "selection_event_digest", "confirmation_event_digest", "professional_event_digest")}), 3)
-        messages = self.store.list_messages(pg_fixture.SESSION)
+        messages = self.store.list_messages(pg_fixture.SESSION, with_presentation=True)
         self.assertEqual(len(messages), 6)
         self.assertTrue(all(m["state"] == "ACCEPTED" and m["provider_id"] and m["attempted_at"] for m in messages))
         before = list(self.meta.calls)
@@ -279,7 +279,7 @@ class SessionIntegrationPgTests(unittest.TestCase):
         self.enqueue(kind="professional_review", action="APPROVE")
         self.assertEqual(self.worker.tick(), "BOOKED")
         self.assertEqual(self.calendar.authorizations, [False, True])
-        messages = self.store.list_messages(pg_fixture.SESSION)
+        messages = self.store.list_messages(pg_fixture.SESSION, with_presentation=True)
         self.assertEqual(len(messages), 6)
         self.assertEqual(self.image_authority.calls, 5,
                          "The preexisting PLANNED resume and every ACCEPTED prompt must be reused")

@@ -71,6 +71,32 @@ class SessionPureTests(unittest.TestCase):
             with self.assertRaises(SessionStoreUnavailable):
                 store.snapshot(SESSION)
 
+    def test_receipt_read_defaults_to_legacy_and_owner_metadata_never_falls_back(self):
+        now = datetime.now(timezone.utc)
+        payload = {'type':'image','image':{'id':PRESENTATION['media_id'],'caption':'Synthetic fixture'}}
+        row = ('resume:0:test',0,0,'NEEDS_OFFER','a'*64,payload,[],'b'*64,None,
+               'ACCEPTED','wamid.synthetic',now,now,now)
+        class ReceiverCursor:
+            def __init__(self): self.queries=[]
+            def execute(self, sql, args):
+                self.queries.append(sql)
+                if 'v8_session_events' in sql:
+                    raise PermissionError('Owner-only history unavailable to receiver')
+            def fetchall(self): return [row]
+        cur = ReceiverCursor()
+        store = V8SessionStore(lambda: self.fail('unexpected connection'),
+            current_authority=lambda:True,enabled=True)
+        with patch.object(store,'_read',side_effect=lambda read:read(cur)):
+            receipts = store.list_messages(SESSION)
+            self.assertEqual(receipts[0]['payload'],payload)
+            self.assertNotIn('presentation',receipts[0])
+            self.assertNotIn('presentation_hmac',receipts[0])
+            self.assertEqual(len(cur.queries),1)
+            self.assertIn('v8_session_outbox',cur.queries[0])
+            with self.assertRaises(PermissionError):
+                store.list_messages(SESSION,with_presentation=True)
+            self.assertIn('v8_session_events',cur.queries[-1])
+
     def test_identity_is_exact_positive_and_the_explicit_solo_test(self):
         _validate_binding(dict(BINDING))
         for change in ({'calendar_id': 'primary'}, {'professional_sender': ''},
@@ -491,7 +517,7 @@ class SessionPgTests(unittest.TestCase):
             ('MESSAGE_PRESENTATION',snapshot['revision'],snapshot['revision'],None))
         self.assertEqual(data, {name: plan[name] for name in
             ('message_key','presentation','presentation_hmac')})
-        restarted = self.store().list_messages(SESSION)[0]
+        restarted = self.store().list_messages(SESSION,with_presentation=True)[0]
         self.assertEqual(restarted, planned['message'])
         self.assertEqual(resolve_presentation(restarted, session_id=SESSION, digest_key=KEY), plan['presentation'])
         replay = self.store().plan_message(SESSION, **plan, expected_revision=snapshot['revision'])
@@ -502,7 +528,7 @@ class SessionPgTests(unittest.TestCase):
         self.assertEqual(self.store().claim_message(SESSION,plan['message_key'])['status'],'CLAIMED')
         self.assertEqual(self.store().record_send(SESSION,plan['message_key'],outcome='ACCEPTED',
             provider_id='wamid.synthetic-image')['status'],'RECORDED')
-        self.assertEqual(resolve_presentation(self.store().list_messages(SESSION)[0],
+        self.assertEqual(resolve_presentation(self.store().list_messages(SESSION,with_presentation=True)[0],
             session_id=SESSION,digest_key=KEY),plan['presentation'])
 
     def test_failed_presentation_event_rolls_back_new_outbox_intent(self):
@@ -510,7 +536,7 @@ class SessionPgTests(unittest.TestCase):
         with patch.object(V8SessionStore, '_event', side_effect=RuntimeError('synthetic event write failure')):
             result = self.store().plan_message(SESSION, **plan, expected_revision=snapshot['revision'])
         self.assertEqual(result['status'], 'NOT_COMMITTED', result)
-        self.assertEqual(self.store().list_messages(SESSION), [])
+        self.assertEqual(self.store().list_messages(SESSION,with_presentation=True), [])
         self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_events '
             'WHERE session_id=%s AND event_ref=%s',
             (SESSION,presentation_event_ref(plan['message_key']))), [(0,)])
@@ -524,7 +550,7 @@ class SessionPgTests(unittest.TestCase):
         conflict = self.store().plan_message(SESSION,**media,expected_revision=snapshot['revision'])
         self.assertEqual(conflict['status'],'CONFLICT',conflict)
         self.assertEqual(conflict['message'],original['message'])
-        self.assertEqual(self.store().list_messages(SESSION),[original['message']])
+        self.assertEqual(self.store().list_messages(SESSION,with_presentation=True),[original['message']])
         self.assertNotIn('presentation',original['message'])
         self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_events '
             'WHERE session_id=%s AND event_ref=%s',
@@ -621,8 +647,19 @@ class SessionPgTests(unittest.TestCase):
 
     def test_receiver_can_read_and_append_only_and_has_no_effect_authority(self):
         self.ready()
+        offered = self.offer()
+        plan = build_message(offered,'offer',KEY,BINDING['patient_sender'],presentation=PRESENTATION)
+        recorded = self.store().plan_message(SESSION,**plan,expected_revision=offered['revision'])
+        self.assertEqual(recorded['status'],'PLANNED',recorded)
         receiver = self.store(connect=self.runtime_connect)
         self.assertEqual(receiver.snapshot(SESSION)['session_id'], SESSION)
+        receipts = receiver.list_messages(SESSION)
+        self.assertEqual(len(receipts),1)
+        self.assertEqual(receipts[0]['payload'],plan['payload'])
+        self.assertNotIn('presentation',receipts[0])
+        self.assertNotIn('presentation_hmac',receipts[0])
+        with self.assertRaises(SessionStoreUnavailable):
+            receiver.list_messages(SESSION,with_presentation=True)
         self.assertEqual(receiver.enqueue_raw(SESSION, raw=b'{"synthetic":"receiver"}',
             signature='sha256=' + '1' * 64, event_digest=digest('receiver'))['status'], 'ENQUEUED')
         for table in ('sessions', 'outbox', 'events', 'booking_claims', 'epochs'):

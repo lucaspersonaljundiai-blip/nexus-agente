@@ -116,7 +116,7 @@ class SessionCoordinator:
 
     def _current_action(self, snapshot, event, now):
         matches = []
-        for message in self.store.list_messages(self.session_id):
+        for message in self.store.list_messages(self.session_id, with_presentation=True):
             if message['state'] != 'ACCEPTED':
                 continue
             for action in message['actions']:
@@ -192,7 +192,7 @@ class SessionCoordinator:
         if not last or not now < instant(last) + timedelta(hours=24):
             return 'WAIT_USER_MESSAGE'
         semantic = build_message(snapshot, kind, self.key, self.binding['sender'])
-        existing = [message for message in self.store.list_messages(self.session_id)
+        existing = [message for message in self.store.list_messages(self.session_id, with_presentation=True)
                     if message['message_key'] == semantic['message_key']]
         if len(existing) > 1:
             raise SessionHalted('MESSAGE_IDENTITY_AMBIGUOUS')
@@ -273,7 +273,7 @@ class SessionCoordinator:
             return
         sent = self._send(current, 'status')
         if sent in ('SENT', 'ALREADY_SENT'):
-            self._clear_accepted_status(current, self.store.list_messages(self.session_id))
+            self._clear_accepted_status(current, self.store.list_messages(self.session_id, with_presentation=True))
 
     def _clear_accepted_status(self, snapshot, messages):
         """Acknowledge this exact answered query without advancing any role.
@@ -308,7 +308,7 @@ class SessionCoordinator:
 
     def _tick_locked(self):
         snapshot = self.snapshot()
-        messages = self.store.list_messages(self.session_id)
+        messages = self.store.list_messages(self.session_id, with_presentation=True)
         snapshot = self._clear_accepted_status(snapshot, messages)
         blocked = False
         if any(x['state'] in ('ATTEMPTED', 'UNKNOWN', 'REJECTED') for x in messages):

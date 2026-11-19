@@ -47,7 +47,13 @@ class Store:
     def snapshot(self, sid): return deepcopy(self.view)
     @contextmanager
     def leader_lock(self, sid): yield self.allow_lock
-    def list_messages(self, sid): return deepcopy(list(self.messages.values()))
+    def list_messages(self, sid, *, with_presentation=False):
+        messages=deepcopy(list(self.messages.values()))
+        if not with_presentation:
+            for message in messages:
+                message.pop('presentation',None)
+                message.pop('presentation_hmac',None)
+        return messages
     def list_epochs(self, sid): return deepcopy(self.epochs)
     def pending_inputs(self, sid, limit=50): return deepcopy([i for i in self.inputs if i['event_digest'] not in self.processed][:limit])
     def commit_transition(self, sid, *, expected_revision, phase, generation, state, event_ref,

@@ -595,13 +595,20 @@ class V8SessionStore:
             return {'status': 'COMMITTED', 'session': self._session(cur, session_id)}, True
         return self._write(action)
 
-    def list_messages(self, session_id):
+    def list_messages(self, session_id, *, with_presentation=False):
+        """Read legacy receipts, or explicitly include owner-only attestations.
+
+        The receiver retains its original outbox read capability. Presentation
+        history is a separate owner read and never falls back when unavailable.
+        Effect and evidence callers must request it explicitly.
+        """
         def read(cur):
-            _require(_ref(session_id))
+            _require(_ref(session_id) and type(with_presentation) is bool)
             cur.execute('SELECT ' + _OUTBOX_COLUMNS + ' FROM nexus_v7_test.v8_session_outbox '
                         'WHERE session_id=%s ORDER BY created_at,message_key', (session_id,))
             messages = [_message_row(r) for r in cur.fetchall()]
-            return _presentations_for_messages(cur, session_id, messages)
+            return (_presentations_for_messages(cur, session_id, messages)
+                    if with_presentation else messages)
         return self._read(read)
 
     @staticmethod
