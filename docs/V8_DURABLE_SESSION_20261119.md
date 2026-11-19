@@ -2,23 +2,130 @@
 
 Data do checkpoint: 19/11/2026. Escopo: Option A autorizada para o teste solo de
 Lucas, em texto, no calendário isolado já existente. Este documento descreve a
-implementação, o procedimento operacional e a ativação observada. Última checagem
-operacional: 19/11/2026 às 19:37:45 UTC (16:37:45 em Brasília).
+implementação, o procedimento operacional e o resultado real do teste. Auditoria
+do agendamento: 19/11/2026 às 22:38:37 UTC (19:38:37 em Brasília). Os dados de
+ativação abaixo são históricos; o estado atual foi conferido no banco operacional,
+nos recibos de execução e nos callbacks assinados do WhatsApp.
 
 ## Estado deste checkpoint
 
 | Etapa | Evidência disponível | Estado |
 |---|---|---|
-| Implementação da sessão, protocolo, receiver, worker e Calendar adapter | Código `ac62debfb329daf59c87612546a436849fa8b7eb`, publicado e ativo nos dois serviços | Implantada |
+| Implementação da sessão, protocolo, receiver, worker e Calendar adapter | Base `ac62deb` e refinamento `94b572f6de4212dab66d85556929230009d575c0`, publicado e ativo nos dois serviços | Implantada |
 | Primeira execução no ambiente PostgreSQL descartável | 142 testes aprovados, sem skips; inclui os 25 casos PG iniciais do store | Comprovada pela execução informada pela coordenação |
 | Regressão legada | 98 testes aprovados em execução separada | Comprovada pela execução informada pela coordenação |
-| Gate final, compatibilidade UTC e composição PG | **261 testes aprovados em 179,049 segundos, OK, exit 0, zero skips**, no PostgreSQL `v7_disposable` do Render; 158 do grupo novo, incluindo 28 PG, e 103 legados; inclui 2 casos de composição e 13 de ACL | **Concluída pela execução confirmada pela coordenação** |
-| SHA final publicado e revisão dos dois serviços | `ac62debfb329daf59c87612546a436849fa8b7eb`; ambos os deploys finais `live` | **Concluída** |
+| Gate original da base, compatibilidade UTC e composição PG | **261 testes aprovados em 179,049 segundos, OK, exit 0, zero skips**, no PostgreSQL `v7_disposable` do Render; 158 do grupo novo, incluindo 28 PG, e 103 legados; inclui 2 casos de composição e 13 de ACL | **Concluída pela execução confirmada pela coordenação** |
+| SHA atual publicado e revisão dos dois serviços | `94b572f6de4212dab66d85556929230009d575c0`; ambos os deploys do refinamento `live` | **Concluída** |
 | Migração de sessão no banco operacional isolado | `V8_SESSION_MIGRATION_APPLIED`; conector runtime validado após a aplicação | **Concluída** |
 | Adoção do questionário real | `ADOPTED`, sessão `v8s-solo-20261119-a`, um evento `LEGACY_ADOPTED`, prazo original conferido | **Concluída** |
-| Ativação do receiver/worker | Bindings e flags reais conferidos; um supervisor em `WAIT_USER_MESSAGE`; receptor ativo e rotas protegidas | **Concluída** |
-| Primeira mensagem real nesta sessão | Nenhum envelope de usuário ou envio novo observado na checagem final | **Aguarda mensagem no WhatsApp** |
-| Agendamento real do teste | Exige as três ações, claim global, execução Calendar verificada e fechamento do epoch | **Não comprovado por este checkpoint** |
+| Ativação do receiver/worker | Bindings preservados; supervisor atualizado em `BOOKED`; receptor atualizado e ativo | **Concluída** |
+| Primeira mensagem real e sequência dos dois papéis | Oferta, seleção, confirmação do paciente e aprovação profissional reais; três provas distintas revalidadas com os prompts aceitos | **Concluída** |
+| Agendamento real do teste | Sessão, claim e ledger em `CONFIRMED`; um único booking, configuração consistente, epoch e run encerrados | **Concluído: 19/11, 19h–19h30 de Brasília** |
+| Confirmação final no WhatsApp | Uma mensagem canônica aceita e callback `delivered` assinado para o mesmo ID; entrega às 17h39min42s de Brasília | **Entregue; leitura não atestada** |
+
+## Refinamentos desta revisão
+
+O código `94b572f6de4212dab66d85556929230009d575c0` acrescenta duas correções
+ao fluxo concluído, sem migração ou mudança de permissões.
+
+- **Consulta informativa:** `status`, `situação` e `meu horário`, incluindo as
+  variantes sem acento e o plural de horário, geram a intenção autenticada
+  `QUERY`. A resposta usa o estado atual; em `BOOKED`, conserva o comprovante.
+  A consulta não fornece seleção, confirmação, aprovação nem renovação.
+- **Primeiro contato apenas consultivo:** se a sessão inicial ainda não tinha
+  recebido uma continuação, a consulta deixa a sessão aguardando `continuar`,
+  inclusive após reinício. Ela comprova uma janela de mensagens do usuário,
+  mas não inicia por si uma consulta à agenda.
+- **Trabalho anteriormente autorizado:** a consulta pura não executa a agenda
+  naquele ciclo. Uma aprovação já registrada permanece válida sob os controles
+  originais para o ciclo seguinte; uma continuação ou ação validada no mesmo
+  lote também conserva sua autoridade.
+- **Motivo de indisponibilidade:** novos conflitos explicam que o horário
+  escolhido não está mais disponível. O aviso novo exige
+  `reason_message_version=1`, introduzido somente no novo conflito, e a versão
+  participa da identidade da mensagem. Avisos antigos conservam texto, chave
+  e token, evitando repetição ou invalidação de botões já enviados.
+
+Foram aprovados **59 testes focados**: 35 de protocolo e 24 de worker, com portas
+sintéticas para integrações externas. O comando foi:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python -m unittest \
+  tests.test_v8_session_protocol tests.test_v8_session_worker -q
+```
+
+A revisão independente comparou **20 planos canônicos** com o protocolo
+anterior publicado: payload, ações, tokens, chave e prazo permaneceram iguais.
+Os testes novos cobrem consulta duplicada, reinício após persistir a consulta,
+consulta sem continuação por dois ciclos, as duas ordens de consulta e
+continuação no mesmo lote, preservação de aprovação anterior e consulta após
+`BOOKED` sem outro booking ou reenvio da mensagem final. Callbacks de entrega
+continuam separados de mensagens do usuário.
+
+Os 59 testes desta revisão não devem ser somados ao gate anterior de 261 como
+se fossem casos todos distintos. O teste real auditado acima usou o código
+anterior `ac62deb`; o refinamento preserva seus dados e recibos.
+
+### Implantação e conferência após a atualização
+
+O worker foi atualizado primeiro e ficou `live` às **19h54min23s de Brasília**;
+o receiver ficou `live` às **19h56min19s**. Ambos executam o mesmo SHA `94b572f`,
+na branch existente, com auto-deploy desligado e os planos de infraestrutura
+preservados.
+
+O encerramento do supervisor anterior foi registrado às 19h56min23s. Durante
+a transição, o lock de liderança coordenou a sobreposição temporária. A leitura
+no novo worker às **19h56min44,959591s** confirmou `BOOKED`, um único claim
+confirmado, o payload canônico original aceito e uma única mensagem `confirmed`.
+Os sete envios totais continuam `ACCEPTED`; run e epochs estão fechados, sem
+lease ativa, e a política 84 continua com CREATE e refresh desligados.
+O heartbeat seguinte, às 19h57min22s, mostrou somente a nova instância em
+`V8_SESSION_BOOKED`.
+
+As três novas expressões foram verificadas pelo parser implantado com envelopes
+sintéticos, sem envio. Até essa checagem havia zero eventos reais `STATUS_QUERY`
+da nova função; a entrega real comprovada é a confirmação do agendamento,
+registrada na seção seguinte. Não foi criada entrada fictícia no inbox para
+simular uma mensagem do usuário.
+
+![Refinamento ativo e reserva preservada](evidence/NEXUS_V8_refinamento_20261119.jpg)
+
+## Resultado real auditado
+
+A sessão `v8s-solo-20261119-a` chegou a `BOOKED`, geração 1, revisão 10.
+O intervalo reservado foi **19/11/2026, das 19h às 19h30, horário de Brasília**.
+A verificação foi posterior ao fim desse intervalo; ela comprova o agendamento
+de teste e seus recibos, sem afirmar comparecimento ou atendimento realizado.
+
+| Etapa | Horário de Brasília em 19/11/2026 | Evidência |
+|---|---|---|
+| Escolha do paciente | 17:38:36 | Envelope assinado e botão `SELECT` vinculados ao prompt aceito |
+| Confirmação do paciente | 17:38:56 | Evento distinto `CONFIRM`, mesmo intervalo e geração |
+| Aprovação no papel profissional de teste | 17:39:10 | Evento distinto `APPROVE`, dentro do prazo profissional |
+| Reserva verificada no executor original | 17:39:39,476691 | Recibo persistido `CONFIRMED`, com o mesmo evento no ledger e claim |
+| Confirmação aceita pela Meta | 17:39:41,955130 | Um único outbox `confirmed`, payload canônico conferido |
+| Confirmação entregue | 17:39:42 | Callback `delivered` com HMAC válido e ID da mesma mensagem |
+
+A auditoria conferiu os 19 envelopes persistidos e as três ações históricas
+contra os respectivos prompts `ACCEPTED`, tokens, contexto e instante original.
+O prazo profissional já decorrido no momento da auditoria não foi usado para
+invalidar uma aprovação tempestiva, nem para autorizar uma nova operação.
+
+O run `nia-v6-v7-epoch-04df9b93269deffb93ff44cc` está `CLOSED`, relay desligado;
+o epoch de booking está `CLOSED/CONFIRMED`. As duas leases foram liberadas e não
+há lease ativa. A política observada estava na revisão 84, com CREATE e refresh
+desligados. Não houve repetição do booking nem da confirmação final. Há ainda um
+recibo `status` aceito às 18h53min20s, posterior ao agendamento.
+
+Uma tentativa adicional de obter acesso para um GET do evento retornou
+`TOKEN_UNAVAILABLE`: a credencial usada na execução já havia vencido. A auditoria
+não renovou a credencial nem chamou o executor. Portanto, o comprovante acima
+é o recibo da verificação real ocorrida durante a reserva, confirmado nos
+registros persistidos; esta revisão não atesta um GET novo do evento às 19h38.
+
+Registro sanitizado: [auditoria do booking](evidence/NEXUS_V8_booking_audit_20261119.json).
+Não contém tokens, DSNs, número de telefone, envelopes brutos nem respostas
+clínicas.
 
 As execuções de testes acima são registros separados; os totais não devem
 ser somados como se todos os casos fossem distintos. A primeira execução de 142
@@ -31,7 +138,7 @@ O gate final usou o overlay de SHA-256
 `d1636c39b2ae3dfbef1954d596fd467d0b5178e57a2dd4624526ce4c72f44b84`.
 Esse hash identifica o pacote de validação; não é SHA Git nem recibo de deploy.
 
-## Ativação verificada em 19/11/2026
+## Ativação inicial verificada em 19/11/2026 — histórico das 16h37
 
 O worker existente `srv-dbrclc56e07s73b94ceg` executa uma única instância de
 `python -u -m scripts.v8_session_worker`. O primeiro log de espera foi
@@ -51,25 +158,26 @@ atendimento; auto-deploy desligado não impediu aquele deploy de configuração.
 A migração foi aplicada antes da ativação do supervisor. A adoção conferiu a
 linhagem e preservou as duas execuções antigas como `CLOSED`, relay desligado.
 A configuração viva não conserva `NEXUS_V8_SESSION_ADOPTION_APPROVED`; a opção
-foi usada somente pelo comando de adoção. A leitura operacional final encontrou
+foi usada somente pelo comando de adoção. A leitura operacional inicial encontrou
 uma sessão, geração e revisão zero, um evento de adoção e nenhum envio ou booking.
 
 O acesso Calendar passou por uma única renovação legítima da credencial vencida,
 registrada no epoch `v8refresh-b92c0187c215049b373bafdaf6dcea87`, encerrado como
 `CLOSED`. A consulta real de disponibilidade retornou três candidatos de teste
 às 19:31:40.370420 UTC. Essa consulta foi um preflight: o worker consulta de novo
-quando a mensagem real chega e antes da escrita. Nenhum horário foi reservado.
+quando a mensagem real chega e antes da escrita. Nenhum horário foi reservado nesse preflight.
 A política observada depois do refresh está na revisão `80`, com CREATE e
 refresh desligados fora de uma execução autorizada. O vencimento do consentimento
 continua `2026-11-20T00:58:25.917634+00:00` (**19/11 às 21:58:25 em Brasília**).
 O prazo do questionário é posterior e não amplia esse consentimento.
 
-Na checagem final, `/healthz` respondeu 200 com a categoria estática esperada.
+Na checagem inicial, `/healthz` respondeu 200 com a categoria estática esperada.
 GETs sem credencial para `/webhooks/whatsapp/v8` e para o callback preservado
 `/webhooks/whatsapp/v6` responderam 403 `DENIED`, como esperado. Isso confere a
 rota habilitada e a recusa de chamadas sem verificação; não substitui um envelope
-real da Meta. O estado final permanece `WAIT_USER_MESSAGE`, sem inventar uma
-entrada assinada nem uma aprovação profissional.
+real da Meta. O estado naquele momento era `WAIT_USER_MESSAGE`. A sequência real descrita
+no início deste documento ocorreu depois, com entradas assinadas e aprovação
+profissional registradas.
 
 ![Implantação ativa e supervisor aguardando mensagem real](evidence/NEXUS_V8_ativa_20261119.jpg)
 
@@ -378,19 +486,19 @@ recibo persistido; não reescreve os metadados assinados.
 
 | Evidência | Valor neste checkpoint |
 |---|---|
-| SHA do código revisado/publicado e ativo | `ac62debfb329daf59c87612546a436849fa8b7eb` |
-| Resultado final do delta PG e composição | 261 testes, OK, exit 0, zero skips, 179,049 segundos; inclui 28 casos PG e 2 casos de composição |
+| SHA do código revisado/publicado e ativo | `94b572f6de4212dab66d85556929230009d575c0` |
+| Gate PG e composição da base anterior | 261 testes, OK, exit 0, zero skips, 179,049 segundos; inclui 28 casos PG e 2 casos de composição |
 | Lista e resultado da regressão final | Grupo final de 103 testes legados aprovado, dentro dos 261; preservar log sanitizado da execução |
-| Deploy receiver | `dep-dbvkv4m1egvs73ajuqm0`, código `ac62deb`, `live` em 19/11/2026 19:36:56.216562 UTC |
-| Deploy worker | `dep-dbvkv459fdbs73birqjg`, código `ac62deb`, `live` em 19/11/2026 19:36:20.214420 UTC |
+| Deploy receiver | `dep-dbvnsnnf3r2c73eijpjg`, código `94b572f`, `live` em 19/11/2026 22:56:19.860028 UTC |
+| Deploy worker | `dep-dbvnrs6k1f9s73fc45v0`, código `94b572f`, `live` em 19/11/2026 22:54:23.438354 UTC |
 | Recibo de migração e ACLs | Migração aplicada uma vez; `connect_v6_write` aceitou a identidade e o grupo exato de permissões; leituras da sessão confirmadas |
-| Sessão e adoção | `v8s-solo-20261119-a`, `ADOPTED`, `NEEDS_OFFER`, geração/revisão zero |
+| Sessão e adoção | `v8s-solo-20261119-a`, adoção única preservada; `BOOKED`, geração 1, revisão 10 na auditoria |
 | Confirmação original e vencimento | `2026-11-19T13:06:19.867414+00:00` e `2026-11-20T13:06:19.867414+00:00` — vencimento em 20/11 às 10:06:19 em Brasília |
-| Entrada real, ofertas e três provas por digest | Ainda ausentes nesta sessão; `last_user_at` vazio e nenhum outbox novo. Aguarda “continuar” pelo WhatsApp |
-| Booking e epochs | Nenhum claim de booking; somente um epoch de refresh `CLOSED`. Nenhum agendamento ou confirmação final real foi produzido |
+| Entrada real, ofertas e três provas por digest | 19 envelopes assinados conferidos; `SELECT`, `CONFIRM` e `APPROVE` distintos e historicamente válidos |
+| Booking e epochs | Um booking `CONFIRMED`; epoch de booking `CLOSED/CONFIRMED`; dois epochs de refresh históricos `CLOSED`; uma confirmação final entregue |
 
-A descrição atual é: **código implantado, sessão adotada, agenda consultada e
-supervisor ativo aguardando uma nova mensagem real no WhatsApp**. O próximo
-percurso exige escolha e confirmação do paciente, seguidas de aprovação no papel
-profissional do teste. O agendamento real permanece não comprovado até o evento
-Calendar verificado e o fechamento da execução correspondente.
+A descrição atual é: **teste solo da Opção A concluído, com agendamento real de
+teste, três ações explícitas, execução encerrada e confirmação final entregue**.
+Esse resultado não representa a conclusão das funcionalidades de voz, briefing
+ou de toda a V8. A sessão concluída conserva o comprovante; não deve ser
+reiniciada para demonstrar status ou tentar a mesma reserva novamente.

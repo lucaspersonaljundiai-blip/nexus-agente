@@ -1,0 +1,97 @@
+{
+  "schema": "nexus.v8.booking-audit.v1",
+  "observed_at_utc": "2026-11-19T22:38:37.756277+00:00",
+  "method": "Authenticated Render worker shell; PostgreSQL repeatable-read, read-only snapshot; original protocol validation of persisted signed events.",
+  "session_id": "v8s-solo-20261119-a",
+  "deployed_code_at_audit": "ac62debfb329daf59c87612546a436849fa8b7eb",
+  "phase": "BOOKED",
+  "generation": 1,
+  "revision": 10,
+  "appointment": {
+    "start": "2026-11-19T22:00:00+00:00",
+    "end": "2026-11-19T22:30:00+00:00",
+    "timezone": "America/Sao_Paulo",
+    "local_start": "2026-11-19T19:00:00-03:00",
+    "local_end": "2026-11-19T19:30:00-03:00"
+  },
+  "proofs": {
+    "distinct_signed_actions": 3,
+    "canonical_accepted_prompts_verified": true,
+    "select_at_utc": "2026-11-19T20:38:36+00:00",
+    "confirm_at_utc": "2026-11-19T20:38:56+00:00",
+    "approve_at_utc": "2026-11-19T20:39:10+00:00",
+    "signed_inbox_total": 19,
+    "signed_inbox_valid": 19
+  },
+  "booking": {
+    "session_receipt": "CONFIRMED",
+    "global_claim": "CONFIRMED",
+    "original_ledger": "CONFIRMED",
+    "matching_event_ids": true,
+    "matching_epoch_config": true,
+    "global_claim_count": 1,
+    "run_id": "nia-v6-v7-epoch-04df9b93269deffb93ff44cc",
+    "operation_ref": "v8book-04df9b93269deffb93ff44cc77cb3609",
+    "verified_at_utc": "2026-11-19T20:39:39.476691+00:00"
+  },
+  "closure": {
+    "epoch_phase": "CLOSED",
+    "epoch_outcome": "CONFIRMED",
+    "run_state": "CLOSED",
+    "relay_enabled": false,
+    "active_leases": 0,
+    "released_leases": 2,
+    "policy_revision": 84,
+    "create_authorized": false,
+    "refresh_authorized": false
+  },
+  "whatsapp": {
+    "final_messages": 1,
+    "outbox_state": "ACCEPTED",
+    "canonical_payload_verified": true,
+    "accepted_at_utc": "2026-11-19T20:39:41.955130+00:00",
+    "signed_delivery_state": "delivered",
+    "delivered_at_utc": "2026-11-19T20:39:42+00:00",
+    "read_receipt_observed": false,
+    "final_text": "Agendamento confirmado para 19/11/2026 às 19:00 (horário de Brasília).",
+    "post_booking_status_messages_accepted": 1
+  },
+  "current_calendar_recheck": {
+    "result": "TOKEN_UNAVAILABLE",
+    "provider_get_performed": false,
+    "credential_refreshed": false,
+    "limitation": "The historical verified booking receipt was confirmed. A new direct event GET was not authorized by the expired access credential; no renewal or reservation retry was attempted."
+  },
+  "original_intake_deadline_utc": "2026-11-20T13:06:19.867414+00:00",
+  "calendar_consent_deadline_utc": "2026-11-20T00:58:25.917634+00:00",
+  "sensitive_fields_excluded": [
+    "phone_number",
+    "calendar_account_id",
+    "access_token",
+    "refresh_token",
+    "webhook_secret",
+    "raw_inbox",
+    "medical_answers"
+  ],
+  "post_deploy": {
+    "observed_at_utc": "2026-11-19T22:56:44.959591+00:00",
+    "code_commit": "94b572f6de4212dab66d85556929230009d575c0",
+    "worker_deploy": "dep-dbvnrs6k1f9s73fc45v0",
+    "receiver_deploy": "dep-dbvnsnnf3r2c73eijpjg",
+    "worker_live_at_utc": "2026-11-19T22:54:23.438354Z",
+    "receiver_live_at_utc": "2026-11-19T22:56:19.860028Z",
+    "old_supervisor_stopped_at_utc": "2026-11-19T22:56:23.043699773Z",
+    "phase": "BOOKED",
+    "global_booking_claims": 1,
+    "original_final_messages": 1,
+    "accepted_outbox_messages": 7,
+    "original_final_payload_preserved": true,
+    "run_and_epochs_closed": true,
+    "active_leases": 0,
+    "policy_revision": 84,
+    "create_authorized": false,
+    "refresh_authorized": false,
+    "query_parser_synthetic_check": "PASS_NO_SEND",
+    "real_new_query_events_observed": 0
+  }
+}

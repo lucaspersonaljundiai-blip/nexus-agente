@@ -1,6 +1,36 @@
 # NEXUS V8 — checkpoint de estabilização, 19/11/2026
 
-## Sessão durável ativa — 19/11, 16h37 de Brasília
+## Agendamento concluído e refinamentos ativos — 19/11, 19h57 de Brasília
+
+A sessão `v8s-solo-20261119-a` está `BOOKED`, geração 1. O agendamento de teste
+para **19/11, das 19h às 19h30 de Brasília** foi verificado às 17h39min39s, após
+três ações reais distintas: seleção, confirmação do paciente e aprovação
+profissional do teste. A confirmação final foi **entregue** no WhatsApp às
+**17h39min42s**, conforme callback assinado para a mesma mensagem.
+
+A auditoria conferiu o claim e ledger `CONFIRMED`, a configuração do booking,
+os prompts e tokens das três ações históricas e os 19 envelopes persistidos.
+O run e o epoch estão fechados, as leases liberadas e CREATE/refresh desligados.
+Uma consulta adicional ao evento não foi feita porque o token já havia vencido;
+o resultado documentado é o recibo da verificação real durante a reserva.
+
+O usuário pediu refinamento. Foram corrigidas as consultas **status/situação/meu
+horário**, sem conceder continuação ou aprovação, e o aviso de **horário
+indisponível**, separado de prazo vencido. Mensagens históricas permanecem
+compatíveis. **59 testes focados passaram** e **20 planos canônicos** foram
+comparados com a versão anterior.
+
+Código atual: `94b572f6de4212dab66d85556929230009d575c0`. Worker e receiver foram
+atualizados nos serviços existentes e estão `live`. A leitura posterior, às
+19h56min44s, confirmou a mesma reserva e uma única confirmação final. Os novos
+termos foram testados de forma sintética; ainda não havia evento real
+`STATUS_QUERY` nessa checagem.
+
+Veja o [checkpoint atualizado, provas e limites](V8_DURABLE_SESSION_20261119.md).
+As seções seguintes preservam estados anteriores e não representam o resultado
+atual.
+
+## Histórico: sessão durável ativa — 19/11, 16h37 de Brasília
 
 A opção A escolhida foi implementada, validada com 261 testes e implantada nos dois serviços existentes. O código ativo é `ac62debfb329daf59c87612546a436849fa8b7eb`.
 
