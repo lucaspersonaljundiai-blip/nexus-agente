@@ -29,7 +29,7 @@ Antes deste registro, lidas as **560 mensagens/comentários da issue #168 e 558 
 - Busca SENT de 28–30/10 retornou **53 mensagens**, excluídas **três campanhas complementares** (RD Saúde, FGM e Sicoob) = **50 envios originais da #180**.
 - **Foram abertas e examinadas todas as 50/50 conversas da coorte**: **52 mensagens** (50 SENT + **negativa humana da Cantina Jundiaiense em 05/11**, já registrada na #180; **aviso automático de entrega Madero** em 30/10). Nenhum erro/truncamento nas leituras. **Não houve nova resposta humana** nessa coorte.
 - **Bounce Eccho histórico** é DSN em thread separada (não contar como mensagem da coorte nem como resposta humana). Madero: rejeição 550 5.7.1 XGEMAIL_0011, não prova e-mail inexistente. **Ommed** é outra campanha, não #180. Autoresposta **RD Saúde** é campanha complementar e não conta como interessado. Nenhuma dessas classificações foi alterada.
-- Busca de **todos os 67 recebimentos após 16/11**, incluindo spam, apresentou notificações automáticas sobre 99Freelas, OLX, Mozilla, Google etc.; o último registro visível, de 19/11 ~21h51 BRT, é alerta automático de novo projeto 99Freelas. **Nenhuma nova resposta humana comercial ou novo bounce relacionado à campanha no recorte**. Filtro DSN recente vazio. Sem misturar patrocinadores com clínicas ou outros envios.
+- Busca de **todos os 68 recebimentos após 16/11**, incluindo spam, apresentou notificações automáticas sobre 99Freelas, OLX, Mozilla, Google etc.; o último registro visível, de 19/11 ~21h51 BRT, é alerta automático de novo projeto 99Freelas. **Nenhuma nova resposta humana comercial ou novo bounce relacionado à campanha no recorte**. Filtro DSN recente vazio. Sem misturar patrocinadores com clínicas ou outros envios.
 - Não adicionar comentário à #180 apenas para dizer zero. Nenhuma mensagem externa enviada nesta execução, nenhuma proposta vinculante, gasto, aceite ou retorno humano produzido.
 
 ## 5. Próximas etapas — PLANO, não ações realizadas
@@ -38,5 +38,5 @@ Antes deste registro, lidas as **560 mensagens/comentários da issue #168 e 558 
 3. Manter fila A01→R10→C01 apenas como materiais prontos para revisão. Solicitar linha NEXUS e autorização individual antes de iniciar qualquer WhatsApp; ligação condicionada à autorização distinta e relógio de dois dias úteis efetivos.
 4. Monitorar novas respostas humanas da coorte #180 e abordagens NEXUS na próxima checagem, sem disparos repetidos por silêncio.
 
-**Executado:** fontes primárias abertas, prova cruzada C25, deduplicação em #168/#169, leitura integral de 50 threads Gmail e triagem de 67 recebimentos, material para Úrsula pronto e não enviado, documentação GitHub.
+**Executado:** fontes primárias abertas, prova cruzada C25, deduplicação em #168/#169, leitura integral de 50 threads Gmail e triagem de 68 recebimentos, material para Úrsula pronto e não enviado, documentação GitHub.
 **Não executado:** novo cadastro, envio WhatsApp/e-mail, ligação, reunião, assinatura, gasto, apresentação direta para Úrsula ou trabalho de agente distinto comprovado.
