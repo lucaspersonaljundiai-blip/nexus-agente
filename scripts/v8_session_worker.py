@@ -70,11 +70,12 @@ def test_candidates(now):
 
 class SessionCoordinator:
     def __init__(self, *, store, session_id, binding, app_secret, digest_key,
-                 transport, calendar, clock=utcnow, image_authority=None):
+                 transport, calendar, clock=utcnow, image_authority=None, media=None):
         self.store, self.session_id, self.binding = store, session_id, dict(binding)
         self.secret, self.key, self.transport, self.calendar, self.clock = (
             app_secret, digest_key, transport, calendar, clock)
         self.image_authority = image_authority
+        self.media = media
 
     def snapshot(self):
         value = self.store.snapshot(self.session_id)
@@ -217,6 +218,15 @@ class SessionCoordinator:
             return 'ALREADY_SENT'
         if message['state'] != 'PLANNED':
             raise SessionHalted('MESSAGE_ATTEMPT_REQUIRES_REVIEW')
+        if snapshot.get('audio_enabled') is True and kind != 'professional_review':
+            if self.media is None:
+                return 'AUDIO_CONFIGURATION_REQUIRED'
+            blocked = self.media.session_blocked(snapshot)
+            if blocked:
+                return blocked
+            audio_status = self.media.before_session(snapshot, kind)
+            if audio_status != 'READY':
+                return audio_status
         claimed = self.store.claim_message(self.session_id, plan['message_key'])
         if claimed.get('status') != 'CLAIMED':
             raise SessionHalted('MESSAGE_CLAIM_NOT_ACKNOWLEDGED')
@@ -262,6 +272,16 @@ class SessionCoordinator:
         with self.store.leader_lock(self.session_id) as acquired:
             if not acquired:
                 return 'OTHER_WORKER_ACTIVE'
+            current = self.snapshot()
+            if current.get('audio_enabled') is True:
+                if self.media is None:
+                    return 'AUDIO_CONFIGURATION_REQUIRED'
+                blocked = self.media.session_blocked(current)
+                if blocked:
+                    # An uncertain audio attempt belongs to the whole session,
+                    # even after its original revision. Do not consume newer
+                    # patient actions or begin Calendar work around that hold.
+                    return blocked
             result = self._tick_locked()
             self._reply_status()
             return result
@@ -343,7 +363,9 @@ class SessionCoordinator:
             return phase
         if phase == 'NEEDS_OFFER':
             if snapshot['generation'] == 0:
-                self._send(snapshot, 'resume')
+                sent = self._send(snapshot, 'resume')
+                if sent not in ('SENT', 'ALREADY_SENT'):
+                    return sent
             if state.get('next_calendar_check_at') and now < instant(state['next_calendar_check_at']):
                 return state.get('access_status', 'WAIT_CALENDAR')
             started = self.clock()
@@ -364,7 +386,9 @@ class SessionCoordinator:
         elif phase == 'SELECTED':
             self._send(snapshot, 'patient_review')
         elif phase == 'AWAITING_PROFESSIONAL':
-            self._send(snapshot, 'patient_pending')
+            sent = self._send(snapshot, 'patient_pending')
+            if sent not in ('SENT', 'ALREADY_SENT'):
+                return sent
             self._send(snapshot, 'professional_review')
         elif phase == 'NEEDS_REOFFER':
             self._send(snapshot, 'renew')
@@ -426,6 +450,18 @@ def build_worker(env):
     line = V6ExclusiveMetaLine(access_token=token, graph_version='v27.0', enabled=True)
     transport_args = dict(access_token=token, graph_version='v27.0', test_phone_number_id=PHONE,
         allowed_recipient=PATIENT, exclusive_line_authority=line, enabled=True)
+    audio_authority, model_path = None, None
+    if env.get('NEXUS_V8_INTAKE_MODE_ENABLED') == 'YES':
+        from pathlib import Path
+        from .v8_intake_audio import IntakeAudioAuthority, readiness
+        root = Path(__file__).resolve().parents[1]
+        if readiness(root).get('ready') is not True:
+            raise PermissionError('Approved complete voice release required')
+        from .v8_live_voice import prepare_recognizer
+        model_path = prepare_recognizer()
+        audio_authority = IntakeAudioAuthority(lambda: owner_connection(env),
+            access_token=token, phone_id=PHONE, root=root, enabled=True)
+        transport_args['session_audio_authority'] = audio_authority
     if image_authority is not None:
         transport_args['session_image_authority'] = image_authority
     transport = V6MetaTestTransport(**transport_args)
@@ -437,9 +473,16 @@ def build_worker(env):
         intake_store = V8IntakeStore(lambda: owner_connection(env),
             current_authority=lambda: authority() and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES',
             enabled=True)
+        media = None
+        if audio_authority is not None:
+            from .v8_intake_media import IntakeMediaCoordinator, MediaJournal
+            media = IntakeMediaCoordinator(journal=MediaJournal(intake_store),
+                audio_authority=audio_authority, transport=transport, binding=b,
+                app_secret=secret, digest_key=key, model_path=model_path, voice_token=token)
+            coordinator.media = media
         return FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
             app_secret=secret, digest_key=key, transport=transport,
-            session_coordinator=coordinator, image_authority=image_authority)
+            session_coordinator=coordinator, image_authority=image_authority, media=media)
     return coordinator
 
 

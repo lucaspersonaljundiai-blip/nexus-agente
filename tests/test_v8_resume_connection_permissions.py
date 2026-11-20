@@ -26,6 +26,7 @@ INTAKE_GRANTS = {
     ('v8_intake_states', 'SELECT'), ('v8_intake_outbox', 'SELECT'),
     ('v8_intake_inbox', 'SELECT'), ('v8_intake_inbox', 'INSERT'),
 }
+AUDIO_GRANTS = {('v8_intake_audio_outbox', 'SELECT')}
 SERVICE_MODULE = 'nexus_integrado.nexus_adaptacao.google_service_scram_pg'
 
 
@@ -243,6 +244,19 @@ class ResumeConnectionPermissionTests(unittest.TestCase):
                 if extra not in INTAKE_GRANTS:
                     with self.subTest(extra=extra):
                         self.assert_denied(LEGACY_GRANTS | SESSION_GRANTS | INTAKE_GRANTS | {extra})
+
+    def test_audio_receipt_lookup_requires_complete_intake_and_session_groups(self):
+        self.assert_allowed(LEGACY_GRANTS | SESSION_GRANTS | INTAKE_GRANTS | AUDIO_GRANTS)
+        self.assert_denied(LEGACY_GRANTS | SESSION_GRANTS | AUDIO_GRANTS)
+        self.assert_denied(LEGACY_GRANTS | INTAKE_GRANTS | AUDIO_GRANTS)
+
+    def test_audio_receiver_cannot_claim_send_or_read_transcription_attestations(self):
+        complete = LEGACY_GRANTS | SESSION_GRANTS | INTAKE_GRANTS | AUDIO_GRANTS
+        for table in ('v8_intake_audio_outbox', 'v8_intake_voice'):
+            for permission in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'):
+                if (table, permission) not in AUDIO_GRANTS:
+                    with self.subTest(table=table, permission=permission):
+                        self.assert_denied(complete | {(table, permission)})
 
 
 if __name__ == '__main__':

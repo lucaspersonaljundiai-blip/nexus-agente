@@ -33,7 +33,7 @@ def image(expires_at=NOW + timedelta(days=20)):
 
 
 def snapshot(stage="MOTIVE"):
-    state = initial_state()
+    state = initial_state(protocol_version=2 if stage == "MODE" else 1)
     state["stage"] = stage
     if stage != "WAIT_USER":
         state["last_user_at"] = iso(NOW - timedelta(seconds=10))
@@ -50,12 +50,15 @@ def snapshot(stage="MOTIVE"):
         state["pending_choice"] = "1"
     if stage == "COMPLETE":
         state.update(completion_event_digest="d" * 64, confirmed_at=state["last_user_at"])
-    return dict(intake_id="v8s-solo-fresh-20261120-a", clinic_id="solo",
+    result = dict(intake_id="v8s-solo-fresh-20261120-a", clinic_id="solo",
         calendar_id="isolated-test-calendar", patient_sender=PATIENT, professional_sender=PATIENT,
         phone_id=PHONE, sender_digest=sender_digest(digest_key=KEY, clinic_id="solo", sender=PATIENT),
         binding_hash="a" * 64, self_review_approved=True,
         created_at=iso(NOW - timedelta(hours=1)), expires_at=iso(NOW + timedelta(hours=23)),
         revision=0 if stage == "WAIT_USER" else 1, state=state)
+    if stage == "MODE":
+        result["protocol_version"] = 2
+    return result
 
 
 def plan(value=None, presentation=None):

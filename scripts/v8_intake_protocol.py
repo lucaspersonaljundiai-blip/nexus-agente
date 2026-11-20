@@ -1,4 +1,4 @@
-"""Pure, independently scoped intake for the existing solo text test.
+"""Pure, versioned intake for the existing isolated solo test.
 
 The owner must authenticate raw Meta bytes with ``inspect_incoming``, verify an
 action against its committed ACCEPTED receipt, and atomically deduplicate the
@@ -9,6 +9,7 @@ Rendering and historical presentation checks deliberately do not read a clock
 or contact a provider. Fresh image authority and the actual messaging window
 remain mandatory immediately before SEND.
 """
+import base64
 from copy import deepcopy
 from datetime import datetime, timedelta
 import hashlib
@@ -38,14 +39,38 @@ _FIELDS = ("intake_id", "clinic_id", "sender_digest", "binding_hash", "revision"
            "stage", "message_key", "message_digest", "choice", "expires_at")
 _QUESTIONS = {name.upper(): name for name in QUESTIONS}
 _REVIEWS = {"REVIEW_" + stage: field for stage, field in _QUESTIONS.items()}
-STAGES = frozenset({"WAIT_USER", "FINAL_REVIEW", "COMPLETE", *_QUESTIONS, *_REVIEWS})
+_V1_STAGES = frozenset({"WAIT_USER", "FINAL_REVIEW", "COMPLETE", *_QUESTIONS, *_REVIEWS})
+STAGES = _V1_STAGES | {"MODE"}
 _START_WORDS = frozenset(("oi", "olá", "ola", "bom dia", "boa tarde", "boa noite",
                           "continuar", "agendar"))
 
 
-def initial_state():
-    return dict(stage="WAIT_USER", answers={}, pending_choice=None, last_user_at=None,
-                completion_event_digest=None, confirmed_at=None)
+def initial_state(protocol_version=1):
+    """Keep the historical six-field state exact unless V2 is explicit."""
+    if type(protocol_version) is not int or protocol_version not in (1, 2):
+        raise ValueError("Supported intake protocol version required")
+    state = dict(stage="WAIT_USER", answers={}, pending_choice=None, last_user_at=None,
+                 completion_event_digest=None, confirmed_at=None)
+    if protocol_version == 2:
+        state.update(protocol_version=2, mode=None)
+    return state
+
+
+def protocol_version(state):
+    """Read the immutable state discriminator without accepting bool/int aliases."""
+    if type(state) is not dict:
+        raise PermissionError("V8 intake version unavailable")
+    if "protocol_version" not in state:
+        return 1
+    if type(state["protocol_version"]) is not int or state["protocol_version"] != 2:
+        raise PermissionError("V8 intake version unavailable")
+    return 2
+
+
+def audio_enabled(state):
+    """Only an explicit, validated V2 audio choice enables voice interpretation."""
+    value = validate_state(state)
+    return protocol_version(value) == 2 and value["mode"] == "audio"
 
 
 def _utc_string(value):
@@ -71,16 +96,24 @@ def _same(left, right):
 def validate_state(state):
     """Validate the exact confirmed-answer prefix and return a canonical copy."""
     try:
-        if (type(state) is not dict or set(state) != set(initial_state())
-                or type(state["stage"]) is not str or state["stage"] not in STAGES
+        version = protocol_version(state)
+        stages = _V1_STAGES if version == 1 else STAGES
+        if (type(state) is not dict or set(state) != set(initial_state(version))
+                or type(state["stage"]) is not str or state["stage"] not in stages
                 or type(state["answers"]) is not dict):
             raise ValueError()
         stage, answers, pending = state["stage"], state["answers"], state["pending_choice"]
+        if version == 2:
+            if stage in ("WAIT_USER", "MODE"):
+                if state["mode"] is not None:
+                    raise ValueError()
+            elif type(state["mode"]) is not str or state["mode"] not in ("text", "audio"):
+                raise ValueError()
         if any(field not in QUESTIONS or type(value) is not str
                or value not in QUESTIONS[field][1] for field, value in answers.items()):
             raise ValueError()
         prefixes = {
-            "WAIT_USER": set(), "MOTIVE": set(), "REVIEW_MOTIVE": set(),
+            "WAIT_USER": set(), "MODE": set(), "MOTIVE": set(), "REVIEW_MOTIVE": set(),
             "VISIT": {"motive"}, "REVIEW_VISIT": {"motive"},
             "EXAMS": {"motive", "visit"}, "REVIEW_EXAMS": {"motive", "visit"},
             "EXAM_KIND": {"motive", "visit", "exams"},
@@ -145,16 +178,23 @@ def _snapshot(snapshot, *, digest_key=None, recipient=None):
     if not timedelta(0) < expires - created <= _MAX_AGE:
         raise ValueError()
     state = validate_state(snapshot["state"])
+    version = snapshot.get("protocol_version", 1)
+    if type(version) is not int or version != protocol_version(state):
+        raise ValueError()
     if state["last_user_at"] is not None and not created <= _utc(state["last_user_at"]) < expires:
         raise ValueError()
     base = {name: snapshot[name] for name in ("intake_id", "clinic_id", "calendar_id",
             "sender_digest", "patient_sender", "professional_sender", "phone_id",
             "binding_hash", "self_review_approved", "revision")}
     base.update(created_at=_iso(created), expires_at=_iso(expires), state=state)
+    if version == 2:
+        base["protocol_version"] = 2
     return base
 
 
 def _choices(stage):
+    if stage == "MODE":
+        return [("AUDIO", "Por áudio"), ("TEXT", "Por texto")]
     if stage in _QUESTIONS:
         field = _QUESTIONS[stage]
         return [(str(i + 1), label) for i, label in enumerate(QUESTION_LABELS[field])]
@@ -199,15 +239,21 @@ def build_message(snapshot, *, digest_key, recipient, presentation=None):
         if stage == "WAIT_USER":
             raise ValueError()
         specs = _choices(stage)
-        if stage in _QUESTIONS:
+        if stage == "MODE":
+            body = ("Olá! Eu sou a NIA. Este é um atendimento de teste com informações fictícias."
+                    "\n\nVocê prefere ser atendido por áudio ou por texto?")
+        elif stage in _QUESTIONS:
             body = QUESTIONS[_QUESTIONS[stage]][0]
-            if stage == "MOTIVE":
+            if stage == "MOTIVE" and protocol_version(state) == 1:
                 body = ("Olá! Eu sou a NIA. Este novo teste será por texto, com informações "
                         "fictícias. Vamos responder uma pergunta por vez.\n\n" + body)
         elif stage in _REVIEWS:
             body = review_text("review_" + _REVIEWS[stage], state["pending_choice"])
         elif stage == "FINAL_REVIEW":
-            body = ("Confira as respostas deste novo teste:\n\n" + _summary(state["answers"])
+            summary = _summary(state["answers"])
+            if protocol_version(state) == 2:
+                summary = "Formato: " + ("Áudio" if audio_enabled(state) else "Texto") + "\n" + summary
+            body = ("Confira as respostas deste novo teste:\n\n" + summary
                     + "\n\nConfirma este resumo para consultar horários? A consulta só será "
                       "confirmada depois da escolha do horário e da aprovação do profissional.")
         else:
@@ -264,10 +310,12 @@ def validate_payload(payload, *, snapshot, digest_key, recipient, presentation=N
     return expected
 
 
-def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone_id, sender, now):
+def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone_id, sender, now,
+                     protocol_version=1):
     """Use the established exact-byte Meta authentication before classifying."""
     try:
-        if sender != _PATIENT or phone_id != _PHONE:
+        if (sender != _PATIENT or phone_id != _PHONE
+                or type(protocol_version) is not int or protocol_version not in (1, 2)):
             raise ValueError()
         result = _inspect_session_incoming(raw, signature, app_secret=app_secret, digest_key=digest_key,
             clinic_id=clinic_id, phone_id=phone_id, sender=sender, now=now)
@@ -287,6 +335,14 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone
                 token = interaction[interaction["type"]].get("id")
                 if type(token) is str and _TOKEN.fullmatch(token):
                     result.update(kind="ACTION", token=token)
+        elif item.get("type") == "audio" and protocol_version == 2:
+            if "text" in item or "interactive" in item or type(item.get("audio")) is not dict:
+                raise ValueError()
+            audio = item["audio"]
+            media = dict(media_id=audio.get("id"), media_sha256=audio.get("sha256"),
+                         mime_type=audio.get("mime_type"))
+            _voice_metadata(media)
+            result.update(kind="VOICE", **media)
         return result
     except Exception:
         raise PermissionError("V8 intake event unavailable") from None
@@ -294,11 +350,15 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone
 
 def _event(event, base, now):
     now = _utc(now)
-    if (type(event) is not dict or event.get("kind") not in ("START", "ACTION", "QUERY", "IGNORED", "STATUS")
+    if (type(event) is not dict or event.get("kind") not in ("START", "ACTION", "QUERY", "IGNORED", "STATUS", "VOICE")
             or event.get("sender_digest") != base["sender_digest"]
             or type(event.get("provider_event_id")) is not str
             or not _PROVIDER.fullmatch(event["provider_event_id"])):
         raise ValueError()
+    if event["kind"] == "VOICE":
+        if protocol_version(base["state"]) != 2 or event.get("token") is not None:
+            raise ValueError()
+        _voice_metadata(event)
     _digest(event["event_digest"])
     stamp = _utc(event["timestamp"])
     created, expires = _utc(base["created_at"]), _utc(base["expires_at"])
@@ -308,6 +368,73 @@ def _event(event, base, now):
                 and stamp < _utc(base["state"]["last_user_at"]))):
         raise ValueError()
     return stamp
+
+
+def _voice_metadata(value):
+    """Validate authenticated media descriptors; never fetch or transcribe them."""
+    media_id, digest, mime = (value.get("media_id"), value.get("media_sha256"), value.get("mime_type"))
+    if (type(media_id) is not str or not re.fullmatch(r"[0-9]{5,40}", media_id)
+            or type(digest) is not str or type(mime) is not str
+            or mime.split(";", 1)[0].strip().lower() != "audio/ogg"):
+        raise ValueError()
+    if re.fullmatch(r"[A-Fa-f0-9]{64}", digest) is None:
+        raw = base64.b64decode(digest, validate=True)
+        if len(raw) != 32 or base64.b64encode(raw).decode("ascii") != digest:
+            raise ValueError()
+    return dict(media_id=media_id, media_sha256=digest, mime_type=mime)
+
+
+def verify_voice_reply(event, receipt, snapshot, *, digest_key, now, delivered_at=None):
+    """Bind a real voice note to one current, immutable accepted prompt.
+
+    The caller authenticates the raw note and, when needed, the delivery
+    callback. ``delivered_at`` is the provider timestamp from that callback,
+    never merely HTTP acceptance or a local observation time. An unquoted
+    note requires this evidence. Provider times have second precision.
+
+    The returned descriptor grants no interpretation or persistence authority.
+    The owner must journal the transcript/choice attestation and recheck this
+    binding during replay before calling ``transition_voice``.
+    """
+    try:
+        base = _snapshot(snapshot, digest_key=digest_key, recipient=snapshot["patient_sender"])
+        stamp = _event(event, base, now)
+        if (not audio_enabled(base["state"])
+                or base["state"]["stage"] not in {*_QUESTIONS, *_REVIEWS, "FINAL_REVIEW"}
+                or event["kind"] != "VOICE" or type(receipt) is not dict
+                or receipt.get("state") != "ACCEPTED"
+                or type(receipt.get("provider_id")) is not str
+                or not _PROVIDER.fullmatch(receipt["provider_id"])
+                or event["provider_event_id"] == receipt["provider_id"]):
+            raise ValueError()
+        presentation = resolve_presentation(receipt, session_id=base["intake_id"], digest_key=digest_key)
+        expected = build_message(snapshot, digest_key=digest_key, recipient=base["patient_sender"],
+                                 presentation=presentation)
+        if (_utc(receipt.get("expires_at")) != _utc(expected["expires_at"])
+                or any(not _same(receipt.get(name), value) for name, value in expected.items()
+                       if name != "expires_at")):
+            raise ValueError()
+        sent, at = _utc(receipt["attempted_at"]), _utc(now)
+        if (not _utc(base["created_at"]) <= sent <= at < _utc(expected["expires_at"])
+                or stamp < sent.replace(microsecond=0)
+                or (base["state"]["last_user_at"] is not None
+                    and sent < _utc(base["state"]["last_user_at"]))):
+            raise ValueError()
+        context = event.get("context_id")
+        if context is not None and context != receipt["provider_id"]:
+            raise ValueError()
+        if context is None or delivered_at is not None:
+            delivered = _utc(delivered_at)
+            if not sent.replace(microsecond=0) <= delivered <= stamp <= at + _FUTURE_SKEW:
+                raise ValueError()
+            if delivered > at:
+                raise ValueError()
+        descriptor = _voice_metadata(event)
+        descriptor.update(prompt_key=expected["message_key"], prompt_id=receipt["provider_id"],
+            revision=base["revision"], stage=base["state"]["stage"], event_digest=event["event_digest"])
+        return descriptor
+    except Exception:
+        raise PermissionError("V8 intake voice reply unavailable") from None
 
 
 def verify_reply(event, receipt, snapshot, *, digest_key, now):
@@ -369,32 +496,61 @@ def transition(snapshot, event, *, choice=None, now):
             if choice is not None:
                 raise ValueError()
             if stage == "WAIT_USER" and event["kind"] == "START" and event.get("token") is None:
-                state.update(stage="MOTIVE", last_user_at=_iso(stamp))
+                state.update(stage="MODE" if protocol_version(state) == 2 else "MOTIVE",
+                             last_user_at=_iso(stamp))
             return validate_state(state)
         if (type(choice) is not str or choice not in {c for c, _ in _choices(stage)}
                 or type(event.get("token")) is not str or not _TOKEN.fullmatch(event["token"])
                 or type(event.get("context_id")) is not str or not _PROVIDER.fullmatch(event["context_id"])):
             raise ValueError()
-        state["last_user_at"] = _iso(stamp)
-        if stage in _QUESTIONS:
-            state.update(stage="REVIEW_" + stage, pending_choice=choice)
-        elif stage in _REVIEWS:
-            field = _REVIEWS[stage]
-            if choice == "CORRECT":
-                state.update(stage=field.upper(), pending_choice=None)
-            else:
-                value = QUESTIONS[field][1][int(state["pending_choice"]) - 1]
-                state["answers"][field] = value
-                next_stage = {"motive": "VISIT", "visit": "EXAMS",
-                    "exams": "EXAM_KIND" if value == "sim" else "FINAL_REVIEW",
-                    "exam_kind": "FINAL_REVIEW"}[field]
-                state.update(stage=next_stage, pending_choice=None)
-        elif stage == "FINAL_REVIEW":
-            if choice == "CORRECT":
-                state.update(stage="MOTIVE", answers={}, pending_choice=None)
-            else:
-                state.update(stage="COMPLETE", completion_event_digest=event["event_digest"],
-                             confirmed_at=_iso(stamp))
-        return validate_state(state)
+        return _apply_choice(state, event, choice, stamp)
     except Exception:
         raise PermissionError("V8 intake transition unavailable") from None
+
+
+def _apply_choice(state, event, choice, stamp):
+    stage = state["stage"]
+    state["last_user_at"] = _iso(stamp)
+    if stage == "MODE":
+        state.update(stage="MOTIVE", mode={"TEXT": "text", "AUDIO": "audio"}[choice])
+    elif stage in _QUESTIONS:
+        state.update(stage="REVIEW_" + stage, pending_choice=choice)
+    elif stage in _REVIEWS:
+        field = _REVIEWS[stage]
+        if choice == "CORRECT":
+            state.update(stage=field.upper(), pending_choice=None)
+        else:
+            value = QUESTIONS[field][1][int(state["pending_choice"]) - 1]
+            state["answers"][field] = value
+            next_stage = {"motive": "VISIT", "visit": "EXAMS",
+                "exams": "EXAM_KIND" if value == "sim" else "FINAL_REVIEW",
+                "exam_kind": "FINAL_REVIEW"}[field]
+            state.update(stage=next_stage, pending_choice=None)
+    elif stage == "FINAL_REVIEW":
+        if choice == "CORRECT":
+            state.update(stage="MOTIVE", answers={}, pending_choice=None)
+        else:
+            state.update(stage="COMPLETE", completion_event_digest=event["event_digest"],
+                         confirmed_at=_iso(stamp))
+    return validate_state(state)
+
+
+def transition_voice(snapshot, event, *, choice, now):
+    """Apply an owner-verified transcript using the original VOICE event.
+
+    The caller must first verify the signed note, exact prompt/receipt and its
+    durable transcript attestation. This reducer does not authenticate choices
+    on its own, create an ACTION token, choose a mode, or authorize a booking.
+    Questions still become pending answers and require a separate review.
+    """
+    try:
+        base = _snapshot(snapshot)
+        state, stage = base["state"], base["state"]["stage"]
+        stamp = _event(event, base, now)
+        if (not audio_enabled(state) or event["kind"] != "VOICE"
+                or stage not in {*_QUESTIONS, *_REVIEWS, "FINAL_REVIEW"}
+                or type(choice) is not str or choice not in {c for c, _ in _choices(stage)}):
+            raise ValueError()
+        return _apply_choice(state, event, choice, stamp)
+    except Exception:
+        raise PermissionError("V8 intake voice transition unavailable") from None

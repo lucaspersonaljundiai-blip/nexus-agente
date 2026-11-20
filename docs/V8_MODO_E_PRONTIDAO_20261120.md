@@ -1,0 +1,97 @@
+# NEXUS — escolha de formato e preparação da operação
+
+## Estado desta entrega
+
+**A correção da abertura está implementada e validada em testes locais. A
+operação com pacientes reais ainda não está liberada.** O serviço publicado
+permanece no teste solo anterior; esta entrega não cria um novo atendimento,
+não altera os atendimentos existentes e não envia mensagens.
+
+Em 20/11/2026, às 19h47 de Brasília, os dois serviços Render continuavam LIVE
+no commit `f6be6a04e6bcce5a8b2479b1775ca2532228de08`. O registro mais recente do
+worker indicava `NEEDS_REOFFER`: o teste atual aguarda nova oferta de horários.
+Esse registro não comprova um agendamento novo nem conclusão do teste físico.
+
+## O que foi preparado
+
+- Um questionário novo, versionado, começa pelo áudio original de abertura e,
+  após a entrega autenticada, mostra a imagem da NIA e os botões **Por áudio /
+  Por texto**. A preferência é mantida até a sessão. Os atendimentos antigos
+  não recebem uma preferência inventada nem são reiniciados.
+- As respostas por voz do questionário são vinculadas à pergunta atual e ao
+  evento original assinado do WhatsApp. A interpretação fica registrada;
+  confirmação e correção continuam sendo ações separadas.
+- O áudio original de “não entendi” é preservado. Reinícios e callbacks
+  repetidos não autorizam novo envio ou nova interpretação da mesma entrada.
+- Imagem, áudio e suas tentativas possuem registros próprios. A imagem só
+  segue depois da entrega autenticada do áudio. Resultado incerto bloqueia o
+  avanço, inclusive quando pertence a uma revisão anterior da conversa.
+- A oferta de horários e a aprovação do profissional conservam suas etapas
+  distintas. A preferência de áudio do paciente não vale como preferência
+  ou aprovação do profissional.
+
+## O que ainda impede a operação real
+
+### Voz completa
+
+Os 11 arquivos fixos foram verificados, incluindo a abertura e o fallback
+aprovados. Faltam as narrações aprovadas das confirmações variáveis e dos
+horários. O catálogo não aprova automaticamente a voz sintética antiga.
+
+Além disso, a seleção e a confirmação **faladas depois do questionário** ainda
+precisam ser integradas ao protocolo de agendamento e às suas provas. Os
+testes atuais não comprovam uma conversa inteira de agendamento por voz.
+O carregamento e a capacidade do reconhecedor local no worker atual também
+precisam de verificação real. Por isso `readiness().ready` permanece falso e
+`NEXUS_V8_INTAKE_MODE_ENABLED` deve continuar desativado.
+
+É necessário identificar o serviço e o perfil de voz natural já utilizado
+por Lucas, verificar o acesso existente e produzir/validar as narrações
+faltantes. Não foram criados serviços pagos nem novas credenciais.
+
+### Clínica e atendimento real
+
+Faltam a primeira clínica escolhida, seu WhatsApp comercial, o destinatário
+profissional, a agenda de produção, os serviços/durações e o expediente.
+O número pessoal e a agenda de teste não são substitutos para esses dados.
+
+O programa atual fixa um único participante e uma sessão de teste. A produção
+exige roteamento por paciente, vínculo independente do profissional e agenda
+configurada. Cancelamento, remarcação e resumo ao profissional possuem bases
+anteriores, mas ainda precisam ser integrados à origem real das reservas V8.
+O relatório independente detalha essas diferenças; remover os rótulos de teste
+não realiza essa integração.
+
+## Evidência e limites
+
+A evidência reproduzível está em `docs/evidence/v8_mode_local_gate_20261120.json`.
+Ela diferencia testes executados com sucesso de testes PostgreSQL pulados
+por falta de conexão local. Os testes usam portas em memória, respostas HTTP
+simuladas e envelopes assinados de teste; não comprovam entrega física no
+WhatsApp, qualidade perceptiva da voz, carga real ou sucesso de reserva real.
+
+Os testes de banco usam somente o banco existente `v7_disposable` e devem ser
+executados em sequência, pois o setup limpa apenas esse ambiente descartável.
+Os resultados reais, quando executados, são registrados separadamente.
+
+## Ordem obrigatória de implantação
+
+Não aplicar a migração completa deixando indefinidamente o código antigo em
+execução. O antigo verificador de privilégios rejeita a nova permissão de
+leitura da tabela de áudios; o código novo, por sua vez, depende da nova coluna
+e dessa tabela mesmo com o modo desativado.
+
+1. Validar a migração e as restrições no banco descartável.
+2. Publicar primeiro uma revisão de compatibilidade que apenas reconheça a
+   permissão restrita de leitura da tabela de áudios, sem exigir o novo schema.
+3. Aplicar `v8_intake_mode.sql` por último, depois de `v8_fresh_intake.sql`.
+   Reaplicar a migração antiga depois da nova substitui a regra de promoção;
+   nesse caso a migração de modo precisa ser reaplicada por último.
+4. Publicar o código dependente do novo schema e conferir o serviço e o
+   histórico. Não habilitar o modo enquanto a prontidão de voz estiver falsa.
+5. Depois das integrações e dos dados da clínica, executar um novo teste
+   físico completo antes de liberar pacientes reais.
+
+Esta preparação não autoriza reduzir privilégios de validação, abrir o banco
+à internet, reutilizar confirmações antigas ou marcar sucesso sem os recibos
+correspondentes.

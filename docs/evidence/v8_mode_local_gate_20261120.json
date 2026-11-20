@@ -1,0 +1,223 @@
+{
+  "at": "2026-11-20T22:52:18.983802+00:00",
+  "scope": "local isolated fixtures; no live provider sends or database mutations",
+  "unique_tests": 449,
+  "passed": 403,
+  "skipped": 46,
+  "errors": 0,
+  "failures": 0,
+  "modules": [
+    "test_v8_intake_protocol",
+    "test_v8_intake_mode",
+    "test_v8_intake_worker",
+    "test_v8_intake_mode_worker",
+    "test_v8_intake_store",
+    "test_v8_intake_mode_pg",
+    "test_v8_intake_transport",
+    "test_v8_intake_audio",
+    "test_v8_intake_audio_transport",
+    "test_v8_intake_media",
+    "test_v8_intake_ingress",
+    "test_v8_session_protocol",
+    "test_v8_session_flow",
+    "test_v8_session_store",
+    "test_v8_session_worker",
+    "test_v8_session_audio_mode",
+    "test_v8_session_evidence",
+    "test_v8_session_calendar",
+    "test_v8_session_wsgi",
+    "test_v8_session_image",
+    "test_v8_session_presentation",
+    "test_v8_session_image_transport",
+    "test_v8_resume_connection_permissions",
+    "test_v8_calendar_policy_renewal",
+    "test_v8_recorded_opening",
+    "test_v8_live_voice"
+  ],
+  "skipped_tests": [
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_database_identity_history_and_receipts_cannot_be_rewritten",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_full_signed_questionnaire_promotes_fresh_and_copies_no_old_effects",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_invalid_chain_or_incomplete_intake_cannot_be_promoted",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_new_solo_preserves_exact_old_booked_session_legacy_rows_and_receipts",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_preparation_is_empty_and_idempotent_and_blocks_a_second_active_solo",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_received_status_keeps_the_accepted_prompt_valid_and_once_only",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_runtime_can_only_select_and_enqueue_raw_not_transition_or_promote",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_audio_receipts_are_single_attempt_and_route_both_parent_scopes",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_migration_reapplication_preserves_legacy_and_versioned_state",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_new_version_requires_mode_and_preserves_the_selected_format",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_owner_promotion_keeps_text_choice_false",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_owner_promotion_persists_audio_choice_without_rewriting_complete_intake",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_voice_proof_is_owner_only_immutable_and_references_an_inbox_event",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_adoption_does_not_extend_expired_intake",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_adoption_is_single_even_with_concurrent_different_session_ids",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_adoption_preserves_original_lineage_answers_and_original_24_hour_deadline",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_adoption_refuses_unknown_legacy_send_active_lease_or_booking",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_adoption_requires_exact_descriptor_binding_and_explicit_optin",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_adoption_requires_real_opening_and_final_confirmation_receipts",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_authority_loss_before_commit_rolls_back_without_a_send_attempt",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_booking_requires_matching_durable_epoch_and_one_global_claim",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_cas_race_commits_one_revision_and_exact_event_replay_is_idempotent",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_changed_offer_and_proof_without_its_raw_inbox_are_denied",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_commit_ack_loss_does_not_authorize_post_or_retry_a_claim",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_confirmed_booking_has_persisted_receipt_and_no_second_claim",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_database_trigger_protects_questionnaire_and_lifetime_even_from_owner_update",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_epoch_policy_receipt_is_pinned_and_execution_order_cannot_be_skipped",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_epoch_uncertainty_is_sticky_after_cleanup_and_no_reprovision_occurs",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_existing_legacy_planned_intent_cannot_be_replaced_by_image_or_new_seal",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_explicit_change_and_renewal_preserve_intake_and_reset_only_new_offer",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_failed_presentation_event_rolls_back_new_outbox_intent",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_image_presentation_and_outbox_commit_together_and_replay_one_immutable_event",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_planned_message_survives_restart_but_requires_real_user_window",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_professional_deadline_survives_old_patient_offer_expiration",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_raw_inbox_is_idempotent_immutable_and_consumed_by_one_transition",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_real_protocol_offer_is_planned_and_claimed_without_rewriting_signed_metadata",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_receiver_can_read_and_append_only_and_has_no_effect_authority",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_renewal_cannot_be_implicit_or_reuse_prior_authentication",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_session_leader_lock_is_exclusive_and_released_on_exit",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_stale_message_context_and_foreign_recipient_never_claim",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_unknown_booking_holds_the_session_and_cannot_be_rewound",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_session_store.SessionPgTests.test_unknown_delivery_is_permanent_and_receipt_cannot_be_fabricated_before_claim",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_calendar_policy_renewal.RenewalPostgresTests.test_real_cas_revision_trigger_preserves_ciphertext_flags_and_immutable_audit",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_calendar_policy_renewal.RenewalPostgresTests.test_real_concurrent_metadata_change_fails_cas",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_calendar_policy_renewal.RenewalPostgresTests.test_real_unknown_commit_readback_uses_atomic_audit",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    },
+    {
+      "id": "tests.test_v8_calendar_policy_renewal.RenewalPostgresTests.test_real_unknown_outbound_effect_blocks_and_owner_boundary_rejects_runtime",
+      "reason": "Disposable PostgreSQL DSN not configured"
+    }
+  ]
+}

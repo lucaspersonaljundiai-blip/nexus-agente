@@ -19,6 +19,7 @@ from scripts.v8_intake_protocol import (
 )
 from scripts.v8_intake_store import (
     CALENDAR, CLINIC, V8IntakeStore, _binding, _context, _immutable, _state, _transition,
+    _format_evidence, _protocol, _snapshot_row,
 )
 from scripts.v8_intake_worker import apply_input, verify_intake_evidence
 from scripts.v8_session_image import IMAGE_SHA
@@ -379,6 +380,149 @@ class FreshIntakeStorePureTests(unittest.TestCase):
         self.assertNotEqual(args[-3], current['binding_hash'])
 
 
+def mode_snapshot(stage='MODE', *, mode='audio'):
+    value = snapshot(stage)
+    value['protocol_version'] = 2
+    value['state'].update(protocol_version=2, mode=None if stage in ('WAIT_USER', 'MODE') else mode)
+    value['binding_hash'] = _hash(_immutable(value))
+    return value
+
+
+def mode_promotion_fixture(mode='audio'):
+    current, evidence = FreshIntakeStorePureTests().promotion_fixture()
+    current['protocol_version'] = 2
+    current['state'].update(protocol_version=2, mode=mode)
+    current['binding_hash'] = _hash(_immutable(current))
+    current['revision'] += 1
+    final = evidence['events'][0]
+    final.update(from_revision=current['revision'] - 1, to_revision=current['revision'])
+    final['data']['state'] = deepcopy(current['state'])
+    evidence['messages'][0]['intake_revision'] = current['revision'] - 1
+    mode_event = digest('selected-' + mode)
+    evidence['inbox'].append(dict(event_digest=mode_event))
+    evidence['events'].append(dict(event_kind='ACTION_' + mode.upper(),
+        from_revision=1, to_revision=2, inbox_event_digest=mode_event,
+        data=dict(from_stage='MODE', stage='MOTIVE', state=mode_snapshot('MOTIVE', mode=mode)['state'])))
+    evidence['messages'].append(dict(message_key='intake:mode', stage='MODE', intake_revision=1,
+        state='ACCEPTED', provider_id='wamid.format-prompt', completed_at=iso(NOW - timedelta(minutes=2))))
+    evidence.update(voice=[], audio=[])
+    return current, evidence
+
+
+class FreshIntakeFormatStorePureTests(unittest.TestCase):
+    def test_version1_immutable_hash_and_snapshot_shape_are_preserved(self):
+        current = snapshot('WAIT_USER')
+        self.assertEqual(_hash(_immutable(current)),
+            '4d92ccc565a5a543abad89eba42dc0fff73e36e5d90d688f281438f58dcd748f')
+        self.assertNotIn('protocol_version', _immutable(current))
+        row = (INTAKE, CLINIC, BINDING['sender_digest'], CALENDAR, BINDING,
+            current['binding_hash'], current['request_ref'], True,
+            NOW - timedelta(hours=1), NOW + timedelta(hours=20), 0,
+            deepcopy(current['state']), NOW, 1)
+        actual = _snapshot_row(row)
+        self.assertNotIn('protocol_version', actual)
+        self.assertEqual(_hash(_immutable(actual)), current['binding_hash'])
+        self.assertEqual(actual['state'], current['state'])
+
+    def test_version2_has_an_explicit_immutable_identity_and_matching_state(self):
+        current = mode_snapshot('WAIT_USER')
+        self.assertEqual(_protocol(current), 2)
+        self.assertEqual(_immutable(current)['protocol_version'], 2)
+        self.assertNotEqual(current['binding_hash'], snapshot('WAIT_USER')['binding_hash'])
+        for changed in (dict(current, protocol_version=1), dict(current, protocol_version=True),
+                        dict(current, state=initial_state())):
+            with self.subTest(changed=changed.get('protocol_version')), self.assertRaises(_Denied):
+                _immutable(changed)
+
+    def test_preparation_refuses_invalid_versions_and_does_not_relabel_an_existing_intake(self):
+        for version in (None, True, 1.0, 0, 3, '2'):
+            store, conn = store_for()
+            result = store.prepare_once(INTAKE, binding=BINDING, request_ref='approved-request',
+                expires_at=iso(NOW + timedelta(hours=1)), self_review_approved=True,
+                protocol_version=version)
+            self.assertEqual(result.get('reason'), 'invalid_intake_protocol')
+            self.assertFalse(conn.cur.queries)
+        current = snapshot('WAIT_USER')
+        for version, expected in ((1, 'ALREADY_PREPARED'), (2, 'CONFLICT')):
+            cur = Cursor([('pg_advisory_xact_lock', [])])
+            store, conn = store_for(cur)
+            with patch.object(store, '_intake', return_value=current):
+                result = store.prepare_once(INTAKE, binding=BINDING, request_ref=current['request_ref'],
+                    expires_at=current['expires_at'], self_review_approved=True, protocol_version=version)
+            self.assertEqual(result['status'], expected)
+            self.assertEqual(conn.commits, 0)
+
+    def test_version2_start_cannot_skip_the_format_question(self):
+        before = mode_snapshot('WAIT_USER')
+        after = mode_snapshot('MODE')['state']
+        after['last_user_at'] = iso(NOW)
+        self.assertTrue(_transition(before, after, digest('start-mode'), NOW))
+        with self.assertRaises(_Denied):
+            _transition(before, mode_snapshot('MOTIVE')['state'], digest('skip-mode'), NOW)
+
+    def test_selected_format_is_preserved_by_every_later_transition(self):
+        before = mode_snapshot('MODE')
+        for mode in ('text', 'audio'):
+            after = mode_snapshot('MOTIVE', mode=mode)['state']
+            self.assertTrue(_transition(before, after, digest('select-' + mode), NOW))
+            review = mode_snapshot('REVIEW_MOTIVE', mode=mode)['state']
+            self.assertTrue(_transition(mode_snapshot('MOTIVE', mode=mode), review, digest('answer'), NOW))
+            review['mode'] = 'audio' if mode == 'text' else 'text'
+            with self.assertRaises(_Denied):
+                _transition(mode_snapshot('MOTIVE', mode=mode), review, digest('change-mode'), NOW)
+        corrected = mode_snapshot('MOTIVE')['state']
+        self.assertTrue(_transition(mode_snapshot('FINAL_REVIEW'), corrected, digest('correct'), NOW))
+        self.assertEqual(corrected['mode'], 'audio')
+
+    def test_existing_state_cannot_upgrade_or_downgrade_protocol(self):
+        with self.assertRaises(_Denied):
+            _transition(snapshot('WAIT_USER'), mode_snapshot('MODE')['state'], digest('upgrade'), NOW)
+        with self.assertRaises(_Denied):
+            _transition(mode_snapshot('MOTIVE'), snapshot('REVIEW_MOTIVE')['state'], digest('downgrade'), NOW)
+
+    def test_version2_promotion_requires_its_own_format_prompt_and_input(self):
+        current, evidence = mode_promotion_fixture()
+        _format_evidence(current, evidence)
+        for mutate in (
+            lambda e: e['events'].pop(),
+            lambda e: e['messages'].pop(),
+            lambda e: e['inbox'].pop(),
+            lambda e: e['events'][-1].update(event_kind='ACTION_TEXT'),
+            lambda e: e['messages'][-1].update(state='UNKNOWN'),
+            lambda e: e['events'].append(deepcopy(e['events'][-1])),
+        ):
+            changed = deepcopy(evidence)
+            mutate(changed)
+            with self.assertRaises(_Denied): _format_evidence(current, changed)
+
+    def test_version2_promotion_persists_the_selected_boolean_only_after_verification(self):
+        for mode, selected in (('audio', True), ('text', False)):
+            current, evidence = mode_promotion_fixture(mode)
+            cur = Cursor([('INSERT INTO nexus_v7_test.v8_session_sessions', []),
+                ('INSERT INTO nexus_v7_test.v8_session_events', []),
+                ('INSERT INTO nexus_v7_test.v8_intake_events', [])])
+            store, conn = store_for(cur)
+            expected = dict(session_id=INTAKE, audio_enabled=selected)
+            with patch.object(store, '_intake', return_value=current), \
+                    patch.object(store, '_evidence', return_value=evidence), \
+                    patch.object(store, '_now', return_value=NOW), \
+                    patch.object(V8SessionStore, '_session', side_effect=[None, expected]):
+                result = store.promote_once(INTAKE, verify=lambda *_: True)
+            self.assertEqual(result, {'status': 'PROMOTED', 'session': expected})
+            self.assertIs(cur.queries[0][1][6], selected)
+            self.assertEqual(conn.commits, 1)
+
+    def test_version2_uncertain_audio_prevents_promotion_before_any_verifier_or_write(self):
+        current, evidence = mode_promotion_fixture()
+        evidence['audio'] = [dict(state='UNKNOWN')]
+        store, conn = store_for()
+        with patch.object(store, '_intake', return_value=current), \
+                patch.object(store, '_evidence', return_value=evidence):
+            result = store.promote_once(INTAKE, verify=lambda *_: self.fail('Must stop before verification'))
+        self.assertEqual(result.get('reason'), 'intake_audio_transport_unreconciled')
+        self.assertFalse(conn.cur.queries)
+
+
 @unittest.skipUnless(DSN, 'Disposable PostgreSQL DSN not configured')
 class FreshIntakeStorePgTests(unittest.TestCase):
     @classmethod
@@ -392,7 +536,8 @@ class FreshIntakeStorePgTests(unittest.TestCase):
                 conn.execute('CREATE ROLE nexus_v6_runtime NOLOGIN')
             for filename in ('v6_independent_test_schema.sql', 'v7_conversation.sql',
                     'v8_solo_audio_delivery.sql', 'v8_solo_medical_approval.sql',
-                    'v8_resume.sql', 'v8_durable_session.sql', 'v8_fresh_intake.sql'):
+                    'v8_resume.sql', 'v8_durable_session.sql', 'v8_fresh_intake.sql',
+                    'v8_intake_mode.sql'):
                 conn.execute((ROOT / 'migrations' / filename).read_text())
 
     def connect(self, runtime=False):

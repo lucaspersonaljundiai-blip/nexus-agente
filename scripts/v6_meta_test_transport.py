@@ -10,7 +10,7 @@ import json
 import re
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from nexus_integrado.nexus_adaptacao.operator_whatsapp_send import (
@@ -48,7 +48,8 @@ class V6MetaSendResult:
 class V6MetaTestTransport:
     def __init__(self, *, access_token, graph_version, test_phone_number_id,
                  allowed_recipient, opener=None, enabled=False,
-                 exclusive_line_authority=None, session_image_authority=None):
+                 exclusive_line_authority=None, session_image_authority=None,
+                 session_audio_authority=None, clock=None):
         if (type(enabled) is not bool
                 or type(access_token) is not str or not 32 <= len(access_token) <= 8192
                 or any(ord(c) < 33 or ord(c) > 126 for c in access_token)
@@ -67,7 +68,8 @@ class V6MetaTestTransport:
                     or exclusive_line_authority._enabled is not True))
                 or type(allowed_recipient) is not str
                 or not re.fullmatch(r"[1-9][0-9]{9,14}", allowed_recipient)
-                or opener is not None and not callable(opener)):
+                or opener is not None and not callable(opener)
+                or clock is not None and not callable(clock)):
             raise PermissionError("Private Meta test transport unavailable")
         if session_image_authority is not None:
             from .v8_session_image import SessionImageAuthority
@@ -76,6 +78,13 @@ class V6MetaTestTransport:
                         access_token=access_token, graph_version=graph_version,
                         phone_id=test_phone_number_id)):
                 raise PermissionError("Private session image authority unavailable")
+        if session_audio_authority is not None:
+            from .v8_intake_audio import IntakeAudioAuthority
+            if (type(session_audio_authority) is not IntakeAudioAuthority
+                    or not session_audio_authority.permits_binding(
+                        access_token=access_token, graph_version=graph_version,
+                        phone_id=test_phone_number_id)):
+                raise PermissionError("Private session audio authority unavailable")
         self._token = access_token
         self._version = graph_version
         self._phone = test_phone_number_id
@@ -84,6 +93,8 @@ class V6MetaTestTransport:
         self._enabled = enabled
         self._line_authority = exclusive_line_authority
         self._session_image_authority = session_image_authority
+        self._session_audio_authority = session_audio_authority
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     def __repr__(self):
         return "V6MetaTestTransport(<private test-line grant>)"
@@ -216,7 +227,44 @@ class V6MetaTestTransport:
         except Exception:
             return V6MetaSendResult('UNKNOWN')
 
-    def _post_once(self, payload, *, presentation=None):
+    def send_audio_once(self, payload, *, snapshot, descriptor, scope, purpose,
+                        stage, context_sha256, event_digest=None):
+        """Post one approved, claimed audio; never synthesize or upload here."""
+        try:
+            from .v8_intake_audio import IntakeAudioAuthority, validate_descriptor_for_snapshot
+            from .v8_media_contract import audio_deadline, audio_payload, media_context
+            from .v8_session_store import _time
+            authority = self._session_audio_authority
+            if (self._enabled is not True or type(authority) is not IntakeAudioAuthority
+                    or not authority.permits_binding(access_token=self._token,
+                        graph_version=self._version, phone_id=self._phone)
+                    or snapshot.get('phone_id') != self._phone
+                    or snapshot.get('patient_sender') != self._recipient):
+                return V6MetaSendResult('REJECTED')
+            if (media_context(snapshot, scope=scope, purpose=purpose, stage=stage,
+                              event_digest=event_digest) != context_sha256
+                    or audio_payload(snapshot, descriptor) != payload):
+                return V6MetaSendResult('REJECTED')
+            if scope == 'INTAKE' and validate_descriptor_for_snapshot(
+                    descriptor, snapshot, purpose=purpose) != descriptor:
+                return V6MetaSendResult('REJECTED')
+            if scope == 'SESSION' and descriptor.get('stage') != stage:
+                return V6MetaSendResult('REJECTED')
+            now = self._clock()
+            last = snapshot['state'].get('last_user_at')
+            if (last is None or now < _time(last) or now >= _time(last) + timedelta(hours=24)
+                    or now >= _time(snapshot['expires_at'])):
+                return V6MetaSendResult('REJECTED')
+            not_after = _time(audio_deadline(snapshot, descriptor, scope=scope, stage=stage))
+            if now >= not_after:
+                return V6MetaSendResult('REJECTED')
+            return self._post_once(payload, audio_descriptor=descriptor, not_after=not_after)
+        except (PermissionError, ValueError, KeyError, TypeError):
+            return V6MetaSendResult('REJECTED')
+        except Exception:
+            return V6MetaSendResult('UNKNOWN')
+
+    def _post_once(self, payload, *, presentation=None, audio_descriptor=None, not_after=None):
         try:
             # The legacy line remains forbidden unless its transfer is proved
             # with fresh Meta reads before EACH POST, using the same V6 token.
@@ -232,6 +280,11 @@ class V6MetaTestTransport:
             # this fresh image check and the one message POST.
             if (presentation is not None
                     and self._session_image_authority.verify(presentation) is not True):
+                return V6MetaSendResult('REJECTED')
+            if (audio_descriptor is not None
+                    and self._session_audio_authority.verify(audio_descriptor) is not True):
+                return V6MetaSendResult('REJECTED')
+            if not_after is not None and self._clock() >= not_after:
                 return V6MetaSendResult('REJECTED')
             data = json.dumps(
                 payload, sort_keys=True, separators=(",", ":"),

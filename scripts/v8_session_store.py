@@ -340,7 +340,19 @@ class V8SessionStore:
         _require(_ref(session_id))
         cur.execute('SELECT ' + _SESSION_COLUMNS + ' FROM nexus_v7_test.v8_session_sessions '
                     'WHERE session_id=%s' + (' FOR UPDATE' if locked else ''), (session_id,))
-        return _snapshot_row(cur.fetchone())
+        snapshot = _snapshot_row(cur.fetchone())
+        if snapshot is not None and snapshot['audio_enabled'] is True:
+            # Audio rendering is enabled only for a verified fresh V2 origin.
+            # The original False snapshots and their historical hashes are exact.
+            cur.execute('SELECT i.protocol_version,i.state_json FROM nexus_v7_test.v8_session_sessions s '
+                'JOIN nexus_v7_test.v8_intake_states i ON i.intake_id=s.fresh_intake_id '
+                "WHERE s.session_id=%s AND s.origin_kind='FRESH_INTAKE'", (session_id,))
+            origin = cur.fetchone()
+            if (origin is not None and origin[0] == 2
+                    and origin[1].get('protocol_version') == 2
+                    and origin[1].get('mode') == 'audio' and origin[1].get('stage') == 'COMPLETE'):
+                snapshot['audio_protocol_version'] = 2
+        return snapshot
 
     @staticmethod
     def _now(cur):

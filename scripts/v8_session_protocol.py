@@ -146,20 +146,21 @@ def _brief(answers):
             + "\nExames: " + exams)
 
 
-def _base(session, recipient, digest_key):
+def _base_fields(session):
+    """Validate immutable snapshot fields without claiming sender authority."""
     if type(session) is not dict or type(session.get("state")) is not dict:
         raise ValueError("Owner session snapshot required")
-    _key(digest_key)
     for key in ("session_id", "clinic_id"):
         _ref(session[key])
     _digest(session["sender_digest"])
     _digest(session["binding_hash"])
-    if (not hmac.compare_digest(session["sender_digest"], sender_digest(
-                digest_key=digest_key, clinic_id=session["clinic_id"], sender=recipient))
-            or type(session.get("generation")) is not int or session["generation"] < 0
+    if (type(session.get("generation")) is not int or session["generation"] < 0
             or type(session.get("revision")) is not int or session["revision"] < 0
             or type(session.get("phase")) is not str
-            or session.get("audio_enabled") is not False
+            or type(session.get("audio_enabled")) is not bool
+            or session.get("audio_enabled") is True and (
+                type(session.get("audio_protocol_version")) is not int
+                or session["audio_protocol_version"] != 2)
             or type(session.get("self_review_approved")) is not bool
             or type(session.get("calendar_id")) is not str
             or not 1 <= len(session["calendar_id"]) <= 1024):
@@ -167,12 +168,23 @@ def _base(session, recipient, digest_key):
     opened, expires = _utc(session["confirmed_at"]), _utc(session["expires_at"])
     if not timedelta(0) < expires - opened <= _MAX_AGE:
         raise ValueError("Bounded 24-hour session required")
-    return {"session_id": session["session_id"], "clinic_id": session["clinic_id"],
+    base = {"session_id": session["session_id"], "clinic_id": session["clinic_id"],
             "sender_digest": session["sender_digest"],
             "binding_hash": session["binding_hash"], "generation": session["generation"],
             "calendar_id": session["calendar_id"],
             "answers": _answers(session["answers"]), "confirmed_at": _iso(opened),
             "expires_at": _iso(expires)}
+    if session["audio_enabled"] is True:
+        base.update(audio_protocol_version=2, audio_enabled=True)
+    return base
+
+
+def _base(session, recipient, digest_key):
+    base = _base_fields(session)
+    if not hmac.compare_digest(base["sender_digest"], sender_digest(
+            digest_key=digest_key, clinic_id=base["clinic_id"], sender=recipient)):
+        raise ValueError("Exact recipient binding required")
+    return base
 
 
 def _options(state):
@@ -242,6 +254,166 @@ def _confirmed_text(session, state, options):
             + " (horário de Brasília).")
 
 
+def _message_request(session, kind, base):
+    """One canonical business context for image/text plans and audio identity."""
+    if kind not in _KINDS:
+        raise ValueError()
+    state, phase = session["state"], session["phase"]
+    slot_unavailable_notice = (state.get("reason") == "SLOT_NO_LONGER_AVAILABLE"
+        and type(state.get("reason_message_version")) is int
+        and state["reason_message_version"] == 1)
+    deadline = _utc(base["expires_at"])
+    context = {"session": base, "kind": kind}
+    if kind == "status":
+        # Only an explicit, authenticated request creates a status reply.
+        # Inbox/status bookkeeping revisions never change action identity.
+        context["status_event_digest"] = _digest(state["status_event_digest"])
+    specs = []
+    role = "PATIENT"
+    body = ""
+    if kind == "resume":
+        body = ("Vamos continuar de onde você parou. Suas respostas confirmadas foram "
+                "preservadas. Vou consultar novos horários. A consulta só será confirmada "
+                "após o aceite do profissional.")
+    elif kind in ("offer", "patient_review", "professional_review"):
+        required = {"offer": "OFFERED", "patient_review": "SELECTED",
+                    "professional_review": "AWAITING_PROFESSIONAL"}[kind]
+        if phase != required:
+            raise ValueError()
+        options = _options(state)
+        if kind == "offer":
+            deadline = _utc(state["offer_expires_at"])
+            if deadline >= min(_utc(row["start"]) for row in options):
+                raise ValueError()
+            context["options"] = options
+            body = ("Horários disponíveis (horário de Brasília):\n\n"
+                    + "\n".join(_when(row) for row in options)
+                    + "\n\nEscolha uma opção para revisar.")
+            specs = [("SELECT", row["slot_id"], _utc(row["start"]).astimezone(
+                _BRASILIA).strftime("%d/%m %H:%M")) for row in options]
+        else:
+            slot = _selected(state, options)
+            context["selected_slot"] = slot
+            context["selection_event_digest"] = _digest(state["selection_event_digest"])
+            if kind == "patient_review":
+                deadline = _utc(state["offer_expires_at"])
+                body = ("Você escolheu " + _when(slot) + " (horário de Brasília).\n\n"
+                        + _brief(base["answers"])
+                        + "\n\nConfirma esta escolha para a etapa de aprovação profissional?")
+                specs = [("CONFIRM", slot["slot_id"], "Confirmar"),
+                         ("CHANGE", "", "Outros horários")]
+            else:
+                if session["self_review_approved"] is not True:
+                    raise ValueError()
+                role = "PROFESSIONAL_TEST"
+                deadline = _utc(state["professional_expires_at"])
+                if deadline > _utc(slot["start"]) - timedelta(minutes=5):
+                    raise ValueError()
+                confirmation = _digest(state["confirmation_event_digest"])
+                if confirmation == context["selection_event_digest"]:
+                    raise ValueError()
+                context["confirmation_event_digest"] = confirmation
+                context["self_review_approved"] = True
+                body = ("Profissional — teste\n\nHorário: " + _when(slot)
+                        + " (horário de Brasília).\n" + _brief(base["answers"])
+                        + "\n\nNeste teste, aprova este horário?")
+                specs = [("APPROVE", slot["slot_id"], "Aprovar"),
+                         ("CHANGE", "", "Outro horário")]
+            if deadline >= _utc(slot["start"]):
+                raise ValueError()
+    elif kind == "patient_pending":
+        if phase != "AWAITING_PROFESSIONAL":
+            raise ValueError()
+        body = ("Sua escolha foi recebida e aguarda a aprovação do profissional. "
+                "A consulta ainda não está confirmada.")
+    elif kind == "renew":
+        if phase != "NEEDS_REOFFER":
+            raise ValueError()
+        if slot_unavailable_notice:
+            context["reason"] = state["reason"]
+            context["reason_message_version"] = 1
+            body = ("O horário escolhido não está mais disponível. Suas respostas foram "
+                    "preservadas. Quer consultar novos horários?")
+        else:
+            body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
+                    "Quer consultar novos horários?")
+        specs = [("RENEW", "", "Ver novos horários")]
+    elif kind == "confirmed" or (kind == "status" and phase == "BOOKED"):
+        body = _confirmed_text(session, state, _options(state))
+        context["booking"] = {key: state["booking"][key] for key in (
+            "status", "run_id", "operation_ref", "event_id", "verified_at")}
+        if (kind == "status" and state.get("reason") in (
+                "BOOKING_REQUIRES_REVIEW", "CALENDAR_EPOCH_REQUIRES_REVIEW")):
+            # Preserve the verified reservation evidence without treating
+            # an unfinished operational check as a completed interaction.
+            body = ("Seu pedido está salvo. Há uma verificação pendente "
+                    "antes de concluir o atendimento.")
+            context["reason"] = state["reason"]
+    elif kind == "status":
+        bodies = {
+            "NEEDS_OFFER": "Suas respostas foram preservadas. Vou consultar horários disponíveis.",
+            "NEEDS_REOFFER": "O prazo desta escolha terminou. Envie continuar para consultar novos horários.",
+            "OFFERED": "Os horários enviados aguardam sua escolha. Use uma opção da mensagem mais recente.",
+            "SELECTED": "Sua escolha aguarda confirmação. Use Confirmar ou Outros horários na mensagem mais recente.",
+            "AWAITING_PROFESSIONAL": "Sua escolha aguarda a aprovação do profissional.",
+            "APPROVED": "A aprovação foi recebida. Estou verificando a disponibilidade para concluir a reserva.",
+            "BOOKING": "A reserva está sendo verificada. Aguarde a confirmação do agendamento.",
+            "EXPIRED": "Esta sessão terminou. Suas respostas foram preservadas para uma nova solicitação.",
+            "CLOSED": "Esta sessão terminou. Suas respostas foram preservadas para uma nova solicitação.",
+            "HOLD": "A solicitação precisa de uma verificação antes de continuar.",
+        }
+        if phase not in bodies:
+            raise ValueError()
+        body = bodies[phase]
+        context["phase"] = phase
+        if phase == "NEEDS_REOFFER" and slot_unavailable_notice:
+            context["reason"] = state["reason"]
+            context["reason_message_version"] = 1
+            body = ("O horário escolhido não está mais disponível. "
+                    "Envie continuar para consultar novos horários.")
+        if phase == "NEEDS_OFFER" and state.get("initial_query_only") is True:
+            context["initial_query_only"] = True
+            body = ("Suas respostas estão salvas. Envie continuar para consultar "
+                    "horários disponíveis.")
+        access = state.get("access_status")
+        if phase in ("NEEDS_OFFER", "APPROVED") and access in (
+                "ACCESS_RENEWAL_REQUIRED", "ACCESS_UNAVAILABLE", "TOKEN_WAIT",
+                "WAIT_FOR_TOKEN_EXPIRY") and not (
+                phase == "NEEDS_OFFER" and state.get("initial_query_only") is True):
+            context["access_status"] = access
+            if access in ("TOKEN_WAIT", "WAIT_FOR_TOKEN_EXPIRY"):
+                body = "Seu pedido está salvo. Aguarde um pouco para continuarmos."
+            else:
+                body = ("Seu pedido está salvo. O acesso à agenda precisa ser "
+                        "restabelecido para continuar.")
+    if (not _utc(base["confirmed_at"]) < deadline <= _utc(base["expires_at"])
+            or any(ord(char) < 32 and char != "\n" for char in body)):
+        raise ValueError()
+    if kind in ("resume", "offer", "patient_review"):
+        body = "Paciente — teste\n\n" + body
+    expires_at = _iso(deadline)
+    context["expires_at"] = expires_at
+    context["role"] = role
+    request_hash = hashlib.sha256(_json(context)).hexdigest()
+    message_key = f"{kind}:{base['generation']}:{request_hash[:16]}"
+    return dict(context=context, request_hash=request_hash, message_key=message_key,
+        expires_at=expires_at, role=role, specs=specs, body=body, phase=phase)
+
+
+def session_message_identity(session, kind):
+    """Pure semantic identity only; never sender, media, or SEND authority.
+
+    Delivery callbacks and real-user window bookkeeping may change a revision
+    while the approved message remains identical. Audio shares that exact
+    identity, so a callback cannot create a second provider send.
+    """
+    try:
+        request = _message_request(session, kind, _base_fields(session))
+        return {key: request[key] for key in ('message_key', 'request_hash', 'expires_at')}
+    except Exception:
+        raise PermissionError("V8 session message identity unavailable") from None
+
+
 def build_message(session, kind, digest_key, recipient, *, presentation=None):
     """Return JSON-safe ``payload/actions/message_key/expires_at`` to persist.
 
@@ -253,144 +425,10 @@ def build_message(session, kind, digest_key, recipient, *, presentation=None):
         if kind not in _KINDS:
             raise ValueError()
         base = _base(session, recipient, digest_key)
-        state, phase = session["state"], session["phase"]
-        slot_unavailable_notice = (state.get("reason") == "SLOT_NO_LONGER_AVAILABLE"
-            and type(state.get("reason_message_version")) is int
-            and state["reason_message_version"] == 1)
-        deadline = _utc(base["expires_at"])
-        context = {"session": base, "kind": kind}
-        if kind == "status":
-            # Only an explicit, authenticated request creates a status reply.
-            # Inbox/status bookkeeping revisions never change action identity.
-            context["status_event_digest"] = _digest(state["status_event_digest"])
-        specs = []
-        role = "PATIENT"
-        body = ""
-        if kind == "resume":
-            body = ("Vamos continuar de onde você parou. Suas respostas confirmadas foram "
-                    "preservadas. Vou consultar novos horários. A consulta só será confirmada "
-                    "após o aceite do profissional.")
-        elif kind in ("offer", "patient_review", "professional_review"):
-            required = {"offer": "OFFERED", "patient_review": "SELECTED",
-                        "professional_review": "AWAITING_PROFESSIONAL"}[kind]
-            if phase != required:
-                raise ValueError()
-            options = _options(state)
-            if kind == "offer":
-                deadline = _utc(state["offer_expires_at"])
-                if deadline >= min(_utc(row["start"]) for row in options):
-                    raise ValueError()
-                context["options"] = options
-                body = ("Horários disponíveis (horário de Brasília):\n\n"
-                        + "\n".join(_when(row) for row in options)
-                        + "\n\nEscolha uma opção para revisar.")
-                specs = [("SELECT", row["slot_id"], _utc(row["start"]).astimezone(
-                    _BRASILIA).strftime("%d/%m %H:%M")) for row in options]
-            else:
-                slot = _selected(state, options)
-                context["selected_slot"] = slot
-                context["selection_event_digest"] = _digest(state["selection_event_digest"])
-                if kind == "patient_review":
-                    deadline = _utc(state["offer_expires_at"])
-                    body = ("Você escolheu " + _when(slot) + " (horário de Brasília).\n\n"
-                            + _brief(base["answers"])
-                            + "\n\nConfirma esta escolha para a etapa de aprovação profissional?")
-                    specs = [("CONFIRM", slot["slot_id"], "Confirmar"),
-                             ("CHANGE", "", "Outros horários")]
-                else:
-                    if session["self_review_approved"] is not True:
-                        raise ValueError()
-                    role = "PROFESSIONAL_TEST"
-                    deadline = _utc(state["professional_expires_at"])
-                    if deadline > _utc(slot["start"]) - timedelta(minutes=5):
-                        raise ValueError()
-                    confirmation = _digest(state["confirmation_event_digest"])
-                    if confirmation == context["selection_event_digest"]:
-                        raise ValueError()
-                    context["confirmation_event_digest"] = confirmation
-                    context["self_review_approved"] = True
-                    body = ("Profissional — teste\n\nHorário: " + _when(slot)
-                            + " (horário de Brasília).\n" + _brief(base["answers"])
-                            + "\n\nNeste teste, aprova este horário?")
-                    specs = [("APPROVE", slot["slot_id"], "Aprovar"),
-                             ("CHANGE", "", "Outro horário")]
-                if deadline >= _utc(slot["start"]):
-                    raise ValueError()
-        elif kind == "patient_pending":
-            if phase != "AWAITING_PROFESSIONAL":
-                raise ValueError()
-            body = ("Sua escolha foi recebida e aguarda a aprovação do profissional. "
-                    "A consulta ainda não está confirmada.")
-        elif kind == "renew":
-            if phase != "NEEDS_REOFFER":
-                raise ValueError()
-            if slot_unavailable_notice:
-                context["reason"] = state["reason"]
-                context["reason_message_version"] = 1
-                body = ("O horário escolhido não está mais disponível. Suas respostas foram "
-                        "preservadas. Quer consultar novos horários?")
-            else:
-                body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
-                        "Quer consultar novos horários?")
-            specs = [("RENEW", "", "Ver novos horários")]
-        elif kind == "confirmed" or (kind == "status" and phase == "BOOKED"):
-            body = _confirmed_text(session, state, _options(state))
-            context["booking"] = {key: state["booking"][key] for key in (
-                "status", "run_id", "operation_ref", "event_id", "verified_at")}
-            if (kind == "status" and state.get("reason") in (
-                    "BOOKING_REQUIRES_REVIEW", "CALENDAR_EPOCH_REQUIRES_REVIEW")):
-                # Preserve the verified reservation evidence without treating
-                # an unfinished operational check as a completed interaction.
-                body = ("Seu pedido está salvo. Há uma verificação pendente "
-                        "antes de concluir o atendimento.")
-                context["reason"] = state["reason"]
-        elif kind == "status":
-            bodies = {
-                "NEEDS_OFFER": "Suas respostas foram preservadas. Vou consultar horários disponíveis.",
-                "NEEDS_REOFFER": "O prazo desta escolha terminou. Envie continuar para consultar novos horários.",
-                "OFFERED": "Os horários enviados aguardam sua escolha. Use uma opção da mensagem mais recente.",
-                "SELECTED": "Sua escolha aguarda confirmação. Use Confirmar ou Outros horários na mensagem mais recente.",
-                "AWAITING_PROFESSIONAL": "Sua escolha aguarda a aprovação do profissional.",
-                "APPROVED": "A aprovação foi recebida. Estou verificando a disponibilidade para concluir a reserva.",
-                "BOOKING": "A reserva está sendo verificada. Aguarde a confirmação do agendamento.",
-                "EXPIRED": "Esta sessão terminou. Suas respostas foram preservadas para uma nova solicitação.",
-                "CLOSED": "Esta sessão terminou. Suas respostas foram preservadas para uma nova solicitação.",
-                "HOLD": "A solicitação precisa de uma verificação antes de continuar.",
-            }
-            if phase not in bodies:
-                raise ValueError()
-            body = bodies[phase]
-            context["phase"] = phase
-            if phase == "NEEDS_REOFFER" and slot_unavailable_notice:
-                context["reason"] = state["reason"]
-                context["reason_message_version"] = 1
-                body = ("O horário escolhido não está mais disponível. "
-                        "Envie continuar para consultar novos horários.")
-            if phase == "NEEDS_OFFER" and state.get("initial_query_only") is True:
-                context["initial_query_only"] = True
-                body = ("Suas respostas estão salvas. Envie continuar para consultar "
-                        "horários disponíveis.")
-            access = state.get("access_status")
-            if phase in ("NEEDS_OFFER", "APPROVED") and access in (
-                    "ACCESS_RENEWAL_REQUIRED", "ACCESS_UNAVAILABLE", "TOKEN_WAIT",
-                    "WAIT_FOR_TOKEN_EXPIRY") and not (
-                    phase == "NEEDS_OFFER" and state.get("initial_query_only") is True):
-                context["access_status"] = access
-                if access in ("TOKEN_WAIT", "WAIT_FOR_TOKEN_EXPIRY"):
-                    body = "Seu pedido está salvo. Aguarde um pouco para continuarmos."
-                else:
-                    body = ("Seu pedido está salvo. O acesso à agenda precisa ser "
-                            "restabelecido para continuar.")
-        if (not _utc(base["confirmed_at"]) < deadline <= _utc(base["expires_at"])
-                or any(ord(char) < 32 and char != "\n" for char in body)):
-            raise ValueError()
-        if kind in ("resume", "offer", "patient_review"):
-            body = "Paciente — teste\n\n" + body
-        expires_at = _iso(deadline)
-        context["expires_at"] = expires_at
-        context["role"] = role
-        request_hash = hashlib.sha256(_json(context)).hexdigest()
-        message_key = f"{kind}:{base['generation']}:{request_hash[:16]}"
+        request = _message_request(session, kind, base)
+        phase, body, specs, role = (request[key] for key in ('phase', 'body', 'specs', 'role'))
+        expires_at, request_hash, message_key = (request[key]
+            for key in ('expires_at', 'request_hash', 'message_key'))
         actions, buttons = [], []
         for name, choice, title in specs:
             action = {key: base[key] for key in (

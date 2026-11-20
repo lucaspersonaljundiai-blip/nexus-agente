@@ -22,9 +22,11 @@ from .v8_session_store import (
 CLINIC = 'nexus-piloto'
 CALENDAR = '8f76086ae1974753d6c94bf59ecabca654c39f3196b64e194dd9740afe7ceda1@group.calendar.google.com'
 _INTAKE_COLUMNS = ('intake_id,clinic_id,sender_digest,calendar_id,binding_json,binding_hash,'
-    'request_ref,self_review_approved,created_at,expires_at,revision,state_json,updated_at')
+    'request_ref,self_review_approved,created_at,expires_at,revision,state_json,updated_at,protocol_version')
 _OUTBOX_COLUMNS = ('message_key,intake_revision,stage,context_sha256,payload_json,actions_json,'
     'payload_sha256,expires_at,state,provider_id,created_at,attempted_at,completed_at')
+_AUDIO_COLUMNS = ('scope,message_key,intake_revision,stage,purpose,context_sha256,descriptor_json,'
+    'payload_json,payload_sha256,expires_at,state,provider_id,created_at,attempted_at,completed_at')
 _NEXT = {
     'WAIT_USER': {'MOTIVE'},
     'MOTIVE': {'REVIEW_MOTIVE'},
@@ -44,6 +46,23 @@ _CHOICES = {
     'exams': {'1': 'sim', '2': 'nao', '3': 'nao_sei'},
     'exam_kind': {'1': 'radiografia_ficticia', '2': 'tomografia_ficticia', '3': 'outro_exame_ficticio'},
 }
+
+
+def _protocol(snapshot):
+    """Bind the state format to its immutable owner-prepared version."""
+    version = snapshot.get('protocol_version', 1)
+    _require(type(version) is int and version in (1, 2), 'invalid_intake_protocol')
+    state = snapshot.get('state')
+    if state is not None:
+        _require(type(state) is dict, 'invalid_intake_state')
+        if version == 1:
+            _require('protocol_version' not in state and 'mode' not in state,
+                     'intake_protocol_mismatch')
+        else:
+            _require(type(state.get('protocol_version')) is int
+                and state['protocol_version'] == version and 'mode' in state,
+                'intake_protocol_mismatch')
+    return version
 
 
 def _binding(binding):
@@ -66,7 +85,11 @@ def _snapshot_row(row):
         return None
     value = dict(zip(('intake_id', 'clinic_id', 'sender_digest', 'calendar_id', 'binding',
         'binding_hash', 'request_ref', 'self_review_approved', 'created_at', 'expires_at',
-        'revision', 'state', 'updated_at'), row))
+        'revision', 'state', 'updated_at', 'protocol_version'), row))
+    version = _protocol(value)
+    if version == 1:
+        # Legacy snapshots and all historical message hashes stay byte-exact.
+        value.pop('protocol_version')
     for key in ('created_at', 'expires_at', 'updated_at'):
         value[key] = _iso(value[key])
     for key in ('patient_sender', 'professional_sender', 'phone_id', 'professional_id', 'unit_id'):
@@ -86,15 +109,30 @@ def _message_row(row):
     return value
 
 
+def _audio_message_row(row):
+    if row is None:
+        return None
+    value = dict(zip(('scope', 'message_key', 'intake_revision', 'stage', 'purpose', 'context_sha256',
+        'descriptor', 'payload', 'payload_sha256', 'expires_at', 'state', 'provider_id',
+        'created_at', 'attempted_at', 'completed_at'), row))
+    for key in ('expires_at', 'created_at', 'attempted_at', 'completed_at'):
+        value[key] = _iso(value[key])
+    return value
+
+
 def _context(snapshot):
     return _hash(dict(intake_id=snapshot['intake_id'], binding_hash=snapshot['binding_hash'],
                       revision=snapshot['revision'], state=snapshot['state']))
 
 
 def _immutable(snapshot):
-    return dict(domain='nexus-v8-fresh-intake-v1', intake_id=snapshot['intake_id'],
+    version = _protocol(snapshot)
+    value = dict(domain='nexus-v8-fresh-intake-v1', intake_id=snapshot['intake_id'],
         binding=snapshot['binding'], request_ref=snapshot['request_ref'],
         created_at=snapshot['created_at'], expires_at=snapshot['expires_at'], self_review_approved=True)
+    if version == 2:
+        value.update(domain='nexus-v8-fresh-intake-v2', protocol_version=version)
+    return value
 
 
 def _transition(current, state, inbox_event_digest, at):
@@ -102,10 +140,21 @@ def _transition(current, state, inbox_event_digest, at):
     _state(state)
     old = current['state']
     _state(old)
+    version = _protocol(current)
+    _protocol(dict(protocol_version=version, state=state))
     if state == old:
         return False
     _require(_digest(inbox_event_digest), 'signed_inbox_evidence_required')
-    _require(state['stage'] in _NEXT[old['stage']], 'intake_stage_transition_denied')
+    next_stages = ({'MODE'} if version == 2 and old['stage'] == 'WAIT_USER'
+                   else {'MOTIVE'} if version == 2 and old['stage'] == 'MODE'
+                   else _NEXT.get(old['stage'], set()))
+    _require(state['stage'] in next_stages, 'intake_stage_transition_denied')
+    if version == 2:
+        if old['stage'] == 'MODE':
+            _require(old['mode'] is None and state['mode'] in ('text', 'audio'),
+                     'explicit_format_choice_required')
+        else:
+            _require(state['mode'] == old['mode'], 'chosen_format_is_immutable')
     _require(at < _time(current['expires_at']), 'intake_expired')
     last = state['last_user_at']
     _require(last is not None and _time(current['created_at']) - timedelta(seconds=30)
@@ -129,6 +178,29 @@ def _transition(current, state, inbox_event_digest, at):
         _require(state['completion_event_digest'] is None and state['confirmed_at'] is None,
                  'premature_completion_evidence')
     return True
+
+
+def _format_evidence(current, evidence):
+    """Require a real mode-prompt lineage before the owner's complete replay."""
+    if _protocol(current) == 1:
+        return
+    mode = current['state']['mode']
+    _require(mode in ('text', 'audio'), 'explicit_format_choice_required')
+    choices = [event for event in evidence['events']
+        if event['data'].get('from_stage') == 'MODE'
+        and event['data'].get('stage') == 'MOTIVE']
+    prompts = [message for message in evidence['messages']
+        if message['stage'] == 'MODE' and message['intake_revision'] == 1]
+    _require(len(choices) == 1 and len(prompts) == 1, 'fresh_format_choice_evidence_required')
+    choice, prompt = choices[0], prompts[0]
+    picked = choice['data'].get('state', {})
+    _require(choice.get('event_kind') == ('ACTION_AUDIO' if mode == 'audio' else 'ACTION_TEXT')
+        and choice['from_revision'] == 1 and choice['to_revision'] == 2
+        and picked.get('protocol_version') == 2 and picked.get('stage') == 'MOTIVE'
+        and picked.get('mode') == mode and _digest(choice.get('inbox_event_digest'))
+        and any(item['event_digest'] == choice['inbox_event_digest'] for item in evidence['inbox'])
+        and prompt['state'] == 'ACCEPTED' and prompt['provider_id'] is not None
+        and prompt['completed_at'] is not None, 'fresh_format_choice_evidence_required')
 
 
 class V8IntakeStore(V8SessionStore):
@@ -161,9 +233,12 @@ class V8IntakeStore(V8SessionStore):
             'VALUES(%s,%s,%s,%s,%s,%s,%s::jsonb)',
             (intake_id, event_ref, event_kind, before, after, inbox, _json(data)))
 
-    def prepare_once(self, intake_id, *, binding, request_ref, expires_at, self_review_approved):
+    def prepare_once(self, intake_id, *, binding, request_ref, expires_at,
+                     self_review_approved, protocol_version=1):
         def action(cur):
             _require(_ref(intake_id) and _ref(request_ref), 'explicit_request_reference_required')
+            _require(type(protocol_version) is int and protocol_version in (1, 2),
+                     'invalid_intake_protocol')
             _binding(binding)
             _require(self_review_approved is True, 'explicit_self_review_optin_required')
             deadline = _time(expires_at)
@@ -174,7 +249,8 @@ class V8IntakeStore(V8SessionStore):
             current = self._intake(cur, intake_id, locked=True)
             if current is not None:
                 exact = (current['binding'] == binding and current['request_ref'] == request_ref
-                    and _time(current['expires_at']) == deadline and current['self_review_approved'] is True)
+                    and _time(current['expires_at']) == deadline and current['self_review_approved'] is True
+                    and _protocol(current) == protocol_version)
                 return {'status': 'ALREADY_PREPARED' if exact else 'CONFLICT', 'intake': current}, False
             cur.execute('SELECT intake_id FROM nexus_v7_test.v8_intake_states WHERE request_ref=%s',
                         (request_ref,))
@@ -205,20 +281,27 @@ class V8IntakeStore(V8SessionStore):
                 'FROM nexus_v7_test.v8_session_outbox o JOIN nexus_v7_test.v8_session_sessions s USING (session_id) '
                 'WHERE (s.clinic_id,s.sender_digest,s.calendar_id)=(%s,%s,%s) '
                 "AND o.state IN ('ATTEMPTED','UNKNOWN')) OR EXISTS(SELECT 1 "
+                'FROM nexus_v7_test.v8_intake_audio_outbox o '
+                'JOIN nexus_v7_test.v8_intake_states i USING (intake_id) '
+                'WHERE (i.clinic_id,i.sender_digest,i.calendar_id)=(%s,%s,%s) '
+                "AND o.state IN ('ATTEMPTED','UNKNOWN')) OR EXISTS(SELECT 1 "
                 'FROM nexus_v7_test.v8_session_booking_claims b JOIN nexus_v7_test.v8_session_sessions s USING (session_id) '
                 'WHERE (s.clinic_id,s.sender_digest,s.calendar_id)=(%s,%s,%s) '
-                "AND b.status IN ('CLAIMED','UNKNOWN'))", (*scope, *scope, *scope))
+                "AND b.status IN ('CLAIMED','UNKNOWN'))", (*scope, *scope, *scope, *scope))
             _require(cur.fetchone() == (False,), 'previous_effect_unreconciled')
             snapshot = dict(intake_id=intake_id, binding=binding, request_ref=request_ref,
                 created_at=_iso(at), expires_at=_iso(deadline), self_review_approved=True)
-            state = initial_state()
+            if protocol_version == 2:
+                snapshot['protocol_version'] = protocol_version
+            state = initial_state(protocol_version=protocol_version)
             _state(state)
             cur.execute('INSERT INTO nexus_v7_test.v8_intake_states '
                 '(intake_id,clinic_id,sender_digest,calendar_id,binding_json,binding_hash,request_ref,'
-                'self_review_approved,created_at,expires_at,revision,state_json) '
-                'VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s,TRUE,%s,%s,0,%s::jsonb)',
+                'self_review_approved,created_at,expires_at,revision,state_json,protocol_version) '
+                'VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s,TRUE,%s,%s,0,%s::jsonb,%s)',
                 (intake_id, binding['clinic_id'], binding['sender_digest'], binding['calendar_id'],
-                 _json(binding), _hash(_immutable(snapshot)), request_ref, at, deadline, _json(state)))
+                 _json(binding), _hash(_immutable(snapshot)), request_ref, at, deadline,
+                 _json(state), protocol_version))
             self._event(cur, intake_id, 'prepared:' + _hash(request_ref), 'PREPARED', 0, 0,
                 dict(request_ref=request_ref, binding_hash=_hash(_immutable(snapshot)), state=state))
             return {'status': 'PREPARED', 'intake': self._intake(cur, intake_id)}, True
@@ -251,6 +334,17 @@ class V8IntakeStore(V8SessionStore):
                 'AND e.inbox_event_digest=i.event_digest) ORDER BY i.created_at,i.event_digest LIMIT %s', (intake_id, limit))
             return [dict(event_digest=r[0], raw=bytes(r[1]), signature=r[2], created_at=_iso(r[3]))
                     for r in cur.fetchall()]
+        return self._read(read)
+
+    def list_inbox(self, intake_id):
+        """Read immutable envelopes for owner-side media delivery verification."""
+        def read(cur):
+            _require(_ref(intake_id))
+            cur.execute('SELECT event_digest,raw,signature,raw_sha256,created_at '
+                'FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s '
+                'ORDER BY created_at,event_digest', (intake_id,))
+            return [dict(event_digest=r[0], raw=bytes(r[1]), signature=r[2],
+                raw_sha256=r[3], created_at=_iso(r[4])) for r in cur.fetchall()]
         return self._read(read)
 
     def commit_state(self, intake_id, *, expected_revision, state, event_ref,
@@ -451,14 +545,18 @@ class V8IntakeStore(V8SessionStore):
                 "UNION ALL SELECT 'SESSION',s.session_id FROM nexus_v7_test.v8_session_outbox o "
                 'JOIN nexus_v7_test.v8_session_sessions s USING (session_id) '
                 'WHERE o.provider_id=%s AND s.clinic_id=%s AND s.sender_digest=%s '
-                "AND s.binding_json->>'phone_id'=%s AND o.state='ACCEPTED'", (*scope, *scope))
+                "AND s.binding_json->>'phone_id'=%s AND o.state='ACCEPTED' "
+                "UNION ALL SELECT o.scope,i.intake_id FROM nexus_v7_test.v8_intake_audio_outbox o "
+                'JOIN nexus_v7_test.v8_intake_states i USING (intake_id) '
+                'WHERE o.provider_id=%s AND i.clinic_id=%s AND i.sender_digest=%s '
+                "AND i.binding_json->>'phone_id'=%s AND o.state='ACCEPTED'", (*scope, *scope, *scope))
             rows = cur.fetchall()
             _require(len(rows) <= 1, 'ambiguous_provider_receipt')
             return None if not rows else dict(kind=rows[0][0], id=rows[0][1])
         return self._read(read)
 
     @classmethod
-    def _evidence(cls, cur, intake_id):
+    def _evidence(cls, cur, intake_id, *, protocol_version=1):
         cur.execute('SELECT event_digest,raw,signature,raw_sha256,created_at '
             'FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s ORDER BY created_at,event_digest FOR SHARE', (intake_id,))
         inbox = [dict(event_digest=r[0], raw=bytes(r[1]), signature=r[2], raw_sha256=r[3], created_at=_iso(r[4]))
@@ -470,7 +568,17 @@ class V8IntakeStore(V8SessionStore):
         cur.execute('SELECT ' + _OUTBOX_COLUMNS + ' FROM nexus_v7_test.v8_intake_outbox '
                     'WHERE intake_id=%s ORDER BY created_at,message_key FOR SHARE', (intake_id,))
         messages = cls._presentations(cur, intake_id, [_message_row(r) for r in cur.fetchall()])
-        return dict(inbox=inbox, events=events, messages=messages)
+        evidence = dict(inbox=inbox, events=events, messages=messages)
+        if protocol_version == 2:
+            cur.execute('SELECT event_digest,proof_json,proof_hmac,created_at '
+                'FROM nexus_v7_test.v8_intake_voice WHERE intake_id=%s '
+                'ORDER BY created_at,event_digest FOR SHARE', (intake_id,))
+            evidence['voice'] = [dict(event_digest=r[0], proof=r[1], proof_hmac=r[2], created_at=_iso(r[3]))
+                                 for r in cur.fetchall()]
+            cur.execute('SELECT ' + _AUDIO_COLUMNS + ' FROM nexus_v7_test.v8_intake_audio_outbox '
+                "WHERE intake_id=%s AND scope='INTAKE' ORDER BY created_at,message_key FOR SHARE", (intake_id,))
+            evidence['audio'] = [_audio_message_row(row) for row in cur.fetchall()]
+        return evidence
 
     def promote_once(self, intake_id, *, verify):
         """Promote only a cryptographically verified, locked COMPLETE conversation.
@@ -490,7 +598,7 @@ class V8IntakeStore(V8SessionStore):
             state = current['state']
             _require(state['stage'] == 'COMPLETE' and current['revision'] > 0,
                      'complete_fresh_intake_required')
-            evidence = self._evidence(cur, intake_id)
+            evidence = self._evidence(cur, intake_id, protocol_version=_protocol(current))
             final = [e for e in evidence['events'] if e['inbox_event_digest'] == state['completion_event_digest']]
             _require(len(final) == 1 and final[0]['from_revision'] == current['revision'] - 1
                 and final[0]['to_revision'] == current['revision']
@@ -506,6 +614,12 @@ class V8IntakeStore(V8SessionStore):
                 'accepted_final_summary_required')
             _require(not any(m['state'] in ('ATTEMPTED', 'UNKNOWN') for m in evidence['messages']),
                      'intake_transport_unreconciled')
+            if _protocol(current) == 2:
+                _require(type(evidence.get('voice')) is list and type(evidence.get('audio')) is list,
+                         'versioned_media_evidence_required')
+                _require(not any(m['state'] in ('ATTEMPTED', 'UNKNOWN') for m in evidence['audio']),
+                         'intake_audio_transport_unreconciled')
+            _format_evidence(current, evidence)
             _require(verify(deepcopy(current), deepcopy(evidence)) is True, 'completion_verification_failed')
             _require(self._intake(cur, intake_id, locked=True) == current, 'intake_changed_during_verification')
             confirmed = _time(state['confirmed_at'])
@@ -514,8 +628,9 @@ class V8IntakeStore(V8SessionStore):
                 'fresh_confirmation_timestamp_invalid')
             expires = confirmed + timedelta(hours=24)
             binding = current['binding']
+            audio = _protocol(current) == 2 and state['mode'] == 'audio'
             immutable = dict(session_id=intake_id, binding=binding, answers=state['answers'],
-                audio_enabled=False, confirmed_at=_iso(confirmed), expires_at=_iso(expires), self_review_approved=True)
+                audio_enabled=audio, confirmed_at=_iso(confirmed), expires_at=_iso(expires), self_review_approved=True)
             existing = V8SessionStore._session(cur, intake_id, locked=True)
             if existing is not None:
                 cur.execute('SELECT origin_kind,fresh_intake_id FROM nexus_v7_test.v8_session_sessions '
@@ -533,10 +648,10 @@ class V8IntakeStore(V8SessionStore):
                 'confirmed_at,expires_at,self_review_approved,binding_hash,source_run_id,carried_run_id,'
                 'source_revision,source_state_sha256,carried_state_sha256,phase,generation,revision,state_json,'
                 'origin_kind,fresh_intake_id) '
-                "VALUES(%s,%s,%s,%s,%s::jsonb,%s::jsonb,FALSE,%s,%s,TRUE,%s,NULL,NULL,NULL,NULL,NULL,"
+                "VALUES(%s,%s,%s,%s,%s::jsonb,%s::jsonb,%s,%s,%s,TRUE,%s,NULL,NULL,NULL,NULL,NULL,"
                 "'NEEDS_OFFER',0,0,%s::jsonb,'FRESH_INTAKE',%s)",
                 (intake_id, binding['clinic_id'], binding['sender_digest'], binding['calendar_id'],
-                 _json(binding), _json(state['answers']), confirmed, expires, _hash(immutable),
+                 _json(binding), _json(state['answers']), audio, confirmed, expires, _hash(immutable),
                  _json(fresh_state), intake_id))
             proof = dict(intake_id=intake_id, intake_revision=current['revision'],
                 intake_binding_hash=current['binding_hash'], intake_state_sha256=_hash(state),
