@@ -74,10 +74,17 @@ def connect_v6_write(dsn):
                     ('v8_session_inbox', 'SELECT'), ('v8_session_inbox', 'INSERT'),
                     ('v8_session_outbox', 'SELECT'),
                 }
-                optional = {('medical_approvals', 'SELECT')} | resume | durable_session
+                fresh_intake = {
+                    ('v8_intake_states', 'SELECT'),
+                    ('v8_intake_inbox', 'SELECT'), ('v8_intake_inbox', 'INSERT'),
+                    ('v8_intake_outbox', 'SELECT'),
+                }
+                optional = {('medical_approvals', 'SELECT')} | resume | durable_session | fresh_intake
                 if (granted - optional != expected
                         or granted & resume not in (set(), resume)
-                        or granted & durable_session not in (set(), durable_session)):
+                        or granted & durable_session not in (set(), durable_session)
+                        or granted & fresh_intake not in (set(), fresh_intake)
+                        or granted & fresh_intake and granted & durable_session != durable_session):
                     raise ValueError()
             for schema in ('nexus_v6_google_write_oauth_v1', 'nexus_v6_google_write_policy_v1'):
                 cur.execute('SELECT pg_get_userbyid(nspowner)<>current_user, '

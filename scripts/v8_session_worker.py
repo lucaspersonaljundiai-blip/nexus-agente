@@ -429,8 +429,18 @@ def build_worker(env):
     if image_authority is not None:
         transport_args['session_image_authority'] = image_authority
     transport = V6MetaTestTransport(**transport_args)
-    return SessionCoordinator(store=store, session_id=b['session_id'], binding=b,
+    coordinator = SessionCoordinator(store=store, session_id=b['session_id'], binding=b,
         app_secret=secret, digest_key=key, transport=transport, calendar=calendar, image_authority=image_authority)
+    if env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES':
+        from .v8_intake_store import V8IntakeStore
+        from .v8_intake_worker import FreshIntakeCoordinator
+        intake_store = V8IntakeStore(lambda: owner_connection(env),
+            current_authority=lambda: authority() and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES',
+            enabled=True)
+        return FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
+            app_secret=secret, digest_key=key, transport=transport,
+            session_coordinator=coordinator, image_authority=image_authority)
+    return coordinator
 
 
 def main():

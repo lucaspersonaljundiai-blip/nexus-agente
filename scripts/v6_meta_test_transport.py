@@ -193,6 +193,29 @@ class V6MetaTestTransport:
         except Exception:
             return V6MetaSendResult('UNKNOWN')
 
+    def send_intake_once(self, payload, *, snapshot, digest_key, presentation):
+        """One canonical, image-bearing reply in the new isolated intake.
+
+        The owner has already committed the exact ATTEMPTED receipt. The
+        questionnaire namespace cannot grant a booking or reuse a V8 role
+        action. Fresh line and image checks remain inside the same POST path.
+        """
+        try:
+            from .v8_intake_protocol import validate_payload
+            from .v8_session_image import SessionImageAuthority
+            authority = self._session_image_authority
+            if (self._enabled is not True or presentation is None
+                    or type(authority) is not SessionImageAuthority
+                    or not authority.permits_binding(access_token=self._token,
+                        graph_version=self._version, phone_id=self._phone)
+                    or snapshot.get('phone_id') != self._phone):
+                return V6MetaSendResult('REJECTED')
+            validated = validate_payload(payload, snapshot=snapshot,
+                digest_key=digest_key, recipient=self._recipient, presentation=presentation)
+            return self._post_once(validated, presentation=presentation)
+        except Exception:
+            return V6MetaSendResult('UNKNOWN')
+
     def _post_once(self, payload, *, presentation=None):
         try:
             # The legacy line remains forbidden unless its transfer is proved

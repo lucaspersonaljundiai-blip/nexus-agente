@@ -22,6 +22,10 @@ SESSION_GRANTS = {
     ('v8_session_inbox', 'SELECT'), ('v8_session_inbox', 'INSERT'),
     ('v8_session_outbox', 'SELECT'),
 }
+INTAKE_GRANTS = {
+    ('v8_intake_states', 'SELECT'), ('v8_intake_outbox', 'SELECT'),
+    ('v8_intake_inbox', 'SELECT'), ('v8_intake_inbox', 'INSERT'),
+}
 SERVICE_MODULE = 'nexus_integrado.nexus_adaptacao.google_service_scram_pg'
 
 
@@ -224,6 +228,21 @@ class ResumeConnectionPermissionTests(unittest.TestCase):
         for options in cases:
             with self.subTest(options=options):
                 self.assert_denied(LEGACY_GRANTS | RESUME_GRANTS, **options)
+
+    def test_exact_fresh_intake_permissions_require_full_session_permissions(self):
+        self.assert_allowed(LEGACY_GRANTS | SESSION_GRANTS | INTAKE_GRANTS)
+        self.assert_denied(LEGACY_GRANTS | INTAKE_GRANTS)
+        for missing in INTAKE_GRANTS:
+            with self.subTest(missing=missing):
+                self.assert_denied(LEGACY_GRANTS | SESSION_GRANTS | (INTAKE_GRANTS - {missing}))
+
+    def test_fresh_runtime_cannot_advance_state_send_or_read_owner_journals(self):
+        for table in ('v8_intake_states', 'v8_intake_inbox', 'v8_intake_outbox', 'v8_intake_events'):
+            for permission in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'):
+                extra = (table, permission)
+                if extra not in INTAKE_GRANTS:
+                    with self.subTest(extra=extra):
+                        self.assert_denied(LEGACY_GRANTS | SESSION_GRANTS | INTAKE_GRANTS | {extra})
 
 
 if __name__ == '__main__':

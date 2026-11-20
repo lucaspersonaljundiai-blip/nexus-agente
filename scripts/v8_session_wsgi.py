@@ -46,15 +46,19 @@ def _validated_binding(binding):
 
 class V8SessionIngress:
     def __init__(self, *, store, binding, app_secret, digest_key,
-                 clock=lambda: datetime.now(timezone.utc)):
+                 clock=lambda: datetime.now(timezone.utc), intake_store=None):
         if (not callable(getattr(store, 'snapshot', None))
                 or not callable(getattr(store, 'enqueue_raw', None))
                 or not callable(clock) or type(app_secret) is not bytes
                 or not 32 <= len(app_secret) <= 8192
                 or type(digest_key) is not bytes or len(digest_key) != 32):
             raise PermissionError('Private session ingress dependencies required')
+        if intake_store is not None and any(not callable(getattr(intake_store, name, None))
+                for name in ('snapshot', 'enqueue_raw', 'receipt_route')):
+            raise PermissionError('Private fresh intake ingress dependencies required')
         self.store, self.binding, self.secret, self.key, self.clock = (
             store, _validated_binding(binding), app_secret, digest_key, clock)
+        self.intake_store = intake_store
 
     def receive(self, raw, signature):
         b = self.binding
@@ -62,16 +66,34 @@ class V8SessionIngress:
         # session state. The worker repeats this verification after dequeue.
         event = inspect_incoming(raw, signature, app_secret=self.secret, digest_key=self.key,
             clinic_id=b['clinic_id'], phone_id=b['phone_id'], sender=b['sender'], now=self.clock())
-        snapshot = self.store.snapshot(b['session_id'])
+        store, identity, field = self.store, b['session_id'], 'session_id'
+        if self.intake_store is not None and event['kind'] == 'STATUS':
+            # A delayed receipt belongs to the exact accepted outbound message,
+            # even after a new intake becomes the active user route. A callback
+            # racing the provider's POST response is not ACKed until its owner
+            # can be found durably; it cannot confirm any intake or booking.
+            route = self.intake_store.receipt_route(event['provider_event_id'],
+                clinic_id=b['clinic_id'], sender_digest=event['sender_digest'], phone_id=b['phone_id'])
+            if route is None:
+                return 'NOT_COMMITTED'
+            if route['kind'] not in ('INTAKE', 'SESSION'):
+                return 'DENIED'
+            identity = route['id']
+            if route['kind'] == 'INTAKE':
+                store, field = self.intake_store, 'intake_id'
+        snapshot = store.snapshot(identity)
+        if snapshot is None and self.intake_store is not None and event['kind'] != 'STATUS':
+            store, field = self.intake_store, 'intake_id'
+            snapshot = store.snapshot(identity)
         if (snapshot is None or snapshot.get('self_review_approved') is not True
-                or (snapshot.get('session_id'), snapshot.get('clinic_id'), snapshot.get('calendar_id'),
+                or (snapshot.get(field), snapshot.get('clinic_id'), snapshot.get('calendar_id'),
                     snapshot.get('patient_sender'), snapshot.get('professional_sender'), snapshot.get('phone_id'))
-                != (b['session_id'], b['clinic_id'], b['calendar_id'], b['sender'], b['sender'], b['phone_id'])):
+                != (identity, b['clinic_id'], b['calendar_id'], b['sender'], b['sender'], b['phone_id'])):
             return 'DENIED'
         if not hmac.compare_digest(snapshot['sender_digest'], event['sender_digest']):
             return 'DENIED'
-        return self.store.enqueue_raw(b['session_id'], raw=raw, signature=signature,
-                                      event_digest=event['event_digest'])['status']
+        return store.enqueue_raw(identity, raw=raw, signature=signature,
+                                 event_digest=event['event_digest'])['status']
 
 
 class V8SessionApplication:
@@ -130,7 +152,14 @@ def build_session_ingress(env):
         raise PermissionError('Private session authentication required')
     store = V8SessionStore(lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']),
         current_authority=lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES', enabled=True)
-    return V8SessionIngress(store=store, binding=b, app_secret=secret, digest_key=key)
+    intake_store = None
+    if env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES':
+        from .v8_intake_store import V8IntakeStore
+        intake_store = V8IntakeStore(lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']),
+            current_authority=lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
+                and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES', enabled=True)
+    return V8SessionIngress(store=store, binding=b, app_secret=secret, digest_key=key,
+                           intake_store=intake_store)
 
 
 def build_session_application(env):

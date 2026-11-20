@@ -1,0 +1,400 @@
+"""Pure, independently scoped intake for the existing solo text test.
+
+The owner must authenticate raw Meta bytes with ``inspect_incoming``, verify an
+action against its committed ACCEPTED receipt, and atomically deduplicate the
+event with the state transition. This module never sends, persists, books, or
+grants Calendar authority. A COMPLETE intake only confirms its questionnaire.
+
+Rendering and historical presentation checks deliberately do not read a clock
+or contact a provider. Fresh image authority and the actual messaging window
+remain mandatory immediately before SEND.
+"""
+from copy import deepcopy
+from datetime import datetime, timedelta
+import hashlib
+import hmac
+import json
+import re
+import unicodedata
+
+from .v6_intake_sequence import QUESTIONS
+from .v7_conversation import QUESTION_LABELS, REVIEW_LABELS, review_text
+from .v8_session_image import validate_presentation
+from .v8_session_presentation import resolve_presentation, seal_presentation
+from .v8_session_protocol import (
+    _digest, _iso, _json, _key, _ref, _utc, sender_digest,
+    inspect_incoming as _inspect_session_incoming,
+)
+
+
+_PATIENT = "5511995814886"
+_PHONE = "1368227223044885"
+_PROVIDER = re.compile(r"wamid\.[A-Za-z0-9._:+/=-]{1,490}\Z")
+_TOKEN = re.compile(r"NXS8I\.[0-9a-f]{64}\Z")
+_MAX_AGE = timedelta(hours=24)
+_FUTURE_SKEW = timedelta(seconds=30)
+_PROMPT_SKEW = timedelta(seconds=5)
+_FIELDS = ("intake_id", "clinic_id", "sender_digest", "binding_hash", "revision",
+           "stage", "message_key", "message_digest", "choice", "expires_at")
+_QUESTIONS = {name.upper(): name for name in QUESTIONS}
+_REVIEWS = {"REVIEW_" + stage: field for stage, field in _QUESTIONS.items()}
+STAGES = frozenset({"WAIT_USER", "FINAL_REVIEW", "COMPLETE", *_QUESTIONS, *_REVIEWS})
+_START_WORDS = frozenset(("oi", "olá", "ola", "bom dia", "boa tarde", "boa noite",
+                          "continuar", "agendar"))
+
+
+def initial_state():
+    return dict(stage="WAIT_USER", answers={}, pending_choice=None, last_user_at=None,
+                completion_event_digest=None, confirmed_at=None)
+
+
+def _utc_string(value):
+    if type(value) is not str:
+        raise ValueError()
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if parsed.utcoffset() != timedelta(0):
+        raise ValueError()
+    return _utc(parsed)
+
+
+def _same(left, right):
+    """JSON equality without Python's bool/int or tuple/list equivalence."""
+    if type(left) is not type(right):
+        return False
+    if type(right) is dict:
+        return set(left) == set(right) and all(_same(left[k], right[k]) for k in right)
+    if type(right) is list:
+        return len(left) == len(right) and all(_same(a, b) for a, b in zip(left, right))
+    return left == right
+
+
+def validate_state(state):
+    """Validate the exact confirmed-answer prefix and return a canonical copy."""
+    try:
+        if (type(state) is not dict or set(state) != set(initial_state())
+                or type(state["stage"]) is not str or state["stage"] not in STAGES
+                or type(state["answers"]) is not dict):
+            raise ValueError()
+        stage, answers, pending = state["stage"], state["answers"], state["pending_choice"]
+        if any(field not in QUESTIONS or type(value) is not str
+               or value not in QUESTIONS[field][1] for field, value in answers.items()):
+            raise ValueError()
+        prefixes = {
+            "WAIT_USER": set(), "MOTIVE": set(), "REVIEW_MOTIVE": set(),
+            "VISIT": {"motive"}, "REVIEW_VISIT": {"motive"},
+            "EXAMS": {"motive", "visit"}, "REVIEW_EXAMS": {"motive", "visit"},
+            "EXAM_KIND": {"motive", "visit", "exams"},
+            "REVIEW_EXAM_KIND": {"motive", "visit", "exams"},
+        }
+        if stage in prefixes:
+            if set(answers) != prefixes[stage]:
+                raise ValueError()
+            if stage in ("EXAM_KIND", "REVIEW_EXAM_KIND") and answers["exams"] != "sim":
+                raise ValueError()
+        elif (set(answers) != {"motive", "visit", "exams"} | (
+                {"exam_kind"} if answers.get("exams") == "sim" else set())):
+            raise ValueError()
+        if stage in _REVIEWS:
+            if type(pending) is not str or pending not in tuple(
+                    str(i + 1) for i in range(len(QUESTIONS[_REVIEWS[stage]][1]))):
+                raise ValueError()
+        elif pending is not None:
+            raise ValueError()
+        value = deepcopy(state)
+        if stage == "WAIT_USER":
+            if state["last_user_at"] is not None:
+                raise ValueError()
+        else:
+            value["last_user_at"] = _iso(_utc_string(state["last_user_at"]))
+        if stage == "COMPLETE":
+            _digest(state["completion_event_digest"])
+            value["confirmed_at"] = _iso(_utc_string(state["confirmed_at"]))
+            if value["confirmed_at"] != value["last_user_at"]:
+                raise ValueError()
+        elif state["completion_event_digest"] is not None or state["confirmed_at"] is not None:
+            raise ValueError()
+        return value
+    except Exception:
+        raise PermissionError("V8 intake state unavailable") from None
+
+
+def _snapshot(snapshot, *, digest_key=None, recipient=None):
+    if type(snapshot) is not dict:
+        raise ValueError()
+    for name in ("intake_id", "clinic_id"):
+        _ref(snapshot[name])
+    for name in ("sender_digest", "binding_hash"):
+        _digest(snapshot[name])
+    if (snapshot.get("patient_sender") != _PATIENT
+            or snapshot.get("professional_sender") != _PATIENT
+            or snapshot.get("phone_id") != _PHONE
+            or snapshot.get("self_review_approved") is not True
+            or type(snapshot.get("revision")) is not int or not 0 <= snapshot["revision"] <= 10**9
+            or type(snapshot.get("calendar_id")) is not str
+            or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{2,249}", snapshot["calendar_id"]) is None
+            or snapshot["calendar_id"].casefold() in ("primary", "default", "personal", "principal")):
+        raise ValueError()
+    if recipient is not None and (type(recipient) is not str or recipient != _PATIENT):
+        raise ValueError()
+    if digest_key is not None:
+        _key(digest_key)
+        if not hmac.compare_digest(snapshot["sender_digest"], sender_digest(
+                digest_key=digest_key, clinic_id=snapshot["clinic_id"], sender=_PATIENT)):
+            raise ValueError()
+    created, expires = _utc_string(snapshot["created_at"]), _utc_string(snapshot["expires_at"])
+    if not timedelta(0) < expires - created <= _MAX_AGE:
+        raise ValueError()
+    state = validate_state(snapshot["state"])
+    if state["last_user_at"] is not None and not created <= _utc(state["last_user_at"]) < expires:
+        raise ValueError()
+    base = {name: snapshot[name] for name in ("intake_id", "clinic_id", "calendar_id",
+            "sender_digest", "patient_sender", "professional_sender", "phone_id",
+            "binding_hash", "self_review_approved", "revision")}
+    base.update(created_at=_iso(created), expires_at=_iso(expires), state=state)
+    return base
+
+
+def _choices(stage):
+    if stage in _QUESTIONS:
+        field = _QUESTIONS[stage]
+        return [(str(i + 1), label) for i, label in enumerate(QUESTION_LABELS[field])]
+    if stage in _REVIEWS or stage == "FINAL_REVIEW":
+        return list(zip(("CONFIRM", "CORRECT"), REVIEW_LABELS))
+    return []
+
+
+def action_token(action, *, digest_key):
+    """Bind one current intake prompt; never a booking-session capability."""
+    if type(action) is not dict or set(action) not in (set(_FIELDS), {*_FIELDS, "token"}):
+        raise ValueError("Exact intake action required")
+    value = {name: action[name] for name in _FIELDS}
+    for name in ("intake_id", "clinic_id", "message_key"):
+        _ref(value[name])
+    for name in ("sender_digest", "binding_hash", "message_digest"):
+        _digest(value[name])
+    if (type(value["revision"]) is not int or not 0 <= value["revision"] <= 10**9
+            or type(value["stage"]) is not str or value["stage"] not in STAGES
+            or type(value["choice"]) is not str
+            or value["choice"] not in {choice for choice, _ in _choices(value["stage"])}):
+        raise ValueError("Scoped intake choice required")
+    value["expires_at"] = _iso(_utc(value["expires_at"]))
+    value["domain"] = "nexus-v8-fresh-intake-action-v1"
+    return "NXS8I." + hmac.new(_key(digest_key), _json(value), hashlib.sha256).hexdigest()
+
+
+def _summary(answers):
+    def label(field):
+        return QUESTION_LABELS[field][QUESTIONS[field][1].index(answers[field])]
+    body = "Motivo: " + label("motive") + "\nAtendimento: " + label("visit") + "\nExames: " + label("exams")
+    if "exam_kind" in answers:
+        body += " — " + label("exam_kind")
+    return body
+
+
+def build_message(snapshot, *, digest_key, recipient, presentation=None):
+    """Render the current prompt; WAIT_USER cannot initiate an outbound send."""
+    try:
+        base = _snapshot(snapshot, digest_key=digest_key, recipient=recipient)
+        state, stage = base["state"], base["state"]["stage"]
+        if stage == "WAIT_USER":
+            raise ValueError()
+        specs = _choices(stage)
+        if stage in _QUESTIONS:
+            body = QUESTIONS[_QUESTIONS[stage]][0]
+            if stage == "MOTIVE":
+                body = ("Olá! Eu sou a NIA. Este novo teste será por texto, com informações "
+                        "fictícias. Vamos responder uma pergunta por vez.\n\n" + body)
+        elif stage in _REVIEWS:
+            body = review_text("review_" + _REVIEWS[stage], state["pending_choice"])
+        elif stage == "FINAL_REVIEW":
+            body = ("Confira as respostas deste novo teste:\n\n" + _summary(state["answers"])
+                    + "\n\nConfirma este resumo para consultar horários? A consulta só será "
+                      "confirmada depois da escolha do horário e da aprovação do profissional.")
+        else:
+            body = ("Respostas confirmadas. A consulta ainda depende da escolha do horário "
+                    "e da aprovação do profissional.")
+        if (not 1 <= len(body) <= 1024 or any(ord(c) < 32 and c != "\n" for c in body)
+                or len(specs) > 3 or any(not 1 <= len(title) <= 20 for _, title in specs)):
+            raise ValueError()
+        # The canonical semantic message excludes its own capabilities, avoiding
+        # circular hashes. Presentation independently seals the complete payload.
+        message_digest = hashlib.sha256(_json(dict(domain="nexus-v8-fresh-intake-message-v1",
+            intake=base, recipient=recipient, body=body,
+            buttons=[dict(choice=choice, title=title) for choice, title in specs]))).hexdigest()
+        message_key = f"intake:{base['revision']}:{stage.lower()}:{message_digest[:16]}"
+        actions = []
+        for choice, _ in specs:
+            action = {name: base[name] for name in ("intake_id", "clinic_id", "sender_digest",
+                       "binding_hash", "revision", "expires_at")}
+            action.update(stage=stage, message_key=message_key,
+                          message_digest=message_digest, choice=choice)
+            action["token"] = action_token(action, digest_key=digest_key)
+            actions.append(action)
+        payload = dict(messaging_product="whatsapp", recipient_type="individual", to=recipient)
+        if actions:
+            payload.update(type="interactive", interactive=dict(type="button", body=dict(text=body),
+                action=dict(buttons=[dict(type="reply", reply=dict(id=action["token"], title=title))
+                    for action, (_, title) in zip(actions, specs)])))
+        else:
+            payload.update(type="text", text=dict(preview_url=False, body=body))
+        plan = dict(message_key=message_key, payload=payload, actions=actions, expires_at=base["expires_at"])
+        if presentation is not None:
+            descriptor = validate_presentation(presentation)
+            if not _same(descriptor, presentation):
+                raise ValueError()
+            if actions:
+                payload["interactive"]["header"] = dict(type="image", image=dict(id=descriptor["media_id"]))
+            else:
+                del payload["text"]
+                payload.update(type="image", image=dict(id=descriptor["media_id"], caption=body))
+            plan["presentation"] = descriptor
+            plan["presentation_hmac"] = seal_presentation(base["intake_id"], plan, digest_key=digest_key)
+        if len(_json(payload)) > 8192:
+            raise ValueError()
+        return plan
+    except Exception:
+        raise PermissionError("V8 intake message unavailable") from None
+
+
+def validate_payload(payload, *, snapshot, digest_key, recipient, presentation=None):
+    expected = build_message(snapshot, digest_key=digest_key, recipient=recipient,
+                             presentation=presentation)["payload"]
+    if not _same(payload, expected):
+        raise PermissionError("Exact V8 intake payload required")
+    return expected
+
+
+def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone_id, sender, now):
+    """Use the established exact-byte Meta authentication before classifying."""
+    try:
+        if sender != _PATIENT or phone_id != _PHONE:
+            raise ValueError()
+        result = _inspect_session_incoming(raw, signature, app_secret=app_secret, digest_key=digest_key,
+            clinic_id=clinic_id, phone_id=phone_id, sender=sender, now=now)
+        if result["kind"] == "STATUS":
+            return result
+        # The established parser already rejects duplicate JSON and ambiguous
+        # envelopes. Re-reading these authenticated bytes grants no new trust.
+        item = json.loads(raw)["entry"][0]["changes"][0]["value"]["messages"][0]
+        result.update(kind="QUERY" if result["kind"] == "QUERY" else "IGNORED", token=None)
+        if item.get("type") == "text":
+            word = unicodedata.normalize("NFC", item["text"]["body"]).strip().casefold()
+            if word in _START_WORDS:
+                result["kind"] = "START"
+        elif item.get("type") == "interactive":
+            interaction = item["interactive"]
+            if interaction.get("type") in ("button_reply", "list_reply"):
+                token = interaction[interaction["type"]].get("id")
+                if type(token) is str and _TOKEN.fullmatch(token):
+                    result.update(kind="ACTION", token=token)
+        return result
+    except Exception:
+        raise PermissionError("V8 intake event unavailable") from None
+
+
+def _event(event, base, now):
+    now = _utc(now)
+    if (type(event) is not dict or event.get("kind") not in ("START", "ACTION", "QUERY", "IGNORED", "STATUS")
+            or event.get("sender_digest") != base["sender_digest"]
+            or type(event.get("provider_event_id")) is not str
+            or not _PROVIDER.fullmatch(event["provider_event_id"])):
+        raise ValueError()
+    _digest(event["event_digest"])
+    stamp = _utc(event["timestamp"])
+    created, expires = _utc(base["created_at"]), _utc(base["expires_at"])
+    if (not created <= now < expires or not created <= stamp < expires
+            or stamp > now + _FUTURE_SKEW or now - stamp >= _MAX_AGE
+            or (base["state"]["last_user_at"] is not None
+                and stamp < _utc(base["state"]["last_user_at"]))):
+        raise ValueError()
+    return stamp
+
+
+def verify_reply(event, receipt, snapshot, *, digest_key, now):
+    """Return the choice only for the exact current accepted prompt and reply.
+
+    Image validity is historical here: the committed descriptor and complete
+    message seal must match, but a later media expiry never erases evidence.
+    Current intake/action deadlines and actual reply freshness still apply.
+    """
+    try:
+        base = _snapshot(snapshot, digest_key=digest_key, recipient=snapshot["patient_sender"])
+        stamp = _event(event, base, now)
+        if (type(receipt) is not dict or receipt.get("state") != "ACCEPTED"
+                or event["kind"] != "ACTION" or type(event.get("token")) is not str
+                or not _TOKEN.fullmatch(event["token"])
+                or type(receipt.get("provider_id")) is not str
+                or not _PROVIDER.fullmatch(receipt["provider_id"])
+                or event.get("context_id") != receipt["provider_id"]
+                or event["provider_event_id"] == receipt["provider_id"]):
+            raise ValueError()
+        presentation = resolve_presentation(receipt, session_id=base["intake_id"], digest_key=digest_key)
+        expected = build_message(snapshot, digest_key=digest_key, recipient=base["patient_sender"],
+                                 presentation=presentation)
+        # PostgreSQL timestamptz round-trips may expose a datetime or +00:00
+        # string. Normalize only this typed column; signed JSON stays exact.
+        if (_utc(receipt.get("expires_at")) != _utc(expected["expires_at"])
+                or any(not _same(receipt.get(name), value) for name, value in expected.items()
+                       if name != "expires_at")):
+            raise ValueError()
+        sent = _utc(receipt["attempted_at"])
+        if (not _utc(base["created_at"]) <= sent <= _utc(now) < _utc(expected["expires_at"])
+                or stamp < sent - _PROMPT_SKEW
+                or (base["state"]["last_user_at"] is not None
+                    and sent < _utc(base["state"]["last_user_at"]))):
+            raise ValueError()
+        matches = [action for action in expected["actions"]
+                   if hmac.compare_digest(action["token"], event["token"])]
+        if len(matches) != 1:
+            raise ValueError()
+        return matches[0]["choice"]
+    except Exception:
+        raise PermissionError("V8 intake reply unavailable") from None
+
+
+def transition(snapshot, event, *, choice=None, now):
+    """Apply an authenticated event and, for ACTION, a verified current choice.
+
+    The owner must call ``verify_reply`` before supplying ``choice`` and commit
+    the inbox digest uniquely with the resulting state. Plain text, audio,
+    status receipts, and repeated greetings cannot confirm an answer.
+    """
+    try:
+        base = _snapshot(snapshot)
+        state, stage = base["state"], base["state"]["stage"]
+        if stage == "COMPLETE":
+            return state
+        stamp = _event(event, base, now)
+        if event["kind"] != "ACTION":
+            if choice is not None:
+                raise ValueError()
+            if stage == "WAIT_USER" and event["kind"] == "START" and event.get("token") is None:
+                state.update(stage="MOTIVE", last_user_at=_iso(stamp))
+            return validate_state(state)
+        if (type(choice) is not str or choice not in {c for c, _ in _choices(stage)}
+                or type(event.get("token")) is not str or not _TOKEN.fullmatch(event["token"])
+                or type(event.get("context_id")) is not str or not _PROVIDER.fullmatch(event["context_id"])):
+            raise ValueError()
+        state["last_user_at"] = _iso(stamp)
+        if stage in _QUESTIONS:
+            state.update(stage="REVIEW_" + stage, pending_choice=choice)
+        elif stage in _REVIEWS:
+            field = _REVIEWS[stage]
+            if choice == "CORRECT":
+                state.update(stage=field.upper(), pending_choice=None)
+            else:
+                value = QUESTIONS[field][1][int(state["pending_choice"]) - 1]
+                state["answers"][field] = value
+                next_stage = {"motive": "VISIT", "visit": "EXAMS",
+                    "exams": "EXAM_KIND" if value == "sim" else "FINAL_REVIEW",
+                    "exam_kind": "FINAL_REVIEW"}[field]
+                state.update(stage=next_stage, pending_choice=None)
+        elif stage == "FINAL_REVIEW":
+            if choice == "CORRECT":
+                state.update(stage="MOTIVE", answers={}, pending_choice=None)
+            else:
+                state.update(stage="COMPLETE", completion_event_digest=event["event_digest"],
+                             confirmed_at=_iso(stamp))
+        return validate_state(state)
+    except Exception:
+        raise PermissionError("V8 intake transition unavailable") from None
