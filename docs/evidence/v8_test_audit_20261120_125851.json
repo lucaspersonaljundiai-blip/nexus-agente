@@ -1,0 +1,82 @@
+{
+  "observed_at": "2026-11-20T12:58:51.169897Z",
+  "user_timezone": "America/Sao_Paulo",
+  "audit_kind": "read_only_operational_and_code_review",
+  "live_commit": "f6be6a04e6bcce5a8b2479b1775ca2532228de08",
+  "session_id": "v8s-solo-20261120-b",
+  "intake": {
+    "stage": "COMPLETE",
+    "revision": 8,
+    "answer_fields": ["exams", "motive", "visit"],
+    "confirmed_at": "2026-11-20T12:24:38Z",
+    "expires_at": "2026-11-21T11:07:39Z"
+  },
+  "session": {
+    "phase": "NEEDS_REOFFER",
+    "reason": "OFFER_EXPIRED",
+    "revision": 2,
+    "generation": 1,
+    "audio_enabled": false,
+    "offer_expires_at": "2026-11-20T12:29:50.155021Z",
+    "expires_at": "2026-11-21T12:24:38Z",
+    "slot_selected": false,
+    "patient_confirmed": false,
+    "professional_approved": false,
+    "booking_present": false,
+    "booking_claim_count": 0,
+    "epoch_count": 0,
+    "access_status": null,
+    "next_calendar_check_at": null
+  },
+  "delivery": {
+    "message_count": 10,
+    "intake_message_count": 7,
+    "session_message_count": 3,
+    "accepted_count": 10,
+    "payloads_with_image": 10,
+    "messages_with_authenticated_delivered_receipt": 10,
+    "messages_with_read_receipt": 0,
+    "valid_inbox_envelopes": 29,
+    "invalid_signature_count": 0,
+    "user_message_types": {"text": 1, "interactive": 7},
+    "offer_delivered_at": "2026-11-20T12:24:55Z",
+    "renewal_delivered_at": "2026-11-20T12:29:56Z",
+    "renewal_button": "Ver novos horários"
+  },
+  "first_message": {
+    "accepted_at": "2026-11-20T12:22:18.820126Z",
+    "delivered_at": "2026-11-20T12:22:19Z",
+    "format_choice_present": false,
+    "announced_text_only": true,
+    "started_at_motive_question": true
+  },
+  "previous_session": {
+    "session_id": "v8s-solo-20261119-a",
+    "phase": "BOOKED"
+  },
+  "findings": [
+    {
+      "kind": "MISSING_INITIAL_FORMAT_CHOICE",
+      "confirmed_in_payload_and_code": true,
+      "cause": "The fresh intake starts WAIT_USER to MOTIVE and fixes audio_enabled to false.",
+      "correction_deployed": false,
+      "blocks_complete_requested_experience_acceptance": true
+    },
+    {
+      "kind": "OFFER_EXPIRED_BEFORE_SELECTION",
+      "renewal_prompt_delivered": true,
+      "answers_preserved": true,
+      "new_real_user_action_required_for_current_round": true
+    }
+  ],
+  "scope": {
+    "production_patient_release_verified": false,
+    "new_booking_test_complete": false,
+    "audio_text_choice_functional": false,
+    "report_provider_sends": 0,
+    "report_calendar_writes": 0,
+    "report_credential_refreshes": 0,
+    "report_deployments": 0,
+    "report_state_resets": 0
+  }
+}
