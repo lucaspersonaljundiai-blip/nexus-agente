@@ -27,7 +27,11 @@
   "account": {
     "signed_in_in_available_browser": false,
     "local_geramaker_api_key_present": false,
-    "account_balance_not_verified_live": true
+    "account_balance_not_verified_live": true,
+    "authentication_status": "BLOCKED_BY_AUTOMATIC_ORIGIN_REVIEW_AFTER_GOOGLE_SELECTION",
+    "selected_sign_in_method": "Google",
+    "current_authentication_outcome": "UNVERIFIED",
+    "next_step": "User confirmation in trusted chat before continuing Google-origin observation"
   },
   "original_assets": {
     "opening": {
