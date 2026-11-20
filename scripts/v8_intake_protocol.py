@@ -240,7 +240,8 @@ def build_message(snapshot, *, digest_key, recipient, presentation=None):
             raise ValueError()
         specs = _choices(stage)
         if stage == "MODE":
-            body = ("Olá! Eu sou a NIA. Este é um atendimento de teste com informações fictícias."
+            body = ("Olá! Eu sou a NIA, assistente virtual da Clínica fictícia Lucas. 🦷"
+                    "\n\nEste é um atendimento odontológico de teste com informações fictícias."
                     "\n\nVocê prefere ser atendido por áudio ou por texto?")
         elif stage in _QUESTIONS:
             body = QUESTIONS[_QUESTIONS[stage]][0]

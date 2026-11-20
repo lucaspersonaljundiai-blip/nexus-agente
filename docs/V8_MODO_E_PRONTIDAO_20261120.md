@@ -12,6 +12,22 @@ no commit `f6be6a04e6bcce5a8b2479b1775ca2532228de08`. O registro mais recente do
 worker indicava `NEEDS_REOFFER`: o teste atual aguarda nova oferta de horários.
 Esse registro não comprova um agendamento novo nem conclusão do teste físico.
 
+## Escopo definido por Lucas
+
+Em 20/11/2026, Lucas escolheu **Clínica fictícia Lucas** e confirmou que ela é
+uma **clínica odontológica**. Esta etapa é a demonstração fictícia do NEXUS,
+com a linha e a agenda de testes já existentes. Dados de uma clínica real
+não são condição para continuar esta demonstração.
+
+O texto da nova abertura V2 identifica a NIA como assistente virtual da
+Clínica fictícia Lucas e pergunta o formato de atendimento antes do motivo
+da consulta. A imagem e o áudio original aprovado permanecem os mesmos.
+Essa identificação está preparada no código; a nova versão ainda depende
+das validações e integrações registradas abaixo para entrar em funcionamento.
+Após a identificação odontológica, **90 testes focados passaram**, incluindo
+protocolo antigo, escolha de formato, questionário por voz e autoridade dos
+áudios aprovados. Não houve envio ou implantação nesta atualização.
+
 ## O que foi preparado
 
 - Um questionário novo, versionado, começa pelo áudio original de abertura e,
@@ -51,9 +67,10 @@ faltantes. Não foram criados serviços pagos nem novas credenciais.
 
 ### Clínica e atendimento real
 
-Faltam a primeira clínica escolhida, seu WhatsApp comercial, o destinatário
-profissional, a agenda de produção, os serviços/durações e o expediente.
-O número pessoal e a agenda de teste não são substitutos para esses dados.
+A demonstração usa a **Clínica fictícia Lucas — Odontologia**. Para uma futura
+operação com pacientes reais, ainda será necessário definir a clínica real,
+seu WhatsApp comercial, destinatário profissional, agenda de produção,
+serviços/durações e expediente. Esses dados não bloqueiam o teste fictício.
 
 O programa atual fixa um único participante e uma sessão de teste. A produção
 exige roteamento por paciente, vínculo independente do profissional e agenda

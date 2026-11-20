@@ -180,6 +180,12 @@ Fonte: [Meta: Service messages — customer service windows](https://developers.
 
 ## 5. Dados e configuração para operação real
 
+**Atualização do escopo em 20/11/2026:** Lucas definiu a **Clínica fictícia
+Lucas**, de **Odontologia**, para a demonstração. O teste continua com os
+recursos isolados existentes; a ausência de uma clínica real não é motivo
+para interromper esta demonstração. Os requisitos desta seção para produção
+continuam aplicáveis quando houver uma clínica e pacientes reais.
+
 No código examinado, `v8_session_wsgi.py`, `v8_session_store.py` e
 `v8_session_flow.py` fixam o mesmo participante nos papéis de paciente e
 profissional de teste. O roteamento usa uma sessão específica da configuração.
