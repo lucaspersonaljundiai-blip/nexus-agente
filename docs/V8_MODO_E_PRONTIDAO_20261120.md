@@ -75,6 +75,20 @@ criadas credenciais ou contratados serviços nesta identificação.
 Referência: [Servidor MCP do GeraMaker](https://www.geramaker.com.br/documentacao/mcp).
 Evidência: `docs/NIA_GERAMAKER_20261120.json`.
 
+Lucas autorizou explicitamente continuar o login pelo Google com a resposta
+“Sim”. A tentativa seguinte de observar a página foi novamente rejeitada pela
+revisão automática de origem do navegador. O login não foi confirmado; o
+bloqueio é da revisão do navegador, sem evidência de rejeição pelo GeraMaker
+ou de senha incorreta. Não serão feitas tentativas indiretas de acesso.
+
+A alternativa que não depende desse login é receber de Lucas um MP3 gerado
+no GeraMaker com Patrícia para a primeira revisão ainda sem narração aprovada:
+“Você escolheu avaliação. Confirme ou corrija a sua resposta.” O texto canônico
+foi identificado, mas o áudio não foi gerado, cotado ou aprovado. Essa amostra
+permite verificar uma etapa, não libera sozinha o atendimento inteiro por voz.
+Nenhum crédito foi gasto, arquivo de áudio alterado ou mensagem enviada nesta
+tentativa. O catálogo de narrações aprovadas continua inalterado.
+
 ### Clínica e atendimento real
 
 A demonstração usa a **Clínica fictícia Lucas — Odontologia**. Para uma futura

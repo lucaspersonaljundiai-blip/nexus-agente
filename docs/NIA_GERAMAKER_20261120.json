@@ -28,10 +28,13 @@
     "signed_in_in_available_browser": false,
     "local_geramaker_api_key_present": false,
     "account_balance_not_verified_live": true,
-    "authentication_status": "BLOCKED_BY_AUTOMATIC_ORIGIN_REVIEW_AFTER_GOOGLE_SELECTION",
+    "authentication_status": "BLOCKED_BY_AUTOMATIC_ORIGIN_REVIEW_AFTER_EXPLICIT_USER_AUTHORIZATION",
     "selected_sign_in_method": "Google",
     "current_authentication_outcome": "UNVERIFIED",
-    "next_step": "User confirmation in trusted chat before continuing Google-origin observation"
+    "explicit_user_authorization_received": true,
+    "user_authorization_message": "Sim",
+    "authorized_observation_result": "AUTOMATIC_REVIEW_DENIED_GOOGLE_ORIGIN_ACCESS",
+    "next_step": "Await user-supplied GeraMaker MP3 for the pending voice sample; no further automatic sign-in retries or alternate browser access"
   },
   "original_assets": {
     "opening": {
@@ -55,6 +58,18 @@
     "new_credentials_created": false,
     "provider_key_stored": false,
     "whatsapp_messages_sent": 0
+  },
+  "pending_voice_sample": {
+    "stage": "REVIEW_MOTIVE",
+    "choice": "1",
+    "text": "Você escolheu avaliação. Confirme ou corrija a sua resposta.",
+    "text_sha256": "d50d6b8da727f8f493722fd0bca4d9dd5ab641d1187fa7422c5d0cd7a8c6fede",
+    "character_count": 60,
+    "utf8_bytes": 63,
+    "status": "TEXT_PREPARED_AUDIO_NOT_GENERATED_OR_APPROVED",
+    "quote_verified": false,
+    "integration_catalog": "scripts/v8_intake_audio.py:APPROVED_NARRATIONS",
+    "note": "This one sample does not satisfy full voice readiness. Existing opening and fallback remain unchanged."
   },
   "remaining": [
     "Account sign-in and beta availability",
