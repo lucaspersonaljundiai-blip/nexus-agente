@@ -1,0 +1,156 @@
+{
+  "evidence_version": 1,
+  "scope": "Independent final solo text intake on existing isolated test infrastructure; actual new user WhatsApp actions remain pending.",
+  "repository": "lucaspersonaljundiai-blip/nexus-agente",
+  "branch": "work/v8-stabilization-20261119",
+  "implementation_commit": "0a7fd79baa2019dc55514e5ce693940d43569739",
+  "fixture_fix_commit": "f6be6a04e6bcce5a8b2479b1775ca2532228de08",
+  "local_selected_tests": {
+    "passed": 230,
+    "skipped": 0,
+    "provider_effects": false
+  },
+  "actual_disposable_pg": {
+    "database": "v7_disposable",
+    "fresh_intake": {
+      "passed": 7,
+      "skipped": 0,
+      "seconds": 117.273
+    },
+    "renewal_recheck": {
+      "passed": 4,
+      "skipped": 0,
+      "seconds": 19.171
+    },
+    "first_renewal_gate": {
+      "passed": 3,
+      "failed": 1,
+      "cause": "Fixture owner could not SET ROLE runtime; corrected to independent runtime connection without expanded privileges."
+    },
+    "operational_database_fixtures": false
+  },
+  "migration": {
+    "status": "MIGRATIONS_COMMIT_ACK",
+    "old_history_preserved": true,
+    "old_proof_sha256": "3bbd294e268da998c44f1db0b9fb1429bae4414a3e1e60dbdbebd1ab8d4180b9",
+    "new_intakes": 0,
+    "new_grants": 0,
+    "provider_requests": 0
+  },
+  "policy_plan": {
+    "version": 1,
+    "request_ref": "nexus-chat-new-test-20261120",
+    "expected_revision": 84,
+    "new_valid_until": "2026-11-21T11:07:39.000000Z",
+    "old_valid_until": "2026-11-20T00:58:25.917634Z",
+    "prepared_at": "2026-11-20T11:40:13.758206Z",
+    "plan_sha256": "fa33f0b6fc3f8db3a25c2b09a4cb270f0698258d405fdba5e40d1bca2c4acf4e",
+    "request_evidence_sha256": "cba90af010175cd03cb0607b79fb33967e769f9eb6a225df54e5c7745543a091"
+  },
+  "renewal": {
+    "admin_records_commit_ack": true,
+    "status": "RENEWAL_COMMIT_ACK",
+    "readback": "APPLIED_VERIFIED",
+    "new_revision": 85,
+    "valid_until": "2026-11-21T11:07:39.000000Z",
+    "plan_sha256": "fa33f0b6fc3f8db3a25c2b09a4cb270f0698258d405fdba5e40d1bca2c4acf4e",
+    "provider_requests": 0
+  },
+  "provider_readiness": {
+    "meta": {
+      "checked_at": "2026-11-20T11:41:46.967644Z",
+      "exclusive_line_verified": true,
+      "image_metadata_verified": true,
+      "image_sha256": "b3ed3012891ccb0f6c926a961a4b53139818826a1f086ae73deeb2e925a2a1b1",
+      "image_expires_at": "2026-12-16T18:45:45.754534Z"
+    },
+    "calendar": {
+      "checked_at": "2026-11-20T11:45:21.138705Z",
+      "status": "AVAILABLE",
+      "slot_count": 3,
+      "credential_expires_at": "2026-11-20T12:45:18.810389Z",
+      "consent_until": "2026-11-21T11:07:39Z",
+      "refresh_result": "V6_REFRESH_STORED_VERIFIED_NO_CREATE",
+      "refresh_started_at": "2026-11-20T11:45:18.505814Z",
+      "refresh_finished_at": "2026-11-20T11:45:21.949849Z",
+      "coordination": "Same session advisory lock; two nonblocking refusals before claim, then one bounded blocking acquisition (5s timeout). Exactly one refresh invocation."
+    },
+    "messages_sent": 0,
+    "bookings_created": 0,
+    "v8_session_journal_mutations": 0
+  },
+  "intake_preparation": {
+    "status": "PREPARED",
+    "intake_id": "v8s-solo-20261120-b",
+    "created_at": "2026-11-20T11:45:56.652214Z",
+    "expires_at": "2026-11-21T11:07:39Z",
+    "revision": 0,
+    "stage": "WAIT_USER",
+    "empty_intake_readback_verified": true,
+    "policy_revision": 87,
+    "all_effect_flags_closed": true,
+    "messages_sent": 0,
+    "bookings_created": 0
+  },
+  "activation": {
+    "receiver": {
+      "id": "dep-dc03667lk1mc73c8t4b0",
+      "status": "live",
+      "commit": "f6be6a04e6bcce5a8b2479b1775ca2532228de08",
+      "finished_at": "2026-11-20T11:47:17.728668Z"
+    },
+    "worker": {
+      "id": "dep-dc036n740ujc73f97io0",
+      "status": "live",
+      "commit": "f6be6a04e6bcce5a8b2479b1775ca2532228de08",
+      "finished_at": "2026-11-20T11:48:15.814743Z",
+      "instance": "djjwt",
+      "workload_status": "V8_SESSION_INTAKE_WAIT_USER_MESSAGE",
+      "workload_observed_at": "2026-11-20T11:48:18.961042429Z"
+    },
+    "old_worker_stopped_at": "2026-11-20T11:50:16.359355399Z",
+    "current_worker_last_wait_at": "2026-11-20T11:50:21.463692269Z"
+  },
+  "pending": "Actual new WhatsApp start, questionnaire choices, final intake confirmation, slot SELECT, patient CONFIRM, PROFESSIONAL_TEST APPROVE, new Calendar event and final delivery.",
+  "excluded_from_this_release": [
+    "Voice",
+    "Post-booking cancellation/rescheduling",
+    "Automatic T-minus-10 briefing",
+    "Real-patient production configuration"
+  ],
+  "final_activation_readback": {
+    "checked_at": "2026-11-20T11:50:34.659557Z",
+    "commit": "f6be6a04e6bcce5a8b2479b1775ca2532228de08",
+    "runtime_flags_verified": {
+      "NEXUS_V8_FRESH_INTAKE_ENABLED": true,
+      "NEXUS_V8_SESSION_IMAGE_ENABLED": true,
+      "NEXUS_V8_SESSION_SELF_REVIEW_APPROVED": true,
+      "NEXUS_V8_SESSION_WORKER_ENABLED": true
+    },
+    "new_intake": {
+      "id": "v8s-solo-20261120-b",
+      "stage": "WAIT_USER",
+      "revision": 0,
+      "answers_count": 0,
+      "last_user_at": null,
+      "inbox_count": 0,
+      "outbox_by_state": {},
+      "normal_session_phase": null
+    },
+    "old_session": {
+      "phase": "BOOKED",
+      "proof_preserved": true,
+      "proof_sha256": "3bbd294e268da998c44f1db0b9fb1429bae4414a3e1e60dbdbebd1ab8d4180b9"
+    },
+    "policy": {
+      "revision": 87,
+      "valid_until": "2026-11-21T11:07:39Z",
+      "all_effect_flags_closed": true
+    },
+    "oauth_locks": 0,
+    "oauth_intents": 0
+  },
+  "proof_screenshot": "nexus_teste_final_20261120.jpg",
+  "proof_screenshot_sha256": "321eea5b13a75c8c254654f3f552e00b3985e9981ec49352fb5382d723f0b571",
+  "proof_screenshot_bytes": 198268
+}
