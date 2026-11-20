@@ -83,7 +83,25 @@ reconstrução dos coordenadores. Isso é validação de código, não um envio 
 Sete casos de PostgreSQL do intake e quatro da renovação estão preparados para
 o banco descartável já existente `v7_disposable`. Eles devem rodar em processos
 separados, com conferência das identidades owner/runtime antes dos fixtures.
-Até este checkpoint, ainda não foram executados no ambiente remoto.
+No primeiro checkpoint, ainda não tinham sido executados no ambiente remoto.
+
+### Primeira execução remota
+
+Código `0a7fd79baa2019dc55514e5ce693940d43569739` publicado com a nova opção
+desativada nos dois serviços. Worker ativo às 08:25:06 de Brasília; receptor
+ativo às 08:25:19. A execução anterior continuou `BOOKED`.
+
+Os sete testes de intake no PostgreSQL descartável passaram, sem skips, em
+117,273 segundos. Foram usadas conexões distintas e verificadas de owner e
+runtime; nenhum fixture apontou para o banco operacional.
+
+A primeira bateria de renovação teve três testes aprovados e uma falha no
+fixture de conexão restrita. O fixture tentava executar `SET ROLE` a partir
+do owner, que corretamente não tem essa associação no ambiente. A verificação
+separada confirmou `InsufficientPrivilege`, SQLSTATE `42501`, enquanto a conexão
+runtime real podia selecionar seu próprio papel. Nenhuma permissão foi ampliada.
+O teste foi corrigido para usar a conexão runtime independente já fornecida.
+A bateria de renovação deve ser repetida com esse ajuste antes da aplicação.
 
 ## Critério de conclusão operacional
 

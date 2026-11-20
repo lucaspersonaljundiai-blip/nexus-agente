@@ -423,9 +423,9 @@ class RenewalPostgresTests(unittest.TestCase):
             conn.execute("INSERT INTO nexus_v7_test.media_assets(phone_id,asset_sha256,asset_size,state) "
                          "VALUES(%s,%s,1,'UNKNOWN')",(renewal.PHONE,'a'*64))
         self.assertEqual(self.apply()['status'],'ENROLLMENT_OR_MEDIA_UNCERTAIN')
-        def runtime():
-            conn=self.connect(); conn.execute('SET ROLE nexus_v6_runtime'); conn.commit(); return conn
-        self.assertEqual(self.apply(runtime)['status'],'OWNER_CAPABILITY_REQUIRED')
+        # Authenticate with the fixture's independently supplied runtime DSN.
+        # The operational owner intentionally need not be a member of runtime.
+        self.assertEqual(self.apply(self.fixture.runtime_connect)['status'],'OWNER_CAPABILITY_REQUIRED')
 
 
 if __name__=='__main__':
