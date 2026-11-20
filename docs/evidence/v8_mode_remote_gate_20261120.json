@@ -1,0 +1,54 @@
+{
+  "date": "2026-11-20",
+  "timezone": "America/Sao_Paulo",
+  "code_commit": "62d0a430bd2fb6f6fc5ad87e6743564e7b3aa0d1",
+  "published_files_verified_by_git_blob_hash": 27,
+  "local_gate": {
+    "passed": 403,
+    "failed": 0,
+    "errored": 0,
+    "postgres_skipped": 46
+  },
+  "remote_postgres_gate": {
+    "target": "v7_disposable",
+    "planned_cases": 13,
+    "executed_cases": 0,
+    "status": "BLOCKED_BEFORE_TEST_EXECUTION",
+    "attempts": [
+      {
+        "method": "isolated checkout fetch from private repository",
+        "result": "GitHub authentication requested; fetch timed out before database setup"
+      },
+      {
+        "method": "reuse deployed checkout remote configuration",
+        "result": "remote.origin.url absent; stopped before database setup"
+      }
+    ],
+    "new_credentials_entered": false,
+    "database_connection_attempted_by_gate": false,
+    "operational_migration_applied": false,
+    "privileges_changed": false
+  },
+  "live_services": {
+    "worker": "live",
+    "receiver": "live",
+    "commit": "f6be6a04e6bcce5a8b2479b1775ca2532228de08"
+  },
+  "last_observed_worker": {
+    "at": "2026-11-20T22:55:52.266437269Z",
+    "status": "V8_SESSION_NEEDS_REOFFER"
+  },
+  "deployment_performed": false,
+  "whatsapp_send_performed": false,
+  "mode_activation_ready": false,
+  "open_items": [
+    "approved variable natural voice",
+    "spoken selection and confirmation after questionnaire",
+    "recognizer capacity on current worker",
+    "isolated PostgreSQL gate",
+    "compatibility-first migration/deployment",
+    "real clinic configuration and patient/professional routing",
+    "V8 cancellation, rescheduling and professional briefing integration",
+    "physical end-to-end WhatsApp test"
+  ]
+}

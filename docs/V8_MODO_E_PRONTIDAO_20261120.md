@@ -64,15 +64,34 @@ não realiza essa integração.
 
 ## Evidência e limites
 
-A evidência reproduzível está em `docs/evidence/v8_mode_local_gate_20261120.json`.
-Ela diferencia testes executados com sucesso de testes PostgreSQL pulados
-por falta de conexão local. Os testes usam portas em memória, respostas HTTP
+A evidência reproduzível está em `docs/evidence/v8_mode_local_gate_20261120.json`:
+**403 testes aprovados, zero falhas e 46 testes PostgreSQL não executados no
+ambiente local**. Os testes não executados não contam como aprovação.
+Os testes usam portas em memória, respostas HTTP
 simuladas e envelopes assinados de teste; não comprovam entrega física no
 WhatsApp, qualidade perceptiva da voz, carga real ou sucesso de reserva real.
 
 Os testes de banco usam somente o banco existente `v7_disposable` e devem ser
 executados em sequência, pois o setup limpa apenas esse ambiente descartável.
 Os resultados reais, quando executados, são registrados separadamente.
+
+### Tentativa real de banco nesta entrega
+
+O código foi salvo e os 27 arquivos conferidos pelo hash no commit
+`62d0a430bd2fb6f6fc5ad87e6743564e7b3aa0d1`.
+No Web Shell do worker, foi criada uma cópia de trabalho temporária para
+executar os sete testes antigos de intake e os seis novos de modo somente
+em `v7_disposable`. A busca do commit privado pediu autenticação GitHub e
+terminou por timeout. A alternativa com o remoto já configurado foi verificada:
+o checkout do serviço não possui `remote.origin.url`.
+
+**Os 13 testes de banco não chegaram a iniciar.** Nenhuma credencial foi
+digitada, nenhuma migração foi aplicada e nenhum privilégio foi alterado.
+O registro está em `docs/evidence/v8_mode_remote_gate_20261120.json`.
+O acesso ao código para a verificação isolada precisa ser resolvido antes de
+implantar o novo schema; a conexão de publicação GitHub do assistente continua
+funcional. O registro do worker às 19h55 de Brasília ainda indicava
+`NEEDS_REOFFER`, sem implantação desta nova versão.
 
 ## Ordem obrigatória de implantação
 
