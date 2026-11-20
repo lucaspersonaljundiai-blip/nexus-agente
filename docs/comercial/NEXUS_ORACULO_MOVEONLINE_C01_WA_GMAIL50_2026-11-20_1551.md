@@ -1,0 +1,47 @@
+# Projeto NEXUS — Oráculo | reserva contábil Move Online, rechecagem C01 e Gmail #180
+**Pesquisa/documentação:** 20/11/2026, ~15h51 BRT. **Tipo:** somente pesquisa pública, reconciliação documental e roteiro interno. **Sem WhatsApp, ligação, e-mail, gasto ou promessa comercial nesta execução.**
+
+## Escopo e integridade
+- Base: [issue #168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169) e coorte independente de [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180).
+- Preservar [matriz canônica 10 representantes/fornecedores (R01–R10) + 10 contadores (A01–A10) + 10 consultorias (C01–C10)](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md). São **30 posições documentais**, não 30 pessoas ou parceiros já qualificados. Não criar A11, não substituir A01–A10 nem recontar reservas como novos integrantes da meta.
+- Antes de criar esta reserva foram examinados **578 comentários em #168, 576 em #169**, com buscas literais por `Move Online`, `moveonline.com.br`, `27.124.625`, `Wanderson`, `97803`, `Move Advisory`; nenhum registro anterior nesses comentários. Busca de código da branch principal no GitHub para `moveonline` e busca Gmail pelo domínio/nome sem ocorrência. **Não se afirma ausência absoluta de alias fora das superfícies verificadas.**
+- Não duplicar A01 Consultiva, A02 Planemp, A03 Insight, A07 Vision Tax, A09 TR etc.; não promover R varejista a representante individual. Ordem preparatória de Úrsula **A01 → R10 → C01** sem alteração.
+
+## Novo achado documental — A-RESERVA Move Online (São Paulo/SP)
+- **Organização:** Move Online Contabilidade Médica Ltda; **CNPJ informado no próprio site 27.124.625/0001-11**, endereço empresarial **Av. João XXIII, 649, Vila Formosa, São Paulo/SP**.
+- **Especialidade:** fonte primária [site Move Online](https://moveonline.com.br/), consultada em 20/11, declara contabilidade e gestão fiscal para **médicos, dentistas, clínicas e consultórios**, atendimento nacional e suporte por WhatsApp. Não é exclusividade odontológica demonstrada.
+- **Identificação profissional do site:** **Wanderson Pires Almeida**, contador/tributarista e fundador/responsável técnico, CRC SP 280216/O-0 (declaração institucional, não conferência independente do CRC). **Não afirmar que o telefone comercial seja pessoal dele ou que ele responda por alianças.**
+- **Canal institucional público:** `atendimento@moveonline.com.br`; **WhatsApp (11) 97803-6539**: CTA `Falar com especialista` no [site próprio](https://moveonline.com.br/) direciona a `https://wa.me/5511978036539`; número também publicado em [página institucional de atendimento](https://med.moveonline.com.br/cnae-para-medicos/). CTA é canal **de aquisição de clientes de contabilidade**, **não** canal declarado de parcerias.
+- **Qualificação:** pertinência documental **sim** (dentistas + clínicas); contato com gestores/proprietários da odontologia **não demonstrado**; interesse em pesquisa, pessoa de parcerias, resposta ou disponibilidade **não demonstrados**; possível sobreposição comercial/tecnológica precisa de checagem, sem afirmação de concorrência direta. **Estado: RESERVA EM TRIAGEM / HOLD D0, não parceria, não interessado, não integrar lote 3×3.**
+- A própria fonte exibe volume de clientes/avaliações como marketing; não usar números não auditados como prova de acesso ao mercado ou benefícios do NEXUS.
+
+## Revalidação de C01 — corrigir inconsistência recente, NÃO novo contato
+- O [site Odonto Consultoria](https://odontoconsultoria.com.br/) identifica **Leonardo Kanzawa** e telefone profissional (11) 99504-5140. O [artigo institucional Google Ads para dentistas](https://odontoconsultoria.com.br/google-ads-para-dentistas/) contém botão **"Fale com nossa equipe pelo WhatsApp"**, cujo [destino foi reaberto em 20/11](https://api.whatsapp.com/send?phone=5511995045140) e apresenta `Chat on WhatsApp with +55 11 99504-5140`.
+- Logo, **canal WhatsApp institucional C01 confirmado por CTA**, corrigindo o resumo de 14h46 da #169 que o tratava como não confirmado. Esta informação **já constava na matriz canônica**, não inventar nova descoberta nem atribuir número como WhatsApp pessoal de Leonardo.
+- O botão vem com texto de contratação de marketing: não enviar texto predefinido, não fingir ser clínica compradora, não solicitar dados de clientes nem expor informações técnicas NEXUS. **HOLD D0** por falta de linha comercial/autorização/interlocutor de pesquisa e possível sobreposição.
+
+## Gmail conectado — checagem real nesta execução
+- Perfil autenticado: `nexusia69@gmail.com`.
+- Busca `in:sent after:2026/10/28 before:2026/11/01` retornou **53 SENT**; segregados 3 envios de fora da coorte original (**RD Saúde, FGM, Sicoob**). Leitura em lote dos **50 IDs de envio originais** por thread com capacidade para até 100 mensagens: **50/50 threads, 52/52 mensagens, 0 erros, 0 truncamentos**.
+- A única resposta humana **histórica** na coorte permanece **Cantina Jundiaiense — NEGATIVA em 05/11** ([thread](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a6d6b3a832e7)): respeitar recusa, não recontatar. **Sem nova resposta humana nos 50 threads**.
+- **Falhas técnicas (não interessados, não recusas humanas):** Madero, DSN `550 5.7.1 XGEMAIL_0011` [dentro da thread original](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a5ffb38a135b); Eccho, [DSN separado](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a71147017c21), ambos conhecidos. Ommed é DSN de **campanha suplementar**, não da coorte de 50; campanhas de clínicas, notificações automáticas e novos SENT suplementares permanecem em categorias independentes. Não inferir entrega de 50 envios.
+- Busca recente `in:anywhere after:2026/11/19 -in:sent -in:drafts` trouxe **20 recebimentos**, identificados como notificações 99Freelas/Mozilla/conta/OLX e similares; busca `in:anywhere after:2026/11/01 -in:sent -in:drafts {nexus patrocínio parceria odontologia patrocinador parceria clínica}` apresentou apenas a negativa histórica e alertas automáticos. **Nenhuma nova resposta humana comercial nas buscas executadas.** Não comentar "zero" de novo na #180.
+- **Contagem sem misturas:** interessados confirmados na coorte 50 = **0**; negativas humanas históricas = **1**; bounces históricos desta coorte = **2**. Isso não reclassifica campanhas suplementares nem substitui auditoria de todos os envios adicionais.
+
+## Cartões internos para Úrsula — RASCUNHOS; NÃO ENVIAR
+**A-RESERVA Move Online, WhatsApp futuro SOMENTE se qualificado/autorizado:**
+> Olá, equipe Move Online! Sou Úrsula, do Projeto NEXUS, criado por Lucas Felipe Sanguino. Vi que vocês atendem também dentistas e clínicas. Estamos ouvindo profissionais do setor sobre desafios gerais de agenda, faltas e atendimento, sem pedir dados de clientes nem de pacientes. Há alguém da equipe que conheça a rotina de consultórios odontológicos e toparia duas perguntas rápidas, sem compromisso?
+
+**C01 Odonto Consultoria, WhatsApp futuro SOMENTE se qualificado/autorizado:**
+> Olá, equipe Odonto Consultoria! Sou Úrsula, do Projeto NEXUS, criado por Lucas. Conhecemos a atuação de vocês na gestão de consultórios odontológicos. Estamos pesquisando dificuldades gerais de recepção, faltas e remarcação. Existe alguém disponível para duas perguntas breves, sem dados de clínicas, profissionais ou pacientes?
+
+**Duas perguntas após aceite:** (1) Trabalham regularmente com proprietários/gestores de clínicas odontológicas, sem dizer quais? (2) Em termos gerais, quais problemas administrativos de agenda/recepção mais merecem atenção — faltas, remarcações ou outros?
+
+**Roteiro telefônico (somente se elegível, ≤30s):** “Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos um WhatsApp profissional em [DATA E HORA REAIS] sobre uma pesquisa rápida. É um bom momento para duas perguntas? Se não, agradeço e não insistimos.” `Ocupado`: encerrar com cortesia; `Não interessado`: registrar recusa/não recontatar; `Como obteve meu contato?`: “No site profissional público da empresa”; `Quer preço/comissão?`: “Estamos somente investigando o mercado, sem proposta comercial ou condições aprovadas.”
+
+**Bloqueio de contato imutável:** linha profissional própria NEXUS (nunca número de teste Meta), canal público apropriado, não duplicar destinatário/empresa/recusa, **autorização específica antes de D0**, WhatsApp de fato enviado com data/hora/ID → **dois dias úteis completos** sem resposta/recusa → autorização telefônica **separada** e no máximo uma ligação em expediente. **20/11 feriado nacional, 21–22/11 fim de semana; como não há D0, nenhuma ligação está elegível.**
+
+## Executado × pendente
+**Executado:** pesquisa de fonte primária Move Online e C01, reconciliação da matriz 10×3 e histórico de comments, anti-duplicação nome/domínio/CNPJ/número, consulta Gmail e leitura 50/50 threads, preparo de roteiros e registro documental. **Nenhum contato externo, envio, ligação, gasto, promessa de comissão, proposta vinculante, treinamento humano de Úrsula ou execução de agente separado foi verificado/feito por esta rodada.**
+
+**Pendente:** interlocutor competente Move Online e C01; comprovar relacionamento direto com gestores; linha comercial NEXUS/autorização por destinatário; manter pesquisa incremental dos R/A/C sem reincidir em aliases ou HOLD concorrencial. Priorizar qualidade/decisor e não aumento automático de listas.
