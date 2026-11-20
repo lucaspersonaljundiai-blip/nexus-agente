@@ -61,9 +61,19 @@ O carregamento e a capacidade do reconhecedor local no worker atual também
 precisam de verificação real. Por isso `readiness().ready` permanece falso e
 `NEXUS_V8_INTAKE_MODE_ENABLED` deve continuar desativado.
 
-É necessário identificar o serviço e o perfil de voz natural já utilizado
-por Lucas, verificar o acesso existente e produzir/validar as narrações
-faltantes. Não foram criados serviços pagos nem novas credenciais.
+Lucas identificou o serviço pelo print: **GeraMaker**, com **Patrícia**
+selecionada. O identificador técnico da voz e seus ajustes ainda precisam ser
+conferidos na conta. O navegador disponível apresentou a tela de entrada;
+o acesso à conta e à integração ainda não foi confirmado.
+
+A documentação oficial oferece geração de narração por MCP, em beta,
+condicionada à liberação da conta e à credencial própria. Essa é uma rota
+candidata para as falas variáveis, ainda sem teste autenticado no projeto.
+Os áudios originais permanecem preservados; não foram gastos créditos,
+criadas credenciais ou contratados serviços nesta identificação.
+
+Referência: [Servidor MCP do GeraMaker](https://www.geramaker.com.br/documentacao/mcp).
+Evidência: `docs/NIA_GERAMAKER_20261120.json`.
 
 ### Clínica e atendimento real
 

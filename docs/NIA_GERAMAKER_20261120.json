@@ -1,0 +1,62 @@
+{
+  "date": "2026-11-20",
+  "clinic": "Clínica fictícia Lucas",
+  "specialty": "Odontologia",
+  "service": {
+    "name": "GeraMaker",
+    "origin": "https://www.geramaker.com.br"
+  },
+  "source": {
+    "type": "user_screenshot",
+    "filename": "1000209479.jpg"
+  },
+  "voice": {
+    "display_name": "Patrícia",
+    "provider_voice_id": null,
+    "model_id": null,
+    "speed": null,
+    "emotion": null,
+    "status": "DISPLAY_NAME_IDENTIFIED_SETTINGS_UNVERIFIED"
+  },
+  "official_integration": {
+    "documentation": "https://www.geramaker.com.br/documentacao/mcp",
+    "endpoint": "https://www.geramaker.com.br/api/mcp",
+    "status": "BETA_ACCESS_REQUIRED_NOT_AUTHENTICATED",
+    "tools_schema_retrieved": false
+  },
+  "account": {
+    "signed_in_in_available_browser": false,
+    "local_geramaker_api_key_present": false,
+    "account_balance_not_verified_live": true
+  },
+  "original_assets": {
+    "opening": {
+      "file": "private_assets/v8_opening_20261118.mp3.b64",
+      "sha256": "66fc530270087d83442a749197edfaf645044a696f99f4ea5fdc14db11f47e3f",
+      "size": 301235,
+      "preserved": true,
+      "minimax_metadata_present": true
+    },
+    "fallback": {
+      "file": "private_assets/v8_voice_retry_20261118.mp3.b64",
+      "sha256": "73b51a99c87d795c519dcf486d7d851a18adf7d49fe0b5e3b3fff31bd752d973",
+      "size": 88692,
+      "preserved": true,
+      "minimax_metadata_present": true
+    }
+  },
+  "actions": {
+    "new_audio_generated": false,
+    "credits_spent": 0,
+    "new_credentials_created": false,
+    "provider_key_stored": false,
+    "whatsapp_messages_sent": 0
+  },
+  "remaining": [
+    "Account sign-in and beta availability",
+    "Exact voice identifier and approved settings",
+    "Authenticated quote/tool schema",
+    "Dynamic narration integration",
+    "Post-questionnaire spoken booking integration"
+  ]
+}

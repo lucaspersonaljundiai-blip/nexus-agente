@@ -31,6 +31,14 @@ worker ocorre separadamente.
 
 ## 1. Voz: o que está disponível e o que não está comprovado
 
+**Atualização fornecida por Lucas em 20/11/2026:** o serviço é **GeraMaker**
+e o print mostra a voz **Patrícia** selecionada. O identificador da voz,
+modelo e ajustes completos ainda não foram recuperados. A documentação
+[oficial de MCP](https://www.geramaker.com.br/documentacao/mcp) descreve uma
+integração beta para gerar narrações com os créditos da conta; a liberação
+da conta e o funcionamento autenticado ainda precisam ser conferidos.
+A abertura e o fallback aprovados devem ser reutilizados, sem nova geração.
+
 O carregador `load_audio_release(..., v8=True)` validou **11 arquivos de áudio**
 pelos bytes e hashes fixados. A abertura aprovada tem 301.235 bytes e SHA-256
 `66fc530270087d83442a749197edfaf645044a696f99f4ea5fdc14db11f47e3f`.
@@ -198,9 +206,9 @@ intervalos de trabalho e fuso. Primeiro devem ser procurados os dados e acessos
 já fornecidos; pedir ao usuário somente o que realmente faltar. Não atribuir
 por padrão a agenda pessoal ou o número do teste a uma clínica real.
 
-A recuperação de contexto feita nesta continuação não identificou uma primeira
-clínica real escolhida nem seus vínculos operacionais completos. Também não
-recuperou o nome do serviço ou perfil da voz natural mencionada anteriormente.
+A demonstração foi definida posteriormente como Clínica fictícia Lucas,
+de Odontologia; não há clínica real escolhida para produção. O serviço de
+voz foi posteriormente identificado pelo print como GeraMaker / Patrícia.
 O número pessoal de Lucas permanece identificado como destinatário de teste;
 isso não autoriza tratá-lo como o número comercial de uma clínica.
 
