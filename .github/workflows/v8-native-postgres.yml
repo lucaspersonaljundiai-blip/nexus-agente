@@ -1,0 +1,67 @@
+name: V8 native frozen PostgreSQL gate
+
+on:
+  push:
+    branches: [work/v8-stabilization-20261119]
+    paths:
+      - .github/workflows/v8-native-postgres.yml
+      - scripts/v8_native_pg_local_gate.py
+      - scripts/v8_native_pg_frozen_gate.py
+      - docs/evidence/v8_native_pg_manifest_20261120.json
+      - tests/test_v8_booking_origin_pg.py
+      - tests/test_v8_session_briefing_pg.py
+      - tests/test_v8_booking_change_pg.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v8-native-postgres-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check out the reviewed source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Install the disposable PostgreSQL binaries and pinned driver
+        run: |
+          python -m pip install --only-binary=:all: --no-deps 'pgserver==0.1.4'
+          python -m pip install --only-binary=:all: 'psycopg[binary]==3.3.6'
+
+      - name: Run exactly 20 frozen cases in the isolated local cluster
+        shell: bash
+        run: |
+          nexus_pg_bin="$(python -c 'import pathlib, sysconfig; print(pathlib.Path(sysconfig.get_path("purelib")) / "pgserver" / "pginstall" / "bin")')"
+          python scripts/v8_native_pg_local_gate.py \
+            --lab "$RUNNER_TEMP/nexus-native-pg" \
+            --package "$GITHUB_WORKSPACE" \
+            --manifest "$GITHUB_WORKSPACE/docs/evidence/v8_native_pg_manifest_20261120.json" \
+            --gate-runner "$GITHUB_WORKSPACE/scripts/v8_native_pg_frozen_gate.py" \
+            --execution-environment GITHUB_ACTIONS_DISPOSABLE \
+            --pg-bin "$nexus_pg_bin"
+
+      - name: Preserve the sanitized gate evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: v8-native-postgres-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/nexus-native-pg/local_gate_result.json
+            ${{ runner.temp }}/nexus-native-pg/package/gate_result.json
+            ${{ runner.temp }}/nexus-native-pg/inspect.stdout.txt
+            ${{ runner.temp }}/nexus-native-pg/inspect.stderr.txt
+            ${{ runner.temp }}/nexus-native-pg/gate.stdout.txt
+            ${{ runner.temp }}/nexus-native-pg/gate.stderr.txt

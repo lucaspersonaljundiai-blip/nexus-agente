@@ -1,6 +1,6 @@
 # NEXUS — cancelamento, remarcação e resumo profissional nativos
 
-**Estado em 21/11/2026, horário de Brasília:** Lucas autorizou a transferência do pacote ao terminal privado do Render e os 20 testes no banco descartável. A conferência do pacote e da versão publicada foi concluída. A execução PostgreSQL continua pendente porque o navegador passou a exigir login no Render; a recuperação do acesso ainda não foi confirmada. Esta etapa não colocou as funções novas em uso no Render.
+**Estado em 21/11/2026, horário de Brasília:** Lucas autorizou a transferência do pacote ao terminal privado do Render e os 20 testes no banco descartável; em seguida pediu usar o Codex. O pacote foi conferido e a alternativa local foi executada até a inicialização do PostgreSQL, mas o ambiente recusou a criação do socket. Uma rodada isolada foi preparada para o executor GitHub Actions já usado pelo repositório. Os 20 testes ainda aguardam resultado real. Esta etapa não colocou as funções novas em uso no Render.
 
 ## Entrega preparada
 
@@ -49,9 +49,21 @@ A revisão automática de aprovação rejeitou o primeiro envio do pacote de có
 
 A alternativa local foi pesquisada e tentada pelo gerenciador de pacotes oficial do sistema. O ambiente não contém PostgreSQL/psycopg; a instalação não pôde adquirir o lock de dpkg e a tentativa de obter pacotes sem instalação não encontrou os pacotes no catálogo disponível. Nenhuma proteção foi relaxada e nenhum novo caminho de envio ao Render foi tentado.
 
+## Alternativa no ambiente de código — 21/11/2026
+
+Após o pedido **“Use o códex”**, a preparação continuou no ambiente de código. Foi localizada uma distribuição binária do PostgreSQL que dispensa instalação administrativa: `pgserver==0.1.4`, com PostgreSQL 16.2. O wheel foi comparado com o SHA-256 oficial e instalado em ambiente Python separado, junto do mesmo driver fixado pelo projeto, `psycopg[binary]==3.3.6`.
+
+O novo runner `scripts/v8_native_pg_local_gate.py` preserva os 58 arquivos do manifesto (57 fontes e o runner congelado), exige um diretório de laboratório novo, limpa as variáveis de subprocesso e desativa TCP. A inicialização do cluster terminou, mas o PostgreSQL recusou criar o socket Unix com **`Operation not permitted`**. Não foi aberta conexão SQL e nenhum dos 20 testes chegou a iniciar. A conferência posterior com `pg_ctl status` retornou código 3, confirmando que não havia servidor em execução.
+
+Dois testes de falhas passaram para o encerramento do runner: recuperar o processo quando a confirmação de partida excede o prazo e registrar a incerteza quando o encerramento e sua verificação também excedem o prazo. Esses dois testes não substituem os 20 casos PostgreSQL da aplicação. Evidência: `docs/evidence/v8_native_pg_codex_20261121.json`.
+
+A alternativa preparada usa `.github/workflows/v8-native-postgres.yml`, no GitHub Actions do próprio repositório. A execução limita-se à branch atual, aos caminhos explícitos, a oito minutos e ao mesmo pacote congelado. O executor cria seu próprio cluster e usuários locais sem superusuário; não recebe credenciais operacionais nem acessa Render, WhatsApp ou Calendar. O relatório identifica GitHub Actions separadamente do ambiente de código local. O workflow anterior do repositório falhou sem receber runner ou executar etapas; a causa não foi recuperada pelas interfaces disponíveis, portanto a disponibilidade da nova rodada ainda precisa ser observada.
+
+Referências para reprodução: [pgserver 0.1.4](https://pypi.org/project/pgserver/0.1.4/) e [configuração de conexão PostgreSQL](https://www.postgresql.org/docs/16/runtime-config-connection.html). Manifesto de dependências: `docs/evidence/v8_native_pg_local_dependencies_20261121.json`.
+
 ## Próxima etapa concreta
 
-Concluir o login no Render no navegador desta tarefa e recuperar o terminal do serviço Nexus. Retomar o mesmo pacote congelado: observar se a pasta temporária anterior ainda existe, conferir o baseline, completar o envio, validar os hashes e executar os 20 testes exclusivamente em `v7_disposable`. Corrigir qualquer falha real encontrada e registrar o resultado antes de instalar ou ativar as funções novas. Nenhuma autorização adicional para essa transferência e esse gate é necessária.
+Observar o resultado da rodada isolada no GitHub Actions e corrigir somente falhas concretas encontradas. A execução no terminal do Render continua disponível após recuperar o login: observar se a pasta temporária anterior ainda existe, conferir o baseline, completar o envio, validar os hashes e executar os 20 testes exclusivamente em `v7_disposable`. Registrar o resultado e seu ambiente antes de instalar ou ativar as funções novas. A autorização de transferência ao Render já está registrada.
 
 O runner `scripts/v8_apply_native_workflows.py` também está preparado e testado localmente: PLAN somente leitura por padrão, duas migrações fixadas por hash, um único commit, preservação integral de 12 tabelas existentes e somente dois SELECTs adicionais para roteamento de recibos. Ainda não foi executado no banco.
 

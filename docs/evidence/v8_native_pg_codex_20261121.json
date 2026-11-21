@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "recorded_at_utc": "2026-11-21T12:26:33.010962+00:00",
+  "requested_action": "Use o códex",
+  "status": "LOCAL_SOCKET_DENIED_CI_PREPARED",
+  "local_attempt": {
+    "schema_version": 1,
+    "environment": "LOCAL_CODING_SANDBOX_ONLY",
+    "started_at_utc": "2026-11-21T12:20:28.667228+00:00",
+    "status": "BLOCKED_LOCAL_POSTGRESQL",
+    "manifest_sha256": "e94e9d60e1c3192a0912fa51d7e71f507dd57323776e2da4c70a02a012b7b53f",
+    "source_files_verified": 58,
+    "database": "v7_disposable",
+    "remote_render_gate_executed": false,
+    "operational_database_used": false,
+    "provider_calls": 0,
+    "local_roles_created_before_gate": [],
+    "local_server_stopped": false,
+    "postgres_version": "postgres (PostgreSQL) 16.2",
+    "error_type": "RuntimeError",
+    "reason": "LOCAL_POSTGRES_START_FAILED",
+    "finished_at_utc": "2026-11-21T12:20:30.083363+00:00"
+  },
+  "startup_error": "could not create Unix socket: Operation not permitted",
+  "database_connections": 0,
+  "application_roles_created": 0,
+  "application_database_created": false,
+  "tests_expected": 20,
+  "tests_run": 0,
+  "tests_pending": 20,
+  "post_attempt_verification": {
+    "pg_ctl_status_exit_code": 3,
+    "output": "pg_ctl: no server running",
+    "postmaster_pid_exists": false
+  },
+  "cleanup_failure_injection_tests": {
+    "tests_run": 2,
+    "passed": 2,
+    "failed": 0
+  },
+  "ci_alternative": {
+    "workflow": ".github/workflows/v8-native-postgres.yml",
+    "branch": "work/v8-stabilization-20261119",
+    "timeout_minutes": 8,
+    "state": "PREPARED_NOT_YET_OBSERVED"
+  },
+  "source_candidate_commit": "390874afc2f8d52d592b0c692cd0ef05e9419129",
+  "unchanged_gate_manifest_sha256": "e94e9d60e1c3192a0912fa51d7e71f507dd57323776e2da4c70a02a012b7b53f",
+  "live_deployments": 0,
+  "operational_database_mutations": 0,
+  "provider_calls": 0,
+  "protected_original_audio_unchanged": true,
+  "voice_deferred": true
+}

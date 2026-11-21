@@ -1,0 +1,57 @@
+{
+  "created_at": "2026-11-21T12:18:38.820816+00:00",
+  "purpose": "Local-only isolated PostgreSQL test lab dependency download; no package installation or server launch by discovery agent",
+  "postgres_version_from_bundled_header": "16.2",
+  "platform": {
+    "os": "Linux",
+    "machine": "x86_64",
+    "glibc": "2.41",
+    "python": "3.12",
+    "uid": 1000
+  },
+  "files": [
+    {
+      "filename": "pgserver-0.1.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      "bytes": 11266316,
+      "sha256": "1a5d07c61d51f2abfef4ef61e2ef5cd014b994f7e09de8d3c140d2cf370e84a8"
+    },
+    {
+      "filename": "psycopg-3.3.6-py3-none-any.whl",
+      "bytes": 215490,
+      "sha256": "a1db9f7148b06a28606767efaca51fa6f9398c5c0a3810519be69d7000bdb631"
+    },
+    {
+      "filename": "psycopg_binary-3.3.6-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "bytes": 5235723,
+      "sha256": "1679a1cb93fbe5a6d1fd58d82cbddcc6fcb8c61446ba7cae6eb2a7b19bc585de"
+    },
+    {
+      "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+      "bytes": 45571,
+      "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+    }
+  ],
+  "pgserver_official_release": "https://pypi.org/project/pgserver/0.1.4/",
+  "pgserver_download_url": "https://files.pythonhosted.org/packages/cf/f1/c9d717f66d2e4a27801577e1ae233c25aa88db875c586ac3ebe7d73b6b75/pgserver-0.1.4-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+  "pgserver_published_sha256_verified": true,
+  "bundled_extension_controls": [
+    "pgserver/pginstall/share/postgresql/extension/plpgsql.control"
+  ],
+  "guard_recommendations": [
+    "Use a newly created private scratch cluster directory, owned by current uid, mode0700.",
+    "Run bundled binaries directly, with listen_addresses empty, a unique Unix socket directory and unix_socket_permissions=0700.",
+    "Start with a sanitized subprocess environment; do not inherit DATABASE_URL, PGHOST, PGSERVICE or operational credentials.",
+    "Create roles only after verifying the new local cluster identity and its data_directory. Restrict owner/runtime roles to NOSUPERUSER and no role/database creation.",
+    "All tests target the new local v7_disposable database; never connect to live or Render database.",
+    "Retain frozen source/test hashes and exact20case list; keep provider transports blocked.",
+    "Stop only the local cluster using its exact PGDATA directory; retain sanitized report."
+  ],
+  "executed_by_discovery_agent": {
+    "package_installs": 0,
+    "server_starts": 0,
+    "postgres_connections": 0,
+    "tests_run": 0,
+    "remote_uploads": 0,
+    "deployments": 0
+  }
+}
