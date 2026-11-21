@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NEO Android — Protótipo</string>
+    <string name="accessibility_name">NEO — Controle autorizado</string>
+    <string name="accessibility_desc">Permite tocar em um elemento de tela somente após comando explícito do usuário no aplicativo NEO. Nenhuma leitura é armazenada ou enviada.</string>
+</resources>
