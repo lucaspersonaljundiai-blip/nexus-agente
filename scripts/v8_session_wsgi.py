@@ -46,7 +46,7 @@ def _validated_binding(binding):
 
 class V8SessionIngress:
     def __init__(self, *, store, binding, app_secret, digest_key,
-                 clock=lambda: datetime.now(timezone.utc), intake_store=None):
+                 clock=lambda: datetime.now(timezone.utc), intake_store=None, native_receipts=None):
         if (not callable(getattr(store, 'snapshot', None))
                 or not callable(getattr(store, 'enqueue_raw', None))
                 or not callable(clock) or type(app_secret) is not bytes
@@ -59,6 +59,7 @@ class V8SessionIngress:
         self.store, self.binding, self.secret, self.key, self.clock = (
             store, _validated_binding(binding), app_secret, digest_key, clock)
         self.intake_store = intake_store
+        self.native_receipts = native_receipts
 
     def receive(self, raw, signature):
         b = self.binding
@@ -67,13 +68,18 @@ class V8SessionIngress:
         event = inspect_incoming(raw, signature, app_secret=self.secret, digest_key=self.key,
             clinic_id=b['clinic_id'], phone_id=b['phone_id'], sender=b['sender'], now=self.clock())
         store, identity, field = self.store, b['session_id'], 'session_id'
-        if self.intake_store is not None and event['kind'] == 'STATUS':
+        if (self.intake_store is not None or self.native_receipts is not None) and event['kind'] == 'STATUS':
             # A delayed receipt belongs to the exact accepted outbound message,
             # even after a new intake becomes the active user route. A callback
             # racing the provider's POST response is not ACKed until its owner
             # can be found durably; it cannot confirm any intake or booking.
-            route = self.intake_store.receipt_route(event['provider_event_id'],
+            original = (self.intake_store.receipt_route(event['provider_event_id'],
                 clinic_id=b['clinic_id'], sender_digest=event['sender_digest'], phone_id=b['phone_id'])
+                if self.intake_store is not None else None)
+            native = self.native_receipts.receipt_route(event) if self.native_receipts is not None else None
+            if original is not None and native is not None:
+                return 'DENIED'
+            route = original if original is not None else native
             if route is None:
                 return 'NOT_COMMITTED'
             if route['kind'] not in ('INTAKE', 'SESSION'):
@@ -158,8 +164,15 @@ def build_session_ingress(env):
         intake_store = V8IntakeStore(lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']),
             current_authority=lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
                 and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES', enabled=True)
+    native_receipts = None
+    if env.get('NEXUS_V8_NATIVE_SCHEMA_READY') == 'YES':
+        from .v8_native_receipts import NativeReceiptRouter
+        native_receipts = NativeReceiptRouter(
+            lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']), binding=b, digest_key=key,
+            enabled=True, authority=lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
+                and env.get('NEXUS_V8_NATIVE_SCHEMA_READY') == 'YES')
     return V8SessionIngress(store=store, binding=b, app_secret=secret, digest_key=key,
-                           intake_store=intake_store)
+                           intake_store=intake_store, native_receipts=native_receipts)
 
 
 def build_session_application(env):

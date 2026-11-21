@@ -264,7 +264,42 @@ class V6MetaTestTransport:
         except Exception:
             return V6MetaSendResult('UNKNOWN')
 
-    def _post_once(self, payload, *, presentation=None, audio_descriptor=None, not_after=None):
+    def _native_image_send(self, message, *, validator, not_after, before_post):
+        """One already-claimed native notification, with fresh final admission."""
+        try:
+            from .v8_session_image import SessionImageAuthority
+            authority = self._session_image_authority
+            if (self._enabled is not True or not callable(before_post)
+                    or type(not_after) is not datetime or not_after.tzinfo is None
+                    or not_after.utcoffset() is None or self._clock() >= not_after
+                    or type(authority) is not SessionImageAuthority
+                    or not authority.permits_binding(access_token=self._token,
+                        graph_version=self._version, phone_id=self._phone)):
+                return V6MetaSendResult('REJECTED')
+            payload = validator(message)
+            return self._post_once(payload, presentation=message.presentation,
+                                   not_after=not_after, before_post=before_post)
+        except (PermissionError, ValueError, KeyError, TypeError):
+            return V6MetaSendResult('REJECTED')
+        except Exception:
+            return V6MetaSendResult('UNKNOWN')
+
+    def send_briefing_once(self, message, *, not_after, before_post):
+        from .v8_session_briefing import validate_briefing_message
+        return self._native_image_send(message,
+            validator=lambda value: validate_briefing_message(value,
+                recipient=self._recipient, phone_id=self._phone),
+            not_after=not_after, before_post=before_post)
+
+    def send_change_once(self, message, *, digest_key, not_after, before_post):
+        from .v8_booking_change_protocol import validate_change_message
+        return self._native_image_send(message,
+            validator=lambda value: validate_change_message(value,
+                recipient=self._recipient, phone_id=self._phone, digest_key=digest_key),
+            not_after=not_after, before_post=before_post)
+
+    def _post_once(self, payload, *, presentation=None, audio_descriptor=None, not_after=None,
+                   before_post=None):
         try:
             # The legacy line remains forbidden unless its transfer is proved
             # with fresh Meta reads before EACH POST, using the same V6 token.
@@ -301,6 +336,12 @@ class V6MetaTestTransport:
             opener = self._opener
             if opener is None:
                 opener = urllib.request.build_opener(_NoRedirect()).open
+            # Native callers recheck their committed operation after every
+            # line/media read, then bound the actual POST by the same deadline.
+            if before_post is not None and (not callable(before_post) or before_post() is not True):
+                return V6MetaSendResult('REJECTED')
+            if not_after is not None and self._clock() >= not_after:
+                return V6MetaSendResult('REJECTED')
             with opener(request, timeout=10) as response:
                 raw = response.read(8193)
                 if response.status != 200 or len(raw) > 8192:

@@ -6,6 +6,41 @@ ROLE = 'nexus_v6_runtime'
 HOST = 'dpg-dbqggalbedkc73dhkn30-a'
 
 
+def v7_runtime_grants_allowed(granted):
+    """Pure exact-ACL compatibility gate; never grants a database privilege."""
+    granted = set(granted)
+    expected = {(table, permission)
+                for table in ('conversations', 'outbox', 'inbox', 'media_assets')
+                for permission in ('SELECT',)}
+    expected.update((table, 'INSERT') for table in ('conversations', 'outbox', 'inbox'))
+    expected.update((table, 'UPDATE') for table in ('conversations', 'outbox'))
+    # Optional V8 extensions remain exact: approval is read-only;
+    # continuation provenance is append-only, never mutable.
+    resume = {('intake_resumptions', 'SELECT'), ('intake_resumptions', 'INSERT')}
+    durable_session = {
+        ('v8_session_sessions', 'SELECT'),
+        ('v8_session_inbox', 'SELECT'), ('v8_session_inbox', 'INSERT'),
+        ('v8_session_outbox', 'SELECT'),
+    }
+    fresh_intake = {
+        ('v8_intake_states', 'SELECT'),
+        ('v8_intake_inbox', 'SELECT'), ('v8_intake_inbox', 'INSERT'),
+        ('v8_intake_outbox', 'SELECT'),
+    }
+    intake_audio = {('v8_intake_audio_outbox', 'SELECT')}
+    native_receipts = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
+    optional = {('medical_approvals', 'SELECT')} | resume | durable_session | fresh_intake | intake_audio | native_receipts
+    if (granted - optional != expected
+            or granted & resume not in (set(), resume)
+            or granted & durable_session not in (set(), durable_session)
+            or granted & fresh_intake not in (set(), fresh_intake)
+            or granted & fresh_intake and granted & durable_session != durable_session
+            or granted & intake_audio and granted & fresh_intake != fresh_intake
+            or granted & native_receipts and granted & durable_session != durable_session):
+        return False
+    return True
+
+
 def validate_v6_write_dsn(dsn):
     try:
         if (type(dsn) is not str or not 1 <= len(dsn) <= 8192
@@ -60,33 +95,7 @@ def connect_v6_write(dsn):
                             "WHERE c.relnamespace='nexus_v7_test'::regnamespace "
                             "AND c.relkind IN ('r','p','v','m','f') "
                             "AND has_table_privilege(current_user,c.oid,p.name)")
-                expected = {(table, permission)
-                            for table in ('conversations', 'outbox', 'inbox', 'media_assets')
-                            for permission in ('SELECT',)}
-                expected.update((table, 'INSERT') for table in ('conversations', 'outbox', 'inbox'))
-                expected.update((table, 'UPDATE') for table in ('conversations', 'outbox'))
-                # Optional V8 extensions remain exact: approval is read-only;
-                # continuation provenance is append-only, never mutable.
-                granted = set(cur.fetchall())
-                resume = {('intake_resumptions', 'SELECT'), ('intake_resumptions', 'INSERT')}
-                durable_session = {
-                    ('v8_session_sessions', 'SELECT'),
-                    ('v8_session_inbox', 'SELECT'), ('v8_session_inbox', 'INSERT'),
-                    ('v8_session_outbox', 'SELECT'),
-                }
-                fresh_intake = {
-                    ('v8_intake_states', 'SELECT'),
-                    ('v8_intake_inbox', 'SELECT'), ('v8_intake_inbox', 'INSERT'),
-                    ('v8_intake_outbox', 'SELECT'),
-                }
-                intake_audio = {('v8_intake_audio_outbox', 'SELECT')}
-                optional = {('medical_approvals', 'SELECT')} | resume | durable_session | fresh_intake | intake_audio
-                if (granted - optional != expected
-                        or granted & resume not in (set(), resume)
-                        or granted & durable_session not in (set(), durable_session)
-                        or granted & fresh_intake not in (set(), fresh_intake)
-                        or granted & fresh_intake and granted & durable_session != durable_session
-                        or granted & intake_audio and granted & fresh_intake != fresh_intake):
+                if not v7_runtime_grants_allowed(cur.fetchall()):
                     raise ValueError()
             for schema in ('nexus_v6_google_write_oauth_v1', 'nexus_v6_google_write_policy_v1'):
                 cur.execute('SELECT pg_get_userbyid(nspowner)<>current_user, '

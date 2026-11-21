@@ -361,11 +361,15 @@ class SessionAdmission:
 
 
 class SessionCalendarAdapter:
-    def __init__(self, *, provider, store, session_authority, clock=utcnow, enabled=False):
+    def __init__(self, *, provider, store, session_authority, clock=utcnow, enabled=False,
+                 resource_lock=None):
         if type(enabled) is not bool or not callable(session_authority) or not callable(clock):
             raise ValueError("Private session capabilities required")
         self.provider, self.store, self.session_authority = provider, store, session_authority
         self.clock, self.enabled = clock, enabled
+        if resource_lock is not None and not callable(resource_lock):
+            raise ValueError('Private scheduling resource lock required')
+        self.resource_lock = resource_lock
 
     def availability(self, candidates):
         if not self.enabled:
@@ -383,6 +387,21 @@ class SessionCalendarAdapter:
             raise CalendarUnavailable("HOLD")
 
     def book(self, snapshot):
+        if not self.enabled:
+            return {'status': 'DISABLED'}
+        if self.resource_lock is None:
+            return self._book_locked(snapshot)
+        # Same external-calendar lock as native remapping, before any claim.
+        # Contention is retryable only here, before any attempted effect.
+        try:
+            with self.resource_lock({name: snapshot[name] for name in _BINDING}) as acquired:
+                if acquired is not True:
+                    return {'status': 'WAIT_RESOURCE_LOCK'}
+                return self._book_locked(snapshot)
+        except Exception:
+            return {'status': 'HOLD'}
+
+    def _book_locked(self, snapshot):
         """One synchronous bounded epoch. Every repeated/uncertain claim holds.
 
         Returns CONFLICT only before either booking claim. A later conflict

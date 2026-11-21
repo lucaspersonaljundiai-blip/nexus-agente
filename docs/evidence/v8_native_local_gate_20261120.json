@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "executed_at": "2026-11-21T01:50:43.059021+00:00",
+  "tests_run": 703,
+  "passed": 609,
+  "skipped": 94,
+  "failures": 0,
+  "errors": 0,
+  "scope": "All locally discovered test_v8*.py cases; imported test classes may be discovered more than once",
+  "postgres_gate_passed": false,
+  "postgres_native_cases_pending": 20,
+  "skipped_reasons": [
+    "Disposable PostgreSQL DSN not configured"
+  ],
+  "error_tests": []
+}

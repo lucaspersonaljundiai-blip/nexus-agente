@@ -1,0 +1,305 @@
+"""Review/apply the two pinned native V8 migrations; PLAN is read-only.
+
+Uses only the existing private owner DSN. No message, provider operation,
+bootstrap, role creation, flag activation, schema repair or automatic retry.
+Both migrations and all preservation/ACL checks share one transaction. An
+uncertain COMMIT is reported explicitly and must never be retried blindly.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from nexus_integrado.nexus_adaptacao.v6_google_write_connection import v7_runtime_grants_allowed
+from . import v8_apply_intake_mode as installed
+from .v6_google_storage_metadata_probe import approved_dsn
+
+
+DATABASE, OWNER, ROOT = installed.DATABASE, installed.OWNER, installed.ROOT
+Denied, require = installed.Denied, installed.require
+SQL_HASHES = {
+    'v8_booking_changes.sql': 'bd976cb3ac57649e8182be02a44ffc7ca00ee137779cec55b5decf2544a3f2c1',
+    'v8_session_briefing.sql': 'e767fa6bd1ad57d0e432d237b80935fc0100b98def924b4a4ad7f74efdfff872',
+}
+# The two audio objects are inspected in the installed, pinned mode schema.
+TABLES = installed.TABLES + installed.NEW_TABLES
+NEW_TABLES = ('v8_booking_current', 'v8_change_operations', 'v8_change_inbox',
+              'v8_change_events', 'v8_change_outbox', 'v8_session_briefings',
+              'v8_session_briefing_deliveries')
+NEW_VIEWS = ('v8_change_receipt_routes',)
+NEW_GRANTS = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
+OFF_FLAGS = ('NEXUS_V8_BOOKING_CHANGES_ENABLED', 'NEXUS_V8_NATIVE_CANCEL_APPROVED',
+             'NEXUS_V8_NATIVE_RESCHEDULE_APPROVED', 'NEXUS_V8_BRIEFING_ENABLED',
+             'NEXUS_V8_NATIVE_SCHEMA_READY', 'NEXUS_V8_INTAKE_MODE_ENABLED')
+NEW_TRIGGERS = {
+    ('v8_booking_current', 'v8_booking_current_guard'): ('v8_booking_current_guard', 31),
+    ('v8_change_operations', 'v8_change_operation_guard'): ('v8_change_operation_guard', 31),
+    ('v8_change_inbox', 'v8_change_inbox_immutable'): ('v8_change_immutable_history', 27),
+    ('v8_change_events', 'v8_change_events_immutable'): ('v8_change_immutable_history', 27),
+    ('v8_change_outbox', 'v8_change_outbox_once'): ('v8_change_outbox_once', 27),
+    ('v8_session_briefings', 'v8_briefing_once'): ('v8_briefing_once', 31),
+    ('v8_session_briefing_deliveries', 'v8_briefing_delivery_immutable'):
+        ('v8_briefing_delivery_immutable', 27),
+}
+FK_TARGETS = {
+    ('v8_booking_current', ('session_id',), 'v8_session_booking_claims', ('session_id',), False, False),
+    ('v8_booking_current', ('session_id','pending_change_id'), 'v8_change_operations', ('session_id','change_id'), True, True),
+    ('v8_booking_current', ('session_id','source_change_id'), 'v8_change_operations', ('session_id','change_id'), True, True),
+    ('v8_change_operations', ('session_id',), 'v8_booking_current', ('session_id',), False, False),
+    ('v8_change_operations', ('session_id','request_event_digest'), 'v8_session_inbox', ('session_id','event_digest'), False, False),
+    ('v8_change_inbox', ('change_id',), 'v8_change_operations', ('change_id',), False, False),
+    ('v8_change_inbox', ('session_id','change_id'), 'v8_change_operations', ('session_id','change_id'), False, False),
+    ('v8_change_inbox', ('session_id','event_digest'), 'v8_session_inbox', ('session_id','event_digest'), False, False),
+    ('v8_change_events', ('change_id',), 'v8_change_operations', ('change_id',), False, False),
+    ('v8_change_events', ('change_id','event_digest'), 'v8_change_inbox', ('change_id','event_digest'), False, False),
+    ('v8_change_outbox', ('change_id',), 'v8_change_operations', ('change_id',), False, False),
+    ('v8_session_briefings', ('session_id',), 'v8_session_booking_claims', ('session_id',), False, False),
+    ('v8_session_briefing_deliveries', ('source_session_id','event_digest'), 'v8_session_inbox', ('session_id','event_digest'), False, False),
+}
+
+
+def migration_bodies(root=ROOT):
+    result = {}
+    for filename, expected in SQL_HASHES.items():
+        source = (Path(root) / 'migrations' / filename).read_bytes()
+        require(hashlib.sha256(source).hexdigest() == expected, 'SQL_HASH_MISMATCH')
+        text = source.decode('utf-8')
+        boundaries = list(re.finditer(r'(?m)^(BEGIN|COMMIT);$', text))
+        require(len(boundaries) == 2 and [m.group(1) for m in boundaries] == ['BEGIN', 'COMMIT'],
+                'SQL_TRANSACTION_WRAPPER_INVALID')
+        first, last = boundaries
+        require(all(not line.strip() or line.lstrip().startswith('--')
+                    for line in text[:first.start()].splitlines())
+                and not text[last.end():].strip(), 'SQL_TRANSACTION_WRAPPER_INVALID')
+        result[filename] = text[first.end():last.start()]
+    return result
+
+
+def function_hashes(bodies):
+    functions = {}
+    for body in bodies.values():
+        for name, source in re.findall(r'CREATE OR REPLACE FUNCTION\s+nexus_v7_test\.([a-z_0-9]+)\(\)'
+                r'.*?\bAS\s*\$\$(.*?)\$\$;', body, re.S):
+            require(name not in functions, 'SQL_FUNCTION_AMBIGUOUS')
+            functions[name] = hashlib.sha256(source.encode()).hexdigest()
+    require(set(functions) == {value[0] for value in NEW_TRIGGERS.values()}, 'SQL_FUNCTIONS_UNEXPECTED')
+    return functions
+
+
+def _new_schema(cur, functions, *, after=False):
+    cur.execute("/* v8-native:objects */ SELECT c.relname,c.relkind,pg_get_userbyid(c.relowner),"
+        "pg_get_userbyid(n.nspowner),c.reloptions,c.relrowsecurity,c.relforcerowsecurity "
+        "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "WHERE n.nspname='nexus_v7_test' AND c.relname=ANY(%s)", (list(NEW_TABLES+NEW_VIEWS),))
+    rows = cur.fetchall()
+    expected = set(NEW_TABLES+NEW_VIEWS) if after else set()
+    require(len(rows) == len(expected) and {row[0] for row in rows} == expected,
+            'NATIVE_SCHEMA_PRESENT_OR_INCOMPLETE')
+    for name, kind, owner, schema_owner, options, rls, forced in rows:
+        require((kind, owner, schema_owner, rls, forced) ==
+                ('v' if name in NEW_VIEWS else 'r', OWNER, OWNER, False, False),
+                'NATIVE_OWNER_KIND_OR_POLICY_MISMATCH')
+        require(options == ['security_barrier=true'] if name in NEW_VIEWS else options is None,
+                'NATIVE_RELATION_OPTIONS_MISMATCH')
+    cur.execute("/* v8-native:functions */ SELECT p.proname,p.pronargs,p.prosecdef,p.proconfig,"
+        "pg_get_userbyid(p.proowner),encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') "
+        "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "WHERE n.nspname='nexus_v7_test' AND p.proname=ANY(%s)", (list(functions),))
+    rows = cur.fetchall()
+    require(len(rows) == (len(functions) if after else 0)
+        and (not after or {row[0] for row in rows} == set(functions)
+             and all((arity, security, config, owner, sha) == (0, False, None, OWNER, functions[name])
+                     for name, arity, security, config, owner, sha in rows)),
+        'NATIVE_FUNCTION_IDENTITY_MISMATCH')
+    if not after:
+        return
+    cur.execute("/* v8-native:triggers */ SELECT c.relname,t.tgname,p.proname,t.tgtype,t.tgenabled,"
+        "t.tgqual IS NULL,t.tgnargs,n.nspname FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
+        "JOIN pg_namespace cn ON cn.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid "
+        "JOIN pg_namespace n ON n.oid=p.pronamespace WHERE cn.nspname='nexus_v7_test' "
+        "AND c.relname=ANY(%s) AND NOT t.tgisinternal", (list(NEW_TABLES),))
+    triggers = {(table, name): (fn, kind, enabled, unqualified, nargs, schema)
+                for table, name, fn, kind, enabled, unqualified, nargs, schema in cur.fetchall()}
+    require(set(triggers) == set(NEW_TRIGGERS) and all(triggers[key][:2] == value
+        and triggers[key][2] in ('O','A') and triggers[key][3:] == (True,0,'nexus_v7_test')
+        for key, value in NEW_TRIGGERS.items()), 'NATIVE_TRIGGERS_MISMATCH')
+    cur.execute("/* v8-native:foreign-keys */ SELECT c.relname,"
+        "ARRAY(SELECT a.attname FROM unnest(k.conkey) WITH ORDINALITY q(num,ord) "
+        "JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=q.num ORDER BY q.ord),"
+        "rc.relname,ARRAY(SELECT a.attname FROM unnest(k.confkey) WITH ORDINALITY q(num,ord) "
+        "JOIN pg_attribute a ON a.attrelid=k.confrelid AND a.attnum=q.num ORDER BY q.ord),"
+        "k.condeferrable,k.condeferred,k.convalidated,rn.nspname,k.confupdtype,k.confdeltype "
+        "FROM pg_constraint k JOIN pg_class c ON c.oid=k.conrelid "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_class rc ON rc.oid=k.confrelid "
+        "JOIN pg_namespace rn ON rn.oid=rc.relnamespace WHERE n.nspname='nexus_v7_test' "
+        "AND c.relname=ANY(%s) AND k.contype='f'", (list(NEW_TABLES),))
+    rows = cur.fetchall()
+    require(len(rows) == len(FK_TARGETS) and all(row[6:] == (True,'nexus_v7_test','a','a') for row in rows)
+        and {(a, tuple(b), c, tuple(d), e, f) for a,b,c,d,e,f,*_ in rows} == FK_TARGETS,
+        'NATIVE_FOREIGN_KEY_MISMATCH')
+    cur.execute("/* v8-native:pending-index */ SELECT i.indisunique,i.indisvalid,i.indisready,"
+        "t.relname,ARRAY(SELECT a.attname FROM unnest(i.indkey) WITH ORDINALITY q(num,ord) "
+        "JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=q.num ORDER BY q.ord),"
+        "pg_get_expr(i.indpred,i.indrelid) FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid "
+        "JOIN pg_class t ON t.oid=i.indrelid "
+        "WHERE c.oid=to_regclass('nexus_v7_test.v8_change_one_pending')")
+    row = cur.fetchone()
+    phases = "ARRAY['APPLIED','REJECTED','CONFLICT','EXPIRED','ABORTED']"
+    require(row is not None and row[:4] == (True,True,True,'v8_change_operations')
+        and row[4] == ['session_id']
+        and installed._flat(row[5]) in {installed._flat('phase <> ALL ('+phases+')'),
+                                      installed._flat('NOT (phase = ANY ('+phases+'))')},
+        'NATIVE_ONE_PENDING_INDEX_MISMATCH')
+
+
+def _fingerprints(cur):
+    results = {}
+    for table in TABLES:
+        cur.execute('/* v8-native:fingerprint:'+table+' */ SELECT count(*),'
+            "encode(sha256(convert_to(COALESCE(string_agg(h,'' ORDER BY h),''),'UTF8')),'hex') "
+            "FROM (SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') h "
+            'FROM nexus_v7_test.'+table+' t) row_hashes')
+        count, sha = cur.fetchone()
+        require(type(count) is int and count >= 0 and type(sha) is str
+                and re.fullmatch('[0-9a-f]{64}', sha) is not None, 'FINGERPRINT_UNAVAILABLE')
+        results[table] = {'rows':count, 'sha256':sha}
+    return results
+
+
+def _runtime_grants(cur):
+    cur.execute("/* v8-native:grants */ SELECT c.relname,p.name FROM pg_class c "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN "
+        "unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p(name) "
+        "WHERE n.nspname='nexus_v7_test' AND c.relkind IN ('r','p','v','m','f') "
+        "AND has_table_privilege('nexus_v6_runtime',c.oid,p.name)")
+    return set(cur.fetchall())
+
+
+def _private_acl(cur, functions):
+    cur.execute("/* v8-native:private-acl */ SELECT count(*) FROM pg_class c "
+        "JOIN pg_namespace n ON n.oid=c.relnamespace "
+        "CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl,acldefault('r',c.relowner))) a "
+        "WHERE n.nspname='nexus_v7_test' AND c.relname=ANY(%s) AND a.grantee<>c.relowner "
+        "AND (a.grantee<>(SELECT oid FROM pg_roles WHERE rolname='nexus_v6_runtime') "
+        "OR a.is_grantable OR a.privilege_type<>'SELECT' OR NOT c.relname=ANY(%s))",
+        (list(NEW_TABLES+NEW_VIEWS), [name for name, _ in NEW_GRANTS]))
+    require(cur.fetchone() == (0,), 'NATIVE_RELATION_GRANTS_UNEXPECTED')
+    cur.execute("/* v8-native:private-functions */ SELECT count(*) FROM pg_proc p "
+        "JOIN pg_namespace n ON n.oid=p.pronamespace "
+        "CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a "
+        "WHERE n.nspname='nexus_v7_test' AND p.proname=ANY(%s) AND a.grantee<>p.proowner",
+        (list(functions),))
+    require(cur.fetchone() == (0,), 'NATIVE_FUNCTION_GRANTS_UNEXPECTED')
+
+
+def _flags_off(env):
+    require(all(type(env.get(flag, '')) is str and env.get(flag, '').strip().upper()
+                in ('','NO','OFF','FALSE','0') for flag in OFF_FLAGS), 'NATIVE_FEATURES_MUST_REMAIN_OFF')
+
+
+def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT):
+    env = os.environ if environ is None else environ
+    report = dict(status='BLOCKED', apply_requested=apply, committed=False,
+        database='v7_disposable' if disposable else DATABASE, sql_sha256=dict(SQL_HASHES),
+        native_effects_enabled=False)
+    conn, commit_started = None, False
+    try:
+        require(type(apply) is bool and type(disposable) is bool, 'EXPLICIT_BOOLEAN_MODE_REQUIRED')
+        _flags_off(env)
+        bodies = migration_bodies(root)
+        functions = function_hashes(bodies)
+        dsn = env.get('NEXUS_CATALOG_DATABASE_URL')
+        require(approved_dsn(dsn) and unquote(urlsplit(dsn).username or '') == OWNER, 'PRIVATE_OWNER_DSN_REQUIRED')
+        if connect is None:
+            import psycopg
+            connect = psycopg.connect
+        tls = parse_qs(urlsplit(dsn).query).get('sslmode', ['require'])[0]
+        options = '-c statement_timeout=15000 -c lock_timeout=2000'
+        if not apply:
+            options += ' -c default_transaction_read_only=on'
+        conn = connect(dsn, dbname=report['database'], autocommit=False, sslmode=tls,
+            require_auth='scram-sha-256', connect_timeout=5, options=options)
+        with conn.cursor() as cur:
+            cur.execute('SET TRANSACTION ISOLATION LEVEL '+
+                ('READ COMMITTED, READ WRITE' if apply else 'REPEATABLE READ, READ ONLY'))
+            cur.execute("SET LOCAL timezone='UTC'")
+            cur.execute('SET LOCAL search_path=pg_catalog')
+            cur.execute("/* v8-native:identity */ SELECT current_database(),current_user,session_user,"
+                "current_setting('transaction_read_only'),to_regprocedure('pg_catalog.sha256(bytea)') IS NOT NULL")
+            require(cur.fetchone() == (report['database'],OWNER,OWNER,'off' if apply else 'on',True),
+                'DATABASE_IDENTITY_OR_TRANSACTION_MISMATCH')
+            if apply:
+                cur.execute('LOCK TABLE '+','.join('nexus_v7_test.'+table for table in TABLES)+' IN ACCESS EXCLUSIVE MODE')
+            installed._schema(cur, after=True)
+            _new_schema(cur, functions)
+            before = _fingerprints(cur)
+            sessions = installed._protected(cur, disposable=disposable)
+            grants = _runtime_grants(cur)
+            require(v7_runtime_grants_allowed(grants) is True
+                and v7_runtime_grants_allowed(grants | NEW_GRANTS) is True,
+                'DEPLOYED_RUNTIME_ACL_INCOMPATIBLE')
+            report.update(before=before, protected_sessions=sessions, runtime_acl_compatible=True)
+            if not apply:
+                report['status'] = 'PLAN_READY'
+            else:
+                _flags_off(env)
+                for body in bodies.values():
+                    cur.execute(body)
+                installed._schema(cur, after=True)
+                _new_schema(cur, functions, after=True)
+                after = _fingerprints(cur)
+                require(after == before, 'EXISTING_ROWS_CHANGED')
+                require(sessions == installed._protected(cur, disposable=disposable), 'PROTECTED_SESSIONS_CHANGED')
+                cur.execute('/* v8-native:new-counts */ '+ ' UNION ALL '.join(
+                    "SELECT '"+table+"',count(*) FROM nexus_v7_test."+table for table in NEW_TABLES))
+                rows = cur.fetchall()
+                require(len(rows) == len(NEW_TABLES) and dict(rows) == {name:0 for name in NEW_TABLES},
+                    'NATIVE_TABLES_NOT_EMPTY')
+                after_grants = _runtime_grants(cur)
+                require(after_grants == grants | NEW_GRANTS and v7_runtime_grants_allowed(after_grants) is True,
+                    'RUNTIME_GRANTS_CHANGED_UNEXPECTEDLY')
+                _private_acl(cur, functions)
+                _flags_off(env)
+                report.update(after=after, existing_rows_preserved=True, new_tables_empty=True)
+        if apply:
+            commit_started = True
+            conn.commit()
+            report.update(status='APPLIED', committed=True)
+        else:
+            conn.rollback()
+    except Denied as exc:
+        report.update(status='BLOCKED', reason=str(exc))
+    except Exception:
+        report.update(status='COMMIT_UNVERIFIED' if commit_started else 'FAILED',
+            reason='DATABASE_RESULT_UNVERIFIED' if commit_started else 'CHECK_OR_DATABASE_ERROR')
+        if commit_started:
+            report['committed'] = None
+    finally:
+        if conn is not None:
+            if report['status'] not in ('APPLIED','PLAN_READY'):
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--apply', action='store_true', help='Apply both pinned migrations in one transaction')
+    parser.add_argument('--disposable', action='store_true', help='Use only the existing v7_disposable database')
+    args = parser.parse_args()
+    report = run(apply=args.apply, disposable=args.disposable)
+    print(json.dumps(report, sort_keys=True), flush=True)
+    return 0 if report['status'] in ('PLAN_READY','APPLIED') else 2
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

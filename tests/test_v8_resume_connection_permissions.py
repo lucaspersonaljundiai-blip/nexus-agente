@@ -258,6 +258,23 @@ class ResumeConnectionPermissionTests(unittest.TestCase):
                     with self.subTest(table=table, permission=permission):
                         self.assert_denied(complete | {(table, permission)})
 
+    def test_native_receipt_reads_are_optional_but_require_the_original_session_group(self):
+        native = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
+        for extra in (native, {('v8_session_briefings', 'SELECT')}, {('v8_change_receipt_routes', 'SELECT')}):
+            self.assert_allowed(LEGACY_GRANTS | SESSION_GRANTS | extra)
+            self.assert_denied(LEGACY_GRANTS | extra)
+
+    def test_native_receipt_access_cannot_grant_effects_or_private_change_evidence(self):
+        complete = LEGACY_GRANTS | SESSION_GRANTS | {
+            ('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
+        for table in ('v8_booking_current', 'v8_change_operations', 'v8_change_inbox',
+                      'v8_change_events', 'v8_change_outbox', 'v8_session_briefing_deliveries',
+                      'v8_session_briefings', 'v8_change_receipt_routes'):
+            for permission in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'):
+                if (table, permission) not in complete:
+                    with self.subTest(table=table, permission=permission):
+                        self.assert_denied(complete | {(table, permission)})
+
 
 if __name__ == '__main__':
     unittest.main()

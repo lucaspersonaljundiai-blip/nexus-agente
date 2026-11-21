@@ -76,6 +76,7 @@ class SessionCoordinator:
             app_secret, digest_key, transport, calendar, clock)
         self.image_authority = image_authority
         self.media = media
+        self.native = None
 
     def snapshot(self):
         value = self.store.snapshot(self.session_id)
@@ -139,6 +140,34 @@ class SessionCoordinator:
 
     def _input(self, row, *, report_intent=False):
         snapshot, now = self.snapshot(), self.clock()
+        if self.native is not None:
+            handled = self.native.intercept(snapshot, row)
+            if handled is not None:
+                if (handled.get('event') is None or handled.get('status') in (
+                        'ORIGINAL_INBOX_REQUIRED','NATIVE_INPUT_UNAVAILABLE','NATIVE_RECEIPT_ROUTE_CONFLICT')
+                        or self.session_id == 'v8s-solo-20261119-a'):
+                    raise SessionHalted('NATIVE_INPUT_EVIDENCE_UNAVAILABLE')
+                state = deepcopy(snapshot['state'])
+                event = handled.get('event')
+                if event is not None and event.get('kind') != 'STATUS':
+                    previous = state.get('last_user_at')
+                    state['last_user_at'] = max(event['timestamp'],
+                        instant(previous) if previous else event['timestamp']).isoformat()
+                transition = self._same(snapshot, state)
+                if (event.get('kind') in ('REQUEST_CANCEL','REQUEST_RESCHEDULE')
+                        and snapshot['phase'] in ('NEEDS_OFFER','OFFERED','SELECTED',
+                            'AWAITING_PROFESSIONAL','APPROVED','NEEDS_REOFFER')
+                        and state.get('booking') is None):
+                    # A fresh withdrawal/change contradicts earlier CREATE
+                    # authority. Persist the stop across ticks and restarts;
+                    # resuming requires a new offer and all three new actions.
+                    state['reason'] = ('PATIENT_CANCELLED_REQUEST' if event['kind']=='REQUEST_CANCEL'
+                                       else 'PATIENT_CHANGED_REQUEST')
+                    state['native_request_event_digest'] = event['event_digest']
+                    transition = dict(phase='NEEDS_REOFFER', generation=snapshot['generation'], state=state)
+                committed = self._commit(snapshot, transition,
+                    event_ref='input:' + row['event_digest'], event_kind='NATIVE_INPUT', inbox=row['event_digest'])
+                return (committed, 'NATIVE_INPUT') if report_intent else committed
         state = deepcopy(snapshot['state'])
         transition, label = self._same(snapshot, state), 'INPUT_IGNORED'
         try:
@@ -291,6 +320,18 @@ class SessionCoordinator:
         requested = current['state'].get('status_event_digest')
         if not requested:
             return
+        if self.native is not None and current['phase'] == 'BOOKED':
+            origin = self.native.origin_loader(self.session_id)
+            if origin is None:
+                raise SessionHalted('CURRENT_BOOKING_ORIGIN_UNAVAILABLE')
+            notice = self.native.status_notice(origin)
+            if notice is None:
+                raise SessionHalted('CURRENT_BOOKING_STATUS_UNAVAILABLE')
+            if current['state'].get('native_booking_notice') != notice:
+                state = deepcopy(current['state'])
+                state['native_booking_notice'] = notice
+                current = self._commit(current, self._same(current, state),
+                    event_ref=_ref('native_status', requested, current['revision']), event_kind='NATIVE_STATUS')
         sent = self._send(current, 'status')
         if sent in ('SENT', 'ALREADY_SENT'):
             self._clear_accepted_status(current, self.store.list_messages(self.session_id, with_presentation=True))
@@ -341,11 +382,12 @@ class SessionCoordinator:
         if timed:
             snapshot = self._commit(snapshot, timed, event_ref=_ref('deadline', snapshot['revision']),
                                     event_kind='DEADLINE')
-        query_seen, progression_seen = False, False
+        query_seen, progression_seen, native_seen = False, False, False
         for row in self.store.pending_inputs(self.session_id, limit=50):
             snapshot, intent = self._input(row, report_intent=True)
             query_seen = query_seen or intent == 'STATUS_QUERY'
             progression_seen = progression_seen or intent == 'USER_CONTINUATION' or intent.startswith('ACTION_')
+            native_seen = native_seen or intent == 'NATIVE_INPUT'
         snapshot = self.snapshot()
         phase, state, now = snapshot['phase'], snapshot['state'], self.clock()
         if not state.get('last_user_at'):
@@ -360,6 +402,8 @@ class SessionCoordinator:
         # work. Prior approvals remain available for a later normal cycle; a
         # genuine continuation/action in the same batch retains its authority.
         if query_seen and not progression_seen:
+            return phase
+        if native_seen and not progression_seen and phase != 'BOOKED':
             return phase
         if phase == 'NEEDS_OFFER':
             if snapshot['generation'] == 0:
@@ -414,6 +458,8 @@ class SessionCoordinator:
                 return self._calendar_wait(current, booked)
         elif phase == 'BOOKED':
             self._send(snapshot, 'confirmed')
+            if self.native is not None:
+                self.native.tick_booking(self.session_id)
         elif phase == 'BOOKING':
             return self._hold(snapshot, 'BOOKING_REQUIRES_REVIEW')
         return self.snapshot()['phase']
@@ -467,6 +513,11 @@ def build_worker(env):
     transport = V6MetaTestTransport(**transport_args)
     coordinator = SessionCoordinator(store=store, session_id=b['session_id'], binding=b,
         app_secret=secret, digest_key=key, transport=transport, calendar=calendar, image_authority=image_authority)
+    from .v8_native_runtime import build_native_workflows, NativeSupervisor
+    native = build_native_workflows(env, binding=b, store=store, provider=provider, calendar=calendar,
+        image_authority=image_authority, transport=transport, app_secret=secret, digest_key=key,
+        connect=lambda: owner_connection(env), base_authority=authority)
+    coordinator.native = native
     if env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES':
         from .v8_intake_store import V8IntakeStore
         from .v8_intake_worker import FreshIntakeCoordinator
@@ -480,10 +531,12 @@ def build_worker(env):
                 audio_authority=audio_authority, transport=transport, binding=b,
                 app_secret=secret, digest_key=key, model_path=model_path, voice_token=token)
             coordinator.media = media
-        return FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
+        worker = FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
             app_secret=secret, digest_key=key, transport=transport,
             session_coordinator=coordinator, image_authority=image_authority, media=media)
-    return coordinator
+    else:
+        worker = coordinator
+    return NativeSupervisor(worker, native) if native is not None else worker
 
 
 def main():

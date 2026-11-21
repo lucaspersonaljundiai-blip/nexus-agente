@@ -329,7 +329,12 @@ def _message_request(session, kind, base):
     elif kind == "renew":
         if phase != "NEEDS_REOFFER":
             raise ValueError()
-        if slot_unavailable_notice:
+        if state.get('reason') in ('PATIENT_CANCELLED_REQUEST','PATIENT_CHANGED_REQUEST'):
+            context['native_request_event_digest'] = _digest(state['native_request_event_digest'])
+            context['reason'] = state['reason']
+            body = ('A escolha anterior foi interrompida. Suas respostas foram preservadas. '
+                    'Se quiser iniciar outra escolha, toque em Ver novos horários.')
+        elif slot_unavailable_notice:
             context["reason"] = state["reason"]
             context["reason_message_version"] = 1
             body = ("O horário escolhido não está mais disponível. Suas respostas foram "
@@ -338,6 +343,28 @@ def _message_request(session, kind, base):
             body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
                     "Quer consultar novos horários?")
         specs = [("RENEW", "", "Ver novos horários")]
+    elif kind == 'status' and phase == 'BOOKED' and state.get('native_booking_notice') is not None:
+        notice = state['native_booking_notice']
+        fields = {'version','origin_sha256','booking_revision','state','starts_at','ends_at','state_sha256'}
+        if (type(notice) is not dict or set(notice) != fields
+                or type(notice['version']) is not int or notice['version'] != 1
+                or type(notice['booking_revision']) is not int or notice['booking_revision'] < 0
+                or notice['state'] not in ('ACTIVE','CANCELLED','PENDING_CHANGE')):
+            raise ValueError('Verified current booking notice required')
+        _digest(notice['origin_sha256']); _digest(notice['state_sha256'])
+        start, end = _utc(notice['starts_at']), _utc(notice['ends_at'])
+        if end-start != timedelta(minutes=30):
+            raise ValueError('Current booking interval required')
+        if notice['state'] == 'CANCELLED':
+            if notice['booking_revision'] == 0:
+                raise ValueError('Cancellation result required')
+            body = 'Agendamento cancelado.'
+        elif notice['state'] == 'PENDING_CHANGE':
+            body = 'Seu pedido de alteração está em verificação. Aguarde a confirmação antes de considerar a mudança concluída.'
+        else:
+            body = ('Agendamento confirmado para ' + start.astimezone(_BRASILIA).strftime('%d/%m/%Y às %H:%M')
+                    + ' (horário de Brasília).')
+        context['native_booking_notice'] = dict(notice)
     elif kind == "confirmed" or (kind == "status" and phase == "BOOKED"):
         body = _confirmed_text(session, state, _options(state))
         context["booking"] = {key: state["booking"][key] for key in (
@@ -366,6 +393,10 @@ def _message_request(session, kind, base):
             raise ValueError()
         body = bodies[phase]
         context["phase"] = phase
+        if phase == 'NEEDS_REOFFER' and state.get('reason') in ('PATIENT_CANCELLED_REQUEST','PATIENT_CHANGED_REQUEST'):
+            context['native_request_event_digest'] = _digest(state['native_request_event_digest'])
+            context['reason'] = state['reason']
+            body = 'A escolha anterior foi interrompida. Envie continuar se quiser consultar novos horários.'
         if phase == "NEEDS_REOFFER" and slot_unavailable_notice:
             context["reason"] = state["reason"]
             context["reason_message_version"] = 1
