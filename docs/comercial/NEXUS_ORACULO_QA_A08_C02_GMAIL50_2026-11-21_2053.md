@@ -1,0 +1,40 @@
+# Oráculo — QA A08 e C02; Gmail #180 e cartão Úrsula — 21/11/2026, ~20h53 BRT
+<!-- ORACULO-QA-A08-C02-GMAIL50-20261121-2053 -->
+
+**Natureza:** pesquisa documental e triagem interna; sem comunicação externa, pagamento, compromisso ou autorização de disparo. Referências canônicas: [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169), [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180) e [matriz 10R+10A+10C](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md). **Nenhum novo ID criado**; 30 fichas não equivalem a 30 pessoas qualificadas, 30 mensagens ou 30 interessados.
+
+## Duas fichas existentes revalidadas em fontes próprias
+
+### A08 — Bellato & Araujo, São Paulo, Tatuapé
+- Fonte própria https://www.bellatoaraujo.com/ apresenta **contabilidade para clínicas odontológicas**, endereço **Rua Tijuco Preto 393, sala 196, Tatuapé, São Paulo/SP**, fixo **(11) 5555-8854** e celular **(11) 91330-1328**. Depoimento em nome da **Kapps Odontologia** publicado pelo próprio escritório é referência **autodeclarada**, não verificação independente de carteira e não autoriza abordar o cliente.
+- Seguido o botão oficial do site até o [WhatsApp empresarial](https://api.whatsapp.com/send?phone=5511913301328): perfil apresentado como **“COMERCIAL Bellato & Araujo”**. A URL institucional inclui texto pré-preenchido de **agendamento de reunião comercial**; não reutilizar esse texto, não simular potencial cliente.
+- O cabeçalho “PARCEIROS” e logos na página **não estabelecem** programa de indicações aberto ao NEXUS, remuneração ou acordo. Não identifiquei interlocutor responsável por pesquisas ou parcerias externas. Ficha A08 permanece reserva, **D0 NÃO ENVIADO**.
+
+### C02 — Gestão VPRO, consultoria para clínicas odontológicas
+- [Página institucional](https://gestaovpro.com.br/) confirma proposta voltada a **dentistas donos de clínicas**, gestão/liderança/vendas e identifica publicamente **Leandro Harada** como idealizador do método. Também lista **Lilian Cierco** e **Evelyn Spinoza** como integrantes da equipe, mas não comprova que qualquer uma dessas pessoas receba propostas externas.
+- [CTA WhatsApp do próprio site](https://api.whatsapp.com/send?phone=5511965776388) confirma o número anunciado **(11) 96577-6388** e texto pré-preenchido de solicitação de informações de venda; não foi enviada mensagem, não foi testada resposta da empresa, e o perfil do destino não exibe nome empresarial identificável na inspeção. **Canal é documental; destinatário interno para pesquisas não é comprovado.**
+- **Alerta de atualidade:** a seção FAQ ainda anuncia uma aula em **22/02/2023**, embora tenha chamadas promocionais como “restam poucas vagas”. Não atribuir atualidade a esse evento nem inferir que o negócio acabou ou que a oferta vigente seja gratuita. O formulário da página pede **nome da clínica, quantidade de cadeiras e faturamento** para contratação; **não preencher** nem se fazer passar por proprietário. Manter C02 como reserva para pesquisa genérica, sem liberar D0.
+
+## Cartão para Úrsula — somente para uso APÓS aprovação nominal
+**WhatsApp A08, rascunho não enviado:** “Olá, equipe Bellato & Araujo! Sou Úrsula, do Projeto NEXUS. Estamos conversando com profissionais que conhecem a rotina administrativa de clínicas odontológicas, especialmente faltas, cancelamentos e horários vagos. Quem poderia responder duas perguntas gerais, sem dados de clientes e sem compromisso comercial?”
+
+**WhatsApp C02, rascunho não enviado:** “Olá, equipe Gestão VPRO! Sou Úrsula, do Projeto NEXUS. Vimos que vocês trabalham com gestão de clínicas odontológicas. Estamos fazendo uma pesquisa breve sobre dificuldades de agenda e recepção. Existe uma pessoa indicada para responder duas perguntas gerais, sem dados de pacientes e sem falar de serviços ou propostas?”
+
+**Se houver aceitação expressa:** (1) Quais dificuldades de agenda e remarcação são mais recorrentes em clínicas, em termos gerais? (2) Por qual canal gestores costumam buscar orientação para melhorar a recepção? Não solicitar lista de clientes, números privados, dados de pacientes ou detalhes contratuais.
+
+**Objeções:** “Agora não” → agradecer e encerrar, marcar SEM FOLLOW-UP; “Não sou a pessoa” → pedir área/canal institucional sem solicitar telefone pessoal; “Quer contratar?” → explicar que é pesquisa voluntária, não aquisição de serviço; “Envie detalhes” → somente resumo genérico com aprovação, sem arquitetura, integrações, propostas de preço ou comissão.
+
+**Ligação, apenas após os portões:** “Olá, sou Úrsula, do Projeto NEXUS. Mandamos uma mensagem de pesquisa pelo WhatsApp em [DATA E HORA REAL]. Vocês teriam um minuto para duas perguntas gerais sobre gestão de agendas odontológicas? Se não for um bom momento, agradeço e encerro.” Não declarar envio se não ocorreu. **D0 = WhatsApp enviado com prova + aprovação individual + linha comercial apropriada; aguardar dois dias úteis completos e ausência de recusa; nova autorização telefônica específica antes de ligar em horário comercial.** Sem D0, o prazo não começa. A ordem de preparação principal continua **A01 Consultiva → R10 Supradente → C01 Odonto Consultoria**; A08 e C02 são suplentes.
+
+## Gmail `nexusia69@gmail.com` — auditoria efetiva desta rodada
+- Busca de **SENT de 28–30/10/2026** retornou 53 envios. Excluídos os três identificados como campanhas paralelas **RD Saúde, FGM e Sicoob**, restaram **50 conversas originais #180**. Leitura em lote **50/50, 52 mensagens, 0 erros, 0 truncamento**.
+- **Resposta humana original:** somente Cantina Jundiaiense, em **05/11/2026**, classe **NEGATIVA HISTÓRICA** (“não temos interesse”), [thread](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a6d6b3a832e7). **Nenhuma resposta humana NOVA.**
+- **Bounces originais:** **Madero**, devolução na mesma thread [#180](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a5ffb38a135b); **Eccho**, devolução em **thread independente** (não visível na leitura apenas das threads SENT), [DSN Eccho](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a18a71147017c21). São **2 falhas técnicas #180**, não recusas humanas nem interessados. Consulta de DSNs em outubro também encontrou dezenas de devoluções de **outra campanha de clínicas**: não agregar à #180.
+- 14 envios adicionais de **12–21/11**, analisados como **campanhas complementares NEXUS**, resultaram em **14/14 threads, 15 mensagens**, sem nova resposta humana; o único retorno foi **bounce Ommed** em 15/11, [thread](https://mail.google.com/mail/u/?authuser=nexusia69%40gmail.com#all/1a1de75cad93cbe6). Os cinco envios de 19–21/11 para **SDI, Ivoclar, W&H, VOCO e COLTENE** pertencem **fora da coorte original 50**.
+- Varredura `in:anywhere -in:sent after:2026/11/20` (inclusive spam/trash) retornou **14 recebimentos**, todos **13 notificações automáticas 99Freelas e 1 informativo Ollama**; não há resposta humana comercial nova. Nenhum e-mail foi enviado ou respondido nesta rodada.
+- **Atenção:** SENT não prova entrega; números referentes à campanha de clínicas, às 50 originais e às 14 complementares não são intercambiáveis. Não publicar comentário repetitivo na #180 por ausência de novidade.
+
+## Resultado, bloqueios e próximos passos
+**Executado:** duas revalidações de fontes oficiais com inspeção de CTAs, alerta de conteúdo promocional 2023, cartão operacional Úrsula, auditoria 50/50 e 14/14. **Não executado:** contato/WhatsApp, ligação, envio de e-mail, gastos, solicitação de parceria, prospecção a clientes de terceiros ou teste de entrega. Nenhum agente independente alegado.
+
+**Bloqueios:** linha comercial NEXUS e autorizações individuais; decisor/interlocutor de parcerias não confirmado; formularios são para contratação; nenhum evento D0 comprovado. **Próximo:** validar canal e interlocutor da fila principal e revisitar suplentes apenas quando solicitado; não reenviar por silêncio nem expor dados internos NEXUS.
