@@ -1,0 +1,261 @@
+{
+  "scope": "Clínica fictícia Lucas — Odontologia; existing isolated test infrastructure",
+  "status": "DEPLOYED_AND_READ_ONLY_AUDIT_PASSED",
+  "source_commit": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+  "deployments": {
+    "worker": {
+      "commit": {
+        "createdAt": "2026-11-21T00:19:13Z",
+        "id": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+        "message": "ops(v8): record real PostgreSQL gate and guarded mode migration\n\nComplete the isolated 13/13 PostgreSQL gate against the verified source without provider calls. Stage the reviewed explicit migration runner and its 12 tests. Record the single successful operational test-database migration after compatibility ab97f02 became live on both Render services; row counts and hashes across all ten existing V8 tables and both protected sessions remained identical.\n\nThe full voice feature remains disabled. GeraMaker access and the voice sample are deferred at Lucas's request. This commit records the completed migration and prepares the schema-dependent code release; live deployment is verified separately."
+      },
+      "createdAt": "2026-11-21T00:19:35.449955Z",
+      "finishedAt": "2026-11-21T00:20:09.728199Z",
+      "id": "dep-dc0e75qjnfac73bb9mh0",
+      "startedAt": "2026-11-21T00:19:35.447955Z",
+      "status": "live",
+      "trigger": "api",
+      "updatedAt": "2026-11-21T00:20:09.728382Z"
+    },
+    "receiver": {
+      "commit": {
+        "createdAt": "2026-11-21T00:19:13Z",
+        "id": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+        "message": "ops(v8): record real PostgreSQL gate and guarded mode migration\n\nComplete the isolated 13/13 PostgreSQL gate against the verified source without provider calls. Stage the reviewed explicit migration runner and its 12 tests. Record the single successful operational test-database migration after compatibility ab97f02 became live on both Render services; row counts and hashes across all ten existing V8 tables and both protected sessions remained identical.\n\nThe full voice feature remains disabled. GeraMaker access and the voice sample are deferred at Lucas's request. This commit records the completed migration and prepares the schema-dependent code release; live deployment is verified separately."
+      },
+      "createdAt": "2026-11-21T00:19:40.966414Z",
+      "finishedAt": "2026-11-21T00:20:20.354926Z",
+      "id": "dep-dc0e773l550s73cro9p0",
+      "startedAt": "2026-11-21T00:19:40.942089Z",
+      "status": "live",
+      "trigger": "api",
+      "updatedAt": "2026-11-21T00:20:51.012925Z"
+    }
+  },
+  "postdeploy_audit": {
+    "booking_claims": {
+      "CONFIRMED": 1
+    },
+    "database_writes": 0,
+    "enabled_flags": {
+      "NEXUS_V8_FRESH_INTAKE_ENABLED": true,
+      "NEXUS_V8_INTAKE_MODE_ENABLED": false,
+      "NEXUS_V8_SESSION_IMAGE_ENABLED": true,
+      "NEXUS_V8_SESSION_SELF_REVIEW_APPROVED": true,
+      "NEXUS_V8_SESSION_WORKER_ENABLED": true
+    },
+    "epochs": {
+      "CLOSED": 3
+    },
+    "intakes": [
+      {
+        "protocol_version": 1,
+        "revision": 8,
+        "stage": "COMPLETE"
+      }
+    ],
+    "new_table_counts": {
+      "audio": 0,
+      "voice": 0
+    },
+    "observed_at_utc": "2026-11-21T00:22:18.153862+00:00",
+    "outbox_states": {
+      "v8_intake_audio_outbox": {},
+      "v8_intake_outbox": {
+        "ACCEPTED": 7
+      },
+      "v8_session_outbox": {
+        "ACCEPTED": 11
+      }
+    },
+    "protected_sessions": [
+      {
+        "generation": 1,
+        "phase": "BOOKED",
+        "revision": 12,
+        "session": "previous"
+      },
+      {
+        "generation": 1,
+        "phase": "NEEDS_REOFFER",
+        "revision": 2,
+        "session": "current"
+      }
+    ],
+    "provider_calls": 0,
+    "runtime_new_table_access": {
+      "audio_insert": false,
+      "audio_select": true,
+      "voice_select": false
+    },
+    "schema_verified": true,
+    "session_modes": [
+      {
+        "audio_enabled": false,
+        "origin_kind": "LEGACY_ADOPTION",
+        "session": "previous"
+      },
+      {
+        "audio_enabled": false,
+        "origin_kind": "FRESH_INTAKE",
+        "session": "current"
+      }
+    ],
+    "source_commit": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+    "status": "READ_ONLY_CHECK_COMPLETE",
+    "table_fingerprints": {
+      "v8_intake_events": {
+        "rows": 32,
+        "sha256": "95605367f7afef89d6bfc771243a038014bbe8fe6b58bb620ea309efa94ca4c3"
+      },
+      "v8_intake_inbox": {
+        "rows": 23,
+        "sha256": "f5addfd45982b83ce876145556ea3eafbf4824c63b0387187e7581bd1a7894d4"
+      },
+      "v8_intake_outbox": {
+        "rows": 7,
+        "sha256": "bfa9f5a88e95d7f92d0c1b492927500ea4d6a4a704dd9c0a2f35d1e1ffd66a61"
+      },
+      "v8_intake_states": {
+        "rows": 1,
+        "sha256": "073805c60febd9cf58a0754452913cb0c9654bc117d98e82a1976c690862d0e3"
+      },
+      "v8_session_booking_claims": {
+        "rows": 1,
+        "sha256": "61a1174c384b545128c6016f15506184e73250c3a4e56ef41833cd536f0f62bd"
+      },
+      "v8_session_epochs": {
+        "rows": 3,
+        "sha256": "96932e102e0aa00ccac65c2792953210843468f91a4210a188fb12937529dc98"
+      },
+      "v8_session_events": {
+        "rows": 56,
+        "sha256": "d9a01c756126a33b928067958f1af82b2ab1990c5d01118366e2291347716ce5"
+      },
+      "v8_session_inbox": {
+        "rows": 28,
+        "sha256": "225b36c50c01a9f85154c31d5ee5dcde77b6b4e1e2fc46879410e893f24aee49"
+      },
+      "v8_session_outbox": {
+        "rows": 11,
+        "sha256": "14f6f18e3452664e7ea7ba775e592d7d4b4a3932c02e3c5cf9a16256f8f57111"
+      },
+      "v8_session_sessions": {
+        "rows": 2,
+        "sha256": "bbf85c3a1153490ef5ecb7ea9e1a619ac18e5969e425235a6c8ff8a56e87b7f2"
+      }
+    }
+  },
+  "migration_fingerprints_equal_postdeploy": true,
+  "worker_new_instance": "nkwhj",
+  "worker_observed_logs": [
+    {
+      "id": "024d03f5-ab4f-4589-bd22-a1159f8662f1",
+      "labels": [
+        {
+          "name": "resource",
+          "value": "srv-dbrclc56e07s73b94ceg"
+        },
+        {
+          "name": "instance",
+          "value": "srv-dbrclc56e07s73b94ceg-nkwhj"
+        },
+        {
+          "name": "level",
+          "value": "info"
+        },
+        {
+          "name": "type",
+          "value": "app"
+        }
+      ],
+      "message": "V8_SESSION_NEEDS_REOFFER",
+      "timestamp": "2026-11-21T00:22:04.551440972Z"
+    },
+    {
+      "id": "63a097b8-6da6-453e-ba5a-db33389a22a2",
+      "labels": [
+        {
+          "name": "resource",
+          "value": "srv-dbrclc56e07s73b94ceg"
+        },
+        {
+          "name": "instance",
+          "value": "srv-dbrclc56e07s73b94ceg-nkwhj"
+        },
+        {
+          "name": "level",
+          "value": "info"
+        },
+        {
+          "name": "type",
+          "value": "app"
+        }
+      ],
+      "message": "V8_SESSION_OTHER_WORKER_ACTIVE",
+      "timestamp": "2026-11-21T00:22:06.652881011Z"
+    },
+    {
+      "id": "e1a5e003-d8ff-49f9-8cda-8610a7aee83d",
+      "labels": [
+        {
+          "name": "resource",
+          "value": "srv-dbrclc56e07s73b94ceg"
+        },
+        {
+          "name": "instance",
+          "value": "srv-dbrclc56e07s73b94ceg-nkwhj"
+        },
+        {
+          "name": "level",
+          "value": "info"
+        },
+        {
+          "name": "type",
+          "value": "app"
+        }
+      ],
+      "message": "V8_SESSION_NEEDS_REOFFER",
+      "timestamp": "2026-11-21T00:22:10.564711633Z"
+    }
+  ],
+  "previous_worker_observed_stop": [
+    {
+      "id": "8b63ff28-dea8-4259-a317-843bf5e31a5d",
+      "labels": [
+        {
+          "name": "resource",
+          "value": "srv-dbrclc56e07s73b94ceg"
+        },
+        {
+          "name": "instance",
+          "value": "srv-dbrclc56e07s73b94ceg-ptmm7"
+        },
+        {
+          "name": "level",
+          "value": "info"
+        },
+        {
+          "name": "type",
+          "value": "app"
+        }
+      ],
+      "message": "V8_SESSION_SUPERVISOR_STOPPED",
+      "timestamp": "2026-11-21T00:22:08.252165102Z"
+    }
+  ],
+  "startup_error_query": {
+    "hasMore": false,
+    "logs": [],
+    "nextEndTime": "2026-11-21T00:20:52.871818682Z",
+    "nextStartTime": "2026-11-21T00:19:35Z"
+  },
+  "audit_execution_note": "The first temporary read-only audit command had a Python syntax error before execution. It was corrected without any database action; the completed read-only audit is recorded above. The migration APPLY was performed only once.",
+  "limitations": [
+    "Full voice and initial mode selection remain disabled",
+    "No fresh signed WhatsApp callback or patient action was fabricated or sent",
+    "No new booking was created",
+    "This deployment does not authorize production patients",
+    "GeraMaker account access and voice sample deferred by the user"
+  ]
+}

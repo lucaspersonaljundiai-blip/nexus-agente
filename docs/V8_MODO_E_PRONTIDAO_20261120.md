@@ -2,12 +2,16 @@
 
 ## Estado desta entrega
 
-**A correção da abertura está implementada e validada em testes locais e no
-PostgreSQL isolado. A migração do banco de teste foi aplicada e preservou os
-registros existentes. A publicação da versão completa está EM ANDAMENTO;
-a operação com pacientes reais ainda não está liberada.** O gate de banco
-passou em 20/11/2026, às 21h09 de Brasília. A migração foi conferida às 21h18.
-O modo de voz completo continua desativado.
+**A versão validada está publicada nos dois serviços, e a migração do banco
+de teste preservou todos os registros conferidos. A operação com pacientes
+reais ainda não está liberada.** O gate PostgreSQL passou em 20/11/2026, às
+21h09 de Brasília; a migração foi conferida às 21h18 e a auditoria após a
+publicação, às 21h22. Os dois serviços estão LIVE no commit
+`bd59c891ba2e45312d3ff4f35720a52768a1789f`.
+
+O modo de voz completo e a escolha inicial de formato V2 continuam
+desativados. O atendimento já concluído permanece V1, sem reinício nem
+inserção retroativa da pergunta sobre áudio ou texto.
 
 Como referência histórica, em 20/11/2026, às 19h47 de Brasília, os dois
 serviços Render estavam LIVE no commit
@@ -25,8 +29,8 @@ não são condição para continuar esta demonstração.
 O texto da nova abertura V2 identifica a NIA como assistente virtual da
 Clínica fictícia Lucas e pergunta o formato de atendimento antes do motivo
 da consulta. A imagem e o áudio original aprovado permanecem os mesmos.
-Essa identificação está preparada no código; a nova versão ainda depende
-das validações e integrações registradas abaixo para entrar em funcionamento.
+Essa identificação está no código publicado, mas a ativação de novos
+questionários V2 ainda depende da prontidão de voz registrada abaixo.
 Após a identificação odontológica, **90 testes focados passaram**, incluindo
 protocolo antigo, escolha de formato, questionário por voz e autoridade dos
 áudios aprovados. Não houve envio ou implantação nessa validação local.
@@ -92,10 +96,10 @@ permite verificar uma etapa, não libera sozinha o atendimento inteiro por voz.
 Nenhum crédito foi gasto, arquivo de áudio alterado ou mensagem enviada nesta
 tentativa. O catálogo de narrações aprovadas continua inalterado.
 
-**Prioridade atual:** Lucas pediu “Continue depois a gente vê isso”. O acesso
-ao fornecedor e a amostra de voz ficam adiados. A continuação se concentra
-na validação PostgreSQL e na preparação da atualização compatível; não depende
-de Lucas enviar o MP3 nesta etapa. O modo de voz completo permanece desativado.
+**Prioridade definida por Lucas:** “Continue depois a gente vê isso”. O acesso
+ao fornecedor e a amostra de voz ficam adiados. A validação PostgreSQL, a
+migração compatível e a publicação avançaram sem depender de um MP3 enviado
+por Lucas. O modo de voz completo permanece desativado.
 
 ### Clínica e atendimento real
 
@@ -192,11 +196,43 @@ O runner não executa automaticamente na inicialização e não repete um commit
 com resultado incerto. A aplicação usou a conexão privada já existente;
 nenhum acesso externo ao PostgreSQL foi aberto.
 
-**Rollout: EM ANDAMENTO.** Falta publicar e conferir a versão dependente do
-novo schema nos dois serviços. `NEXUS_V8_INTAKE_MODE_ENABLED` permanece
-desativado; o adiamento do GeraMaker e as limitações de voz e operação real
-permanecem. Uma eventual reversão de código deve usar a revisão de
-compatibilidade, pois o verificador antigo rejeita a leitura da nova tabela.
+### Publicação e auditoria concluídas — 20/11/2026, 21h22 de Brasília
+
+**Rollout técnico concluído.** O worker e o receptor estão LIVE em
+`bd59c891ba2e45312d3ff4f35720a52768a1789f`, desde 21h20. A nova instância do
+worker registrou `V8_SESSION_NEEDS_REOFFER`. A instância anterior registrou
+`V8_SESSION_SUPERVISOR_STOPPED` às 21h22; a exclusão entre workers permaneceu
+ativa durante a sobreposição da publicação.
+
+A auditoria executada na nova instância, em transação somente de leitura,
+conferiu o schema instalado e repetiu os fingerprints das dez tabelas: todos
+continuam iguais aos anteriores à migração. O intake está `COMPLETE`, V1,
+revisão 8. A sessão anterior continua `BOOKED`, revisão 12; a atual continua
+`NEEDS_REOFFER`, revisão 2. Ambas conservam a geração 1 e `audio_enabled=false`.
+Há um único claim `CONFIRMED` e os três ciclos de execução estão `CLOSED`.
+
+Os diários conservam 7 saídas de intake e 11 de sessão, todas `ACCEPTED`, sem
+novas saídas `ATTEMPTED` ou `UNKNOWN`. As tabelas de áudio e voz continuam
+vazias. O runtime tem apenas o novo `SELECT` na tabela de áudios, sem `INSERT`
+nela nem `SELECT` na tabela de provas de voz. As flags de sessão, imagem e
+intake fresco permanecem ativas, e `NEXUS_V8_INTAKE_MODE_ENABLED` permanece
+desativado. A consulta dos logs de inicialização não encontrou os estados de
+erro de configuração, reconexão de banco, revisão privada ou áudio indisponível.
+
+Evidência: `docs/evidence/v8_mode_rollout_20261120.json`. A conferência não
+produziu chamadas a provedores nem escritas no banco. Não houve novo teste
+físico de callback do WhatsApp: a próxima mensagem real deve confirmar esse
+caminho, sem fabricar eventos para obter um resultado positivo.
+
+O próximo avanço do teste de agendamento depende de uma ação real de Lucas
+no WhatsApp para renovar os horários. Seleção, confirmação e aprovação do
+profissional de teste continuam separadas e precisam de suas próprias ações.
+Essa etapa não depende de retomar o login do GeraMaker.
+
+Uma eventual reversão de código deve usar a revisão de compatibilidade
+`ab97f021dc84e1ff935f82121b8ba3f3504f57a2`, pois o verificador antigo rejeita
+a leitura da nova tabela. Não apagar o schema nem repetir as migrações para
+desfazer uma publicação.
 
 ## Ordem obrigatória de implantação
 
