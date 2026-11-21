@@ -1,6 +1,6 @@
 # NEXUS — cancelamento, remarcação e resumo profissional nativos
 
-**Estado em 20/11/2026, horário de Brasília:** implementação e revisão local concluídas; validação PostgreSQL pendente por bloqueio de aprovação automática. Esta etapa não colocou as funções novas em uso no Render.
+**Estado em 21/11/2026, horário de Brasília:** Lucas autorizou a transferência do pacote ao terminal privado do Render e os 20 testes no banco descartável. A conferência do pacote e da versão publicada foi concluída. A execução PostgreSQL continua pendente porque o navegador passou a exigir login no Render; a recuperação do acesso ainda não foi confirmada. Esta etapa não colocou as funções novas em uso no Render.
 
 ## Entrega preparada
 
@@ -31,9 +31,19 @@ O gate nativo preparado contém **20 casos PostgreSQL sequenciais**: 6 de origem
 
 O pacote exige o baseline implantado `bd59c891ba2e45312d3ff4f35720a52768a1789f`, verifica cada arquivo por hash e executa em diretório temporário isolado. SHA256 do pacote congelado: `bb3ae60f6b89c89dd57886edb08150401dc132de86a3d8865ed3e263569da6b3`.
 
-Registros: `docs/evidence/v8_native_local_gate_20261120.json` e `docs/evidence/v8_native_pg_blocked_20261120.json`.
+Registros anteriores: `docs/evidence/v8_native_local_gate_20261120.json` e `docs/evidence/v8_native_pg_blocked_20261120.json`. A retomada autorizada está registrada em `docs/evidence/v8_native_pg_preflight_20261121.json` e `docs/evidence/v8_native_pg_access_20261121.json`.
 
-## Bloqueio observado
+## Retomada autorizada — 21/11/2026
+
+Lucas respondeu **“Sim”** à autorização específica para enviar o pacote de código e testes do Nexus ao terminal privado do serviço no Render e executar os 20 casos exclusivamente em `v7_disposable`. Essa autorização permanece válida; não é necessário solicitá-la novamente para a mesma ação e o mesmo destino.
+
+A conferência independente comparou **57 arquivos de código, testes e migrações** com os hashes do manifesto congelado e com os blobs da versão candidata `390874afc2f8d52d592b0c692cd0ef05e9419129`: todos correspondem, sem divergências. O pacote e o manifesto conservaram seus SHA-256 originais. Os dois serviços continuam LIVE no baseline `bd59c891ba2e45312d3ff4f35720a52768a1789f`, com implantação automática desligada.
+
+O navegador desta retomada não conservou a aba autenticada. Abrir o endereço do mesmo terminal privado redirecionou para o login do Render. A alternativa pelo navegador conectado informou que não havia contexto de navegador disponível; a conexão Render instalada permite consultas, mas não oferece execução genérica no terminal. A solicitação de autenticação ficou aguardando interação e foi interrompida após 191 segundos sem confirmar o acesso. Isso não comprova rejeição de senha ou falha da conta.
+
+**Nesta retomada: nenhum pacote enviado e zero dos 20 testes PostgreSQL executados.** O banco operacional, as permissões e as configurações dos serviços não foram alterados. O pacote preparado permanece disponível para retomar após recuperar o acesso.
+
+## Bloqueio anterior — registro histórico
 
 A revisão automática de aprovação rejeitou o primeiro envio do pacote de código privado ao Render Web Shell por não reconhecer autorização explícita do usuário para transferir esse código para esse destino. Somente uma pasta temporária privada e um arquivo vazio foram criados. Nenhum payload foi colado, nenhum teste PostgreSQL foi executado e não houve migração, alteração de role ou deploy.
 
@@ -41,8 +51,10 @@ A alternativa local foi pesquisada e tentada pelo gerenciador de pacotes oficial
 
 ## Próxima etapa concreta
 
-Obter autorização explícita para transferir o pacote de código e testes do Nexus ao terminal privado do serviço Nexus no Render, exclusivamente para o gate no banco descartável `v7_disposable`. Após essa autorização, executar o pacote congelado, corrigir qualquer falha real encontrada e registrar o resultado antes de instalar ou ativar as funções novas.
+Concluir o login no Render no navegador desta tarefa e recuperar o terminal do serviço Nexus. Retomar o mesmo pacote congelado: observar se a pasta temporária anterior ainda existe, conferir o baseline, completar o envio, validar os hashes e executar os 20 testes exclusivamente em `v7_disposable`. Corrigir qualquer falha real encontrada e registrar o resultado antes de instalar ou ativar as funções novas. Nenhuma autorização adicional para essa transferência e esse gate é necessária.
 
 O runner `scripts/v8_apply_native_workflows.py` também está preparado e testado localmente: PLAN somente leitura por padrão, duas migrações fixadas por hash, um único commit, preservação integral de 12 tabelas existentes e somente dois SELECTs adicionais para roteamento de recibos. Ainda não foi executado no banco.
+
+Antes de uma instalação operacional posterior, conferir novamente os prazos e o estado da sessão de teste. O consentimento Calendar registrado até 21/11 às 08h07 de Brasília já venceu; o prazo distinto da sessão promovida é 09h24min38s. O runner atualmente espera `NEEDS_REOFFER`. Se a expiração legítima já tiver sido persistida como `EXPIRED`, revisar esse baseline com evidência, preservando o histórico. Esses prazos não impedem o gate descartável, que usa fixtures novas; não justificam renovar a sessão ou o consentimento para executar os testes.
 
 O modo de voz e a integração GeraMaker continuam adiados conforme a orientação de Lucas. Não há novos serviços pagos, alterações de firewall ou ampliação de privilégios do banco operacional nesta etapa.

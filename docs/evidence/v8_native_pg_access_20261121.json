@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-11-21T11:53:16.337517+00:00",
+  "phase": "native_pg_gate_access_resume",
+  "status": "AWAITING_RENDER_AUTHENTICATION",
+  "reason_code": "AUTH_REQUEST_INTERRUPTED_WITHOUT_RESULT",
+  "authorization": {
+    "private_bundle_transfer_to_render": true,
+    "disposable_database_tests": true,
+    "target_dbname": "v7_disposable",
+    "reapproval_required": false
+  },
+  "browser": {
+    "id": "cdp",
+    "tab_id": "1",
+    "title": "Render Dashboard",
+    "current_url": "https://dashboard.render.com/login-next?next=%2Fworker%2Fsrv-dbrclc56e07s73b94ceg%2Fshell",
+    "observed_state": "LOGIN_FORM",
+    "terminal_access_observed": false,
+    "mark": "HANDOFF",
+    "manual_takeover_requested": false,
+    "completion_badge_emitted": true
+  },
+  "authentication": {
+    "requested": true,
+    "result_received": false,
+    "interrupted_after_seconds": 191.2,
+    "tool_call_active": false,
+    "decline_observed": false,
+    "success_observed": false,
+    "request_retried": false,
+    "pending_secure_dialog_state": "UNKNOWN_AFTER_INTERRUPTION",
+    "user_action_needed": "Complete Render sign-in in the shared browser session; no password or credential should be sent in chat."
+  },
+  "fallbacks": {
+    "connected_browser_plugin": "UNAVAILABLE_ORIGINATING_BROWSER_CONTEXT_REQUIRED",
+    "render_connector_shell_execution": "NOT_SUPPORTED",
+    "render_connector_database_queries": "READ_ONLY"
+  },
+  "counts_this_resumption": {
+    "bundle_upload_commands_executed": 0,
+    "bundle_bytes_uploaded": 0,
+    "postgres_calls": 0,
+    "whatsapp_calls": 0,
+    "calendar_calls": 0,
+    "provider_effect_calls": 0,
+    "tests_expected": 20,
+    "tests_run": 0,
+    "tests_passed": 0,
+    "tests_failed": 0,
+    "tests_pending": 20
+  },
+  "expected_classes": {
+    "tests.test_v8_booking_origin_pg.BookingOriginPgTests": 6,
+    "tests.test_v8_session_briefing_pg.NativeBriefingPgTests": 8,
+    "tests.test_v8_booking_change_pg.BookingChangePgTests": 6
+  },
+  "previous_remote_setup": {
+    "path": "/tmp/nexus-native-pg-bb3ae60f6b89",
+    "last_observed_state": "DIRECTORY_WITH_EMPTY_OVERLAY_B64",
+    "reverified_this_resumption": false,
+    "payload_previously_transferred": false
+  },
+  "frozen_artifacts": {
+    "gate_overlay.tar.xz": {
+      "exists": true,
+      "sha256": "bb3ae60f6b89c89dd57886edb08150401dc132de86a3d8865ed3e263569da6b3",
+      "bytes": 81500
+    },
+    "gate_manifest.json": {
+      "exists": true,
+      "sha256": "e94e9d60e1c3192a0912fa51d7e71f507dd57323776e2da4c70a02a012b7b53f",
+      "bytes": 9439
+    }
+  },
+  "expected_baseline_commit": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+  "candidate_commit": "390874afc2f8d52d592b0c692cd0ef05e9419129",
+  "operational_changes": {
+    "production_database_writes": 0,
+    "deployments": 0,
+    "feature_flag_changes": 0,
+    "source_bundle_changes": 0
+  },
+  "notes": [
+    "This records an interrupted authentication request, not a failed login or a user refusal.",
+    "Only tab preservation was performed after interruption. No new authentication attempt was started.",
+    "The existing transfer approval remains valid. The current blocker is access."
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "verified_at_utc": "2026-11-21T11:45:54.213Z",
+  "authorization": {
+    "user_response": "Sim",
+    "authorized_action": "Transfer the prepared Nexus code/test package to the private Render terminal and execute the 20 tests exclusively in v7_disposable.",
+    "destination": "https://dashboard.render.com/worker/srv-dbrclc56e07s73b94ceg/shell"
+  },
+  "mapping": {
+    "candidate_commit": "390874afc2f8d52d592b0c692cd0ef05e9419129",
+    "tree_sha": "22f72940f3dcdccd16aa946c2eba7999eb31d364",
+    "truncated": false,
+    "source_files": 57,
+    "manifest_matched": 57,
+    "published_blob_matched": 57,
+    "mismatches": []
+  },
+  "render": {
+    "worker": {
+      "service_id": "srv-dbrclc56e07s73b94ceg",
+      "auto_deploy": "no",
+      "auto_deploy_trigger": "off",
+      "branch": "work/v8-stabilization-20261119"
+    },
+    "receiver": {
+      "service_id": "srv-dbt3p661egvs73fb8q7g",
+      "auto_deploy": "no",
+      "auto_deploy_trigger": "off",
+      "branch": "work/v8-stabilization-20261119"
+    },
+    "worker_deploy": {
+      "deployment_id": "dep-dc0e75qjnfac73bb9mh0",
+      "commit": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+      "status": "live"
+    },
+    "receiver_deploy": {
+      "deployment_id": "dep-dc0e773l550s73cro9p0",
+      "commit": "bd59c891ba2e45312d3ff4f35720a52768a1789f",
+      "status": "live"
+    }
+  },
+  "scope": {
+    "operational_database_mutations": false,
+    "service_deployment": false,
+    "provider_calls": false,
+    "voice_release": false
+  }
+}
+
