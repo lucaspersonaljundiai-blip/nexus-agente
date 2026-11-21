@@ -1,0 +1,82 @@
+{
+  "status": "PASSED",
+  "timestamp_utc": "2026-11-21T00:09:24.551905+00:00",
+  "database": "v7_disposable",
+  "source_commit_expected": "37bf709a0b6aedc79ce25b90074d959c6229d670",
+  "manifest_sha256": "e2906fd6adf1df247af74d820645083918030f730d03654eadfd8ddc4cdecae8",
+  "expected_tests": 13,
+  "tests_run": 13,
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "outcomes": [
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_database_identity_history_and_receipts_cannot_be_rewritten",
+      "status": "PASSED",
+      "seconds": 20.897
+    },
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_full_signed_questionnaire_promotes_fresh_and_copies_no_old_effects",
+      "status": "PASSED",
+      "seconds": 23.007
+    },
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_invalid_chain_or_incomplete_intake_cannot_be_promoted",
+      "status": "PASSED",
+      "seconds": 17.39
+    },
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_new_solo_preserves_exact_old_booked_session_legacy_rows_and_receipts",
+      "status": "PASSED",
+      "seconds": 38.004
+    },
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_preparation_is_empty_and_idempotent_and_blocks_a_second_active_solo",
+      "status": "PASSED",
+      "seconds": 3.397
+    },
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_received_status_keeps_the_accepted_prompt_valid_and_once_only",
+      "status": "PASSED",
+      "seconds": 4.205
+    },
+    {
+      "test": "tests.test_v8_intake_store.FreshIntakeStorePgTests.test_runtime_can_only_select_and_enqueue_raw_not_transition_or_promote",
+      "status": "PASSED",
+      "seconds": 2.896
+    },
+    {
+      "test": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_audio_receipts_are_single_attempt_and_route_both_parent_scopes",
+      "status": "PASSED",
+      "seconds": 23.109
+    },
+    {
+      "test": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_migration_reapplication_preserves_legacy_and_versioned_state",
+      "status": "PASSED",
+      "seconds": 4.186
+    },
+    {
+      "test": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_new_version_requires_mode_and_preserves_the_selected_format",
+      "status": "PASSED",
+      "seconds": 5.503
+    },
+    {
+      "test": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_owner_promotion_keeps_text_choice_false",
+      "status": "PASSED",
+      "seconds": 18.398
+    },
+    {
+      "test": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_owner_promotion_persists_audio_choice_without_rewriting_complete_intake",
+      "status": "PASSED",
+      "seconds": 24.799
+    },
+    {
+      "test": "tests.test_v8_intake_mode_pg.FreshIntakeModePgTests.test_voice_proof_is_owner_only_immutable_and_references_an_inbox_event",
+      "status": "PASSED",
+      "seconds": 2.502
+    }
+  ],
+  "provider_calls": 0,
+  "production_database_used": false,
+  "role_creation_performed": false
+}

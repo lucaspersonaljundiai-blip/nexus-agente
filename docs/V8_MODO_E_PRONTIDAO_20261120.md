@@ -2,14 +2,17 @@
 
 ## Estado desta entrega
 
-**A correção da abertura está implementada e validada em testes locais. A
-operação com pacientes reais ainda não está liberada.** O serviço publicado
-permanece no teste solo anterior; esta entrega não cria um novo atendimento,
-não altera os atendimentos existentes e não envia mensagens.
+**A correção da abertura está implementada e validada em testes locais e no
+PostgreSQL isolado. A migração do banco de teste foi aplicada e preservou os
+registros existentes. A publicação da versão completa está EM ANDAMENTO;
+a operação com pacientes reais ainda não está liberada.** O gate de banco
+passou em 20/11/2026, às 21h09 de Brasília. A migração foi conferida às 21h18.
+O modo de voz completo continua desativado.
 
-Em 20/11/2026, às 19h47 de Brasília, os dois serviços Render continuavam LIVE
-no commit `f6be6a04e6bcce5a8b2479b1775ca2532228de08`. O registro mais recente do
-worker indicava `NEEDS_REOFFER`: o teste atual aguarda nova oferta de horários.
+Como referência histórica, em 20/11/2026, às 19h47 de Brasília, os dois
+serviços Render estavam LIVE no commit
+`f6be6a04e6bcce5a8b2479b1775ca2532228de08`. O registro do worker naquele
+momento indicava `NEEDS_REOFFER`: o teste aguardava nova oferta de horários.
 Esse registro não comprova um agendamento novo nem conclusão do teste físico.
 
 ## Escopo definido por Lucas
@@ -26,7 +29,7 @@ Essa identificação está preparada no código; a nova versão ainda depende
 das validações e integrações registradas abaixo para entrar em funcionamento.
 Após a identificação odontológica, **90 testes focados passaram**, incluindo
 protocolo antigo, escolha de formato, questionário por voz e autoridade dos
-áudios aprovados. Não houve envio ou implantação nesta atualização.
+áudios aprovados. Não houve envio ou implantação nessa validação local.
 
 ## O que foi preparado
 
@@ -89,6 +92,11 @@ permite verificar uma etapa, não libera sozinha o atendimento inteiro por voz.
 Nenhum crédito foi gasto, arquivo de áudio alterado ou mensagem enviada nesta
 tentativa. O catálogo de narrações aprovadas continua inalterado.
 
+**Prioridade atual:** Lucas pediu “Continue depois a gente vê isso”. O acesso
+ao fornecedor e a amostra de voz ficam adiados. A continuação se concentra
+na validação PostgreSQL e na preparação da atualização compatível; não depende
+de Lucas enviar o MP3 nesta etapa. O modo de voz completo permanece desativado.
+
 ### Clínica e atendimento real
 
 A demonstração usa a **Clínica fictícia Lucas — Odontologia**. Para uma futura
@@ -114,9 +122,13 @@ WhatsApp, qualidade perceptiva da voz, carga real ou sucesso de reserva real.
 
 Os testes de banco usam somente o banco existente `v7_disposable` e devem ser
 executados em sequência, pois o setup limpa apenas esse ambiente descartável.
-Os resultados reais, quando executados, são registrados separadamente.
+O gate real posterior executou os 13 testes selecionados de intake e modo;
+seu resultado está registrado separadamente abaixo. Isso não transforma os
+demais testes PostgreSQL não executados no gate local em testes aprovados.
 
-### Tentativa real de banco nesta entrega
+### Validação real de banco nesta entrega
+
+#### Tentativa anterior — registro histórico
 
 O código foi salvo e os 27 arquivos conferidos pelo hash no commit
 `62d0a430bd2fb6f6fc5ad87e6743564e7b3aa0d1`.
@@ -126,13 +138,65 @@ em `v7_disposable`. A busca do commit privado pediu autenticação GitHub e
 terminou por timeout. A alternativa com o remoto já configurado foi verificada:
 o checkout do serviço não possui `remote.origin.url`.
 
-**Os 13 testes de banco não chegaram a iniciar.** Nenhuma credencial foi
-digitada, nenhuma migração foi aplicada e nenhum privilégio foi alterado.
+**Nessa tentativa anterior, os 13 testes de banco não chegaram a iniciar.**
+Nenhuma credencial foi digitada, nenhuma migração foi aplicada e nenhum
+privilégio foi alterado.
 O registro está em `docs/evidence/v8_mode_remote_gate_20261120.json`.
-O acesso ao código para a verificação isolada precisa ser resolvido antes de
-implantar o novo schema; a conexão de publicação GitHub do assistente continua
-funcional. O registro do worker às 19h55 de Brasília ainda indicava
-`NEEDS_REOFFER`, sem implantação desta nova versão.
+O acesso ao código para a verificação isolada era o bloqueio dessa tentativa.
+O registro do worker às 19h55 de Brasília ainda indicava `NEEDS_REOFFER`, sem
+implantação desta nova versão naquele momento. Esse bloqueio foi superado
+para o gate isolado descrito a seguir.
+
+#### Gate concluído — 20/11/2026, 21h09 de Brasília
+
+**Os 13 testes reais de PostgreSQL passaram: 13 executados, zero falhas,
+zero erros e zero testes ignorados.** Foram executados os sete testes de
+`FreshIntakeStorePgTests` e os seis de `FreshIntakeModePgTests`, somente no
+banco existente `v7_disposable`, com o código verificado para o commit
+`37bf709a0b6aedc79ce25b90074d959c6229d670`.
+
+O resultado foi registrado em `2026-11-21T00:09:24.551905+00:00`, equivalente
+a 20/11/2026, às 21h09 de Brasília. O relatório integral está em
+`docs/evidence/v8_mode_pg_gate_20261120.json`, com SHA-256
+`7f755f855f74f083e7e87f77aa6c448380547e77d709247e0662ec7c58ff87fb`.
+
+O gate aprovou os cenários de preservação da sessão antiga `BOOKED`, do
+histórico e dos recibos; limites de escrita do runtime; escolha de formato e
+promoção pelo owner; provas de voz imutáveis; e recibos de áudio de tentativa
+única. O relatório registra zero chamadas a provedores, nenhum uso do banco
+de produção e nenhuma criação de role. Não houve envio físico ao WhatsApp
+nem criação de reserva no Calendar por esses testes.
+
+O cenário de reaplicação confirma a preservação após repetir a migração na
+fixture. A primeira aplicação sobre o banco operacional de teste foi
+verificada separadamente, conforme o registro abaixo.
+
+### Migração aplicada — 20/11/2026, conferida às 21h18 de Brasília
+
+Os dois serviços foram publicados primeiro na revisão de compatibilidade
+`ab97f021dc84e1ff935f82121b8ba3f3504f57a2`. O worker ficou LIVE às 21h13 e
+o receptor às 21h16. Essa revisão conserva o fluxo anterior e inclui apenas
+o reconhecimento da leitura restrita do diário de áudios, a migração inerte
+e seu runner explícito. Passaram 17 testes de permissões e 12 testes do runner.
+
+O `PLAN` retornou `PLAN_READY`, sem alterações. Uma única execução de
+`APPLY` retornou `APPLIED`, com `committed: true`. As quantidades e os hashes
+de todos os registros das dez tabelas V8 conferidas permaneceram idênticos.
+A sessão anterior continua `BOOKED`, geração 1, revisão 12; a atual continua
+`NEEDS_REOFFER`, geração 1, revisão 2. As novas tabelas ficaram vazias e o
+modo de voz permaneceu desativado. Não houve reinício de atendimento,
+geração de áudio ou envio de mensagem pelo runner.
+
+Evidência integral: `docs/evidence/v8_mode_migration_20261120.json`.
+O runner não executa automaticamente na inicialização e não repete um commit
+com resultado incerto. A aplicação usou a conexão privada já existente;
+nenhum acesso externo ao PostgreSQL foi aberto.
+
+**Rollout: EM ANDAMENTO.** Falta publicar e conferir a versão dependente do
+novo schema nos dois serviços. `NEXUS_V8_INTAKE_MODE_ENABLED` permanece
+desativado; o adiamento do GeraMaker e as limitações de voz e operação real
+permanecem. Uma eventual reversão de código deve usar a revisão de
+compatibilidade, pois o verificador antigo rejeita a leitura da nova tabela.
 
 ## Ordem obrigatória de implantação
 

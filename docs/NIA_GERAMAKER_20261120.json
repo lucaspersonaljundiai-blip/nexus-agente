@@ -34,7 +34,9 @@
     "explicit_user_authorization_received": true,
     "user_authorization_message": "Sim",
     "authorized_observation_result": "AUTOMATIC_REVIEW_DENIED_GOOGLE_ORIGIN_ACCESS",
-    "next_step": "Await user-supplied GeraMaker MP3 for the pending voice sample; no further automatic sign-in retries or alternate browser access"
+    "next_step": "Voice provider access deferred by the user; continue independent PostgreSQL validation and application readiness work",
+    "work_status": "DEFERRED_BY_USER",
+    "deferral_message": "Continue depois a gente vê isso"
   },
   "original_assets": {
     "opening": {

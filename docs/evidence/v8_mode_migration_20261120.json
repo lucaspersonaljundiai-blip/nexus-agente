@@ -1,0 +1,184 @@
+{
+  "observed_at_utc": "2026-11-21 00:18:37 UTC",
+  "scope": "existing fictitious dental clinic test environment",
+  "source": "Render authenticated Web Shell; sanitized runner JSON observed via terminal UI",
+  "compatibility_commit": "ab97f021dc84e1ff935f82121b8ba3f3504f57a2",
+  "worker_instance": "ptmm7",
+  "worker_compat_deploy": "dep-dc0e3tm7bikc73f9834g",
+  "receiver_compat_deploy": "dep-dc0e5i49v7es739v0shg",
+  "both_compat_live_before_apply": true,
+  "apply_attempts": 1,
+  "provider_calls_by_runner": 0,
+  "plan_report": {
+    "database": "nexus_whatsapp_inbox_teste",
+    "sql_sha256": "14ea2d6389adbe4ed9d01777635e50a56f9770ad8bb73d6360ebb5df7fc97e72",
+    "voice_mode_enabled": false,
+    "before": {
+      "v8_intake_events": {
+        "rows": 32,
+        "sha256": "95605367f7afef89d6bfc771243a038014bbe8fe6b58bb620ea309efa94ca4c3"
+      },
+      "v8_intake_inbox": {
+        "rows": 23,
+        "sha256": "f5addfd45982b83ce876145556ea3eafbf4824c63b0387187e7581bd1a7894d4"
+      },
+      "v8_intake_outbox": {
+        "rows": 7,
+        "sha256": "bfa9f5a88e95d7f92d0c1b492927500ea4d6a4a704dd9c0a2f35d1e1ffd66a61"
+      },
+      "v8_intake_states": {
+        "rows": 1,
+        "sha256": "073805c60febd9cf58a0754452913cb0c9654bc117d98e82a1976c690862d0e3"
+      },
+      "v8_session_booking_claims": {
+        "rows": 1,
+        "sha256": "61a1174c384b545128c6016f15506184e73250c3a4e56ef41833cd536f0f62bd"
+      },
+      "v8_session_epochs": {
+        "rows": 3,
+        "sha256": "96932e102e0aa00ccac65c2792953210843468f91a4210a188fb12937529dc98"
+      },
+      "v8_session_events": {
+        "rows": 56,
+        "sha256": "d9a01c756126a33b928067958f1af82b2ab1990c5d01118366e2291347716ce5"
+      },
+      "v8_session_inbox": {
+        "rows": 28,
+        "sha256": "225b36c50c01a9f85154c31d5ee5dcde77b6b4e1e2fc46879410e893f24aee49"
+      },
+      "v8_session_outbox": {
+        "rows": 11,
+        "sha256": "14f6f18e3452664e7ea7ba775e592d7d4b4a3932c02e3c5cf9a16256f8f57111"
+      },
+      "v8_session_sessions": {
+        "rows": 2,
+        "sha256": "bbf85c3a1153490ef5ecb7ea9e1a619ac18e5969e425235a6c8ff8a56e87b7f2"
+      }
+    },
+    "protected_sessions": [
+      {
+        "generation": 1,
+        "phase": "BOOKED",
+        "revision": 12,
+        "session": "previous"
+      },
+      {
+        "generation": 1,
+        "phase": "NEEDS_REOFFER",
+        "revision": 2,
+        "session": "current"
+      }
+    ],
+    "status": "PLAN_READY",
+    "apply_requested": false,
+    "committed": false
+  },
+  "apply_report": {
+    "database": "nexus_whatsapp_inbox_teste",
+    "sql_sha256": "14ea2d6389adbe4ed9d01777635e50a56f9770ad8bb73d6360ebb5df7fc97e72",
+    "voice_mode_enabled": false,
+    "before": {
+      "v8_intake_events": {
+        "rows": 32,
+        "sha256": "95605367f7afef89d6bfc771243a038014bbe8fe6b58bb620ea309efa94ca4c3"
+      },
+      "v8_intake_inbox": {
+        "rows": 23,
+        "sha256": "f5addfd45982b83ce876145556ea3eafbf4824c63b0387187e7581bd1a7894d4"
+      },
+      "v8_intake_outbox": {
+        "rows": 7,
+        "sha256": "bfa9f5a88e95d7f92d0c1b492927500ea4d6a4a704dd9c0a2f35d1e1ffd66a61"
+      },
+      "v8_intake_states": {
+        "rows": 1,
+        "sha256": "073805c60febd9cf58a0754452913cb0c9654bc117d98e82a1976c690862d0e3"
+      },
+      "v8_session_booking_claims": {
+        "rows": 1,
+        "sha256": "61a1174c384b545128c6016f15506184e73250c3a4e56ef41833cd536f0f62bd"
+      },
+      "v8_session_epochs": {
+        "rows": 3,
+        "sha256": "96932e102e0aa00ccac65c2792953210843468f91a4210a188fb12937529dc98"
+      },
+      "v8_session_events": {
+        "rows": 56,
+        "sha256": "d9a01c756126a33b928067958f1af82b2ab1990c5d01118366e2291347716ce5"
+      },
+      "v8_session_inbox": {
+        "rows": 28,
+        "sha256": "225b36c50c01a9f85154c31d5ee5dcde77b6b4e1e2fc46879410e893f24aee49"
+      },
+      "v8_session_outbox": {
+        "rows": 11,
+        "sha256": "14f6f18e3452664e7ea7ba775e592d7d4b4a3932c02e3c5cf9a16256f8f57111"
+      },
+      "v8_session_sessions": {
+        "rows": 2,
+        "sha256": "bbf85c3a1153490ef5ecb7ea9e1a619ac18e5969e425235a6c8ff8a56e87b7f2"
+      }
+    },
+    "protected_sessions": [
+      {
+        "generation": 1,
+        "phase": "BOOKED",
+        "revision": 12,
+        "session": "previous"
+      },
+      {
+        "generation": 1,
+        "phase": "NEEDS_REOFFER",
+        "revision": 2,
+        "session": "current"
+      }
+    ],
+    "after": {
+      "v8_intake_events": {
+        "rows": 32,
+        "sha256": "95605367f7afef89d6bfc771243a038014bbe8fe6b58bb620ea309efa94ca4c3"
+      },
+      "v8_intake_inbox": {
+        "rows": 23,
+        "sha256": "f5addfd45982b83ce876145556ea3eafbf4824c63b0387187e7581bd1a7894d4"
+      },
+      "v8_intake_outbox": {
+        "rows": 7,
+        "sha256": "bfa9f5a88e95d7f92d0c1b492927500ea4d6a4a704dd9c0a2f35d1e1ffd66a61"
+      },
+      "v8_intake_states": {
+        "rows": 1,
+        "sha256": "073805c60febd9cf58a0754452913cb0c9654bc117d98e82a1976c690862d0e3"
+      },
+      "v8_session_booking_claims": {
+        "rows": 1,
+        "sha256": "61a1174c384b545128c6016f15506184e73250c3a4e56ef41833cd536f0f62bd"
+      },
+      "v8_session_epochs": {
+        "rows": 3,
+        "sha256": "96932e102e0aa00ccac65c2792953210843468f91a4210a188fb12937529dc98"
+      },
+      "v8_session_events": {
+        "rows": 56,
+        "sha256": "d9a01c756126a33b928067958f1af82b2ab1990c5d01118366e2291347716ce5"
+      },
+      "v8_session_inbox": {
+        "rows": 28,
+        "sha256": "225b36c50c01a9f85154c31d5ee5dcde77b6b4e1e2fc46879410e893f24aee49"
+      },
+      "v8_session_outbox": {
+        "rows": 11,
+        "sha256": "14f6f18e3452664e7ea7ba775e592d7d4b4a3932c02e3c5cf9a16256f8f57111"
+      },
+      "v8_session_sessions": {
+        "rows": 2,
+        "sha256": "bbf85c3a1153490ef5ecb7ea9e1a619ac18e5969e425235a6c8ff8a56e87b7f2"
+      }
+    },
+    "status": "APPLIED",
+    "apply_requested": true,
+    "committed": true,
+    "existing_rows_preserved": true,
+    "new_tables_empty": true
+  }
+}
