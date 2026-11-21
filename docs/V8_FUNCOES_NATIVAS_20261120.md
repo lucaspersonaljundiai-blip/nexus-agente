@@ -63,6 +63,14 @@ O commit `5258898af14ae338c498370fecba3eb23a666254` disparou a [rodada 449039719
 
 Referências para reprodução: [pgserver 0.1.4](https://pypi.org/project/pgserver/0.1.4/) e [configuração de conexão PostgreSQL](https://www.postgresql.org/docs/16/runtime-config-connection.html). Manifesto de dependências: `docs/evidence/v8_native_pg_local_dependencies_20261121.json`.
 
+## Verificação de 21/11/2026 — sessão expirada e acesso preservado
+
+A consulta somente leitura dos logs do worker `srv-dbrclc56e07s73b94ceg` retornou `V8_SESSION_EXPIRED` repetidamente entre 14h00 e 14h11 UTC (11h00–11h11 de Brasília), na instância `nkwhj`. Exemplos: IDs de log `828e3b50-f1b9-49cc-aceb-dc5c0cc2937d` (14h00:36 UTC) e `2ecaf054-6e6d-4d65-9a04-fa1616afcf7b` (14h11:58 UTC). O código publicado contém `EXPIRED` como fase terminal do teste. Esses logs indicam expiração, mas **não substituem leitura SQL da fase atual**.
+
+O conector PostgreSQL do Render recusou uma consulta externa somente leitura porque o banco `dpg-dbqggalbedkc73dhkn30-a` mantém a lista de IPs permitidos vazia. Essa proteção foi mantida sem alterações. As duas implantações ainda constam `LIVE` no baseline `bd59c891ba2e45312d3ff4f35720a52768a1789f`. Nenhum dos 20 testes PostgreSQL da entrega nativa foi executado nesta verificação.
+
+**Efeito na próxima migração:** `scripts/v8_apply_native_workflows.py` chama `v8_apply_intake_mode._protected`, cujo baseline atual exige `NEEDS_REOFFER` para a sessão de 20/11. Se o banco confirmou a fase `EXPIRED`, esse gate deve ser ajustado **em revisão separada e testada**, sem alterar a sessão antiga `BOOKED`, reconstruir mensagens ou flexibilizar as comparações de hashes. Primeiro confirmar a fase por acesso interno autorizado, depois revisar somente a condição esperada, executar os 20 testes em banco descartável e só então considerar `PLAN` ou `APPLY`. Não reaplicar migrações existentes nem abrir o banco à internet.
+
 ## Próxima etapa concreta
 
 Recuperar um executor autorizado. A rota já autorizada é concluir o login do terminal do Render: observar se a pasta temporária anterior ainda existe, conferir o baseline, completar o envio, validar os hashes e executar os 20 testes exclusivamente em `v7_disposable`. A alternativa pelo GitHub Actions só deve ser repetida após resolver a ausência de executor. Registrar o resultado e seu ambiente antes de instalar ou ativar as funções novas. A autorização de transferência ao Render já está registrada; a pendência atual é acesso de execução.
