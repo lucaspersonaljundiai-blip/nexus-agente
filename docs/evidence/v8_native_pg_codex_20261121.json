@@ -2,7 +2,7 @@
   "schema_version": 1,
   "recorded_at_utc": "2026-11-21T12:26:33.010962+00:00",
   "requested_action": "Use o códex",
-  "status": "LOCAL_SOCKET_DENIED_CI_PREPARED",
+  "status": "AWAITING_EXECUTION_ACCESS_LOCAL_BIND_DENIED_CI_NO_RUNNER",
   "local_attempt": {
     "schema_version": 1,
     "environment": "LOCAL_CODING_SANDBOX_ONLY",
@@ -42,7 +42,20 @@
     "workflow": ".github/workflows/v8-native-postgres.yml",
     "branch": "work/v8-stabilization-20261119",
     "timeout_minutes": 8,
-    "state": "PREPARED_NOT_YET_OBSERVED"
+    "state": "FAILED_BEFORE_EXECUTION",
+    "commit": "5258898af14ae338c498370fecba3eb23a666254",
+    "run_id": 44903971996,
+    "job_id": 136845536102,
+    "run_url": "https://github.com/lucaspersonaljundiai-blip/nexus-agente/actions/runs/44903971996",
+    "job_conclusion": "failure",
+    "runner_id": 0,
+    "runner_name": "",
+    "steps": [],
+    "started_at_utc": "2026-11-21T12:27:15Z",
+    "completed_at_utc": "2026-11-21T12:27:18Z",
+    "tests_run": 0,
+    "root_cause": "NOT_RETURNED_BY_AVAILABLE_READ_INTERFACES",
+    "rerun_requested": false
   },
   "source_candidate_commit": "390874afc2f8d52d592b0c692cd0ef05e9419129",
   "unchanged_gate_manifest_sha256": "e94e9d60e1c3192a0912fa51d7e71f507dd57323776e2da4c70a02a012b7b53f",
@@ -50,5 +63,7 @@
   "operational_database_mutations": 0,
   "provider_calls": 0,
   "protected_original_audio_unchanged": true,
-  "voice_deferred": true
+  "voice_deferred": true,
+  "updated_at_utc": "2026-11-21T12:28:32.591537+00:00",
+  "next_required_access": "Restore the already-authorized private Render terminal login, or provide an available authorized CI executor. Do not repeat the failed job without resolving its execution dependency."
 }
