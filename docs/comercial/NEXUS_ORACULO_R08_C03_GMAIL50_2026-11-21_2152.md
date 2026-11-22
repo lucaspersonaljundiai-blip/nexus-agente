@@ -1,0 +1,35 @@
+# Oráculo NEXUS — QA de canais R08, risco C03, Gmail e material para Úrsula
+**Execução documental:** 21/11/2026, ~21h52 BRT. **Âmbito:** issues [#168](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/168), [#169](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/169) e auditoria passiva [#180](https://github.com/lucaspersonaljundiai-blip/nexus-agente/issues/180). Sem abordagem externa.
+
+## 1. Evidência R08 — Prótech / PROTECH de Jundiaí
+**Dado corrigido:** a [lista oficial da fabricante Bio-Art](https://bioart.com.br/assistencia) publica no registro **PROTECH**, na **Rua Siqueira de Moraes, 304, Centro, Jundiaí/SP**, os **dois telefones (11) 4413-0618 e (11) 95872-0570**, além de `protech.atibaia@hotmail.com`. Portanto estava **incorreto** o comentário na ficha R08 de que **95872-0570 não aparecia no fabricante**. A Bio-Art NÃO rotula esses números especificamente como WhatsApp.
+- [Solutudo Jundiaí](https://www.solutudo.com.br/empresas/sp/jundiai/odontologia/protech-assistencia-tecnica-odontologica-26624167), com ficha verificada em **03/02/2026**, aponta **(11) 4413-0618** como WhatsApp. [Solutudo Atibaia](https://www.solutudo.com.br/empresas/sp/atibaia/odontologia/protech-assistencia-tecnica-odontologica-manutencao-equipamentos-odontologicos-em-geral-26624169) atribui WhatsApp ao outro número. Estes são indícios de canal, não teste operacional de conta/entrega. O e-mail com alias Atibaia, publicado sob endereço Jundiaí, exige cautela de roteamento.
+- A R08 é **assistência técnica em equipamentos**, não representante de venda comprovado; relação com donos de clínicas ou interlocutor de alianças não verificados. **HOLD D0**, sem segunda ficha nem duas abordagens.
+
+## 2. Evidência C03 — Zenith Consultoria / ZenithApp
+[Site próprio Zenith](https://zenithapp.com.br/) aberto nesta rodada anuncia **atendimento WhatsApp multiatendente**, **IA copiloto para triagem**, **integração com Clinicorp**, **agenda e confirmações automáticas**, além de ferramentas de gestão. [Página institucional de MBA](https://zenithapp.com.br/lp/mba-online) nomeia **Rodrigo Tubelo** como diretor da Consultoria Zenith. Ser diretor **não comprova contato de parcerias** nem interesse.
+**Decisão C03: HOLD concorrência funcional**, manter como organização já cadastrada, sem canal de prospecção para NEXUS confirmado e **sem divulgar arquitetura, integrações ou detalhes técnicos**. Não presumir concorrência integral, preços ou clientes com base apenas na publicidade institucional.
+
+## 3. Controle canônico e Gmail auditado
+- A matriz histórica tinha e mantém **R01–R10, A01–A10, C01–C10: 10+10+10 = 30 fichas**. Algumas R são fornecedores/assistências, **não 10 representantes individuais efetivamente qualificados**. Nenhuma nova organização, pessoa ou ID foi criada nesta rodada.
+- Gmail conectado verificado: `nexusia69@gmail.com`. Busca `in:sent after:2026/10/27 before:2026/10/31`: **53 threads** lidas sem erros/truncamento; **3 são fora da coorte #180 (RD Saúde, FGM, Sicoob)**. As **50 threads originais somam 52 mensagens**; apenas **a resposta humana histórica NEGATIVA da Cantina Jundiaiense** (05/11) e **a devolução automática Madero** apareceram nas threads. **Eccho** tem devolução separada em DSN e não está contada como interessado.
+- Complementares: busca `in:sent after:2026/11/11 NEXUS` identificou **14 threads, 15 mensagens**, lidas sem erros/truncamento: **nenhuma resposta humana**, **uma devolução Ommed**, mantida fora da campanha original de 50. Campanhas de clínicas não incluídas.
+- Busca `in:anywhere after:2026/11/20 -in:sent` retornou **14 recebimentos**, todos notificações 99Freelas ou informativo Ollama, sem retorno humano comercial. Não confundir SENT, alertas automáticos, avisos DSN e manifestações de interesse. Nada foi enviado nesta execução. Não publicar “zero” repetitivo na #180.
+- Se surgirem respostas humanas novas, registrar empresa, tipo **positiva / pedido de informação / negativa / ambígua**, resumo, URL da thread Gmail e resposta sugerida, **sem aceitar termos ou comprometer o NEXUS**.
+
+## 4. Cartão operacional para Úrsula — somente preparação, SEM ENVIO
+**Fila principal não alterada:** A01 Consultiva (Jundiaí, WA institucional **(11) 93905-2840**) → R10 Supradente (São Paulo, WA **(11) 98600-3688**) → C01 Odonto Consultoria (São Paulo, WA **(11) 99504-5140**). R08 Prótech permanece **reserva HOLD**, C03 Zenith **HOLD concorrência**.
+
+**A01 — WhatsApp:** “Olá, equipe Consultiva! Sou Úrsula, do Projeto NEXUS. Estamos ouvindo profissionais que atendem consultórios odontológicos sobre faltas e remarcações. Quem poderia responder duas perguntas gerais, sem dados de clientes ou pacientes? É uma pesquisa sem compromisso.”
+
+**R10 — WhatsApp:** “Olá, equipe Supradente! Sou Úrsula, do Projeto NEXUS. Estamos fazendo uma pesquisa curta sobre rotina de atendimento e agenda de clínicas odontológicas. Existe alguém da equipe que converse com gestores de consultórios e possa responder duas perguntas gerais? Não buscamos dados dos clientes.”
+
+**C01 — WhatsApp:** “Olá, equipe Odonto Consultoria! Sou Úrsula, do Projeto NEXUS. Estamos pesquisando desafios de faltas, recepção e remarcações em clínicas odontológicas. Quem seria a pessoa indicada para uma conversa breve e voluntária, sem informações de pacientes?”
+
+**R08 — texto de RESERVA, não liberar agora:** “Olá, equipe Prótech! Sou Úrsula, do NEXUS. Estamos pesquisando desafios administrativos gerais relatados por clínicas odontológicas. Existe alguém da equipe que conheça a rotina desses clientes e possa responder duas perguntas rápidas, sem informações de pacientes? Obrigada!” Não usar 95872 como rota alternativa automática; não presumir vendedor/representante.
+
+**Se responder “ocupado”**: “Compreendo, obrigada. Podemos encerrar por aqui; só continuo caso vocês indiquem um momento.” **Se disser “não tenho interesse”**: “Obrigada pelo retorno; não voltaremos a insistir.” **Se pedir explicação**: “É uma pesquisa exploratória sobre agenda e atendimento. Não solicitamos informações pessoais, prontuários ou dados de clientes, nem há compromisso comercial.” **Se já usarem IA/sistema**: “Entendido. Nosso contato é apenas uma pesquisa sobre dificuldades gerais; não vamos comparar produtos ou solicitar acesso ao sistema.”
+
+**Ligação em até 30 segundos — somente quando liberada:** “Bom dia, sou Úrsula, do Projeto NEXUS. Enviamos uma mensagem pelo WhatsApp em [DATA/HORA REAL CONFIRMADA]. Podemos fazer duas perguntas rápidas, apenas sobre dificuldades gerais de agenda nas clínicas? Se não for um bom momento, agradeço e encerro.”
+
+**Portões:** linha corporativa NEXUS e autorização individual documentada → primeiro WhatsApp real + evidência/data/hora (**D0**) → aguardar **dois dias úteis completos** sem recusa (20/11/2026 foi feriado nacional; 21 e 22/11 são fim de semana) → nova autorização telefônica separada → ligação em horário comercial. **D0 ainda não ocorreu**. Nada de envio, gasto, proposta vinculante, promessa de comissão/ROI ou divulgação de dados de pacientes. Não atribuir execução a agentes distintos sem logs.
