@@ -7,6 +7,8 @@ A **Advanced Contábil Saúde**, São Paulo/SP, [página inicial institucional](
 
 **Conflito preservado, sem adivinhação:** a ficha histórica A10 e resultados anteriores citavam **(11) 94483-2868** como CTA de uma página de planos. Ao reabrir **ambas as páginas em 22/11**, o número que aparece nos CTAs atuais é **(11) 97264-2868**, e a busca textual na página inicial não identificou 94483. Isso sustenta escolher **97264 apenas como rota pública institucional preferencial de pesquisa futura**, não declarar que 94483 foi desativado, bloqueado ou transferido. **NUNCA fazer dois disparos para “testar”**. Sem data de modificação do site, a mudança só é verificável entre fotografias das fontes e não permite atribuir autoria.
 
+**Alerta de identidade jurídica previamente documentado (NÃO RESOLVIDO):** a [matriz A10](NEXUS_ORACULO_MATRIZ_30_CONTATOS_STATUS_2026-11-07.md) e o [dossiê de 13/11](NEXUS_ORACULO_A10_ALERTA_DOCUMENTAL_CNPJ_2026-11-13_0952.md) registram divergência entre **CNPJ 74.635.376/0001-09 mostrado pelo site** e registros econômicos externos, além de outro CNPJ associado em fontes secundárias. Esta execução **não validou o CNPJ em fonte cadastral oficial**; a consistência da rota WhatsApp NÃO sana o problema societário/identidade. Manter bloqueio **IDENTIDADE + D0**, não liberar o contato.
+
 **Qualificação:** A10 é escritório setorial em SP; não é representante comercial individual nem prova de relação com NEXUS. O WhatsApp é **da empresa**, não telefone atribuído a Sebastião. Não há aceitação, nem decisor de cooperação identificado. A10 fica **RESERVA / HOLD D0**: linha própria do NEXUS e aprovação individual ainda pendentes.
 
 **Fontes primárias usadas:** 
