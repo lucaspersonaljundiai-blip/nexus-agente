@@ -80,12 +80,22 @@ class PgConversationTests(unittest.TestCase):
         return self.store.send_next(send=kwargs.get('send', self.wire),
                                    media_permitted=kwargs.get('media', lambda message:True))
 
+    def start_conversation(self, event_id='wamid.start1'):
+        event = {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time()) if timestamp is None else timestamp),
+                 'text':{'body':'Oi'}}
+        raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
+            {'field':'messages','value':{'messaging_product':'whatsapp',
+             'metadata':{'phone_number_id':'123456'},'messages':[event]}}]}]}).encode()
+        signature = 'sha256='+hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+        return raw, signature
+
     def first_question(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
         for _ in range(4):
             self.assertEqual(self.send(), 'ACCEPTED_BY_META')
         self.assertEqual((self.store.snapshot().stage, self.store.snapshot().phase), ('motive', 'audio'))
 
-    def reply(self, choice='1', *, event_id='wamid.reply1', prompt_id=None, button=False):
+    def reply(self, choice='1', *, event_id='wamid.reply1', prompt_id=None, button=False, timestamp=None):
         state = self.store.snapshot()
         prompt_id = prompt_id or 'wamid.prompt'+str(state.prompt_revision)
         event = {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time())),
@@ -120,6 +130,25 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(ingress.receive(raw,'sha256='+'0'*64),'DENIED')
         self.assertEqual(self.store.snapshot(),before)
         self.assertEqual(self.calls,[])
+
+    def test_patient_first_start_is_idempotent_and_no_outbound_precedes_it(self):
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox'), [(0,)])
+        packet = self.start_conversation()
+        self.assertEqual(self.receive(packet), 'START_COMMITTED')
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.inbox WHERE event_kind='start'"), [(1,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox'), [(1,)])
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.inbox WHERE event_kind='start'"), [(1,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox'), [(1,)])
+
+    def test_replay_after_prompt_ttl_is_acknowledged_without_mutation(self):
+        self.first_question()
+        packet = self.reply(timestamp=int(time.time()))
+        self.assertEqual(self.receive(packet), 'ANSWER_COMMITTED')
+        replay = self.reply(event_id='wamid.reply1', timestamp=int(time.time()) + 901)
+        self.assertEqual(self.receive(replay), 'ANSWER_REPLAY')
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox WHERE event_kind=\'answer\''), [(1,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox WHERE state=\'ACCEPTED\''), [(4,)])
 
     def test_rapid_answer_persists_then_audio_precedes_next_question(self):
         self.first_question()
