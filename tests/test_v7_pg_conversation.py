@@ -1,0 +1,367 @@
+"""Real PostgreSQL tests. Only a disposable database with this exact name."""
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import threading
+import time
+import unittest
+import io
+from types import SimpleNamespace
+
+from scripts.v7_pg_conversation import V7PgConversation
+from scripts.v7_questionnaire_wsgi import V7QuestionnaireIngress, V7QuestionnaireApplication
+from scripts.v7_question_payload import question_payload
+from scripts.v7_conversation import Message
+from scripts.v7_private_flow import V7PrivateFlow, briefing
+
+DSN = os.environ.get('NEXUS_V7_DISPOSABLE_TEST_DSN')
+ROOT = Path(__file__).resolve().parents[1]
+KEY = b'd' * 32
+SECRET = b'a' * 32
+SENDER = '5511999999999'
+CLINIC = 'v7-disposable'
+RUN = 'nia-v6-v7-disposable'
+DIGEST = hmac.new(KEY, ('sender\0'+CLINIC+'\0'+SENDER).encode(), hashlib.sha256).hexdigest()
+
+
+@unittest.skipUnless(DSN, 'Disposable PostgreSQL DSN not configured')
+class PgConversationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import psycopg
+        cls.psycopg = psycopg
+        with psycopg.connect(DSN, autocommit=True) as conn:
+            if conn.execute('SELECT current_database()').fetchone() != ('v7_disposable',):
+                raise RuntimeError('Refusing non-disposable database')
+            if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname='nexus_v6_runtime'").fetchone():
+                conn.execute('CREATE ROLE nexus_v6_runtime NOLOGIN')
+            conn.execute((ROOT/'migrations/v6_independent_test_schema.sql').read_text())
+            conn.execute((ROOT/'migrations/v7_conversation.sql').read_text())
+            conn.execute('GRANT USAGE ON SCHEMA nexus_v6_test TO nexus_v6_runtime')
+            conn.execute('GRANT EXECUTE ON FUNCTION nexus_v6_test.locked_run_state(TEXT) TO nexus_v6_runtime')
+
+    def sql(self, statement, args=()):
+        with self.psycopg.connect(DSN, autocommit=True) as conn:
+            cur = conn.execute(statement, args)
+            return cur.fetchall() if cur.description else []
+
+    def setUp(self):
+        self.sql('TRUNCATE nexus_v6_test.runs CASCADE')
+        self.sql('INSERT INTO nexus_v6_test.runs '
+                 '(run_id,clinic_id,calendar_id,opens_at,closes_at,authority_until,'
+                 'fence_state,relay_enabled,consent_current,calendar_exclusive) '
+                 "VALUES (%s,%s,'v7-test-calendar',clock_timestamp()-interval '1 minute',"
+                 "clock_timestamp()+interval '19 minutes',clock_timestamp()+interval '20 minutes',"
+                 "'RUNNING',TRUE,TRUE,TRUE)", (RUN, CLINIC))
+        self.allowed = True
+        self.calls = []
+        self.store = self.make_store()
+        self.assertEqual(self.store.provision_once(), 'PROVISIONED')
+
+    def connect(self):
+        conn = self.psycopg.connect(DSN, autocommit=False,
+                                  options='-c statement_timeout=5000 -c lock_timeout=2000')
+        conn.execute('SET ROLE nexus_v6_runtime')
+        conn.commit()
+        return conn
+
+    def make_store(self):
+        return V7PgConversation(self.connect, run_id=RUN, clinic_id=CLINIC,
+            sender_digest=DIGEST, digest_key=KEY, current_authority=lambda:self.allowed, enabled=True)
+
+    def wire(self, message):
+        # Fake provider only. Real PostgreSQL, no real WhatsApp/Calendar effects.
+        self.calls.append((message.stage, message.kind))
+        return 'accepted', 'wamid.prompt'+str(message.revision)
+
+    def send(self, **kwargs):
+        return self.store.send_next(send=kwargs.get('send', self.wire),
+                                   media_permitted=kwargs.get('media', lambda message:True))
+
+    def start_conversation(self, event_id='wamid.start1'):
+        event = {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time()) if timestamp is None else timestamp),
+                 'text':{'body':'Oi'}}
+        raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
+            {'field':'messages','value':{'messaging_product':'whatsapp',
+             'metadata':{'phone_number_id':'123456'},'messages':[event]}}]}]}).encode()
+        signature = 'sha256='+hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+        return raw, signature
+
+    def first_question(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
+        for _ in range(4):
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual((self.store.snapshot().stage, self.store.snapshot().phase), ('motive', 'audio'))
+
+    def reply(self, choice='1', *, event_id='wamid.reply1', prompt_id=None, button=False, timestamp=None):
+        state = self.store.snapshot()
+        prompt_id = prompt_id or 'wamid.prompt'+str(state.prompt_revision)
+        event = {'id':event_id,'from':SENDER,'type':'text','timestamp':str(int(time.time())),
+                 'context':{'id':prompt_id},'text':{'body':choice}}
+        if button:
+            from scripts.v6_intake_sequence import QUESTIONS
+            message = Message(state.stage,'text',state.prompt_revision,QUESTIONS[state.stage][0])
+            payload = question_payload(message, recipient=SENDER,clinic_id=CLINIC,
+                                       conversation_ref=RUN,digest_key=KEY)
+            token = payload['interactive']['action']['buttons'][int(choice)-1]['reply']['id']
+            event.pop('context');event.pop('text');event['type']='interactive'
+            event['interactive']={'type':'button_reply','button_reply':{'id':token}}
+        raw = json.dumps({'object':'whatsapp_business_account','entry':[{'changes':[
+            {'field':'messages','value':{'messaging_product':'whatsapp',
+             'metadata':{'phone_number_id':'123456'},'messages':[event]}}]}]}).encode()
+        signature = 'sha256='+hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+        return raw, signature
+
+    def receive(self, packet):
+        return self.store.receive(*packet, app_secret=SECRET, phone_id='123456', sender=SENDER)
+
+    def test_bound_delivery_status_ack_never_transitions_or_sends(self):
+        before=self.store.snapshot()
+        raw=json.dumps({'object':'whatsapp_business_account','entry':[{
+            'id':'3490306064464716','changes':[{'field':'messages','value':{
+                'messaging_product':'whatsapp','metadata':{'phone_number_id':'123456'},
+                'statuses':[{'id':'wamid.delivery1','status':'delivered',
+                    'timestamp':str(int(time.time())),'recipient_id':SENDER}]}}]}]}).encode()
+        ingress=V7QuestionnaireIngress(store=self.store,app_secret=SECRET,phone_id='123456',sender=SENDER)
+        signature='sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+        self.assertEqual(ingress.receive(raw,signature),'STATUS_IGNORED_NO_OPERATION')
+        self.assertEqual(ingress.receive(raw,'sha256='+'0'*64),'DENIED')
+        self.assertEqual(self.store.snapshot(),before)
+        self.assertEqual(self.calls,[])
+
+    def test_patient_first_start_is_idempotent_and_no_outbound_precedes_it(self):
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox'), [(0,)])
+        packet = self.start_conversation()
+        self.assertEqual(self.receive(packet), 'START_COMMITTED')
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.inbox WHERE event_kind='start'"), [(1,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox'), [(1,)])
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.inbox WHERE event_kind='start'"), [(1,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox'), [(1,)])
+
+    def test_replay_after_prompt_ttl_is_acknowledged_without_mutation(self):
+        self.first_question()
+        packet = self.reply(timestamp=int(time.time()))
+        self.assertEqual(self.receive(packet), 'ANSWER_COMMITTED')
+        replay = self.reply(event_id='wamid.reply1', timestamp=int(time.time()) + 901)
+        self.assertEqual(self.receive(replay), 'ANSWER_REPLAY')
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox WHERE event_kind=\'answer\''), [(1,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.outbox WHERE state=\'ACCEPTED\''), [(4,)])
+
+    def test_rapid_answer_persists_then_audio_precedes_next_question(self):
+        self.first_question()
+        packet = self.reply()
+        self.assertEqual(self.receive(packet), 'ANSWER_COMMITTED')
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
+        self.store = self.make_store()  # process restart reads deferred answer
+        self.assertEqual(self.store.snapshot().deferred_choice, '1')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.store.snapshot().stage, 'visit')
+        self.assertEqual(self.calls[-1], ('motive', 'audio'))
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        self.assertEqual(self.calls[-1], ('visit', 'text'))
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
+
+    def test_full_path_persisted_without_any_booking(self):
+        self.first_question()
+        for index, choice in enumerate(('1','2','1','3')):
+            self.assertEqual(self.send(), 'ACCEPTED_BY_META')  # question audio
+            self.assertEqual(self.receive(self.reply(choice, event_id='wamid.reply'+str(index))), 'ANSWER_COMMITTED')
+            if index < 3:
+                self.assertEqual(self.send(), 'ACCEPTED_BY_META')  # next text
+        self.assertTrue(self.store.snapshot().ready)
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(4,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v6_test.bookings'), [(0,)])
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v6_test.offers'), [(0,)])
+
+    def test_question_buttons_persist_the_same_sequence(self):
+        self.first_question()
+        packet = self.reply('2',button=True)
+        self.assertEqual(self.receive(packet), 'ANSWER_COMMITTED')
+        self.assertEqual(self.receive(packet), 'ANSWER_REPLAY')
+        self.send()
+        self.assertEqual(self.store.snapshot().answers, (('motive','limpeza_ficticia'),))
+
+    def test_unknown_callback_is_not_retried_after_restart(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        def crashed(message):
+            self.calls.append((message.stage, message.kind))
+            raise TimeoutError()
+        self.assertEqual(self.send(send=crashed), 'UNKNOWN_NO_RETRY')
+        self.store = self.make_store()
+        self.assertEqual(self.send(), 'ALREADY_ATTEMPTED_OR_DENIED')
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.sql('SELECT state FROM nexus_v7_test.outbox'), [('ATTEMPTED',)])
+
+    def test_unreviewed_media_never_claimed_or_sent(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
+        self.assertEqual(self.send(media=lambda message:False), 'MEDIA_NOT_VERIFIED')
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.sql('SELECT state FROM nexus_v7_test.outbox'), [('PREPARED',)])
+
+    def test_concurrent_workers_only_one_calls_provider(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
+        entered, release = threading.Event(), threading.Event()
+        def blocked(message):
+            entered.set()
+            if not release.wait(2): raise RuntimeError()
+            return self.wire(message)
+        results = []
+        worker = threading.Thread(target=lambda:results.append(self.send(send=blocked)))
+        worker.start()
+        self.assertTrue(entered.wait(2))
+        second = threading.Thread(target=lambda:results.append(self.make_store().send_next(
+            send=self.wire, media_permitted=lambda message:True)))
+        second.start()
+        release.set()
+        worker.join(3)
+        second.join(3)
+        # Second worker may send the NEXT committed phase, but never same one.
+        self.assertEqual(len(self.calls), len(set(self.calls)))
+        self.assertEqual(self.calls.count(('welcome','image')), 1)
+
+    def test_stop_and_revocation_prevent_further_effects(self):
+        self.assertEqual(self.store.stop_once(), 'STOPPED')
+        self.assertEqual(self.send(), 'WAITING_OR_HELD')
+        self.assertEqual(self.calls, [])
+        self.sql("UPDATE nexus_v6_test.runs SET consent_current=FALSE")
+        self.assertEqual(self.send(), 'NOT_COMMITTED_OR_UNKNOWN')
+
+    def test_failed_next_outbox_insert_rolls_back_inbox_and_answer(self):
+        self.first_question()
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
+        packet = self.reply()
+        self.sql("CREATE OR REPLACE FUNCTION nexus_v7_test.reject_visit() RETURNS trigger "
+                 "LANGUAGE plpgsql AS $$ BEGIN IF NEW.stage='visit' THEN "
+                 "RAISE EXCEPTION 'injected rollback'; END IF; RETURN NEW; END $$")
+        self.sql('CREATE TRIGGER reject_visit BEFORE INSERT ON nexus_v7_test.outbox '
+                 'FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.reject_visit()')
+        try:
+            self.assertEqual(self.receive(packet), 'NOT_COMMITTED')
+            self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(0,)])
+            self.assertEqual(self.store.snapshot().stage, 'motive')
+        finally:
+            self.sql('DROP TRIGGER reject_visit ON nexus_v7_test.outbox')
+        self.assertEqual(self.receive(packet), 'ANSWER_COMMITTED')
+
+    def test_old_prompt_cannot_answer_new_question(self):
+        self.first_question()
+        old_prompt = 'wamid.prompt'+str(self.store.snapshot().prompt_revision)
+        self.send()
+        self.assertEqual(self.receive(self.reply()), 'ANSWER_COMMITTED')
+        self.send()
+        self.assertEqual(self.receive(self.reply(event_id='wamid.stale', prompt_id=old_prompt)), 'NOT_COMMITTED')
+        self.assertEqual(self.store.snapshot().stage, 'visit')
+
+    def test_wsgi_ack_is_after_commit_and_replay_is_idempotent(self):
+        self.first_question()
+        raw, signature = self.reply()
+        ingress = V7QuestionnaireIngress(store=self.store, app_secret=SECRET,
+                                         phone_id='123456', sender=SENDER)
+        app = V7QuestionnaireApplication(ingress_factory=lambda:ingress,
+                                         host='v7.example.test', enabled=True)
+        def invoke(signature_value=signature):
+            statuses = []
+            env = {'PATH_INFO':'/webhooks/whatsapp/v7','HTTP_HOST':'v7.example.test',
+                   'wsgi.url_scheme':'https','REQUEST_METHOD':'POST',
+                   'CONTENT_TYPE':'application/json','CONTENT_LENGTH':str(len(raw)),
+                   'HTTP_X_HUB_SIGNATURE_256':signature_value,'wsgi.input':io.BytesIO(raw)}
+            body = app(env, lambda status, headers:statuses.append(status))
+            return statuses[0], b''.join(body)
+        self.assertEqual(invoke(), ('200 OK', b'EVENT_COMMITTED'))
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(1,)])
+        self.assertEqual(invoke(), ('200 OK', b'EVENT_COMMITTED'))
+        self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.inbox'), [(1,)])
+        self.assertNotEqual(invoke('sha256='+'0'*64)[0], '200 OK')
+
+    def test_wsgi_disabled_never_constructs_ingress(self):
+        constructed = []
+        app = V7QuestionnaireApplication(ingress_factory=lambda:constructed.append(True),
+                                         host='v7.example.test')
+        statuses = []
+        app({'PATH_INFO':'/webhooks/whatsapp/v7'}, lambda status, headers:statuses.append(status))
+        self.assertEqual(statuses, ['503 Service Unavailable'])
+        self.assertEqual(constructed, [])
+
+    def test_v7_flow_only_issues_offer_after_complete_persisted_briefing(self):
+        calls = []
+        current = [None]
+        callbacks = []
+        def issue():
+            self.assertTrue(self.store.snapshot().ready)
+            calls.append('offer')
+            current[0] = SimpleNamespace(state='OFFERED')
+            return 'ISSUED'
+        runtime = SimpleNamespace(config=SimpleNamespace(run_id=RUN,offer_ref='offer-v7'),
+            binding={'clinic_id':CLINIC},sender_digest=DIGEST,
+            pilot=SimpleNamespace(_menu_sender=SimpleNamespace(bind_confirmation_context=callbacks.append)),
+            offers=SimpleNamespace(current=lambda ref:current[0],confirmed_for_receipt=lambda ref:None),
+            issue_offer_once=issue,tick_once=lambda:calls.append('booking_tick') or 'BOOKING_TICK')
+        wire = SimpleNamespace(send=self.wire,media_permitted=lambda message:True)
+        flow = V7PrivateFlow(runtime=runtime,conversation=self.store,wire=wire)
+        flow._menu_state = lambda kind:None
+        for _ in range(5):
+            self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')
+        self.assertEqual(calls,[])
+        for index, choice in enumerate(('1','1','2')):
+            self.assertEqual(self.receive(self.reply(choice,event_id='wamid.flow'+str(index),button=True)),
+                             'ANSWER_COMMITTED')
+            if index<2:
+                flow.tick_once();flow.tick_once()
+        self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')  # lookup text
+        self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')  # lookup audio
+        self.assertEqual(calls,[])
+        self.assertEqual(flow.tick_once(),'BOOKING_TICK')
+        self.assertEqual(calls,['offer','booking_tick'])
+        self.assertIn('Motivo: Avaliação',briefing(self.store.snapshot()))
+        self.assertNotIn(('visit','audio'),self.calls[:5])
+        current[0] = SimpleNamespace(state='CONFIRMED')
+        before = list(calls)
+        self.assertEqual(flow.tick_once(),'V7_SLOT_TEXT_MISSING_HOLD')
+        self.assertEqual(calls,before)
+        flow._menu_state = lambda kind:'ACCEPTED' if kind=='SLOT' else None
+        self.assertEqual(flow.tick_once(),'ACCEPTED_BY_META')  # paired slot audio
+        self.assertEqual(flow.tick_once(),'V7_SUMMARY_TEXT_MISSING_HOLD')
+        self.assertEqual(calls,before)
+
+    def test_auxiliary_audio_cannot_precede_paired_text_or_repeat_unknown(self):
+        self.first_question()
+        self.send()
+        for index,choice in enumerate(('1','1','2')):
+            self.receive(self.reply(choice,event_id='wamid.aux'+str(index),button=True))
+            if index<2:
+                self.send();self.send()
+        self.assertTrue(self.store.snapshot().ready)
+        before = len(self.calls)
+        self.assertEqual(self.store.send_auxiliary('confirmed_audio',send=self.wire,
+            media_permitted=lambda message:True,current_phase_authority=lambda:False),'DENIED')
+        self.assertEqual(len(self.calls),before)
+        def crashed(message):
+            self.calls.append((message.stage,message.kind))
+            raise TimeoutError()
+        result = self.store.send_auxiliary('lookup_text',send=crashed,
+            media_permitted=lambda message:True,current_phase_authority=lambda:True)
+        self.assertEqual(result,'UNKNOWN_NO_RETRY')
+        self.assertEqual(self.store.send_auxiliary('lookup_text',send=self.wire,
+            media_permitted=lambda message:True,current_phase_authority=lambda:True),
+            'ALREADY_ATTEMPTED_OR_DENIED')
+        self.assertEqual(len(self.calls),before+1)
+
+    def test_verification_get_does_not_construct_ingress(self):
+        calls = []
+        app = V7QuestionnaireApplication(ingress_factory=lambda:calls.append(True),
+            host='v7.example.test',enabled=True,verify_token='v'*32)
+        statuses = []
+        body = app({'PATH_INFO':'/webhooks/whatsapp/v7','REQUEST_METHOD':'GET',
+            'HTTP_HOST':'v7.example.test','wsgi.url_scheme':'https',
+            'QUERY_STRING':'hub.mode=subscribe&hub.verify_token='+'v'*32+'&hub.challenge=challenge-text'},
+            lambda status,headers:statuses.append(status))
+        self.assertEqual((statuses,b''.join(body)),(['200 OK'],b'challenge-text'))
+        self.assertEqual(calls,[])
+
+
+if __name__ == '__main__':
+    unittest.main()

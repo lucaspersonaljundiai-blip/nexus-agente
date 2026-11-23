@@ -81,8 +81,9 @@ class V6PrivateWriteRefreshOnce:
                 cur.execute("SET LOCAL statement_timeout='5s'; SET LOCAL lock_timeout='2s'; SET LOCAL transaction_timeout='25s'")
                 cur.execute('LOCK TABLE '+POLICY+', '+OAUTH+'.credentials, '+OAUTH+'.credential_locks, '+OAUTH+'.intents, '
                             'nexus_v6_test.runs,nexus_v6_test.bookings,nexus_v6_test.leases IN SHARE ROW EXCLUSIVE MODE')
-                cur.execute('SELECT EXISTS(SELECT 1 FROM nexus_v6_test.runs WHERE relay_enabled) '
-                            'OR EXISTS(SELECT 1 FROM nexus_v6_test.bookings) OR EXISTS(SELECT 1 FROM nexus_v6_test.leases) '
+                cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v6_test.runs WHERE relay_enabled OR fence_state <> 'CLOSED') "
+                            "OR EXISTS(SELECT 1 FROM nexus_v6_test.bookings WHERE state <> 'CONFIRMED') "
+                            "OR EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE state <> 'RELEASED') "
                             'OR EXISTS(SELECT 1 FROM '+OAUTH+'.intents)')
                 if cur.fetchone()!=(False,):raise ValueError()
                 yield cur

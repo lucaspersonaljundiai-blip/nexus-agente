@@ -47,6 +47,13 @@ class V6PrivateMenuSender:
         self._clock = clock
         self._authority = operator_authority
         self._enabled = enabled
+        self._confirmation_context = None
+
+    def bind_confirmation_context(self, callback):
+        """Private composition only, before START; cannot replace a bound context."""
+        if not callable(callback) or self._confirmation_context is not None:
+            raise PermissionError('Confirmation context already bound or unavailable')
+        self._confirmation_context = callback
 
     def _send(self, offer_ref, kind):
         if self._enabled is not True or kind not in ("SLOT", "CONFIRM", "RECEIPT"):
@@ -80,6 +87,14 @@ class V6PrivateMenuSender:
                     current.offer, current.selected_slot,
                     current.selection_event_digest,
                     digest_key=self._key, now=now)
+                if self._confirmation_context is not None:
+                    context = self._confirmation_context(current)
+                    if (type(context) is not str or not 1 <= len(context) <= 500
+                            or any(ord(c) < 32 and c not in '\n\t' for c in context)):
+                        return 'DENIED'
+                    # Buttons remain bound to the original selected offer.
+                    # The complete summary is hashed and claimed below.
+                    draft = dict(draft, body=context+'\n'+draft['body'])
                 proof = current.selection_event_digest
             else:
                 if (current.state != "CONFIRMED"
@@ -170,4 +185,3 @@ class V6PrivateMenuSender:
     def send_booking_receipt_once(self, offer_ref):
         """Final patient notification ONLY after the outbox verifies booking."""
         return self._send(offer_ref, "RECEIPT")
-
