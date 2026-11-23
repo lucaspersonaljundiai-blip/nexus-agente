@@ -39,14 +39,18 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.inbox (
   clinic_id TEXT NOT NULL,
   sender_digest TEXT NOT NULL,
   event_digest TEXT NOT NULL CHECK (event_digest ~ '^[0-9a-f]{64}$'),
-  prompt_revision INTEGER NOT NULL CHECK (prompt_revision >= 0),
-  choice TEXT NOT NULL CHECK (choice IN ('1', '2', '3')),
+  event_kind TEXT NOT NULL DEFAULT 'answer' CHECK (event_kind IN ('start', 'answer')),
+  prompt_revision INTEGER NOT NULL CHECK (prompt_revision >= -1),
+  choice TEXT NOT NULL CHECK (choice IN ('1', '2', '3', '__START__')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   PRIMARY KEY (run_id, event_digest),
   FOREIGN KEY (run_id, clinic_id, sender_digest)
     REFERENCES nexus_v7_test.conversations(run_id, clinic_id, sender_digest)
 );
 REVOKE ALL ON ALL TABLES IN SCHEMA nexus_v7_test FROM PUBLIC;
+CREATE UNIQUE INDEX IF NOT EXISTS v7_one_start_per_conversation
+  ON nexus_v7_test.inbox (run_id, clinic_id, sender_digest)
+  WHERE event_kind = 'start';
 CREATE TABLE IF NOT EXISTS nexus_v7_test.media_assets (
   phone_id TEXT NOT NULL CHECK (phone_id ~ '^[0-9]{5,40}$'),
   asset_sha256 TEXT NOT NULL CHECK (asset_sha256 ~ '^[0-9a-f]{64}$'),
