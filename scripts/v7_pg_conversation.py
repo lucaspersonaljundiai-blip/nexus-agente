@@ -113,7 +113,9 @@ class V7PgConversation:
                             (*self.binding, json.dumps(to_dict(state))))
                 if cur.fetchone() is None:
                     return 'ALREADY_PROVISIONED'
-                self._save(cur, state)
+                # Patient-first contract: provisioning creates only the durable
+                # conversation. The first outbound is created by a committed
+                # inbound message, never before the patient starts the chat.
             return 'PROVISIONED'
         except Exception:
             return 'NOT_COMMITTED'
@@ -207,11 +209,54 @@ class V7PgConversation:
                     return 'DENIED'
                 event_digest = hmac.new(self.key, ('event\0'+self.binding[1]+'\0'+event['id']).encode(),
                                         hashlib.sha256).hexdigest()
-                cur.execute('SELECT clinic_id,sender_digest,prompt_revision,choice FROM nexus_v7_test.inbox '
+                cur.execute('SELECT clinic_id,sender_digest,event_kind,prompt_revision,choice FROM nexus_v7_test.inbox '
                             'WHERE run_id=%s AND event_digest=%s', (self.binding[0], event_digest))
                 old = cur.fetchone()
-                prompt_revision = old[2] if old is not None else state.prompt_revision
-                if prompt_revision is None or old is None and state.stage not in QUESTIONS:
+                if old is not None:
+                    if old[0:2] != (self.binding[1], self.binding[2]):
+                        return 'DENIED'
+                    if old[2] == 'start':
+                        return 'ANSWER_REPLAY'
+                    prompt_revision, stored_choice = old[3], old[4]
+                else:
+                    prompt_revision = state.prompt_revision
+                    stored_choice = None
+
+                if old is None and state.stage == 'welcome':
+                    if event.get('type') != 'text':
+                        return 'NO_CURRENT_QUESTION'
+                    body = event.get('text', {}).get('body')
+                    if type(body) is not str or not body.strip():
+                        return 'NO_CURRENT_QUESTION'
+                    cur.execute('INSERT INTO nexus_v7_test.inbox '
+                                '(run_id,clinic_id,sender_digest,event_digest,event_kind,prompt_revision,choice) '
+                                "VALUES (%s,%s,%s,%s,'start',-1,'__START__') ON CONFLICT DO NOTHING RETURNING 1",
+                                (*self.binding, event_digest))
+                    if cur.fetchone() is None:
+                        return 'ANSWER_REPLAY'
+                    self._save(cur, state)
+                    return 'START_COMMITTED'
+
+                if old is not None:
+                    if prompt_revision is None or stored_choice not in ('1','2','3'):
+                        return 'DENIED'
+                    cur.execute('SELECT provider_id, floor(extract(epoch FROM claimed_at))::bigint,stage '
+                                'FROM nexus_v7_test.outbox WHERE run_id=%s AND clinic_id=%s '
+                                "AND sender_digest=%s AND revision=%s AND kind='text' AND state='ACCEPTED'",
+                                (*self.binding, prompt_revision))
+                    row = cur.fetchone()
+                    if row is None or row[2] not in QUESTIONS:
+                        return 'DENIED'
+                    reply = inspect_answer(raw, signature, app_secret=app_secret, digest_key=self.key,
+                        clinic_id=self.binding[1], phone_id=phone_id, sender=sender,
+                        prompt_id=row[0], revision=prompt_revision,
+                        choices=tuple(str(i+1) for i in range(len(QUESTIONS[row[2]][1]))),
+                        prompt_sent_at=row[1], now=int(now.timestamp()), enabled=True,
+                        conversation_ref=self.binding[0], max_age=None)
+                    return ('ANSWER_REPLAY' if (reply.revision, reply.choice) == (prompt_revision, stored_choice)
+                            else 'DENIED')
+
+                if prompt_revision is None or state.stage not in QUESTIONS:
                     return 'NO_CURRENT_QUESTION'
                 cur.execute('SELECT provider_id, floor(extract(epoch FROM claimed_at))::bigint,stage '
                             'FROM nexus_v7_test.outbox WHERE run_id=%s AND clinic_id=%s '
@@ -226,15 +271,12 @@ class V7PgConversation:
                     choices=tuple(str(i+1) for i in range(len(QUESTIONS[row[2]][1]))),
                     prompt_sent_at=row[1], now=int(now.timestamp()), enabled=True,
                     conversation_ref=self.binding[0])
-                if old is not None:
-                    return ('ANSWER_REPLAY' if old == (self.binding[1], self.binding[2], reply.revision, reply.choice)
-                            else 'DENIED')
                 new = answer(state, prompt_revision=reply.revision, choice=reply.choice)
                 if new == state:
                     return 'DENIED'
                 cur.execute('INSERT INTO nexus_v7_test.inbox '
-                            '(run_id,clinic_id,sender_digest,event_digest,prompt_revision,choice) '
-                            'VALUES (%s,%s,%s,%s,%s,%s)',
+                            '(run_id,clinic_id,sender_digest,event_digest,event_kind,prompt_revision,choice) '
+                            "VALUES (%s,%s,%s,%s,'answer',%s,%s)",
                             (*self.binding, reply.event_digest, reply.revision, reply.choice))
                 self._save(cur, new)
             return 'ANSWER_COMMITTED'
