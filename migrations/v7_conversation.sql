@@ -48,6 +48,19 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.inbox (
     REFERENCES nexus_v7_test.conversations(run_id, clinic_id, sender_digest)
 );
 REVOKE ALL ON ALL TABLES IN SCHEMA nexus_v7_test FROM PUBLIC;
+-- Backfill/upgrade path for a database where the original V7 migration was already applied.
+ALTER TABLE nexus_v7_test.inbox
+  ADD COLUMN IF NOT EXISTS event_kind TEXT NOT NULL DEFAULT 'answer';
+ALTER TABLE nexus_v7_test.inbox DROP CONSTRAINT IF EXISTS inbox_prompt_revision_check;
+ALTER TABLE nexus_v7_test.inbox DROP CONSTRAINT IF EXISTS inbox_choice_check;
+ALTER TABLE nexus_v7_test.inbox DROP CONSTRAINT IF EXISTS inbox_event_kind_check;
+ALTER TABLE nexus_v7_test.inbox
+  ADD CONSTRAINT inbox_event_kind_check CHECK (event_kind IN ('start', 'answer'));
+ALTER TABLE nexus_v7_test.inbox
+  ADD CONSTRAINT inbox_prompt_revision_check CHECK (prompt_revision >= -1);
+ALTER TABLE nexus_v7_test.inbox
+  ADD CONSTRAINT inbox_choice_check CHECK (choice IN ('1', '2', '3', '__START__'));
+
 CREATE UNIQUE INDEX IF NOT EXISTS v7_one_start_per_conversation
   ON nexus_v7_test.inbox (run_id, clinic_id, sender_digest)
   WHERE event_kind = 'start';
