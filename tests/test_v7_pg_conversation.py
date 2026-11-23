@@ -185,6 +185,8 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.store.snapshot().answers, (('motive','limpeza_ficticia'),))
 
     def test_unknown_callback_is_not_retried_after_restart(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
+        self.assertEqual(self.send(), 'ACCEPTED_BY_META')
         def crashed(message):
             self.calls.append((message.stage, message.kind))
             raise TimeoutError()
@@ -195,11 +197,13 @@ class PgConversationTests(unittest.TestCase):
         self.assertEqual(self.sql('SELECT state FROM nexus_v7_test.outbox'), [('ATTEMPTED',)])
 
     def test_unreviewed_media_never_claimed_or_sent(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
         self.assertEqual(self.send(media=lambda message:False), 'MEDIA_NOT_VERIFIED')
         self.assertEqual(self.calls, [])
         self.assertEqual(self.sql('SELECT state FROM nexus_v7_test.outbox'), [('PREPARED',)])
 
     def test_concurrent_workers_only_one_calls_provider(self):
+        self.assertEqual(self.receive(self.start_conversation()), 'START_COMMITTED')
         entered, release = threading.Event(), threading.Event()
         def blocked(message):
             entered.set()
