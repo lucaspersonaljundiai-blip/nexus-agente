@@ -52,9 +52,9 @@ def inspect_answer(raw, signature, *, app_secret, digest_key, clinic_id,
                 or len(set(choices)) != len(choices)
                 or any(type(x) is not str or x not in ("1", "2", "3") for x in choices)
                 or any(type(x) is not int for x in (prompt_sent_at, now, max_age))
-                or not 0 < max_age <= 900
+                or max_age is not None and (type(max_age) is not int or not 0 < max_age <= 900)
                 or not 0 <= prompt_sent_at <= now
-                or now - prompt_sent_at > max_age):
+                or max_age is not None and now - prompt_sent_at > max_age):
             raise ValueError()
         route = inspect_signed_webhook(raw, signature, app_secret=app_secret,
                                        clinic_phone_ids={clinic_id: phone_id})
