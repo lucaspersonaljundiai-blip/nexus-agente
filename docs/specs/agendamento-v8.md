@@ -24,8 +24,8 @@ Clique duplo e concorrência não testados em produção; briefing T-10 não tes
 ## Critérios de aceite
 - [x] Transições de fase e estados finais (tests/test_v8_state_contract.py, tla/V8Session.tla).
 - [x] Timestamps canônicos aceitos e outros recusados (Hypothesis).
-- [ ] Clique duplo não cria dois eventos.
-- [ ] Cancelar e remarcar após BOOKED.
+- [x] Clique duplo não cria dois eventos, em testes automatizados: `test_cas_race_commits_one_revision_and_exact_event_replay_is_idempotent` e `test_raw_inbox_is_idempotent_immutable_and_consumed_by_one_transition` (tests/test_v8_session_store.py); `test_initial_query_and_duplicate_do_not_start_work_in_current_or_later_ticks` (tests/test_v8_session_worker.py); `test_replayed_start_never_executes_and_still_stops` (tests/test_v8_session_calendar.py). Falta provar com duas mensagens reais no WhatsApp.
+- [ ] Cancelar e remarcar após BOOKED. Código e 20 casos PostgreSQL descartáveis passam no CI; texto livre corrigido no PR #310. Falta o teste ao vivo (aguarda receptor em plano que não durma).
 - [ ] Briefing T-10.
 
 ## Plano de teste
