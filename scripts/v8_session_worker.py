@@ -549,6 +549,11 @@ def main():
     except Exception:
         print('V8_SESSION_CONFIGURATION_UNAVAILABLE', flush=True)
         return 2
+    try:
+        from .v8_keepalive import start as start_keepalive
+        start_keepalive(stop, dict(os.environ))
+    except Exception:
+        pass  # waking the receptor is a convenience; never affect the session worker
     previous, last_log, halted = None, utcnow(), False
     while not stop.is_set():
         if not halted:
