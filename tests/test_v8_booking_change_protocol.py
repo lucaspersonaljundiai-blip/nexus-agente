@@ -17,6 +17,20 @@ class BookingChangeProtocolTests(unittest.TestCase):
         for token in ('NXS8S.'+'a'*64,'NXS8I.'+'a'*64,'garbage'):
             self.assertEqual(inspect(origin,*signed(origin,token=token,context='wamid.p'))['kind'],'IGNORED')
 
+    def test_free_text_is_understood_but_only_opens_a_review(self):
+        from scripts.v8_booking_change_protocol import classify_text
+        cases={'Quero cancelar uma consulta':'REQUEST_CANCEL','quero desmarcar':'REQUEST_CANCEL',
+            'Não vou poder ir':'REQUEST_CANCEL','ok, pode cancelar, obrigada!':'REQUEST_CANCEL',
+            'quero remarcar para outro dia':'REQUEST_RESCHEDULE','preciso trocar o horário':'REQUEST_RESCHEDULE',
+            'outro horário':'REQUEST_RESCHEDULE','qual o status?':'QUERY'}
+        for text,kind in cases.items():
+            self.assertEqual(classify_text(text),kind,text)
+        for text in ('Não quero cancelar','não posso cancelar','cancelar ou remarcar','sim','confirmar',
+                'oi','Teste','',' ','x'*400,None,123):
+            self.assertIsNone(classify_text(text),text)
+        origin,*_=fixture()
+        self.assertEqual(inspect(origin,*signed(origin,text='Quero cancelar uma consulta'))['kind'],'REQUEST_CANCEL')
+
     def test_actions_bind_every_booking_revision_recipient_target_and_prompt_field(self):
         origin,operation,*_=fixture('RESCHEDULE')
         message=build_message(operation,'offer',KEY,origin.patient_sender,presentation=presentation())

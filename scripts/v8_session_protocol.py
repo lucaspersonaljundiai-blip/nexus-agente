@@ -581,10 +581,15 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id,
             if type(body) is not str or len(body) > 4096:
                 raise ValueError()
             word = unicodedata.normalize("NFC", body).strip().casefold()
-            if word in ("oi", "continuar", "horarios", "horários"):
+            plain = "".join(ch for ch in unicodedata.normalize("NFKD", word)
+                            if not unicodedata.combining(ch))
+            plain = " ".join(re.findall(r"[a-z0-9]+", plain))
+            if plain in ("oi", "ola", "oie", "bom dia", "boa tarde", "boa noite", "continuar",
+                         "horarios", "ver horarios"):
                 result["kind"] = "RENEW"
-            elif word in ("status", "situação", "situacao", "meu horário", "meu horario",
-                           "meus horários", "meus horarios"):
+            elif plain:
+                # Any other authenticated text always receives an answer: the
+                # status reply is informational and grants no role or action.
                 result["kind"] = "QUERY"
         elif event.get("type") == "interactive":
             if "text" in event or type(event.get("interactive")) is not dict:

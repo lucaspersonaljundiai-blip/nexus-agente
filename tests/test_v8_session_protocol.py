@@ -11,7 +11,6 @@ from scripts.v8_session_protocol import (
     validate_session_payload, verify_action,
 )
 
-
 UTC = timezone.utc
 KEY = b"private-session-test-key-32-bytes!"
 SECRET = b"private-meta-signature-test-key-32"
@@ -20,10 +19,8 @@ PHONE = "123456"
 NOW = datetime(2026, 11, 19, 14, 3, tzinfo=UTC)
 SENT = NOW - timedelta(minutes=2)
 
-
 def iso(value):
     return value.isoformat().replace("+00:00", "Z")
-
 
 def snapshot(phase="OFFERED"):
     start = datetime(2026, 11, 20, 10, tzinfo=UTC)
@@ -49,14 +46,12 @@ def snapshot(phase="OFFERED"):
         },
     }
 
-
 def plan(kind="offer", session=None):
     phase = {"offer": "OFFERED", "patient_review": "SELECTED",
              "professional_review": "AWAITING_PROFESSIONAL",
              "patient_pending": "AWAITING_PROFESSIONAL", "renew": "NEEDS_REOFFER",
              "resume": "READY", "confirmed": "BOOKED", "status": "OFFERED"}[kind]
     return build_message(session or snapshot(phase), kind, KEY, RECIPIENT)
-
 
 def booked_snapshot():
     session = snapshot("BOOKED")
@@ -66,7 +61,6 @@ def booked_snapshot():
         "verified_at": iso(NOW - timedelta(hours=2))})
     return session
 
-
 def interactive_event(token, *, timestamp=NOW, context="wamid.prompt", provider_id="wamid.action"):
     event = {"id": provider_id, "from": RECIPIENT, "timestamp": str(int(timestamp.timestamp())),
              "type": "interactive", "interactive": {
@@ -75,12 +69,10 @@ def interactive_event(token, *, timestamp=NOW, context="wamid.prompt", provider_
         event["context"] = {"id": context}
     return event
 
-
 def envelope(event, *, status=False, phone=PHONE):
     return {"object": "whatsapp_business_account", "entry": [{"changes": [{
         "field": "messages", "value": {"messaging_product": "whatsapp",
             "metadata": {"phone_number_id": phone}, "statuses" if status else "messages": [event]}}]}]}
-
 
 def inspect(event, *, now=NOW, status=False, phone=PHONE, bad_signature=False, raw=None):
     raw = raw if raw is not None else json.dumps(envelope(event, status=status, phone=phone)).encode()
@@ -89,7 +81,6 @@ def inspect(event, *, now=NOW, status=False, phone=PHONE, bad_signature=False, r
         signature = "sha256=" + "0" * 64
     return inspect_incoming(raw, signature, app_secret=SECRET, digest_key=KEY,
                             clinic_id="solo", phone_id=PHONE, sender=RECIPIENT, now=now)
-
 
 class SessionProtocolTests(unittest.TestCase):
     def verify(self, event, action, **changes):
@@ -409,9 +400,13 @@ class SessionProtocolTests(unittest.TestCase):
         base = {"id": "wamid.text", "from": RECIPIENT, "timestamp": str(int(NOW.timestamp())), "type": "text"}
         for word in ("oi", "continuar", "horarios", " Horários ", "OI"):
             self.assertEqual(inspect({**base, "text": {"body": word}})["kind"], "RENEW")
-        for word in ("sim", "aprovar", "Confirmar", "1", "continuar e aprovar", "oi!"):
+        for word in ("Olá", "Bom dia!", "oi!"):
+            self.assertEqual(inspect({**base, "text": {"body": word}})["kind"], "RENEW")
+        for word in ("sim", "aprovar", "Confirmar", "1", "continuar e aprovar", "Teste", "qualquer coisa"):
             parsed = inspect({**base, "text": {"body": word}})
-            self.assertEqual(parsed["kind"], "IGNORED")
+            # Free text is always answered (status reply) but can never approve
+            # or select anything: no token, never an ACTION or RENEW.
+            self.assertEqual(parsed["kind"], "QUERY")
             self.assertIsNone(parsed["token"])
 
     def test_explicit_queries_are_distinct_from_renewal_and_delivery_status(self):
@@ -561,7 +556,6 @@ class SessionProtocolTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.verify(inspect(interactive_event(patient["token"])), action, self_review_approved=True)
 
-
 class _Response:
     status = 200
 
@@ -573,7 +567,6 @@ class _Response:
 
     def read(self, _):
         return b'{"messages":[{"id":"wamid.accepted"}]}'
-
 
 class SessionTransportTests(unittest.TestCase):
     def setUp(self):
@@ -631,7 +624,6 @@ class SessionTransportTests(unittest.TestCase):
         self.transport._opener = timeout
         self.assertEqual(self.send().state, "UNKNOWN")
         self.assertEqual(len(self.calls), 1)
-
 
 if __name__ == "__main__":
     unittest.main()
