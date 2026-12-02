@@ -11,6 +11,9 @@ on:
       - tests/test_v8_booking_origin_pg.py
       - tests/test_v8_session_briefing_pg.py
       - tests/test_v8_booking_change_pg.py
+  pull_request:
+    branches: [work/v8-stabilization-20261119]
+  workflow_dispatch:
 
 permissions:
   contents: read
