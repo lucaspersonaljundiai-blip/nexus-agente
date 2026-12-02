@@ -17,6 +17,6 @@ Next == \/ Step("NEEDS_OFFER","OFFERED") \/ Step("OFFERED","SELECTED")
 Spec == Init /\ [][Next]_phase
 TypeOK == phase \in Phases
 \* Seguranca: so se chega a BOOKED passando por APPROVED -> BOOKING.
-BookedOnlyViaBooking == [][phase' = "BOOKED" => phase = "BOOKING"]_phase
-TerminalStays == [][phase \in Terminal => phase' = phase]_phase
+BookedOnlyViaBooking == [][(phase' = "BOOKED") => (phase = "BOOKING")]_phase
+TerminalStays == [][(phase \in Terminal) => (phase' = phase)]_phase
 ====
