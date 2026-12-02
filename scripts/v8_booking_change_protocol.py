@@ -45,6 +45,52 @@ class PreparedChangeMessage:
             expires_at=iso(self.expires_at),plan_sha256=self.plan_sha256)
 
 
+_NEGATION=frozenset(('nao','nunca','jamais','sem','ninguem'))
+_CANCEL_VERBS=('cancel','desmarc','desist')
+_RESCHEDULE_VERBS=('remarc','reagend','reprogram')
+_CHANGE_VERBS=frozenset(('mudar','trocar','alterar','adiar','antecipar','passar','transferir','mudanca','troca'))
+_APPOINTMENT_NOUNS=frozenset(('horario','consulta','data','dia','agendamento','atendimento','marcacao','hora'))
+_CANNOT_ATTEND=(('nao','vou','poder'),('nao','posso','ir'),('nao','vou','ir'),('nao','consigo','ir'),
+    ('nao','consigo','comparecer'),('nao','poderei','ir'),('nao','poderei','comparecer'),('nao','vou','conseguir'))
+_STATUS_WORDS=frozenset(('status','situacao'))
+_STATUS_PHRASES=(('minha','consulta'),('quando','e'),('que','horas'),('qual','horario'),('qual','a','data'))
+
+
+def _words(text):
+    flat=unicodedata.normalize('NFKD',unicodedata.normalize('NFC',text)).casefold()
+    flat=''.join(ch for ch in flat if not unicodedata.combining(ch))
+    return re.findall(r'[a-z0-9]+',flat)
+
+
+def _has(words,phrase):
+    size=len(phrase)
+    return any(tuple(words[i:i+size])==phrase for i in range(len(words)-size+1))
+
+
+def classify_text(text):
+    """Free text only opens a review (cancel/reschedule/status); it never authorizes a write.
+
+    Returns REQUEST_CANCEL, REQUEST_RESCHEDULE, QUERY or None. Negated or
+    ambiguous wording ("nao quero cancelar", "cancelar ou remarcar") is None.
+    """
+    if type(text) is not str or not 0<len(text.strip())<=300:return None
+    words=_words(text)
+    if not words or len(words)>40:return None
+    def negated(index):
+        return any(word in _NEGATION for word in words[max(0,index-3):index])
+    cancel=any(w.startswith(_CANCEL_VERBS) and not negated(i) for i,w in enumerate(words))
+    cancel=cancel or any(_has(words,phrase) for phrase in _CANNOT_ATTEND)
+    reschedule=any(w.startswith(_RESCHEDULE_VERBS) and not negated(i) for i,w in enumerate(words))
+    if not reschedule and any(w in _CHANGE_VERBS and not negated(i) for i,w in enumerate(words)):
+        reschedule=any(w in _APPOINTMENT_NOUNS for w in words)
+    reschedule=reschedule or _has(words,('outro','horario')) or _has(words,('outro','dia'))
+    if cancel and reschedule:return None
+    if cancel:return 'REQUEST_CANCEL'
+    if reschedule:return 'REQUEST_RESCHEDULE'
+    if any(w in _STATUS_WORDS for w in words) or any(_has(words,phrase) for phrase in _STATUS_PHRASES):return 'QUERY'
+    return None
+
+
 def inspect_incoming(raw,signature,*,app_secret,digest_key,clinic_id,phone_id,sender,now):
     """Old tokens remain IGNORED; requests open review, never authorize writes."""
     try:
@@ -54,10 +100,7 @@ def inspect_incoming(raw,signature,*,app_secret,digest_key,clinic_id,phone_id,se
         base.update(kind='IGNORED',token=None)
         body=json.loads(bytes(raw))['entry'][0]['changes'][0]['value']['messages'][0]
         if body.get('type')=='text':
-            word=unicodedata.normalize('NFC',body['text']['body']).strip().casefold()
-            if word in ('cancelar','cancelar consulta'):base['kind']='REQUEST_CANCEL'
-            elif word in ('remarcar','remarcar consulta','remarcação','remarcacao'):base['kind']='REQUEST_RESCHEDULE'
-            elif word in ('status','situação','situacao'):base['kind']='QUERY'
+            base['kind']=classify_text(body['text']['body']) or base['kind']
         elif body.get('type')=='interactive':
             interaction=body['interactive']; reply=interaction.get('type')
             token=interaction.get(reply,{}).get('id') if reply in ('button_reply','list_reply') else None
