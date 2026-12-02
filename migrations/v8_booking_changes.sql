@@ -117,7 +117,7 @@ LANGUAGE plpgsql AS $$
 BEGIN
  IF TG_OP='DELETE' THEN RAISE EXCEPTION 'immutable change operation'; END IF;
  IF TG_OP='INSERT' THEN
-  IF NEW.revision<>0 OR NEW.phase IS DISTINCT FROM CASE WHEN NEW.kind='CANCEL' THEN 'CANCEL_REVIEW' ELSE 'OFFERED' END
+  IF NEW.revision<>0 OR NEW.phase IS DISTINCT FROM (CASE WHEN NEW.kind='CANCEL' THEN 'CANCEL_REVIEW' ELSE 'OFFERED' END)
    OR NEW.attempted_at IS NOT NULL OR NEW.result_json IS NOT NULL
    OR NEW.intent_json->>'change_id' IS DISTINCT FROM NEW.change_id
    OR NEW.intent_json->>'session_id' IS DISTINCT FROM NEW.session_id
