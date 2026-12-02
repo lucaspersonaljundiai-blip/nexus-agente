@@ -21,7 +21,7 @@ from .v6_google_storage_metadata_probe import approved_dsn
 DATABASE, OWNER, ROOT = installed.DATABASE, installed.OWNER, installed.ROOT
 Denied, require = installed.Denied, installed.require
 SQL_HASHES = {
-    'v8_booking_changes.sql': 'bd976cb3ac57649e8182be02a44ffc7ca00ee137779cec55b5decf2544a3f2c1',
+    'v8_booking_changes.sql': 'cc844edc9c2d85385283747b894da41dca4d0bd8b2bafccc7ae77367aecbe774',
     'v8_session_briefing.sql': 'e767fa6bd1ad57d0e432d237b80935fc0100b98def924b4a4ad7f74efdfff872',
 }
 # The two audio objects are inspected in the installed, pinned mode schema.

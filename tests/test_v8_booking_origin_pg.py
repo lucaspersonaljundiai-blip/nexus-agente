@@ -32,6 +32,39 @@ from tests import test_v8_intake_mode_pg as mode
 SESSION = fresh.INTAKE
 
 
+def _opening_audio_sent(self, current):
+    key = audio_key(current, purpose='OPENING')
+    return any(m['message_key'] == key for m in MediaJournal(self.store).messages(current['intake_id']))
+
+
+def _deliver_opening_audio(self, current):
+    journal = MediaJournal(self.store)
+    stage, _ = audio_release._selection(current, 'OPENING')
+    _, sha256, size = audio_release.STATIC_AUDIO_ASSETS[stage]
+    descriptor = dict(version=1, stage=stage, asset_sha256=sha256, asset_size=size,
+        media_id='9988776655443322', expires_at=(self.now() + timedelta(days=20)).isoformat())
+    descriptor = audio_release.validate_descriptor(descriptor)
+    planned = journal.plan(current, descriptor, purpose='OPENING')
+    self.assertEqual(planned['status'], 'PLANNED', planned)
+    key = planned['message']['message_key']
+    self.assertEqual(journal.claim(current, key)['status'], 'CLAIMED')
+    provider = 'wamid.origin.pg.opening-audio'
+    self.assertEqual(journal.finish(current['intake_id'], key, outcome='ACCEPTED',
+        provider_id=provider)['status'], 'RECORDED')
+    at = self.now()
+    raw = json.dumps(dict(object='whatsapp_business_account', entry=[dict(changes=[dict(
+        field='messages', value=dict(messaging_product='whatsapp',
+            metadata=dict(phone_number_id=fresh.PHONE), statuses=[dict(id=provider,
+                recipient_id=fresh.PATIENT, timestamp=str(int(at.timestamp())),
+                status='delivered')]))])])).encode()
+    signature = 'sha256=' + hmac.new(fresh.SECRET, raw, hashlib.sha256).hexdigest()
+    event = inspect_incoming_intake(raw, signature, app_secret=fresh.SECRET,
+        digest_key=fresh.KEY, clinic_id=fresh.CLINIC, phone_id=fresh.PHONE,
+        sender=fresh.PATIENT, now=at, protocol_version=2)
+    self.assertEqual(self.store.enqueue_raw(current['intake_id'], raw=raw, signature=signature,
+        event_digest=event['event_digest'])['status'], 'ENQUEUED')
+
+
 @unittest.skipUnless(fresh.DSN, 'Disposable PostgreSQL DSN not configured')
 class BookingOriginPgTests(unittest.TestCase):
     @classmethod
@@ -58,40 +91,10 @@ class BookingOriginPgTests(unittest.TestCase):
         # delivered (signed callback) before the MODE image prompt is sent.
         # Record it through the production media journal, exactly as the
         # worker does, instead of relaxing the promotion verifier.
-        if current['state']['stage'] == 'MODE' and not self._opening_audio_sent(current):
-            self.deliver_opening_audio(current)
+        if current['state']['stage'] == 'MODE' and not _opening_audio_sent(self, current):
+            _deliver_opening_audio(self, current)
         return fresh.FreshIntakeStorePgTests.input(self, current, choice=choice)
 
-    def _opening_audio_sent(self, current):
-        key = audio_key(current, purpose='OPENING')
-        return any(m['message_key'] == key for m in MediaJournal(self.store).messages(current['intake_id']))
-
-    def deliver_opening_audio(self, current):
-        journal = MediaJournal(self.store)
-        stage, _ = audio_release._selection(current, 'OPENING')
-        _, sha256, size = audio_release.STATIC_AUDIO_ASSETS[stage]
-        descriptor = dict(version=1, stage=stage, asset_sha256=sha256, asset_size=size,
-            media_id='9988776655443322', expires_at=(self.now() + timedelta(days=20)).isoformat())
-        descriptor = audio_release.validate_descriptor(descriptor)
-        planned = journal.plan(current, descriptor, purpose='OPENING')
-        self.assertEqual(planned['status'], 'PLANNED', planned)
-        key = planned['message']['message_key']
-        self.assertEqual(journal.claim(current, key)['status'], 'CLAIMED')
-        provider = 'wamid.origin.pg.opening-audio'
-        self.assertEqual(journal.finish(current['intake_id'], key, outcome='ACCEPTED',
-            provider_id=provider)['status'], 'RECORDED')
-        at = self.now()
-        raw = json.dumps(dict(object='whatsapp_business_account', entry=[dict(changes=[dict(
-            field='messages', value=dict(messaging_product='whatsapp',
-                metadata=dict(phone_number_id=fresh.PHONE), statuses=[dict(id=provider,
-                    recipient_id=fresh.PATIENT, timestamp=str(int(at.timestamp())),
-                    status='delivered')]))])])).encode()
-        signature = 'sha256=' + hmac.new(fresh.SECRET, raw, hashlib.sha256).hexdigest()
-        event = inspect_incoming_intake(raw, signature, app_secret=fresh.SECRET,
-            digest_key=fresh.KEY, clinic_id=fresh.CLINIC, phone_id=fresh.PHONE,
-            sender=fresh.PATIENT, now=at, protocol_version=2)
-        self.assertEqual(self.store.enqueue_raw(current['intake_id'], raw=raw, signature=signature,
-            event_digest=event['event_digest'])['status'], 'ENQUEUED')
 
     prepare = mode.FreshIntakeModePgTests.prepare
     complete = mode.FreshIntakeModePgTests.complete
