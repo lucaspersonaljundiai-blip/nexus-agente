@@ -1,0 +1,24 @@
+name: V8 TLA+ session model
+
+on:
+  pull_request:
+    branches: [work/v8-stabilization-20261119]
+    paths: [tla/**, .github/workflows/v8-tla-model.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tlc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch TLA+ tools (pinned, checksum verified)
+        run: |
+          curl -sSL -o /tmp/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "71c10e61d3ffe3b55549a9915142f5e2da106449d83119ee5418524ac719aae7  /tmp/tla2tools.jar" | sha256sum -c -
+      - name: Model check
+        working-directory: tla
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config V8Session.cfg -deadlock V8Session.tla
