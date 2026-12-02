@@ -26,6 +26,14 @@ TABLES = (
 )
 NEW_TABLES = ('v8_intake_audio_outbox', 'v8_intake_voice')
 PROTECTED = {'v8s-solo-20261119-a': 'BOOKED', 'v8s-solo-20261120-b': 'NEEDS_REOFFER'}
+# The 20/11 offer was never selected; at its deadline the worker persisted the
+# terminal EXPIRED phase (read-only check, 01/12/2026: EXPIRED, generation 1,
+# revision 3). Only that one forward transition is accepted. The BOOKED
+# session stays exact, and any other phase still blocks before DDL.
+PROTECTED_ALLOWED = {
+    'v8s-solo-20261119-a': frozenset({'BOOKED'}),
+    'v8s-solo-20261120-b': frozenset({'NEEDS_REOFFER', 'EXPIRED'}),
+}
 STAGES = ('WAIT_USER', 'MOTIVE', 'REVIEW_MOTIVE', 'VISIT', 'REVIEW_VISIT',
           'EXAMS', 'REVIEW_EXAMS', 'EXAM_KIND', 'REVIEW_EXAM_KIND',
           'FINAL_REVIEW', 'COMPLETE')
@@ -275,7 +283,10 @@ def _protected(cur, *, disposable=False):
                 (list(PROTECTED),))
     rows = cur.fetchall()
     if not disposable:
-        require({row[0]: row[1] for row in rows} == PROTECTED, 'PROTECTED_SESSION_PHASE_UNEXPECTED')
+        phases = {row[0]: row[1] for row in rows}
+        require(len(rows) == len(PROTECTED_ALLOWED) and phases.keys() == PROTECTED_ALLOWED.keys()
+                and all(phases[name] in allowed for name, allowed in PROTECTED_ALLOWED.items()),
+                'PROTECTED_SESSION_PHASE_UNEXPECTED')
     return [{'session': 'previous' if identity.endswith('20261119-a') else 'current',
              'phase': phase, 'generation': generation, 'revision': revision}
             for identity, phase, generation, revision in rows]

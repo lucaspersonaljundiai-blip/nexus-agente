@@ -144,6 +144,10 @@ class Cursor:
         elif marker == 'protected':
             self.rows = [('v8s-solo-20261119-a', 'BOOKED', 1, 12),
                          ('v8s-solo-20261120-b', 'NEEDS_REOFFER', 1, 2)]
+            if 'protected' in db.faults:
+                self.rows = list(db.faults['protected'])
+            if db.after and 'protected_after' in db.faults:
+                self.rows = list(db.faults['protected_after'])
         elif marker == 'grants':
             self.rows = [('v8_session_sessions', 'SELECT'), ('v8_session_inbox', 'SELECT'),
                          ('v8_session_inbox', 'INSERT'), ('v8_session_outbox', 'SELECT'),
@@ -275,6 +279,54 @@ class IntakeModeMigrationRunnerTests(unittest.TestCase):
         self.assertEqual(result['status'], 'PLAN_READY')
         self.assertEqual(db.connect_arguments[0], ENV['NEXUS_CATALOG_DATABASE_URL'])
         self.assertEqual(db.connect_arguments[1]['dbname'], 'v7_disposable')
+
+    BOOKED = ('v8s-solo-20261119-a', 'BOOKED', 1, 12)
+    EXPIRED = ('v8s-solo-20261120-b', 'EXPIRED', 1, 3)
+
+    def test_observed_terminal_expiry_of_unselected_offer_is_accepted(self):
+        for apply in (False, True):
+            with self.subTest(apply=apply):
+                result, db = self.invoke(apply=apply, protected=[self.BOOKED, self.EXPIRED])
+                self.assertEqual(result['status'], 'APPLIED' if apply else 'PLAN_READY')
+                self.assertEqual(result['protected_sessions'], [
+                    {'session': 'previous', 'phase': 'BOOKED', 'generation': 1, 'revision': 12},
+                    {'session': 'current', 'phase': 'EXPIRED', 'generation': 1, 'revision': 3}])
+                self.assertEqual(db.commits, 1 if apply else 0)
+
+    def test_any_other_protected_phase_or_shape_blocks_before_lock_or_ddl(self):
+        current = 'v8s-solo-20261120-b'
+        cases = {
+            'booked_session_moved': [('v8s-solo-20261119-a', 'EXPIRED', 1, 12), self.EXPIRED],
+            'booked_session_cancelled': [('v8s-solo-20261119-a', 'NEEDS_REOFFER', 1, 13), self.EXPIRED],
+            'current_reopened': [self.BOOKED, (current, 'OFFERED', 2, 4)],
+            'current_booked': [self.BOOKED, (current, 'BOOKED', 1, 4)],
+            'current_hold': [self.BOOKED, (current, 'HOLD', 1, 4)],
+            'current_missing': [self.BOOKED],
+            'booked_missing': [self.EXPIRED],
+            'duplicate_row': [self.BOOKED, self.EXPIRED, self.EXPIRED],
+            'unknown_extra': [self.BOOKED, self.EXPIRED, ('v8s-other', 'EXPIRED', 1, 1)],
+            'no_rows': [],
+        }
+        for name, rows in cases.items():
+            with self.subTest(case=name):
+                for apply in (False, True):
+                    result, db = self.invoke(apply=apply, protected=rows)
+                    self.assertEqual(result['status'], 'BLOCKED')
+                    self.assertEqual(result['reason'], 'PROTECTED_SESSION_PHASE_UNEXPECTED')
+                    self.assertFalse(db.after)
+                    self.assertEqual(db.commits, 0)
+
+    def test_phase_change_during_apply_rolls_back_even_when_both_phases_are_allowed(self):
+        before = [self.BOOKED, ('v8s-solo-20261120-b', 'NEEDS_REOFFER', 1, 2)]
+        result, db = self.invoke(apply=True, protected=before, protected_after=[self.BOOKED, self.EXPIRED])
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertEqual(result['reason'], 'PROTECTED_SESSIONS_CHANGED')
+        self.assertTrue(db.after)
+        self.assertEqual((db.commits, db.rollbacks), (0, 1))
+
+    def test_disposable_mode_still_skips_operational_phase_expectation(self):
+        result, _ = self.invoke(disposable=True, protected=[])
+        self.assertEqual(result['status'], 'PLAN_READY')
 
 
 if __name__ == '__main__':
