@@ -4,6 +4,8 @@ on:
   pull_request:
     branches: [work/v8-stabilization-20261119]
   workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * 1"  # weekly regression check, no production access
 
 permissions:
   contents: read
