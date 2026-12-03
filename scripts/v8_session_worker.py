@@ -143,9 +143,10 @@ class SessionCoordinator:
         if self.native is not None:
             handled = self.native.intercept(snapshot, row)
             if handled is not None:
+                native_request = (handled.get('event') or {}).get('kind') in ('REQUEST_CANCEL','REQUEST_RESCHEDULE')
                 if (handled.get('event') is None or handled.get('status') in (
                         'ORIGINAL_INBOX_REQUIRED','NATIVE_INPUT_UNAVAILABLE','NATIVE_RECEIPT_ROUTE_CONFLICT')
-                        or self.session_id == 'v8s-solo-20261119-a'):
+                        or (self.session_id == 'v8s-solo-20261119-a' and not native_request)):
                     raise SessionHalted('NATIVE_INPUT_EVIDENCE_UNAVAILABLE')
                 state = deepcopy(snapshot['state'])
                 event = handled.get('event')
@@ -165,9 +166,17 @@ class SessionCoordinator:
                                        else 'PATIENT_CHANGED_REQUEST')
                     state['native_request_event_digest'] = event['event_digest']
                     transition = dict(phase='NEEDS_REOFFER', generation=snapshot['generation'], state=state)
+                label = 'NATIVE_INPUT'
+                if (native_request and snapshot['phase'] == 'BOOKED'
+                        and handled.get('status') not in ('OPENED','ALREADY_OPEN')):
+                    state['status_event_digest'] = event['event_digest']
+                    state['status_reply_kind'] = ('CANCEL_UNAVAILABLE' if event['kind'] == 'REQUEST_CANCEL'
+                                                  else 'CHANGE_UNAVAILABLE')
+                    transition = self._same(snapshot, state)
+                    label = 'CLARIFY_REQUEST'
                 committed = self._commit(snapshot, transition,
-                    event_ref='input:' + row['event_digest'], event_kind='NATIVE_INPUT', inbox=row['event_digest'])
-                return (committed, 'NATIVE_INPUT') if report_intent else committed
+                    event_ref='input:' + row['event_digest'], event_kind=label, inbox=row['event_digest'])
+                return (committed, label) if report_intent else committed
         state = deepcopy(snapshot['state'])
         transition, label = self._same(snapshot, state), 'INPUT_IGNORED'
         try:
@@ -188,6 +197,14 @@ class SessionCoordinator:
                 label = 'CLARIFY_REQUEST'
                 state['status_event_digest'] = event['event_digest']
                 state['status_reply_kind'] = 'CLARIFY'
+                if event['kind'] == 'CLARIFY' and snapshot['phase'] == 'BOOKED':
+                    # Only use the already authenticated bytes. No write authority.
+                    from .v8_booking_change_protocol import classify_text
+                    item = json.loads(row['raw'])['entry'][0]['changes'][0]['value']['messages'][0]
+                    intent = classify_text(item.get('text', {}).get('body'))
+                    if intent in ('REQUEST_CANCEL','REQUEST_RESCHEDULE'):
+                        state['status_reply_kind'] = ('CANCEL_UNAVAILABLE' if intent == 'REQUEST_CANCEL'
+                                                      else 'CHANGE_UNAVAILABLE')
                 if (snapshot['phase'] == 'NEEDS_OFFER' and snapshot['generation'] == 0
                         and snapshot['state'].get('last_user_at') is None):
                     state['initial_query_only'] = True
@@ -329,7 +346,7 @@ class SessionCoordinator:
         if not requested:
             return
         if (self.native is not None and current['phase'] == 'BOOKED'
-                and current['state'].get('status_reply_kind') != 'CLARIFY'):
+                and current['state'].get('status_reply_kind') is None):
             origin = self.native.origin_loader(self.session_id)
             if origin is None:
                 raise SessionHalted('CURRENT_BOOKING_ORIGIN_UNAVAILABLE')
@@ -394,7 +411,7 @@ class SessionCoordinator:
                                     event_kind='DEADLINE')
         # A persisted clarification must be answered before consuming more inputs.
         # Keep its durable event identity across a restart and do not overwrite it.
-        if snapshot['state'].get('status_reply_kind') == 'CLARIFY':
+        if snapshot['state'].get('status_reply_kind') is not None:
             return snapshot['phase']
         query_seen, progression_seen, native_seen = False, False, False
         for row in self.store.pending_inputs(self.session_id, limit=50):
