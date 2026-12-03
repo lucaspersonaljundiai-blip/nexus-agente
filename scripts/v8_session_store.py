@@ -233,6 +233,8 @@ def _context(snapshot, message_key=''):
     semantic = {name: snapshot['state'].get(name) for name in fields}
     if message_key.startswith('status:'):
         semantic['status_event_digest'] = snapshot['state'].get('status_event_digest')
+        if snapshot['state'].get('status_reply_kind') == 'CLARIFY':
+            semantic['status_reply_kind'] = 'CLARIFY'
     return _hash({'phase': snapshot['phase'], 'generation': snapshot['generation'], 'state': semantic})
 
 
