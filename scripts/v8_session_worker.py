@@ -17,7 +17,8 @@ import threading
 
 from .v8_session_flow import (action_transition, booking_authority, instant,
                               offer_transition, time_transition)
-from .v8_session_protocol import build_message, inspect_incoming, verify_action
+from .v8_session_protocol import (booked_start, build_message, inspect_incoming, past_marker,
+    verify_action)
 from .v8_session_presentation import resolve_presentation
 from .v8_session_store import V8SessionStore, SessionStoreUnavailable, _hash
 from .v8_session_wsgi import session_binding, PATIENT, PHONE
@@ -332,6 +333,17 @@ class SessionCoordinator:
                 state['native_booking_notice'] = notice
                 current = self._commit(current, self._same(current, state),
                     event_ref=_ref('native_status', requested, current['revision']), event_kind='NATIVE_STATUS')
+        if current['phase'] == 'BOOKED':
+            # Decide "already happened" here, with the clock, and freeze it in
+            # state so every later rendering of this reply stays deterministic.
+            start = booked_start(current)
+            marker = past_marker(start)
+            if (start + timedelta(minutes=30) <= instant(self.clock())
+                    and current['state'].get('booking_past_notice') != marker):
+                state = deepcopy(current['state'])
+                state['booking_past_notice'] = marker
+                current = self._commit(current, self._same(current, state),
+                    event_ref=_ref('booking_past', requested, current['revision']), event_kind='BOOKING_PAST')
         sent = self._send(current, 'status')
         if sent in ('SENT', 'ALREADY_SENT'):
             self._clear_accepted_status(current, self.store.list_messages(self.session_id, with_presentation=True))

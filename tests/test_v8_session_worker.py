@@ -323,6 +323,21 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(len(self.transport.calls),calls+1)
         self.assertEqual(self.store.messages[final_key],final)
 
+    def test_query_after_the_appointment_time_says_it_already_happened_and_freezes_it(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        self.add(text='oi'); self.assertEqual(self.worker.tick(),'BOOKED')
+        self.assertIn('Agendamento confirmado para',self.transport.calls[-1][1]['text']['body'])
+        self.assertNotIn('booking_past_notice',self.store.view['state'])
+        start=datetime.fromisoformat(next(r for r in self.store.view['state']['options']
+            if r['slot_id']==self.store.view['state']['selected_slot'])['start'])
+        self.clock.now=start+timedelta(minutes=31)
+        calls=len(self.transport.calls)
+        self.add(text='oi'); self.assertEqual(self.worker.tick(),'BOOKED')
+        self.assertEqual(len(self.transport.calls),calls+1)
+        self.assertIn('já foi realizada',self.transport.calls[-1][1]['text']['body'])
+        self.assertIn('booking_past_notice',self.store.view['state'])
+        self.worker.tick(); self.assertEqual(len(self.transport.calls),calls+1)
+
     def test_query_preserves_prior_approval_for_next_authorized_cycle(self):
         self.pending(); self.add(action='APPROVE',kind='professional_review')
         self.worker._input(self.store.inputs[-1])
