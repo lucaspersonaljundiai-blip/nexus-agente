@@ -14,6 +14,7 @@ from . import config, db, ia, instagram, whatsapp
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("bot")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # não gravar URLs com token nos logs
 
 @asynccontextmanager
 async def _ciclo(_app):
