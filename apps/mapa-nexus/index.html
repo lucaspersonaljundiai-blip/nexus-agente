@@ -148,6 +148,7 @@ const N=[
  {id:'manifest',label:'Portão PG congelado',group:'qual',kind:'moon',info:'Manifesto com tamanho e hash dos arquivos congelados. Mudou um arquivo, é preciso reafixar, senão o CI falha.',state:'ativo'},
  {id:'sonda',label:'Sonda passiva',group:'qual',kind:'planet',info:'Só lê: acusa receptor fora do ar, mensagem parada na entrada ou resposta parada na saída (mais de 60 s). Nunca envia mensagem.',state:'PR #314'},
  {id:'monitor',label:'Monitor semanal',group:'qual',kind:'planet',info:'Executa a sonda e os testes toda semana, só com leitura. Autorizado por Lucas; será colocado na main.',state:'autorizado'},
+ {id:'anthropic',label:'API da Anthropic',group:'atend',kind:'planet',info:'Integração planejada, ainda não ligada: hoje a NIA não chama nenhum modelo de linguagem. Se for ligada, a NIA passa a entender texto livre com ele. Exige autorização, chave guardada fora do código e nenhum dado de paciente real.',state:'planejada'},
  {id:'github',label:'GitHub',group:'qual',kind:'planet',info:'Onde ficam o código, os pedidos de mesclagem (PRs), os checks do CI e a issue #46. O Render publica a partir daqui.',state:'no ar'},
  {id:'issue',label:'Issue #46',group:'qual',kind:'moon',info:'Diário de bordo do projeto. Cada rodada registra agente, escopo, evidências, bloqueios e próximo passo.',state:'ativo'},
  {id:'seg',label:'Autorização e segurança',group:'gov',kind:'sun',info:'Sem gastos novos, sem dados de pacientes reais, sem credenciais em chat e sem escrita externa sem autorização válida.',state:'regra fixa'},
@@ -164,19 +165,19 @@ const L=[
  ['t10','calendar','confere evento no'],
  ['receptor','render','roda no'],['render','worker','executa o'],['render','postgres','mantém o'],['worker','postgres','lê e grava no'],['worker','nia','processa mensagens da'],
  ['loop','ci','mede com'],['loop','testes','trava regressão com'],['ci','testes','executa os'],['ci','manifest','verifica o'],['manifest','worker','congela o código do'],
- ['loop','sonda','vigia com a'],['sonda','receptor','checa o'],['sonda','postgres','lê sem escrever no'],['loop','monitor','agenda o'],['monitor','sonda','roda a'],['loop','issue','registra na'],['github','issue','abriga a'],['github','ci','dispara o'],['github','render','é origem do deploy no'],['github','monitor','agenda o'],['loop','github','guarda o código no'],
+ ['loop','sonda','vigia com a'],['sonda','receptor','checa o'],['sonda','postgres','lê sem escrever no'],['loop','monitor','agenda o'],['monitor','sonda','roda a'],['loop','issue','registra na'],['github','issue','abriga a'],['github','ci','dispara o'],['github','render','é origem do deploy no'],['github','monitor','agenda o'],['loop','github','guarda o código no'],['nia','anthropic','entenderá frases com a'],['texto','anthropic','poderá usar a'],
  ['seg','flags','controla as'],['flags','cancelar','libera escrita de'],['flags','remarcar','libera escrita de'],['seg','lucas','depende da palavra de'],
  ['lucas','receptor','pagou o plano do'],['lucas','meta','providencia o'],['lucas','lgpd','revisa o'],['meta','whatsapp','habilita o oficial no'],['lgpd','nia','é exigido antes de pacientes reais na'],
  ['seg','postgres','restringe a leitura do'],['lucas','monitor','autorizou o'],['seg','loop','limita o']
 ].map(([s,t,label])=>({source:s,target:t,label}));
 
-const SINCE={nia:0,whatsapp:0,receptor:0,render:0,worker:0,postgres:0,agenda:0,calendar:0,seg:0,flags:1,lucas:0,loop:0,issue:0,github:0,status:2,ci:2,testes:2,cancelar:5,remarcar:5,duplo:6,meta:7,lgpd:7,t10:9,texto:12,manifest:13,sonda:13,monitor:14};
+const SINCE={nia:0,whatsapp:0,receptor:0,render:0,worker:0,postgres:0,agenda:0,calendar:0,seg:0,flags:1,lucas:0,loop:0,issue:0,github:0,anthropic:14,status:2,ci:2,testes:2,cancelar:5,remarcar:5,duplo:6,meta:7,lgpd:7,t10:9,texto:12,manifest:13,sonda:13,monitor:14};
 const D0=new Date(2026,10,19);
 const dlab=i=>{const d=new Date(D0.getTime()+i*864e5);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');};
 let curDay=14, use3d=false, yaw=0, colorMode='area';
 const collapsed=new Set();
-const PARENT={whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',worker:'render'};
-const INTEG=new Set(['whatsapp','calendar','postgres','render','github']);
+const PARENT={anthropic:'nia',whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',worker:'render'};
+const INTEG=new Set(['anthropic','whatsapp','calendar','postgres','render','github']);
 const R={sun:26,planet:14,moon:9};
 const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','teste','fechado','em uso','desligadas','decide'];
 const deg=id=>L.filter(l=>(l.source.id||l.source)===id||(l.target.id||l.target)===id).length;
@@ -304,7 +305,7 @@ function describe(d){
 }
 function intro(){
   panel.innerHTML=`<span class="chip">NEXUS V8</span><h2>Como ler o mapa</h2>
-   <p>Os nós maiores são os "sóis": NIA, Agendamento, Render, Loop de engenharia e Segurança. Cada um tem planetas e luas que giram em volta dele, da mesma cor. A NIA fica parada no centro e as integrações (WhatsApp, Google Agenda, PostgreSQL, Render e GitHub) giram em volta dela.</p>
+   <p>Os nós maiores são os "sóis": NIA, Agendamento, Render, Loop de engenharia e Segurança. Cada um tem planetas e luas que giram em volta dele, da mesma cor. A NIA fica parada no centro e as integrações (WhatsApp, Google Agenda, PostgreSQL, Render, GitHub e a futura API da Anthropic) giram em volta dela.</p>
    <p>O texto sobre cada linha diz a relação entre dois nós. Passe o mouse ou toque num nó para destacar suas ligações e ler o que ele é.</p>
    <p class="hint">Use os botões de cor, embaixo, para isolar um grupo.</p>
    <p class="key">Anel verde: funcionando. Anel âmbar tracejado: falta algo ou não foi testado. Pontinhos nas linhas mostram o sentido da relação. Nós maiores têm mais conexões.</p>`;
@@ -374,7 +375,7 @@ node.filter(d=>d.kind==='sun'&&d.id!=='nia').on('dblclick',(e,d)=>{e.stopPropaga
 
 /* ---- campo de comandos: só navega pelo mapa, não envia ordens a nenhum sistema ---- */
 const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-const PENDING=['pendente','não testado','correção em revisão','PR #314','autorizado'];
+const PENDING=['planejada','pendente','não testado','correção em revisão','PR #314','autorizado'];
 const findNode=q=>{q=norm(q);if(!q)return null;return N.find(n=>norm(n.label)===q||n.id===q)||N.find(n=>norm(n.label).includes(q));};
 const findGroup=q=>{q=norm(q);if(!q)return null;return Object.keys(GROUPS).find(k=>k===q||norm(GROUPS[k].name).includes(q));};
 function say(html,keep){if(!keep){pinned=null;hiSet=null;node.classed('dim',false);link.classed('dim',false);elabel.classed('dim',false);}panel.innerHTML=html;
