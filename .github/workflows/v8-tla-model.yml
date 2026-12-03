@@ -34,4 +34,4 @@ jobs:
         with:
           python-version: '3.12'
       - name: Session conversation regression tests
-        run: python -m unittest tests.test_v8_session_protocol tests.test_v8_session_worker tests.test_v8_booking_change_protocol
+        run: python -m unittest tests.test_v8_session_protocol tests.test_v8_session_worker tests.test_v8_booking_change_protocol tests.test_v8_intake_protocol tests.test_v8_repeat_intake
