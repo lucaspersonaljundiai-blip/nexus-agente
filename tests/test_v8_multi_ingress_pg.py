@@ -56,6 +56,21 @@ class MultiIngressPg(unittest.TestCase):
     def d(self, n):
         return sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=n)
 
+    def test_public_receiver_without_google_enrollment_reads_ids_from_pilot_session(self):
+        # The public receiver has no Google enrollment: professional/unit come from the clinic's pilot session.
+        base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_sender=PRO, phone_id=PHONE)
+        class Store(V8SessionStore):
+            def pilot_identifiers(self, **kw):
+                return ('profissional-piloto', 'unidade-piloto')
+        ing = V8MultiIngress(store=Store(self.conn, current_authority=lambda: True, enabled=True),
+            intake_store=self.intake, base_binding=base, app_secret=SECRET, digest_key=KEY)
+        a = '5511933330001'
+        raw, sig = envelope(a, 'wamid.noenroll1')
+        self.assertEqual(ing.receive(raw, sig), 'ENQUEUED')
+        snap = self.intake.snapshot(self.intake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+            sender_digest=self.d(a)))
+        self.assertEqual((snap['professional_id'], snap['unit_id']), ('profissional-piloto', 'unidade-piloto'))
+
     def test_two_new_senders_get_their_own_intake(self):
         a, b = '5511911110001', '5511911110002'
         self.assertEqual(self.ing.receive(*envelope(a, 'wamid.A1')), 'ENQUEUED')
@@ -81,6 +96,19 @@ class MultiIngressPg(unittest.TestCase):
             self.ing.receive(raw, 'sha256=' + '0' * 64)
         self.assertIsNone(self.intake.latest_for_sender(clinic_id=CLINIC,
             sender_digest=self.d('5511911110004'), calendar_id=CALENDAR))
+
+class ReceiverEnvWithoutGoogleKeys(unittest.TestCase):
+    def test_receiver_builds_without_any_google_enrollment_or_keys(self):
+        import base64
+        from scripts.v8_session_wsgi import build_multi_ingress
+        env = {'NEXUS_V8_MULTI_PATIENT': 'YES', 'NEXUS_V6_INGRESS_DIGEST_KEY_B64': base64.b64encode(b'd' * 32).decode(),
+               'NEXUS_V6_META_APP_SECRET': 'a' * 32, 'NEXUS_V8_PROFESSIONAL_SENDER': '5511900000099',
+               'NEXUS_V8_PHONE_ID': '1368227223044885', 'NEXUS_V8_SESSION_INGRESS_ENABLED': 'YES',
+               'NEXUS_V8_SESSION_BINDING_JSON': json.dumps(dict(session_id='v8s-solo-20261119-a', clinic_id='clinic-x',
+                   calendar_id='cal-x@group.calendar.google.com', sender='5511995814886', phone_id='1368227223044885')),
+               'NEXUS_V6_INGRESS_DATABASE_URL': 'postgresql://u:p@localhost/db'}
+        ing = build_multi_ingress(env)
+        self.assertIsInstance(ing, V8MultiIngress)
 
 
 if __name__ == '__main__':

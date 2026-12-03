@@ -206,6 +206,7 @@ class MultiPatientEndToEnd(unittest.TestCase):
     # ---- cancel in multi-patient mode, on a direct booking
     def test_each_patient_can_cancel_only_their_own_direct_booking(self):
         self.book_one(A); self.book_one(B)
+        self.assertEqual(self.sess.pilot_identifiers(clinic_id=CLINIC, calendar_id=CALENDAR), ('prof-1', 'unit-1'))
         sess = lambda who: self.sess.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
             sender_digest=sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=who))
         sa, sb = sess(A), sess(B)

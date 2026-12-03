@@ -106,16 +106,16 @@ def build_multi_ingress(env):
     from .v8_session_store import V8SessionStore
     from .v8_intake_store import V8IntakeStore
     from .v8_multi_ingress import V8MultiIngress
-    from .v6_private_credential_preflight import configuration
     from nexus_integrado.nexus_adaptacao.v6_google_write_connection import connect_v6_write
     key = base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'], validate=True)
     secret = env['NEXUS_V6_META_APP_SECRET'].encode('ascii')
     if len(key) != 32 or len(secret) < 32:
         raise PermissionError('Private session authentication required')
-    configured, _ = configuration(env)
-    base = dict(clinic_id=configured['clinic_id'], calendar_id=configured['calendar_id'],
-                professional_id=configured['professional_id'], unit_id=configured['unit_id'],
+    solo = session_binding(env)    # clinic and calendar of this deployment; no Google enrollment needed here
+    base = dict(clinic_id=solo['clinic_id'], calendar_id=solo['calendar_id'],
                 professional_sender=env['NEXUS_V8_PROFESSIONAL_SENDER'], phone_id=env['NEXUS_V8_PHONE_ID'])
+    if env.get('NEXUS_V8_PROFESSIONAL_ID') and env.get('NEXUS_V8_UNIT_ID'):
+        base.update(professional_id=env['NEXUS_V8_PROFESSIONAL_ID'], unit_id=env['NEXUS_V8_UNIT_ID'])
     auth = lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
     conn = lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL'])
     return V8MultiIngress(store=V8SessionStore(conn, current_authority=auth, enabled=True),
