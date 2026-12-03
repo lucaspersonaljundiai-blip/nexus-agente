@@ -20,3 +20,8 @@ Sessão protegida `v8s-solo-20261119-a` imutável; histórico append-only; auten
 
 ## Pendências do dono
 Número oficial do WhatsApp Business; publicação do aviso LGPD; decisão sobre profissional separado do paciente.
+
+## Verificação formal (TLA+)
+`tla/V8MultiPaciente.tla` modela atendimento por paciente, reentrega de mensagem, reserva de horário compartilhado, evento no Calendar com retry, consulta passada, reabertura e cancelamento. Invariantes: sem reserva dupla, um evento por horário, resposta só ao dono, dono da reserva consistente, evento sempre com dono, consulta passada libera o horário.
+Resultado (3 pacientes, 2 horários, até 2 atendimentos por paciente, 20 269 estados gerados, 3 537 distintos): **nenhum contraexemplo encontrado nesses limites**. Não é prova do código real. Verificação de não vacuidade: três mutações deliberadas (reabertura alcançável, Claim sem checar dono, resposta cruzada) são pegas pelo TLC. Segurança apenas, sem vivacidade nem justiça. Não modelado: profissional separado, confirmação dupla, tempo real, falhas do WhatsApp.
+Rodar a cada revisão: `tools/run_tla.sh` (ou `python -m unittest tests.test_tla_specs`).
