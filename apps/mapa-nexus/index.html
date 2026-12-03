@@ -23,20 +23,21 @@ body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px
   padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));}
 *{box-sizing:border-box}
 #app{position:relative;height:100%;display:flex;gap:16px;min-width:0}
-#stage{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;
+#stage{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;display:flex;flex-direction:column;
   background:radial-gradient(120% 90% at 50% 40%,#111a30 0%,var(--bg) 70%);border:1px solid var(--line);margin-block:12px;touch-action:none}
 svg{display:block;width:100%;height:100%;cursor:grab}
 svg:active{cursor:grabbing}
-#top{position:absolute;left:14px;right:14px;top:12px;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
-header{max-width:calc(100% - 130px)}
-#cmd{pointer-events:auto;display:flex;gap:6px;width:min(460px,100%)}
+#view{position:relative;flex:1;min-height:0}
+#top{position:absolute;left:14px;right:130px;top:12px;z-index:3;pointer-events:none}
+#bottom{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:rgba(11,15,25,.85)}
+#cmd{display:flex;gap:6px;width:100%}
 #cmdin{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:rgba(17,24,39,.92);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 #cmdin::placeholder{color:var(--muted);font-size:13px}
 #cmdin:focus-visible,#cmd button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #cmd button{font:inherit;color:var(--bg);background:var(--c-atend);border:0;border-radius:8px;padding:0 14px;font-weight:600;cursor:pointer}
 h1{font-family:var(--display);font-size:20px;margin:0;letter-spacing:.2px;text-wrap:balance}
 header p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
-#legend{position:absolute;left:14px;bottom:12px;z-index:3;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 28px)}
+#legend{display:flex;gap:6px;flex-wrap:wrap}
 #legend button{font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);
   border-radius:999px;padding:5px 10px;display:flex;align-items:center;gap:6px;cursor:pointer}
 #legend button:focus-visible,#reset:focus-visible,.conn:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
@@ -63,7 +64,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 @media (max-width:760px){
   body{overflow:auto}
   #app{flex-direction:column;height:auto;min-height:100%}
-  #stage{height:68vh;flex:none}
+  #stage{height:80vh;flex:none}
   aside{width:auto;margin-top:0}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -74,19 +75,23 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <div id="app">
   <div id="stage">
-    <div id="top">
-      <header>
-        <h1>Mapa do NEXUS V8</h1>
-        <p>Arraste os astros, use o zoom e toque num nó para ver o que ele é.</p>
-      </header>
+    <div id="view">
+      <div id="top">
+        <header>
+          <h1>Mapa do NEXUS V8</h1>
+          <p>Arraste os astros, use o zoom e toque num nó para ver o que ele é.</p>
+        </header>
+      </div>
+      <button id="reset" type="button">Recentralizar</button>
+      <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
+    </div>
+    <div id="bottom">
+      <div id="legend"></div>
       <form id="cmd" autocomplete="off">
-        <input id="cmdin" type="text" enterkeyhint="go" placeholder="Comando: ir NIA · grupo agenda · pendentes · ajuda" aria-label="Campo de comandos">
-        <button type="submit">Ir</button>
+        <input id="cmdin" type="text" enterkeyhint="send" placeholder="Digite um nome ou comando (ajuda)" aria-label="Campo de conversa e comandos">
+        <button type="submit">Enviar</button>
       </form>
     </div>
-    <button id="reset" type="button">Recentralizar</button>
-    <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
-    <div id="legend"></div>
   </div>
   <aside id="panel" aria-live="polite"></aside>
 </div>
@@ -144,7 +149,7 @@ const L=[
 ].map(([s,t,label])=>({source:s,target:t,label}));
 
 const R={sun:26,planet:14,moon:9};
-const svg=d3.select('#svg'), stage=document.getElementById('stage'), panel=document.getElementById('panel');
+const svg=d3.select('#svg'), stage=document.getElementById('view'), panel=document.getElementById('panel');
 let W=stage.clientWidth,H=stage.clientHeight;
 const defs=svg.append('defs');
 const glow=defs.append('filter').attr('id','glow').attr('x','-80%').attr('y','-80%').attr('width','260%').attr('height','260%');
@@ -270,7 +275,7 @@ function goNode(id){const n=byId.get(id);pinned=id;apply();
   svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*n.x,H/2-k*n.y).scale(k));}
 const btn=n=>`<button class="conn" type="button" data-id="${n.id}">${n.label}<small>${GROUPS[n.group].name} · ${n.state}</small></button>`;
 function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digitar</h2>
- <p>Este campo só navega pelo mapa. Ele não envia ordem à NIA, à agenda nem a qualquer sistema.</p>
+ <p>${sample?'Escreva uma frase e o Claude responde com base no mapa.':'Escreva um nome ou palavra e eu procuro no mapa.'} Este campo não envia ordem à NIA, à agenda nem a qualquer sistema.</p>
  <button class="conn" type="button" disabled>ir NIA<small>abre e centraliza um nó (também vale só o nome)</small></button>
  <button class="conn" type="button" disabled>grupo agenda<small>isola um grupo de cor</small></button>
  <button class="conn" type="button" disabled>pendentes<small>lista o que ainda falta ou não foi testado</small></button>
@@ -293,7 +298,48 @@ function run(text){
   const q=['ir','abrir','ver','buscar','achar','foco'].includes(verb)?arg:t;
   const n=findNode(q);if(n)return goNode(n.id);
   const g=findGroup(q);if(g){setFilter(g);return;}
-  say(`<h2>Não entendi "${text.replace(/[<>&]/g,'')}"</h2><p>Digite <b>ajuda</b> para ver os comandos, ou o nome de um nó, como NIA ou Render.</p>`);
+  const sentence=t.split(/\s+/).length>=2||/\?/.test(text);
+  if(sample&&sentence)return ask(text);
+  const hits=search(t);
+  if(hits.length)return say(`<span class="chip">Resultados</span><h2>${hits.length} nós combinam</h2>`+hits.map(btn).join(''));
+  if(sample)return ask(text);
+  say(`<h2>Não achei isso no mapa</h2><p>Tente o nome de um nó (NIA, Render, Agenda), ou digite <b>pendentes</b>, <b>lista</b> ou <b>ajuda</b>.</p>`);
+}
+const STOP=new Set(['para','com','que','por','uma','uns','umas','dos','das','nos','nas','mais','mas','como','qual','quais','nao','tem','nada','muito','esta','esse','essa','isso','voce','meu','minha','sobre','onde','quando']);
+function search(t){
+  const toks=t.split(/[^a-z0-9#]+/).filter(w=>w.length>2&&!STOP.has(w));
+  if(!toks.length)return [];
+  return N.map(n=>{const lab=norm(n.label),rest=norm(n.info+' '+n.state+' '+GROUPS[n.group].name);
+    let sc=0;toks.forEach(w=>{if(lab.includes(w))sc+=3;else if(rest.includes(w))sc+=1;});return{n,sc};})
+    .filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,6).map(x=>x.n);
+}
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sample=null,ctl=null;
+(async()=>{try{if(window.claude&&window.claude.use)sample=await window.claude.use('sample');}catch(e){sample=null;}
+  if(sample)document.getElementById('cmdin').placeholder='Pergunte ou dê um comando (ajuda)';})();
+const WHY={not_granted:'Você não liberou o Claude para esta página.',sampling_disabled:'O Claude não está disponível nesta conta.',
+  rate_limited:'Muitas perguntas seguidas. Tente de novo daqui a pouco.',session_expired:'Entre de novo na sua conta do Claude.'};
+async function ask(text){
+  if(ctl)ctl.abort();ctl=new AbortController();
+  say('<span class="chip">Claude</span><h2>Pensando…</h2><p class="hint">Na primeira vez o Claude pede a sua permissão.</p>');
+  const ctx=JSON.stringify({nos:N.map(n=>({id:n.id,nome:n.label,grupo:GROUPS[n.group].name,tipo:n.kind==='sun'?'sol':n.kind==='planet'?'planeta':'lua',estado:n.state,descricao:n.info})),
+    ligacoes:L.map(l=>({de:l.source.id,para:l.target.id,relacao:l.label}))});
+  const prompt='Você é a assistente do mapa do projeto NEXUS V8 (secretária virtual NIA para clínicas odontológicas). '+
+    'Responda em português do Brasil, curto e direto (até 6 frases), usando só os dados do mapa abaixo. Se o mapa não tiver a informação, diga isso. '+
+    '"Centro" é só a posição visual: os sóis são NIA, Agendamento V8, Render, Loop de engenharia e Autorização e segurança. '+
+    'Você apenas explica; não executa ações. Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"]}, com no máximo 5 ids de nós citados.\n\n'+
+    'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
+  try{
+    const r=await sample.json(prompt,{modelTier:'quick',signal:ctl.signal});
+    const ans=esc(r&&r.resposta||'').replace(/\n/g,'<br>');
+    const ids=(Array.isArray(r&&r.nos)?r.nos:[]).filter(id=>byId.has(id)).slice(0,5);
+    say(`<span class="chip">Claude</span><h2>Resposta</h2><p>${ans||'Não consegui responder a isso com os dados do mapa.'}</p>`+
+      (ids.length?`<h3>Nós citados</h3>`+ids.map(id=>btn(byId.get(id))).join(''):''));
+  }catch(e){
+    if(e&&e.code==='cancelled')return;
+    const hits=search(norm(text));
+    say(`<h2>Não consegui perguntar ao Claude</h2><p>${esc(WHY[e&&e.code]||'Tente de novo em instantes.')}</p>`+(hits.length?`<h3>Do mapa</h3>`+hits.map(btn).join(''):''));
+  }
 }
 document.getElementById('cmd').addEventListener('submit',e=>{e.preventDefault();const i=document.getElementById('cmdin');run(i.value);i.value='';i.blur();});
 
