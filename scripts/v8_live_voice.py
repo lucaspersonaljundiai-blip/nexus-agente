@@ -30,7 +30,8 @@ _LOCK = Lock()
 
 ALIASES = {
     'mode': {'voz':'Por voz', 'texto':'Por texto', 'prefiro voz':'Por voz',
-             'prefiro por voz':'Por voz', 'prefiro texto':'Por texto', 'prefiro por texto':'Por texto'},
+             'prefiro por voz':'Por voz', 'prefiro texto':'Por texto', 'prefiro por texto':'Por texto',
+             'audio':'Por voz', 'por audio':'Por voz', 'prefiro audio':'Por voz', 'prefiro por audio':'Por voz'},
     'motive': {'quero uma avaliacao':'Avaliação', 'quero uma limpeza':'Limpeza',
                'quero uma revisao':'Revisão'},
     'visit': {'e minha primeira consulta':'Primeira consulta', 'e um retorno':'Retorno'},

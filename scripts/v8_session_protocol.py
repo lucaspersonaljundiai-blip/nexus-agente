@@ -218,6 +218,15 @@ def _when(slot):
     return _utc(slot["start"]).astimezone(_BRASILIA).strftime("%d/%m/%Y às %H:%M")
 
 
+def _grouped_slots(options):
+    """Render one heading per local date; keep individual slot identities."""
+    days = {}
+    for row in options:
+        local = _utc(row["start"]).astimezone(_BRASILIA)
+        days.setdefault(local.strftime("%d/%m/%Y"), []).append(local.strftime("%H:%M"))
+    return "\n\n".join(day + "\n" + " | ".join(hours) for day, hours in days.items())
+
+
 def _text(recipient, body):
     return {"messaging_product": "whatsapp", "recipient_type": "individual", "to": recipient,
             "type": "text", "text": {"preview_url": False, "body": body}}
@@ -289,6 +298,10 @@ def _message_request(session, kind, base):
             body = ("Horários disponíveis (horário de Brasília):\n\n"
                     + "\n".join(_when(row) for row in options)
                     + "\n\nEscolha uma opção para revisar.")
+            if state.get("offer_layout_version") == 2:
+                context["offer_layout_version"] = 2
+                body = ("Horários disponíveis (horário de Brasília):\n\n"
+                        + _grouped_slots(options) + "\n\nEscolha uma opção para revisar.")
             specs = [("SELECT", row["slot_id"], _utc(row["start"]).astimezone(
                 _BRASILIA).strftime("%d/%m %H:%M")) for row in options]
         else:
@@ -343,6 +356,21 @@ def _message_request(session, kind, base):
             body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
                     "Quer consultar novos horários?")
         specs = [("RENEW", "", "Ver novos horários")]
+    elif kind == 'status' and state.get('status_reply_kind') in (
+            'CLARIFY', 'CANCEL_UNAVAILABLE', 'CHANGE_UNAVAILABLE'):
+        # These are informational, not receipts or authority to mutate.
+        reply_kind = state['status_reply_kind']
+        context['status_reply_kind'] = reply_kind
+        body = {
+            'CLARIFY': ('Olá! Sou a NIA. Como posso ajudar? Você quer marcar uma nova consulta, '
+                        'remarcar, cancelar ou consultar um horário? Nenhuma alteração foi realizada.'),
+            'CANCEL_UNAVAILABLE': ('Entendi que você quer cancelar uma consulta. Não consegui '
+                        'iniciar o cancelamento com segurança. Nenhuma consulta foi cancelada. '
+                        'Por favor, procure a clínica para verificar.'),
+            'CHANGE_UNAVAILABLE': ('Entendi que você quer remarcar uma consulta. Não consegui '
+                        'iniciar a alteração com segurança. O horário não foi alterado. '
+                        'Por favor, procure a clínica para verificar.'),
+        }[reply_kind]
     elif kind == 'status' and phase == 'BOOKED' and state.get('native_booking_notice') is not None:
         notice = state['native_booking_notice']
         fields = {'version','origin_sha256','booking_revision','state','starts_at','ends_at','state_sha256'}
@@ -587,10 +615,11 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id,
             if plain in ("oi", "ola", "oie", "bom dia", "boa tarde", "boa noite", "continuar",
                          "horarios", "ver horarios"):
                 result["kind"] = "RENEW"
-            elif plain:
-                # Any other authenticated text always receives an answer: the
-                # status reply is informational and grants no role or action.
+            elif plain in ("status", "situacao", "meu horario", "meus horarios"):
                 result["kind"] = "QUERY"
+            elif body.strip():
+                # A fallback asks for clarification, never an unrelated receipt.
+                result["kind"] = "CLARIFY"
         elif event.get("type") == "interactive":
             if "text" in event or type(event.get("interactive")) is not dict:
                 raise ValueError()

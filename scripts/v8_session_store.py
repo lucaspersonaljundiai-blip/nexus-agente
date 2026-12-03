@@ -128,6 +128,8 @@ def _validate_state(state, phase):
     _json(state)
     required = set(initial_state())
     _require(required <= set(state), 'incomplete_state')
+    _require('offer_layout_version' not in state or type(state['offer_layout_version']) is int
+             and state['offer_layout_version'] == 2, 'invalid_offer_layout')
     options = state['options']
     _require(type(options) is list and len(options) <= 8, 'invalid_options')
     seen, starts = set(), set()
@@ -231,8 +233,12 @@ def _context(snapshot, message_key=''):
     fields = ('options', 'offer_expires_at', 'selected_slot', 'selection_event_digest',
               'confirmation_event_digest', 'professional_event_digest', 'professional_expires_at', 'booking')
     semantic = {name: snapshot['state'].get(name) for name in fields}
+    if message_key.startswith('offer:') and snapshot['state'].get('offer_layout_version') == 2:
+        semantic['offer_layout_version'] = 2
     if message_key.startswith('status:'):
         semantic['status_event_digest'] = snapshot['state'].get('status_event_digest')
+        if snapshot['state'].get('status_reply_kind') is not None:
+            semantic['status_reply_kind'] = snapshot['state']['status_reply_kind']
     return _hash({'phase': snapshot['phase'], 'generation': snapshot['generation'], 'state': semantic})
 
 
@@ -558,6 +564,8 @@ class V8SessionStore:
                     phase == old_phase == 'SELECTED' and state['selected_slot'] != old_state['selected_slot'])):
                 _require(at < _time(old_state['offer_expires_at']), 'patient_offer_expired')
             if not is_new_offer:
+                _require(state.get('offer_layout_version') == old_state.get('offer_layout_version'),
+                         'offer_layout_is_immutable')
                 _require(state['options'] == old_state['options']
                          and state['offer_expires_at'] == old_state['offer_expires_at'], 'offer_snapshot_is_immutable')
             if old_phase in ('AWAITING_PROFESSIONAL', 'APPROVED', 'BOOKING', 'BOOKED') and phase not in ('NEEDS_REOFFER', 'HOLD', 'EXPIRED'):

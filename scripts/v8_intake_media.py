@@ -7,7 +7,7 @@ button or substitutes an artificial message for the participant's voice note.
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
-from .v8_intake_protocol import audio_enabled, protocol_version, verify_voice_reply
+from .v8_intake_protocol import audio_enabled, protocol_version, verify_voice_reply, voice_input_enabled
 from .v8_intake_store import V8IntakeStore, _AUDIO_COLUMNS, _audio_message_row
 from .v8_media_contract import media_context
 from .v8_media_contract import audio_deadline, audio_fingerprint, audio_key, audio_payload
@@ -158,7 +158,7 @@ class MediaJournal:
         return self.store._read(read)
 
     def pending_unclear(self, snapshot):
-        if protocol_version(snapshot['state']) != 2 or not audio_enabled(snapshot['state']):
+        if not voice_input_enabled(snapshot['state']):
             return []
         identity = snapshot['intake_id']
         def read(cur):
@@ -381,7 +381,9 @@ class IntakeMediaCoordinator:
             # FINAL_REVIEW reuses only the exact Confirmar/Corrigir vocabulary.
             # The original snapshot and persisted proof retain FINAL_REVIEW.
             choice = answer_choice(stage, transcript) if type(transcript) is str else None
-            if snapshot['state']['stage'].startswith('REVIEW_') or snapshot['state']['stage'] == 'FINAL_REVIEW':
+            if snapshot['state']['stage'] == 'MODE':
+                choice = {'1': 'AUDIO', '2': 'TEXT'}.get(choice)
+            elif snapshot['state']['stage'].startswith('REVIEW_') or snapshot['state']['stage'] == 'FINAL_REVIEW':
                 choice = {'1': 'CONFIRM', '2': 'CORRECT'}.get(choice)
             if choice is None:
                 transcript = None

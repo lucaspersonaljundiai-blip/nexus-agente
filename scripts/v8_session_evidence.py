@@ -32,6 +32,8 @@ def _plan(snapshot, kind, phase, digest_key, *, presentation=None):
     prior["phase"] = phase
     state = snapshot["state"]
     prior["state"] = {name: deepcopy(state[name]) for name in ("options", "offer_expires_at")}
+    if kind == "offer" and state.get("offer_layout_version") == 2:
+        prior["state"]["offer_layout_version"] = 2
     if kind != "offer":
         prior["state"].update(selected_slot=state["selected_slot"], selection_event_digest=state["selection_event_digest"])
     if kind == "professional_review":

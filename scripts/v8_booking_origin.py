@@ -194,7 +194,7 @@ def _booking_events(cur, session, claim, now):
              and hmac.compare_digest(proof, claim['approval_sha256']))
     for key in ('options', 'offer_expires_at', 'selected_slot', 'selection_event_digest',
                 'confirmation_event_digest', 'professional_event_digest',
-                'professional_expires_at', 'professional_decision'):
+                'professional_expires_at', 'professional_decision', 'offer_layout_version'):
         _require(session['state'].get(key) == historical['state'].get(key))
     return historical, begun, finished
 
@@ -300,6 +300,7 @@ def _action_history(cur, historical, claim, *, app_secret, digest_key, execution
                      and data['state']['professional_expires_at'] is None)
         for key in ('options', 'offer_expires_at', 'selected_slot', 'selection_event_digest'):
             _require(data['state'][key] == state[key])
+        _require(data['state'].get('offer_layout_version') == state.get('offer_layout_version'))
         if field_name != 'selection_event_digest':
             _require(data['state']['confirmation_event_digest'] == state['confirmation_event_digest']
                      and data['state']['professional_expires_at'] == state['professional_expires_at'])

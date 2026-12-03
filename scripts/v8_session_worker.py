@@ -77,6 +77,7 @@ class SessionCoordinator:
         self.image_authority = image_authority
         self.media = media
         self.native = None
+        self.repeat_router = None
 
     def snapshot(self):
         value = self.store.snapshot(self.session_id)
@@ -143,9 +144,11 @@ class SessionCoordinator:
         if self.native is not None:
             handled = self.native.intercept(snapshot, row)
             if handled is not None:
+                native_request = (handled.get('event') or {}).get('kind') in ('REQUEST_CANCEL','REQUEST_RESCHEDULE')
                 if (handled.get('event') is None or handled.get('status') in (
                         'ORIGINAL_INBOX_REQUIRED','NATIVE_INPUT_UNAVAILABLE','NATIVE_RECEIPT_ROUTE_CONFLICT')
-                        or self.session_id == 'v8s-solo-20261119-a'):
+                        or (self.session_id == 'v8s-solo-20261119-a' and (not native_request
+                            or handled.get('status') in ('OPENED','ALREADY_OPEN')))):
                     raise SessionHalted('NATIVE_INPUT_EVIDENCE_UNAVAILABLE')
                 state = deepcopy(snapshot['state'])
                 event = handled.get('event')
@@ -165,9 +168,17 @@ class SessionCoordinator:
                                        else 'PATIENT_CHANGED_REQUEST')
                     state['native_request_event_digest'] = event['event_digest']
                     transition = dict(phase='NEEDS_REOFFER', generation=snapshot['generation'], state=state)
+                label = 'NATIVE_INPUT'
+                if (native_request and snapshot['phase'] == 'BOOKED'
+                        and handled.get('status') not in ('OPENED','ALREADY_OPEN')):
+                    state['status_event_digest'] = event['event_digest']
+                    state['status_reply_kind'] = ('CANCEL_UNAVAILABLE' if event['kind'] == 'REQUEST_CANCEL'
+                                                  else 'CHANGE_UNAVAILABLE')
+                    transition = self._same(snapshot, state)
+                    label = 'CLARIFY_REQUEST'
                 committed = self._commit(snapshot, transition,
-                    event_ref='input:' + row['event_digest'], event_kind='NATIVE_INPUT', inbox=row['event_digest'])
-                return (committed, 'NATIVE_INPUT') if report_intent else committed
+                    event_ref='input:' + row['event_digest'], event_kind=label, inbox=row['event_digest'])
+                return (committed, label) if report_intent else committed
         state = deepcopy(snapshot['state'])
         transition, label = self._same(snapshot, state), 'INPUT_IGNORED'
         try:
@@ -184,9 +195,25 @@ class SessionCoordinator:
                     instant(previous) if previous else event['timestamp']).isoformat()
             if event['kind'] == 'STATUS':
                 label = 'DELIVERY_STATUS'
+            elif event['kind'] == 'CLARIFY' or (event['kind'] == 'RENEW' and snapshot['phase'] in ('BOOKED', 'EXPIRED', 'HOLD')):
+                label = 'CLARIFY_REQUEST'
+                state['status_event_digest'] = event['event_digest']
+                state['status_reply_kind'] = 'CLARIFY'
+                if event['kind'] == 'CLARIFY' and snapshot['phase'] == 'BOOKED':
+                    # Only use the already authenticated bytes. No write authority.
+                    from .v8_booking_change_protocol import classify_text
+                    item = json.loads(row['raw'])['entry'][0]['changes'][0]['value']['messages'][0]
+                    intent = classify_text(item.get('text', {}).get('body'))
+                    if intent in ('REQUEST_CANCEL','REQUEST_RESCHEDULE'):
+                        state['status_reply_kind'] = ('CANCEL_UNAVAILABLE' if intent == 'REQUEST_CANCEL'
+                                                      else 'CHANGE_UNAVAILABLE')
+                if (snapshot['phase'] == 'NEEDS_OFFER' and snapshot['generation'] == 0
+                        and snapshot['state'].get('last_user_at') is None):
+                    state['initial_query_only'] = True
             elif event['kind'] == 'QUERY':
                 label = 'STATUS_QUERY'
                 state['status_event_digest'] = event['event_digest']
+                state.pop('status_reply_kind', None)
                 # A genuine user query proves a messaging window, but must not
                 # grant the first continuation merely by setting last_user_at.
                 # Existing in-progress work and accepted roles are untouched.
@@ -320,7 +347,8 @@ class SessionCoordinator:
         requested = current['state'].get('status_event_digest')
         if not requested:
             return
-        if self.native is not None and current['phase'] == 'BOOKED':
+        if (self.native is not None and current['phase'] == 'BOOKED'
+                and current['state'].get('status_reply_kind') is None):
             origin = self.native.origin_loader(self.session_id)
             if origin is None:
                 raise SessionHalted('CURRENT_BOOKING_ORIGIN_UNAVAILABLE')
@@ -364,6 +392,7 @@ class SessionCoordinator:
             raise SessionHalted('STATUS_PRESENTATION_MISMATCH')
         state = deepcopy(snapshot['state'])
         state.pop('status_event_digest')
+        state.pop('status_reply_kind', None)
         return self._commit(snapshot, self._same(snapshot, state),
             event_ref=_ref('status_answered', requested, snapshot['revision']), event_kind='STATUS_ANSWERED')
 
@@ -382,12 +411,25 @@ class SessionCoordinator:
         if timed:
             snapshot = self._commit(snapshot, timed, event_ref=_ref('deadline', snapshot['revision']),
                                     event_kind='DEADLINE')
+        # A persisted clarification must be answered before consuming more inputs.
+        # Keep its durable event identity across a restart and do not overwrite it.
+        if snapshot['state'].get('status_reply_kind') is not None:
+            return snapshot['phase']
         query_seen, progression_seen, native_seen = False, False, False
         for row in self.store.pending_inputs(self.session_id, limit=50):
+            if self.repeat_router is not None:
+                target = self.repeat_router.forward(snapshot, row)
+                if target is not None:
+                    snapshot = self._commit(snapshot, self._same(snapshot, deepcopy(snapshot['state'])),
+                        event_ref='input:' + row['event_digest'],
+                        event_kind='REPEAT_ROUTE:' + target, inbox=row['event_digest'])
+                    continue
             snapshot, intent = self._input(row, report_intent=True)
             query_seen = query_seen or intent == 'STATUS_QUERY'
             progression_seen = progression_seen or intent == 'USER_CONTINUATION' or intent.startswith('ACTION_')
             native_seen = native_seen or intent == 'NATIVE_INPUT'
+            if intent == 'CLARIFY_REQUEST':
+                return snapshot['phase']
         snapshot = self.snapshot()
         phase, state, now = snapshot['phase'], snapshot['state'], self.clock()
         if not state.get('last_user_at'):
@@ -518,22 +560,70 @@ def build_worker(env):
         image_authority=image_authority, transport=transport, app_secret=secret, digest_key=key,
         connect=lambda: owner_connection(env), base_authority=authority)
     coordinator.native = native
-    if env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES':
+    fresh = env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES'
+    repeat = env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES'
+    if fresh or repeat:
         from .v8_intake_store import V8IntakeStore
         from .v8_intake_worker import FreshIntakeCoordinator
         intake_store = V8IntakeStore(lambda: owner_connection(env),
-            current_authority=lambda: authority() and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES',
-            enabled=True)
-        media = None
-        if audio_authority is not None:
-            from .v8_intake_media import IntakeMediaCoordinator, MediaJournal
-            media = IntakeMediaCoordinator(journal=MediaJournal(intake_store),
-                audio_authority=audio_authority, transport=transport, binding=b,
-                app_secret=secret, digest_key=key, model_path=model_path, voice_token=token)
-            coordinator.media = media
-        worker = FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
-            app_secret=secret, digest_key=key, transport=transport,
-            session_coordinator=coordinator, image_authority=image_authority, media=media)
+            current_authority=lambda: authority() and (
+                env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES'
+                or env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES'), enabled=True)
+        def make_intake(identity, session_worker, binding):
+            media = None
+            if audio_authority is not None:
+                from .v8_intake_media import IntakeMediaCoordinator, MediaJournal
+                media = IntakeMediaCoordinator(journal=MediaJournal(intake_store),
+                    audio_authority=audio_authority, transport=transport, binding=binding,
+                    app_secret=secret, digest_key=key, model_path=model_path, voice_token=token)
+                session_worker.media = media
+            return FreshIntakeCoordinator(store=intake_store, intake_id=identity, binding=binding,
+                app_secret=secret, digest_key=key, transport=transport,
+                session_coordinator=session_worker, image_authority=image_authority, media=media)
+        anchor_intake = intake_store.snapshot(b['session_id']) if repeat else None
+        if fresh and (not repeat or anchor_intake is not None):
+            worker = make_intake(b['session_id'], coordinator, b)
+        else:
+            worker = coordinator
+        if repeat:
+            from .v8_repeat_intake import RepeatRouter, RepeatSupervisor
+            if audio_authority is None or image_authority is None:
+                raise PermissionError('Repeat intake requires approved voice and image configuration')
+            anchor = store.snapshot(b['session_id']) or anchor_intake
+            if anchor is None:
+                raise PermissionError('Verified repeat anchor required')
+            router = RepeatRouter(anchor=b['session_id'], binding=anchor['binding'],
+                store=store, intake_store=intake_store, app_secret=secret, digest_key=key,
+                clock=utcnow, authority=lambda: authority() and
+                    env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES')
+            coordinator.repeat_router = router
+            def make_repeat_worker(intake):
+                identity = intake['intake_id']
+                binding = dict(b, session_id=identity)
+                session_worker = SessionCoordinator(store=store, session_id=identity,
+                    binding=binding, app_secret=secret, digest_key=key, transport=transport,
+                    calendar=calendar, image_authority=image_authority)
+                repeat_native = native
+                if (env.get('NEXUS_V8_NATIVE_REPEAT_SCOPE_APPROVED') == 'YES'
+                        and env.get('NEXUS_V8_NATIVE_SCHEMA_READY') == 'YES'):
+                    # The separate owner opt-in extends scope ONLY to the
+                    # verified repeat identity, never the protected anchor.
+                    scoped_env = dict(env)
+                    scoped = json.loads(env.get('NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON', '[]'))
+                    if type(scoped) is not list:
+                        raise PermissionError('Exact native repeat scope required')
+                    scoped = list(dict.fromkeys(scoped + [identity]))
+                    if len(scoped) > 20:
+                        raise PermissionError('Native repeat scope requires owner review')
+                    scoped_env['NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON'] = json.dumps(scoped)
+                    repeat_native = build_native_workflows(scoped_env, binding=binding, store=store,
+                        provider=provider, calendar=calendar, image_authority=image_authority,
+                        transport=transport, app_secret=secret, digest_key=key,
+                        connect=lambda: owner_connection(env), base_authority=authority)
+                session_worker.native = repeat_native
+                repeat_worker = make_intake(identity, session_worker, binding)
+                return NativeSupervisor(repeat_worker, repeat_native) if repeat_native is not None else repeat_worker
+            worker = RepeatSupervisor(worker, router, make_repeat_worker)
     else:
         worker = coordinator
     return NativeSupervisor(worker, native) if native is not None else worker

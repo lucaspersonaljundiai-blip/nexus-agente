@@ -11,7 +11,7 @@ import hmac
 
 from .v8_intake_protocol import (
     _snapshot, audio_enabled, build_message, inspect_incoming, protocol_version,
-    verify_voice_reply,
+    verify_voice_reply, voice_input_enabled,
 )
 from .v8_live_voice import MODEL_SHA256
 from .v8_media_contract import (
@@ -101,7 +101,7 @@ def _prompt(snapshot, messages, *, digest_key, now):
 def _voice_binding(snapshot, row, messages, inbox, *, app_secret, digest_key, now,
                    wanted_delivery=_AUTO_DELIVERY):
     event = authenticated_event(snapshot, row, app_secret=app_secret, digest_key=digest_key, now=now)
-    if event['kind'] != 'VOICE' or not audio_enabled(snapshot['state']):
+    if event['kind'] != 'VOICE' or not voice_input_enabled(snapshot['state']):
         raise PermissionError('An opted-in real voice note is required')
     if _utc(row['created_at']) > _utc(now):
         raise PermissionError('Voice evidence cannot predate its inbox')

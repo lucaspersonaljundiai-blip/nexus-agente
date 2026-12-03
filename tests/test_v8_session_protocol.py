@@ -404,10 +404,21 @@ class SessionProtocolTests(unittest.TestCase):
             self.assertEqual(inspect({**base, "text": {"body": word}})["kind"], "RENEW")
         for word in ("sim", "aprovar", "Confirmar", "1", "continuar e aprovar", "Teste", "qualquer coisa"):
             parsed = inspect({**base, "text": {"body": word}})
-            # Free text is always answered (status reply) but can never approve
-            # or select anything: no token, never an ACTION or RENEW.
-            self.assertEqual(parsed["kind"], "QUERY")
+            # Unrecognized text requests clarification, never an old receipt or consent.
+            self.assertEqual(parsed["kind"], "CLARIFY")
             self.assertIsNone(parsed["token"])
+
+    def test_clarification_is_distinct_from_booking_status(self):
+        session = booked_snapshot()
+        session["state"]["status_event_digest"] = "4" * 64
+        receipt = plan("status", session)
+        session["state"]["status_reply_kind"] = "CLARIFY"
+        reply = plan("status", session)
+        self.assertNotEqual(reply["message_key"], receipt["message_key"])
+        self.assertIn("Como posso ajudar", reply["payload"]["text"]["body"])
+        self.assertNotIn("Agendamento confirmado", reply["payload"]["text"]["body"])
+        self.assertEqual(reply["actions"], [])
+        self.assertIsNone(reply["expires_at"])
 
     def test_explicit_queries_are_distinct_from_renewal_and_delivery_status(self):
         base = {"id": "wamid.query", "from": RECIPIENT,

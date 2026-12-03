@@ -11,7 +11,7 @@ import hashlib
 import hmac
 
 from .v8_intake_protocol import (audio_enabled, build_message, initial_state, inspect_incoming,
-                                 protocol_version, transition, transition_voice, verify_reply)
+                                 protocol_version, transition, transition_voice, verify_reply, voice_input_enabled)
 from .v8_intake_voice_evidence import (
     _prompt, delivered_at, verify_audio_before_prompt, verify_audio_receipt, verify_voice_proof,
 )
@@ -249,7 +249,7 @@ class FreshIntakeCoordinator:
             inbox = self.store.list_inbox(self.intake_id)
             try:
                 event = _inspect(row, snapshot, app_secret=self.secret, digest_key=self.key, now=self.clock())
-                if event['kind'] == 'VOICE' and audio_enabled(snapshot['state']):
+                if event['kind'] == 'VOICE' and voice_input_enabled(snapshot['state']):
                     voice = self.media.prepare_voice(snapshot, row, messages)
             except (PermissionError, ValueError, TypeError, KeyError):
                 pass

@@ -73,6 +73,12 @@ def audio_enabled(state):
     return protocol_version(value) == 2 and value["mode"] == "audio"
 
 
+def voice_input_enabled(state):
+    """The spoken mode choice is allowed before any appointment authorization."""
+    value = validate_state(state)
+    return protocol_version(value) == 2 and (value["stage"] == "MODE" or value["mode"] == "audio")
+
+
 def _utc_string(value):
     if type(value) is not str:
         raise ValueError()
@@ -328,7 +334,18 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone
         result.update(kind="QUERY" if result["kind"] == "QUERY" else "IGNORED", token=None)
         if item.get("type") == "text":
             word = unicodedata.normalize("NFC", item["text"]["body"]).strip().casefold()
-            if word in _START_WORDS:
+            # Natural opening requests are informational: they can start the
+            # intake questionnaire, but can never select or confirm an action.
+            plain = "".join(ch for ch in unicodedata.normalize("NFKD", word)
+                            if not unicodedata.combining(ch))
+            plain = " ".join(re.findall(r"[a-z0-9]+", plain))
+            words = set(plain.split())
+            greetings = {"oi", "ola", "oie", "e ai", "bom dia", "boa tarde", "boa noite", "teste"}
+            appointment = bool(words & {"consulta", "horario", "atendimento", "avaliacao"})
+            request = bool(words & {"marcar", "agendar", "reservar", "marcacao", "agendamento"})
+            conflicting = bool(words & {"nao", "cancelar", "desmarcar", "remarcar", "reagendar"})
+            if (word in _START_WORDS or plain in greetings
+                    or (appointment and request and not conflicting)):
                 result["kind"] = "START"
         elif item.get("type") == "interactive":
             interaction = item["interactive"]
@@ -400,8 +417,8 @@ def verify_voice_reply(event, receipt, snapshot, *, digest_key, now, delivered_a
     try:
         base = _snapshot(snapshot, digest_key=digest_key, recipient=snapshot["patient_sender"])
         stamp = _event(event, base, now)
-        if (not audio_enabled(base["state"])
-                or base["state"]["stage"] not in {*_QUESTIONS, *_REVIEWS, "FINAL_REVIEW"}
+        if (not voice_input_enabled(base["state"])
+                or base["state"]["stage"] not in {"MODE", *_QUESTIONS, *_REVIEWS, "FINAL_REVIEW"}
                 or event["kind"] != "VOICE" or type(receipt) is not dict
                 or receipt.get("state") != "ACCEPTED"
                 or type(receipt.get("provider_id")) is not str
@@ -548,8 +565,8 @@ def transition_voice(snapshot, event, *, choice, now):
         base = _snapshot(snapshot)
         state, stage = base["state"], base["state"]["stage"]
         stamp = _event(event, base, now)
-        if (not audio_enabled(state) or event["kind"] != "VOICE"
-                or stage not in {*_QUESTIONS, *_REVIEWS, "FINAL_REVIEW"}
+        if (not voice_input_enabled(state) or event["kind"] != "VOICE"
+                or stage not in {"MODE", *_QUESTIONS, *_REVIEWS, "FINAL_REVIEW"}
                 or type(choice) is not str or choice not in {c for c, _ in _choices(stage)}):
             raise ValueError()
         return _apply_choice(state, event, choice, stamp)

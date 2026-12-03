@@ -301,6 +301,46 @@ class WorkerTest(unittest.TestCase):
                 self.assertEqual(self.transport.calls[-1][0],'status')
                 self.assertEqual(list(self.store.messages.values())[-1]['actions'],[])
 
+    def test_conversation_after_booking_never_replays_receipt_and_preserves_booking(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        original=deepcopy(self.store.view['state']['booking'])
+        calls=len(self.transport.calls)
+        for message in ('Teste', 'E aí', 'Olá', 'Oi', 'Quero marcar outra consulta'):
+            self.add(text=message)
+        for index in range(5):
+            self.assertEqual(self.worker.tick(),'BOOKED')
+            self.assertEqual(len(self.transport.calls),calls+index+1)
+            kind,payload=self.transport.calls[-1]
+            self.assertEqual(kind,'status')
+            self.assertIn('Como posso ajudar',payload['text']['body'])
+            self.assertNotIn('Agendamento confirmado',payload['text']['body'])
+            self.assertEqual(self.store.view['state']['booking'],original)
+        self.assertEqual(len(self.calendar.books),1)
+        self.new_worker().tick()
+        self.assertEqual(len(self.transport.calls),calls+5)
+
+    def test_cancel_and_reschedule_unavailable_are_not_silent_or_receipts(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        original=deepcopy(self.store.view['state']['booking'])
+        for text, expected in [('Quero cancelar uma consulta','cancelamento'),
+                               ('Preciso remarcar a consulta','alteração')]:
+            self.add(text=text); self.worker.tick()
+            body=self.transport.calls[-1][1]['text']['body']
+            self.assertIn(expected,body)
+            self.assertNotIn('Agendamento confirmado',body)
+            self.assertEqual(self.store.view['state']['booking'],original)
+        self.assertEqual(len(self.calendar.books),1)
+
+    def test_clarification_survives_restart_without_starting_booking(self):
+        self.add(text='E aí')
+        self.worker._input(self.store.inputs[-1])
+        self.assertEqual(self.store.view['state']['status_reply_kind'],'CLARIFY')
+        self.new_worker().tick()
+        self.assertIn('Como posso ajudar',self.transport.calls[-1][1]['text']['body'])
+        self.assertNotIn('status_reply_kind',self.store.view['state'])
+        self.assertEqual(self.calendar.reads,0)
+        self.assertEqual(self.calendar.books,[])
+
     def test_query_after_booking_repeats_receipt_without_touching_claim_or_final(self):
         self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
         original=deepcopy(self.store.view)

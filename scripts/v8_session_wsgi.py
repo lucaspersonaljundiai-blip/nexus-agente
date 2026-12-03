@@ -159,11 +159,13 @@ def build_session_ingress(env):
     store = V8SessionStore(lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']),
         current_authority=lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES', enabled=True)
     intake_store = None
-    if env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES':
+    if (env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES'
+            or env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES'):
         from .v8_intake_store import V8IntakeStore
         intake_store = V8IntakeStore(lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']),
             current_authority=lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
-                and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES', enabled=True)
+                and (env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES'
+                    or env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES'), enabled=True)
     native_receipts = None
     if env.get('NEXUS_V8_NATIVE_SCHEMA_READY') == 'YES':
         from .v8_native_receipts import NativeReceiptRouter
