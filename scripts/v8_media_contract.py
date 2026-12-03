@@ -24,7 +24,8 @@ def media_context(snapshot, *, scope='INTAKE', purpose='PROMPT', stage=None,
             raise PermissionError('Current intake stage required')
         if purpose == 'OPENING' and current_stage != 'MODE':
             raise PermissionError('Opening belongs to the mode prompt')
-        if purpose != 'OPENING' and (not audio_enabled(snapshot['state'])
+        mode_retry = purpose == 'RETRY' and current_stage == 'MODE'
+        if purpose != 'OPENING' and not mode_retry and (not audio_enabled(snapshot['state'])
                 or current_stage in ('WAIT_USER', 'MODE', 'COMPLETE')):
             raise PermissionError('Current chosen-audio prompt required')
     else:
