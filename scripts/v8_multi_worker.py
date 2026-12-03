@@ -3,8 +3,8 @@
 Only built when NEXUS_V8_MULTI_PATIENT=YES. Every attendance gets its own Meta transport
 whose only allowed recipient is that patient, and its own coordinator bound to that
 patient's snapshot. A failure in one attendance halts only that attendance; the others
-keep running. Native cancel/reschedule/briefing workflows are NOT attached here (not yet
-multi-patient); they stay off until their own part ships.
+keep running. Native cancel (and reschedule) workflows are attached when their own flags and
+schema are ready; briefings stay off in multi-patient mode.
 """
 from datetime import timedelta
 
@@ -15,12 +15,16 @@ _ACTIVE = ('NEEDS_OFFER', 'OFFERED', 'SELECTED', 'AWAITING_PROFESSIONAL', 'APPRO
            'NEEDS_REOFFER', 'BOOKING')
 
 
-def list_attendances(store, *, limit=200):
+_BOOKED_WITH_CHANGE = ("(s.phase='BOOKED' AND EXISTS(SELECT 1 FROM nexus_v7_test.v8_change_operations o "
+    "WHERE o.session_id=s.session_id AND o.phase NOT IN ('APPLIED','REJECTED','CONFLICT','EXPIRED','ABORTED')))")
+
+
+def list_attendances(store, *, limit=200, with_changes=False):
     """Read-only: [{'kind': 'INTAKE'|'SESSION', 'id': ...}] needing a tick, oldest first."""
     with store.owner_transaction() as cur:
         cur.execute(
             "SELECT 'SESSION',s.session_id,s.created_at FROM nexus_v7_test.v8_session_sessions s "
-            "WHERE s.phase=ANY(%s) OR EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i "
+            "WHERE s.phase=ANY(%s) " + (" OR " + _BOOKED_WITH_CHANGE if with_changes else "") + " OR EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i "
             "WHERE i.session_id=s.session_id AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e "
             "WHERE e.session_id=i.session_id AND e.inbox_event_digest=i.event_digest)) "
             "UNION ALL SELECT 'INTAKE',t.intake_id,t.created_at FROM nexus_v7_test.v8_intake_states t "
@@ -58,6 +62,25 @@ class MultiWorker:
             if r == 'HOLD_PRIVATE_REVIEW':
                 return r
         return results[-1]
+
+
+class RecipientRouter:
+    """Routes each change notice to a transport that may only reach that one patient."""
+    def __init__(self, make):
+        self.make, self.by_recipient = make, {}
+
+    def send_change_once(self, message, **kwargs):
+        transport = self.by_recipient.get(message.recipient)
+        if transport is None:
+            transport = self.by_recipient.setdefault(message.recipient, self.make(message.recipient))
+        return transport.send_change_once(message, **kwargs)
+
+    def send_briefing_once(self, *args, **kwargs):
+        raise PermissionError('Briefings are off in multi-patient mode')
+
+
+def env_clinic(provider):
+    return provider.binding['clinic_id']
 
 
 def build_multi_worker(env):
@@ -98,6 +121,17 @@ def build_multi_worker(env):
                                             phone_id=phone, enabled=True)
     line = V6ExclusiveMetaLine(access_token=token, graph_version='v27.0', enabled=True)
 
+    def make_transport(patient):
+        return V6MetaTestTransport(access_token=token, graph_version='v27.0', test_phone_number_id=phone,
+            allowed_recipient=patient, exclusive_line_authority=line, enabled=True,
+            session_image_authority=image_authority)
+    from .v8_native_runtime import build_native_workflows
+    base = dict(session_id='v8s-multi-base', clinic_id=env_clinic(provider), calendar_id=provider.binding['calendar_id'],
+                sender=pro, professional_sender=pro, phone_id=phone)
+    native = build_native_workflows(env, binding=base, store=store, provider=provider, calendar=calendar,
+        image_authority=image_authority, transport=RecipientRouter(make_transport), app_secret=secret,
+        digest_key=key, connect=lambda: owner_connection(env), base_authority=authority)
+
     def factory(item):
         snap = (store if item['kind'] == 'SESSION' else intake_store).snapshot(item['id'])
         if snap is None:
@@ -110,9 +144,11 @@ def build_multi_worker(env):
             session_image_authority=image_authority)
         coordinator = SessionCoordinator(store=store, session_id=item['id'], binding=binding, app_secret=secret,
             digest_key=key, transport=transport, calendar=calendar, image_authority=image_authority)
+        coordinator.native = native
         if item['kind'] == 'SESSION':
             return coordinator
         return FreshIntakeCoordinator(store=intake_store, intake_id=item['id'], binding=binding,
             app_secret=secret, digest_key=key, transport=transport, session_coordinator=coordinator,
             image_authority=image_authority)
-    return MultiWorker(lister=lambda: list_attendances(store), factory=factory, clock=utcnow)
+    return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None),
+                       factory=factory, clock=utcnow)
