@@ -1,0 +1,546 @@
+{
+ "versao": 1,
+ "fonte": "Mapa do NEXUS V8 (3 dez 2026). Fonte da verdade da arquitetura: o mapa e o programa leem este arquivo.",
+ "grupos": {
+  "atend": "Atendimento",
+  "agenda": "Agenda",
+  "infra": "Infraestrutura",
+  "qual": "Qualidade e engenharia",
+  "gov": "Segurança e Lucas"
+ },
+ "dia0": "2026-11-19",
+ "nos": [
+  {
+   "id": "nia",
+   "rotulo": "NIA",
+   "grupo": "atend",
+   "tipo": "sun",
+   "estado": "no ar",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Secretária virtual da clínica odontológica. Conversa com o paciente pelo WhatsApp, entende frases livres e responde qualquer mensagem."
+  },
+  {
+   "id": "whatsapp",
+   "rotulo": "WhatsApp",
+   "grupo": "atend",
+   "tipo": "planet",
+   "estado": "teste",
+   "desde": 0,
+   "orbita": "nia",
+   "descricao": "Canal de conversa com o paciente. Hoje só o número de teste da Meta está ligado; o número oficial depende de aprovação."
+  },
+  {
+   "id": "receptor",
+   "rotulo": "Receptor (webhook)",
+   "grupo": "atend",
+   "tipo": "planet",
+   "estado": "sempre ligado",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Serviço que recebe as mensagens do WhatsApp. Passou do plano gratuito, que dormia após 15 minutos, para um plano que não dorme, em 03/12."
+  },
+  {
+   "id": "texto",
+   "rotulo": "Texto livre",
+   "grupo": "atend",
+   "tipo": "moon",
+   "estado": "no ar",
+   "desde": 12,
+   "orbita": null,
+   "descricao": "A NIA entende pedidos como \"quero cancelar\". O texto só abre uma revisão: nunca autoriza escrita na agenda."
+  },
+  {
+   "id": "status",
+   "rotulo": "Resposta de status",
+   "grupo": "atend",
+   "tipo": "moon",
+   "estado": "correção em revisão",
+   "desde": 2,
+   "orbita": null,
+   "descricao": "Resposta a qualquer mensagem. Correção em andamento (PR #315): consulta que já passou deixa de aparecer como \"confirmada\"."
+  },
+  {
+   "id": "agenda",
+   "rotulo": "Agendamento V8",
+   "grupo": "agenda",
+   "tipo": "sun",
+   "estado": "no ar",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Fluxo de marcação: oferta de horários, escolha do paciente, confirmação e aprovação do profissional."
+  },
+  {
+   "id": "calendar",
+   "rotulo": "Google Calendar",
+   "grupo": "agenda",
+   "tipo": "planet",
+   "estado": "teste",
+   "desde": 0,
+   "orbita": "nia",
+   "descricao": "Agenda onde o evento é criado. Usa o calendário de teste, com dados fictícios."
+  },
+  {
+   "id": "cancelar",
+   "rotulo": "Cancelar",
+   "grupo": "agenda",
+   "tipo": "planet",
+   "estado": "não testado",
+   "desde": 5,
+   "orbita": null,
+   "descricao": "Exige confirmação do paciente. Teste ao vivo ainda não feito depois da correção do texto livre."
+  },
+  {
+   "id": "remarcar",
+   "rotulo": "Remarcar",
+   "grupo": "agenda",
+   "tipo": "planet",
+   "estado": "não testado",
+   "desde": 5,
+   "orbita": null,
+   "descricao": "Até 3 opções, escolha do paciente, confirmação do paciente e aprovação do profissional. Teste ao vivo pendente."
+  },
+  {
+   "id": "t10",
+   "rotulo": "Lembrete T−10",
+   "grupo": "agenda",
+   "tipo": "moon",
+   "estado": "não testado",
+   "desde": 9,
+   "orbita": null,
+   "descricao": "Aviso ao profissional 10 minutos antes da consulta. Roteiro pronto; falta uma consulta futura e autorização."
+  },
+  {
+   "id": "duplo",
+   "rotulo": "Clique duplo",
+   "grupo": "agenda",
+   "tipo": "moon",
+   "estado": "comprovado",
+   "desde": 6,
+   "orbita": null,
+   "descricao": "Dois toques no mesmo botão não geram duas ações. Comprovado por testes automáticos."
+  },
+  {
+   "id": "render",
+   "rotulo": "Render",
+   "grupo": "infra",
+   "tipo": "sun",
+   "estado": "no ar",
+   "desde": 0,
+   "orbita": "nia",
+   "descricao": "Hospedagem dos serviços. O receptor e o worker rodam aqui, cada um em seu serviço."
+  },
+  {
+   "id": "worker",
+   "rotulo": "Worker",
+   "grupo": "infra",
+   "tipo": "planet",
+   "estado": "sempre ligado",
+   "desde": 0,
+   "orbita": "render",
+   "descricao": "Processa as mensagens recebidas, planeja e envia as respostas. Serviço pago, sempre ligado."
+  },
+  {
+   "id": "postgres",
+   "rotulo": "PostgreSQL",
+   "grupo": "infra",
+   "tipo": "planet",
+   "estado": "fechado",
+   "desde": 0,
+   "orbita": "nia",
+   "descricao": "Banco de dados. Fechado para acesso externo; só se consulta por leitura, pelo terminal do worker."
+  },
+  {
+   "id": "loop",
+   "rotulo": "Loop de engenharia",
+   "grupo": "qual",
+   "tipo": "sun",
+   "estado": "em uso",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Ciclo: ler, definir critério, agir pouco, medir, verificar no ambiente e registrar. Uma tarefa por sessão."
+  },
+  {
+   "id": "ci",
+   "rotulo": "CI (contract, native-postgres)",
+   "grupo": "qual",
+   "tipo": "planet",
+   "estado": "verde",
+   "desde": 2,
+   "orbita": null,
+   "descricao": "Dois checks que barram qualquer mudança que quebre o contrato ou o banco nativo."
+  },
+  {
+   "id": "testes",
+   "rotulo": "Testes de regressão",
+   "grupo": "qual",
+   "tipo": "planet",
+   "estado": "verde",
+   "desde": 2,
+   "orbita": null,
+   "descricao": "Travam o que já foi resolvido, como a NIA responder qualquer mensagem."
+  },
+  {
+   "id": "manifest",
+   "rotulo": "Portão PG congelado",
+   "grupo": "qual",
+   "tipo": "moon",
+   "estado": "ativo",
+   "desde": 13,
+   "orbita": null,
+   "descricao": "Manifesto com tamanho e hash dos arquivos congelados. Mudou um arquivo, é preciso reafixar, senão o CI falha."
+  },
+  {
+   "id": "sonda",
+   "rotulo": "Sonda passiva",
+   "grupo": "qual",
+   "tipo": "planet",
+   "estado": "PR #314",
+   "desde": 13,
+   "orbita": null,
+   "descricao": "Só lê: acusa receptor fora do ar, mensagem parada na entrada ou resposta parada na saída (mais de 60 s). Nunca envia mensagem."
+  },
+  {
+   "id": "monitor",
+   "rotulo": "Monitor semanal",
+   "grupo": "qual",
+   "tipo": "planet",
+   "estado": "autorizado",
+   "desde": 14,
+   "orbita": null,
+   "descricao": "Executa a sonda e os testes toda semana, só com leitura. Autorizado por Lucas; será colocado na main."
+  },
+  {
+   "id": "anthropic",
+   "rotulo": "API da Anthropic",
+   "grupo": "atend",
+   "tipo": "planet",
+   "estado": "planejada",
+   "desde": 14,
+   "orbita": "nia",
+   "descricao": "Integração planejada, ainda não ligada: hoje a NIA não chama nenhum modelo de linguagem. Se for ligada, a NIA passa a entender texto livre com ele. Exige autorização, chave guardada fora do código e nenhum dado de paciente real."
+  },
+  {
+   "id": "github",
+   "rotulo": "GitHub",
+   "grupo": "qual",
+   "tipo": "planet",
+   "estado": "no ar",
+   "desde": 0,
+   "orbita": "nia",
+   "descricao": "Onde ficam o código, os pedidos de mesclagem (PRs), os checks do CI e a issue #46. O Render publica a partir daqui."
+  },
+  {
+   "id": "issue",
+   "rotulo": "Issue #46",
+   "grupo": "qual",
+   "tipo": "moon",
+   "estado": "ativo",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Diário de bordo do projeto. Cada rodada registra agente, escopo, evidências, bloqueios e próximo passo."
+  },
+  {
+   "id": "seg",
+   "rotulo": "Autorização e segurança",
+   "grupo": "gov",
+   "tipo": "sun",
+   "estado": "regra fixa",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Sem gastos novos, sem dados de pacientes reais, sem credenciais em chat e sem escrita externa sem autorização válida."
+  },
+  {
+   "id": "flags",
+   "rotulo": "Flags e janela de 24 h",
+   "grupo": "gov",
+   "tipo": "planet",
+   "estado": "desligadas",
+   "desde": 1,
+   "orbita": null,
+   "descricao": "Interruptores que liberam escrita na agenda por tempo limitado. Ficam desligados fora do teste."
+  },
+  {
+   "id": "lucas",
+   "rotulo": "Lucas (dono)",
+   "grupo": "gov",
+   "tipo": "planet",
+   "estado": "decide",
+   "desde": 0,
+   "orbita": null,
+   "descricao": "Autoriza janelas de teste, gastos e o monitor. Faz o que só ele pode: cobrança, GitHub e Meta."
+  },
+  {
+   "id": "meta",
+   "rotulo": "Número oficial (Meta)",
+   "grupo": "gov",
+   "tipo": "moon",
+   "estado": "pendente",
+   "desde": 7,
+   "orbita": null,
+   "descricao": "Número do WhatsApp Business aprovado pela Meta. Necessário para atender pacientes de verdade."
+  },
+  {
+   "id": "lgpd",
+   "rotulo": "Aviso de privacidade (LGPD)",
+   "grupo": "gov",
+   "tipo": "moon",
+   "estado": "pendente",
+   "desde": 7,
+   "orbita": null,
+   "descricao": "Aviso e consentimento revisados, de preferência por advogado. Rascunho no PR #296."
+  }
+ ],
+ "ligacoes": [
+  {
+   "de": "nia",
+   "para": "whatsapp",
+   "relacao": "conversa por"
+  },
+  {
+   "de": "whatsapp",
+   "para": "receptor",
+   "relacao": "entrega mensagens ao"
+  },
+  {
+   "de": "receptor",
+   "para": "nia",
+   "relacao": "aciona a"
+  },
+  {
+   "de": "nia",
+   "para": "texto",
+   "relacao": "entende"
+  },
+  {
+   "de": "texto",
+   "para": "status",
+   "relacao": "gera"
+  },
+  {
+   "de": "nia",
+   "para": "status",
+   "relacao": "responde com"
+  },
+  {
+   "de": "nia",
+   "para": "agenda",
+   "relacao": "conduz o"
+  },
+  {
+   "de": "agenda",
+   "para": "calendar",
+   "relacao": "grava evento no"
+  },
+  {
+   "de": "agenda",
+   "para": "cancelar",
+   "relacao": "inclui"
+  },
+  {
+   "de": "agenda",
+   "para": "remarcar",
+   "relacao": "inclui"
+  },
+  {
+   "de": "agenda",
+   "para": "t10",
+   "relacao": "inclui"
+  },
+  {
+   "de": "agenda",
+   "para": "duplo",
+   "relacao": "protege contra"
+  },
+  {
+   "de": "texto",
+   "para": "cancelar",
+   "relacao": "só abre revisão de"
+  },
+  {
+   "de": "texto",
+   "para": "remarcar",
+   "relacao": "só abre revisão de"
+  },
+  {
+   "de": "t10",
+   "para": "calendar",
+   "relacao": "confere evento no"
+  },
+  {
+   "de": "receptor",
+   "para": "render",
+   "relacao": "roda no"
+  },
+  {
+   "de": "render",
+   "para": "worker",
+   "relacao": "executa o"
+  },
+  {
+   "de": "render",
+   "para": "postgres",
+   "relacao": "mantém o"
+  },
+  {
+   "de": "worker",
+   "para": "postgres",
+   "relacao": "lê e grava no"
+  },
+  {
+   "de": "worker",
+   "para": "nia",
+   "relacao": "processa mensagens da"
+  },
+  {
+   "de": "loop",
+   "para": "ci",
+   "relacao": "mede com"
+  },
+  {
+   "de": "loop",
+   "para": "testes",
+   "relacao": "trava regressão com"
+  },
+  {
+   "de": "ci",
+   "para": "testes",
+   "relacao": "executa os"
+  },
+  {
+   "de": "ci",
+   "para": "manifest",
+   "relacao": "verifica o"
+  },
+  {
+   "de": "manifest",
+   "para": "worker",
+   "relacao": "congela o código do"
+  },
+  {
+   "de": "loop",
+   "para": "sonda",
+   "relacao": "vigia com a"
+  },
+  {
+   "de": "sonda",
+   "para": "receptor",
+   "relacao": "checa o"
+  },
+  {
+   "de": "sonda",
+   "para": "postgres",
+   "relacao": "lê sem escrever no"
+  },
+  {
+   "de": "loop",
+   "para": "monitor",
+   "relacao": "agenda o"
+  },
+  {
+   "de": "monitor",
+   "para": "sonda",
+   "relacao": "roda a"
+  },
+  {
+   "de": "loop",
+   "para": "issue",
+   "relacao": "registra na"
+  },
+  {
+   "de": "github",
+   "para": "issue",
+   "relacao": "abriga a"
+  },
+  {
+   "de": "github",
+   "para": "ci",
+   "relacao": "dispara o"
+  },
+  {
+   "de": "github",
+   "para": "render",
+   "relacao": "é origem do deploy no"
+  },
+  {
+   "de": "github",
+   "para": "monitor",
+   "relacao": "agenda o"
+  },
+  {
+   "de": "loop",
+   "para": "github",
+   "relacao": "guarda o código no"
+  },
+  {
+   "de": "nia",
+   "para": "anthropic",
+   "relacao": "entenderá frases com a"
+  },
+  {
+   "de": "texto",
+   "para": "anthropic",
+   "relacao": "poderá usar a"
+  },
+  {
+   "de": "seg",
+   "para": "flags",
+   "relacao": "controla as"
+  },
+  {
+   "de": "flags",
+   "para": "cancelar",
+   "relacao": "libera escrita de"
+  },
+  {
+   "de": "flags",
+   "para": "remarcar",
+   "relacao": "libera escrita de"
+  },
+  {
+   "de": "seg",
+   "para": "lucas",
+   "relacao": "depende da palavra de"
+  },
+  {
+   "de": "lucas",
+   "para": "receptor",
+   "relacao": "pagou o plano do"
+  },
+  {
+   "de": "lucas",
+   "para": "meta",
+   "relacao": "providencia o"
+  },
+  {
+   "de": "lucas",
+   "para": "lgpd",
+   "relacao": "revisa o"
+  },
+  {
+   "de": "meta",
+   "para": "whatsapp",
+   "relacao": "habilita o oficial no"
+  },
+  {
+   "de": "lgpd",
+   "para": "nia",
+   "relacao": "é exigido antes de pacientes reais na"
+  },
+  {
+   "de": "seg",
+   "para": "postgres",
+   "relacao": "restringe a leitura do"
+  },
+  {
+   "de": "lucas",
+   "para": "monitor",
+   "relacao": "autorizou o"
+  },
+  {
+   "de": "seg",
+   "para": "loop",
+   "relacao": "limita o"
+  }
+ ]
+}
