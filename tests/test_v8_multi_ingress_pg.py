@@ -77,7 +77,7 @@ class MultiIngressPg(unittest.TestCase):
 
     def test_bad_signature_denied_before_any_state(self):
         raw, sig = envelope('5511911110004', 'wamid.X1')
-        with self.assertRaises(Exception):
+        with self.assertRaises(PermissionError):
             self.ing.receive(raw, 'sha256=' + '0' * 64)
         self.assertIsNone(self.intake.latest_for_sender(clinic_id=CLINIC,
             sender_digest=self.d('5511911110004'), calendar_id=CALENDAR))

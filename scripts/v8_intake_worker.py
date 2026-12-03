@@ -218,7 +218,8 @@ class FreshIntakeCoordinator:
         if (not value or value.get('self_review_approved') is not True
                 or (value.get('intake_id'), value.get('clinic_id'), value.get('calendar_id'),
                     value.get('patient_sender'), value.get('professional_sender'), value.get('phone_id'))
-                != (self.intake_id, b['clinic_id'], b['calendar_id'], b['sender'], b['sender'], b['phone_id'])):
+                != (self.intake_id, b['clinic_id'], b['calendar_id'], b['sender'],
+                    b.get('professional_sender', b['sender']), b['phone_id'])):
             raise SessionHalted('FRESH_INTAKE_BINDING_UNAVAILABLE')
         if protocol_version(value['state']) == 2 and (self.media is None or any(
                 not callable(getattr(self.media, name, None)) for name in

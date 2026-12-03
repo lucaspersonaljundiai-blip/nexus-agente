@@ -18,16 +18,19 @@ _INTAKE_TTL = timedelta(hours=23)
 
 
 def verified_sender(raw, signature, *, app_secret, clinic_id, phone_id):
-    """Sender of the single message/status in a correctly signed envelope; else ValueError."""
-    inspect_signed_webhook(raw, signature, app_secret=app_secret, clinic_phone_ids={clinic_id: phone_id})
-    value = json.loads(raw)['entry'][0]['changes'][0]['value']
-    messages, statuses = value.get('messages', []), value.get('statuses', [])
-    if len(messages) + len(statuses) != 1:
-        raise ValueError()
-    sender = messages[0].get('from') if messages else statuses[0].get('recipient_id')
-    if type(sender) is not str:
-        raise ValueError()
-    return sender
+    """Sender of the single message/status in a correctly signed envelope; else PermissionError."""
+    try:
+        inspect_signed_webhook(raw, signature, app_secret=app_secret, clinic_phone_ids={clinic_id: phone_id})
+        value = json.loads(raw)['entry'][0]['changes'][0]['value']
+        messages, statuses = value.get('messages', []), value.get('statuses', [])
+        if len(messages) + len(statuses) != 1:
+            raise ValueError()
+        sender = messages[0].get('from') if messages else statuses[0].get('recipient_id')
+        if type(sender) is not str:
+            raise ValueError()
+        return sender
+    except Exception:
+        raise PermissionError('Authenticated single Meta event required') from None
 
 
 class V8MultiIngress:
@@ -62,7 +65,7 @@ class V8MultiIngress:
                 return sid
         return sid
 
-    def _open_intake(self, sender, digest):
+    def _open_intake(self, sender, digest, opened_at):
         now = self.clock()
         intake_id = 'v8s-%s-%s' % (now.strftime('%Y%m%d%H%M%S'), digest[:12])
         binding = dict(clinic_id=self.base['clinic_id'], calendar_id=self.base['calendar_id'],
@@ -71,7 +74,8 @@ class V8MultiIngress:
                        phone_id=self.base['phone_id'], sender_digest=digest)
         r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,
             expires_at=(now + _INTAKE_TTL).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
-            self_review_approved=True)
+            self_review_approved=True,
+            opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
             return None
         return intake_id
@@ -103,7 +107,7 @@ class V8MultiIngress:
             if sid is not None:
                 store, identity = self.store, sid
             else:
-                identity = self._open_intake(sender, digest)
+                identity = self._open_intake(sender, digest, event['timestamp'])
                 if identity is None:
                     return 'NOT_COMMITTED'
                 store = self.intake

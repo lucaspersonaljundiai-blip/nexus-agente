@@ -102,6 +102,28 @@ class V8SessionIngress:
                                  event_digest=event['event_digest'])['status']
 
 
+def build_multi_ingress(env):
+    from .v8_session_store import V8SessionStore
+    from .v8_intake_store import V8IntakeStore
+    from .v8_multi_ingress import V8MultiIngress
+    from .v6_private_credential_preflight import configuration
+    from nexus_integrado.nexus_adaptacao.v6_google_write_connection import connect_v6_write
+    key = base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'], validate=True)
+    secret = env['NEXUS_V6_META_APP_SECRET'].encode('ascii')
+    if len(key) != 32 or len(secret) < 32:
+        raise PermissionError('Private session authentication required')
+    configured, _ = configuration(env)
+    base = dict(clinic_id=configured['clinic_id'], calendar_id=configured['calendar_id'],
+                professional_id=configured['professional_id'], unit_id=configured['unit_id'],
+                professional_sender=env['NEXUS_V8_PROFESSIONAL_SENDER'], phone_id=env['NEXUS_V8_PHONE_ID'])
+    auth = lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
+    conn = lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL'])
+    return V8MultiIngress(store=V8SessionStore(conn, current_authority=auth, enabled=True),
+        intake_store=V8IntakeStore(conn, current_authority=lambda: auth()
+            and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES', enabled=True),
+        base_binding=base, app_secret=secret, digest_key=key)
+
+
 class V8SessionApplication:
     def __init__(self, *, factory, enabled=False, verify_token=None):
         self.factory, self.enabled = factory, enabled is True
@@ -136,7 +158,8 @@ class V8SessionApplication:
             return response(start, '403 Forbidden', 'DENIED')
         try:
             ingress = self.factory()
-            if type(ingress) is not V8SessionIngress:
+            from .v8_multi_ingress import V8MultiIngress
+            if type(ingress) not in (V8SessionIngress, V8MultiIngress):
                 raise ValueError()
             result = ingress.receive(raw, signature)
         except PermissionError:
@@ -149,6 +172,8 @@ class V8SessionApplication:
 
 
 def build_session_ingress(env):
+    if env.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
+        return build_multi_ingress(env)
     from .v8_session_store import V8SessionStore
     from nexus_integrado.nexus_adaptacao.v6_google_write_connection import connect_v6_write
     b = session_binding(env)
