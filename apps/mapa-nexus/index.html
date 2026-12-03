@@ -59,6 +59,14 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 .status{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
 .node{cursor:pointer}
 #layoutBtn{top:48px}
+#colorBtn,#blocksBtn,#d3Btn{position:absolute;right:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+#colorBtn{top:84px}#blocksBtn{top:120px}#d3Btn{top:156px}
+#colorBtn[aria-pressed=true],#d3Btn[aria-pressed=true],#blocksBtn[aria-pressed=true]{border-color:var(--fg)}
+#time{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+#time button{font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
+#time input{flex:1;min-width:0;accent-color:#6ea8ff}
+#tlab{min-width:92px;color:var(--fg)}
+#colorBtn:focus-visible,#blocksBtn:focus-visible,#d3Btn:focus-visible,#time button:focus-visible,#time input:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #pinbox{display:flex;gap:6px;margin:8px 0 0}
 #pinbox input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 #pinbox button{font:inherit;font-weight:600;color:var(--bg);background:var(--c-atend);border:0;border-radius:8px;padding:0 14px;cursor:pointer}
@@ -92,9 +100,13 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
       </div>
       <button id="reset" type="button">Recentralizar</button>
       <button id="layoutBtn" type="button">Layout: sistema solar</button>
+      <button id="colorBtn" type="button" aria-pressed="false">Cor: por área</button>
+      <button id="blocksBtn" type="button" aria-pressed="false">Blocos: abertos</button>
+      <button id="d3Btn" type="button" aria-pressed="false">Modo 3D: desligado</button>
       <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
     </div>
     <div id="bottom">
+      <div id="time"><button id="tplay" type="button">▶ Linha do tempo</button><input id="trange" type="range" min="0" max="14" step="1" value="14" aria-label="Linha do tempo do projeto"><span id="tlab">03/12 (hoje)</span></div>
       <div id="legend"></div>
       <form id="cmd" autocomplete="off">
         <input id="cmdin" type="text" enterkeyhint="send" placeholder="Digite um nome ou comando (ajuda)" aria-label="Campo de conversa e comandos">
@@ -157,6 +169,11 @@ const L=[
  ['seg','postgres','restringe a leitura do'],['lucas','monitor','autorizou o'],['seg','loop','limita o']
 ].map(([s,t,label])=>({source:s,target:t,label}));
 
+const SINCE={nia:0,whatsapp:0,receptor:0,render:0,worker:0,postgres:0,agenda:0,calendar:0,seg:0,flags:1,lucas:0,loop:0,issue:0,status:2,ci:2,testes:2,cancelar:5,remarcar:5,duplo:6,meta:7,lgpd:7,t10:9,texto:12,manifest:13,sonda:13,monitor:14};
+const D0=new Date(2026,10,19);
+const dlab=i=>{const d=new Date(D0.getTime()+i*864e5);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');};
+let curDay=14, use3d=false, yaw=0, colorMode='area';
+const collapsed=new Set();
 const R={sun:26,planet:14,moon:9};
 const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','teste','fechado','em uso','desligadas','decide'];
 const deg=id=>L.filter(l=>(l.source.id||l.source)===id||(l.target.id||l.target)===id).length;
@@ -187,11 +204,17 @@ const center={};suns.forEach(s=>center[s.group]=s);
 N.forEach(n=>{const c=center[n.group];n.x=c.cx+(Math.random()-.5)*160;n.y=c.cy+(Math.random()-.5)*160;});
 
 const byId=new Map(N.map(n=>[n.id,n]));
+const GK=Object.keys(GROUPS);
+N.forEach((n,i)=>{n.z=(GK.indexOf(n.group)-2)*210+(n.kind==='moon'?120:n.kind==='planet'?0:-70)+((i*53)%140-70);});
+function project(){const c=byId.get('nia'),cs=Math.cos(yaw),sn=Math.sin(yaw);
+  N.forEach(n=>{if(!use3d){n.px=n.x;n.py=n.y;n.ps=1;return;}
+    const dx=n.x-c.x,x1=dx*cs+n.z*sn,z1=-dx*sn+n.z*cs,k=1300/(1300+z1);n.px=c.x+x1*k;n.py=c.y+(n.y-c.y)*k;n.ps=k;});}
+project();
 const link=linkG.selectAll('path').data(L).join('path').attr('fill','none').attr('stroke','#5b6b94').attr('stroke-opacity',.45).attr('stroke-width',1.1);
 const part=partG.selectAll('circle').data(L).join('circle').attr('r',2.2).attr('opacity',.9);
 const reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-function ctrl(l){const sx=l.source.x,sy=l.source.y,tx=l.target.x,ty=l.target.y,dx=tx-sx,dy=ty-sy;return [(sx+tx)/2-dy*0.12,(sy+ty)/2+dx*0.12];}
-function qpt(l,t){const [cx,cy]=ctrl(l),u=1-t;return [u*u*l.source.x+2*u*t*cx+t*t*l.target.x,u*u*l.source.y+2*u*t*cy+t*t*l.target.y];}
+function ctrl(l){const sx=l.source.px,sy=l.source.py,tx=l.target.px,ty=l.target.py,dx=tx-sx,dy=ty-sy;return [(sx+tx)/2-dy*0.12,(sy+ty)/2+dx*0.12];}
+function qpt(l,t){const [cx,cy]=ctrl(l),u=1-t;return [u*u*l.source.px+2*u*t*cx+t*t*l.target.px,u*u*l.source.py+2*u*t*cy+t*t*l.target.py];}
 const elabel=labelG.selectAll('text').data(L).join('text').attr('class','elabel').text(d=>d.label);
 const orbit=orbitG.selectAll('circle').data(suns).join('circle').attr('fill',d=>GROUPS[d.group].color).attr('fill-opacity',.035).attr('stroke-dasharray','3 6')
   .attr('stroke',d=>GROUPS[d.group].color).attr('stroke-opacity',.28);
@@ -199,7 +222,7 @@ const node=nodeG.selectAll('g').data(N).join('g').attr('class','node').attr('tab
   .attr('role','button').attr('aria-label',d=>d.label);
 node.append('circle').attr('r',d=>rad(d)+5).attr('fill','none').attr('stroke',d=>OK.includes(d.state)?'#3ddc84':'#ffb020')
   .attr('stroke-width',1.4).attr('stroke-opacity',.85).attr('stroke-dasharray',d=>OK.includes(d.state)?null:'3 3');
-node.append('circle').attr('r',d=>rad(d)).attr('fill',d=>GROUPS[d.group].color)
+node.append('circle').attr('class','body').attr('r',d=>rad(d)).attr('fill',d=>GROUPS[d.group].color)
   .attr('fill-opacity',d=>d.kind==='sun'?.95:.82).attr('filter',d=>d.kind==='moon'?null:'url(#glow)');
 node.append('text').attr('y',d=>rad(d)+13).attr('text-anchor','middle')
   .attr('font-size',d=>d.kind==='sun'?14:d.kind==='planet'?11.5:10.5).attr('font-weight',d=>d.kind==='sun'?600:400).text(d=>d.label);
@@ -213,12 +236,13 @@ const sim=d3.forceSimulation(N)
   .on('tick',tick).on('end',()=>{if(!window.__fitted){window.__fitted=true;fit(600);}});
 
 function tick(){
-  link.attr('d',d=>{const [cx,cy]=ctrl(d);return `M${d.source.x},${d.source.y}Q${cx},${cy} ${d.target.x},${d.target.y}`;});
+  project();
+  link.attr('d',d=>{const [cx,cy]=ctrl(d);return `M${d.source.px},${d.source.py}Q${cx},${cy} ${d.target.px},${d.target.py}`;});
   elabel.attr('x',d=>qpt(d,.5)[0]).attr('y',d=>qpt(d,.5)[1]);
-  node.attr('transform',d=>`translate(${d.x},${d.y})`);
-  orbit.attr('cx',d=>d.x).attr('cy',d=>d.y).attr('r',d=>{
-    const m=N.filter(n=>n.group===d.group&&n!==d);
-    return d3.mean(m,n=>Math.hypot(n.x-d.x,n.y-d.y))||60;});
+  node.attr('transform',d=>`translate(${d.px},${d.py})${use3d?` scale(${d.ps.toFixed(3)})`:''}`);
+  orbit.attr('cx',d=>d.px).attr('cy',d=>d.py).attr('r',d=>{
+    const m=N.filter(n=>n.group===d.group&&n!==d&&!n.__h);
+    return (d3.mean(m,n=>Math.hypot(n.px-d.px,n.py-d.py))||40)*(use3d?1:1);});
 }
 
 const zoom=d3.zoom().scaleExtent([.3,4]).on('zoom',e=>{root.attr('transform',e.transform);
@@ -227,9 +251,9 @@ svg.call(zoom).on('dblclick.zoom',null);
 function fit(ms){
   /* enquadra tudo com a NIA exatamente no meio da tela */
   const c=byId.get('nia');
-  const hx=d3.max(N,d=>Math.abs(d.x-c.x))+70, hy=d3.max(N,d=>Math.abs(d.y-c.y))+55;
+  const vn=N.filter(n=>!n.__h);const hx=(use3d?d3.max(vn,d=>Math.hypot(d.x-c.x,d.z))*1.05:d3.max(vn,d=>Math.abs(d.px-c.px)))+70, hy=d3.max(vn,d=>Math.abs(d.py-c.py))+55;
   const k=Math.min(2,.95*Math.min(W/(2*hx),H/(2*hy)));
-  const t=d3.zoomIdentity.translate(W/2-k*c.x,H/2-k*c.y).scale(k);
+  const t=d3.zoomIdentity.translate(W/2-k*c.px,H/2-k*c.py).scale(k);
   svg.transition().duration(typeof ms==='number'?ms:500).call(zoom.transform,t);
 }
 document.getElementById('reset').onclick=()=>fit();
@@ -289,6 +313,40 @@ Object.entries(GROUPS).forEach(([k,g])=>{
 });
 function setFilter(k){filter=k;legend.selectAll('button').each(function(){this.setAttribute('aria-pressed',this.dataset.k===filter?'true':'false');});apply();}
 
+/* ---- cor por estado, blocos, linha do tempo e 3D ---- */
+const stCol=d=>OK.includes(d.state)?'#3ddc84':'#ffb020';
+function recolor(){node.select('circle.body').attr('fill',d=>colorMode==='estado'?stCol(d):GROUPS[d.group].color);
+  part.attr('fill',d=>colorMode==='estado'?stCol(d.source):GROUPS[d.source.group].color);
+  const b=document.getElementById('colorBtn');b.textContent='Cor: por '+(colorMode==='estado'?'estado':'área');b.setAttribute('aria-pressed',colorMode==='estado');}
+function setColor(m){colorMode=m;recolor();
+  if(m==='estado')say(`<span class="chip">Cor por estado</span><h2>Verde ou âmbar</h2><p>Verde: funcionando ou comprovado. Âmbar: falta algo, em revisão ou não testado.</p><p class="hint">${N.filter(n=>OK.includes(n.state)).length} verdes e ${N.filter(n=>!OK.includes(n.state)).length} âmbar.</p>`);}
+function relabel(){node.select('text').text(d=>d.label+(d.kind==='sun'&&collapsed.has(d.group)?` (+${N.filter(n=>n.group===d.group&&n.kind!=='sun').length})`:''));}
+function vis(){N.forEach(n=>n.__h=(collapsed.has(n.group)&&n.kind!=='sun')||SINCE[n.id]>curDay);
+  L.forEach(l=>l.__h=l.source.__h||l.target.__h);
+  node.style('display',d=>d.__h?'none':null);link.style('display',l=>l.__h?'none':null);
+  elabel.style('display',l=>l.__h?'none':null);part.style('display',l=>l.__h?'none':null);
+  sim.force('charge',d3.forceManyBody().strength(d=>d.__h?0:d.kind==='sun'?-700:d.kind==='planet'?-300:-170));
+  sim.force('collide',d3.forceCollide(d=>d.__h?0:rad(d)+26));
+  relabel();const b=document.getElementById('blocksBtn');b.textContent='Blocos: '+(collapsed.size?collapsed.size+' recolhido'+(collapsed.size>1?'s':''):'abertos');b.setAttribute('aria-pressed',collapsed.size>0);
+  sim.alpha(.5).restart();setTimeout(()=>fit(500),900);}
+function collapse(g,on){if(g==='todos'){(on?GK.filter(k=>k!=='atend'):[]).forEach(k=>collapsed.add(k));if(!on)collapsed.clear();}
+  else if(GROUPS[g]){on?collapsed.add(g):collapsed.delete(g);}vis();}
+function setDay(i,say_){curDay=Math.max(0,Math.min(14,i));document.getElementById('trange').value=curDay;
+  document.getElementById('tlab').textContent=dlab(curDay)+(curDay===14?' (hoje)':'');vis();
+  if(say_)say(`<span class="chip">Linha do tempo</span><h2>Em ${dlab(curDay)}</h2><p>${N.filter(n=>!n.__h).length} de ${N.length} nós já existiam. As datas dos marcos são aproximadas.</p>`);}
+let playT=null;
+function play(){if(playT){clearInterval(playT);playT=null;document.getElementById('tplay').textContent='▶ Linha do tempo';return;}
+  if(reduceMotion){setDay(curDay>=14?0:14,true);return;}
+  setDay(0);document.getElementById('tplay').textContent='⏸ Pausar';
+  playT=setInterval(()=>{if(curDay>=14){clearInterval(playT);playT=null;document.getElementById('tplay').textContent='▶ Linha do tempo';return;}setDay(curDay+1);},900);}
+document.getElementById('tplay').onclick=play;
+document.getElementById('trange').oninput=e=>{if(playT)play();setDay(+e.target.value,false);};
+function set3d(on){use3d=on;yaw=on?.35:0;const b=document.getElementById('d3Btn');b.textContent='Modo 3D: '+(on?'ligado':'desligado');b.setAttribute('aria-pressed',on);tick();setTimeout(()=>fit(400),50);}
+document.getElementById('colorBtn').onclick=()=>setColor(colorMode==='area'?'estado':'area');
+document.getElementById('blocksBtn').onclick=()=>collapse('todos',collapsed.size===0);
+document.getElementById('d3Btn').onclick=()=>set3d(!use3d);
+node.filter(d=>d.kind==='sun'&&d.id!=='nia').on('dblclick',(e,d)=>{e.stopPropagation();collapse(d.group,!collapsed.has(d.group));});
+
 /* ---- campo de comandos: só navega pelo mapa, não envia ordens a nenhum sistema ---- */
 const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const PENDING=['pendente','não testado','correção em revisão','PR #314','autorizado'];
@@ -299,7 +357,7 @@ function say(html,keep){if(!keep){pinned=null;hiSet=null;node.classed('dim',fals
   if(window.innerWidth<=760)panel.scrollIntoView({behavior:'smooth',block:'nearest'});}
 function goNode(id){const n=byId.get(id);pinned=id;apply();
   const k=Math.max(1.2,d3.zoomTransform(svg.node()).k);
-  svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*n.x,H/2-k*n.y).scale(k));}
+  svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*n.px,H/2-k*n.py).scale(k));}
 const btn=n=>`<button class="conn" type="button" data-id="${n.id}">${n.label}<small>${GROUPS[n.group].name} · ${n.state}</small></button>`;
 function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digitar</h2>
  <p>${(sample||ONAPP)?'Escreva uma frase e o Claude responde e mexe no mapa para você.':'Escreva um nome ou palavra e eu procuro no mapa.'} Este campo não envia ordem à NIA, à agenda nem a qualquer sistema.</p>
@@ -309,6 +367,10 @@ function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digi
  <button class="conn" type="button" disabled>pendentes<small>lista o que ainda falta ou não foi testado</small></button>
  <button class="conn" type="button" disabled>lista<small>todos os nós, por grupo</small></button>
  <button class="conn" type="button" disabled>zoom + · zoom -<small>aproxima ou afasta</small></button>
+<button class="conn" type="button" disabled>cor estado · cor area<small>pinta por verde/âmbar ou por área</small></button>
+ <button class="conn" type="button" disabled>recolher agenda · expandir tudo<small>fecha ou abre um bloco (duplo toque no sol também)</small></button>
+ <button class="conn" type="button" disabled>3d · 2d<small>liga ou desliga o modo em três dimensões</small></button>
+ <button class="conn" type="button" disabled>tempo 25/11 · tempo agora<small>mostra o mapa em uma data (marcos aproximados)</small></button>
  <button class="conn" type="button" disabled>limpar<small>tira filtros e seleção</small></button>`);}
 function run(text){
   const t=norm(text);if(!t)return;
@@ -316,6 +378,12 @@ function run(text){
   const parts=t.split(/\s+/),verb=parts[0],arg=parts.slice(1).join(' ');
   if(['ajuda','help','?','comandos'].includes(verb))return help();
   if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit();}
+  if(verb==='cor'||verb==='cores'){return setColor(/estado|status/.test(arg)?'estado':'area');}
+  if(verb==='3d'||verb==='2d'){return set3d(verb==='3d');}
+  if(verb==='recolher'||verb==='fechar'){const g=/todos|tudo/.test(arg)?'todos':findGroup(arg.replace(/^(o|a|os|as)\s+/,''));if(g){collapse(g,true);return;}}
+  if(verb==='expandir'||verb==='abrir'&&/tudo|todos|bloco/.test(arg)){const g=/todos|tudo|bloco/.test(arg)||!arg?'todos':findGroup(arg);if(g){collapse(g,false);return;}}
+  if(verb==='tempo'||verb==='data'){const m=arg.match(/(\d{1,2})\/(\d{1,2})/);if(m){const d=new Date(2026,+m[2]-1,+m[1]);return setDay(Math.round((d-D0)/864e5),true);}
+    if(/agora|hoje|fim/.test(arg))return setDay(14,true);if(/inicio|comeco/.test(arg))return setDay(0,true);return play();}
   if(verb==='zoom'){svg.transition().duration(250).call(zoom.scaleBy,(arg==='-'||arg==='menos')?.7:1.4);return;}
   if(verb==='pendentes'||verb==='pendente'){const l=N.filter(n=>PENDING.includes(n.state));
     return say(`<span class="chip">Pendentes</span><h2>${l.length} itens a resolver</h2>${l.map(btn).join('')}`);}
@@ -407,6 +475,11 @@ function runActions(acts){
     else if(a.tipo==='destacar'&&Array.isArray(a.ids)){const ids=a.ids.filter(i=>byId.has(i));if(ids.length){hiSet=new Set(ids);pinned=null;apply();did=true;}}
     else if(a.tipo==='caminho'&&byId.has(a.de)&&byId.has(a.para)){showPath(a.de,a.para);did=true;}
     else if(a.tipo==='zoom'){svg.transition().duration(300).call(zoom.scaleBy,a.valor==='menos'?.7:1.4);did=true;}
+    else if(a.tipo==='cor'){setColor(a.valor==='estado'?'estado':'area');did=true;}
+    else if(a.tipo==='modo3d'){set3d(a.valor!=='desligar');did=true;}
+    else if(a.tipo==='recolher'&&(GROUPS[a.id]||a.id==='todos')){collapse(a.id,true);did=true;}
+    else if(a.tipo==='expandir'&&(GROUPS[a.id]||a.id==='todos')){collapse(a.id,false);did=true;}
+    else if(a.tipo==='tempo'&&typeof a.valor==='string'){const m=a.valor.match(/(\d{1,2})\/(\d{1,2})/);if(m){setDay(Math.round((new Date(2026,+m[2]-1,+m[1])-D0)/864e5),false);did=true;}}
     else if(a.tipo==='limpar'){hiSet=null;pinned=null;setFilter(null);fit();did=true;}
   });
   return did;
@@ -422,7 +495,7 @@ async function askSample(text){
     'Você só explica e controla a VISÃO do mapa; nunca executa nada no NEXUS. '+
     'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
     '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '+
-    '{"tipo":"zoom","valor":"mais|menos"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. '+
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. '+
     'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
     'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
   try{
@@ -452,12 +525,13 @@ function setLayout(m){layout=m;const nia=byId.get('nia');
 document.getElementById('layoutBtn').onclick=()=>setLayout(layout==='solar'?'livre':'solar');
 let colored=false;
 function frame(ts){
+  if(use3d&&!reduceMotion&&!pinned&&!hovered){yaw+=.004;tick();}
   if(!colored&&L[0].source.group){part.attr('fill',d=>GROUPS[d.source.group].color);colored=true;}
   if(colored){part.attr('cx',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[0]).attr('cy',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[1]).attr('opacity',d=>d.__dim?0.05:.9);}
   if(!reduceMotion)requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-apply();
+recolor();apply();
 })();
 </script>
 </body>
