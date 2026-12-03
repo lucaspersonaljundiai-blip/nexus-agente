@@ -603,8 +603,26 @@ def build_worker(env):
                 session_worker = SessionCoordinator(store=store, session_id=identity,
                     binding=binding, app_secret=secret, digest_key=key, transport=transport,
                     calendar=calendar, image_authority=image_authority)
-                session_worker.native = native
-                return make_intake(identity, session_worker, binding)
+                repeat_native = native
+                if (env.get('NEXUS_V8_NATIVE_REPEAT_SCOPE_APPROVED') == 'YES'
+                        and env.get('NEXUS_V8_NATIVE_SCHEMA_READY') == 'YES'):
+                    # The separate owner opt-in extends scope ONLY to the
+                    # verified repeat identity, never the protected anchor.
+                    scoped_env = dict(env)
+                    scoped = json.loads(env.get('NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON', '[]'))
+                    if type(scoped) is not list:
+                        raise PermissionError('Exact native repeat scope required')
+                    scoped = list(dict.fromkeys(scoped + [identity]))
+                    if len(scoped) > 20:
+                        raise PermissionError('Native repeat scope requires owner review')
+                    scoped_env['NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON'] = json.dumps(scoped)
+                    repeat_native = build_native_workflows(scoped_env, binding=binding, store=store,
+                        provider=provider, calendar=calendar, image_authority=image_authority,
+                        transport=transport, app_secret=secret, digest_key=key,
+                        connect=lambda: owner_connection(env), base_authority=authority)
+                session_worker.native = repeat_native
+                repeat_worker = make_intake(identity, session_worker, binding)
+                return NativeSupervisor(repeat_worker, repeat_native) if repeat_native is not None else repeat_worker
             worker = RepeatSupervisor(worker, router, make_repeat_worker)
     else:
         worker = coordinator
