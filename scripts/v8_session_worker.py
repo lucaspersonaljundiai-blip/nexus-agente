@@ -146,7 +146,8 @@ class SessionCoordinator:
                 native_request = (handled.get('event') or {}).get('kind') in ('REQUEST_CANCEL','REQUEST_RESCHEDULE')
                 if (handled.get('event') is None or handled.get('status') in (
                         'ORIGINAL_INBOX_REQUIRED','NATIVE_INPUT_UNAVAILABLE','NATIVE_RECEIPT_ROUTE_CONFLICT')
-                        or (self.session_id == 'v8s-solo-20261119-a' and not native_request)):
+                        or (self.session_id == 'v8s-solo-20261119-a' and (not native_request
+                            or handled.get('status') in ('OPENED','ALREADY_OPEN')))):
                     raise SessionHalted('NATIVE_INPUT_EVIDENCE_UNAVAILABLE')
                 state = deepcopy(snapshot['state'])
                 event = handled.get('event')
