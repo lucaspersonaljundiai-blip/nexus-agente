@@ -43,7 +43,7 @@ header p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
 #legend button:focus-visible,#reset:focus-visible,.conn:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #legend button[aria-pressed="true"]{border-color:var(--fg)}
 .dot{width:9px;height:9px;border-radius:50%}
-#reset{position:absolute;right:12px;top:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);
+#reset,#layoutBtn{position:absolute;right:12px;top:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);
   border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 aside{width:320px;flex:none;margin-block:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
   padding:16px;overflow:auto;min-width:0}
@@ -58,6 +58,14 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 .hint{color:var(--muted);font-size:12px}
 .status{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
 .node{cursor:pointer}
+#layoutBtn{top:48px}
+#pinbox{display:flex;gap:6px;margin:8px 0 0}
+#pinbox input{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#pinbox button{font:inherit;font-weight:600;color:var(--bg);background:var(--c-atend);border:0;border-radius:8px;padding:0 14px;cursor:pointer}
+.key{font-size:11px;color:var(--muted);line-height:1.5;margin-top:10px}
+@keyframes tw{0%,100%{opacity:.25}50%{opacity:.9}}
+.star{animation:tw 4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.star{animation:none}}
 .node text{pointer-events:none;font-family:var(--font);fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
 .elabel{font-family:var(--font);font-size:9px;fill:#9fb0d9;paint-order:stroke;stroke:var(--bg);stroke-width:3px;text-anchor:middle;pointer-events:none}
 .dim{opacity:.12}
@@ -83,6 +91,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
         </header>
       </div>
       <button id="reset" type="button">Recentralizar</button>
+      <button id="layoutBtn" type="button">Layout: sistema solar</button>
       <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
     </div>
     <div id="bottom">
@@ -149,6 +158,9 @@ const L=[
 ].map(([s,t,label])=>({source:s,target:t,label}));
 
 const R={sun:26,planet:14,moon:9};
+const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','teste','fechado','em uso','desligadas','decide'];
+const deg=id=>L.filter(l=>(l.source.id||l.source)===id||(l.target.id||l.target)===id).length;
+const rad=d=>d.kind==='sun'?26:d.kind==='planet'?12+Math.min(6,deg(d.id)*.9):7+Math.min(4,deg(d.id)*.7);
 const svg=d3.select('#svg'), stage=document.getElementById('view'), panel=document.getElementById('panel');
 let W=stage.clientWidth,H=stage.clientHeight;
 const defs=svg.append('defs');
@@ -158,10 +170,10 @@ const mg=glow.append('feMerge');mg.append('feMergeNode').attr('in','b');mg.appen
 
 const sky=svg.append('g').attr('aria-hidden','true');
 const rnd=d3.randomLcg(7);
-for(let i=0;i<140;i++){sky.append('circle').attr('cx',rnd()*2400).attr('cy',rnd()*1600).attr('r',rnd()*1.1+.2).attr('fill','#9fb0d9').attr('opacity',rnd()*.5+.1);}
+for(let i=0;i<140;i++){sky.append('circle').attr('class','star').style('animation-delay',(rnd()*4)+'s').attr('cx',rnd()*2400).attr('cy',rnd()*1600).attr('r',rnd()*1.1+.2).attr('fill','#9fb0d9').attr('opacity',rnd()*.5+.1);}
 
 const root=svg.append('g');
-const orbitG=root.append('g'), linkG=root.append('g'), labelG=root.append('g'), nodeG=root.append('g');
+const orbitG=root.append('g'), linkG=root.append('g'), partG=root.append('g'), labelG=root.append('g'), nodeG=root.append('g');
 
 const suns=N.filter(n=>n.kind==='sun');
 function placeCenters(){
@@ -175,28 +187,34 @@ const center={};suns.forEach(s=>center[s.group]=s);
 N.forEach(n=>{const c=center[n.group];n.x=c.cx+(Math.random()-.5)*160;n.y=c.cy+(Math.random()-.5)*160;});
 
 const byId=new Map(N.map(n=>[n.id,n]));
-const link=linkG.selectAll('line').data(L).join('line').attr('stroke','#5b6b94').attr('stroke-opacity',.45).attr('stroke-width',1.1);
+const link=linkG.selectAll('path').data(L).join('path').attr('fill','none').attr('stroke','#5b6b94').attr('stroke-opacity',.45).attr('stroke-width',1.1);
+const part=partG.selectAll('circle').data(L).join('circle').attr('r',2.2).attr('opacity',.9);
+const reduceMotion=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function ctrl(l){const sx=l.source.x,sy=l.source.y,tx=l.target.x,ty=l.target.y,dx=tx-sx,dy=ty-sy;return [(sx+tx)/2-dy*0.12,(sy+ty)/2+dx*0.12];}
+function qpt(l,t){const [cx,cy]=ctrl(l),u=1-t;return [u*u*l.source.x+2*u*t*cx+t*t*l.target.x,u*u*l.source.y+2*u*t*cy+t*t*l.target.y];}
 const elabel=labelG.selectAll('text').data(L).join('text').attr('class','elabel').text(d=>d.label);
-const orbit=orbitG.selectAll('circle').data(suns).join('circle').attr('fill','none').attr('stroke-dasharray','3 6')
+const orbit=orbitG.selectAll('circle').data(suns).join('circle').attr('fill',d=>GROUPS[d.group].color).attr('fill-opacity',.035).attr('stroke-dasharray','3 6')
   .attr('stroke',d=>GROUPS[d.group].color).attr('stroke-opacity',.28);
 const node=nodeG.selectAll('g').data(N).join('g').attr('class','node').attr('tabindex',0)
   .attr('role','button').attr('aria-label',d=>d.label);
-node.append('circle').attr('r',d=>R[d.kind]).attr('fill',d=>GROUPS[d.group].color)
+node.append('circle').attr('r',d=>rad(d)+5).attr('fill','none').attr('stroke',d=>OK.includes(d.state)?'#3ddc84':'#ffb020')
+  .attr('stroke-width',1.4).attr('stroke-opacity',.85).attr('stroke-dasharray',d=>OK.includes(d.state)?null:'3 3');
+node.append('circle').attr('r',d=>rad(d)).attr('fill',d=>GROUPS[d.group].color)
   .attr('fill-opacity',d=>d.kind==='sun'?.95:.82).attr('filter',d=>d.kind==='moon'?null:'url(#glow)');
-node.append('text').attr('y',d=>R[d.kind]+13).attr('text-anchor','middle')
+node.append('text').attr('y',d=>rad(d)+13).attr('text-anchor','middle')
   .attr('font-size',d=>d.kind==='sun'?14:d.kind==='planet'?11.5:10.5).attr('font-weight',d=>d.kind==='sun'?600:400).text(d=>d.label);
 
 const sim=d3.forceSimulation(N)
   .force('link',d3.forceLink(L).id(d=>d.id).distance(l=>(byId.get(l.source.id||l.source).group===byId.get(l.target.id||l.target).group)?(l.source.kind==='sun'||l.target.kind==='sun'?95:120):210).strength(l=>byId.get(l.source.id||l.source).group===byId.get(l.target.id||l.target).group?.7:.06))
   .force('charge',d3.forceManyBody().strength(d=>d.kind==='sun'?-700:d.kind==='planet'?-300:-170))
-  .force('collide',d3.forceCollide(d=>R[d.kind]+26))
+  .force('collide',d3.forceCollide(d=>rad(d)+26))
   .force('gx',d3.forceX(d=>center[d.group].cx).strength(.07))
   .force('gy',d3.forceY(d=>center[d.group].cy).strength(.07))
   .on('tick',tick).on('end',()=>{if(!window.__fitted){window.__fitted=true;fit(600);}});
 
 function tick(){
-  link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
-  elabel.attr('x',d=>(d.source.x+d.target.x)/2).attr('y',d=>(d.source.y+d.target.y)/2);
+  link.attr('d',d=>{const [cx,cy]=ctrl(d);return `M${d.source.x},${d.source.y}Q${cx},${cy} ${d.target.x},${d.target.y}`;});
+  elabel.attr('x',d=>qpt(d,.5)[0]).attr('y',d=>qpt(d,.5)[1]);
   node.attr('transform',d=>`translate(${d.x},${d.y})`);
   orbit.attr('cx',d=>d.x).attr('cy',d=>d.y).attr('r',d=>{
     const m=N.filter(n=>n.group===d.group&&n!==d);
@@ -239,7 +257,8 @@ function intro(){
   panel.innerHTML=`<span class="chip">NEXUS V8</span><h2>Como ler o mapa</h2>
    <p>Os nós maiores são os "sóis": NIA, Agendamento, Render, Loop de engenharia e Segurança. Cada um tem planetas e luas em volta, da mesma cor.</p>
    <p>O texto sobre cada linha diz a relação entre dois nós. Passe o mouse ou toque num nó para destacar suas ligações e ler o que ele é.</p>
-   <p class="hint">Use os botões de cor, embaixo, para isolar um grupo.</p>`;
+   <p class="hint">Use os botões de cor, embaixo, para isolar um grupo.</p>
+   <p class="key">Anel verde: funcionando. Anel âmbar tracejado: falta algo ou não foi testado. Pontinhos nas linhas mostram o sentido da relação. Nós maiores têm mais conexões.</p>`;
 }
 let hiSet=null;
 function apply(){
@@ -248,8 +267,9 @@ function apply(){
   const inK=l=>f?(l.source.id===f||l.target.id===f):(hiSet?hiSet.has(l.source.id)&&hiSet.has(l.target.id):false);
   const grp=l=>filter&&!(l.source.group===filter&&l.target.group===filter);
   node.classed('dim',d=>(keep&&!keep.has(d.id))||(filter&&d.group!==filter));
-  link.classed('dim',l=>keep?!inK(l):grp(l));
-  elabel.classed('dim',l=>keep?!inK(l):grp(l));
+  L.forEach(l=>{l.__dim=keep?!inK(l):!!grp(l);});
+  link.classed('dim',l=>l.__dim);
+  elabel.classed('dim',l=>l.__dim);
   link.attr('stroke-opacity',l=>keep&&inK(l)?.95:.45);
   elabel.style('fill',l=>keep&&inK(l)?'#fff':null);
   if(f)describe(byId.get(f));else if(!hiSet)intro();
@@ -282,9 +302,10 @@ function goNode(id){const n=byId.get(id);pinned=id;apply();
   svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*n.x,H/2-k*n.y).scale(k));}
 const btn=n=>`<button class="conn" type="button" data-id="${n.id}">${n.label}<small>${GROUPS[n.group].name} · ${n.state}</small></button>`;
 function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digitar</h2>
- <p>${sample?'Escreva uma frase e o Claude responde com base no mapa.':'Escreva um nome ou palavra e eu procuro no mapa.'} Este campo não envia ordem à NIA, à agenda nem a qualquer sistema.</p>
+ <p>${(sample||ONAPP)?'Escreva uma frase e o Claude responde e mexe no mapa para você.':'Escreva um nome ou palavra e eu procuro no mapa.'} Este campo não envia ordem à NIA, à agenda nem a qualquer sistema.</p>
  <button class="conn" type="button" disabled>ir NIA<small>abre e centraliza um nó (também vale só o nome)</small></button>
  <button class="conn" type="button" disabled>grupo agenda<small>isola um grupo de cor</small></button>
+ <button class="conn" type="button" disabled>caminho NIA até Render<small>mostra como dois nós se ligam, passo a passo</small></button>
  <button class="conn" type="button" disabled>pendentes<small>lista o que ainda falta ou não foi testado</small></button>
  <button class="conn" type="button" disabled>lista<small>todos os nós, por grupo</small></button>
  <button class="conn" type="button" disabled>zoom + · zoom -<small>aproxima ou afasta</small></button>
@@ -301,6 +322,10 @@ function run(text){
   if(verb==='lista'){return say(`<span class="chip">Todos os nós</span><h2>${N.length} nós</h2>`+
     Object.keys(GROUPS).map(k=>`<h3>${GROUPS[k].name}</h3>${N.filter(n=>n.group===k).map(btn).join('')}`).join(''));}
   if(['mostra','mostrar','isola','isolar'].includes(verb)){const a2=arg.replace(/^(so|somente|apenas)\s+/,'').replace(/^(a|o|as|os)\s+/,'');const g=findGroup(a2);if(g)return run('grupo '+g);const nn=findNode(a2);if(nn)return goNode(nn.id);}
+  if(['caminho','rota','ligacao','ligar','conectar'].includes(verb)){
+    const m=arg.replace(/^de\s+/,'').split(/\s+(?:ate|para|com|e)\s+/),a=m.length===2&&findNode(m[0]),b=m.length===2&&findNode(m[1]);
+    if(a&&b&&a!==b)return showPath(a.id,b.id);
+    return say('<h2>Caminho entre dois nós</h2><p>Escreva, por exemplo: <b>caminho NIA até Render</b>.</p>');}
   if(verb==='grupo'||verb==='filtrar'){const g=findGroup(arg);
     if(g){setFilter(g);return say(`<span class="chip">Grupo</span><h2>${GROUPS[g].name}</h2>${N.filter(n=>n.group===g).map(btn).join('')}`,true);}
     return say(`<h2>Grupo não encontrado</h2><p>Tente: atendimento, agenda, infraestrutura, qualidade ou segurança.</p>`);}
@@ -308,10 +333,10 @@ function run(text){
   const n=findNode(q);if(n)return goNode(n.id);
   const g=findGroup(q);if(g){setFilter(g);return;}
   const sentence=t.split(/\s+/).length>=2||/\?/.test(text);
-  if(sample&&sentence)return ask(text);
+  if((sample||ONAPP)&&sentence)return ask(text);
   const hits=search(t);
   if(hits.length)return say(`<span class="chip">Resultados</span><h2>${hits.length} nós combinam</h2>`+hits.map(btn).join(''));
-  if(sample)return ask(text);
+  if(sample||ONAPP)return ask(text);
   say(`<h2>Não achei isso no mapa</h2><p>Tente o nome de um nó (NIA, Render, Agenda), ou digite <b>pendentes</b>, <b>lista</b> ou <b>ajuda</b>.</p>`);
 }
 const STOP=new Set(['para','com','que','por','uma','uns','umas','dos','das','nos','nas','mais','mas','como','qual','quais','nao','tem','nada','muito','esta','esse','essa','isso','voce','meu','minha','sobre','onde','quando']);
@@ -323,11 +348,56 @@ function search(t){
     .filter(x=>x.sc>0).sort((a,b)=>b.sc-a.sc).slice(0,6).map(x=>x.n);
 }
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const API_URL='https://nexus-mapa-api.onrender.com/ask';
+const ONAPP=/onrender\.com$/.test(location.hostname);
 let sample=null,ctl=null;
 (async()=>{try{if(window.claude&&window.claude.use)sample=await window.claude.use('sample');}catch(e){sample=null;}
-  if(sample)document.getElementById('cmdin').placeholder='Pergunte ou dê um comando (ajuda)';})();
+  if(sample||ONAPP)document.getElementById('cmdin').placeholder='Pergunte ou dê um comando (ajuda)';})();
 const WHY={not_granted:'Você não liberou o Claude para esta página.',sampling_disabled:'O Claude não está disponível nesta conta.',
   rate_limited:'Muitas perguntas seguidas. Tente de novo daqui a pouco.',session_expired:'Entre de novo na sua conta do Claude.'};
+function graphCtx(){return {nos:N.map(n=>({id:n.id,nome:n.label,grupo:GROUPS[n.group].name,tipo:n.kind==='sun'?'sol':n.kind==='planet'?'planeta':'lua',estado:n.state,descricao:n.info})),
+  ligacoes:L.map(l=>({de:l.source.id,para:l.target.id,relacao:l.label}))};}
+function findPath(a,b){const prev=new Map([[a,null]]);const q=[a];
+  while(q.length){const c=q.shift();if(c===b)break;
+    L.forEach(l=>{const s2=l.source.id,t2=l.target.id,o=s2===c?t2:t2===c?s2:null;if(o&&!prev.has(o)){prev.set(o,{from:c,l});q.push(o);}});}
+  if(!prev.has(b))return null;const path=[];let c=b;while(c){path.unshift(c);const pr=prev.get(c);c=pr?pr.from:null;}return {path,prev};}
+function showPath(a,b){
+  const r=findPath(a,b);if(!r)return say('<h2>Sem ligação</h2><p>Não há caminho entre esses nós no mapa.</p>');
+  hiSet=new Set(r.path);pinned=null;apply();
+  const steps=r.path.slice(1).map(id=>{const pr=r.prev.get(id),l=pr.l,fw=l.source.id===pr.from,A=byId.get(pr.from).label,B=byId.get(id).label;
+    return `<button class="conn" type="button" data-id="${id}">${esc(A)} → ${esc(B)}<small>${esc(fw?A+' '+l.label+' '+B:B+' '+l.label+' '+A)}</small></button>`;}).join('');
+  say(`<span class="chip">Caminho</span><h2>${esc(byId.get(a).label)} até ${esc(byId.get(b).label)}</h2><p>${r.path.length-1} ligação(ões) entre os dois.</p>${steps}`,true);
+}
+const PINKEY='mapaPin';
+const getPin=()=>{try{return localStorage.getItem(PINKEY)||'';}catch(e){return '';}};
+const setPin=v=>{try{localStorage.setItem(PINKEY,v);}catch(e){}};
+function askPin(text,msg){
+  say(`<span class="chip">Senha</span><h2>Digite a senha do mapa</h2><p>${msg||'Ela protege o chat. Fica salva só neste aparelho.'}</p><form id="pinbox"><input id="pinin" type="password" autocomplete="current-password" aria-label="Senha do mapa"><button type="submit">Entrar</button></form>`);
+  document.getElementById('pinbox').addEventListener('submit',e=>{e.preventDefault();const v=document.getElementById('pinin').value.trim();if(v){setPin(v);askApi(text);}});
+}
+async function askApi(text){
+  const pin=getPin();if(!pin)return askPin(text);
+  if(ctl)ctl.abort();ctl=new AbortController();
+  say('<span class="chip">Claude</span><h2>Pensando…</h2>');
+  try{
+    const resp=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json','X-Pin':pin},body:JSON.stringify({pergunta:text,mapa:graphCtx()}),signal:ctl.signal});
+    const r=await resp.json().catch(()=>({}));
+    if(resp.status===401){setPin('');return askPin(text,'Senha incorreta. Tente de novo.');}
+    if(resp.status===503)return say('<h2>Chat ainda não configurado</h2><p>O servidor está no ar, mas falta colocar a chave e a senha no painel do Render. A busca por nome continua funcionando.</p>');
+    if(resp.status===429)return say('<h2>Muitas perguntas</h2><p>Espere um pouco e tente de novo.</p>');
+    if(!resp.ok)throw new Error('http');
+    const ans=esc(r&&r.resposta||'').replace(/\n/g,'<br>');
+    const ids=(Array.isArray(r&&r.nos)?r.nos:[]).filter(id=>byId.has(id)).slice(0,5);
+    const did=runActions(r&&r.acoes);
+    say(`<span class="chip">Claude</span><h2>Resposta</h2><p>${ans||'Não consegui responder a isso com os dados do mapa.'}</p>`+
+      (ids.length?`<h3>Nós citados</h3>`+ids.map(id=>btn(byId.get(id))).join(''):''),did);
+  }catch(e){
+    if(e&&e.name==='AbortError')return;
+    const hits=search(norm(text));
+    say(`<h2>Não consegui falar com o Claude</h2><p>Sem conexão com o servidor agora. Tente de novo em instantes.</p>`+(hits.length?`<h3>Do mapa</h3>`+hits.map(btn).join(''):''));
+  }
+}
+function ask(text){return sample?askSample(text):askApi(text);}
 function runActions(acts){
   let did=false;
   (Array.isArray(acts)?acts:[]).slice(0,3).forEach(a=>{
@@ -335,12 +405,13 @@ function runActions(acts){
     if(a.tipo==='focar'&&byId.has(a.id)){goNode(a.id);did=true;}
     else if(a.tipo==='grupo'&&GROUPS[a.id]){setFilter(a.id);did=true;}
     else if(a.tipo==='destacar'&&Array.isArray(a.ids)){const ids=a.ids.filter(i=>byId.has(i));if(ids.length){hiSet=new Set(ids);pinned=null;apply();did=true;}}
+    else if(a.tipo==='caminho'&&byId.has(a.de)&&byId.has(a.para)){showPath(a.de,a.para);did=true;}
     else if(a.tipo==='zoom'){svg.transition().duration(300).call(zoom.scaleBy,a.valor==='menos'?.7:1.4);did=true;}
     else if(a.tipo==='limpar'){hiSet=null;pinned=null;setFilter(null);fit();did=true;}
   });
   return did;
 }
-async function ask(text){
+async function askSample(text){
   if(ctl)ctl.abort();ctl=new AbortController();
   say('<span class="chip">Claude</span><h2>Pensando…</h2><p class="hint">Na primeira vez o Claude pede a sua permissão.</p>');
   const ctx=JSON.stringify({nos:N.map(n=>({id:n.id,nome:n.label,grupo:GROUPS[n.group].name,tipo:n.kind==='sun'?'sol':n.kind==='planet'?'planeta':'lua',estado:n.state,descricao:n.info})),
@@ -350,7 +421,7 @@ async function ask(text){
     'No mapa, a NIA fica no centro e as outras áreas giram em volta: Agendamento V8, Render, Loop de engenharia e Autorização e segurança. '+
     'Você só explica e controla a VISÃO do mapa; nunca executa nada no NEXUS. '+
     'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
-    '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, '+
+    '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '+
     '{"tipo":"zoom","valor":"mais|menos"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. '+
     'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
     'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
@@ -371,6 +442,21 @@ document.getElementById('cmd').addEventListener('submit',e=>{e.preventDefault();
 
 window.addEventListener('resize',()=>{W=stage.clientWidth;H=stage.clientHeight;placeCenters();
   sim.force('gx',d3.forceX(d=>center[d.group].cx).strength(.07)).force('gy',d3.forceY(d=>center[d.group].cy).strength(.07)).alpha(.4).restart();});
+
+let layout='solar';
+function setLayout(m){layout=m;const nia=byId.get('nia');
+  if(m==='livre'){sim.force('gx').strength(.012);sim.force('gy').strength(.012);nia.fx=null;nia.fy=null;}
+  else{placeCenters();sim.force('gx',d3.forceX(d=>center[d.group].cx).strength(.07)).force('gy',d3.forceY(d=>center[d.group].cy).strength(.07));}
+  document.getElementById('layoutBtn').textContent='Layout: '+(m==='solar'?'sistema solar':'livre');
+  sim.alpha(.7).restart();setTimeout(()=>fit(600),1800);}
+document.getElementById('layoutBtn').onclick=()=>setLayout(layout==='solar'?'livre':'solar');
+let colored=false;
+function frame(ts){
+  if(!colored&&L[0].source.group){part.attr('fill',d=>GROUPS[d.source.group].color);colored=true;}
+  if(colored){part.attr('cx',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[0]).attr('cy',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[1]).attr('opacity',d=>d.__dim?0.05:.9);}
+  if(!reduceMotion)requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
 apply();
 })();
 </script>

@@ -28,7 +28,7 @@ PROMPT = (
     'Agendamento V8, Render, Loop de engenharia e Autorizacao e seguranca. '
     'Voce so explica e controla a VISAO do mapa; nunca executa nada no NEXUS. '
     'Se a pessoa pedir para mostrar, isolar, levar ate, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no maximo 3): '
-    '{"tipo":"focar","id":"<id do no>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, '
+    '{"tipo":"focar","id":"<id do no>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '
     '{"tipo":"zoom","valor":"mais|menos"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. '
     'Responda so com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no maximo 5 ids de nos citados.'
 )
