@@ -65,7 +65,7 @@ class V8MultiIngress:
                 return sid
         return sid
 
-    def _open_intake(self, sender, digest):
+    def _open_intake(self, sender, digest, opened_at):
         now = self.clock()
         intake_id = 'v8s-%s-%s' % (now.strftime('%Y%m%d%H%M%S'), digest[:12])
         binding = dict(clinic_id=self.base['clinic_id'], calendar_id=self.base['calendar_id'],
@@ -74,7 +74,8 @@ class V8MultiIngress:
                        phone_id=self.base['phone_id'], sender_digest=digest)
         r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,
             expires_at=(now + _INTAKE_TTL).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
-            self_review_approved=True)
+            self_review_approved=True,
+            opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
             return None
         return intake_id
@@ -106,7 +107,7 @@ class V8MultiIngress:
             if sid is not None:
                 store, identity = self.store, sid
             else:
-                identity = self._open_intake(sender, digest)
+                identity = self._open_intake(sender, digest, event['timestamp'])
                 if identity is None:
                     return 'NOT_COMMITTED'
                 store = self.intake

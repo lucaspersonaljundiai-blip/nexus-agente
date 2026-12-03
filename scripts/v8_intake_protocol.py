@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 import hashlib
 import hmac
 import json
+import os
 import re
 import unicodedata
 
@@ -30,6 +31,14 @@ from .v8_session_protocol import (
 
 _PATIENT = "5511995814886"
 _PHONE = "1368227223044885"
+
+
+def _multi():
+    return os.environ.get("NEXUS_V8_MULTI_PATIENT") == "YES"
+
+
+def _number(value):
+    return type(value) is str and re.fullmatch(r"[1-9][0-9]{9,14}", value) is not None
 _PROVIDER = re.compile(r"wamid\.[A-Za-z0-9._:+/=-]{1,490}\Z")
 _TOKEN = re.compile(r"NXS8I\.[0-9a-f]{64}\Z")
 _MAX_AGE = timedelta(hours=24)
@@ -158,21 +167,28 @@ def _snapshot(snapshot, *, digest_key=None, recipient=None):
         _ref(snapshot[name])
     for name in ("sender_digest", "binding_hash"):
         _digest(snapshot[name])
-    if (snapshot.get("patient_sender") != _PATIENT
-            or snapshot.get("professional_sender") != _PATIENT
-            or snapshot.get("phone_id") != _PHONE
+    patient = snapshot.get("patient_sender") if _multi() else _PATIENT
+    if _multi():
+        identity_ok = (_number(patient) and _number(snapshot.get("professional_sender"))
+                       and type(snapshot.get("phone_id")) is str
+                       and re.fullmatch(r"[0-9]{8,20}", snapshot["phone_id"]) is not None)
+    else:
+        identity_ok = (snapshot.get("patient_sender") == _PATIENT
+                       and snapshot.get("professional_sender") == _PATIENT
+                       and snapshot.get("phone_id") == _PHONE)
+    if (not identity_ok
             or snapshot.get("self_review_approved") is not True
             or type(snapshot.get("revision")) is not int or not 0 <= snapshot["revision"] <= 10**9
             or type(snapshot.get("calendar_id")) is not str
             or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.@-]{2,249}", snapshot["calendar_id"]) is None
             or snapshot["calendar_id"].casefold() in ("primary", "default", "personal", "principal")):
         raise ValueError()
-    if recipient is not None and (type(recipient) is not str or recipient != _PATIENT):
+    if recipient is not None and (type(recipient) is not str or recipient != patient):
         raise ValueError()
     if digest_key is not None:
         _key(digest_key)
         if not hmac.compare_digest(snapshot["sender_digest"], sender_digest(
-                digest_key=digest_key, clinic_id=snapshot["clinic_id"], sender=_PATIENT)):
+                digest_key=digest_key, clinic_id=snapshot["clinic_id"], sender=patient)):
             raise ValueError()
     created, expires = _utc_string(snapshot["created_at"]), _utc_string(snapshot["expires_at"])
     if not timedelta(0) < expires - created <= _MAX_AGE:
@@ -315,7 +331,8 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone
                      protocol_version=1):
     """Use the established exact-byte Meta authentication before classifying."""
     try:
-        if (sender != _PATIENT or phone_id != _PHONE
+        if ((not (_number(sender) and type(phone_id) is str and re.fullmatch(r"[0-9]{8,20}", phone_id))
+                    if _multi() else (sender != _PATIENT or phone_id != _PHONE))
                 or type(protocol_version) is not int or protocol_version not in (1, 2)):
             raise ValueError()
         result = _inspect_session_incoming(raw, signature, app_secret=app_secret, digest_key=digest_key,
