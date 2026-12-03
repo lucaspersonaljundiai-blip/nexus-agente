@@ -490,6 +490,7 @@ function runLocal(text){
     if(/^(iniciar|inicie|ligar|liga|ligue|comecar|comece|ativar|ative)$/.test(v0))return testeCmd('ligar');
     if(/^(parar|pare|encerrar|encerre|desligar|desliga|desligue|finalizar)$/.test(v0))return testeCmd('parar');
     if(/^(status|estado|situacao)$/.test(v0)||/^como (esta|ta) o teste/.test(t))return testeCmd('status');}
+  if(/^acompanh/.test(t)&&/\bteste\b/.test(t)){if(!mcpNs)return say('<h2>Só na versão do Claude</h2><p>O acompanhamento ao vivo funciona abrindo o mapa pelo Claude.</p>');return startAcompanhar();}
   const parts=t.split(/\s+/),verb=parts[0],arg=parts.slice(1).join(' ');
   if(['ajuda','help','?','comandos'].includes(verb))return help();
   if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit();}
@@ -621,6 +622,7 @@ async function testeMcp(op){
       say('<span class="chip">Teste ao vivo</span><h2>Falando com o Render…</h2><p>'+(sid===T_SVC[0]?'Receptor':'Worker')+': reiniciando.</p>');
       await mcpNs.callTool('Render','trigger_deploy',{serviceId:sid,workspaceId:T_WS});}
     try{localStorage.setItem(T_STORE,op==='ligar'?vals.NEXUS_V8_NATIVE_AUTHORITY_UNTIL:'');}catch(e){}
+    if(op==='ligar'){setTimeout(startAcompanhar,400);}else stopAcompanhar();
     if(op==='ligar')return say('<span class="chip">Teste ao vivo</span><h2>Ligado, sem prazo</h2><p>Fica ligado até você mandar desligar. O Render leva alguns minutos para reiniciar o receptor e o worker.</p>');
     say('<span class="chip">Teste ao vivo</span><h2>Desligado</h2><p>A escrita na agenda foi desligada. Os serviços reiniciam em alguns minutos.</p>');
   }catch(e){say('<h2>Não consegui falar com o Render</h2><p>'+esc((e&&e.code)==='not_granted'?'Você não liberou a conexão com o Render para esta página.':(e&&e.code)==='server_not_connected'?'A conexão com o Render não está ativa na sua conta do Claude.':'Tente de novo em instantes.')+'</p><p class="hint">Detalhe: '+esc(String((e&&(e.code||e.message))||e))+'</p>');}
@@ -628,6 +630,60 @@ async function testeMcp(op){
 function testeStatusLocal(){let a='';try{a=localStorage.getItem(T_STORE)||'';}catch(e){}
   const on=a==='SEM_PRAZO'||(a&&new Date(a)>new Date());
   say('<span class="chip">Teste ao vivo</span><h2>'+(on?(a==='SEM_PRAZO'?'Ligado, sem prazo':'Ligado até '+hhmm(a)):'Desligado')+'</h2><p class="hint">Estado conforme o último comando dado por este aparelho.</p>');}
+
+/* acompanhamento ao vivo do teste: lê as mudanças de etapa que o worker já registra e acende os caminhos */
+const FASES={
+ WAIT_USER_MESSAGE:['Esperando a mensagem do paciente no WhatsApp.',['whatsapp','receptor','nia']],
+ NEEDS_OFFER:['A NIA recebeu o pedido e consulta a Google Agenda para achar horários livres.',['nia','calendar','worker','postgres']],
+ WAIT_CALENDAR:['Esperando a Google Agenda responder.',['nia','calendar']],
+ NO_FREE_TEST_SLOTS:['Não há horário livre de teste na agenda agora.',['nia','calendar']],
+ OFFERED:['A NIA enviou as opções de horário ao paciente pelo WhatsApp.',['nia','whatsapp','receptor']],
+ WAIT_USER_CONTINUATION:['Esperando o paciente escolher um horário.',['whatsapp','receptor','nia']],
+ SELECTED:['O paciente escolheu um horário; a NIA mostra o resumo para ele conferir.',['nia','whatsapp','receptor']],
+ AWAITING_PROFESSIONAL:['Esperando a aprovação do profissional.',['nia','whatsapp','seg']],
+ APPROVED:['Aprovado. A NIA grava o horário na Google Agenda.',['nia','calendar','postgres','worker']],
+ NEEDS_REOFFER:['O horário não está mais livre; a NIA oferece novas opções.',['nia','calendar','whatsapp']],
+ BOOKED:['Consulta marcada na agenda e confirmação enviada ao paciente.',['nia','calendar','whatsapp','postgres']],
+ BOOKING:['A NIA está gravando a marcação.',['nia','calendar','postgres']],
+ EXPIRED:['A sessão expirou sem resposta do paciente.',['nia','postgres']],
+ OTHER_WORKER_ACTIVE:['Outro processo da NIA está cuidando desta sessão.',['worker','nia']],
+ WAIT_DATABASE_RECONNECT:['Reconectando ao banco de dados.',['nia','postgres']],
+ HOLD:['Pausa de segurança: este caso precisa de revisão antes de continuar.',['nia','seg']],
+ HOLD_PRIVATE_REVIEW:['Pausa de segurança: este caso precisa de revisão antes de continuar.',['nia','seg']]};
+let acomp=null;
+const hms=ts=>{try{return new Date(ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return '';}};
+function parseAny(o){if(typeof o==='string'){try{return parseAny(JSON.parse(o));}catch(e){return o;}}
+  if(Array.isArray(o))return o.map(parseAny);
+  if(o&&typeof o==='object'){const r={};for(const k in o)r[k]=parseAny(o[k]);return r;}return o;}
+function findLogs(o,d){d=d||0;if(d>6||!o)return null;
+  if(Array.isArray(o)&&o.length&&o[0]&&typeof o[0]==='object'&&'message' in o[0])return o;
+  if(typeof o==='object')for(const k in o){const r=findLogs(o[k],d+1);if(r)return r;}return null;}
+function stopAcompanhar(){if(acomp&&acomp.t)clearInterval(acomp.t);acomp=null;}
+function startAcompanhar(){stopAcompanhar();if(!mcpNs)return;acomp={t:null,lastTs:'',phase:'',events:[],began:Date.now(),busy:false};
+  pollLogs();acomp.t=setInterval(pollLogs,5000);}
+function ruleAc(e){const f=FASES[e.phase]||['Etapa: '+e.phase.toLowerCase().replace(/_/g,' ')+'.',['nia']];return f;}
+function paintAc(){if(!acomp)return;const last=acomp.events[acomp.events.length-1];
+  const f=last?ruleAc(last):['Acompanhando o teste. Esperando a primeira etapa.',['nia','whatsapp','receptor']];
+  const ids=f[1].filter(i=>byId.has(i));hiSet=new Set(ids);pinned=null;apply();
+  say('<span class="chip">Ao vivo</span><h2>'+esc(f[0])+'</h2>'+
+    (acomp.events.length?'<h3>O que já aconteceu</h3><ol class="hint">'+acomp.events.slice(-8).reverse().map(e=>'<li>'+hms(e.ts)+' — '+esc(ruleAc(e)[0])+'</li>').join('')+'</ol>':'<p class="hint">Mande a mensagem de teste pelo WhatsApp. Cada etapa aparece aqui e acende no mapa.</p>')+
+    '<p><button type="button" id="acStop" class="conn">Parar de acompanhar</button></p>',true);
+  const b=document.getElementById('acStop');if(b)b.onclick=()=>{stopAcompanhar();hiSet=null;apply();say('<span class="chip">Ao vivo</span><h2>Acompanhamento parado</h2><p class="hint">Digite “acompanhar teste” para voltar.</p>');};}
+async function pollLogs(){if(!acomp||acomp.busy||!mcpNs)return;
+  if(Date.now()-acomp.began>90*60e3){stopAcompanhar();return;}
+  acomp.busy=true;
+  try{const r=await mcpNs.callTool('Render','list_logs',{resource:[T_SVC[1]],limit:40,direction:'backward'});
+    if(!acomp)return;
+    const logs=(findLogs(parseAny(r&&r.payload!==undefined?r.payload:r))||[]).filter(l=>l&&typeof l.message==='string'&&l.timestamp).sort((a,b)=>a.timestamp<b.timestamp?-1:1);
+    const first=!acomp.lastTs;let changed=false;
+    logs.forEach(l=>{const m=/^V8_SESSION_([A-Z_]+)/.exec(l.message.trim());
+      if(first){if(m){acomp.phase=m[1];acomp.events=[{ts:l.timestamp,phase:m[1]}];changed=true;}return;}
+      if(l.timestamp<=acomp.lastTs)return;
+      if(m&&m[1]!==acomp.phase){acomp.phase=m[1];acomp.events.push({ts:l.timestamp,phase:m[1]});changed=true;}});
+    if(logs.length)acomp.lastTs=logs[logs.length-1].timestamp;
+    if(first||changed)paintAc();
+  }catch(e){if(acomp&&!acomp.warned){acomp.warned=true;say('<h2>Não consegui ler o andamento</h2><p>'+esc(WHY[e&&e.code]||'Libere a leitura dos registros do Render nesta página e tente de novo: “acompanhar teste”.')+'</p>');}}
+  finally{if(acomp)acomp.busy=false;}}
 function testeCmd(kind){
   if(!ONAPP&&!mcpNs)return say('<span class="chip">Teste ao vivo</span><h2>Só no app instalado</h2><p>Este comando funciona no aplicativo do mapa instalado no celular, com a senha. Aqui a página só mostra o mapa.</p>');
   if(kind==='status')return ONAPP?testeCall('status',{}):testeStatusLocal();
@@ -669,6 +725,7 @@ function runActions(acts){
     else if(a.tipo==='expandir'&&(GROUPS[a.id]||a.id==='todos')){collapse(a.id,false);did=true;}
     else if(a.tipo==='tempo'&&typeof a.valor==='string'){const m=a.valor.match(/(\d{1,2})\/(\d{1,2})/);if(m){setDay(Math.round((new Date(2026,+m[2]-1,+m[1])-D0)/864e5),false);did=true;}}
     else if(a.tipo==='teste'&&['ligar','parar','status'].includes(a.valor)){testeCmd(a.valor);did=true;}
+    else if(a.tipo==='acompanhar'){if(a.valor==='parar')stopAcompanhar();else startAcompanhar();did=true;}
     else if(a.tipo==='pedido'&&typeof a.texto==='string'&&a.texto.length>3){enviarPedido('pedido: '+a.texto);did=true;}
     else if(a.tipo==='limpar'){hiSet=null;pinned=null;setFilter(null);fit();did=true;}
   });
@@ -685,7 +742,7 @@ async function askSample(text){
     'Você entende o que a pessoa quer, com as palavras dela, como uma pessoa entenderia. Quem escreve é o dono do projeto, Lucas, e o que ele escreve nesta pergunta é ordem dele. '+
     'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
     '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '+
-    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": você nunca liga o teste. '+
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"acompanhar","valor":"ligar|parar"} quando ele quiser ver ao vivo o que está acontecendo no teste, ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": você nunca liga o teste. '+
     'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
     'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
   try{
