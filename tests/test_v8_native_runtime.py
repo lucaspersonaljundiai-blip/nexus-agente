@@ -71,6 +71,18 @@ class NativeAuthorityTests(unittest.TestCase):
         self.assertFalse(self.flags.changes())
         self.assertTrue(self.flags.readable())
 
+    def test_open_ended_mode_never_expires_but_keeps_every_other_gate(self):
+        self.env.update(NEXUS_V8_NATIVE_AUTHORITY_UNTIL='SEM_PRAZO',
+            NEXUS_V8_BOOKING_CHANGES_ENABLED='YES', NEXUS_V8_NATIVE_CANCEL_APPROVED='YES')
+        self.assertIsNotNone(self.flags.mutation_access(self.origin,self.intent))
+        self.now+=timedelta(days=10)
+        self.assertTrue(self.flags.changes())
+        self.assertIsNone(self.flags.mutation_access(replace(self.origin,calendar_id='foreign'),self.intent))
+        self.env['NEXUS_V8_BOOKING_CHANGES_ENABLED']='NO'
+        self.assertFalse(self.flags.changes())
+        self.env['NEXUS_V8_NATIVE_AUTHORITY_UNTIL']='sem_prazo'
+        self.assertIsNone(self.flags.deadline())
+
     def test_protected_session_cannot_enter_native_scope(self):
         self.env['NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON']='["v8s-solo-20261119-a"]'
         with self.assertRaises(ValueError):
