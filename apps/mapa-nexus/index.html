@@ -310,19 +310,25 @@ function startOrbit(){
   orbiting=true;sim.stop();const k=Math.min(VW(),VH());
   suns.forEach(sn=>{if(PARENT[sn.id])return;sn.x=sn.cx;sn.y=sn.cy;sn.fx=sn.cx;sn.fy=sn.cy;});
   N.forEach(n=>{if(PARENT[n.id]){n.fx=null;n.fy=null;}});
-  ringData.length=0;const tiers=new Map();
-  N.forEach(n=>{const pa=par(n);if(n===pa||(n.kind==='sun'&&!PARENT[n.id]))return;
-    let f;if(pa.id==='nia')f=INTEG.has(n.id)?.32:n.kind==='sun'?.43:(n.kind==='moon'?.21:.16);else if(INTEG.has(pa.id))f=n.kind==='moon'?.115:.085;else f=n.kind==='moon'?.15:.09;
-    const key=pa.id+'|'+f;if(!tiers.has(key))tiers.set(key,{pa,f,arr:[]});tiers.get(key).arr.push(n);});
-  N.forEach(n=>{if(n.kind==='sun'&&!PARENT[n.id])n.z=0;});
-  let gi=0,ti=0;tiers.forEach(t=>{const r=t.f*k,dir=(t.f>=.14&&t.pa.id!=='nia')||t.f===.21?-1:1,inc=(t.pa.id==='nia'?.5:.85)*((ti++%2)?1:-1);t.inc=inc;
-    t.arr.forEach((n,i)=>{const h=((i+1)*.6180339+gi*.37)%1,h2=((i+1)*.754877+gi*.53)%1,incN=(t.pa.id==='nia'?.12:.2)*(h2-.5)*2;n.r=r;n.inc=incN;n.e=(t.pa.id==='nia'?.12:.06)+h*(t.pa.id==='nia'?.26:.22);n.w=((i+2)*2.399963+gi)%(2*Math.PI);
-      n.om=(t.pa.id==='nia'&&t.f===.32?1:dir)*.16*Math.pow(.15*k/r,1.5);n.th0=i/t.arr.length*2*Math.PI+(gi++)*.7;ringData.push({n,pa:t.pa,a:r,e:n.e,w:n.w,inc:incN});});});
+  ringData.length=0;
+  /* Solar-system layout: NIA in the centre; every body owns a private circular orbit (no two share a ring,
+     rings never cross). Each ring leaves room for the body's own moons, so nothing can collide. */
+  const kids=new Map();N.forEach(n=>{if(n.id==='nia'||(n.kind==='sun'&&!PARENT[n.id]))return;const pa=par(n);if(!pa||pa===n)return;if(!kids.has(pa.id))kids.set(pa.id,[]);kids.get(pa.id).push(n);});
+  const ext=new Map(),ringOf=new Map(),PAD=9;
+  const extent=n=>{if(ext.has(n.id))return ext.get(n.id);const ks=(kids.get(n.id)||[]).slice();
+    ks.forEach(extent);ks.sort((x,y)=>ext.get(x.id)-ext.get(y.id)||x.id.localeCompare(y.id));
+    let edge=rad(n)+PAD;ks.forEach(c=>{const e=ext.get(c.id);ringOf.set(c.id,edge+e);edge+=2*e+PAD;});
+    kids.set(n.id,ks);const v=ks.length?edge:rad(n);ext.set(n.id,v);return v;};
+  extent(byId.get('nia'));
+  let gi=0;N.forEach(n=>{if(!ringOf.has(n.id))return;const r=ringOf.get(n.id),sibs=kids.get(par(n).id),i=sibs.indexOf(n);
+    n.r=r;n.inc=0;n.e=0;n.w=0;n.om=.16*Math.pow(.15*k/r,1.5);n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
+    ringData.push({n,pa:par(n),a:r,e:0,w:0,inc:0});});
   const rr=orbitG.selectAll('circle.ring').data([]).join('circle');
-  window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',.3).attr('stroke-dasharray','2 6').attr('display','none');
+  window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',.55).attr('stroke-dasharray','2 6').attr('display','none');
   window.__rings=rr;orbit.attr('display','none');
   updateOrbits();tick();setTimeout(()=>fit(500),50);}
-function updateOrbits(){N.forEach(n=>{if(n.__drag||(n.kind==='sun'&&!PARENT[n.id]))return;const sn=par(n),M=n.th0+n.om*T,e=n.e||0;let E=M;for(let i=0;i<5;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
+const depthOf=n=>{let d=0,c=n;while(c&&c.id!=='nia'&&d<9){const pa=par(c);if(!pa||pa===c)break;c=pa;d++;}return d;};
+function updateOrbits(){N.slice().sort((x,y)=>depthOf(x)-depthOf(y)).forEach(n=>{if(n.__drag||(n.kind==='sun'&&!PARENT[n.id]))return;const sn=par(n),M=n.th0+n.om*T,e=n.e||0;let E=M;for(let i=0;i<5;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
   const q=kep(n.r,e,n.w||0,n.inc||0,E);n.x=sn.x+q[0];n.y=sn.y+q[1];n.z=(sn.z||0)+q[2];});}
 function kep(a,e,w,inc,E){const xo=a*(Math.cos(E)-e),yo=a*Math.sqrt(1-e*e)*Math.sin(E),X=xo*Math.cos(w)-yo*Math.sin(w),Y=xo*Math.sin(w)+yo*Math.cos(w),I=inc*tilt;return [X,Y*Math.cos(I),Y*Math.sin(I)];}
 function stopOrbit(){orbiting=false;window.__rings&&window.__rings.attr('display','none');window.__rings3&&window.__rings3.attr('display','none');orbit.attr('display',null);N.forEach(n=>{if(n.id!=='nia'){n.fx=null;n.fy=null;}});}
