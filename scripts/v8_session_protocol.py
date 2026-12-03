@@ -343,6 +343,12 @@ def _message_request(session, kind, base):
             body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
                     "Quer consultar novos horários?")
         specs = [("RENEW", "", "Ver novos horários")]
+    elif kind == 'status' and state.get('status_reply_kind') == 'CLARIFY':
+        # A conversational input is not a request for an old receipt and
+        # cannot supply consent or create a new booking. Preserve the booking.
+        context['status_reply_kind'] = 'CLARIFY'
+        body = ('Olá! Sou a NIA. Como posso ajudar? Você quer marcar uma nova consulta, '
+                'remarcar, cancelar ou consultar um horário? Nenhuma alteração foi realizada.')
     elif kind == 'status' and phase == 'BOOKED' and state.get('native_booking_notice') is not None:
         notice = state['native_booking_notice']
         fields = {'version','origin_sha256','booking_revision','state','starts_at','ends_at','state_sha256'}
@@ -587,10 +593,11 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id,
             if plain in ("oi", "ola", "oie", "bom dia", "boa tarde", "boa noite", "continuar",
                          "horarios", "ver horarios"):
                 result["kind"] = "RENEW"
-            elif plain:
-                # Any other authenticated text always receives an answer: the
-                # status reply is informational and grants no role or action.
+            elif plain in ("status", "situacao", "meu horario", "meus horarios"):
                 result["kind"] = "QUERY"
+            elif body.strip():
+                # A fallback asks for clarification, never an unrelated receipt.
+                result["kind"] = "CLARIFY"
         elif event.get("type") == "interactive":
             if "text" in event or type(event.get("interactive")) is not dict:
                 raise ValueError()
