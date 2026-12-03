@@ -470,6 +470,8 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const API_URL='https://nexus-mapa-api.onrender.com/ask';
 const ONAPP=/onrender\.com$/.test(location.hostname);
 let sample=null,ctl=null;
+let mcpNs=null;
+(async()=>{try{if(window.claude&&window.claude.use)mcpNs=await window.claude.use('mcp');}catch(e){mcpNs=null;}})();
 (async()=>{try{if(window.claude&&window.claude.use)sample=await window.claude.use('sample');}catch(e){sample=null;}
   if(sample||ONAPP)document.getElementById('cmdin').placeholder='Pergunte ou dê um comando (ajuda)';})();
 const WHY={not_granted:'Você não liberou o Claude para esta página.',sampling_disabled:'O Claude não está disponível nesta conta.',
@@ -517,12 +519,33 @@ async function askApi(text){
   }
 }
 const TESTE_URL=API_URL.replace('/ask','/teste');
+const T_WS='tea-dbc01g6q1p3s73bq1i3g',T_SVC=['srv-dbt3p661egvs73fb8q7g','srv-dbrclc56e07s73b94ceg'];
+const T_KEYS=['NEXUS_V8_NATIVE_SCHEMA_READY','NEXUS_V8_NATIVE_AUTHORITY_UNTIL','NEXUS_V8_BOOKING_CHANGES_ENABLED','NEXUS_V8_NATIVE_CANCEL_APPROVED','NEXUS_V8_NATIVE_RESCHEDULE_APPROVED'];
+const T_STORE='nexusTesteAte';
+async function testeMcp(op){
+  say('<span class="chip">Teste ao vivo</span><h2>Falando com o Render…</h2><p class="hint">Na primeira vez o Claude pede a sua permissão.</p>');
+  const vals=op==='ligar'?(()=>{const ate=new Date(Date.now()+6*3600e3).toISOString().replace(/\.\d+Z$/,'+00:00');
+      return {NEXUS_V8_NATIVE_SCHEMA_READY:'YES',NEXUS_V8_NATIVE_AUTHORITY_UNTIL:ate,NEXUS_V8_BOOKING_CHANGES_ENABLED:'YES',NEXUS_V8_NATIVE_CANCEL_APPROVED:'YES',NEXUS_V8_NATIVE_RESCHEDULE_APPROVED:'YES'};})()
+    :{NEXUS_V8_NATIVE_AUTHORITY_UNTIL:'2000-01-01T00:00:00+00:00',NEXUS_V8_BOOKING_CHANGES_ENABLED:'NO',NEXUS_V8_NATIVE_CANCEL_APPROVED:'NO',NEXUS_V8_NATIVE_RESCHEDULE_APPROVED:'NO'};
+  const envVars=Object.keys(vals).filter(k=>T_KEYS.includes(k)).map(k=>({key:k,value:vals[k]}));
+  try{
+    for(const sid of T_SVC){
+      await mcpNs.callTool('Render','update_environment_variables',{serviceId:sid,workspaceId:T_WS,envVars});
+      await mcpNs.callTool('Render','trigger_deploy',{serviceId:sid,workspaceId:T_WS});}
+    try{localStorage.setItem(T_STORE,op==='ligar'?vals.NEXUS_V8_NATIVE_AUTHORITY_UNTIL:'');}catch(e){}
+    if(op==='ligar')return say('<span class="chip">Teste ao vivo</span><h2>Ligado até '+hhmm(vals.NEXUS_V8_NATIVE_AUTHORITY_UNTIL)+'</h2><p>Horário de Brasília. O Render leva alguns minutos para reiniciar o receptor e o worker. Desliga sozinho ao fim da janela.</p>');
+    say('<span class="chip">Teste ao vivo</span><h2>Desligado</h2><p>A escrita na agenda foi desligada. Os serviços reiniciam em alguns minutos.</p>');
+  }catch(e){say('<h2>Não consegui falar com o Render</h2><p>'+esc((e&&e.code)==='not_granted'?'Você não liberou a conexão com o Render para esta página.':(e&&e.code)==='server_not_connected'?'A conexão com o Render não está ativa na sua conta do Claude.':'Tente de novo em instantes.')+'</p>');}
+}
+function testeStatusLocal(){let a='';try{a=localStorage.getItem(T_STORE)||'';}catch(e){}
+  const on=a&&new Date(a)>new Date();
+  say('<span class="chip">Teste ao vivo</span><h2>'+(on?'Ligado até '+hhmm(a):'Desligado')+'</h2><p class="hint">Estado conforme o último comando dado por este aparelho.</p>');}
 function testeCmd(kind){
-  if(!ONAPP)return say('<span class="chip">Teste ao vivo</span><h2>Só no app instalado</h2><p>Este comando funciona no aplicativo do mapa instalado no celular, com a senha. Aqui a página só mostra o mapa.</p>');
-  if(kind==='status')return testeCall('status',{});
+  if(!ONAPP&&!mcpNs)return say('<span class="chip">Teste ao vivo</span><h2>Só no app instalado</h2><p>Este comando funciona no aplicativo do mapa instalado no celular, com a senha. Aqui a página só mostra o mapa.</p>');
+  if(kind==='status')return ONAPP?testeCall('status',{}):testeStatusLocal();
   const on=kind==='ligar';
   say(`<span class="chip">Confirmação</span><h2>${on?'Ligar o teste ao vivo?':'Desligar o teste ao vivo?'}</h2><p>${on?'Liga a escrita na agenda por 6 horas, só para o número de teste e dados fictícios, no receptor e no worker da NIA. Desliga sozinho ao fim da janela. Este comando não envia mensagem: quem manda é você, pelo WhatsApp de teste.':'Desliga a escrita na agenda e encerra a janela agora.'}</p><button class="conn" type="button" id="tconf">${on?'Confirmo: ligar por 6 horas':'Confirmo: desligar agora'}</button><button class="conn" type="button" id="tcanc">Cancelar</button>`);
-  document.getElementById('tconf').onclick=()=>testeCall(on?'ligar':'parar',{confirmo:true,horas:6});
+  document.getElementById('tconf').onclick=()=>ONAPP?testeCall(on?'ligar':'parar',{confirmo:true,horas:6}):testeMcp(on?'ligar':'parar');
   document.getElementById('tcanc').onclick=()=>say('<h2>Cancelado</h2><p>Nada foi alterado.</p>');
 }
 const hhmm=iso=>{try{return new Date(iso).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return iso;}};
