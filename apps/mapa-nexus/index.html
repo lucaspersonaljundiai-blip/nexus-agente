@@ -314,10 +314,10 @@ function startOrbit(){
   /* Solar-system layout: NIA in the centre; every body owns a private circular orbit (no two share a ring,
      rings never cross). Each ring leaves room for the body's own moons, so nothing can collide. */
   const kids=new Map();N.forEach(n=>{if(n.id==='nia'||(n.kind==='sun'&&!PARENT[n.id]))return;const pa=par(n);if(!pa||pa===n)return;if(!kids.has(pa.id))kids.set(pa.id,[]);kids.get(pa.id).push(n);});
-  const ext=new Map(),ringOf=new Map(),PAD=4;
+  const ext=new Map(),ringOf=new Map(),PAD=2,SYSF=0.95;
   const extent=n=>{if(ext.has(n.id))return ext.get(n.id);const ks=(kids.get(n.id)||[]).slice();
     ks.forEach(extent);ks.sort((x,y)=>ext.get(x.id)-ext.get(y.id)||x.id.localeCompare(y.id));
-    let edge=rad(n)+PAD;ks.forEach(c=>{const e=ext.get(c.id);ringOf.set(c.id,edge+e);edge+=2*e+PAD;});
+    let edge=rad(n)+PAD;ks.forEach(c=>{const e0=ext.get(c.id),e=rad(c)+(e0-rad(c))*SYSF;ringOf.set(c.id,edge+e);edge+=2*e+PAD;});
     kids.set(n.id,ks);const v=ks.length?edge:rad(n);ext.set(n.id,v);return v;};
   extent(byId.get('nia'));
   let gi=0;N.forEach(n=>{if(!ringOf.has(n.id))return;const r=ringOf.get(n.id),sibs=kids.get(par(n).id),i=sibs.indexOf(n);
