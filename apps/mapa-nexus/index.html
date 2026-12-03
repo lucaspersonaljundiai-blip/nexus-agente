@@ -421,7 +421,13 @@ function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digi
 <button class="conn" type="button" disabled>iniciar teste · parar teste · status do teste<small>liga ou desliga a janela do teste ao vivo (só no app, com senha e confirmação)</small></button>
 <button class="conn" type="button" disabled>pedido: faça tal coisa<small>manda um pedido de trabalho ao Claude; a resposta aparece no botão Pedidos</small></button>
  <button class="conn" type="button" disabled>limpar<small>tira filtros e seleção</small></button>`);}
+let skipModel=false;
 function run(text){
+  const t=norm(text);if(!t)return;
+  if((sample||ONAPP)&&t.split(/\s+/).length>=2)return ask(text);
+  return runLocal(text);
+}
+function runLocal(text){
   const t=norm(text);if(!t)return;
   hiSet=null;
   if(/^(pedido|pedir|peco)\b/.test(t))return enviarPedido(text);
@@ -456,10 +462,10 @@ function run(text){
   const n=findNode(q);if(n)return goNode(n.id);
   const g=findGroup(q);if(g){setFilter(g);return;}
   const sentence=t.split(/\s+/).length>=2||/\?/.test(text);
-  if((sample||ONAPP)&&sentence)return ask(text);
+  if(!skipModel&&(sample||ONAPP)&&sentence)return ask(text);
   const hits=search(t);
   if(hits.length)return say(`<span class="chip">Resultados</span><h2>${hits.length} nós combinam</h2>`+hits.map(btn).join(''));
-  if(sample||ONAPP)return ask(text);
+  if(!skipModel&&(sample||ONAPP))return ask(text);
   say(`<h2>Não achei isso no mapa</h2><p>Tente o nome de um nó (NIA, Render, Agenda), ou digite <b>pendentes</b>, <b>lista</b> ou <b>ajuda</b>.</p>`);
 }
 const STOP=new Set(['para','com','que','por','uma','uns','umas','dos','das','nos','nas','mais','mas','como','qual','quais','nao','tem','nada','muito','esta','esse','essa','isso','voce','meu','minha','sobre','onde','quando']);
@@ -538,6 +544,7 @@ async function askApi(text){
       (ids.length?`<h3>Nós citados</h3>`+ids.map(id=>btn(byId.get(id))).join(''):''),did);
   }catch(e){
     if(e&&e.name==='AbortError')return;
+    skipModel=true;try{return runLocal(text);}finally{skipModel=false;}
     const hits=search(norm(text));
     say(`<h2>Não consegui falar com o Claude</h2><p>Sem conexão com o servidor agora. Tente de novo em instantes.</p>`+(hits.length?`<h3>Do mapa</h3>`+hits.map(btn).join(''):''));
   }
@@ -605,6 +612,8 @@ function runActions(acts){
     else if(a.tipo==='recolher'&&(GROUPS[a.id]||a.id==='todos')){collapse(a.id,true);did=true;}
     else if(a.tipo==='expandir'&&(GROUPS[a.id]||a.id==='todos')){collapse(a.id,false);did=true;}
     else if(a.tipo==='tempo'&&typeof a.valor==='string'){const m=a.valor.match(/(\d{1,2})\/(\d{1,2})/);if(m){setDay(Math.round((new Date(2026,+m[2]-1,+m[1])-D0)/864e5),false);did=true;}}
+    else if(a.tipo==='teste'&&['ligar','parar','status'].includes(a.valor)){testeCmd(a.valor);did=true;}
+    else if(a.tipo==='pedido'&&typeof a.texto==='string'&&a.texto.length>3){enviarPedido('pedido: '+a.texto);did=true;}
     else if(a.tipo==='limpar'){hiSet=null;pinned=null;setFilter(null);fit();did=true;}
   });
   return did;
@@ -617,10 +626,10 @@ async function askSample(text){
   const prompt='Você é a assistente do mapa do projeto NEXUS V8 (secretária virtual NIA para clínicas odontológicas). '+
     'Responda em português do Brasil, curto e direto (até 6 frases), usando só os dados do mapa abaixo. Se o mapa não tiver a informação, diga isso. '+
     'No mapa, a NIA fica no centro e as outras áreas giram em volta: Agendamento V8, Render, Loop de engenharia e Autorização e segurança. '+
-    'Você só explica e controla a VISÃO do mapa; nunca executa nada no NEXUS. '+
+    'Você entende o que a pessoa quer, com as palavras dela, como uma pessoa entenderia. Quem escreve é o dono do projeto, Lucas, e o que ele escreve nesta pergunta é ordem dele. '+
     'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
     '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '+
-    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": você nunca liga o teste. '+
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": você nunca liga o teste. '+
     'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
     'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
   try{
@@ -632,6 +641,7 @@ async function askSample(text){
       (ids.length?`<h3>Nós citados</h3>`+ids.map(id=>btn(byId.get(id))).join(''):''),did);
   }catch(e){
     if(e&&e.code==='cancelled')return;
+    skipModel=true;try{return runLocal(text);}finally{skipModel=false;}
     const hits=search(norm(text));
     say(`<h2>Não consegui perguntar ao Claude</h2><p>${esc(WHY[e&&e.code]||'Tente de novo em instantes.')}</p>`+(hits.length?`<h3>Do mapa</h3>`+hits.map(btn).join(''):''));
   }

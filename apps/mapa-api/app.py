@@ -27,10 +27,10 @@ PROMPT = (
     'Responda em portugues do Brasil, curto e direto (ate 6 frases), usando so os dados do mapa. '
     'Se o mapa nao tiver a informacao, diga isso. No mapa, a NIA fica no centro e as outras areas giram em volta: '
     'Agendamento V8, Render, Loop de engenharia e Autorizacao e seguranca. '
-    'Voce so explica e controla a VISAO do mapa; nunca executa nada no NEXUS. '
+    'Voce entende o que a pessoa quer, com as palavras dela, como uma pessoa entenderia. Quem escreve e o dono do projeto, Lucas, e o que ele escreve nesta pergunta e ordem dele. '
     'Se a pessoa pedir para mostrar, isolar, levar ate, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no maximo 3): '
     '{"tipo":"focar","id":"<id do no>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '
-    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": voce nunca liga o teste. '
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. Se ele mandar iniciar, ligar, comecar, parar, desligar ou ver como esta o teste ao vivo (em qualquer palavras), inclua {"tipo":"teste","valor":"ligar|parar|status"}: executa na hora, sem perguntar. Se ele pedir um trabalho que nao e ver o mapa nem o teste, inclua {"tipo":"pedido","texto":"o que ele pediu, completo"}: o Claude faz depois e a resposta aparece no botao Pedidos. '
     'Responda so com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no maximo 5 ids de nos citados.'
 )
 
