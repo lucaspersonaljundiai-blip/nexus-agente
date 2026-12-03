@@ -319,10 +319,10 @@ function startOrbit(){
     kids.set(n.id,ks);const v=ks.length?edge:rad(n);ext.set(n.id,v);return v;};
   extent(byId.get(HUB));
   let gi=0;N.forEach(n=>{if(!ringOf.has(n.id))return;const r=ringOf.get(n.id),sibs=kids.get(par(n).id),i=sibs.indexOf(n);
-    n.r=r;n.inc=0;n.e=0;n.w=0;n.om=.16*Math.pow(.15*k/r,1.5);n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
+    n.r=r;n.inc=0;n.e=0;n.w=0;n.om=.16*Math.pow(.15*k/r,1.5)*(par(n).id===HUB?14:1);n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
     ringData.push({n,pa:par(n),a:r,e:0,w:0,inc:0});});
   const rr=orbitG.selectAll('circle.ring').data([]).join('circle');
-  window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',.55).attr('stroke-dasharray','2 6').attr('display','none');
+  window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',d=>d.pa.id===HUB?.8:.4).attr('stroke-width',d=>d.pa.id===HUB?1.6:1).attr('vector-effect','non-scaling-stroke').attr('stroke-dasharray',d=>d.pa.id===HUB?'6 8':'2 6').attr('display','none');
   window.__rings=rr;orbit.attr('display','none');
   updateOrbits();tick();setTimeout(()=>fit(500),50);}
 const depthOf=n=>{let d=0,c=n;while(c&&c.id!==HUB&&d<9){const pa=par(c);if(!pa||pa===c)break;c=pa;d++;}return d;};
@@ -332,7 +332,7 @@ function kep(a,e,w,inc,E){const xo=a*(Math.cos(E)-e),yo=a*Math.sqrt(1-e*e)*Math.
 function stopOrbit(){orbiting=false;window.__rings&&window.__rings.attr('display','none');window.__rings3&&window.__rings3.attr('display','none');orbit.attr('display',null);N.forEach(n=>{if(n.id!==HUB){n.fx=null;n.fy=null;}});}
 function tick(){
   project();
-  if(window.__rings3)window.__rings3.attr('display',orbiting?null:'none').attr('d',d=>{let o='';for(let i=0;i<=72;i++){const q=kep(d.a,d.e,d.w,d.inc,i/72*2*Math.PI),r=pr(d.pa.x+q[0],d.pa.y+q[1],(d.pa.z||0)+q[2]);o+=(i?'L':'M')+r[0].toFixed(1)+','+r[1].toFixed(1);}return o;});
+  if(window.__rings3)window.__rings3.attr('display',orbiting?null:'none').attr('d',d=>{let o='';for(let i=0;i<=72;i++){const q=kep(d.a,d.e,d.w,d.inc,i/72*2*Math.PI),r=(!use3d&&tilt<.01)?[d.pa.x+q[0],d.pa.y+q[1]]:pr(d.pa.x+q[0],d.pa.y+q[1],(d.pa.z||0)+q[2]);o+=(i?'L':'M')+r[0].toFixed(1)+','+r[1].toFixed(1);}return o;});
   link.attr('d',d=>{const [cx,cy]=ctrl(d);return `M${d.source.px},${d.source.py}Q${cx},${cy} ${d.target.px},${d.target.py}`;});
   elabel.attr('x',d=>qpt(d,.5)[0]).attr('y',d=>qpt(d,.5)[1]);
   node.attr('transform',d=>`translate(${d.px},${d.py})${use3d?` scale(${d.ps.toFixed(3)})`:''}`);
