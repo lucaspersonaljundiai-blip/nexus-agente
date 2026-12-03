@@ -187,7 +187,7 @@ const dlab=i=>{const d=new Date(D0.getTime()+i*864e5);return String(d.getDate())
 try{if(matchMedia('(max-width:760px)').matches)document.getElementById('bottom').insertBefore(document.getElementById('tools'),document.getElementById('time'));}catch(e){}
 let curDay=14, use3d=false, yaw=0, colorMode='area';
 const collapsed=new Set();
-const PARENT={receptor:'whatsapp',t10:'calendar',ci:'github',issue:'github',monitor:'github',anthropic:'nia',whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',worker:'render'};
+const PARENT={receptor:'whatsapp',t10:'calendar',ci:'github',issue:'github',monitor:'github',anthropic:'nia',whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',agenda:'nia',loop:'nia',seg:'nia',worker:'render'};
 const INTEG=new Set(['anthropic','whatsapp','calendar','postgres','render','github']);
 const R={sun:26,planet:14,moon:9};
 const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','teste','fechado','em uso','desligadas','decide'];
@@ -299,7 +299,7 @@ function startOrbit(){
   N.forEach(n=>{if(PARENT[n.id]){n.fx=null;n.fy=null;}});
   ringData.length=0;const tiers=new Map();
   N.forEach(n=>{const pa=par(n);if(n===pa||(n.kind==='sun'&&!PARENT[n.id]))return;
-    let f;if(pa.id==='nia')f=INTEG.has(n.id)?.32:(n.kind==='moon'?.21:.16);else if(INTEG.has(pa.id))f=n.kind==='moon'?.115:.085;else f=n.kind==='moon'?.15:.09;
+    let f;if(pa.id==='nia')f=INTEG.has(n.id)?.32:n.kind==='sun'?.43:(n.kind==='moon'?.21:.16);else if(INTEG.has(pa.id))f=n.kind==='moon'?.115:.085;else f=n.kind==='moon'?.15:.09;
     const key=pa.id+'|'+f;if(!tiers.has(key))tiers.set(key,{pa,f,arr:[]});tiers.get(key).arr.push(n);});
   N.forEach(n=>{if(n.kind==='sun'&&!PARENT[n.id])n.z=0;});
   let gi=0,ti=0;tiers.forEach(t=>{const r=t.f*k,dir=(t.f>=.14&&t.pa.id!=='nia')||t.f===.21?-1:1,inc=(t.pa.id==='nia'?.5:.85)*((ti++%2)?1:-1);t.inc=inc;
