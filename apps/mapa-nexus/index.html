@@ -430,7 +430,7 @@ function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digi
 let skipModel=false;
 function run(text){
   const t=norm(text);if(!t)return;
-  if((sample||ONAPP)&&t.split(/\s+/).length>=2)return ask(text);
+  if((sample||(ONAPP&&getPin()))&&t.split(/\s+/).length>=2)return ask(text);
   return runLocal(text);
 }
 function runLocal(text){
@@ -446,7 +446,7 @@ function runLocal(text){
   if(['ajuda','help','?','comandos'].includes(verb))return help();
   if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit();}
   if(verb==='cor'||verb==='cores'){return setColor(/estado|status/.test(arg)?'estado':'area');}
-  if(verb==='3d'||verb==='2d'){return set3d(verb==='3d');}
+  if(/\b(3d|2d)\b/.test(t)){return set3d(!(/\b2d\b/.test(t)||/\b(desl|desativ|sem|tira|fecha|sai)/.test(t)));}
   if(verb==='recolher'||verb==='fechar'){const g=/todos|tudo/.test(arg)?'todos':findGroup(arg.replace(/^(o|a|os|as)\s+/,''));if(g){collapse(g,true);return;}}
   if(verb==='expandir'||verb==='abrir'&&/tudo|todos|bloco/.test(arg)){const g=/todos|tudo|bloco/.test(arg)||!arg?'todos':findGroup(arg);if(g){collapse(g,false);return;}}
   if(verb==='tempo'||verb==='data'){const m=arg.match(/(\d{1,2})\/(\d{1,2})/);if(m){const d=new Date(2026,+m[2]-1,+m[1]);return setDay(Math.round((d-D0)/864e5),true);}
@@ -540,6 +540,7 @@ async function askApi(text){
     const resp=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'application/json','X-Pin':pin},body:JSON.stringify({pergunta:text,mapa:graphCtx()}),signal:ctl.signal});
     const r=await resp.json().catch(()=>({}));
     if(resp.status===401){setPin('');return askPin(text,'Senha incorreta. Tente de novo.');}
+    if(resp.status===503){skipModel=true;try{return runLocal(text);}finally{skipModel=false;}}
     if(resp.status===503)return say('<h2>Chat ainda não configurado</h2><p>O servidor está no ar, mas falta colocar a chave e a senha no painel do Render. A busca por nome continua funcionando.</p>');
     if(resp.status===429)return say('<h2>Muitas perguntas</h2><p>Espere um pouco e tente de novo.</p>');
     if(!resp.ok)throw new Error('http');
@@ -594,6 +595,7 @@ async function testeCall(op,body){
     const resp=await fetch(TESTE_URL+'/'+op,{method:'POST',headers:{'Content-Type':'application/json','X-Pin':pin},body:JSON.stringify(body)});
     const r=await resp.json().catch(()=>({}));
     if(resp.status===401){setPin('');return say('<h2>Senha incorreta</h2><p>Faça uma pergunta ao chat para digitar de novo e repita o comando.</p>');}
+    if(resp.status===503){skipModel=true;try{return runLocal(text);}finally{skipModel=false;}}
     if(resp.status===503)return say('<h2>Falta a chave do Render</h2><p>O servidor do mapa ainda não tem a chave do Render. Ela é criada por você no painel do Render e colocada só no servidor.</p>');
     if(resp.status===429)return say('<h2>Muitas tentativas</h2><p>Espere um pouco e tente de novo.</p>');
     if(!resp.ok)return say('<h2>Não foi possível</h2><p>'+esc(r.erro||'erro')+'</p>');
