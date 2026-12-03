@@ -54,3 +54,47 @@ class T(unittest.TestCase):
         src = open(app.__file__).read(); self.assertNotIn('sk-ant', src)
 
 if __name__ == '__main__': unittest.main()
+
+
+import teste_ao_vivo as tv
+from datetime import datetime, timezone
+
+class TesteAoVivo(unittest.TestCase):
+    AGORA = datetime(2026, 12, 3, 13, 0, tzinfo=timezone.utc)
+    def test_ligar_so_toca_nas_seis_variaveis_e_nos_dois_servicos(self):
+        calls = []
+        tv.ligar(6, 'k', 'v8s-solo-20261203-a', call=lambda m, p, b=None, k=None: calls.append((m, p, b)) or {}, agora=self.AGORA)
+        puts = [c for c in calls if c[0] == 'PUT']
+        self.assertEqual(len(puts), 12)
+        self.assertTrue(all(c[1].rsplit('/', 1)[1] in tv.KEYS for c in puts))
+        self.assertEqual({c[1].split('/')[2] for c in calls}, set(tv.SERVICES.values()))
+        until = [c[2]['value'] for c in puts if c[1].endswith('AUTHORITY_UNTIL')][0]
+        self.assertEqual(until, '2026-12-03T19:00:00+00:00')
+    def test_recusa_janela_longa_sessao_protegida_e_sessao_estranha(self):
+        for h in (0, -1, 13, 24, 'x', None):
+            with self.assertRaises(tv.Recusado): tv.valores_ligar(h, None, self.AGORA)
+        for s in (tv.PROTECTED, 'qualquer', 5):
+            with self.assertRaises(tv.Recusado): tv.valores_ligar(6, s, self.AGORA)
+    def test_parar_desliga_escrita_e_expira_a_janela(self):
+        v = tv.valores_parar()
+        self.assertEqual(v['NEXUS_V8_BOOKING_CHANGES_ENABLED'], 'NO')
+        self.assertEqual(v['NEXUS_V8_NATIVE_AUTHORITY_UNTIL'], tv.EXPIRED)
+    def test_estado_ligado_so_se_janela_valida_e_flags_sim(self):
+        def call(m, p, b=None, k=None):
+            return [{'envVar': {'key': 'NEXUS_V8_NATIVE_AUTHORITY_UNTIL', 'value': '2026-12-03T19:00:00+00:00'}},
+                    {'envVar': {'key': 'NEXUS_V8_BOOKING_CHANGES_ENABLED', 'value': 'YES'}},
+                    {'envVar': {'key': 'NEXUS_V8_NATIVE_CANCEL_APPROVED', 'value': 'YES'}}]
+        self.assertTrue(tv.estado('k', call, self.AGORA)['ligado'])
+        self.assertFalse(tv.estado('k', call, datetime(2026, 12, 3, 20, 0, tzinfo=timezone.utc))['ligado'])
+    def test_endpoint_exige_senha_chave_e_confirmacao(self):
+        with mock.patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'k', 'MAPA_PIN': 'segredo', 'RENDER_API_KEY': ''}):
+            app._hits.clear(); app._fails.clear()
+            self.assertEqual(call(path='/teste/ligar', body={'confirmo': True}, pin='errada')[0], '401 Unauthorized')
+            self.assertEqual(call(path='/teste/ligar', body={'confirmo': True})[0], '503 Service Unavailable')
+        with mock.patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'k', 'MAPA_PIN': 'segredo', 'RENDER_API_KEY': 'r'}):
+            app._hits.clear(); app._fails.clear()
+            self.assertEqual(call(path='/teste/ligar', body={'horas': 2})[2]['erro'], 'falta_confirmacao')
+            with mock.patch.object(tv, 'ligar', return_value={'ligado': True}) as m:
+                self.assertEqual(call(path='/teste/ligar', body={'confirmo': True, 'horas': 2})[0], '200 OK')
+                m.assert_called_once()
+            self.assertEqual(call(path='/teste/ligar', body={'confirmo': True, 'horas': 99})[2]['erro'], 'janela invalida: de 0 a 12 horas')

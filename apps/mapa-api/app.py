@@ -6,6 +6,7 @@ ou qualquer paciente. Protegido por senha (MAPA_PIN) e com limite de uso.
 Segredos so por variavel de ambiente: ANTHROPIC_API_KEY e MAPA_PIN.
 """
 import hmac
+import teste_ao_vivo
 import json
 import os
 import time
@@ -29,7 +30,7 @@ PROMPT = (
     'Voce so explica e controla a VISAO do mapa; nunca executa nada no NEXUS. '
     'Se a pessoa pedir para mostrar, isolar, levar ate, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no maximo 3): '
     '{"tipo":"focar","id":"<id do no>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '
-    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. '
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": voce nunca liga o teste. '
     'Responda so com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no maximo 5 ids de nos citados.'
 )
 
@@ -84,6 +85,33 @@ def _limited(ip, now):
     return False
 
 
+def _teste(environ, start_response, path):
+    """Comando de teste ao vivo: exige senha (ja checada), confirmacao explicita e RENDER_API_KEY."""
+    key = os.environ.get('RENDER_API_KEY')
+    if not key:
+        return _reply(start_response, '503 Service Unavailable', {'erro': 'sem_chave_do_render'})
+    try:
+        size = int(environ.get('CONTENT_LENGTH') or 0)
+        body = json.loads(environ['wsgi.input'].read(size)) if 0 < size <= 2000 else {}
+        if not isinstance(body, dict):
+            raise ValueError
+    except Exception:
+        return _reply(start_response, '400 Bad Request', {'erro': 'pedido_invalido'})
+    try:
+        if path == '/teste/status':
+            return _reply(start_response, '200 OK', teste_ao_vivo.estado(key))
+        if body.get('confirmo') is not True:
+            return _reply(start_response, '400 Bad Request', {'erro': 'falta_confirmacao'})
+        if path == '/teste/parar':
+            return _reply(start_response, '200 OK', teste_ao_vivo.parar(key))
+        return _reply(start_response, '200 OK', teste_ao_vivo.ligar(
+            body.get('horas', 6), key, os.environ.get('MAPA_TEST_SESSION') or None))
+    except teste_ao_vivo.Recusado as e:
+        return _reply(start_response, '400 Bad Request', {'erro': str(e)})
+    except Exception:
+        return _reply(start_response, '502 Bad Gateway', {'erro': 'render_indisponivel'})
+
+
 def application(environ, start_response):
     method, path = environ.get('REQUEST_METHOD'), environ.get('PATH_INFO', '')
     if method == 'OPTIONS':
@@ -91,7 +119,7 @@ def application(environ, start_response):
     if path == '/healthz':
         return _reply(start_response, '200 OK', {'ok': True, 'configurado': bool(
             os.environ.get('ANTHROPIC_API_KEY') and os.environ.get('MAPA_PIN'))})
-    if path != '/ask' or method != 'POST':
+    if method != 'POST' or path not in ('/ask', '/teste/status', '/teste/ligar', '/teste/parar'):
         return _reply(start_response, '404 Not Found', {'erro': 'nao_encontrado'})
     key, pin = os.environ.get('ANTHROPIC_API_KEY'), os.environ.get('MAPA_PIN')
     if not key or not pin:
@@ -105,6 +133,8 @@ def application(environ, start_response):
         return _reply(start_response, '401 Unauthorized', {'erro': 'senha_incorreta'})
     if _limited(ip, now):
         return _reply(start_response, '429 Too Many Requests', {'erro': 'muitas_perguntas'})
+    if path.startswith('/teste/'):
+        return _teste(environ, start_response, path)
     try:
         size = int(environ.get('CONTENT_LENGTH') or 0)
         if not 0 < size <= MAX_MAP + 2000:
