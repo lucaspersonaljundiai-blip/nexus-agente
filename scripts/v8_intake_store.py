@@ -5,6 +5,8 @@ the receiver can append raw envelopes but cannot advance it. The owner verifies
 the complete signed conversation before promotion. Existing sessions, legacy
 lineage, offers, approvals, messages and bookings are never copied or reset.
 """
+import os
+import re
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import timedelta
@@ -212,6 +214,18 @@ class V8IntakeStore(V8SessionStore):
         cur.execute('SELECT ' + _INTAKE_COLUMNS + ' FROM nexus_v7_test.v8_intake_states '
                     'WHERE intake_id=%s' + (' FOR UPDATE' if locked else ''), (intake_id,))
         return _snapshot_row(cur.fetchone())
+
+    def latest_for_sender(self, *, clinic_id, sender_digest, calendar_id):
+        """Newest still-open intake id of this exact sender (read-only); None if none."""
+        def read(cur):
+            _require(_ref(clinic_id) and _digest(sender_digest) and type(calendar_id) is str)
+            cur.execute('SELECT i.intake_id FROM nexus_v7_test.v8_intake_states i '
+                'WHERE (i.clinic_id,i.sender_digest,i.calendar_id)=(%s,%s,%s) AND i.expires_at>clock_timestamp() '
+                "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_sessions s WHERE s.fresh_intake_id=i.intake_id) "
+                'ORDER BY i.created_at DESC,i.intake_id DESC LIMIT 1', (clinic_id, sender_digest, calendar_id))
+            row = cur.fetchone()
+            return None if row is None else row[0]
+        return self._read(read)
 
     def snapshot(self, intake_id):
         return self._read(lambda cur: self._intake(cur, intake_id))
@@ -536,7 +550,8 @@ class V8IntakeStore(V8SessionStore):
         def read(cur):
             _require(type(provider_id) is str and _WAMID.fullmatch(provider_id) is not None
                 and clinic_id == CLINIC and _digest(sender_digest)
-                and phone_id == '1368227223044885', 'invalid_receipt_scope')
+                and (phone_id == '1368227223044885' or (os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES'
+                     and re.fullmatch(r'[0-9]{8,20}', phone_id) is not None)), 'invalid_receipt_scope')
             scope = (provider_id, clinic_id, sender_digest, phone_id)
             cur.execute("SELECT 'INTAKE',i.intake_id FROM nexus_v7_test.v8_intake_outbox o "
                 'JOIN nexus_v7_test.v8_intake_states i USING (intake_id) '
