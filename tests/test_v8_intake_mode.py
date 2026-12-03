@@ -168,9 +168,18 @@ class VersionedModeTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             verify_reply(inspect(reply(old["actions"][0]["token"])), old, v2, digest_key=KEY, now=NOW)
 
-    def test_mode_requires_a_button_and_does_not_interpret_an_unsolicited_note(self):
+    def test_mode_accepts_a_verified_voice_choice_but_not_an_unsolicited_note(self):
         value = versioned("MODE")
-        for event in (inspect_v2(voice()), inspect(message("Por áudio")), inspect(message("Por texto"))):
+        event = inspect_v2(voice())
+        self.assertEqual(transition(value, event, now=NOW), value["state"])
+        recorded = receipt(value, presentation=image())
+        verify_voice_reply(event, recorded, value, digest_key=KEY, now=NOW)
+        for choice, mode in (("AUDIO", "audio"), ("TEXT", "text")):
+            state = transition_voice(value, event, choice=choice, now=NOW)
+            self.assertEqual((state["stage"],state["mode"]),("MOTIVE",mode))
+            self.assertEqual(state["answers"],{})
+        for text in ("Por áudio", "Por texto"):
+            event = inspect(message(text))
             self.assertEqual(transition(value, event, now=NOW), value["state"])
             with self.assertRaises(PermissionError):
                 transition_voice(value, event, choice="AUDIO", now=NOW)
@@ -252,7 +261,7 @@ class SignedVoiceTests(unittest.TestCase):
 
     def test_no_voice_interpretation_before_optin_or_outside_the_questionnaire(self):
         event = inspect_v2(voice())
-        for value in (snapshot(), versioned(mode="text"), versioned("MODE"), versioned("COMPLETE")):
+        for value in (snapshot(), versioned(mode="text"), versioned("COMPLETE")):
             with self.subTest(stage=value["state"]["stage"]):
                 with self.assertRaises(PermissionError):
                     verify_voice_reply(event, receipt(value, presentation=image()), value, digest_key=KEY, now=NOW)
