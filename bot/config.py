@@ -1,0 +1,47 @@
+"""Configuração: variáveis de ambiente + arquivo estudio.yaml."""
+import os
+from pathlib import Path
+
+import yaml
+
+RAIZ = Path(__file__).resolve().parent.parent
+
+
+def _env(nome: str, padrao: str = "") -> str:
+    return os.environ.get(nome, padrao).strip()
+
+
+# --- WhatsApp (Meta Cloud API) ---
+WHATSAPP_TOKEN = _env("WHATSAPP_TOKEN")
+WHATSAPP_PHONE_NUMBER_ID = _env("WHATSAPP_PHONE_NUMBER_ID")
+WHATSAPP_VERIFY_TOKEN = _env("WHATSAPP_VERIFY_TOKEN")
+WHATSAPP_APP_SECRET = _env("WHATSAPP_APP_SECRET")
+GRAPH_VERSION = _env("GRAPH_VERSION", "v24.0")
+
+# Provedor: "meta" (API direta) ou "360dialog" (necessário para coexistência
+# com o app WhatsApp Business no mesmo número).
+PROVEDOR = _env("PROVEDOR", "meta").lower()
+D360_API_KEY = _env("D360_API_KEY")
+# Segredo enviado num cabeçalho pelo provedor, para o webhook só aceitar chamadas dele.
+WEBHOOK_TOKEN = _env("WEBHOOK_TOKEN")
+
+# Número do dono (só dígitos, com 55 + DDD). Pode mandar comandos #pausar/#voltar.
+DONO_WHATSAPP = "".join(c for c in _env("DONO_WHATSAPP") if c.isdigit())
+
+# --- Claude ---
+ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
+MODELO = _env("MODELO", "claude-sonnet-5-5")
+
+# --- Outros ---
+DB_PATH = _env("DB_PATH", str(RAIZ / "bot.db"))
+PAINEL_SENHA = _env("PAINEL_SENHA")
+ESTUDIO_YAML = Path(_env("ESTUDIO_YAML", str(RAIZ / "estudio.yaml")))
+HISTORICO_MAX = int(_env("HISTORICO_MAX", "20"))
+
+
+def carregar_estudio() -> dict:
+    with open(ESTUDIO_YAML, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+ESTUDIO = carregar_estudio()

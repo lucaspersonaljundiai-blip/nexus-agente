@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: atendente-estudio
+    runtime: python
+    region: virginia
+    plan: starter            # o plano grátis "dorme" e perde o banco de dados
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn bot.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    disk:
+      name: dados
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DB_PATH
+        value: /var/data/bot.db
+      - key: MODELO
+        value: claude-sonnet-5-5
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: PROVEDOR
+        value: meta
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        generateValue: true
+      - key: DONO_WHATSAPP
+        value: "5511995814886"
+      - key: PAINEL_SENHA
+        sync: false

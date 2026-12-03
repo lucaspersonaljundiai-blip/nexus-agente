@@ -1,0 +1,155 @@
+"""Servidor web: recebe o webhook do WhatsApp e responde com a IA."""
+import asyncio
+import html
+import logging
+import secrets
+from contextlib import asynccontextmanager
+from datetime import datetime
+
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+from . import config, db, ia, whatsapp
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("bot")
+
+@asynccontextmanager
+async def _ciclo(_app):
+    db.iniciar()
+    log.info("Bot iniciado. Modelo: %s", config.MODELO)
+    yield
+
+
+app = FastAPI(title="Atendente do estúdio", lifespan=_ciclo)
+_travas: dict[str, asyncio.Lock] = {}
+
+MSG_NAO_TEXTO = ("Por enquanto eu só consigo ler mensagens de texto 🙏 "
+                 "Pode me escrever o que precisa?")
+
+
+@app.get("/")
+def saude():
+    return {"ok": True, "estudio": config.ESTUDIO.get("nome_estudio")}
+
+
+# ------------------------------ Webhook ------------------------------
+
+@app.get("/webhook")
+def verificar(
+    modo: str = Query("", alias="hub.mode"),
+    token: str = Query("", alias="hub.verify_token"),
+    desafio: str = Query("", alias="hub.challenge"),
+):
+    if modo == "subscribe" and config.WHATSAPP_VERIFY_TOKEN and token == config.WHATSAPP_VERIFY_TOKEN:
+        return PlainTextResponse(desafio)
+    raise HTTPException(403, "token inválido")
+
+
+@app.post("/webhook")
+async def receber(request: Request, tarefas: BackgroundTasks):
+    corpo = await request.body()
+    if not whatsapp.webhook_autorizado(corpo, request.headers):
+        raise HTTPException(401, "não autorizado")
+    payload = await request.json()
+    # Você respondeu um cliente pelo app no celular: a Lara fica quieta com ele.
+    for cliente in whatsapp.extrair_ecos(payload):
+        db.pausar(cliente, float(config.ESTUDIO.get("pausa_atendimento_horas", 12)))
+    for msg in whatsapp.extrair_mensagens(payload):
+        if msg["id"] and db.marcar_processada(msg["id"]):
+            tarefas.add_task(processar, msg)
+    return {"ok": True}  # responde rápido; a Meta reenvia se demorar
+
+
+async def processar(msg: dict):
+    tel = msg["de"]
+    trava = _travas.setdefault(tel, asyncio.Lock())
+    async with trava:  # uma resposta por vez para cada cliente
+        try:
+            if tel == config.DONO_WHATSAPP and (msg["texto"] or "").startswith("#"):
+                await comando_dono(msg["texto"])
+                return
+            if db.esta_pausado(tel):
+                db.salvar_mensagem(tel, "user", msg["texto"] or f"[{msg['tipo']}]")
+                return
+            if msg["nome"]:
+                db.salvar_nome(tel, msg["nome"])
+            if not msg["texto"]:
+                await whatsapp.enviar_texto(tel, MSG_NAO_TEXTO)
+                return
+            await whatsapp.marcar_lida_digitando(msg["id"])
+            resposta = await ia.responder(tel, msg["texto"], msg["nome"])
+            await whatsapp.enviar_texto(tel, resposta)
+        except Exception:
+            log.exception("Falha ao processar mensagem de %s", tel)
+
+
+async def comando_dono(texto: str):
+    """Comandos que o dono manda do próprio WhatsApp para o número do bot:
+    #pausar 5511999998888   -> a IA para de responder esse cliente
+    #voltar 5511999998888   -> a IA volta a responder
+    """
+    partes = texto.split()
+    cmd = partes[0].lower()
+    alvo = "".join(c for c in (partes[1] if len(partes) > 1 else "") if c.isdigit())
+    if cmd == "#pausar" and alvo:
+        db.pausar(alvo, float(config.ESTUDIO.get("pausa_atendimento_horas", 12)))
+        await whatsapp.enviar_texto(config.DONO_WHATSAPP, f"⏸️ IA pausada para {alvo}.")
+    elif cmd == "#voltar" and alvo:
+        db.pausar(alvo, 0)
+        await whatsapp.enviar_texto(config.DONO_WHATSAPP, f"▶️ IA voltou a atender {alvo}.")
+    else:
+        await whatsapp.enviar_texto(
+            config.DONO_WHATSAPP,
+            "Comandos: #pausar 55DDDNUMERO  |  #voltar 55DDDNUMERO",
+        )
+
+
+# ------------------------------ Painel ------------------------------
+
+_basic = HTTPBasic()
+
+
+def _autenticar(cred: HTTPBasicCredentials = Depends(_basic)):
+    if not config.PAINEL_SENHA or not secrets.compare_digest(cred.password, config.PAINEL_SENHA):
+        raise HTTPException(401, "senha incorreta", headers={"WWW-Authenticate": "Basic"})
+
+
+def _tabela(titulo: str, linhas: list[dict], colunas: list[str]) -> str:
+    def fmt(c, v):
+        if c in ("criado_em", "pausado_ate") and v:
+            return datetime.fromtimestamp(v, ia.fuso()).strftime("%d/%m %H:%M")
+        if c == "telefone" and v:
+            return f'<a href="https://wa.me/{v}">{v}</a>'
+        return html.escape(str(v or ""))
+    cab = "".join(f"<th>{c}</th>" for c in colunas)
+    corpo = "".join("<tr>" + "".join(f"<td>{fmt(c, l.get(c))}</td>" for c in colunas) + "</tr>"
+                    for l in linhas) or f'<tr><td colspan="{len(colunas)}">Nada ainda</td></tr>'
+    return f"<h2>{titulo}</h2><table><tr>{cab}</tr>{corpo}</table>"
+
+
+@app.get("/painel", response_class=HTMLResponse, dependencies=[Depends(_autenticar)])
+def painel():
+    return f"""<!doctype html><html lang="pt-br"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Painel</title>
+<style>body{{font-family:system-ui;margin:16px;color:#222}}table{{border-collapse:collapse;width:100%;font-size:14px}}
+td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}h2{{margin-top:28px}}</style>
+<h1>{html.escape(config.ESTUDIO.get('nome_estudio', ''))}</h1>
+{_tabela("Interessados em matrícula", db.listar("interessados"), ["criado_em", "nome", "plano", "observacao", "telefone"])}
+{_tabela("Pediram atendente", db.listar("chamados"), ["criado_em", "motivo", "telefone"])}
+<h2>Lara pausada para</h2>
+<p>Quando você responde um cliente pelo app, a Lara fica quieta com ele por algumas horas.</p>
+<table><tr><th>telefone</th><th>nome</th><th>até</th><th></th></tr>
+{"".join(f'<tr><td><a href="https://wa.me/{p["telefone"]}">{p["telefone"]}</a></td><td>{html.escape(p.get("nome") or "")}</td>'
+         f'<td>{datetime.fromtimestamp(p["pausado_ate"], ia.fuso()).strftime("%d/%m %H:%M")}</td>'
+         f'<td><form method="post" action="/painel/voltar/{p["telefone"]}"><button>Lara volta a responder</button></form></td></tr>'
+         for p in db.pausados()) or '<tr><td colspan="4">Ninguém</td></tr>'}
+</table>
+</html>"""
+
+
+@app.post("/painel/voltar/{telefone}", dependencies=[Depends(_autenticar)])
+def painel_voltar(telefone: str):
+    db.pausar("".join(c for c in telefone if c.isdigit()), 0)
+    return RedirectResponse("/painel", status_code=303)
