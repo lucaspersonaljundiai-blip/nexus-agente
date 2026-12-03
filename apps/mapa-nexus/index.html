@@ -651,11 +651,11 @@ function setLayout(m){layout=m;const nia=byId.get('nia');
 document.getElementById('layoutBtn').onclick=()=>setLayout(layout==='solar'?'livre':'solar');
 let colored=false;
 function frame(ts){
-  T=ts/1000;if(orbiting&&!reduceMotion&&!pinned&&!hovered){updateOrbits();tick();}
-  if(use3d&&!reduceMotion&&!pinned&&!hovered){yaw+=.004;tick();}
+  T=ts/1000;if(orbiting){updateOrbits();tick();}
+  if(use3d){yaw+=.004;tick();}
   if(!colored&&L[0].source.group){part.attr('fill',d=>GROUPS[d.source.group].color);colored=true;}
   if(colored){part.attr('cx',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[0]).attr('cy',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[1]).attr('opacity',d=>d.__dim?0.05:.9);}
-  if(!reduceMotion)requestAnimationFrame(frame);
+  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
 recolor();startOrbit();apply();
