@@ -669,7 +669,7 @@ function startAcompanhar(){stopAcompanhar();if(!mcpNs)return;acomp={t:null,lastT
   pollLogs();acomp.t=setInterval(pollLogs,5000);}
 function ruleAc(e){const f=FASES[e.phase]||['Etapa: '+e.phase.toLowerCase().replace(/_/g,' ')+'.',['nia']];return f;}
 function paintAc(){if(!acomp)return;const last=acomp.events[acomp.events.length-1];
-  const f=last?ruleAc(last):['Acompanhando o teste. Esperando a primeira etapa.',['nia','whatsapp','receptor']];
+  const f=last?ruleAc(last):['Teste ligado. Agora é com você: mande uma mensagem pelo WhatsApp para o número de teste, por exemplo “quero marcar uma consulta”. A NIA não escreve primeiro.',['nia','whatsapp','receptor']];
   const ids=f[1].filter(i=>byId.has(i));hiSet=new Set(ids);pinned=null;apply();
   say('<span class="chip">Ao vivo</span><h2>'+esc(f[0])+'</h2>'+
     (acomp.events.length?'<h3>O que já aconteceu</h3><ol class="hint">'+acomp.events.slice(-8).reverse().map(e=>'<li>'+hms(e.ts)+' — '+esc(ruleAc(e)[0])+'</li>').join('')+'</ol>':'<p class="hint">Mande a mensagem de teste pelo WhatsApp. Cada etapa aparece aqui e acende no mapa.</p>')+
@@ -683,11 +683,11 @@ async function pollLogs(){if(!acomp||acomp.busy||!mcpNs)return;
     const logs=(findLogs(parseAny(r&&r.payload!==undefined?r.payload:r))||[]).filter(l=>l&&typeof l.message==='string'&&l.timestamp).sort((a,b)=>a.timestamp<b.timestamp?-1:1);
     const first=!acomp.lastTs;let changed=false;
     logs.forEach(l=>{const m=/^V8_SESSION_([A-Z_]+)/.exec(l.message.trim());
-      if(first){if(m){acomp.phase=m[1];acomp.events=[{ts:l.timestamp,phase:m[1]}];changed=true;}return;}
+      if(first){if(m)acomp.phase=m[1];return;}
       if(l.timestamp<=acomp.lastTs)return;
       if(m&&m[1]!==acomp.phase){acomp.phase=m[1];acomp.events.push({ts:l.timestamp,phase:m[1]});changed=true;}});
     if(logs.length)acomp.lastTs=logs[logs.length-1].timestamp;
-    if(first||changed)paintAc();
+    if(first||changed){paintAc();if(first){const el=document.getElementById('acStop');if(el&&el.scrollIntoView)el.scrollIntoView({block:'center',behavior:'smooth'});}}
   }catch(e){if(acomp&&!acomp.warned){acomp.warned=true;say('<h2>Não consegui ler o andamento</h2><p>'+esc(WHY[e&&e.code]||'Libere a leitura dos registros do Render nesta página e tente de novo: “acompanhar teste”.')+'</p>');}}
   finally{if(acomp)acomp.busy=false;}}
 function testeCmd(kind){
