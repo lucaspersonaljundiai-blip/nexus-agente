@@ -10,6 +10,7 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 import re
 
 from .v7_conversation import from_dict, to_dict
@@ -119,6 +120,13 @@ def _validate_binding(binding):
     _require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.@-]{2,250}', binding['calendar_id']) is not None
              and binding['calendar_id'].lower() not in ('primary', 'default', 'personal', 'principal'),
              'isolated_calendar_required')
+    if os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
+        # Multi-patient mode (owner order 03/12): any patient number, one clinic phone.
+        _require(re.fullmatch(r'[1-9][0-9]{9,14}', binding['patient_sender']) is not None
+                 and re.fullmatch(r'[1-9][0-9]{9,14}', binding['professional_sender']) is not None
+                 and re.fullmatch(r'[0-9]{8,20}', binding['phone_id']) is not None,
+                 'valid_multi_patient_binding_required')
+        return
     _require(binding['patient_sender'] == binding['professional_sender'] == '5511995814886'
              and binding['phone_id'] == '1368227223044885', 'explicit_solo_test_binding_required')
 
@@ -358,6 +366,17 @@ class V8SessionStore:
     def _now(cur):
         cur.execute('SELECT clock_timestamp()')
         return cur.fetchone()[0]
+
+    def latest_for_sender(self, *, clinic_id, sender_digest, calendar_id):
+        """Newest session id of this exact sender (read-only); None if there is none."""
+        def read(cur):
+            _require(_ref(clinic_id) and _digest(sender_digest) and type(calendar_id) is str)
+            cur.execute('SELECT session_id FROM nexus_v7_test.v8_session_sessions '
+                'WHERE (clinic_id,sender_digest,calendar_id)=(%s,%s,%s) '
+                'ORDER BY created_at DESC,session_id DESC LIMIT 1', (clinic_id, sender_digest, calendar_id))
+            row = cur.fetchone()
+            return None if row is None else row[0]
+        return self._read(read)
 
     def snapshot(self, session_id):
         return self._read(lambda cur: self._session(cur, session_id))
