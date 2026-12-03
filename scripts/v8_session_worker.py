@@ -184,9 +184,17 @@ class SessionCoordinator:
                     instant(previous) if previous else event['timestamp']).isoformat()
             if event['kind'] == 'STATUS':
                 label = 'DELIVERY_STATUS'
+            elif event['kind'] == 'CLARIFY' or (event['kind'] == 'RENEW' and snapshot['phase'] in ('BOOKED', 'EXPIRED', 'HOLD')):
+                label = 'CLARIFY_REQUEST'
+                state['status_event_digest'] = event['event_digest']
+                state['status_reply_kind'] = 'CLARIFY'
+                if (snapshot['phase'] == 'NEEDS_OFFER' and snapshot['generation'] == 0
+                        and snapshot['state'].get('last_user_at') is None):
+                    state['initial_query_only'] = True
             elif event['kind'] == 'QUERY':
                 label = 'STATUS_QUERY'
                 state['status_event_digest'] = event['event_digest']
+                state.pop('status_reply_kind', None)
                 # A genuine user query proves a messaging window, but must not
                 # grant the first continuation merely by setting last_user_at.
                 # Existing in-progress work and accepted roles are untouched.
@@ -320,7 +328,8 @@ class SessionCoordinator:
         requested = current['state'].get('status_event_digest')
         if not requested:
             return
-        if self.native is not None and current['phase'] == 'BOOKED':
+        if (self.native is not None and current['phase'] == 'BOOKED'
+                and current['state'].get('status_reply_kind') != 'CLARIFY'):
             origin = self.native.origin_loader(self.session_id)
             if origin is None:
                 raise SessionHalted('CURRENT_BOOKING_ORIGIN_UNAVAILABLE')
@@ -364,6 +373,7 @@ class SessionCoordinator:
             raise SessionHalted('STATUS_PRESENTATION_MISMATCH')
         state = deepcopy(snapshot['state'])
         state.pop('status_event_digest')
+        state.pop('status_reply_kind', None)
         return self._commit(snapshot, self._same(snapshot, state),
             event_ref=_ref('status_answered', requested, snapshot['revision']), event_kind='STATUS_ANSWERED')
 
@@ -382,12 +392,18 @@ class SessionCoordinator:
         if timed:
             snapshot = self._commit(snapshot, timed, event_ref=_ref('deadline', snapshot['revision']),
                                     event_kind='DEADLINE')
+        # A persisted clarification must be answered before consuming more inputs.
+        # Keep its durable event identity across a restart and do not overwrite it.
+        if snapshot['state'].get('status_reply_kind') == 'CLARIFY':
+            return snapshot['phase']
         query_seen, progression_seen, native_seen = False, False, False
         for row in self.store.pending_inputs(self.session_id, limit=50):
             snapshot, intent = self._input(row, report_intent=True)
             query_seen = query_seen or intent == 'STATUS_QUERY'
             progression_seen = progression_seen or intent == 'USER_CONTINUATION' or intent.startswith('ACTION_')
             native_seen = native_seen or intent == 'NATIVE_INPUT'
+            if intent == 'CLARIFY_REQUEST':
+                return snapshot['phase']
         snapshot = self.snapshot()
         phase, state, now = snapshot['phase'], snapshot['state'], self.clock()
         if not state.get('last_user_at'):
