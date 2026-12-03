@@ -31,7 +31,7 @@ PHASES = frozenset(('NEEDS_OFFER', 'OFFERED', 'SELECTED', 'AWAITING_PROFESSIONAL
 _NEXT = {
     'NEEDS_OFFER': {'OFFERED', 'NEEDS_REOFFER', 'HOLD', 'EXPIRED'},
     'OFFERED': {'SELECTED', 'NEEDS_REOFFER', 'HOLD', 'EXPIRED'},
-    'SELECTED': {'SELECTED', 'AWAITING_PROFESSIONAL', 'NEEDS_OFFER', 'NEEDS_REOFFER', 'HOLD', 'EXPIRED'},
+    'SELECTED': {'SELECTED', 'AWAITING_PROFESSIONAL', 'APPROVED', 'NEEDS_OFFER', 'NEEDS_REOFFER', 'HOLD', 'EXPIRED'},
     'AWAITING_PROFESSIONAL': {'APPROVED', 'NEEDS_OFFER', 'NEEDS_REOFFER', 'HOLD', 'EXPIRED'},
     'APPROVED': {'BOOKING', 'NEEDS_REOFFER', 'HOLD', 'EXPIRED'},
     'NEEDS_REOFFER': {'NEEDS_OFFER', 'HOLD', 'EXPIRED'},
@@ -539,12 +539,18 @@ class V8SessionStore:
                     'authenticated_renewal_required')
             proof_transitions = {
                 'selection_event_digest': phase == 'SELECTED' and old_phase in ('OFFERED', 'SELECTED'),
-                'confirmation_event_digest': (old_phase, phase) == ('SELECTED', 'AWAITING_PROFESSIONAL'),
-                'professional_event_digest': (old_phase, phase) == ('AWAITING_PROFESSIONAL', 'APPROVED'),
+                'confirmation_event_digest': (old_phase, phase) in (('SELECTED', 'AWAITING_PROFESSIONAL'),
+                                                                    ('SELECTED', 'APPROVED')),
+                'professional_event_digest': (old_phase, phase) in (('AWAITING_PROFESSIONAL', 'APPROVED'),
+                                                                    ('SELECTED', 'APPROVED')),
             }
             for field in proof_transitions:
                 if state[field] is not None and state[field] != old_state[field]:
-                    _require(proof_transitions[field] and state[field] == inbox_event_digest,
+                    direct = (field == 'professional_event_digest' and (old_phase, phase) == ('SELECTED', 'APPROVED')
+                              and state[field] == hashlib.sha256(b'v8-direct-booking\0'
+                                  + state['confirmation_event_digest'].encode()).hexdigest()
+                              and os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES')
+                    _require(proof_transitions[field] and (direct or state[field] == inbox_event_digest),
                              'inbox_evidence_required')
                 elif state[field] != old_state[field]:
                     _require(is_new_offer, 'prior_evidence_is_immutable')
@@ -554,7 +560,8 @@ class V8SessionStore:
                     'renewal_must_clear_prior_selection')
                 _require(at < _time(state['offer_expires_at']) <= _time(current['expires_at']), 'offer_deadline_invalid')
                 _require(all(_time(o['start']) > at + timedelta(minutes=5) for o in state['options']), 'slot_not_future')
-            elif ((phase in ('SELECTED', 'AWAITING_PROFESSIONAL') and phase != old_phase) or (
+            elif ((phase in ('SELECTED', 'AWAITING_PROFESSIONAL') and phase != old_phase)
+                  or (old_phase, phase) == ('SELECTED', 'APPROVED') or (
                     phase == old_phase == 'SELECTED' and state['selected_slot'] != old_state['selected_slot'])):
                 _require(at < _time(old_state['offer_expires_at']), 'patient_offer_expired')
             if not is_new_offer:
@@ -563,14 +570,14 @@ class V8SessionStore:
             if old_phase in ('AWAITING_PROFESSIONAL', 'APPROVED', 'BOOKING', 'BOOKED') and phase not in ('NEEDS_REOFFER', 'HOLD', 'EXPIRED'):
                 for field in ('selected_slot', 'selection_event_digest', 'confirmation_event_digest', 'professional_expires_at'):
                     _require(state[field] == old_state[field], 'confirmed_request_is_immutable')
-            if old_phase == 'SELECTED' and phase == 'AWAITING_PROFESSIONAL':
+            if old_phase == 'SELECTED' and phase in ('AWAITING_PROFESSIONAL', 'APPROVED'):
                 _require(state['selected_slot'] == old_state['selected_slot']
                          and state['selection_event_digest'] == old_state['selection_event_digest'], 'selection_changed_at_confirmation')
                 _require(at < _time(state['professional_expires_at']), 'professional_deadline_invalid')
             if old_phase == 'APPROVED' and phase not in ('NEEDS_REOFFER', 'HOLD', 'EXPIRED'):
                 _require(state['professional_event_digest'] == old_state['professional_event_digest'], 'professional_proof_is_immutable')
             if phase in ('APPROVED',) and phase != old_phase:
-                _require(at < _time(old_state['professional_expires_at']), 'professional_request_expired')
+                _require(at < _time(state['professional_expires_at']), 'professional_request_expired')
             if state['professional_expires_at'] is not None:
                 _require(_time(state['professional_expires_at']) <= _time(current['expires_at']), 'professional_deadline_invalid')
                 if state['selected_slot'] is not None:

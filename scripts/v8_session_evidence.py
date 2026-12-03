@@ -11,7 +11,7 @@ from copy import deepcopy
 from datetime import timedelta
 import hmac
 
-from .v8_session_flow import approval_is_current, instant
+from .v8_session_flow import approval_is_current, direct_booking, direct_digest, instant
 from .v8_session_protocol import build_message, inspect_incoming, verify_action, _PROMPT_SKEW
 from .v8_session_presentation import resolve_presentation
 from .v8_session_store import _presentations_for_messages
@@ -58,12 +58,18 @@ def verify_booking_evidence(store, snapshot, *, app_secret, digest_key, now):
         if not approval_is_current(snapshot, now=now):
             return False
         state, session_id = snapshot["state"], snapshot["session_id"]
-        proof_ids = [state[name] for name, *_ in _STEPS]
-        if len(set(proof_ids)) != 3:
+        # Direct booking (owner option A): the professional slot holds a derived marker, never an
+        # event, so only the two signed patient actions and their two receipts are re-verified.
+        direct = (direct_booking(snapshot)
+                  and state["professional_event_digest"] == direct_digest(state["confirmation_event_digest"]))
+        steps = _STEPS[:2] if direct else _STEPS
+        n = len(steps)
+        proof_ids = [state[name] for name, *_ in steps]
+        if len(set(proof_ids)) != n or len({state[name] for name, *_ in _STEPS}) != 3:
             return False
-        plans = [_plan(snapshot, kind, phase, digest_key) for _, kind, phase, _, _ in _STEPS]
+        plans = [_plan(snapshot, kind, phase, digest_key) for _, kind, phase, _, _ in steps]
         keys = [plan["message_key"] for plan in plans]
-        if len(set(keys)) != 3:
+        if len(set(keys)) != n:
             return False
 
         # One owner transaction, no I/O outside PostgreSQL and no transaction
@@ -77,14 +83,14 @@ def verify_booking_evidence(store, snapshot, *, app_secret, digest_key, now):
                         "expires_at,state,provider_id,attempted_at FROM nexus_v7_test.v8_session_outbox "
                         "WHERE session_id=%s AND message_key=ANY(%s)", (session_id, keys))
             message_rows = cur.fetchall()
-            if (len(message_rows) != 3
+            if (len(message_rows) != n
                     or any(len(row) != len(_MESSAGE_FIELDS) for row in message_rows)):
                 return False
             messages = {row[0]: dict(zip(_MESSAGE_FIELDS, row)) for row in message_rows}
             if set(messages) != set(keys):
                 return False
             _presentations_for_messages(cur, session_id, list(messages.values()))
-        if (len(inbox_rows) != 3 or len(message_rows) != 3
+        if (len(inbox_rows) != n or len(message_rows) != n
                 or any(len(row) != 3 for row in inbox_rows)
                 or any(len(row) != len(_MESSAGE_FIELDS) for row in message_rows)):
             return False
@@ -95,7 +101,7 @@ def verify_booking_evidence(store, snapshot, *, app_secret, digest_key, now):
         beginning, deadline = instant(snapshot["confirmed_at"]), instant(snapshot["expires_at"])
         previous = beginning
         event_ids, prompt_ids = set(), set()
-        for (proof_field, kind, phase, role, action_name), plan in zip(_STEPS, plans):
+        for (proof_field, kind, phase, role, action_name), plan in zip(steps, plans):
             receipt = messages[plan["message_key"]]
             presentation = resolve_presentation(receipt, session_id=session_id, digest_key=digest_key)
             plan = _plan(snapshot, kind, phase, digest_key, presentation=presentation)

@@ -319,9 +319,12 @@ def _message_request(session, kind, base):
             context["selection_event_digest"] = _digest(state["selection_event_digest"])
             if kind == "patient_review":
                 deadline = _utc(state["offer_expires_at"])
+                from .v8_session_flow import direct_booking
                 body = ("Você escolheu " + _when(slot) + " (horário de Brasília).\n\n"
                         + _brief(base["answers"])
-                        + "\n\nConfirma esta escolha para a etapa de aprovação profissional?")
+                        + ("\n\nConfirma este horário? Ao confirmar, sua consulta é marcada."
+                           if direct_booking(session) else
+                           "\n\nConfirma esta escolha para a etapa de aprovação profissional?"))
                 specs = [("CONFIRM", slot["slot_id"], "Confirmar"),
                          ("CHANGE", "", "Outros horários")]
             else:
