@@ -3,7 +3,7 @@ name: V8 TLA+ session model
 on:
   pull_request:
     branches: [work/v8-stabilization-20261119]
-    paths: [tla/**, .github/workflows/v8-tla-model.yml]
+    paths: [tla/**, scripts/v8_*.py, tests/test_v8_*.py, .github/workflows/v8-tla-model.yml]
   workflow_dispatch:
 
 permissions:
@@ -22,3 +22,16 @@ jobs:
       - name: Model check
         working-directory: tla
         run: java -cp /tmp/tla2tools.jar tlc2.TLC -config V8Session.cfg -deadlock V8Session.tla
+      - name: Model check conversation contract
+        working-directory: tla
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config V8Conversation.cfg -deadlock V8Conversation.tla
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Session conversation regression tests
+        run: python -m unittest tests.test_v8_session_protocol tests.test_v8_session_worker tests.test_v8_booking_change_protocol
