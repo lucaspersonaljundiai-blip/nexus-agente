@@ -77,6 +77,7 @@ class SessionCoordinator:
         self.image_authority = image_authority
         self.media = media
         self.native = None
+        self.repeat_router = None
 
     def snapshot(self):
         value = self.store.snapshot(self.session_id)
@@ -416,6 +417,13 @@ class SessionCoordinator:
             return snapshot['phase']
         query_seen, progression_seen, native_seen = False, False, False
         for row in self.store.pending_inputs(self.session_id, limit=50):
+            if self.repeat_router is not None:
+                target = self.repeat_router.forward(snapshot, row)
+                if target is not None:
+                    snapshot = self._commit(snapshot, self._same(snapshot, deepcopy(snapshot['state'])),
+                        event_ref='input:' + row['event_digest'],
+                        event_kind='REPEAT_ROUTE:' + target, inbox=row['event_digest'])
+                    continue
             snapshot, intent = self._input(row, report_intent=True)
             query_seen = query_seen or intent == 'STATUS_QUERY'
             progression_seen = progression_seen or intent == 'USER_CONTINUATION' or intent.startswith('ACTION_')
@@ -552,22 +560,52 @@ def build_worker(env):
         image_authority=image_authority, transport=transport, app_secret=secret, digest_key=key,
         connect=lambda: owner_connection(env), base_authority=authority)
     coordinator.native = native
-    if env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES':
+    fresh = env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES'
+    repeat = env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES'
+    if fresh or repeat:
         from .v8_intake_store import V8IntakeStore
         from .v8_intake_worker import FreshIntakeCoordinator
         intake_store = V8IntakeStore(lambda: owner_connection(env),
-            current_authority=lambda: authority() and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES',
-            enabled=True)
-        media = None
-        if audio_authority is not None:
-            from .v8_intake_media import IntakeMediaCoordinator, MediaJournal
-            media = IntakeMediaCoordinator(journal=MediaJournal(intake_store),
-                audio_authority=audio_authority, transport=transport, binding=b,
-                app_secret=secret, digest_key=key, model_path=model_path, voice_token=token)
-            coordinator.media = media
-        worker = FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
-            app_secret=secret, digest_key=key, transport=transport,
-            session_coordinator=coordinator, image_authority=image_authority, media=media)
+            current_authority=lambda: authority() and (
+                env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES'
+                or env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES'), enabled=True)
+        def make_intake(identity, session_worker, binding):
+            media = None
+            if audio_authority is not None:
+                from .v8_intake_media import IntakeMediaCoordinator, MediaJournal
+                media = IntakeMediaCoordinator(journal=MediaJournal(intake_store),
+                    audio_authority=audio_authority, transport=transport, binding=binding,
+                    app_secret=secret, digest_key=key, model_path=model_path, voice_token=token)
+                session_worker.media = media
+            return FreshIntakeCoordinator(store=intake_store, intake_id=identity, binding=binding,
+                app_secret=secret, digest_key=key, transport=transport,
+                session_coordinator=session_worker, image_authority=image_authority, media=media)
+        anchor_intake = intake_store.snapshot(b['session_id']) if repeat else None
+        if fresh and (not repeat or anchor_intake is not None):
+            worker = make_intake(b['session_id'], coordinator, b)
+        else:
+            worker = coordinator
+        if repeat:
+            from .v8_repeat_intake import RepeatRouter, RepeatSupervisor
+            if audio_authority is None or image_authority is None:
+                raise PermissionError('Repeat intake requires approved voice and image configuration')
+            anchor = store.snapshot(b['session_id']) or anchor_intake
+            if anchor is None:
+                raise PermissionError('Verified repeat anchor required')
+            router = RepeatRouter(anchor=b['session_id'], binding=anchor['binding'],
+                store=store, intake_store=intake_store, app_secret=secret, digest_key=key,
+                clock=utcnow, authority=lambda: authority() and
+                    env.get('NEXUS_V8_REPEAT_INTAKE_ENABLED') == 'YES')
+            coordinator.repeat_router = router
+            def make_repeat_worker(intake):
+                identity = intake['intake_id']
+                binding = dict(b, session_id=identity)
+                session_worker = SessionCoordinator(store=store, session_id=identity,
+                    binding=binding, app_secret=secret, digest_key=key, transport=transport,
+                    calendar=calendar, image_authority=image_authority)
+                session_worker.native = native
+                return make_intake(identity, session_worker, binding)
+            worker = RepeatSupervisor(worker, router, make_repeat_worker)
     else:
         worker = coordinator
     return NativeSupervisor(worker, native) if native is not None else worker
