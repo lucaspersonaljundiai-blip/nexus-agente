@@ -41,11 +41,22 @@ class V8MultiIngress:
                                            'prepare_once', 'receipt_route'))):
             if any(not callable(getattr(obj, n, None)) for n in names):
                 raise PermissionError('Private multi-patient ingress dependencies required')
-        need = {'clinic_id', 'calendar_id', 'professional_id', 'unit_id', 'professional_sender', 'phone_id'}
-        if set(base_binding) != need:
+        need = {'clinic_id', 'calendar_id', 'professional_sender', 'phone_id'}
+        # professional_id/unit_id are optional here: the public receiver has no Google enrollment, so
+        # they are then read from the clinic's existing pilot session (same values the worker uses).
+        if not need <= set(base_binding) <= need | {'professional_id', 'unit_id'}:
             raise PermissionError('Exact clinic binding required')
         self.store, self.intake, self.base = store, intake_store, dict(base_binding)
         self.secret, self.key, self.clock = app_secret, digest_key, clock
+
+    def _ids(self):
+        if 'professional_id' in self.base and 'unit_id' in self.base:
+            return self.base['professional_id'], self.base['unit_id']
+        found = self.store.pilot_identifiers(clinic_id=self.base['clinic_id'], calendar_id=self.base['calendar_id'])
+        if found is None:
+            raise PermissionError('Clinic professional and unit not found')
+        self.base['professional_id'], self.base['unit_id'] = found
+        return found
 
     def _scope(self, digest):
         return dict(clinic_id=self.base['clinic_id'], sender_digest=digest, calendar_id=self.base['calendar_id'])
@@ -68,8 +79,9 @@ class V8MultiIngress:
     def _open_intake(self, sender, digest, opened_at):
         now = self.clock()
         intake_id = 'v8s-%s-%s' % (now.strftime('%Y%m%d%H%M%S'), digest[:12])
+        professional_id, unit_id = self._ids()
         binding = dict(clinic_id=self.base['clinic_id'], calendar_id=self.base['calendar_id'],
-                       professional_id=self.base['professional_id'], unit_id=self.base['unit_id'],
+                       professional_id=professional_id, unit_id=unit_id,
                        patient_sender=sender, professional_sender=self.base['professional_sender'],
                        phone_id=self.base['phone_id'], sender_digest=digest)
         r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,

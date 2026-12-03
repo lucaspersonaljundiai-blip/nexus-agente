@@ -106,22 +106,30 @@ def build_multi_ingress(env):
     from .v8_session_store import V8SessionStore
     from .v8_intake_store import V8IntakeStore
     from .v8_multi_ingress import V8MultiIngress
-    from .v6_private_credential_preflight import configuration
     from nexus_integrado.nexus_adaptacao.v6_google_write_connection import connect_v6_write
     key = base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'], validate=True)
     secret = env['NEXUS_V6_META_APP_SECRET'].encode('ascii')
     if len(key) != 32 or len(secret) < 32:
         raise PermissionError('Private session authentication required')
-    configured, _ = configuration(env)
-    base = dict(clinic_id=configured['clinic_id'], calendar_id=configured['calendar_id'],
-                professional_id=configured['professional_id'], unit_id=configured['unit_id'],
+    solo = session_binding(env)    # clinic and calendar of this deployment; no Google enrollment needed here
+    base = dict(clinic_id=solo['clinic_id'], calendar_id=solo['calendar_id'],
                 professional_sender=env['NEXUS_V8_PROFESSIONAL_SENDER'], phone_id=env['NEXUS_V8_PHONE_ID'])
+    if env.get('NEXUS_V8_PROFESSIONAL_ID') and env.get('NEXUS_V8_UNIT_ID'):
+        base.update(professional_id=env['NEXUS_V8_PROFESSIONAL_ID'], unit_id=env['NEXUS_V8_UNIT_ID'])
     auth = lambda: env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES'
     conn = lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL'])
     return V8MultiIngress(store=V8SessionStore(conn, current_authority=auth, enabled=True),
         intake_store=V8IntakeStore(conn, current_authority=lambda: auth()
             and env.get('NEXUS_V8_FRESH_INTAKE_ENABLED') == 'YES', enabled=True),
         base_binding=base, app_secret=secret, digest_key=key)
+
+
+def _log(code):
+    """Fixed diagnostic codes only: never request content, numbers or secrets."""
+    try:
+        print(code, flush=True)
+    except Exception:
+        pass
 
 
 class V8SessionApplication:
@@ -136,6 +144,7 @@ class V8SessionApplication:
             return response(start, '404 Not Found', 'NOT_FOUND')
         if (not self.enabled or environ.get('HTTP_HOST') != HOST
                 or environ.get('wsgi.url_scheme') != 'https'):
+            _log('V8_INGRESS_DISABLED_OR_HOST')
             return response(start, '503 Service Unavailable', 'DISABLED')
         if environ.get('REQUEST_METHOD') == 'GET':
             request = dict(environ, PATH_INFO='/webhooks/whatsapp/v7')
@@ -155,6 +164,7 @@ class V8SessionApplication:
             if type(raw) is not bytes or len(raw) != int(length):
                 raise ValueError()
         except Exception:
+            _log('V8_INGRESS_DENIED_FORMAT')
             return response(start, '403 Forbidden', 'DENIED')
         try:
             ingress = self.factory()
@@ -163,11 +173,15 @@ class V8SessionApplication:
                 raise ValueError()
             result = ingress.receive(raw, signature)
         except PermissionError:
+            _log('V8_INGRESS_DENIED_AUTH')
             return response(start, '403 Forbidden', 'DENIED')
-        except Exception:
+        except Exception as error:
+            _log('V8_INGRESS_ERROR_' + type(error).__name__)
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         if result not in ('ENQUEUED', 'ALREADY_ENQUEUED'):
+            _log('V8_INGRESS_NOT_COMMITTED_' + re.sub(r'[^A-Z0-9_]', '', str(result).upper())[:40])
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
+        _log('V8_INGRESS_COMMITTED')
         return response(start, '200 OK', 'EVENT_COMMITTED')
 
 

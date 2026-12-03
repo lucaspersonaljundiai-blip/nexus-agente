@@ -378,6 +378,18 @@ class V8SessionStore:
             return None if row is None else row[0]
         return self._read(read)
 
+    def pilot_identifiers(self, *, clinic_id, calendar_id):
+        """(professional_id, unit_id) of the clinic's oldest session (read-only); None if there is none."""
+        def read(cur):
+            _require(_ref(clinic_id) and type(calendar_id) is str)
+            cur.execute("SELECT binding_json->>'professional_id',binding_json->>'unit_id' "
+                'FROM nexus_v7_test.v8_session_sessions WHERE clinic_id=%s AND calendar_id=%s '
+                "AND binding_json ? 'professional_id' AND binding_json ? 'unit_id' "
+                'ORDER BY created_at ASC,session_id ASC LIMIT 1', (clinic_id, calendar_id))
+            row = cur.fetchone()
+            return None if row is None or not _ref(row[0]) or not _ref(row[1]) else (row[0], row[1])
+        return self._read(read)
+
     def snapshot(self, session_id):
         return self._read(lambda cur: self._session(cur, session_id))
 
