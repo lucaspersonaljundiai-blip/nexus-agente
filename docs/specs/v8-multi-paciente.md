@@ -1,0 +1,22 @@
+# V8 multi-paciente: atendimento de qualquer número, sem cadastro prévio
+
+**Estado em 03/12/2026.** Especificação. Ordem do dono (Lucas, 03/12): o Nexus recebe mensagem de qualquer pessoa, responde, agenda no Google Agenda e confirma, sem cadastrar número. Nada aqui liga pacientes reais: isso depende do número oficial do WhatsApp Business, do aviso LGPD (PR #296) e de confirmação escrita do dono.
+
+## O que prende o V8 a um número (achados no código)
+1. `NEXUS_V8_SESSION_BINDING_JSON` (env) fixa `session_id`, `sender`, `phone_id`, `clinic_id`, `calendar_id`. O receptor (`v8_session_wsgi.V8SessionIngress.receive`) compara cada mensagem com esse remetente único e usa `session_id` do env como identidade de roteamento.
+2. O worker (`v8_session_worker`) coordena uma única `session_id`.
+3. `v8_intake_store.prepare_once` exige uma preparação explícita por remetente, com `request_ref` e prazo ≤ 24 h.
+4. Depois de BOOKED e passada a consulta, a resposta é `_past_text` ("fale com a clínica"); nenhum atendimento novo abre.
+
+## Desenho alvo (em partes, cada uma com teste e PR)
+- **Parte 1, roteamento por remetente.** O receptor autentica a assinatura da Meta, calcula `sender_digest` do remetente real e acha, no banco, o atendimento ativo desse digest. Sem atendimento ativo, cria um intake novo (identidade `v8s-` derivada do digest e de um contador), sem passo manual. O binding do env passa a fixar só `phone_id`, `clinic_id` e `calendar_id`.
+- **Parte 2, worker multi-sessão.** O worker lista atendimentos ativos e coordena cada um com o lock e a revisão já existentes, sem compartilhar estado entre números.
+- **Parte 3, consulta passada reabre.** Mensagem nova depois de uma consulta passada abre atendimento novo; a resposta "já foi realizada" só vale para perguntas de status.
+- **Parte 4, agenda.** Cada reserva liga o evento ao paciente; sem sobreposição entre pacientes; o profissional não é mais o mesmo número do paciente (hoje `patient_sender == professional_sender`).
+- **Parte 5, produção.** Número oficial, LGPD, limites de envio e a regra "dado fictício" trocada por escrito pelo dono.
+
+## Invariantes a preservar
+Sessão protegida `v8s-solo-20261119-a` imutável; histórico append-only; autenticação da Meta antes de qualquer leitura de estado; nunca duplicar reserva ou evento; nenhuma credencial em log; migrações SQL com hash conferido antes de aplicar.
+
+## Pendências do dono
+Número oficial do WhatsApp Business; publicação do aviso LGPD; decisão sobre profissional separado do paciente.
