@@ -21,6 +21,12 @@ from scripts.v8_session_protocol import sender_digest
 from scripts.v8_session_store import V8SessionStore, _hash
 from scripts.v8_session_worker import SessionCoordinator, test_candidates, utcnow
 from tests.test_v8_intake_protocol import image
+from nexus_integrado.nexus_adaptacao.calendar_write_candidate import WriteIntent
+from tests import test_v8_intake_store as fresh
+from scripts.v8_booking_changes import CalendarObservation, ChangeCoordinator, ChangeOutcome, ChangePolicy, iso
+from scripts.v8_booking_change_protocol import build_message, inspect_incoming as change_inspect
+from scripts.v8_booking_change_store import PgBookingChangeStore
+from scripts.v8_booking_origin import load_booking_origin
 
 DSN = os.environ.get('NEXUS_TEST_PG_DSN')
 SECRET, KEY, PHONE, PRO = b'a' * 32, b'd' * 32, '1368227223044885', '5511900000099'
@@ -70,20 +76,35 @@ class Calendar:
         slot = next(o for o in snap['state']['options'] if o['slot_id'] == snap['state']['selected_slot'])
         if slot['slot_id'] in self.taken:
             return {'status': 'CONFLICT'}
-        ident = _hash([snap['session_id'], snap['binding_hash'], snap['generation'], slot])
-        run, op, epoch = 'nia-v6-v7-epoch-' + ident[:24], 'v8book-' + ident[:32], 'v8epoch-' + ident[:32]
-        cfg = dict(run_id=run, operation_ref=op, legacy_config={}, session_binding_hash=snap['binding_hash'],
-                   selected_slot=slot)
-        assert self.store.claim_epoch(snap['session_id'], epoch_id=epoch, purpose='BOOKING', config=cfg)['status'] == 'CLAIMED'
-        claimed = self.store.claim_booking_once(snap['session_id'], expected_revision=snap['revision'],
-            booking_run_id=run, operation_ref=op, event_ref='book-claim:' + ident[:20])
+        sid, state = snap['session_id'], snap['state']
+        ident = _hash([sid, snap['binding_hash'], snap['generation'], slot, state['selection_event_digest'],
+                       state['confirmation_event_digest'], state['professional_event_digest']])
+        epoch = 'v8epoch-' + ident[:32]
+        run, op = 'nia-v6-v7-epoch-' + ident[:24], 'v8book-' + ident[:32]
+        opened = now()
+        cfg = dict(run_id=run, operation_ref=op, session_binding_hash=snap['binding_hash'], selected_slot=slot,
+                   legacy_config=dict(run_id=run, offer_ref=epoch, recipient=snap['patient_sender'],
+                       service_id='solo-test', slot_id=slot['slot_id'], start=slot['start'], end=slot['end'],
+                       opens_at=opened.isoformat(), closes_at=(opened + timedelta(minutes=10)).isoformat(),
+                       authority_until=(opened + timedelta(minutes=11)).isoformat(), calendar_summary='NEXUS — Testes'))
+        assert self.store.claim_epoch(sid, epoch_id=epoch, purpose='BOOKING', config=cfg)['status'] == 'CLAIMED'
+        claimed = self.store.claim_booking_once(sid, expected_revision=snap['revision'],
+            booking_run_id=run, operation_ref=op, event_ref=_hash([epoch, 'booking_claim']))
         assert claimed['status'] == 'CLAIMED', claimed
-        current = self.store.snapshot(snap['session_id'])
+        current = self.store.snapshot(sid)
         assert verify_booking_evidence(self.store, current, app_secret=SECRET, digest_key=KEY, now=now()) is True
+        for phase in ('PROVISION_ATTEMPTED', 'PREPARED', 'START_ATTEMPTED', 'RUNNING', 'EXECUTE_ATTEMPTED'):
+            assert self.store.record_epoch(sid, epoch, phase=phase,
+                policy_revision=None if phase == 'PROVISION_ATTEMPTED' else 7)['status'] == 'RECORDED'
         self.taken.add(slot['slot_id']); self.books.append((snap['patient_sender'], slot['slot_id']))
-        done = self.store.finish_booking_once(snap['session_id'], outcome='CONFIRMED',
-            provider_id='evt-' + ident[:16], event_ref='book-done:' + ident[:20])
+        intent = WriteIntent(current['clinic_id'], current['calendar_id'], current['professional_id'],
+            current['unit_id'], run + ':' + op, op, 'create',
+            datetime.fromisoformat(slot['start']), datetime.fromisoformat(slot['end']))
+        done = self.store.finish_booking_once(sid, outcome='CONFIRMED', provider_id=intent.event_id,
+            event_ref=_hash([epoch, 'booking_verified']))
         assert done['status'] == 'RECORDED', done
+        assert self.store.record_epoch(sid, epoch, phase='STOP_ATTEMPTED', policy_revision=7)['status'] == 'RECORDED'
+        assert self.store.record_epoch(sid, epoch, phase='CLOSED', policy_revision=7, outcome='CONFIRMED')['status'] == 'RECORDED'
         return {'status': 'CONFIRMED'}
 
 
@@ -181,6 +202,74 @@ class MultiPatientEndToEnd(unittest.TestCase):
         snap = self.sess.snapshot(self.sess.latest_for_sender(clinic_id=CLINIC,
             sender_digest=sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=A), calendar_id=CALENDAR))
         self.assertEqual(snap['state']['booking']['status'], 'CONFIRMED')
+
+    # ---- cancel in multi-patient mode, on a direct booking
+    def test_each_patient_can_cancel_only_their_own_direct_booking(self):
+        self.book_one(A); self.book_one(B)
+        sess = lambda who: self.sess.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+            sender_digest=sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=who))
+        sa, sb = sess(A), sess(B)
+        load = lambda sid: load_booking_origin(self.sess, sid, app_secret=SECRET, digest_key=KEY, now=now(), enabled=True)
+        oa, ob = load(sa), load(sb)
+        self.assertIsNotNone(oa); self.assertIsNotNone(ob)           # direct bookings replay from signed evidence
+        self.assertEqual((oa.patient_sender, ob.patient_sender), (A, B))
+        events = []
+        class Cal:
+            def read_current(c, origin, current):
+                from nexus_integrado.nexus_adaptacao.calendar_write_candidate import WriteIntent
+                w = WriteIntent(origin.clinic_id, origin.calendar_id, origin.professional_id, origin.unit_id,
+                    origin.booking_id, origin.operation_ref, 'create', origin.starts_at, origin.ends_at)
+                return CalendarObservation(origin.origin_sha256, origin.calendar_id, origin.event_id,
+                    current.etag if current else '"v1"', current.starts_at if current else origin.starts_at,
+                    current.ends_at if current else origin.ends_at, now(), True,
+                    current.provider_intent_sha256 if current else w.fingerprint)
+            def availability(c, origin, current): return []
+            def execute_change(c, origin, intent, *, admission):
+                assert admission(intent); events.append(origin.patient_sender)
+                return ChangeOutcome('APPLIED', intent.event_id, operation_sha256=intent.intent_sha256, observed_at=now())
+            def reconcile_change(c, origin, intent): raise AssertionError
+        changes = PgBookingChangeStore(self.conn, current_authority=lambda: True, enabled=True,
+            app_secret=SECRET, digest_key=KEY)
+        coord = ChangeCoordinator(store=changes, origin_loader=load,
+            policy=ChangePolicy(frozenset(), True, any_session=True), calendar=Cal(),
+            app_secret=SECRET, digest_key=KEY, current_authority=lambda: True, enabled=True, clock=now)
+
+        def packet(sid, who, *, text=None, token=None, context=None):
+            self.n += 1
+            origin = load(sid)
+            if text is not None:
+                import time; time.sleep(max(0, (origin.verified_at.replace(microsecond=0) + timedelta(seconds=1) - now()).total_seconds()) + 0.02)
+            ev = {'id': 'wamid.chg%d' % self.n, 'from': who, 'timestamp': str(int(now().timestamp()))}
+            if text is not None: ev.update(type='text', text={'body': text})
+            else: ev.update(type='interactive', context={'id': context}, interactive=dict(
+                type='button_reply', button_reply=dict(id=token, title='x')))
+            raw = json.dumps({'object': 'whatsapp_business_account', 'entry': [{'changes': [{'field': 'messages', 'value': {
+                'messaging_product': 'whatsapp', 'metadata': {'phone_number_id': PHONE}, 'messages': [ev]}}]}]}).encode()
+            sig = 'sha256=' + hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+            e = change_inspect(raw, sig, app_secret=SECRET, digest_key=KEY, clinic_id=origin.clinic_id,
+                phone_id=PHONE, sender=who, now=now())
+            self.assertEqual(self.sess.enqueue_raw(sid, raw=raw, signature=sig, event_digest=e['event_digest'])['status'], 'ENQUEUED')
+            return raw, sig
+        # B tries to cancel A's booking with B's own signed packet: refused, nothing opens
+        raw, sig = packet(sb, B, text='cancelar')
+        self.assertNotEqual(coord.receive(sa, raw, sig, change_id='chg-cross')['status'], 'OPENED')
+        # A cancels hers: request -> confirm -> applied; B's booking untouched
+        raw, sig = packet(sa, A, text='cancelar')
+        op = coord.receive(sa, raw, sig, change_id='chg-a')
+        self.assertEqual(op['status'], 'OPENED', op); op = op['operation']
+        plan = build_message(op, 'cancel_review', KEY, A, presentation=fresh.presentation(now()))
+        self.assertEqual(changes.plan_once(plan)['status'], 'PLANNED')
+        self.assertEqual(changes.claim_message(plan)['status'], 'CLAIMED')
+        self.assertEqual(changes.finish_message(plan, 'ACCEPTED', 'wamid.chgprompt1')['status'], 'ACCEPTED')
+        tok = next(a for a in plan.actions if a['action'] == 'CONFIRM')['token']
+        raw, sig = packet(sa, A, token=tok, context='wamid.chgprompt1')
+        res = coord.receive(sa, raw, sig)
+        self.assertEqual(res['status'], 'TRANSITIONED', res)
+        self.assertEqual(res['operation']['phase'], 'READY')
+        self.assertEqual(coord.execute_ready('chg-a'), {'status': 'APPLIED'})
+        self.assertEqual(events, [A])
+        self.assertFalse(changes.current_verified(oa).active)
+        self.assertTrue(changes.current_verified(ob) is None or changes.current_verified(ob).active)
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from datetime import datetime,timedelta
 import json
+import os
 import re
 
 from nexus_integrado.nexus_adaptacao.rules import Slot, ServiceProfile, Practitioner, OfferRequest, available_options
@@ -11,6 +12,12 @@ from .v8_solo_medical_approval import is_v8_run
 def unique(pairs):
     if len(dict(pairs))!=len(pairs):raise ValueError()
     return dict(pairs)
+
+
+def _recipient_ok(value):
+    """The solo test number, or (only with NEXUS_V8_MULTI_PATIENT=YES) any Brazilian mobile number."""
+    return value=='5511995814886' or (os.environ.get('NEXUS_V8_MULTI_PATIENT')=='YES'
+                                       and re.fullmatch(r'55[1-9][0-9]9[0-9]{8}',value) is not None)
 
 
 @dataclass(frozen=True)
@@ -45,7 +52,7 @@ class SoloPilotConfig:
         if (not re.fullmatch(r'nia-v6-[a-z0-9-]{5,40}',c.run_id)
                 or any(type(v) is not str or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}',v)
                        for v in (c.offer_ref,c.service_id,c.slot_id))
-                or type(c.recipient) is not str or c.recipient!='5511995814886'
+                or type(c.recipient) is not str or not _recipient_ok(c.recipient)
                 or not c.opens_at<=now<c.closes_at<=c.authority_until
                 or not timedelta(minutes=5)<=c.closes_at-c.opens_at<=timedelta(minutes=20)
                 or not timedelta(0)<=c.authority_until-c.closes_at<=timedelta(minutes=10)
