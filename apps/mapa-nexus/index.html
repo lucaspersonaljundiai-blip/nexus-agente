@@ -313,14 +313,16 @@ function startOrbit(){
      rings never cross). Each ring leaves room for the body's own moons, so nothing can collide. */
   const kids=new Map();N.forEach(n=>{if(n.id===HUB||(n.kind==='sun'&&!PARENT[n.id]))return;const pa=par(n);if(!pa||pa===n)return;if(!kids.has(pa.id))kids.set(pa.id,[]);kids.get(pa.id).push(n);});
   const ext=new Map(),ringOf=new Map(),PAD=2,SYSF=0.95;
+  const hsh=n=>{let h=0;for(const ch of n.id)h=(h*31+ch.charCodeAt(0))>>>0;return h;};
+  const eccOf=n=>(par(n).id===HUB||par(n).id==='nia')?.03+(hsh(n)%100)/100*.07:.02+(hsh(n)%100)/100*.05;
   const extent=n=>{if(ext.has(n.id))return ext.get(n.id);const ks=(kids.get(n.id)||[]).slice();
     ks.forEach(extent);ks.sort((x,y)=>(y.id==='loop')-(x.id==='loop')||ext.get(x.id)-ext.get(y.id)||x.id.localeCompare(y.id));
-    let edge=rad(n)+PAD;ks.forEach(c=>{const e0=ext.get(c.id),e=(n.id===HUB||c.id==='loop')?e0:rad(c)+(e0-rad(c))*SYSF;ringOf.set(c.id,edge+e);edge+=2*e+PAD;});
+    let edge=rad(n)+PAD;ks.forEach(c=>{const e0=ext.get(c.id),e=(n.id===HUB||c.id==='loop')?e0:rad(c)+(e0-rad(c))*SYSF,q=eccOf(c);const a=(edge+e)/(1-q);ringOf.set(c.id,a);edge=a*(1+q)+e+PAD;});
     kids.set(n.id,ks);const v=ks.length?edge:rad(n);ext.set(n.id,v);return v;};
   extent(byId.get(HUB));
   let gi=0;N.forEach(n=>{if(!ringOf.has(n.id))return;const r=ringOf.get(n.id),sibs=kids.get(par(n).id),i=sibs.indexOf(n);
-    n.r=r;n.inc=0;n.e=0;n.w=0;n.om=Math.min(.22,.16*Math.pow(.15*k/r,1.5)*(par(n).id===HUB?14:par(n).id==='nia'?24:8));n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
-    ringData.push({n,pa:par(n),a:r,e:0,w:0,inc:0});});
+    n.r=r;n.inc=0;n.e=eccOf(n);n.w=(hsh(n)%628)/100;n.om=Math.min(.22,.16*Math.pow(.15*k/r,1.5)*(par(n).id===HUB?14:par(n).id==='nia'?24:8));n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
+    ringData.push({n,pa:par(n),a:r,e:n.e,w:n.w,inc:0});});
   const rr=orbitG.selectAll('circle.ring').data([]).join('circle');
   window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',d=>d.pa.id===HUB?.8:.4).attr('stroke-width',d=>d.pa.id===HUB?1.6:1).attr('vector-effect','non-scaling-stroke').attr('stroke-dasharray',d=>d.pa.id===HUB?'6 8':'2 6').attr('display','none');
   window.__rings=rr;orbit.attr('display','none');
