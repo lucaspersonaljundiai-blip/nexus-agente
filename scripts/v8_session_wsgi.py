@@ -124,6 +124,14 @@ def build_multi_ingress(env):
         base_binding=base, app_secret=secret, digest_key=key)
 
 
+def _log(code):
+    """Fixed diagnostic codes only: never request content, numbers or secrets."""
+    try:
+        print(code, flush=True)
+    except Exception:
+        pass
+
+
 class V8SessionApplication:
     def __init__(self, *, factory, enabled=False, verify_token=None):
         self.factory, self.enabled = factory, enabled is True
@@ -136,6 +144,7 @@ class V8SessionApplication:
             return response(start, '404 Not Found', 'NOT_FOUND')
         if (not self.enabled or environ.get('HTTP_HOST') != HOST
                 or environ.get('wsgi.url_scheme') != 'https'):
+            _log('V8_INGRESS_DISABLED_OR_HOST')
             return response(start, '503 Service Unavailable', 'DISABLED')
         if environ.get('REQUEST_METHOD') == 'GET':
             request = dict(environ, PATH_INFO='/webhooks/whatsapp/v7')
@@ -155,6 +164,7 @@ class V8SessionApplication:
             if type(raw) is not bytes or len(raw) != int(length):
                 raise ValueError()
         except Exception:
+            _log('V8_INGRESS_DENIED_FORMAT')
             return response(start, '403 Forbidden', 'DENIED')
         try:
             ingress = self.factory()
@@ -163,11 +173,15 @@ class V8SessionApplication:
                 raise ValueError()
             result = ingress.receive(raw, signature)
         except PermissionError:
+            _log('V8_INGRESS_DENIED_AUTH')
             return response(start, '403 Forbidden', 'DENIED')
-        except Exception:
+        except Exception as error:
+            _log('V8_INGRESS_ERROR_' + type(error).__name__)
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         if result not in ('ENQUEUED', 'ALREADY_ENQUEUED'):
+            _log('V8_INGRESS_NOT_COMMITTED_' + re.sub(r'[^A-Z0-9_]', '', str(result).upper())[:40])
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
+        _log('V8_INGRESS_COMMITTED')
         return response(start, '200 OK', 'EVENT_COMMITTED')
 
 
