@@ -14,6 +14,14 @@ from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_
 from .v8_session_protocol import booked_start, inspect_incoming, sender_digest
 
 _PAST_AFTER = timedelta(minutes=30)
+
+
+def _why(code):
+    """Fixed diagnostic codes only: never request content, numbers or secrets."""
+    try:
+        print(code, flush=True)
+    except Exception:
+        pass
 _INTAKE_TTL = timedelta(hours=23)
 
 
@@ -84,11 +92,18 @@ class V8MultiIngress:
                        professional_id=professional_id, unit_id=unit_id,
                        patient_sender=sender, professional_sender=self.base['professional_sender'],
                        phone_id=self.base['phone_id'], sender_digest=digest)
-        r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,
-            expires_at=(now + _INTAKE_TTL).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
-            self_review_approved=True,
-            opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
+        try:
+            r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,
+                expires_at=(now + _INTAKE_TTL).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
+                self_review_approved=True,
+                opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
+        except Exception as error:
+            import re
+            _why('V8_MULTI_OPEN_RAISED_' + type(error).__name__ + '_'
+                 + re.sub(r'[^a-z0-9_]', '', str(error).lower())[:48])
+            raise
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
+            _why('V8_MULTI_OPEN_STATUS_' + str(r.get('status'))[:24])
             return None
         return intake_id
 
@@ -105,6 +120,7 @@ class V8MultiIngress:
             route = self.intake.receipt_route(event['provider_event_id'], clinic_id=b['clinic_id'],
                                               sender_digest=digest, phone_id=b['phone_id'])
             if route is None:
+                _why('V8_MULTI_STATUS_NO_OWNER')
                 return 'NOT_COMMITTED'
             if route['kind'] not in ('INTAKE', 'SESSION'):
                 return 'DENIED'
