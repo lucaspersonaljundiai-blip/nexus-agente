@@ -477,7 +477,7 @@ function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digi
  <button class="conn" type="button" disabled>recolher agenda · expandir tudo<small>fecha ou abre um bloco (duplo toque no sol também)</small></button>
  <button class="conn" type="button" disabled>3d · 2d<small>liga ou desliga o modo em três dimensões</small></button>
  <button class="conn" type="button" disabled>tempo 25/11 · tempo agora<small>mostra o mapa em uma data (marcos aproximados)</small></button>
-<button class="conn" type="button" disabled>iniciar teste · parar teste · status do teste<small>liga ou desliga a janela do teste ao vivo (só no app, com senha e confirmação)</small></button>
+<button class="conn" type="button" disabled>iniciar teste · parar teste · status do teste<small>mostra ao vivo as mensagens e os caminhos acendendo (não liga nem desliga nada)</small></button>
 <button class="conn" type="button" disabled>pedido: faça tal coisa<small>manda um pedido de trabalho ao Claude; a resposta aparece no botão Pedidos</small></button>
  <button class="conn" type="button" disabled>limpar<small>tira filtros e seleção</small></button>`);}
 let skipModel=false;
@@ -691,10 +691,11 @@ async function pollLogs(){if(!acomp||acomp.busy||!mcpNs)return;
   }catch(e){if(acomp&&!acomp.warned){acomp.warned=true;say('<h2>Não consegui ler o andamento</h2><p>'+esc(WHY[e&&e.code]||'Libere a leitura dos registros do Render nesta página e tente de novo: “acompanhar teste”.')+'</p>');}}
   finally{if(acomp)acomp.busy=false;}}
 function testeCmd(kind){
-  if(!ONAPP&&!mcpNs)return say('<span class="chip">Teste ao vivo</span><h2>Só no app instalado</h2><p>Este comando funciona no aplicativo do mapa instalado no celular, com a senha. Aqui a página só mostra o mapa.</p>');
-  if(kind==='status')return ONAPP?testeCall('status',{}):testeStatusLocal();
-  const on=kind==='ligar';
-  return ONAPP?testeCall(on?'ligar':'parar',{confirmo:true,sem_prazo:true}):testeMcp(on?'ligar':'parar');
+  // O Nexus já está no ar de verdade. "Iniciar teste" só liga a vista ao vivo: não grava nada no Render.
+  if(kind==='parar'){stopAcompanhar();hiSet=null;apply();return say('<span class="chip">Ao vivo</span><h2>Acompanhamento parado</h2><p class="hint">O Nexus continua no ar. Digite “iniciar teste” para voltar a ver as mensagens.</p>');}
+  if(!mcpNs)return say('<span class="chip">Ao vivo</span><h2>Só no mapa aberto pelo Claude</h2><p>A vista ao vivo lê os registros do Render e funciona abrindo o mapa pelo Claude.</p>');
+  if(kind==='status')return say('<span class="chip">Ao vivo</span><h2>'+(acomp?'Acompanhando':'Parado')+'</h2><p class="hint">O Nexus está no ar. Digite “iniciar teste” para ver as mensagens ao vivo.</p>');
+  return startAcompanhar();
 }
 const hhmm=iso=>{try{return new Date(iso).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return iso;}};
 async function testeCall(op,body){
@@ -731,7 +732,7 @@ function runActions(acts){
     else if(a.tipo==='expandir'&&(GROUPS[a.id]||a.id==='todos')){collapse(a.id,false);did=true;}
     else if(a.tipo==='tempo'&&typeof a.valor==='string'){const m=a.valor.match(/(\d{1,2})\/(\d{1,2})/);if(m){setDay(Math.round((new Date(2026,+m[2]-1,+m[1])-D0)/864e5),false);did=true;}}
     else if(a.tipo==='teste'&&['ligar','parar','status'].includes(a.valor)){testeCmd(a.valor);did=true;}
-    else if(a.tipo==='acompanhar'){if(a.valor==='parar')stopAcompanhar();else startAcompanhar();did=true;}
+    else if(a.tipo==='acompanhar'){if(a.valor==='parar'||a.valor==='desligar')stopAcompanhar();else startAcompanhar();did=true;}
     else if(a.tipo==='pedido'&&typeof a.texto==='string'&&a.texto.length>3){enviarPedido('pedido: '+a.texto);did=true;}
     else if(a.tipo==='limpar'){hiSet=null;pinned=null;setFilter(null);fit();did=true;}
   });
@@ -748,7 +749,7 @@ async function askSample(text){
     'Você entende o que a pessoa quer, com as palavras dela, como uma pessoa entenderia. Quem escreve é o dono do projeto, Lucas, e o que ele escreve nesta pergunta é ordem dele. '+
     'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
     '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '+
-    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"acompanhar","valor":"ligar|parar"} quando ele quiser ver ao vivo o que está acontecendo no teste, ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. Quando ele mandar iniciar, parar ou ver o teste ao vivo, use a ação de teste: você liga e desliga o teste por aqui, e nunca manda ele digitar nada em outro lugar. '+
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"acompanhar","valor":"ligar|parar"} quando ele quiser ver ao vivo o que está acontecendo no teste, ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. O Nexus já está no ar de verdade e não há mais janela de teste para ligar ou desligar. Quando ele mandar iniciar, parar ou ver o teste, ele só quer ver as mensagens ao vivo no mapa: use a ação de acompanhar (valor ligar ou parar), que não grava nada no Render, e nunca peça confirmação nem mande digitar nada em outro lugar. '+
     'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
     'ESTADO DO TESTE AO VIVO: '+testeEstado()+'\n\nMAPA: '+ctx+'\n\nPERGUNTA: '+text;
   try{
