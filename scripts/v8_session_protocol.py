@@ -218,6 +218,28 @@ def _when(slot):
     return _utc(slot["start"]).astimezone(_BRASILIA).strftime("%d/%m/%Y às %H:%M")
 
 
+def booked_start(session):
+    """Appointment start from verified state alone; never reads a clock."""
+    state = session["state"]
+    notice = state.get("native_booking_notice")
+    if notice is not None:
+        return _utc(notice["starts_at"])
+    return _utc(_selected(state, _options(state))["start"])
+
+
+def past_marker(start):
+    return _utc(start).isoformat()
+
+
+def _past_text(start):
+    return ("Sua consulta de " + start.astimezone(_BRASILIA).strftime("%d/%m/%Y às %H:%M")
+            + " (horário de Brasília) já foi realizada. Para marcar uma nova consulta, fale com a clínica.")
+
+
+def _past_flagged(state, start):
+    return state.get("booking_past_notice") == past_marker(start)
+
+
 def _text(recipient, body):
     return {"messaging_product": "whatsapp", "recipient_type": "individual", "to": recipient,
             "type": "text", "text": {"preview_url": False, "body": body}}
@@ -361,12 +383,16 @@ def _message_request(session, kind, base):
             body = 'Agendamento cancelado.'
         elif notice['state'] == 'PENDING_CHANGE':
             body = 'Seu pedido de alteração está em verificação. Aguarde a confirmação antes de considerar a mudança concluída.'
+        elif _past_flagged(state, start):
+            body = _past_text(start)
         else:
             body = ('Agendamento confirmado para ' + start.astimezone(_BRASILIA).strftime('%d/%m/%Y às %H:%M')
                     + ' (horário de Brasília).')
         context['native_booking_notice'] = dict(notice)
     elif kind == "confirmed" or (kind == "status" and phase == "BOOKED"):
         body = _confirmed_text(session, state, _options(state))
+        if kind == "status" and _past_flagged(state, booked_start(session)):
+            body = _past_text(booked_start(session))
         context["booking"] = {key: state["booking"][key] for key in (
             "status", "run_id", "operation_ref", "event_id", "verified_at")}
         if (kind == "status" and state.get("reason") in (

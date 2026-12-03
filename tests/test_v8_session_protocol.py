@@ -217,6 +217,21 @@ class SessionProtocolTests(unittest.TestCase):
             self.assertIsNotNone(plan(kind)["expires_at"])
             self.assertTrue(all(action["expires_at"] is not None for action in plan(kind)["actions"]))
 
+    def test_status_of_a_past_booking_says_it_already_happened_only_when_frozen_in_state(self):
+        from scripts.v8_session_protocol import booked_start, past_marker
+        session = booked_snapshot()
+        session["state"]["status_event_digest"] = "4" * 64
+        before = plan("status", session)["payload"]["text"]["body"]
+        self.assertIn("Agendamento confirmado para", before)
+        start = booked_start(session)
+        session["state"]["booking_past_notice"] = past_marker(start + timedelta(hours=1))
+        self.assertEqual(plan("status", session)["payload"]["text"]["body"], before)
+        session["state"]["booking_past_notice"] = past_marker(start)
+        after = plan("status", session)["payload"]["text"]["body"]
+        self.assertIn("já foi realizada", after)
+        self.assertNotIn("confirmado", after)
+        self.assertEqual(plan("confirmed", session)["payload"]["text"]["body"], before)
+
     def test_access_blocked_status_is_honest_and_part_of_message_identity(self):
         for phase in ("NEEDS_OFFER", "APPROVED"):
             session = snapshot(phase)
