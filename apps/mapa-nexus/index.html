@@ -27,7 +27,13 @@ body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px
   background:radial-gradient(120% 90% at 50% 40%,#111a30 0%,var(--bg) 70%);border:1px solid var(--line);margin-block:12px;touch-action:none}
 svg{display:block;width:100%;height:100%;cursor:grab}
 svg:active{cursor:grabbing}
-header{position:absolute;left:14px;top:12px;z-index:3;pointer-events:none;max-width:60%}
+#top{position:absolute;left:14px;right:14px;top:12px;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+header{max-width:calc(100% - 130px)}
+#cmd{pointer-events:auto;display:flex;gap:6px;width:min(460px,100%)}
+#cmdin{flex:1;min-width:0;font:inherit;font-size:16px;color:var(--fg);background:rgba(17,24,39,.92);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#cmdin::placeholder{color:var(--muted);font-size:13px}
+#cmdin:focus-visible,#cmd button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#cmd button{font:inherit;color:var(--bg);background:var(--c-atend);border:0;border-radius:8px;padding:0 14px;font-weight:600;cursor:pointer}
 h1{font-family:var(--display);font-size:20px;margin:0;letter-spacing:.2px;text-wrap:balance}
 header p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
 #legend{position:absolute;left:14px;bottom:12px;z-index:3;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 28px)}
@@ -59,7 +65,6 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
   #app{flex-direction:column;height:auto;min-height:100%}
   #stage{height:68vh;flex:none}
   aside{width:auto;margin-top:0}
-  header{max-width:75%}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -69,10 +74,16 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 <script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
 <div id="app">
   <div id="stage">
-    <header>
-      <h1>Mapa do NEXUS V8</h1>
-      <p>Arraste os astros, use o zoom e toque num nó para ver o que ele é e como se liga aos outros.</p>
-    </header>
+    <div id="top">
+      <header>
+        <h1>Mapa do NEXUS V8</h1>
+        <p>Arraste os astros, use o zoom e toque num nó para ver o que ele é.</p>
+      </header>
+      <form id="cmd" autocomplete="off">
+        <input id="cmdin" type="text" enterkeyhint="go" placeholder="Comando: ir NIA · grupo agenda · pendentes · ajuda" aria-label="Campo de comandos">
+        <button type="submit">Ir</button>
+      </form>
+    </div>
     <button id="reset" type="button">Recentralizar</button>
     <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
     <div id="legend"></div>
@@ -240,10 +251,51 @@ svg.on('click',()=>{pinned=null;apply();});
 const legend=d3.select('#legend');
 Object.entries(GROUPS).forEach(([k,g])=>{
   legend.append('button').attr('type','button').attr('aria-pressed','false')
+    .attr('data-k',k)
     .html(`<i class="dot" style="background:${g.color}"></i>${g.name}`)
-    .on('click',function(){filter=filter===k?null:k;
-      legend.selectAll('button').attr('aria-pressed','false');if(filter)this.setAttribute('aria-pressed','true');apply();});
+    .on('click',function(){setFilter(filter===k?null:k);});
 });
+function setFilter(k){filter=k;legend.selectAll('button').each(function(){this.setAttribute('aria-pressed',this.dataset.k===filter?'true':'false');});apply();}
+
+/* ---- campo de comandos: só navega pelo mapa, não envia ordens a nenhum sistema ---- */
+const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const PENDING=['pendente','não testado','correção em revisão','PR #314','autorizado'];
+const findNode=q=>{q=norm(q);if(!q)return null;return N.find(n=>norm(n.label)===q||n.id===q)||N.find(n=>norm(n.label).includes(q));};
+const findGroup=q=>{q=norm(q);if(!q)return null;return Object.keys(GROUPS).find(k=>k===q||norm(GROUPS[k].name).includes(q));};
+function say(html){pinned=null;node.classed('dim',false);link.classed('dim',false);elabel.classed('dim',false);panel.innerHTML=html;
+  panel.querySelectorAll('.conn[data-id]').forEach(b=>b.onclick=()=>goNode(b.dataset.id));
+  if(window.innerWidth<=760)panel.scrollIntoView({behavior:'smooth',block:'nearest'});}
+function goNode(id){const n=byId.get(id);pinned=id;apply();
+  const k=Math.max(1.2,d3.zoomTransform(svg.node()).k);
+  svg.transition().duration(500).call(zoom.transform,d3.zoomIdentity.translate(W/2-k*n.x,H/2-k*n.y).scale(k));}
+const btn=n=>`<button class="conn" type="button" data-id="${n.id}">${n.label}<small>${GROUPS[n.group].name} · ${n.state}</small></button>`;
+function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digitar</h2>
+ <p>Este campo só navega pelo mapa. Ele não envia ordem à NIA, à agenda nem a qualquer sistema.</p>
+ <button class="conn" type="button" disabled>ir NIA<small>abre e centraliza um nó (também vale só o nome)</small></button>
+ <button class="conn" type="button" disabled>grupo agenda<small>isola um grupo de cor</small></button>
+ <button class="conn" type="button" disabled>pendentes<small>lista o que ainda falta ou não foi testado</small></button>
+ <button class="conn" type="button" disabled>lista<small>todos os nós, por grupo</small></button>
+ <button class="conn" type="button" disabled>zoom + · zoom -<small>aproxima ou afasta</small></button>
+ <button class="conn" type="button" disabled>limpar<small>tira filtros e seleção</small></button>`);}
+function run(text){
+  const t=norm(text);if(!t)return;
+  const parts=t.split(/\s+/),verb=parts[0],arg=parts.slice(1).join(' ');
+  if(['ajuda','help','?','comandos'].includes(verb))return help();
+  if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit();}
+  if(verb==='zoom'){svg.transition().duration(250).call(zoom.scaleBy,(arg==='-'||arg==='menos')?.7:1.4);return;}
+  if(verb==='pendentes'||verb==='pendente'){const l=N.filter(n=>PENDING.includes(n.state));
+    return say(`<span class="chip">Pendentes</span><h2>${l.length} itens a resolver</h2>${l.map(btn).join('')}`);}
+  if(verb==='lista'){return say(`<span class="chip">Todos os nós</span><h2>${N.length} nós</h2>`+
+    Object.keys(GROUPS).map(k=>`<h3>${GROUPS[k].name}</h3>${N.filter(n=>n.group===k).map(btn).join('')}`).join(''));}
+  if(verb==='grupo'||verb==='filtrar'){const g=findGroup(arg);
+    if(g){setFilter(g);return say(`<span class="chip">Grupo</span><h2>${GROUPS[g].name}</h2>${N.filter(n=>n.group===g).map(btn).join('')}`);}
+    return say(`<h2>Grupo não encontrado</h2><p>Tente: atendimento, agenda, infraestrutura, qualidade ou segurança.</p>`);}
+  const q=['ir','abrir','ver','buscar','achar','foco'].includes(verb)?arg:t;
+  const n=findNode(q);if(n)return goNode(n.id);
+  const g=findGroup(q);if(g){setFilter(g);return;}
+  say(`<h2>Não entendi "${text.replace(/[<>&]/g,'')}"</h2><p>Digite <b>ajuda</b> para ver os comandos, ou o nome de um nó, como NIA ou Render.</p>`);
+}
+document.getElementById('cmd').addEventListener('submit',e=>{e.preventDefault();const i=document.getElementById('cmdin');run(i.value);i.value='';i.blur();});
 
 window.addEventListener('resize',()=>{W=stage.clientWidth;H=stage.clientHeight;placeCenters();
   sim.force('gx',d3.forceX(d=>center[d.group].cx).strength(.07)).force('gy',d3.forceY(d=>center[d.group].cy).strength(.07)).alpha(.4).restart();});
