@@ -14,9 +14,10 @@ VARIABLES
   slotOwner,  \* [Slots -> Patients \cup {"-"}] dono da reserva
   events,     \* [Slots -> 0..2] eventos criados no Calendar por horario
   replyTo,    \* conjunto de pares <<pacienteDono, pacienteDestino>> das respostas enviadas
-  seen        \* [Patients -> BOOLEAN] mensagem ja processada (idempotencia)
+  seen,       \* [Patients -> BOOLEAN] mensagem ja processada (idempotencia)
+  taps        \* [Patients -> 0..2] toques assinados do paciente (selecionar, confirmar); opcao A
 
-Vars == <<att, phase, slotOf, slotOwner, events, replyTo, seen>>
+Vars == <<att, phase, slotOf, slotOwner, events, replyTo, seen, taps>>
 
 TypeOK ==
   /\ att \in [Patients -> 0..MaxAtt]
@@ -26,6 +27,7 @@ TypeOK ==
   /\ events \in [Slots -> 0..2]
   /\ replyTo \subseteq (Patients \X Patients)
   /\ seen \in [Patients -> BOOLEAN]
+  /\ taps \in [Patients -> 0..2]
 
 Init ==
   /\ att = [p \in Patients |-> 0]
@@ -35,6 +37,7 @@ Init ==
   /\ events = [s \in Slots |-> 0]
   /\ replyTo = {}
   /\ seen = [p \in Patients |-> FALSE]
+  /\ taps = [p \in Patients |-> 0]
 
 \* Mensagem nova de p: abre atendimento se nao houver ativo; reabre depois de PAST.
 Msg(p) ==
@@ -49,20 +52,27 @@ Msg(p) ==
         /\ UNCHANGED <<slotOwner, events>>
   /\ replyTo' = replyTo \cup {<<p, p>>}
   /\ seen' = [seen EXCEPT ![p] = TRUE]
+  /\ taps' = [taps EXCEPT ![p] = 0]
 
 \* Reentrega da mesma mensagem: idempotente, nao muda atendimento.
 Redeliver(p) ==
   /\ seen[p]
   /\ replyTo' = replyTo \cup {<<p, p>>}
-  /\ UNCHANGED <<att, phase, slotOf, slotOwner, events, seen>>
+  /\ UNCHANGED <<att, phase, slotOf, slotOwner, events, seen, taps>>
+
+\* Dois toques assinados do paciente (selecionar e confirmar); nao ha toque do profissional.
+Tap(p) ==
+  /\ phase[p] = "OPEN" /\ taps[p] < 2
+  /\ taps' = [taps EXCEPT ![p] = @ + 1]
+  /\ UNCHANGED <<att, phase, slotOf, slotOwner, events, replyTo, seen>>
 
 \* Paciente escolhe e confirma horario livre: reserva atomica.
 Claim(p, s) ==
-  /\ phase[p] = "OPEN" /\ slotOwner[s] = "-"
+  /\ phase[p] = "OPEN" /\ taps[p] = 2 /\ slotOwner[s] = "-"
   /\ phase' = [phase EXCEPT ![p] = "BOOKING"]
   /\ slotOf' = [slotOf EXCEPT ![p] = s]
   /\ slotOwner' = [slotOwner EXCEPT ![s] = p]
-  /\ UNCHANGED <<att, events, replyTo, seen>>
+  /\ UNCHANGED <<att, events, replyTo, seen, taps>>
 
 \* Calendar cria o evento; um retry pode repetir a chamada, mas o evento e unico (idempotente por reserva).
 CalendarWrite(p) ==
@@ -71,7 +81,7 @@ CalendarWrite(p) ==
      /\ events' = [events EXCEPT ![s] = IF @ = 0 THEN 1 ELSE @]
      /\ phase' = [phase EXCEPT ![p] = "BOOKED"]
   /\ replyTo' = replyTo \cup {<<p, p>>}
-  /\ UNCHANGED <<att, slotOf, slotOwner, seen>>
+  /\ UNCHANGED <<att, slotOf, slotOwner, seen, taps>>
 
 \* O horario passa; a reserva libera o horario para os outros.
 Pass(p) ==
@@ -80,7 +90,7 @@ Pass(p) ==
      /\ slotOwner' = [slotOwner EXCEPT ![s] = "-"]
      /\ events' = [events EXCEPT ![s] = 0]
   /\ phase' = [phase EXCEPT ![p] = "PAST"]
-  /\ UNCHANGED <<att, slotOf, replyTo, seen>>
+  /\ UNCHANGED <<att, slotOf, replyTo, seen, taps>>
 
 \* Paciente cancela antes da consulta; libera horario e evento.
 Cancel(p) ==
@@ -91,10 +101,10 @@ Cancel(p) ==
   /\ phase' = [phase EXCEPT ![p] = "NONE"]
   /\ slotOf' = [slotOf EXCEPT ![p] = "-"]
   /\ replyTo' = replyTo \cup {<<p, p>>}
-  /\ UNCHANGED <<att, seen>>
+  /\ UNCHANGED <<att, seen, taps>>
 
 Next == \E p \in Patients :
-  \/ Msg(p) \/ Redeliver(p) \/ CalendarWrite(p) \/ Pass(p) \/ Cancel(p)
+  \/ Msg(p) \/ Redeliver(p) \/ Tap(p) \/ CalendarWrite(p) \/ Pass(p) \/ Cancel(p)
   \/ \E s \in Slots : Claim(p, s)
 
 Spec == Init /\ [][Next]_Vars
@@ -118,4 +128,6 @@ EventHasOwner == \A s \in Slots : events[s] = 1 => slotOwner[s] # "-"
 \* S6: consulta passada nao mantem horario ocupado.
 PastReleases == \A p \in Patients : phase[p] = "PAST" =>
      (slotOf[p] = "-" \/ slotOwner[slotOf[p]] # p)
+\* S7 (opcao A): toda reserva exige os dois toques assinados do proprio paciente.
+BookingNeedsTwoTaps == \A p \in Patients : phase[p] \in {"BOOKING","BOOKED"} => taps[p] = 2
 =============================================================================

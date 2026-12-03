@@ -8,6 +8,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 import re
 
 
@@ -30,11 +31,31 @@ def _digest(value):
     return type(value) is str and _DIGEST.fullmatch(value) is not None
 
 
+def multi_patient():
+    return os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES'
+
+
 def _solo_identity(snapshot):
-    """Two explicit roles for the single existing, authorized test recipient."""
+    """Solo test identity, or (multi-patient mode) any well-formed patient/professional pair."""
     patient, professional = snapshot.get('patient_sender'), snapshot.get('professional_sender')
-    return (type(patient) is str and type(professional) is str
-            and patient == professional == _SOLO_PATIENT)
+    if type(patient) is not str or type(professional) is not str:
+        return False
+    if multi_patient():
+        return (re.fullmatch(r'[1-9][0-9]{9,14}', patient) is not None
+                and re.fullmatch(r'[1-9][0-9]{9,14}', professional) is not None)
+    return patient == professional == _SOLO_PATIENT
+
+
+def direct_booking(snapshot):
+    """Owner decision 03/12 (option A): in multi-patient mode, with a professional number that is
+    not the patient's, two distinct patient taps authorize the booking; there is no professional tap."""
+    return (multi_patient() and type(snapshot.get('patient_sender')) is str
+            and snapshot.get('patient_sender') != snapshot.get('professional_sender'))
+
+
+def direct_digest(confirmation_event_digest):
+    """Derived, non-event marker that stands in the third proof slot of a direct booking."""
+    return hashlib.sha256(b'v8-direct-booking\0' + confirmation_event_digest.encode()).hexdigest()
 
 
 def _new_renewal_event(state, event_digest):
@@ -207,6 +228,9 @@ def action_transition(snapshot, *, role, action, event_digest, choice=None,
             raise PermissionError('The professional review window has ended')
         state.update(confirmation_event_digest=event_digest,
                      professional_expires_at=deadline.isoformat())
+        if direct_booking(snapshot):
+            state.update(professional_event_digest=direct_digest(event_digest), professional_decision='APPROVE')
+            return _result(snapshot, 'APPROVED', state)
         return _result(snapshot, 'AWAITING_PROFESSIONAL', state)
     if (role == 'PATIENT' and action == 'CHANGE' and phase == 'SELECTED'
             or role == 'PROFESSIONAL_TEST' and action == 'CHANGE' and phase == 'AWAITING_PROFESSIONAL'):
