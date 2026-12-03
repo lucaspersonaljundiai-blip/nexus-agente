@@ -151,7 +151,7 @@ const N=[
  {id:'duplo',label:'Clique duplo',group:'agenda',kind:'moon',info:'Dois toques no mesmo botão não geram duas ações. Comprovado por testes automáticos.',state:'comprovado'},
  {id:'render',label:'Render',group:'infra',kind:'sun',info:'Hospedagem dos serviços. O receptor e o worker rodam aqui, cada um em seu serviço.',state:'no ar'},
  {id:'worker',label:'Worker',group:'infra',kind:'planet',info:'Processa as mensagens recebidas, planeja e envia as respostas. Serviço pago, sempre ligado.',state:'sempre ligado'},
- {id:'postgres',label:'PostgreSQL',group:'infra',kind:'planet',info:'Banco de dados. Fechado para acesso externo; só se consulta por leitura, pelo terminal do worker.',state:'fechado'},
+ {id:'postgres',label:'PostgreSQL',color:'#3f6bff',group:'infra',kind:'planet',info:'Banco de dados. Fechado para acesso externo; só se consulta por leitura, pelo terminal do worker.',state:'fechado'},
  {id:'loop',label:'Loop de engenharia',group:'qual',kind:'sun',info:'Ciclo: ler, definir critério, agir pouco, medir, verificar no ambiente e registrar. Uma tarefa por sessão.',state:'em uso'},
  {id:'ci',label:'CI (contract, native-postgres)',group:'qual',kind:'planet',info:'Dois checks que barram qualquer mudança que quebre o contrato ou o banco nativo.',state:'verde'},
  {id:'testes',label:'Testes de regressão',group:'qual',kind:'planet',info:'Travam o que já foi resolvido, como a NIA responder qualquer mensagem.',state:'verde'},
@@ -221,6 +221,7 @@ drawSky();
 const root=svg.append('g');
 const orbitG=root.append('g'), linkG=root.append('g'), partG=root.append('g'), labelG=root.append('g'), nodeG=root.append('g');
 
+const colOf=n=>n.color||GROUPS[n.group].color;
 const suns=N.filter(n=>n.kind==='sun');
 function placeCenters(){
   /* A NIA é o sol central, fixa no meio; as outras quatro áreas giram em volta dela. */
@@ -256,7 +257,7 @@ const node=nodeG.selectAll('g').data(N).join('g').attr('class','node').attr('tab
   .attr('role','button').attr('aria-label',d=>d.label);
 node.append('circle').attr('r',d=>rad(d)+(d.id==='nia'?8:4)).attr('fill','none').attr('stroke',d=>OK.includes(d.state)?'#3ddc84':'#ffb020')
   .attr('stroke-width',1.4).attr('stroke-opacity',.85).attr('stroke-dasharray',d=>OK.includes(d.state)?null:'3 3');
-node.append('circle').attr('class','body').attr('r',d=>rad(d)).attr('fill',d=>d.id==='nia'?'#02030a':GROUPS[d.group].color)
+node.append('circle').attr('class','body').attr('r',d=>rad(d)).attr('fill',d=>d.id==='nia'?'#02030a':colOf(d))
   .attr('fill-opacity',d=>d.kind==='sun'?.95:.82).attr('filter',d=>d.kind==='moon'?null:'url(#glow)');
 node.each(function(d,i){const g=d3.select(this),r=rad(d),col=()=>GROUPS[d.group].color;
   if(d.id==='nia'){
@@ -306,7 +307,7 @@ function startOrbit(){
     t.arr.forEach((n,i)=>{const h=((i+1)*.6180339+gi*.37)%1;n.r=r;n.inc=inc;n.e=(t.pa.id==='nia'?.12:.06)+h*(t.pa.id==='nia'?.26:.22);n.w=((i+2)*2.399963+gi)%(2*Math.PI);
       n.om=(t.pa.id==='nia'&&t.f===.32?1:dir)*.16*Math.pow(.15*k/r,1.5);n.th0=i/t.arr.length*2*Math.PI+(gi++)*.7;ringData.push({n,pa:t.pa,a:r,e:n.e,w:n.w,inc});});});
   const rr=orbitG.selectAll('circle.ring').data([]).join('circle');
-  window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>GROUPS[d.pa.group].color).attr('stroke-opacity',.3).attr('stroke-dasharray','2 6').attr('display','none');
+  window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',.3).attr('stroke-dasharray','2 6').attr('display','none');
   window.__rings=rr;orbit.attr('display','none');
   updateOrbits();tick();setTimeout(()=>fit(500),50);}
 function updateOrbits(){N.forEach(n=>{if(n.__drag||(n.kind==='sun'&&!PARENT[n.id]))return;const sn=par(n),M=n.th0+n.om*T,e=n.e||0;let E=M;for(let i=0;i<5;i++)E-=(E-e*Math.sin(E)-M)/(1-e*Math.cos(E));
@@ -408,8 +409,8 @@ function setFilter(k){filter=k;legend.selectAll('button').each(function(){this.s
 
 /* ---- cor por estado, blocos, linha do tempo e 3D ---- */
 const stCol=d=>OK.includes(d.state)?'#3ddc84':'#ffb020';
-function recolor(){node.select('circle.body').attr('fill',d=>d.id==='nia'?'#02030a':colorMode==='estado'?stCol(d):GROUPS[d.group].color);
-  part.attr('fill',d=>colorMode==='estado'?stCol(d.source):GROUPS[d.source.group].color);
+function recolor(){node.select('circle.body').attr('fill',d=>d.id==='nia'?'#02030a':colorMode==='estado'?stCol(d):colOf(d));
+  part.attr('fill',d=>colorMode==='estado'?stCol(d.source):colOf(d.source));
   const b=document.getElementById('colorBtn');b.textContent='Cor: por '+(colorMode==='estado'?'estado':'área');b.setAttribute('aria-pressed',colorMode==='estado');}
 function setColor(m){colorMode=m;recolor();
   if(m==='estado')say(`<span class="chip">Cor por estado</span><h2>Verde ou âmbar</h2><p>Verde: funcionando ou comprovado. Âmbar: falta algo, em revisão ou não testado.</p><p class="hint">${N.filter(n=>OK.includes(n.state)).length} verdes e ${N.filter(n=>!OK.includes(n.state)).length} âmbar.</p>`);}
@@ -711,7 +712,7 @@ let colored=false;
 function frame(ts){
   T=ts/1000;tilt+=((use3d?1:0)-tilt)*.08;if(Math.abs((use3d?1:0)-tilt)<.002)tilt=use3d?1:0;if(orbiting){updateOrbits();tick();}
   if(use3d){if(performance.now()-lastDrag>2500)yaw+=.0035;tick();}
-  if(!colored&&L[0].source.group){part.attr('fill',d=>GROUPS[d.source.group].color);colored=true;}
+  if(!colored&&L[0].source.group){part.attr('fill',d=>colOf(d.source));colored=true;}
   if(colored){part.attr('cx',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[0]).attr('cy',(d,i)=>qpt(d,((ts/5000)+i*0.137)%1)[1]).attr('opacity',d=>d.__dim?0.05:.9);}
   requestAnimationFrame(frame);
 }
