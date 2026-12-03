@@ -32,6 +32,12 @@ DONO_WHATSAPP = "".join(c for c in _env("DONO_WHATSAPP") if c.isdigit())
 ANTHROPIC_API_KEY = _env("ANTHROPIC_API_KEY")
 MODELO = _env("MODELO", "claude-sonnet-5-5")
 
+# --- Controle de gastos da IA (US$) ---
+PRECO_ENTRADA_MTOK = float(_env("PRECO_ENTRADA_MTOK", "2"))   # Sonnet 5.5
+PRECO_SAIDA_MTOK = float(_env("PRECO_SAIDA_MTOK", "10"))
+SALDO_INICIAL_USD = float(_env("SALDO_INICIAL_USD", "15"))
+ALERTA_SALDO_USD = float(_env("ALERTA_SALDO_USD", "1"))
+
 # --- Outros ---
 DB_PATH = _env("DB_PATH", str(RAIZ / "bot.db"))
 PAINEL_SENHA = _env("PAINEL_SENHA")

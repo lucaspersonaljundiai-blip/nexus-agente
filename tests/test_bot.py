@@ -204,3 +204,21 @@ def test_modo_360dialog_exige_token(monkeypatch, cliente_http):
     assert c.post("/webhook", content=corpo, headers={"X-Webhook-Token": "tok"}).status_code == 200
     assert enviados[-1] == ("5511988887777", "eco: oi")
     assert whatsapp._url().startswith("https://waba-v2.360dialog.io") and "D360-API-KEY" in whatsapp._headers()
+
+
+@pytest.mark.asyncio
+async def test_alerta_saldo(monkeypatch):
+    avisos = []
+    async def fake_enviar(para, texto):
+        avisos.append(texto)
+    monkeypatch.setattr(whatsapp, "enviar_texto", fake_enviar)
+    db.definir_estado("saldo_base", "1.5")
+    db.definir_estado("saldo_desde", "0")
+    db.definir_estado("alerta_enviado", "0")
+    import time as _t
+    db.definir_estado("saldo_desde", str(_t.time()))
+    r = SimpleNamespace(usage=SimpleNamespace(input_tokens=200_000, output_tokens=10_000,
+                                              cache_creation_input_tokens=0, cache_read_input_tokens=0))
+    await ia._contabilizar(r)   # 0.4 + 0.1 = 0.5 -> saldo 1.0 -> alerta
+    await ia._contabilizar(r)   # não repete
+    assert len(avisos) == 1 and "acabando" in avisos[0]

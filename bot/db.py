@@ -40,6 +40,11 @@ CREATE TABLE IF NOT EXISTS agendamentos (
     evento_id TEXT,
     criado_em REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS gastos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    entrada INTEGER, saida INTEGER, usd REAL, criado_em REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT);
 CREATE TABLE IF NOT EXISTS chamados (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     telefone TEXT NOT NULL,
@@ -150,3 +155,27 @@ def pausados() -> list[dict]:
         return [dict(l) for l in con.execute(
             "SELECT * FROM contatos WHERE pausado_ate > ? ORDER BY pausado_ate", (time.time(),)
         ).fetchall()]
+
+
+def registrar_gasto(entrada: int, saida: int, usd: float):
+    with conexao() as con:
+        con.execute("INSERT INTO gastos(entrada, saida, usd, criado_em) VALUES (?,?,?,?)",
+                    (entrada, saida, usd, time.time()))
+
+
+def gasto_total(desde: float = 0) -> float:
+    with conexao() as con:
+        l = con.execute("SELECT COALESCE(SUM(usd),0) AS t FROM gastos WHERE criado_em >= ?", (desde,)).fetchone()
+    return float(l["t"])
+
+
+def estado(chave: str, padrao: str | None = None) -> str | None:
+    with conexao() as con:
+        l = con.execute("SELECT valor FROM estado WHERE chave=?", (chave,)).fetchone()
+    return l["valor"] if l else padrao
+
+
+def definir_estado(chave: str, valor: str):
+    with conexao() as con:
+        con.execute("INSERT INTO estado(chave, valor) VALUES (?,?) "
+                    "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor", (chave, valor))

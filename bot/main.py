@@ -163,6 +163,11 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}h2{{margin-top:
 <h1>{html.escape(config.ESTUDIO.get('nome_estudio', ''))}</h1>
 {_tabela("Interessados em matrícula", db.listar("interessados"), ["criado_em", "nome", "plano", "observacao", "telefone"])}
 {_tabela("Pediram atendente", db.listar("chamados"), ["criado_em", "motivo", "telefone"])}
+<h2>Gastos da IA</h2>
+<p>Gasto estimado total: <b>US$ {db.gasto_total():.4f}</b> · Saldo estimado: <b>US$ {ia.saldo_estimado():.2f}</b>
+(aviso no WhatsApp quando chegar a US$ {config.ALERTA_SALDO_USD:.2f})</p>
+<form method="post" action="/painel/saldo">Saldo atual no console (US$): <input name="saldo" size="6">
+<button>Atualizar saldo</button></form>
 <h2>Lara pausada para</h2>
 <p>Quando você responde um cliente pelo app, a Lara fica quieta com ele por algumas horas.</p>
 <table><tr><th>telefone</th><th>nome</th><th>até</th><th></th></tr>
@@ -172,6 +177,18 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}h2{{margin-top:
          for p in db.pausados()) or '<tr><td colspan="4">Ninguém</td></tr>'}
 </table>
 </html>"""
+
+
+@app.post("/painel/saldo", dependencies=[Depends(_autenticar)])
+async def painel_saldo(request: Request):
+    form = await request.body()
+    from urllib.parse import parse_qs
+    valor = parse_qs(form.decode()).get("saldo", ["0"])[0].replace(",", ".")
+    import time as _t
+    db.definir_estado("saldo_base", str(float(valor)))
+    db.definir_estado("saldo_desde", str(_t.time()))
+    db.definir_estado("alerta_enviado", "0")
+    return RedirectResponse("/painel", status_code=303)
 
 
 @app.post("/painel/voltar/{telefone}", dependencies=[Depends(_autenticar)])

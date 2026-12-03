@@ -165,6 +165,29 @@ async def executar_ferramenta(nome: str, args: dict, telefone: str) -> str:
         return f"Erro ao executar ({type(e).__name__}). Peça desculpas e diga que o professor vai responder."
 
 
+def saldo_estimado() -> float:
+    base = float(db.estado("saldo_base", str(config.SALDO_INICIAL_USD)))
+    desde = float(db.estado("saldo_desde", "0"))
+    return base - db.gasto_total(desde)
+
+
+async def _contabilizar(r):
+    u = getattr(r, "usage", None)
+    if not u:
+        return
+    ent = (getattr(u, "input_tokens", 0) or 0) + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+    lido = getattr(u, "cache_read_input_tokens", 0) or 0
+    sai = getattr(u, "output_tokens", 0) or 0
+    usd = (ent * config.PRECO_ENTRADA_MTOK + lido * config.PRECO_ENTRADA_MTOK * 0.1
+           + sai * config.PRECO_SAIDA_MTOK) / 1_000_000
+    db.registrar_gasto(ent + lido, sai, usd)
+    saldo = saldo_estimado()
+    if saldo <= config.ALERTA_SALDO_USD and db.estado("alerta_enviado") != "1":
+        db.definir_estado("alerta_enviado", "1")
+        await _avisar_dono(f"⚠️ Créditos da IA da Lara acabando: saldo estimado US$ {saldo:.2f}. "
+                           "Confira em platform.claude.com (Faturamento).")
+
+
 async def responder(telefone: str, texto_cliente: str, nome_perfil: str | None = None) -> str:
     """Gera a resposta para a mensagem do cliente, usando ferramentas se precisar."""
     db.salvar_mensagem(telefone, "user", texto_cliente)
@@ -179,6 +202,7 @@ async def responder(telefone: str, texto_cliente: str, nome_perfil: str | None =
             tools=FERRAMENTAS,
             messages=mensagens,
         )
+        await _contabilizar(r)
         textos = [b.text for b in r.content if b.type == "text"]
         if r.stop_reason != "tool_use":
             resposta = "\n".join(textos).strip()
