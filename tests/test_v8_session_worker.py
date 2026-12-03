@@ -319,6 +319,18 @@ class WorkerTest(unittest.TestCase):
         self.new_worker().tick()
         self.assertEqual(len(self.transport.calls),calls+5)
 
+    def test_cancel_and_reschedule_unavailable_are_not_silent_or_receipts(self):
+        self.pending(); self.add(action='APPROVE',kind='professional_review'); self.worker.tick()
+        original=deepcopy(self.store.view['state']['booking'])
+        for text, expected in [('Quero cancelar uma consulta','cancelamento'),
+                               ('Preciso remarcar a consulta','alteração')]:
+            self.add(text=text); self.worker.tick()
+            body=self.transport.calls[-1][1]['text']['body']
+            self.assertIn(expected,body)
+            self.assertNotIn('Agendamento confirmado',body)
+            self.assertEqual(self.store.view['state']['booking'],original)
+        self.assertEqual(len(self.calendar.books),1)
+
     def test_clarification_survives_restart_without_starting_booking(self):
         self.add(text='E aí')
         self.worker._input(self.store.inputs[-1])
