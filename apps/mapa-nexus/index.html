@@ -184,13 +184,14 @@ const D0=new Date(2026,10,19);
 const dlab=i=>{const d=new Date(D0.getTime()+i*864e5);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');};
 let curDay=14, use3d=false, yaw=0, colorMode='area';
 const collapsed=new Set();
-const PARENT={anthropic:'nia',whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',worker:'render'};
+const PARENT={receptor:'whatsapp',t10:'calendar',ci:'github',issue:'github',monitor:'github',anthropic:'nia',whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',worker:'render'};
 const INTEG=new Set(['anthropic','whatsapp','calendar','postgres','render','github']);
 const R={sun:26,planet:14,moon:9};
 const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','teste','fechado','em uso','desligadas','decide'];
 const deg=id=>L.filter(l=>(l.source.id||l.source)===id||(l.target.id||l.target)===id).length;
-const rad=d=>d.id==='nia'?50:d.kind==='sun'?18:d.kind==='planet'?7.5+Math.min(4,deg(d.id)*.5):4.5+Math.min(3,deg(d.id)*.45);
-const fs=d=>d.id==='nia'?20:d.kind==='sun'?13:d.kind==='planet'?10.5:9.5;
+const isStar=d=>d.id!=='nia'&&(d.kind==='sun'||INTEG.has(d.id));
+const rad=d=>d.id==='nia'?52:isStar(d)?28:d.kind==='planet'?12.5+Math.min(3,deg(d.id)*.3):6.5+Math.min(2,deg(d.id)*.3);
+const fs=d=>d.id==='nia'?20:isStar(d)?13:d.kind==='planet'?10.5:9.5;
 const svg=d3.select('#svg'), stage=document.getElementById('view'), panel=document.getElementById('panel');
 let W=stage.clientWidth,H=stage.clientHeight;
 const VW=()=>W<700?900:W,VH=()=>W<700?Math.min(1300,Math.max(900,900*H/Math.max(W,1))):H;
@@ -263,7 +264,7 @@ function startOrbit(){
   N.forEach(n=>{if(PARENT[n.id]){n.fx=null;n.fy=null;}});
   ringData.length=0;const tiers=new Map();
   N.forEach(n=>{const pa=par(n);if(n===pa||(n.kind==='sun'&&!PARENT[n.id]))return;
-    let f;if(pa.id==='nia')f=INTEG.has(n.id)?.32:(n.kind==='moon'?.21:.16);else if(pa.id==='render')f=.075;else f=n.kind==='moon'?.15:.09;
+    let f;if(pa.id==='nia')f=INTEG.has(n.id)?.32:(n.kind==='moon'?.21:.16);else if(INTEG.has(pa.id))f=n.kind==='moon'?.115:.085;else f=n.kind==='moon'?.15:.09;
     const key=pa.id+'|'+f;if(!tiers.has(key))tiers.set(key,{pa,f,arr:[]});tiers.get(key).arr.push(n);});
   let gi=0;tiers.forEach(t=>{const r=t.f*k,dir=(t.f>=.14&&t.pa.id!=='nia')||t.f===.21?-1:1;ringData.push({pa:t.pa,r});
     t.arr.forEach((n,i)=>{n.r=r;n.om=(t.pa.id==='nia'&&t.f===.32?1:dir)*16/r;n.th0=i/t.arr.length*2*Math.PI+(gi++)*.7;});});
@@ -289,7 +290,7 @@ let curK=1;
 function labelsFor(k){curK=k;const small=W<700;
   elabel.attr('display',k<(small?1.25:.55)?'none':null);
   node.select('text').attr('font-size',d=>fs(d)*(small?Math.min(2.4,1/Math.max(k,.42)):1))
-    .attr('display',d=>!small||d.kind==='sun'||(k>.75&&d.kind==='planet')||k>1.3||d.id===pinned?null:'none');}
+    .attr('display',d=>!small||isStar(d)||d.id==='nia'||(k>.75&&d.kind==='planet')||k>1.3||d.id===pinned?null:'none');}
 const zoom=d3.zoom().scaleExtent([.3,4]).on('zoom',e=>{root.attr('transform',e.transform);labelsFor(e.transform.k);});
 svg.call(zoom).on('dblclick.zoom',null);
 function fit(ms){
