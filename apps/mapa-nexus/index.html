@@ -108,7 +108,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
       <div id="tools">
       <button id="reset" type="button">Recentralizar</button>
       <button id="layoutBtn" type="button">Layout: sistema solar</button>
-      <button id="colorBtn" type="button" aria-pressed="false">Cor: por área</button>
+      <button id="colorBtn" type="button" aria-pressed="false">Cor: por sistema</button>
       <button id="blocksBtn" type="button" aria-pressed="false">Blocos: abertos</button>
       <button id="d3Btn" type="button" aria-pressed="false">Modo 3D: desligado</button>
       <button id="pedBtn" type="button" hidden>Pedidos: 0</button>
@@ -189,6 +189,13 @@ let curDay=14, use3d=false, yaw=0, colorMode='area';
 const collapsed=new Set();
 const PARENT={receptor:'whatsapp',t10:'calendar',ci:'github',issue:'github',monitor:'github',anthropic:'nia',whatsapp:'nia',calendar:'nia',postgres:'nia',render:'nia',github:'nia',agenda:'nia',loop:'nia',seg:'nia',worker:'render'};
 const INTEG=new Set(['anthropic','whatsapp','calendar','postgres','render','github']);
+/* cada microssistema (estrela + planetas + luas) tem uma cor só dele */
+const SYS={nia:'#ffd23f',whatsapp:'#25d366',calendar:'#ff3fa4',postgres:'#3f6bff',render:'#19e3d3',github:'#f0f3f8',anthropic:'#e0703f',agenda:'#ff3b3b',loop:'#b6f23a',seg:'#9b6bff'};
+const GSUN={atend:'nia',agenda:'agenda',infra:'render',qual:'loop',gov:'seg'};
+Object.keys(GSUN).forEach(g=>{GROUPS[g].color=SYS[GSUN[g]];});
+const lighten=(h,t)=>{const v=parseInt(h.slice(1),16),f=c=>Math.round(c+(255-c)*t);return '#'+[f(v>>16&255),f(v>>8&255),f(v&255)].map(x=>x.toString(16).padStart(2,'0')).join('');};
+N.forEach(n=>{let id=n.id,guard=0;while(!SYS[id]&&PARENT[id]&&guard++<6)id=PARENT[id];if(!SYS[id])id=GSUN[n.group];
+  n.sys=id;n.color=n.kind==='moon'?lighten(SYS[id],.32):SYS[id];});
 const R={sun:26,planet:14,moon:9};
 const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','teste','fechado','em uso','desligadas','decide'];
 const deg=id=>L.filter(l=>(l.source.id||l.source)===id||(l.target.id||l.target)===id).length;
@@ -304,8 +311,8 @@ function startOrbit(){
     const key=pa.id+'|'+f;if(!tiers.has(key))tiers.set(key,{pa,f,arr:[]});tiers.get(key).arr.push(n);});
   N.forEach(n=>{if(n.kind==='sun'&&!PARENT[n.id])n.z=0;});
   let gi=0,ti=0;tiers.forEach(t=>{const r=t.f*k,dir=(t.f>=.14&&t.pa.id!=='nia')||t.f===.21?-1:1,inc=(t.pa.id==='nia'?.5:.85)*((ti++%2)?1:-1);t.inc=inc;
-    t.arr.forEach((n,i)=>{const h=((i+1)*.6180339+gi*.37)%1;n.r=r;n.inc=inc;n.e=(t.pa.id==='nia'?.12:.06)+h*(t.pa.id==='nia'?.26:.22);n.w=((i+2)*2.399963+gi)%(2*Math.PI);
-      n.om=(t.pa.id==='nia'&&t.f===.32?1:dir)*.16*Math.pow(.15*k/r,1.5);n.th0=i/t.arr.length*2*Math.PI+(gi++)*.7;ringData.push({n,pa:t.pa,a:r,e:n.e,w:n.w,inc});});});
+    t.arr.forEach((n,i)=>{const h=((i+1)*.6180339+gi*.37)%1,h2=((i+1)*.754877+gi*.53)%1,incN=(t.pa.id==='nia'?.12:.2)*(h2-.5)*2;n.r=r;n.inc=incN;n.e=(t.pa.id==='nia'?.12:.06)+h*(t.pa.id==='nia'?.26:.22);n.w=((i+2)*2.399963+gi)%(2*Math.PI);
+      n.om=(t.pa.id==='nia'&&t.f===.32?1:dir)*.16*Math.pow(.15*k/r,1.5);n.th0=i/t.arr.length*2*Math.PI+(gi++)*.7;ringData.push({n,pa:t.pa,a:r,e:n.e,w:n.w,inc:incN});});});
   const rr=orbitG.selectAll('circle.ring').data([]).join('circle');
   window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',.3).attr('stroke-dasharray','2 6').attr('display','none');
   window.__rings=rr;orbit.attr('display','none');
@@ -344,12 +351,12 @@ svg.call(zoom).on('dblclick.zoom',null);
 function fit(ms){
   /* enquadra tudo com a NIA exatamente no meio da tela */
   const c=byId.get('nia');
-  const vn=N.filter(n=>!n.__h);const R3=d3.max(vn,d=>Math.hypot(d.x-c.x,d.y-c.y,d.z||0))*1.02,hx=(use3d?R3:d3.max(vn,d=>Math.abs(d.px-c.px)))+70, hy=(use3d?R3:d3.max(vn,d=>Math.abs(d.py-c.py)))+55;
+  const vn=N.filter(n=>!n.__h);const R3=d3.max(vn,d=>Math.hypot(d.x-c.x,d.y-c.y,d.z||0))*.72,hx=(use3d?R3:d3.max(vn,d=>Math.abs(d.px-c.px)))+70, hy=(use3d?R3:d3.max(vn,d=>Math.abs(d.py-c.py)))+55;
   const k=Math.min(2,.95*Math.min(W/(2*hx),H/(2*hy)));
   const t=d3.zoomIdentity.translate(W/2-k*c.px,H/2-k*c.py).scale(k);
   svg.transition().duration(typeof ms==='number'?ms:500).call(zoom.transform,t);
 }
-document.getElementById('reset').onclick=()=>{if(use3d){yaw=.35;pitch=.3;roll=0;}fit();};
+document.getElementById('reset').onclick=()=>{if(use3d){yaw=.35;pitch=.85;roll=0;}fit();};
 
 node.call(d3.drag()
   .on('start',(e,d)=>{if(orbiting){d.__drag=true;return;}if(!e.active)sim.alphaTarget(.25).restart();d.fx=d.x;d.fy=d.y;})
@@ -411,7 +418,7 @@ function setFilter(k){filter=k;legend.selectAll('button').each(function(){this.s
 const stCol=d=>OK.includes(d.state)?'#3ddc84':'#ffb020';
 function recolor(){node.select('circle.body').attr('fill',d=>d.id==='nia'?'#02030a':colorMode==='estado'?stCol(d):colOf(d));
   part.attr('fill',d=>colorMode==='estado'?stCol(d.source):colOf(d.source));
-  const b=document.getElementById('colorBtn');b.textContent='Cor: por '+(colorMode==='estado'?'estado':'área');b.setAttribute('aria-pressed',colorMode==='estado');}
+  const b=document.getElementById('colorBtn');b.textContent='Cor: por '+(colorMode==='estado'?'estado':'sistema');b.setAttribute('aria-pressed',colorMode==='estado');}
 function setColor(m){colorMode=m;recolor();
   if(m==='estado')say(`<span class="chip">Cor por estado</span><h2>Verde ou âmbar</h2><p>Verde: funcionando ou comprovado. Âmbar: falta algo, em revisão ou não testado.</p><p class="hint">${N.filter(n=>OK.includes(n.state)).length} verdes e ${N.filter(n=>!OK.includes(n.state)).length} âmbar.</p>`);}
 function relabel(){node.select('text').text(d=>d.label+(d.kind==='sun'&&collapsed.has(d.group)?` (+${N.filter(n=>n.group===d.group&&n.kind!=='sun').length})`:''));}
@@ -435,7 +442,7 @@ function play(){if(playT){clearInterval(playT);playT=null;document.getElementByI
   playT=setInterval(()=>{if(curDay>=14){clearInterval(playT);playT=null;document.getElementById('tplay').textContent='▶ Linha do tempo';return;}setDay(curDay+1);},900);}
 document.getElementById('tplay').onclick=play;
 document.getElementById('trange').oninput=e=>{if(playT)play();setDay(+e.target.value,false);};
-function set3d(on){use3d=on;yaw=on?.35:0;pitch=on?.3:0;roll=0;const b=document.getElementById('d3Btn');b.textContent='Modo 3D: '+(on?'ligado':'desligado');b.setAttribute('aria-pressed',on);tick();setTimeout(()=>fit(400),50);}
+function set3d(on){use3d=on;yaw=on?.35:0;pitch=on?.85:0;roll=0;const b=document.getElementById('d3Btn');b.textContent='Modo 3D: '+(on?'ligado':'desligado');b.setAttribute('aria-pressed',on);tick();setTimeout(()=>fit(400),50);}
 document.getElementById('colorBtn').onclick=()=>setColor(colorMode==='area'?'estado':'area');
 document.getElementById('blocksBtn').onclick=()=>collapse('todos',collapsed.size===0);
 document.getElementById('d3Btn').onclick=()=>set3d(!use3d);
