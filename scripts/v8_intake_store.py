@@ -5,6 +5,8 @@ the receiver can append raw envelopes but cannot advance it. The owner verifies
 the complete signed conversation before promotion. Existing sessions, legacy
 lineage, offers, approvals, messages and bookings are never copied or reset.
 """
+import os
+import re
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import timedelta
@@ -213,6 +215,18 @@ class V8IntakeStore(V8SessionStore):
                     'WHERE intake_id=%s' + (' FOR UPDATE' if locked else ''), (intake_id,))
         return _snapshot_row(cur.fetchone())
 
+    def latest_for_sender(self, *, clinic_id, sender_digest, calendar_id):
+        """Newest still-open intake id of this exact sender (read-only); None if none."""
+        def read(cur):
+            _require(_ref(clinic_id) and _digest(sender_digest) and type(calendar_id) is str)
+            cur.execute('SELECT i.intake_id FROM nexus_v7_test.v8_intake_states i '
+                'WHERE (i.clinic_id,i.sender_digest,i.calendar_id)=(%s,%s,%s) AND i.expires_at>clock_timestamp() '
+                "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_sessions s WHERE s.fresh_intake_id=i.intake_id) "
+                'ORDER BY i.created_at DESC,i.intake_id DESC LIMIT 1', (clinic_id, sender_digest, calendar_id))
+            row = cur.fetchone()
+            return None if row is None else row[0]
+        return self._read(read)
+
     def snapshot(self, intake_id):
         return self._read(lambda cur: self._intake(cur, intake_id))
 
@@ -234,7 +248,7 @@ class V8IntakeStore(V8SessionStore):
             (intake_id, event_ref, event_kind, before, after, inbox, _json(data)))
 
     def prepare_once(self, intake_id, *, binding, request_ref, expires_at,
-                     self_review_approved, protocol_version=1):
+                     self_review_approved, protocol_version=1, opened_by_message_at=None):
         def action(cur):
             _require(_ref(intake_id) and _ref(request_ref), 'explicit_request_reference_required')
             _require(type(protocol_version) is int and protocol_version in (1, 2),
@@ -260,7 +274,15 @@ class V8IntakeStore(V8SessionStore):
             if cur.fetchone() is not None:
                 return {'status': 'CONFLICT'}, False
             at = self._now(cur)
-            _require(at < deadline <= at + timedelta(hours=24), 'intake_deadline_invalid')
+            created = at
+            if opened_by_message_at is not None:
+                # Multi-patient auto-open: the intake starts at the instant of the signed message that
+                # opened it, so that message itself is not older than the intake it began. Bounded to
+                # the last ten minutes of database time and never in the future.
+                _require(os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES', 'multi_patient_required')
+                created = _time(opened_by_message_at)
+                _require(at - timedelta(minutes=10) <= created <= at, 'opening_message_time_invalid')
+            _require(created < deadline <= created + timedelta(hours=24) and at < deadline, 'intake_deadline_invalid')
             scope = (binding['clinic_id'], binding['sender_digest'], binding['calendar_id'])
             cur.execute('SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states i '
                 'WHERE (i.clinic_id,i.sender_digest,i.calendar_id)=(%s,%s,%s) AND i.expires_at>%s '
@@ -290,7 +312,7 @@ class V8IntakeStore(V8SessionStore):
                 "AND b.status IN ('CLAIMED','UNKNOWN'))", (*scope, *scope, *scope, *scope))
             _require(cur.fetchone() == (False,), 'previous_effect_unreconciled')
             snapshot = dict(intake_id=intake_id, binding=binding, request_ref=request_ref,
-                created_at=_iso(at), expires_at=_iso(deadline), self_review_approved=True)
+                created_at=_iso(created), expires_at=_iso(deadline), self_review_approved=True)
             if protocol_version == 2:
                 snapshot['protocol_version'] = protocol_version
             state = initial_state(protocol_version=protocol_version)
@@ -300,7 +322,7 @@ class V8IntakeStore(V8SessionStore):
                 'self_review_approved,created_at,expires_at,revision,state_json,protocol_version) '
                 'VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s,TRUE,%s,%s,0,%s::jsonb,%s)',
                 (intake_id, binding['clinic_id'], binding['sender_digest'], binding['calendar_id'],
-                 _json(binding), _hash(_immutable(snapshot)), request_ref, at, deadline,
+                 _json(binding), _hash(_immutable(snapshot)), request_ref, created, deadline,
                  _json(state), protocol_version))
             self._event(cur, intake_id, 'prepared:' + _hash(request_ref), 'PREPARED', 0, 0,
                 dict(request_ref=request_ref, binding_hash=_hash(_immutable(snapshot)), state=state))
@@ -536,7 +558,8 @@ class V8IntakeStore(V8SessionStore):
         def read(cur):
             _require(type(provider_id) is str and _WAMID.fullmatch(provider_id) is not None
                 and clinic_id == CLINIC and _digest(sender_digest)
-                and phone_id == '1368227223044885', 'invalid_receipt_scope')
+                and (phone_id == '1368227223044885' or (os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES'
+                     and re.fullmatch(r'[0-9]{8,20}', phone_id) is not None)), 'invalid_receipt_scope')
             scope = (provider_id, clinic_id, sender_digest, phone_id)
             cur.execute("SELECT 'INTAKE',i.intake_id FROM nexus_v7_test.v8_intake_outbox o "
                 'JOIN nexus_v7_test.v8_intake_states i USING (intake_id) '

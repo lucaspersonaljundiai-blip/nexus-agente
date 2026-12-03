@@ -85,7 +85,8 @@ class SessionCoordinator:
         if (not value or value.get('self_review_approved') is not True
                 or (value.get('session_id'), value.get('clinic_id'), value.get('calendar_id'),
                     value.get('patient_sender'), value.get('professional_sender'), value.get('phone_id'))
-                != (self.session_id, b['clinic_id'], b['calendar_id'], b['sender'], b['sender'], b['phone_id'])):
+                != (self.session_id, b['clinic_id'], b['calendar_id'], b['sender'],
+                    b.get('professional_sender', b['sender']), b['phone_id'])):
             raise SessionHalted('SESSION_BINDING_UNAVAILABLE')
         return value
 
@@ -556,7 +557,11 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
     try:
-        worker = build_worker(dict(os.environ))
+        if os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
+            from .v8_multi_worker import build_multi_worker
+            worker = build_multi_worker(dict(os.environ))
+        else:
+            worker = build_worker(dict(os.environ))
         from psycopg import OperationalError, InterfaceError
     except Exception:
         print('V8_SESSION_CONFIGURATION_UNAVAILABLE', flush=True)

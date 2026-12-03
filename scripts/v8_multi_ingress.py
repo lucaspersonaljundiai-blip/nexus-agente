@@ -1,0 +1,123 @@
+"""Multi-patient V8 receiver: route each signed WhatsApp message to its sender's attendance.
+
+Only active when NEXUS_V8_MULTI_PATIENT=YES. The Meta signature is verified before any
+state is read; the sender is read only from the verified payload and then every existing
+check (inspect_incoming) runs for exactly that sender. A sender with no open attendance
+gets a new fresh intake automatically; a past booking never swallows a new message.
+"""
+import hmac
+import json
+from datetime import datetime, timedelta, timezone
+
+from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_webhook
+
+from .v8_session_protocol import booked_start, inspect_incoming, sender_digest
+
+_PAST_AFTER = timedelta(minutes=30)
+_INTAKE_TTL = timedelta(hours=23)
+
+
+def verified_sender(raw, signature, *, app_secret, clinic_id, phone_id):
+    """Sender of the single message/status in a correctly signed envelope; else PermissionError."""
+    try:
+        inspect_signed_webhook(raw, signature, app_secret=app_secret, clinic_phone_ids={clinic_id: phone_id})
+        value = json.loads(raw)['entry'][0]['changes'][0]['value']
+        messages, statuses = value.get('messages', []), value.get('statuses', [])
+        if len(messages) + len(statuses) != 1:
+            raise ValueError()
+        sender = messages[0].get('from') if messages else statuses[0].get('recipient_id')
+        if type(sender) is not str:
+            raise ValueError()
+        return sender
+    except Exception:
+        raise PermissionError('Authenticated single Meta event required') from None
+
+
+class V8MultiIngress:
+    def __init__(self, *, store, intake_store, base_binding, app_secret, digest_key,
+                 clock=lambda: datetime.now(timezone.utc)):
+        for obj, names in ((store, ('snapshot', 'enqueue_raw', 'latest_for_sender')),
+                           (intake_store, ('snapshot', 'enqueue_raw', 'latest_for_sender',
+                                           'prepare_once', 'receipt_route'))):
+            if any(not callable(getattr(obj, n, None)) for n in names):
+                raise PermissionError('Private multi-patient ingress dependencies required')
+        need = {'clinic_id', 'calendar_id', 'professional_id', 'unit_id', 'professional_sender', 'phone_id'}
+        if set(base_binding) != need:
+            raise PermissionError('Exact clinic binding required')
+        self.store, self.intake, self.base = store, intake_store, dict(base_binding)
+        self.secret, self.key, self.clock = app_secret, digest_key, clock
+
+    def _scope(self, digest):
+        return dict(clinic_id=self.base['clinic_id'], sender_digest=digest, calendar_id=self.base['calendar_id'])
+
+    def _active_session(self, digest):
+        sid = self.store.latest_for_sender(**self._scope(digest))
+        if sid is None:
+            return None
+        snap = self.store.snapshot(sid)
+        if snap is None or snap['phase'] == 'EXPIRED':
+            return None
+        if snap['phase'] == 'BOOKED':
+            try:
+                if booked_start(snap) + _PAST_AFTER <= self.clock():
+                    return None            # past consultation: a new message opens a new attendance
+            except Exception:
+                return sid
+        return sid
+
+    def _open_intake(self, sender, digest, opened_at):
+        now = self.clock()
+        intake_id = 'v8s-%s-%s' % (now.strftime('%Y%m%d%H%M%S'), digest[:12])
+        binding = dict(clinic_id=self.base['clinic_id'], calendar_id=self.base['calendar_id'],
+                       professional_id=self.base['professional_id'], unit_id=self.base['unit_id'],
+                       patient_sender=sender, professional_sender=self.base['professional_sender'],
+                       phone_id=self.base['phone_id'], sender_digest=digest)
+        r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,
+            expires_at=(now + _INTAKE_TTL).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
+            self_review_approved=True,
+            opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
+        if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
+            return None
+        return intake_id
+
+    def receive(self, raw, signature):
+        b = self.base
+        sender = verified_sender(raw, signature, app_secret=self.secret,
+                                 clinic_id=b['clinic_id'], phone_id=b['phone_id'])
+        event = inspect_incoming(raw, signature, app_secret=self.secret, digest_key=self.key,
+            clinic_id=b['clinic_id'], phone_id=b['phone_id'], sender=sender, now=self.clock())
+        digest = event['sender_digest']
+        if digest != sender_digest(digest_key=self.key, clinic_id=b['clinic_id'], sender=sender):
+            return 'DENIED'
+        if event['kind'] == 'STATUS':
+            route = self.intake.receipt_route(event['provider_event_id'], clinic_id=b['clinic_id'],
+                                              sender_digest=digest, phone_id=b['phone_id'])
+            if route is None:
+                return 'NOT_COMMITTED'
+            if route['kind'] not in ('INTAKE', 'SESSION'):
+                return 'DENIED'
+            store = self.intake if route['kind'] == 'INTAKE' else self.store
+            return store.enqueue_raw(route['id'], raw=raw, signature=signature,
+                                     event_digest=event['event_digest'])['status']
+        iid = self.intake.latest_for_sender(**self._scope(digest))
+        if iid is not None:
+            store, identity = self.intake, iid
+        else:
+            sid = self._active_session(digest)
+            if sid is not None:
+                store, identity = self.store, sid
+            else:
+                identity = self._open_intake(sender, digest, event['timestamp'])
+                if identity is None:
+                    return 'NOT_COMMITTED'
+                store = self.intake
+        snap = store.snapshot(identity)
+        field = 'intake_id' if store is self.intake else 'session_id'
+        if (snap is None or snap.get('self_review_approved') is not True
+                or (snap.get(field), snap.get('clinic_id'), snap.get('calendar_id'),
+                    snap.get('patient_sender'), snap.get('phone_id'))
+                != (identity, b['clinic_id'], b['calendar_id'], sender, b['phone_id'])
+                or not hmac.compare_digest(snap['sender_digest'], digest)):
+            return 'DENIED'
+        return store.enqueue_raw(identity, raw=raw, signature=signature,
+                                 event_digest=event['event_digest'])['status']

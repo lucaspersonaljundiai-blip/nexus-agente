@@ -33,7 +33,9 @@ class StateMachineContract(unittest.TestCase):
 
     def test_approval_only_from_awaiting_professional(self):
         into = {s for s, d in S._NEXT.items() if 'APPROVED' in d}
-        self.assertEqual(into, {'AWAITING_PROFESSIONAL'})
+        # Owner option A (03/12): SELECTED -> APPROVED exists only for direct booking in
+        # multi-patient mode; the store requires the flag and the derived marker (test_v8_direct_booking).
+        self.assertEqual(into, {'AWAITING_PROFESSIONAL', 'SELECTED'})
 
     def test_every_phase_can_reach_a_terminal(self):
         for start in S.PHASES:
