@@ -37,10 +37,14 @@ def _now():
 
 
 def valores_ligar(horas, sessao, agora):
-    if type(horas) not in (int, float) or not 0 < horas <= MAX_HOURS:
+    if horas is None:
+        ate = 'SEM_PRAZO'
+    elif type(horas) not in (int, float) or not 0 < horas <= MAX_HOURS:
         raise Recusado('janela invalida: de 0 a %d horas' % MAX_HOURS)
+    else:
+        ate = (agora + timedelta(hours=horas)).strftime('%Y-%m-%dT%H:%M:%S+00:00')
     vals = {'NEXUS_V8_NATIVE_SCHEMA_READY': 'YES',
-            'NEXUS_V8_NATIVE_AUTHORITY_UNTIL': (agora + timedelta(hours=horas)).strftime('%Y-%m-%dT%H:%M:%S+00:00'),
+            'NEXUS_V8_NATIVE_AUTHORITY_UNTIL': ate,
             'NEXUS_V8_BOOKING_CHANGES_ENABLED': 'YES', 'NEXUS_V8_NATIVE_CANCEL_APPROVED': 'YES',
             'NEXUS_V8_NATIVE_RESCHEDULE_APPROVED': 'YES'}
     if sessao:
@@ -87,7 +91,8 @@ def estado(key, call=_call, agora=None):
             if e.get('key') in KEYS:
                 env[e['key']] = e.get('value')
         try:
-            ate = datetime.fromisoformat(env.get('NEXUS_V8_NATIVE_AUTHORITY_UNTIL', EXPIRED))
+            raw = env.get('NEXUS_V8_NATIVE_AUTHORITY_UNTIL', EXPIRED)
+            ate = datetime.max.replace(tzinfo=timezone.utc) if raw == 'SEM_PRAZO' else datetime.fromisoformat(raw)
         except ValueError:
             ate = datetime.fromisoformat(EXPIRED)
         on = (ate > agora and env.get('NEXUS_V8_BOOKING_CHANGES_ENABLED') == 'YES'

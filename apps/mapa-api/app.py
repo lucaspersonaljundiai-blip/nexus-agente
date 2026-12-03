@@ -105,7 +105,7 @@ def _teste(environ, start_response, path):
         if path == '/teste/parar':
             return _reply(start_response, '200 OK', teste_ao_vivo.parar(key))
         return _reply(start_response, '200 OK', teste_ao_vivo.ligar(
-            body.get('horas', 6), key, os.environ.get('MAPA_TEST_SESSION') or None))
+            (None if body.get('sem_prazo') else body.get('horas', 6)), key, os.environ.get('MAPA_TEST_SESSION') or None))
     except teste_ao_vivo.Recusado as e:
         return _reply(start_response, '400 Bad Request', {'erro': str(e)})
     except Exception:

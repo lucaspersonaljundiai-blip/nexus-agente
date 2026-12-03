@@ -60,7 +60,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 .node{cursor:pointer}
 #tools{position:absolute;right:12px;top:12px;z-index:3;display:flex;flex-direction:column;gap:8px;align-items:stretch}
 #tools button{position:static!important;top:auto!important;right:auto!important}
-#colorBtn,#blocksBtn,#d3Btn{position:absolute;right:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+#colorBtn,#blocksBtn,#d3Btn,#pedBtn{position:absolute;right:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 #colorBtn{top:84px}#blocksBtn{top:120px}#d3Btn{top:156px}
 #colorBtn[aria-pressed=true],#d3Btn[aria-pressed=true],#blocksBtn[aria-pressed=true]{border-color:var(--fg)}
 #time{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
@@ -110,6 +110,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
       <button id="colorBtn" type="button" aria-pressed="false">Cor: por área</button>
       <button id="blocksBtn" type="button" aria-pressed="false">Blocos: abertos</button>
       <button id="d3Btn" type="button" aria-pressed="false">Modo 3D: desligado</button>
+      <button id="pedBtn" type="button" hidden>Pedidos: 0</button>
       </div>
       <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
     </div>
@@ -418,10 +419,13 @@ function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digi
  <button class="conn" type="button" disabled>3d · 2d<small>liga ou desliga o modo em três dimensões</small></button>
  <button class="conn" type="button" disabled>tempo 25/11 · tempo agora<small>mostra o mapa em uma data (marcos aproximados)</small></button>
 <button class="conn" type="button" disabled>iniciar teste · parar teste · status do teste<small>liga ou desliga a janela do teste ao vivo (só no app, com senha e confirmação)</small></button>
+<button class="conn" type="button" disabled>pedido: faça tal coisa<small>manda um pedido de trabalho ao Claude; a resposta aparece no botão Pedidos</small></button>
  <button class="conn" type="button" disabled>limpar<small>tira filtros e seleção</small></button>`);}
 function run(text){
   const t=norm(text);if(!t)return;
   hiSet=null;
+  if(/^(pedido|pedir|peco)\b/.test(t))return enviarPedido(text);
+  if(t==='pedidos'||t==='fila')return listaPedidos();
   if(/\bteste\b/.test(t)){const v0=t.split(/\s+/)[0];
     if(/^(iniciar|inicie|ligar|liga|ligue|comecar|comece|ativar|ative)$/.test(v0))return testeCmd('ligar');
     if(/^(parar|pare|encerrar|encerre|desligar|desliga|desligue|finalizar)$/.test(v0))return testeCmd('parar');
@@ -470,8 +474,28 @@ const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const API_URL='https://nexus-mapa-api.onrender.com/ask';
 const ONAPP=/onrender\.com$/.test(location.hostname);
 let sample=null,ctl=null;
-let mcpNs=null;
+let mcpNs=null,dbNs=null,pedidos=[];
 (async()=>{try{if(window.claude&&window.claude.use)mcpNs=await window.claude.use('mcp');}catch(e){mcpNs=null;}})();
+const ESTADO={novo:'na fila',andamento:'em andamento',feito:'feito',bloqueado:'precisa de você'};
+async function startPedidos(){try{if(!(window.claude&&window.claude.use))return;dbNs=await window.claude.use('db');if(!dbNs)return;
+  const b=document.getElementById('pedBtn');b.hidden=false;b.onclick=listaPedidos;
+  dbNs.collection('pedidos').orderBy('criado','desc').limit(20).onSnapshot(snap=>{
+    const prev=new Map(pedidos.map(x=>[x.id,x.estado]));
+    pedidos=snap.docs.map(d=>({id:d.id,...(d.data()||{})}));
+    const abertos=pedidos.filter(x=>x.estado==='novo'||x.estado==='andamento').length;
+    b.textContent='Pedidos: '+abertos+(abertos?' abertos':'');
+    pedidos.forEach(x=>{if(prev.has(x.id)&&prev.get(x.id)!==x.estado&&(x.estado==='feito'||x.estado==='bloqueado'))
+      say('<span class="chip">Pedido '+(x.estado==='feito'?'feito':'precisa de você')+'</span><h2>'+esc(String(x.texto||'').slice(0,80))+'</h2><p>'+esc(x.resposta||'').replace(/\n/g,'<br>')+'</p>');});
+  },()=>{});}catch(e){}}
+startPedidos();
+function listaPedidos(){say('<span class="chip">Pedidos</span><h2>'+pedidos.length+' pedido'+(pedidos.length===1?'':'s')+'</h2>'+(pedidos.length?pedidos.map(x=>'<p><b>'+esc(ESTADO[x.estado]||x.estado||'')+'</b> · '+esc(String(x.texto||'').slice(0,160))+(x.resposta?'<br><span class="hint">'+esc(String(x.resposta).slice(0,400))+'</span>':'')+'</p>').join(''):'<p class="hint">Nenhum ainda. Comece uma frase com <b>pedido</b>, por exemplo: pedido: confira o status da NIA.</p>'));}
+async function enviarPedido(texto){
+  if(!dbNs)return say('<h2>Fila indisponível aqui</h2><p>A fila de pedidos funciona na versão do mapa dentro do Claude.</p>');
+  const t=texto.replace(/^(pedido|pedir|peço|peco)\s*[:,-]?\s*/i,'').trim().slice(0,1000);
+  if(!t)return say('<h2>Qual é o pedido?</h2><p>Escreva depois de <b>pedido</b>, por exemplo: pedido: confira o status da NIA.</p>');
+  try{await dbNs.collection('pedidos').add({texto:t,criado:Date.now(),estado:'novo',resposta:''});
+    say('<span class="chip">Pedido enviado</span><h2>Entrou na fila</h2><p>'+esc(t)+'</p><p class="hint">O Claude atende a fila de tempos em tempos e a resposta aparece aqui, no botão Pedidos.</p>');}
+  catch(e){say('<h2>Não consegui enviar</h2><p>Tente de novo em instantes.</p>');}}
 (async()=>{try{if(window.claude&&window.claude.use)sample=await window.claude.use('sample');}catch(e){sample=null;}
   if(sample||ONAPP)document.getElementById('cmdin').placeholder='Pergunte ou dê um comando (ajuda)';})();
 const WHY={not_granted:'Você não liberou o Claude para esta página.',sampling_disabled:'O Claude não está disponível nesta conta.',
@@ -524,7 +548,7 @@ const T_KEYS=['NEXUS_V8_NATIVE_SCHEMA_READY','NEXUS_V8_NATIVE_AUTHORITY_UNTIL','
 const T_STORE='nexusTesteAte';
 async function testeMcp(op){
   say('<span class="chip">Teste ao vivo</span><h2>Falando com o Render…</h2><p class="hint">Na primeira vez o Claude pede a sua permissão.</p>');
-  const vals=op==='ligar'?(()=>{const ate=new Date(Date.now()+6*3600e3).toISOString().replace(/\.\d+Z$/,'+00:00');
+  const vals=op==='ligar'?(()=>{const ate='SEM_PRAZO';
       return {NEXUS_V8_NATIVE_SCHEMA_READY:'YES',NEXUS_V8_NATIVE_AUTHORITY_UNTIL:ate,NEXUS_V8_BOOKING_CHANGES_ENABLED:'YES',NEXUS_V8_NATIVE_CANCEL_APPROVED:'YES',NEXUS_V8_NATIVE_RESCHEDULE_APPROVED:'YES'};})()
     :{NEXUS_V8_NATIVE_AUTHORITY_UNTIL:'2000-01-01T00:00:00+00:00',NEXUS_V8_BOOKING_CHANGES_ENABLED:'NO',NEXUS_V8_NATIVE_CANCEL_APPROVED:'NO',NEXUS_V8_NATIVE_RESCHEDULE_APPROVED:'NO'};
   const envVars=Object.keys(vals).filter(k=>T_KEYS.includes(k)).map(k=>({key:k,value:vals[k]}));
@@ -533,19 +557,19 @@ async function testeMcp(op){
       await mcpNs.callTool('Render','update_environment_variables',{serviceId:sid,workspaceId:T_WS,envVars});
       await mcpNs.callTool('Render','trigger_deploy',{serviceId:sid,workspaceId:T_WS});}
     try{localStorage.setItem(T_STORE,op==='ligar'?vals.NEXUS_V8_NATIVE_AUTHORITY_UNTIL:'');}catch(e){}
-    if(op==='ligar')return say('<span class="chip">Teste ao vivo</span><h2>Ligado até '+hhmm(vals.NEXUS_V8_NATIVE_AUTHORITY_UNTIL)+'</h2><p>Horário de Brasília. O Render leva alguns minutos para reiniciar o receptor e o worker. Desliga sozinho ao fim da janela.</p>');
+    if(op==='ligar')return say('<span class="chip">Teste ao vivo</span><h2>Ligado, sem prazo</h2><p>Fica ligado até você mandar desligar. O Render leva alguns minutos para reiniciar o receptor e o worker.</p>');
     say('<span class="chip">Teste ao vivo</span><h2>Desligado</h2><p>A escrita na agenda foi desligada. Os serviços reiniciam em alguns minutos.</p>');
   }catch(e){say('<h2>Não consegui falar com o Render</h2><p>'+esc((e&&e.code)==='not_granted'?'Você não liberou a conexão com o Render para esta página.':(e&&e.code)==='server_not_connected'?'A conexão com o Render não está ativa na sua conta do Claude.':'Tente de novo em instantes.')+'</p>');}
 }
 function testeStatusLocal(){let a='';try{a=localStorage.getItem(T_STORE)||'';}catch(e){}
-  const on=a&&new Date(a)>new Date();
-  say('<span class="chip">Teste ao vivo</span><h2>'+(on?'Ligado até '+hhmm(a):'Desligado')+'</h2><p class="hint">Estado conforme o último comando dado por este aparelho.</p>');}
+  const on=a==='SEM_PRAZO'||(a&&new Date(a)>new Date());
+  say('<span class="chip">Teste ao vivo</span><h2>'+(on?(a==='SEM_PRAZO'?'Ligado, sem prazo':'Ligado até '+hhmm(a)):'Desligado')+'</h2><p class="hint">Estado conforme o último comando dado por este aparelho.</p>');}
 function testeCmd(kind){
   if(!ONAPP&&!mcpNs)return say('<span class="chip">Teste ao vivo</span><h2>Só no app instalado</h2><p>Este comando funciona no aplicativo do mapa instalado no celular, com a senha. Aqui a página só mostra o mapa.</p>');
   if(kind==='status')return ONAPP?testeCall('status',{}):testeStatusLocal();
   const on=kind==='ligar';
-  say(`<span class="chip">Confirmação</span><h2>${on?'Ligar o teste ao vivo?':'Desligar o teste ao vivo?'}</h2><p>${on?'Liga a escrita na agenda por 6 horas, só para o número de teste e dados fictícios, no receptor e no worker da NIA. Desliga sozinho ao fim da janela. Este comando não envia mensagem: quem manda é você, pelo WhatsApp de teste.':'Desliga a escrita na agenda e encerra a janela agora.'}</p><button class="conn" type="button" id="tconf">${on?'Confirmo: ligar por 6 horas':'Confirmo: desligar agora'}</button><button class="conn" type="button" id="tcanc">Cancelar</button>`);
-  document.getElementById('tconf').onclick=()=>ONAPP?testeCall(on?'ligar':'parar',{confirmo:true,horas:6}):testeMcp(on?'ligar':'parar');
+  say(`<span class="chip">Confirmação</span><h2>${on?'Ligar o teste ao vivo?':'Desligar o teste ao vivo?'}</h2><p>${on?'Liga a escrita na agenda, sem prazo, só para o número de teste e dados fictícios, no receptor e no worker da NIA. Fica ligado até você mandar desligar. Este comando não envia mensagem: quem manda é você, pelo WhatsApp de teste.':'Desliga a escrita na agenda e encerra a janela agora.'}</p><button class="conn" type="button" id="tconf">${on?'Confirmo: ligar sem prazo':'Confirmo: desligar agora'}</button><button class="conn" type="button" id="tcanc">Cancelar</button>`);
+  document.getElementById('tconf').onclick=()=>ONAPP?testeCall(on?'ligar':'parar',{confirmo:true,sem_prazo:true}):testeMcp(on?'ligar':'parar');
   document.getElementById('tcanc').onclick=()=>say('<h2>Cancelado</h2><p>Nada foi alterado.</p>');
 }
 const hhmm=iso=>{try{return new Date(iso).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return iso;}};

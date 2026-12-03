@@ -71,7 +71,7 @@ class TesteAoVivo(unittest.TestCase):
         until = [c[2]['value'] for c in puts if c[1].endswith('AUTHORITY_UNTIL')][0]
         self.assertEqual(until, '2026-12-03T19:00:00+00:00')
     def test_recusa_janela_longa_sessao_protegida_e_sessao_estranha(self):
-        for h in (0, -1, 13, 24, 'x', None):
+        for h in (0, -1, 13, 24, 'x'):
             with self.assertRaises(tv.Recusado): tv.valores_ligar(h, None, self.AGORA)
         for s in (tv.PROTECTED, 'qualquer', 5):
             with self.assertRaises(tv.Recusado): tv.valores_ligar(6, s, self.AGORA)
@@ -98,3 +98,12 @@ class TesteAoVivo(unittest.TestCase):
                 self.assertEqual(call(path='/teste/ligar', body={'confirmo': True, 'horas': 2})[0], '200 OK')
                 m.assert_called_once()
             self.assertEqual(call(path='/teste/ligar', body={'confirmo': True, 'horas': 99})[2]['erro'], 'janela invalida: de 0 a 12 horas')
+
+
+def test_ligar_sem_prazo():
+    import teste_ao_vivo as t
+    from datetime import datetime, timezone
+    v = t.valores_ligar(None, None, datetime(2026, 12, 3, tzinfo=timezone.utc))
+    assert v['NEXUS_V8_NATIVE_AUTHORITY_UNTIL'] == 'SEM_PRAZO'
+    assert v['NEXUS_V8_BOOKING_CHANGES_ENABLED'] == 'YES'
+    assert t.valores_parar()['NEXUS_V8_BOOKING_CHANGES_ENABLED'] == 'NO'
