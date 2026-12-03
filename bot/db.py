@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS gastos (
     entrada INTEGER, saida INTEGER, usd REAL, criado_em REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS estado (chave TEXT PRIMARY KEY, valor TEXT);
+CREATE TABLE IF NOT EXISTS comentarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    comentario_id TEXT, autor TEXT, texto TEXT, acao TEXT, resposta TEXT, criado_em REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS chamados (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     telefone TEXT NOT NULL,
@@ -132,7 +136,7 @@ def esta_pausado(telefone: str) -> bool:
 
 
 def registrar(tabela: str, **campos):
-    assert tabela in {"interessados", "agendamentos", "chamados"}
+    assert tabela in {"interessados", "agendamentos", "chamados", "comentarios"}
     campos["criado_em"] = time.time()
     cols = ", ".join(campos)
     with conexao() as con:
@@ -143,7 +147,7 @@ def registrar(tabela: str, **campos):
 
 
 def listar(tabela: str, limite: int = 200) -> list[dict]:
-    assert tabela in {"interessados", "agendamentos", "chamados"}
+    assert tabela in {"interessados", "agendamentos", "chamados", "comentarios"}
     with conexao() as con:
         return [dict(l) for l in con.execute(
             f"SELECT * FROM {tabela} ORDER BY id DESC LIMIT ?", (limite,)

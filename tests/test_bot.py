@@ -222,3 +222,35 @@ async def test_alerta_saldo(monkeypatch):
     await ia._contabilizar(r)   # 0.4 + 0.1 = 0.5 -> saldo 1.0 -> alerta
     await ia._contabilizar(r)   # não repete
     assert len(avisos) == 1 and "acabando" in avisos[0]
+
+
+@pytest.mark.asyncio
+async def test_instagram_responde_e_avisa(monkeypatch):
+    from bot import instagram
+    monkeypatch.setattr(config, "INSTAGRAM_TOKEN", "t")
+    monkeypatch.setattr(config, "INSTAGRAM_ID", "1")
+    from datetime import datetime, timezone
+    agora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+    async def fake_get(caminho, **p):
+        if caminho == "1/media":
+            return {"data": [{"id": "m1", "caption": "treino", "timestamp": agora}]}
+        return {"data": [
+            {"id": "c1", "text": "Quanto custa?", "username": "ana"},
+            {"id": "c2", "text": "Péssimo atendimento", "username": "bia"},
+            {"id": "c3", "text": "top", "username": "personal_lucas_sanguino"},
+            {"id": "c4", "text": "lindo", "username": "caio", "replies": {"data": [{"username": "personal_lucas_sanguino"}]}}]}
+    postados, avisos = [], []
+    async def fake_post(caminho, **d):
+        postados.append((caminho, d["message"]))
+    async def fake_dec(texto, autor, leg):
+        return {"acao": "responder", "resposta": "Chama no WhatsApp!"} if "custa" in texto else {"acao": "avisar_dono", "motivo": "crítica"}
+    async def fake_enviar(para, texto):
+        avisos.append(texto)
+    monkeypatch.setattr(instagram, "_get", fake_get)
+    monkeypatch.setattr(instagram, "_post", fake_post)
+    monkeypatch.setattr(instagram, "_decidir", fake_dec)
+    monkeypatch.setattr(whatsapp, "enviar_texto", fake_enviar)
+    await instagram.verificar_comentarios()
+    await instagram.verificar_comentarios()   # não repete
+    assert postados == [("c1/replies", "Chama no WhatsApp!")]
+    assert len(avisos) == 1 and "bia" in avisos[0]

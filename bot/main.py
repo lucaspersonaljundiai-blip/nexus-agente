@@ -10,7 +10,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Req
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
-from . import config, db, ia, whatsapp
+from . import config, db, ia, instagram, whatsapp
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("bot")
@@ -19,7 +19,9 @@ log = logging.getLogger("bot")
 async def _ciclo(_app):
     db.iniciar()
     log.info("Bot iniciado. Modelo: %s", config.MODELO)
+    tarefa = asyncio.create_task(instagram.ciclo())
     yield
+    tarefa.cancel()
 
 
 app = FastAPI(title="Atendente do estúdio", lifespan=_ciclo)
@@ -163,6 +165,10 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}h2{{margin-top:
 <h1>{html.escape(config.ESTUDIO.get('nome_estudio', ''))}</h1>
 {_tabela("Interessados em matrícula", db.listar("interessados"), ["criado_em", "nome", "plano", "observacao", "telefone"])}
 {_tabela("Pediram atendente", db.listar("chamados"), ["criado_em", "motivo", "telefone"])}
+<h2>Instagram</h2>
+<form method="post" action="/painel/relatorio"><button>Gerar relatório da semana agora</button></form>
+<pre style="white-space:pre-wrap">{html.escape(db.estado("ig_ultimo_relatorio", "") or "")}</pre>
+{_tabela("Comentários tratados pela IA", db.listar("comentarios", 50), ["criado_em", "autor", "texto", "acao", "resposta"])}
 <h2>Gastos da IA</h2>
 <p>Gasto estimado total: <b>US$ {db.gasto_total():.4f}</b> · Saldo estimado: <b>US$ {ia.saldo_estimado():.2f}</b>
 (aviso no WhatsApp quando chegar a US$ {config.ALERTA_SALDO_USD:.2f})</p>
@@ -177,6 +183,12 @@ td,th{{border-bottom:1px solid #ddd;padding:6px;text-align:left}}h2{{margin-top:
          for p in db.pausados()) or '<tr><td colspan="4">Ninguém</td></tr>'}
 </table>
 </html>"""
+
+
+@app.post("/painel/relatorio", dependencies=[Depends(_autenticar)])
+async def painel_relatorio():
+    await instagram.relatorio_semanal()
+    return RedirectResponse("/painel", status_code=303)
 
 
 @app.post("/painel/saldo", dependencies=[Depends(_autenticar)])
