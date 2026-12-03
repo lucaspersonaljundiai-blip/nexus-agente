@@ -319,7 +319,7 @@ function startOrbit(){
     kids.set(n.id,ks);const v=ks.length?edge:rad(n);ext.set(n.id,v);return v;};
   extent(byId.get(HUB));
   let gi=0;N.forEach(n=>{if(!ringOf.has(n.id))return;const r=ringOf.get(n.id),sibs=kids.get(par(n).id),i=sibs.indexOf(n);
-    n.r=r;n.inc=0;n.e=0;n.w=0;n.om=.16*Math.pow(.15*k/r,1.5)*(par(n).id===HUB?14:1);n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
+    n.r=r;n.inc=0;n.e=0;n.w=0;n.om=.16*Math.pow(.15*k/r,1.5)*(par(n).id===HUB?14:par(n).id==='nia'?24:8);n.th0=(i/sibs.length)*2*Math.PI+(gi++)*.9;
     ringData.push({n,pa:par(n),a:r,e:0,w:0,inc:0});});
   const rr=orbitG.selectAll('circle.ring').data([]).join('circle');
   window.__rings3=orbitG.selectAll('path.ring3').data(ringData).join('path').attr('class','ring3').attr('fill','none').attr('stroke',d=>colOf(d.n)).attr('stroke-opacity',d=>d.pa.id===HUB?.8:.4).attr('stroke-width',d=>d.pa.id===HUB?1.6:1).attr('vector-effect','non-scaling-stroke').attr('stroke-dasharray',d=>d.pa.id===HUB?'6 8':'2 6').attr('display','none');
