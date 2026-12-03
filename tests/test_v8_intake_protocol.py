@@ -120,14 +120,18 @@ class FreshIntakeProtocolTests(unittest.TestCase):
             last_user_at=None, completion_event_digest=None, confirmed_at=None))
         with self.assertRaises(PermissionError):
             plan(value)
-        for body in ("oi", "Olá", " continuar ", "agendar", "bom dia", "boa tarde", "boa noite"):
+        for body in ("oi", "Olá", " continuar ", "agendar", "bom dia", "boa tarde", "boa noite",
+                     "E aí", "Teste", "Olá, gostaria de marcar uma consulta.",
+                     "Queria agendar um horário para avaliação"):
             event = inspect(message(body))
             self.assertEqual(event["kind"], "START")
             state = transition(value, event, now=NOW)
             self.assertEqual(state["stage"], "MOTIVE")
             self.assertEqual(state["answers"], {})
             self.assertEqual(state["last_user_at"], iso(NOW))
-        for body in ("Confirmar", "1", "sim", "horários", "quero qualquer coisa", "agendar agora"):
+        for body in ("Confirmar", "1", "sim", "horários", "quero qualquer coisa", "agendar agora",
+                     "Não quero marcar uma consulta", "Quero cancelar uma consulta",
+                     "Quero remarcar uma consulta"):
             event = inspect(message(body))
             self.assertEqual(transition(value, event, now=NOW), initial_state())
         with self.assertRaises(PermissionError):
