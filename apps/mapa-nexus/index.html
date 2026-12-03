@@ -165,8 +165,10 @@ const orbitG=root.append('g'), linkG=root.append('g'), labelG=root.append('g'), 
 
 const suns=N.filter(n=>n.kind==='sun');
 function placeCenters(){
-  const r=Math.min(W,H)*0.3;
-  suns.forEach((s,i)=>{const a=-Math.PI/2+i*2*Math.PI/suns.length;s.cx=W/2+Math.cos(a)*r*(W>H?1.35:0.9);s.cy=H/2+Math.sin(a)*r*(W>H?0.95:1.25);});
+  /* A NIA é o sol central, fixa no meio; as outras quatro áreas giram em volta dela. */
+  const nia=suns[0];nia.cx=W/2;nia.cy=H/2;nia.fx=W/2;nia.fy=H/2;
+  const rx=W*0.34,ry=H*0.34,angles=[-50,40,140,230];
+  suns.slice(1).forEach((sn,i)=>{const a=angles[i]*Math.PI/180;sn.cx=W/2+Math.cos(a)*rx;sn.cy=H/2+Math.sin(a)*ry;});
 }
 placeCenters();
 const center={};suns.forEach(s=>center[s.group]=s);
@@ -205,9 +207,11 @@ const zoom=d3.zoom().scaleExtent([.3,4]).on('zoom',e=>{root.attr('transform',e.t
   elabel.attr('display',e.transform.k<.55?'none':null);});
 svg.call(zoom).on('dblclick.zoom',null);
 function fit(ms){
-  const x0=d3.min(N,d=>d.x-70),x1=d3.max(N,d=>d.x+70),y0=d3.min(N,d=>d.y-40),y1=d3.max(N,d=>d.y+50);
-  const k=Math.min(2,.95*Math.min(W/(x1-x0),H/(y1-y0)));
-  const t=d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k);
+  /* enquadra tudo com a NIA exatamente no meio da tela */
+  const c=byId.get('nia');
+  const hx=d3.max(N,d=>Math.abs(d.x-c.x))+70, hy=d3.max(N,d=>Math.abs(d.y-c.y))+55;
+  const k=Math.min(2,.95*Math.min(W/(2*hx),H/(2*hy)));
+  const t=d3.zoomIdentity.translate(W/2-k*c.x,H/2-k*c.y).scale(k);
   svg.transition().duration(typeof ms==='number'?ms:500).call(zoom.transform,t);
 }
 document.getElementById('reset').onclick=()=>fit();
@@ -237,15 +241,18 @@ function intro(){
    <p>O texto sobre cada linha diz a relação entre dois nós. Passe o mouse ou toque num nó para destacar suas ligações e ler o que ele é.</p>
    <p class="hint">Use os botões de cor, embaixo, para isolar um grupo.</p>`;
 }
+let hiSet=null;
 function apply(){
   const f=pinned||hovered;
-  const keep=f?neigh.get(f):null;
+  const keep=f?neigh.get(f):hiSet;
+  const inK=l=>f?(l.source.id===f||l.target.id===f):(hiSet?hiSet.has(l.source.id)&&hiSet.has(l.target.id):false);
+  const grp=l=>filter&&!(l.source.group===filter&&l.target.group===filter);
   node.classed('dim',d=>(keep&&!keep.has(d.id))||(filter&&d.group!==filter));
-  link.classed('dim',l=>keep?!(l.source.id===f||l.target.id===f):(filter&&!(l.source.group===filter&&l.target.group===filter)));
-  elabel.classed('dim',l=>keep?!(l.source.id===f||l.target.id===f):(filter&&!(l.source.group===filter&&l.target.group===filter)));
-  link.attr('stroke-opacity',l=>keep&&(l.source.id===f||l.target.id===f)?.95:.45);
-  elabel.style('fill',l=>keep&&(l.source.id===f||l.target.id===f)?'#fff':null);
-  if(f)describe(byId.get(f));else intro();
+  link.classed('dim',l=>keep?!inK(l):grp(l));
+  elabel.classed('dim',l=>keep?!inK(l):grp(l));
+  link.attr('stroke-opacity',l=>keep&&inK(l)?.95:.45);
+  elabel.style('fill',l=>keep&&inK(l)?'#fff':null);
+  if(f)describe(byId.get(f));else if(!hiSet)intro();
 }
 node.on('mouseenter',(e,d)=>{hovered=d.id;if(!pinned)apply();})
     .on('mouseleave',()=>{hovered=null;if(!pinned)apply();})
@@ -267,7 +274,7 @@ const norm=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().tr
 const PENDING=['pendente','não testado','correção em revisão','PR #314','autorizado'];
 const findNode=q=>{q=norm(q);if(!q)return null;return N.find(n=>norm(n.label)===q||n.id===q)||N.find(n=>norm(n.label).includes(q));};
 const findGroup=q=>{q=norm(q);if(!q)return null;return Object.keys(GROUPS).find(k=>k===q||norm(GROUPS[k].name).includes(q));};
-function say(html){pinned=null;node.classed('dim',false);link.classed('dim',false);elabel.classed('dim',false);panel.innerHTML=html;
+function say(html,keep){if(!keep){pinned=null;hiSet=null;node.classed('dim',false);link.classed('dim',false);elabel.classed('dim',false);}panel.innerHTML=html;
   panel.querySelectorAll('.conn[data-id]').forEach(b=>b.onclick=()=>goNode(b.dataset.id));
   if(window.innerWidth<=760)panel.scrollIntoView({behavior:'smooth',block:'nearest'});}
 function goNode(id){const n=byId.get(id);pinned=id;apply();
@@ -284,6 +291,7 @@ function help(){say(`<span class="chip">Comandos</span><h2>O que você pode digi
  <button class="conn" type="button" disabled>limpar<small>tira filtros e seleção</small></button>`);}
 function run(text){
   const t=norm(text);if(!t)return;
+  hiSet=null;
   const parts=t.split(/\s+/),verb=parts[0],arg=parts.slice(1).join(' ');
   if(['ajuda','help','?','comandos'].includes(verb))return help();
   if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit();}
@@ -292,8 +300,9 @@ function run(text){
     return say(`<span class="chip">Pendentes</span><h2>${l.length} itens a resolver</h2>${l.map(btn).join('')}`);}
   if(verb==='lista'){return say(`<span class="chip">Todos os nós</span><h2>${N.length} nós</h2>`+
     Object.keys(GROUPS).map(k=>`<h3>${GROUPS[k].name}</h3>${N.filter(n=>n.group===k).map(btn).join('')}`).join(''));}
+  if(['mostra','mostrar','isola','isolar'].includes(verb)){const a2=arg.replace(/^(so|somente|apenas)\s+/,'').replace(/^(a|o|as|os)\s+/,'');const g=findGroup(a2);if(g)return run('grupo '+g);const nn=findNode(a2);if(nn)return goNode(nn.id);}
   if(verb==='grupo'||verb==='filtrar'){const g=findGroup(arg);
-    if(g){setFilter(g);return say(`<span class="chip">Grupo</span><h2>${GROUPS[g].name}</h2>${N.filter(n=>n.group===g).map(btn).join('')}`);}
+    if(g){setFilter(g);return say(`<span class="chip">Grupo</span><h2>${GROUPS[g].name}</h2>${N.filter(n=>n.group===g).map(btn).join('')}`,true);}
     return say(`<h2>Grupo não encontrado</h2><p>Tente: atendimento, agenda, infraestrutura, qualidade ou segurança.</p>`);}
   const q=['ir','abrir','ver','buscar','achar','foco'].includes(verb)?arg:t;
   const n=findNode(q);if(n)return goNode(n.id);
@@ -319,6 +328,18 @@ let sample=null,ctl=null;
   if(sample)document.getElementById('cmdin').placeholder='Pergunte ou dê um comando (ajuda)';})();
 const WHY={not_granted:'Você não liberou o Claude para esta página.',sampling_disabled:'O Claude não está disponível nesta conta.',
   rate_limited:'Muitas perguntas seguidas. Tente de novo daqui a pouco.',session_expired:'Entre de novo na sua conta do Claude.'};
+function runActions(acts){
+  let did=false;
+  (Array.isArray(acts)?acts:[]).slice(0,3).forEach(a=>{
+    if(!a||typeof a!=='object')return;
+    if(a.tipo==='focar'&&byId.has(a.id)){goNode(a.id);did=true;}
+    else if(a.tipo==='grupo'&&GROUPS[a.id]){setFilter(a.id);did=true;}
+    else if(a.tipo==='destacar'&&Array.isArray(a.ids)){const ids=a.ids.filter(i=>byId.has(i));if(ids.length){hiSet=new Set(ids);pinned=null;apply();did=true;}}
+    else if(a.tipo==='zoom'){svg.transition().duration(300).call(zoom.scaleBy,a.valor==='menos'?.7:1.4);did=true;}
+    else if(a.tipo==='limpar'){hiSet=null;pinned=null;setFilter(null);fit();did=true;}
+  });
+  return did;
+}
 async function ask(text){
   if(ctl)ctl.abort();ctl=new AbortController();
   say('<span class="chip">Claude</span><h2>Pensando…</h2><p class="hint">Na primeira vez o Claude pede a sua permissão.</p>');
@@ -326,15 +347,20 @@ async function ask(text){
     ligacoes:L.map(l=>({de:l.source.id,para:l.target.id,relacao:l.label}))});
   const prompt='Você é a assistente do mapa do projeto NEXUS V8 (secretária virtual NIA para clínicas odontológicas). '+
     'Responda em português do Brasil, curto e direto (até 6 frases), usando só os dados do mapa abaixo. Se o mapa não tiver a informação, diga isso. '+
-    '"Centro" é só a posição visual: os sóis são NIA, Agendamento V8, Render, Loop de engenharia e Autorização e segurança. '+
-    'Você apenas explica; não executa ações. Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"]}, com no máximo 5 ids de nós citados.\n\n'+
+    'No mapa, a NIA fica no centro e as outras áreas giram em volta: Agendamento V8, Render, Loop de engenharia e Autorização e segurança. '+
+    'Você só explica e controla a VISÃO do mapa; nunca executa nada no NEXUS. '+
+    'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
+    '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, '+
+    '{"tipo":"zoom","valor":"mais|menos"} ou {"tipo":"limpar"}. Sem pedido desse tipo, "acoes" fica vazio. '+
+    'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
     'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
   try{
     const r=await sample.json(prompt,{modelTier:'quick',signal:ctl.signal});
     const ans=esc(r&&r.resposta||'').replace(/\n/g,'<br>');
     const ids=(Array.isArray(r&&r.nos)?r.nos:[]).filter(id=>byId.has(id)).slice(0,5);
+    const did=runActions(r&&r.acoes);
     say(`<span class="chip">Claude</span><h2>Resposta</h2><p>${ans||'Não consegui responder a isso com os dados do mapa.'}</p>`+
-      (ids.length?`<h3>Nós citados</h3>`+ids.map(id=>btn(byId.get(id))).join(''):''));
+      (ids.length?`<h3>Nós citados</h3>`+ids.map(id=>btn(byId.get(id))).join(''):''),did);
   }catch(e){
     if(e&&e.code==='cancelled')return;
     const hits=search(norm(text));
