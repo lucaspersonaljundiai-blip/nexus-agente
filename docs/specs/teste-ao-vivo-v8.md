@@ -7,6 +7,7 @@
 2. **Autorização do Lucas, nesta sessão**, para: ligar as flags nativas, enviar mensagens reais ao número de teste, e a janela de escrita no Calendar. Autorizações antigas não valem.
 3. Somente dados fictícios e o número de teste. Sessão protegida `v8s-solo-20261119-a` nunca entra.
 4. Janela de autoridade: `NEXUS_V8_NATIVE_AUTHORITY_UNTIL` em UTC canônico (`+00:00`), no máximo 24 h à frente. Ao fim do teste, desligar as flags ou deixar expirar.
+   Modo sem prazo (ordem do dono, 03/12): `NEXUS_V8_NATIVE_AUTHORITY_UNTIL=SEM_PRAZO` (texto exato, maiúsculas). Não expira; continuam valendo as sessões permitidas (só `v8s-` de teste, nunca a protegida), o vínculo de clínica/agenda/número, as flags `*_APPROVED` e a validade da credencial e da política do calendário. Número de clínica real só com ordem escrita do dono.
 
 ## Flags (receptor `nexus-v6-standby-teste` e worker `nexus-admin-terminal-temporario`)
 `NEXUS_V8_NATIVE_SCHEMA_READY=YES`, `NEXUS_V8_NATIVE_AUTHORITY_UNTIL=<UTC>`, `NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON=["<sessão do teste>"]`, `NEXUS_V8_BOOKING_CHANGES_ENABLED=YES`, `NEXUS_V8_NATIVE_CANCEL_APPROVED=YES`, `NEXUS_V8_NATIVE_RESCHEDULE_APPROVED=YES`.

@@ -43,7 +43,10 @@ class NativeAuthority:
 
     def deadline(self):
         try:
-            value = _at(self.env['NEXUS_V8_NATIVE_AUTHORITY_UNTIL'])
+            raw = self.env['NEXUS_V8_NATIVE_AUTHORITY_UNTIL']
+            if raw == 'SEM_PRAZO':  # owner-set open mode: scope/flags/credential still gate every call
+                return self.clock()+timedelta(hours=24)
+            value = _at(raw)
             return value if self.clock() < value <= self.clock()+timedelta(hours=24) else None
         except Exception:
             return None
