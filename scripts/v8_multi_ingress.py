@@ -18,16 +18,19 @@ _INTAKE_TTL = timedelta(hours=23)
 
 
 def verified_sender(raw, signature, *, app_secret, clinic_id, phone_id):
-    """Sender of the single message/status in a correctly signed envelope; else ValueError."""
-    inspect_signed_webhook(raw, signature, app_secret=app_secret, clinic_phone_ids={clinic_id: phone_id})
-    value = json.loads(raw)['entry'][0]['changes'][0]['value']
-    messages, statuses = value.get('messages', []), value.get('statuses', [])
-    if len(messages) + len(statuses) != 1:
-        raise ValueError()
-    sender = messages[0].get('from') if messages else statuses[0].get('recipient_id')
-    if type(sender) is not str:
-        raise ValueError()
-    return sender
+    """Sender of the single message/status in a correctly signed envelope; else PermissionError."""
+    try:
+        inspect_signed_webhook(raw, signature, app_secret=app_secret, clinic_phone_ids={clinic_id: phone_id})
+        value = json.loads(raw)['entry'][0]['changes'][0]['value']
+        messages, statuses = value.get('messages', []), value.get('statuses', [])
+        if len(messages) + len(statuses) != 1:
+            raise ValueError()
+        sender = messages[0].get('from') if messages else statuses[0].get('recipient_id')
+        if type(sender) is not str:
+            raise ValueError()
+        return sender
+    except Exception:
+        raise PermissionError('Authenticated single Meta event required') from None
 
 
 class V8MultiIngress:

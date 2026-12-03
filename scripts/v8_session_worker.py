@@ -557,7 +557,11 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
     try:
-        worker = build_worker(dict(os.environ))
+        if os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
+            from .v8_multi_worker import build_multi_worker
+            worker = build_multi_worker(dict(os.environ))
+        else:
+            worker = build_worker(dict(os.environ))
         from psycopg import OperationalError, InterfaceError
     except Exception:
         print('V8_SESSION_CONFIGURATION_UNAVAILABLE', flush=True)
