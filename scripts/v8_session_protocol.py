@@ -356,12 +356,21 @@ def _message_request(session, kind, base):
             body = ("O prazo desta escolha terminou. Suas respostas foram preservadas. "
                     "Quer consultar novos horários?")
         specs = [("RENEW", "", "Ver novos horários")]
-    elif kind == 'status' and state.get('status_reply_kind') == 'CLARIFY':
-        # A conversational input is not a request for an old receipt and
-        # cannot supply consent or create a new booking. Preserve the booking.
-        context['status_reply_kind'] = 'CLARIFY'
-        body = ('Olá! Sou a NIA. Como posso ajudar? Você quer marcar uma nova consulta, '
-                'remarcar, cancelar ou consultar um horário? Nenhuma alteração foi realizada.')
+    elif kind == 'status' and state.get('status_reply_kind') in (
+            'CLARIFY', 'CANCEL_UNAVAILABLE', 'CHANGE_UNAVAILABLE'):
+        # These are informational, not receipts or authority to mutate.
+        reply_kind = state['status_reply_kind']
+        context['status_reply_kind'] = reply_kind
+        body = {
+            'CLARIFY': ('Olá! Sou a NIA. Como posso ajudar? Você quer marcar uma nova consulta, '
+                        'remarcar, cancelar ou consultar um horário? Nenhuma alteração foi realizada.'),
+            'CANCEL_UNAVAILABLE': ('Entendi que você quer cancelar uma consulta. Não consegui '
+                        'iniciar o cancelamento com segurança. Nenhuma consulta foi cancelada. '
+                        'Por favor, procure a clínica para verificar.'),
+            'CHANGE_UNAVAILABLE': ('Entendi que você quer remarcar uma consulta. Não consegui '
+                        'iniciar a alteração com segurança. O horário não foi alterado. '
+                        'Por favor, procure a clínica para verificar.'),
+        }[reply_kind]
     elif kind == 'status' and phase == 'BOOKED' and state.get('native_booking_notice') is not None:
         notice = state['native_booking_notice']
         fields = {'version','origin_sha256','booking_revision','state','starts_at','ends_at','state_sha256'}
