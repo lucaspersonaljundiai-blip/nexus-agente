@@ -107,3 +107,9 @@ def test_ligar_sem_prazo():
     assert v['NEXUS_V8_NATIVE_AUTHORITY_UNTIL'] == 'SEM_PRAZO'
     assert v['NEXUS_V8_BOOKING_CHANGES_ENABLED'] == 'YES'
     assert t.valores_parar()['NEXUS_V8_BOOKING_CHANGES_ENABLED'] == 'NO'
+
+
+def test_prompt_nao_proibe_ligar_teste():
+    import app
+    assert 'nunca liga o teste' not in app.PROMPT
+    assert 'teste' in app.PROMPT and 'ligar|parar|status' in app.PROMPT

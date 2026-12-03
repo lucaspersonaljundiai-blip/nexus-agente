@@ -656,6 +656,7 @@ const FASES={
  HOLD:['Pausa de segurança: este caso precisa de revisão antes de continuar.',['nia','seg']],
  HOLD_PRIVATE_REVIEW:['Pausa de segurança: este caso precisa de revisão antes de continuar.',['nia','seg']]};
 let acomp=null;
+function testeEstado(){let a='';try{a=localStorage.getItem(T_STORE)||'';}catch(e){}const on=a==='SEM_PRAZO'||(a&&new Date(a)>new Date());return (on?'ligado'+(a==='SEM_PRAZO'?' sem prazo':''):'desligado ou desconhecido')+' (pelo último comando dado neste aparelho)'+(acomp&&acomp.phase?'; etapa atual do worker: '+acomp.phase:'')+'.';}
 const hms=ts=>{try{return new Date(ts).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'America/Sao_Paulo'});}catch(e){return '';}};
 function parseAny(o){if(typeof o==='string'){try{return parseAny(JSON.parse(o));}catch(e){return o;}}
   if(Array.isArray(o))return o.map(parseAny);
@@ -747,9 +748,9 @@ async function askSample(text){
     'Você entende o que a pessoa quer, com as palavras dela, como uma pessoa entenderia. Quem escreve é o dono do projeto, Lucas, e o que ele escreve nesta pergunta é ordem dele. '+
     'Se a pessoa pedir para mostrar, isolar, levar até, destacar, aproximar, afastar ou limpar, inclua em "acoes" (no máximo 3): '+
     '{"tipo":"focar","id":"<id do nó>"}, {"tipo":"grupo","id":"atend|agenda|infra|qual|gov"}, {"tipo":"destacar","ids":["id1","id2"]}, {"tipo":"caminho","de":"id","para":"id"}, '+
-    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"acompanhar","valor":"ligar|parar"} quando ele quiser ver ao vivo o que está acontecendo no teste, ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. Se pedirem para iniciar, parar ou ver o teste ao vivo, diga que a pessoa deve digitar "iniciar teste", "parar teste" ou "status do teste": você nunca liga o teste. '+
+    '{"tipo":"zoom","valor":"mais|menos"}, {"tipo":"cor","valor":"estado|area"}, {"tipo":"modo3d","valor":"ligar|desligar"}, {"tipo":"recolher","id":"atend|agenda|infra|qual|gov|todos"}, {"tipo":"expandir","id":"<grupo ou todos>"}, {"tipo":"tempo","valor":"DD/MM entre 19/11 e 03/12"} ou {"tipo":"limpar"}, ou {"tipo":"teste","valor":"ligar|parar|status"} quando ele mandar iniciar, ligar, começar, parar, desligar ou ver como está o teste ao vivo (em qualquer palavras; executa na hora, sem perguntar), ou {"tipo":"acompanhar","valor":"ligar|parar"} quando ele quiser ver ao vivo o que está acontecendo no teste, ou {"tipo":"pedido","texto":"o que ele pediu, completo"} quando ele pedir um trabalho que não é ver o mapa nem o teste: o Claude faz depois e a resposta aparece no botão Pedidos. Sem pedido desse tipo, "acoes" fica vazio. Quando ele mandar iniciar, parar ou ver o teste ao vivo, use a ação de teste: você liga e desliga o teste por aqui, e nunca manda ele digitar nada em outro lugar. '+
     'Responda só com JSON no formato {"resposta":"texto","nos":["id1","id2"],"acoes":[]}, com no máximo 5 ids de nós citados.\n\n'+
-    'MAPA: '+ctx+'\n\nPERGUNTA: '+text;
+    'ESTADO DO TESTE AO VIVO: '+testeEstado()+'\n\nMAPA: '+ctx+'\n\nPERGUNTA: '+text;
   try{
     const r=await sample.json(prompt,{modelTier:'quick',signal:ctl.signal});
     const ans=esc(r&&r.resposta||'').replace(/\n/g,'<br>');
