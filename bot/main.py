@@ -29,6 +29,31 @@ MSG_NAO_TEXTO = ("Por enquanto eu só consigo ler mensagens de texto 🙏 "
                  "Pode me escrever o que precisa?")
 
 
+@app.get("/privacidade", response_class=HTMLResponse)
+def privacidade():
+    nome = html.escape(config.ESTUDIO.get("nome_estudio", ""))
+    end = html.escape(config.ESTUDIO.get("endereco", ""))
+    return f"""<!doctype html><html lang="pt-br"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Política de Privacidade</title>
+<style>body{{font-family:system-ui;max-width:720px;margin:24px auto;padding:0 16px;line-height:1.5;color:#222}}</style>
+<h1>Política de Privacidade — {nome}</h1>
+<p>Esta política explica como o {nome} ({end}) trata os dados de quem conversa com a nossa
+assistente virtual no WhatsApp.</p>
+<h2>Quais dados coletamos</h2>
+<p>Número de WhatsApp, nome do perfil, o conteúdo das mensagens enviadas e as informações que
+você nos passa na conversa (como objetivo de treino e horário de preferência).</p>
+<h2>Para que usamos</h2>
+<p>Somente para responder suas dúvidas, combinar aulas e entrar em contato sobre os planos do
+estúdio. As respostas são geradas por inteligência artificial (Anthropic Claude), que processa
+o texto das mensagens para responder. Não vendemos nem compartilhamos seus dados para outros fins.</p>
+<h2>Por quanto tempo guardamos</h2>
+<p>O histórico da conversa é usado apenas no atendimento e apagado periodicamente.</p>
+<h2>Seus direitos (LGPD)</h2>
+<p>Você pode pedir acesso, correção ou exclusão dos seus dados a qualquer momento, pelo próprio
+WhatsApp do estúdio ou pessoalmente no endereço acima.</p>
+</html>"""
+
+
 @app.get("/")
 def saude():
     return {"ok": True, "estudio": config.ESTUDIO.get("nome_estudio")}
