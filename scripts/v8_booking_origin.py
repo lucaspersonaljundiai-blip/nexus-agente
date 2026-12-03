@@ -21,7 +21,7 @@ import re
 from nexus_integrado.nexus_adaptacao.calendar_write_candidate import WriteIntent
 from .v6_private_pilot_config import SoloPilotConfig
 from .v8_session_evidence import verify_booking_evidence
-from .v8_session_flow import instant, selected_option
+from .v8_session_flow import direct_booking, direct_digest, instant, selected_option
 from .v8_session_presentation import resolve_presentation
 from .v8_session_protocol import build_message, inspect_incoming, sender_digest
 from .v8_session_store import (V8SessionStore, _hash, _presentations_for_messages,
@@ -41,6 +41,19 @@ _PROOF_STEPS = (
     ('selection_event_digest', 'ACTION_SELECT', 'OFFERED', 'SELECTED'),
     ('confirmation_event_digest', 'ACTION_CONFIRM', 'SELECTED', 'AWAITING_PROFESSIONAL'),
     ('professional_event_digest', 'ACTION_APPROVE', 'AWAITING_PROFESSIONAL', 'APPROVED'),
+)
+
+
+def _is_direct(session):
+    """Direct booking (owner option A): the professional slot holds a derived marker, not an event."""
+    state = session['state']
+    return (direct_booking(session) and state.get('professional_event_digest')
+            == direct_digest(state['confirmation_event_digest']))
+
+
+_DIRECT_STEPS = (
+    ('selection_event_digest', 'ACTION_SELECT', 'OFFERED', 'SELECTED'),
+    ('confirmation_event_digest', 'ACTION_CONFIRM', 'SELECTED', 'APPROVED'),
 )
 _EPOCH_STEPS = ('PROVISION_ATTEMPTED', 'PREPARED', 'START_ATTEMPTED',
                 'RUNNING', 'EXECUTE_ATTEMPTED', 'STOP_ATTEMPTED', 'CLOSED')
@@ -275,14 +288,17 @@ def _epoch(cur, historical, claim, begun, finished, now):
 
 def _action_history(cur, historical, claim, *, app_secret, digest_key, execution_at):
     state = historical['state']
-    digests = [state[field] for field, *_ in _PROOF_STEPS]
+    direct = _is_direct(historical)
+    steps = _DIRECT_STEPS if direct else _PROOF_STEPS
+    n = len(steps)
+    digests = [state[field] for field, *_ in steps]
     cur.execute('SELECT ' + _EVENT_COLUMNS + ' FROM nexus_v7_test.v8_session_events '
         'WHERE session_id=%s AND inbox_event_digest=ANY(%s) ORDER BY to_revision,event_ref',
         (historical['session_id'], digests))
     rows = _events(cur.fetchall())
-    _require(len(rows) == 3 and [row['inbox_event_digest'] for row in rows] == digests)
+    _require(len(rows) == n and [row['inbox_event_digest'] for row in rows] == digests)
     previous_revision, previous_at = -1, instant(historical['confirmed_at'])
-    for event, (field_name, event_kind, before, after) in zip(rows, _PROOF_STEPS):
+    for event, (field_name, event_kind, before, after) in zip(rows, steps):
         data = _transition(event)
         _require(event['event_kind'] == event_kind and data['from_phase'] == before
                  and data['phase'] == after and data['generation'] == historical['generation']
@@ -294,7 +310,9 @@ def _action_history(cur, historical, claim, *, app_secret, digest_key, execution
                  and event['created_at'] + timedelta(minutes=5) < instant(selected_option(historical)['start']))
         if field_name != 'professional_event_digest':
             _require(event['created_at'] < instant(state['offer_expires_at'])
-                     and data['state']['professional_event_digest'] is None)
+                     and (data['state']['professional_event_digest'] == state['professional_event_digest']
+                          if direct and field_name == 'confirmation_event_digest'
+                          else data['state']['professional_event_digest'] is None))
         if field_name == 'selection_event_digest':
             _require(data['state']['confirmation_event_digest'] is None
                      and data['state']['professional_expires_at'] is None)
@@ -309,7 +327,7 @@ def _action_history(cur, historical, claim, *, app_secret, digest_key, execution
     cur.execute('SELECT event_digest,raw,signature FROM nexus_v7_test.v8_session_inbox '
         'WHERE session_id=%s AND event_digest=ANY(%s)', (historical['session_id'], digests))
     inbox = cur.fetchall()
-    _require(len(inbox) == 3 and len({row[0] for row in inbox}) == 3)
+    _require(len(inbox) == n and len({row[0] for row in inbox}) == n)
     times = {}
     for digest, raw, signature in inbox:
         sender = historical['professional_sender'] if digest == state['professional_event_digest'] else historical['patient_sender']
@@ -317,6 +335,9 @@ def _action_history(cur, historical, claim, *, app_secret, digest_key, execution
             clinic_id=historical['clinic_id'], phone_id=historical['phone_id'], sender=sender, now=execution_at)
         _require(event['event_digest'] == digest and digest in digests and event['kind'] == 'ACTION')
         times[digest] = instant(event['timestamp'])
+    if direct:
+        # No professional action exists; the derived marker carries the patient's confirmation instant.
+        times[state['professional_event_digest']] = times[state['confirmation_event_digest']]
     return times
 
 

@@ -29,9 +29,10 @@ class NativeAuthority:
     def __init__(self, env, *, binding, provider, clock=utcnow, base_authority=lambda: False):
         self.env, self.binding, self.provider, self.clock = env, dict(binding), provider, clock
         self.base_authority = base_authority
+        self.multi = env.get('NEXUS_V8_MULTI_PATIENT') == 'YES'
         values = json.loads(env.get('NEXUS_V8_NATIVE_ALLOWED_SESSIONS_JSON',
-                                    json.dumps([binding['session_id']])))
-        if (type(values) is not list or not 1 <= len(values) <= 20
+                                    json.dumps([] if self.multi else [binding['session_id']])))
+        if (type(values) is not list or not (0 if self.multi else 1) <= len(values) <= 20
                 or any(type(x) is not str or not x.startswith('v8s-') for x in values)
                 or len(values) != len(set(values)) or PROTECTED_SESSION in values):
             raise ValueError('Explicit native session scope required')
@@ -61,6 +62,16 @@ class NativeAuthority:
 
     def scoped(self, origin):
         try:
+            if self.multi:
+                # Any patient of this clinic, calendar and phone, with the configured professional
+                # number; the protected session never. Provider binding must still match exactly.
+                return (origin.session_id.startswith('v8s-') and origin.session_id != PROTECTED_SESSION
+                    and (origin.clinic_id, origin.calendar_id, origin.professional_sender, origin.phone_id) ==
+                        (self.binding['clinic_id'], self.binding['calendar_id'],
+                         self.binding['professional_sender'], self.binding['phone_id'])
+                    and origin.patient_sender != origin.professional_sender
+                    and all(getattr(origin, field) == self.provider.binding[field]
+                            for field in ('clinic_id','calendar_id','professional_id','unit_id')))
             return (origin.session_id in self.sessions and origin.session_id != PROTECTED_SESSION
                 and (origin.clinic_id, origin.calendar_id, origin.patient_sender,
                      origin.professional_sender, origin.phone_id) ==
@@ -139,7 +150,7 @@ def build_native_workflows(env, *, binding, store, provider, calendar, image_aut
     lock = NativeCalendarLock(connect, enabled=True, authority=flags.readable)
     calendar.resource_lock = lock
     def origin_loader(session_id):
-        if not flags.readable() or session_id not in flags.sessions:
+        if not flags.readable() or not (flags.multi and session_id.startswith('v8s-') or session_id in flags.sessions):
             return None
         value = load_booking_origin(store, session_id, app_secret=app_secret,
                                     digest_key=digest_key, now=clock(), enabled=True)
@@ -159,7 +170,7 @@ def build_native_workflows(env, *, binding, store, provider, calendar, image_aut
         mutation_access=flags.mutation_access, availability=available, resource_lock=lock,
         clock=clock, enabled=True)
     changes = ChangeCoordinator(store=changes_store, origin_loader=origin_loader,
-        policy=ChangePolicy(flags.sessions, self_review_approved=True), calendar=native_calendar,
+        policy=ChangePolicy(flags.sessions, self_review_approved=True, any_session=flags.multi), calendar=native_calendar,
         app_secret=app_secret, digest_key=digest_key, current_authority=flags.changes,
         clock=clock, enabled=True, image_authority=image_authority,
         sender=lambda message, **kwargs: transport.send_change_once(message, digest_key=digest_key, **kwargs))

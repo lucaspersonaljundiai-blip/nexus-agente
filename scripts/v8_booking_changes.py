@@ -55,12 +55,14 @@ class ChangePolicy:
     allowed_session_ids: frozenset
     self_review_approved: bool = False
     episode_ttl: timedelta = timedelta(minutes=5)
+    any_session: bool = False   # multi-patient mode: every non-protected v8s- session, never the protected one
 
     def permits(self, origin):
         try:
             origin_document(origin)
             return (type(self.allowed_session_ids) is frozenset
-                and origin.session_id in self.allowed_session_ids
+                and (origin.session_id in self.allowed_session_ids
+                     or self.any_session is True and origin.session_id.startswith('v8s-'))
                 and origin.session_id != PROTECTED_SESSION
                 and type(self.self_review_approved) is bool
                 and (origin.patient_sender != origin.professional_sender or self.self_review_approved)
