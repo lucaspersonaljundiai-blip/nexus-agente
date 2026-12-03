@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f19">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Mapa do NEXUS V8</title>
+<style>
+/* Layout: sistema solar. Cinco "sóis" (NIA, Agendamento, Render, Loop de engenharia, Segurança), cada um com seus planetas e luas. Uma única aparência escura, de propósito. */
+:root{
+  --bg:#0b0f19; --panel:#111827; --line:#243049; --fg:#e6ecff; --muted:#8c9ac0;
+  --c-atend:#22e5ff; --c-agenda:#ff4fd8; --c-infra:#8cff3a; --c-qual:#ffb020; --c-gov:#a77bff;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --display:'Space Grotesk','Inter',system-ui,sans-serif;
+  color-scheme:dark;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;overflow:hidden;
+  padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));}
+*{box-sizing:border-box}
+#app{position:relative;height:100%;display:flex;gap:16px;min-width:0}
+#stage{position:relative;flex:1;min-width:0;border-radius:12px;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 40%,#111a30 0%,var(--bg) 70%);border:1px solid var(--line);margin-block:12px;touch-action:none}
+svg{display:block;width:100%;height:100%;cursor:grab}
+svg:active{cursor:grabbing}
+header{position:absolute;left:14px;top:12px;z-index:3;pointer-events:none;max-width:60%}
+h1{font-family:var(--display);font-size:20px;margin:0;letter-spacing:.2px;text-wrap:balance}
+header p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
+#legend{position:absolute;left:14px;bottom:12px;z-index:3;display:flex;gap:6px;flex-wrap:wrap;max-width:calc(100% - 28px)}
+#legend button{font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);
+  border-radius:999px;padding:5px 10px;display:flex;align-items:center;gap:6px;cursor:pointer}
+#legend button:focus-visible,#reset:focus-visible,.conn:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+#legend button[aria-pressed="true"]{border-color:var(--fg)}
+.dot{width:9px;height:9px;border-radius:50%}
+#reset{position:absolute;right:12px;top:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);
+  border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+aside{width:320px;flex:none;margin-block:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  padding:16px;overflow:auto;min-width:0}
+aside h2{font-family:var(--display);font-size:18px;margin:6px 0 8px;text-wrap:balance}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+aside p{line-height:1.55;margin:0 0 12px;color:#cfd8f5}
+aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 8px}
+.conn{display:block;width:100%;text-align:left;font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);
+  border-radius:8px;padding:8px 10px;margin-bottom:6px;cursor:pointer;line-height:1.35}
+.conn:hover{border-color:var(--muted)}
+.conn small{display:block;color:var(--muted);font-size:11px}
+.hint{color:var(--muted);font-size:12px}
+.status{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-left:6px}
+.node{cursor:pointer}
+.node text{pointer-events:none;font-family:var(--font);fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
+.elabel{font-family:var(--font);font-size:9px;fill:#9fb0d9;paint-order:stroke;stroke:var(--bg);stroke-width:3px;text-anchor:middle;pointer-events:none}
+.dim{opacity:.12}
+@media (max-width:760px){
+  body{overflow:auto}
+  #app{flex-direction:column;height:auto;min-height:100%}
+  #stage{height:68vh;flex:none}
+  aside{width:auto;margin-top:0}
+  header{max-width:75%}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+
+</head>
+<body>
+<script>if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+<div id="app">
+  <div id="stage">
+    <header>
+      <h1>Mapa do NEXUS V8</h1>
+      <p>Arraste os astros, use o zoom e toque num nó para ver o que ele é e como se liga aos outros.</p>
+    </header>
+    <button id="reset" type="button">Recentralizar</button>
+    <svg id="svg" role="img" aria-label="Grafo de conhecimento do NEXUS V8"></svg>
+    <div id="legend"></div>
+  </div>
+  <aside id="panel" aria-live="polite"></aside>
+</div>
+
+<script src="d3.min.js"></script>
+<script>
+(function(){
+const GROUPS={
+  atend:{name:'Atendimento',color:'var(--c-atend)'},
+  agenda:{name:'Agenda',color:'var(--c-agenda)'},
+  infra:{name:'Infraestrutura',color:'var(--c-infra)'},
+  qual:{name:'Qualidade e engenharia',color:'var(--c-qual)'},
+  gov:{name:'Segurança e Lucas',color:'var(--c-gov)'}
+};
+const N=[
+ {id:'nia',label:'NIA',group:'atend',kind:'sun',info:'Secretária virtual da clínica odontológica. Conversa com o paciente pelo WhatsApp, entende frases livres e responde qualquer mensagem.',state:'no ar'},
+ {id:'whatsapp',label:'WhatsApp',group:'atend',kind:'planet',info:'Canal de conversa com o paciente. Hoje só o número de teste da Meta está ligado; o número oficial depende de aprovação.',state:'teste'},
+ {id:'receptor',label:'Receptor (webhook)',group:'atend',kind:'planet',info:'Serviço que recebe as mensagens do WhatsApp. Passou do plano gratuito, que dormia após 15 minutos, para um plano que não dorme, em 03/12.',state:'sempre ligado'},
+ {id:'texto',label:'Texto livre',group:'atend',kind:'moon',info:'A NIA entende pedidos como "quero cancelar". O texto só abre uma revisão: nunca autoriza escrita na agenda.',state:'no ar'},
+ {id:'status',label:'Resposta de status',group:'atend',kind:'moon',info:'Resposta a qualquer mensagem. Correção em andamento (PR #315): consulta que já passou deixa de aparecer como "confirmada".',state:'correção em revisão'},
+ {id:'agenda',label:'Agendamento V8',group:'agenda',kind:'sun',info:'Fluxo de marcação: oferta de horários, escolha do paciente, confirmação e aprovação do profissional.',state:'no ar'},
+ {id:'calendar',label:'Google Calendar',group:'agenda',kind:'planet',info:'Agenda onde o evento é criado. Usa o calendário de teste, com dados fictícios.',state:'teste'},
+ {id:'cancelar',label:'Cancelar',group:'agenda',kind:'planet',info:'Exige confirmação do paciente. Teste ao vivo ainda não feito depois da correção do texto livre.',state:'não testado'},
+ {id:'remarcar',label:'Remarcar',group:'agenda',kind:'planet',info:'Até 3 opções, escolha do paciente, confirmação do paciente e aprovação do profissional. Teste ao vivo pendente.',state:'não testado'},
+ {id:'t10',label:'Lembrete T−10',group:'agenda',kind:'moon',info:'Aviso ao profissional 10 minutos antes da consulta. Roteiro pronto; falta uma consulta futura e autorização.',state:'não testado'},
+ {id:'duplo',label:'Clique duplo',group:'agenda',kind:'moon',info:'Dois toques no mesmo botão não geram duas ações. Comprovado por testes automáticos.',state:'comprovado'},
+ {id:'render',label:'Render',group:'infra',kind:'sun',info:'Hospedagem dos serviços. O receptor e o worker rodam aqui, cada um em seu serviço.',state:'no ar'},
+ {id:'worker',label:'Worker',group:'infra',kind:'planet',info:'Processa as mensagens recebidas, planeja e envia as respostas. Serviço pago, sempre ligado.',state:'sempre ligado'},
+ {id:'postgres',label:'PostgreSQL',group:'infra',kind:'planet',info:'Banco de dados. Fechado para acesso externo; só se consulta por leitura, pelo terminal do worker.',state:'fechado'},
+ {id:'loop',label:'Loop de engenharia',group:'qual',kind:'sun',info:'Ciclo: ler, definir critério, agir pouco, medir, verificar no ambiente e registrar. Uma tarefa por sessão.',state:'em uso'},
+ {id:'ci',label:'CI (contract, native-postgres)',group:'qual',kind:'planet',info:'Dois checks que barram qualquer mudança que quebre o contrato ou o banco nativo.',state:'verde'},
+ {id:'testes',label:'Testes de regressão',group:'qual',kind:'planet',info:'Travam o que já foi resolvido, como a NIA responder qualquer mensagem.',state:'verde'},
+ {id:'manifest',label:'Portão PG congelado',group:'qual',kind:'moon',info:'Manifesto com tamanho e hash dos arquivos congelados. Mudou um arquivo, é preciso reafixar, senão o CI falha.',state:'ativo'},
+ {id:'sonda',label:'Sonda passiva',group:'qual',kind:'planet',info:'Só lê: acusa receptor fora do ar, mensagem parada na entrada ou resposta parada na saída (mais de 60 s). Nunca envia mensagem.',state:'PR #314'},
+ {id:'monitor',label:'Monitor semanal',group:'qual',kind:'planet',info:'Executa a sonda e os testes toda semana, só com leitura. Autorizado por Lucas; será colocado na main.',state:'autorizado'},
+ {id:'issue',label:'Issue #46',group:'qual',kind:'moon',info:'Diário de bordo do projeto. Cada rodada registra agente, escopo, evidências, bloqueios e próximo passo.',state:'ativo'},
+ {id:'seg',label:'Autorização e segurança',group:'gov',kind:'sun',info:'Sem gastos novos, sem dados de pacientes reais, sem credenciais em chat e sem escrita externa sem autorização válida.',state:'regra fixa'},
+ {id:'flags',label:'Flags e janela de 24 h',group:'gov',kind:'planet',info:'Interruptores que liberam escrita na agenda por tempo limitado. Ficam desligados fora do teste.',state:'desligadas'},
+ {id:'lucas',label:'Lucas (dono)',group:'gov',kind:'planet',info:'Autoriza janelas de teste, gastos e o monitor. Faz o que só ele pode: cobrança, GitHub e Meta.',state:'decide'},
+ {id:'meta',label:'Número oficial (Meta)',group:'gov',kind:'moon',info:'Número do WhatsApp Business aprovado pela Meta. Necessário para atender pacientes de verdade.',state:'pendente'},
+ {id:'lgpd',label:'Aviso de privacidade (LGPD)',group:'gov',kind:'moon',info:'Aviso e consentimento revisados, de preferência por advogado. Rascunho no PR #296.',state:'pendente'}
+];
+const L=[
+ ['nia','whatsapp','conversa por'],['whatsapp','receptor','entrega mensagens ao'],['receptor','nia','aciona a'],
+ ['nia','texto','entende'],['texto','status','gera'],['nia','status','responde com'],
+ ['nia','agenda','conduz o'],['agenda','calendar','grava evento no'],['agenda','cancelar','inclui'],['agenda','remarcar','inclui'],
+ ['agenda','t10','inclui'],['agenda','duplo','protege contra'],['texto','cancelar','só abre revisão de'],['texto','remarcar','só abre revisão de'],
+ ['t10','calendar','confere evento no'],
+ ['receptor','render','roda no'],['render','worker','executa o'],['render','postgres','mantém o'],['worker','postgres','lê e grava no'],['worker','nia','processa mensagens da'],
+ ['loop','ci','mede com'],['loop','testes','trava regressão com'],['ci','testes','executa os'],['ci','manifest','verifica o'],['manifest','worker','congela o código do'],
+ ['loop','sonda','vigia com a'],['sonda','receptor','checa o'],['sonda','postgres','lê sem escrever no'],['loop','monitor','agenda o'],['monitor','sonda','roda a'],['loop','issue','registra na'],
+ ['seg','flags','controla as'],['flags','cancelar','libera escrita de'],['flags','remarcar','libera escrita de'],['seg','lucas','depende da palavra de'],
+ ['lucas','receptor','pagou o plano do'],['lucas','meta','providencia o'],['lucas','lgpd','revisa o'],['meta','whatsapp','habilita o oficial no'],['lgpd','nia','é exigido antes de pacientes reais na'],
+ ['seg','postgres','restringe a leitura do'],['lucas','monitor','autorizou o'],['seg','loop','limita o']
+].map(([s,t,label])=>({source:s,target:t,label}));
+
+const R={sun:26,planet:14,moon:9};
+const svg=d3.select('#svg'), stage=document.getElementById('stage'), panel=document.getElementById('panel');
+let W=stage.clientWidth,H=stage.clientHeight;
+const defs=svg.append('defs');
+const glow=defs.append('filter').attr('id','glow').attr('x','-80%').attr('y','-80%').attr('width','260%').attr('height','260%');
+glow.append('feGaussianBlur').attr('stdDeviation',5).attr('result','b');
+const mg=glow.append('feMerge');mg.append('feMergeNode').attr('in','b');mg.append('feMergeNode').attr('in','SourceGraphic');
+
+const sky=svg.append('g').attr('aria-hidden','true');
+const rnd=d3.randomLcg(7);
+for(let i=0;i<140;i++){sky.append('circle').attr('cx',rnd()*2400).attr('cy',rnd()*1600).attr('r',rnd()*1.1+.2).attr('fill','#9fb0d9').attr('opacity',rnd()*.5+.1);}
+
+const root=svg.append('g');
+const orbitG=root.append('g'), linkG=root.append('g'), labelG=root.append('g'), nodeG=root.append('g');
+
+const suns=N.filter(n=>n.kind==='sun');
+function placeCenters(){
+  const r=Math.min(W,H)*0.3;
+  suns.forEach((s,i)=>{const a=-Math.PI/2+i*2*Math.PI/suns.length;s.cx=W/2+Math.cos(a)*r*(W>H?1.35:0.9);s.cy=H/2+Math.sin(a)*r*(W>H?0.95:1.25);});
+}
+placeCenters();
+const center={};suns.forEach(s=>center[s.group]=s);
+N.forEach(n=>{const c=center[n.group];n.x=c.cx+(Math.random()-.5)*160;n.y=c.cy+(Math.random()-.5)*160;});
+
+const byId=new Map(N.map(n=>[n.id,n]));
+const link=linkG.selectAll('line').data(L).join('line').attr('stroke','#5b6b94').attr('stroke-opacity',.45).attr('stroke-width',1.1);
+const elabel=labelG.selectAll('text').data(L).join('text').attr('class','elabel').text(d=>d.label);
+const orbit=orbitG.selectAll('circle').data(suns).join('circle').attr('fill','none').attr('stroke-dasharray','3 6')
+  .attr('stroke',d=>GROUPS[d.group].color).attr('stroke-opacity',.28);
+const node=nodeG.selectAll('g').data(N).join('g').attr('class','node').attr('tabindex',0)
+  .attr('role','button').attr('aria-label',d=>d.label);
+node.append('circle').attr('r',d=>R[d.kind]).attr('fill',d=>GROUPS[d.group].color)
+  .attr('fill-opacity',d=>d.kind==='sun'?.95:.82).attr('filter',d=>d.kind==='moon'?null:'url(#glow)');
+node.append('text').attr('y',d=>R[d.kind]+13).attr('text-anchor','middle')
+  .attr('font-size',d=>d.kind==='sun'?14:d.kind==='planet'?11.5:10.5).attr('font-weight',d=>d.kind==='sun'?600:400).text(d=>d.label);
+
+const sim=d3.forceSimulation(N)
+  .force('link',d3.forceLink(L).id(d=>d.id).distance(l=>(byId.get(l.source.id||l.source).group===byId.get(l.target.id||l.target).group)?(l.source.kind==='sun'||l.target.kind==='sun'?95:120):210).strength(l=>byId.get(l.source.id||l.source).group===byId.get(l.target.id||l.target).group?.7:.06))
+  .force('charge',d3.forceManyBody().strength(d=>d.kind==='sun'?-700:d.kind==='planet'?-300:-170))
+  .force('collide',d3.forceCollide(d=>R[d.kind]+26))
+  .force('gx',d3.forceX(d=>center[d.group].cx).strength(.07))
+  .force('gy',d3.forceY(d=>center[d.group].cy).strength(.07))
+  .on('tick',tick).on('end',()=>{if(!window.__fitted){window.__fitted=true;fit(600);}});
+
+function tick(){
+  link.attr('x1',d=>d.source.x).attr('y1',d=>d.source.y).attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+  elabel.attr('x',d=>(d.source.x+d.target.x)/2).attr('y',d=>(d.source.y+d.target.y)/2);
+  node.attr('transform',d=>`translate(${d.x},${d.y})`);
+  orbit.attr('cx',d=>d.x).attr('cy',d=>d.y).attr('r',d=>{
+    const m=N.filter(n=>n.group===d.group&&n!==d);
+    return d3.mean(m,n=>Math.hypot(n.x-d.x,n.y-d.y))||60;});
+}
+
+const zoom=d3.zoom().scaleExtent([.3,4]).on('zoom',e=>{root.attr('transform',e.transform);
+  elabel.attr('display',e.transform.k<.55?'none':null);});
+svg.call(zoom).on('dblclick.zoom',null);
+function fit(ms){
+  const x0=d3.min(N,d=>d.x-70),x1=d3.max(N,d=>d.x+70),y0=d3.min(N,d=>d.y-40),y1=d3.max(N,d=>d.y+50);
+  const k=Math.min(2,.95*Math.min(W/(x1-x0),H/(y1-y0)));
+  const t=d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k);
+  svg.transition().duration(typeof ms==='number'?ms:500).call(zoom.transform,t);
+}
+document.getElementById('reset').onclick=()=>fit();
+
+node.call(d3.drag()
+  .on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.25).restart();d.fx=d.x;d.fy=d.y;})
+  .on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y;})
+  .on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null;}));
+
+let pinned=null, hovered=null, filter=null;
+const neigh=new Map(N.map(n=>[n.id,new Set([n.id])]));
+L.forEach(l=>{const s=l.source.id||l.source,t=l.target.id||l.target;neigh.get(s).add(t);neigh.get(t).add(s);});
+
+function describe(d){
+  const c=GROUPS[d.group];
+  const rows=L.filter(l=>l.source.id===d.id||l.target.id===d.id).map(l=>{
+    const out=l.source.id===d.id,o=out?l.target:l.source;
+    return `<button class="conn" type="button" data-id="${o.id}">${out?'→':'←'} ${o.label}<small>${out?l.label+' '+o.label:o.label+' '+l.label+' '+d.label}</small></button>`;}).join('');
+  panel.innerHTML=`<span class="chip"><i class="dot" style="background:${c.color}"></i>${c.name}</span>
+    <h2>${d.label}<span class="status">${d.state}</span></h2><p>${d.info}</p>
+    <h3>Conexões (${rows.split('</button>').length-1})</h3>${rows}`;
+  panel.querySelectorAll('.conn').forEach(b=>b.onclick=()=>{pinned=b.dataset.id;apply();});
+}
+function intro(){
+  panel.innerHTML=`<span class="chip">NEXUS V8</span><h2>Como ler o mapa</h2>
+   <p>Os nós maiores são os "sóis": NIA, Agendamento, Render, Loop de engenharia e Segurança. Cada um tem planetas e luas em volta, da mesma cor.</p>
+   <p>O texto sobre cada linha diz a relação entre dois nós. Passe o mouse ou toque num nó para destacar suas ligações e ler o que ele é.</p>
+   <p class="hint">Use os botões de cor, embaixo, para isolar um grupo.</p>`;
+}
+function apply(){
+  const f=pinned||hovered;
+  const keep=f?neigh.get(f):null;
+  node.classed('dim',d=>(keep&&!keep.has(d.id))||(filter&&d.group!==filter));
+  link.classed('dim',l=>keep?!(l.source.id===f||l.target.id===f):(filter&&!(l.source.group===filter&&l.target.group===filter)));
+  elabel.classed('dim',l=>keep?!(l.source.id===f||l.target.id===f):(filter&&!(l.source.group===filter&&l.target.group===filter)));
+  link.attr('stroke-opacity',l=>keep&&(l.source.id===f||l.target.id===f)?.95:.45);
+  elabel.style('fill',l=>keep&&(l.source.id===f||l.target.id===f)?'#fff':null);
+  if(f)describe(byId.get(f));else intro();
+}
+node.on('mouseenter',(e,d)=>{hovered=d.id;if(!pinned)apply();})
+    .on('mouseleave',()=>{hovered=null;if(!pinned)apply();})
+    .on('click',(e,d)=>{e.stopPropagation();pinned=pinned===d.id?null:d.id;apply();})
+    .on('keydown',(e,d)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pinned=pinned===d.id?null:d.id;apply();}});
+svg.on('click',()=>{pinned=null;apply();});
+
+const legend=d3.select('#legend');
+Object.entries(GROUPS).forEach(([k,g])=>{
+  legend.append('button').attr('type','button').attr('aria-pressed','false')
+    .html(`<i class="dot" style="background:${g.color}"></i>${g.name}`)
+    .on('click',function(){filter=filter===k?null:k;
+      legend.selectAll('button').attr('aria-pressed','false');if(filter)this.setAttribute('aria-pressed','true');apply();});
+});
+
+window.addEventListener('resize',()=>{W=stage.clientWidth;H=stage.clientHeight;placeCenters();
+  sim.force('gx',d3.forceX(d=>center[d.group].cx).strength(.07)).force('gy',d3.forceY(d=>center[d.group].cy).strength(.07)).alpha(.4).restart();});
+apply();
+})();
+</script>
+</body>
+</html>
