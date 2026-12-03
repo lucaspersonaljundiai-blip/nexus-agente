@@ -218,6 +218,15 @@ def _when(slot):
     return _utc(slot["start"]).astimezone(_BRASILIA).strftime("%d/%m/%Y às %H:%M")
 
 
+def _grouped_slots(options):
+    """Render one heading per local date; keep individual slot identities."""
+    days = {}
+    for row in options:
+        local = _utc(row["start"]).astimezone(_BRASILIA)
+        days.setdefault(local.strftime("%d/%m/%Y"), []).append(local.strftime("%H:%M"))
+    return "\n\n".join(day + "\n" + " | ".join(hours) for day, hours in days.items())
+
+
 def _text(recipient, body):
     return {"messaging_product": "whatsapp", "recipient_type": "individual", "to": recipient,
             "type": "text", "text": {"preview_url": False, "body": body}}
@@ -289,6 +298,10 @@ def _message_request(session, kind, base):
             body = ("Horários disponíveis (horário de Brasília):\n\n"
                     + "\n".join(_when(row) for row in options)
                     + "\n\nEscolha uma opção para revisar.")
+            if state.get("offer_layout_version") == 2:
+                context["offer_layout_version"] = 2
+                body = ("Horários disponíveis (horário de Brasília):\n\n"
+                        + _grouped_slots(options) + "\n\nEscolha uma opção para revisar.")
             specs = [("SELECT", row["slot_id"], _utc(row["start"]).astimezone(
                 _BRASILIA).strftime("%d/%m %H:%M")) for row in options]
         else:
