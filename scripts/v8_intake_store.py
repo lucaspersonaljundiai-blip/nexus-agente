@@ -233,8 +233,35 @@ class V8IntakeStore(V8SessionStore):
             'VALUES(%s,%s,%s,%s,%s,%s,%s::jsonb)',
             (intake_id, event_ref, event_kind, before, after, inbox, _json(data)))
 
+    def latest_repeat(self, anchor, *, binding):
+        """Find only repeat intakes bound to this exact authorized anchor."""
+        from .v8_repeat_intake import request_prefix
+        _binding(binding)
+        _require(_ref(anchor), 'exact_repeat_anchor_required')
+        prefix = request_prefix(anchor, binding)
+        def read(cur):
+            cur.execute('SELECT intake_id FROM nexus_v7_test.v8_intake_states '
+                        'WHERE request_ref LIKE %s AND binding_json=%s::jsonb '
+                        'ORDER BY created_at DESC,intake_id DESC LIMIT 1',
+                        (prefix + '%', _json(binding)))
+            row = cur.fetchone()
+            return None if row is None else self._intake(cur, row[0])
+        return self._read(read)
+
+    def prepare_repeat_once(self, anchor, row, *, binding, app_secret, digest_key, now):
+        """Prepare an independent V2 intake from a fresh signed NEW request."""
+        from .v8_repeat_intake import verified_event, explicit_new, repeat_identity
+        _binding(binding)
+        _require(_ref(anchor), 'exact_repeat_anchor_required')
+        event = verified_event(row, binding, app_secret=app_secret, digest_key=digest_key, now=now)
+        _require(explicit_new(row, event), 'explicit_new_intake_request_required')
+        identity, reference = repeat_identity(anchor, binding, event['event_digest'])
+        return self.prepare_once(identity, binding=binding, request_ref=reference,
+            expires_at=_iso(event['timestamp'] + timedelta(hours=24)),
+            self_review_approved=True, protocol_version=2, _opening_at=_iso(event['timestamp']))
+
     def prepare_once(self, intake_id, *, binding, request_ref, expires_at,
-                     self_review_approved, protocol_version=1):
+                     self_review_approved, protocol_version=1, _opening_at=None):
         def action(cur):
             _require(_ref(intake_id) and _ref(request_ref), 'explicit_request_reference_required')
             _require(type(protocol_version) is int and protocol_version in (1, 2),
@@ -242,6 +269,11 @@ class V8IntakeStore(V8SessionStore):
             _binding(binding)
             _require(self_review_approved is True, 'explicit_self_review_optin_required')
             deadline = _time(expires_at)
+            opening = None if _opening_at is None else _time(_opening_at)
+            if opening is not None:
+                _require(protocol_version == 2 and request_ref.startswith('repeat:')
+                    and intake_id == 'v8s-repeat-' + hashlib.sha256(request_ref.encode('ascii')).hexdigest()[:40]
+                    and deadline == opening + timedelta(hours=24), 'signed_repeat_identity_required')
             # One logical solo intake may be active for this exact sender.
             guard = _hash({k: binding[k] for k in ('clinic_id', 'sender_digest', 'calendar_id', 'phone_id')})
             cur.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))',
@@ -250,7 +282,8 @@ class V8IntakeStore(V8SessionStore):
             if current is not None:
                 exact = (current['binding'] == binding and current['request_ref'] == request_ref
                     and _time(current['expires_at']) == deadline and current['self_review_approved'] is True
-                    and _protocol(current) == protocol_version)
+                    and _protocol(current) == protocol_version
+                    and (opening is None or _time(current['created_at']) == opening))
                 return {'status': 'ALREADY_PREPARED' if exact else 'CONFLICT', 'intake': current}, False
             cur.execute('SELECT intake_id FROM nexus_v7_test.v8_intake_states WHERE request_ref=%s',
                         (request_ref,))
@@ -261,6 +294,8 @@ class V8IntakeStore(V8SessionStore):
                 return {'status': 'CONFLICT'}, False
             at = self._now(cur)
             _require(at < deadline <= at + timedelta(hours=24), 'intake_deadline_invalid')
+            created = at if opening is None else opening
+            _require(created <= at, 'repeat_opening_not_yet_current')
             scope = (binding['clinic_id'], binding['sender_digest'], binding['calendar_id'])
             cur.execute('SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states i '
                 'WHERE (i.clinic_id,i.sender_digest,i.calendar_id)=(%s,%s,%s) AND i.expires_at>%s '
@@ -290,7 +325,7 @@ class V8IntakeStore(V8SessionStore):
                 "AND b.status IN ('CLAIMED','UNKNOWN'))", (*scope, *scope, *scope, *scope))
             _require(cur.fetchone() == (False,), 'previous_effect_unreconciled')
             snapshot = dict(intake_id=intake_id, binding=binding, request_ref=request_ref,
-                created_at=_iso(at), expires_at=_iso(deadline), self_review_approved=True)
+                created_at=_iso(created), expires_at=_iso(deadline), self_review_approved=True)
             if protocol_version == 2:
                 snapshot['protocol_version'] = protocol_version
             state = initial_state(protocol_version=protocol_version)
@@ -300,7 +335,7 @@ class V8IntakeStore(V8SessionStore):
                 'self_review_approved,created_at,expires_at,revision,state_json,protocol_version) '
                 'VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s,TRUE,%s,%s,0,%s::jsonb,%s)',
                 (intake_id, binding['clinic_id'], binding['sender_digest'], binding['calendar_id'],
-                 _json(binding), _hash(_immutable(snapshot)), request_ref, at, deadline,
+                 _json(binding), _hash(_immutable(snapshot)), request_ref, created, deadline,
                  _json(state), protocol_version))
             self._event(cur, intake_id, 'prepared:' + _hash(request_ref), 'PREPARED', 0, 0,
                 dict(request_ref=request_ref, binding_hash=_hash(_immutable(snapshot)), state=state))
