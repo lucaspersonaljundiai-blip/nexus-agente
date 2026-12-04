@@ -141,6 +141,24 @@ class V6MetaTestTransport:
         except Exception:
             return V6MetaSendResult("UNKNOWN")
 
+    def send_recovery_notice_once(self, reason, *, not_after, before_post):
+        """Exact non-actionable text to the already authenticated recipient.
+        Caller must commit its recovery notice attempt before this call.
+        """
+        bodies = {
+            'CAPACITY': 'Recebemos sua mensagem. Estamos com alta demanda e ela está na fila de espera. Se não receber atendimento em até uma hora, envie uma nova mensagem.',
+            'EXPIRED': 'Recebemos sua mensagem, mas o tempo seguro para iniciar o atendimento expirou. Envie uma nova mensagem para continuar.',
+            'DENIED': 'Não foi possível processar sua mensagem. Envie uma nova mensagem para iniciar o atendimento.',
+        }
+        if (self._enabled is not True or reason not in bodies or not callable(before_post)
+                or type(not_after) is not datetime or not_after.tzinfo is None
+                or self._clock() >= not_after):
+            return V6MetaSendResult('REJECTED')
+        payload = {'messaging_product':'whatsapp','recipient_type':'individual',
+                   'to':self._recipient,'type':'text',
+                   'text':{'preview_url':False,'body':bodies[reason]}}
+        return self._post_once(payload,not_after=not_after,before_post=before_post)
+
     def send_receipt_once(self, payload):
         """Trusted private caller must commit the RECEIPT claim first."""
         try:
