@@ -889,6 +889,8 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(restarted.tick(),'WAIT_USER_MESSAGE')
         self.assertEqual(calls,[ids[1]])
         self.assertTrue(restarted.review.blocked(dict(kind='SESSION',id=ids[0])))
+        from scripts.v8_multi_worker import list_attendances
+        self.assertEqual(list_attendances(self.ostore,scope=scope,exclude_review=True),[items[1]])
         with self.restricted() as conn:
             with self.assertRaises(self.psycopg.errors.InsufficientPrivilege):
                 conn.execute('SELECT * FROM nexus_v7_test.v8_attendance_review')
