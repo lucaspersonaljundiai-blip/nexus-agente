@@ -217,3 +217,86 @@ def reconcile_booking(store,provider,snapshot,*,resource_lock,clock):
     except Exception:
         # Keep the original durable claim; no write or release on uncertainty.
         return 'HOLD'
+
+
+def recover_closed_booking_epoch(store,provider,snapshot,*,resource_lock):
+    """Recover the missing final journal entry after a proven legacy STOP.
+
+    No Google request, new authorization, lease, or booking is created.
+    Only the exact normal STOP_ATTEMPTED -> CLOSED transition is repaired.
+    Caller already owns the session leader lock.
+    """
+    if snapshot.get('phase')!='BOOKED' or not callable(resource_lock):
+        return 'HOLD'
+    try:
+        sid=snapshot['session_id']
+        binding={k:snapshot[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')}
+        with resource_lock(binding) as acquired:
+            if acquired is not True or not provider.matches(snapshot):
+                return 'HOLD'
+            def action(cur):
+                current=store._session(cur,sid,locked=True)
+                _require(current is not None and current==snapshot,'recovery_snapshot_changed')
+                claim=store._booking(cur,sid)
+                _require(claim is not None and claim['status']=='CONFIRMED','recovery_claim_unverified')
+                cur.execute("SELECT epoch_id FROM nexus_v7_test.v8_session_epochs "
+                            "WHERE session_id=%s AND purpose='BOOKING'",(sid,))
+                rows=cur.fetchall()
+                _require(len(rows)==1,'recovery_epoch_ambiguous')
+                epoch=store._epoch(cur,sid,rows[0][0])
+                if epoch['phase']=='CLOSED' and epoch['outcome']=='CONFIRMED':
+                    return {'status':'ALREADY_CLOSED'},False
+                _require(epoch['phase']=='STOP_ATTEMPTED' and epoch['outcome'] is None
+                         and type(epoch['policy_revision']) is int and epoch['policy_revision']>0,
+                         'recovery_epoch_not_eligible')
+                cfg=epoch['config']
+                slot=CalendarSlot.parse(cfg['selected_slot'])
+                state=current['state']
+                selected=next(s for s in state['options'] if s['slot_id']==state['selected_slot'])
+                _require(slot==CalendarSlot.parse(selected),'recovery_slot_mismatch')
+                identity=_hash([sid,current['binding_hash'],current['generation'],selected,
+                    state['selection_event_digest'],state['confirmation_event_digest'],state['professional_event_digest']])
+                intent=WriteIntent(binding['clinic_id'],binding['calendar_id'],binding['professional_id'],
+                    binding['unit_id'],claim['run_id']+':'+claim['operation_ref'],claim['operation_ref'],
+                    'create',slot.start,slot.end)
+                _require(epoch['epoch_id']=='v8epoch-'+identity[:32]
+                    and claim['run_id']=='nia-v6-v7-epoch-'+identity[:24]
+                    and claim['operation_ref']=='v8book-'+identity[:32]
+                    and cfg['session_binding_hash']==current['binding_hash']
+                    and (cfg['run_id'],cfg['operation_ref'],cfg.get('google_event_id'))==
+                        (claim['run_id'],claim['operation_ref'],intent.event_id)
+                    and claim['event_id']==intent.event_id
+                    and state['booking']['event_id']==intent.event_id,'recovery_binding_mismatch')
+                cur.execute("SELECT b.state,b.event_id,r.fence_state,r.relay_enabled "
+                            "FROM nexus_v6_test.bookings b JOIN nexus_v6_test.runs r USING(run_id) "
+                            "WHERE b.run_id=%s AND b.operation_ref=%s AND b.slot_id=%s "
+                            "AND b.clinic_id=%s AND b.calendar_id=%s "
+                            "AND r.clinic_id=b.clinic_id AND r.calendar_id=b.calendar_id FOR SHARE OF r,b",
+                            (claim['run_id'],claim['operation_ref'],slot.slot_id,intent.clinic_id,intent.calendar_id))
+                _require(cur.fetchone()==('CONFIRMED',intent.event_id,'CLOSED',False),'recovery_stop_unverified')
+                cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE run_id=%s AND state='ACTIVE')",
+                            (claim['run_id'],))
+                _require(cur.fetchone()==(True,),'recovery_active_lease')
+                rev=current['revision']
+                # Keep the ordinary immutable origin contract: both preceding
+                # facts must be in the same revision, no intervening mutation.
+                cur.execute("SELECT event_kind,to_revision FROM nexus_v7_test.v8_session_events "
+                            "WHERE session_id=%s AND event_ref IN (%s,%s)",
+                            (sid,_hash([epoch['epoch_id'],'booking_verified']),
+                             'epoch-result:'+_hash(dict(epoch_id=epoch['epoch_id'],phase='STOP_ATTEMPTED',
+                                 policy_revision=epoch['policy_revision'],outcome=None))))
+                _require(sorted(cur.fetchall())==[('BOOKING_RESULT',rev),('EPOCH_RECORDED',rev)],
+                         'recovery_journal_unverified')
+                cur.execute("UPDATE nexus_v7_test.v8_session_epochs SET phase='CLOSED',outcome_json=%s::jsonb,"
+                            "updated_at=clock_timestamp() WHERE session_id=%s AND epoch_id=%s AND phase='STOP_ATTEMPTED'",
+                            (_json('CONFIRMED'),sid,epoch['epoch_id']))
+                _require(cur.rowcount==1,'recovery_epoch_changed')
+                ref='epoch-result:'+_hash(dict(epoch_id=epoch['epoch_id'],phase='CLOSED',
+                    policy_revision=epoch['policy_revision'],outcome='CONFIRMED'))
+                store._event(cur,sid,ref,'EPOCH_RECORDED',rev,rev,
+                    dict(epoch_id=epoch['epoch_id'],from_phase='STOP_ATTEMPTED',phase='CLOSED',
+                         policy_revision=epoch['policy_revision'],outcome='CONFIRMED'))
+                return {'status':'RECOVERED'},True
+            return store._write(action).get('status','HOLD')
+    except Exception:
+        return 'HOLD'
