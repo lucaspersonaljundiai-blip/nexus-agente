@@ -258,44 +258,54 @@ def main():
         try:
             subprocess.run(['pg_ctl','-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],executable=programs['pg_ctl'],env=env,check=True,timeout=30)
             subprocess.run(['createdb','-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],executable=programs['createdb'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
-            command = [sys.executable,str(Path(__file__).resolve()),'--child']
+            options = []
             if args.supplement:
-                command += ['--supplement',str(args.supplement.resolve())]
+                options += ['--supplement='+str(args.supplement.resolve(strict=True))]
             if args.proposal:
-                command += ['--proposal',str(args.proposal.resolve())]
+                options += ['--proposal='+str(args.proposal.resolve(strict=True))]
             if args.private_structure:
-                command += ['--private-structure']
+                options += ['--private-structure']
             if args.connected_rehearsal_bundle:
-                command += ['--connected-rehearsal-bundle']
+                options += ['--connected-rehearsal-bundle']
             if args.real_test_acl:
-                command += ['--real-test-acl']
+                options += ['--real-test-acl']
             if args.config_approver_structure:
-                command += ['--config-approver-structure']
+                options += ['--config-approver-structure']
             if args.config_approver_activation:
-                command += ['--config-approver-activation']
+                options += ['--config-approver-activation']
             if args.config_approver_renewal:
-                command += ['--config-approver-renewal']
+                options += ['--config-approver-renewal']
             if args.write_scope_renewal:
-                command += ['--write-scope-renewal']
+                options += ['--write-scope-renewal']
             if args.write_scope_integrated:
-                command += ['--write-scope-integrated']
+                options += ['--write-scope-integrated']
             if args.write_scope_reconciliation:
-                command += ['--write-scope-reconciliation']
+                options += ['--write-scope-reconciliation']
             if args.current_test_pair_refresh:
-                command += ['--current-test-pair-refresh']
+                options += ['--current-test-pair-refresh']
             if args.current_test_finite_custody:
-                command += ['--current-test-finite-custody']
+                options += ['--current-test-finite-custody']
             if args.current_test_media:
-                command += ['--current-test-media']
+                options += ['--current-test-media']
             if args.existing_write_refresh:
-                command += ['--existing-write-refresh']
+                options += ['--existing-write-refresh']
             if args.solo_consent:
-                command += ['--solo-consent']
+                options += ['--solo-consent']
             if args.short_custody_structure:
-                command += ['--short-custody-structure']
+                options += ['--short-custody-structure']
             if args.short_gate_process:
-                command += ['--short-gate-process']
-            result = subprocess.run(command,env=env,timeout=180)
+                options += ['--short-gate-process']
+            # Use the current interpreter, not a command selected by CLI inputs.
+            # Keep the interpreter's environment private and preserve virtualenv
+            # discovery by giving argv[0] a fixed, trusted Python name.
+            python = Path(sys.executable)
+            if not python.is_absolute() or not python.is_file():
+                raise PermissionError('Absolute Python interpreter required')
+            if not (python.parent / 'python').exists() or not (python.parent / 'python').samefile(python):
+                raise PermissionError('Expected current interpreter alias')
+            child_env = dict(env, PATH=str(python.parent)+os.pathsep+env['PATH'])
+            result = subprocess.run(['python',str(Path(__file__).resolve()),'--child',*options],
+                                    executable=str(python),env=child_env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
                     if 'ERROR:' in line and 'permission denied' in line:
