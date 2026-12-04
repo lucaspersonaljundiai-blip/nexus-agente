@@ -62,3 +62,22 @@ class StartupGuardTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as result:
                 migration.require_worker_startup({'NEXUS_V8_MULTI_PATIENT':'YES'})
         self.assertEqual(result.exception.code, 1)
+
+    def test_native_schema_gate_requires_worker_identity_and_owner_connection(self):
+        from scripts import v6_private_pilot_runtime as runtime
+        env={'NEXUS_V8_NATIVE_SCHEMA_READY':'YES','NEXUS_V8_BOOKING_CHANGES_ENABLED':'YES'}
+        with patch.object(migration,'maybe_apply',return_value='SKIPPED'):
+            with self.assertRaises(SystemExit):
+                migration.require_worker_startup(env)
+            env['RENDER_SERVICE_ID']=runtime.WORKER
+            with patch.object(runtime,'owner_connection',return_value='owner'), \
+                 patch.object(migration,'native_slot_release_ready',side_effect=lambda connect:connect()=='owner'):
+                migration.require_worker_startup(env)
+
+    def test_native_schema_check_exception_fails_closed_without_private_detail(self):
+        logs=[]
+        with patch.object(migration,'native_slot_release_ready',side_effect=RuntimeError('private detail')):
+            with self.assertRaises(SystemExit) as raised:
+                migration.require_native_slot_release(lambda:None,log=logs.append)
+        self.assertEqual(raised.exception.code,1)
+        self.assertNotIn('private detail',''.join(logs))
