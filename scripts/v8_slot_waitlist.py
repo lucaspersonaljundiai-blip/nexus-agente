@@ -175,7 +175,9 @@ class SlotWaitlist:
                         "s.confirmed_at,s.session_id LIMIT 20",
                         (change_id,*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
                          self.phone_id,self.professional_sender,PROTECTED_SESSION))
-            return [r[0] for r in cur.fetchall()]
+            ids=[r[0] for r in cur.fetchall()]
+        review=getattr(self,'review',None)
+        return [sid for sid in ids if review is None or not review.blocked(dict(kind='SESSION',id=sid))]
 
     def tick(self):
         if not self.authority() or self.stop_requested():
