@@ -1,0 +1,171 @@
+"""Signed multi-patient waitlist integration on real disposable PostgreSQL.
+
+The remote Calendar and Meta APIs are simulated, not called.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
+import time
+from scripts.v6_independent_booking import Request
+from scripts.v6_pg_ledger import V6PgStore
+from scripts.v8_native_calendar_transport import NativeCalendarLock
+from scripts.v8_slot_waitlist import SlotWaitlist
+from scripts.v8_session_flow import offer_transition,instant
+from tests import test_v8_multi_e2e_pg as base
+
+A,B,C=base.A,base.B,'5511911110003'
+SCOPE=dict(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,professional_id='prof-1',unit_id='unit-1')
+
+
+class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
+    @classmethod
+    def setUpClass(cls):
+        import psycopg
+        with psycopg.connect(base.DSN,autocommit=True) as conn:
+            if conn.execute('SELECT current_database()').fetchone()!=('v7_disposable',):
+                raise RuntimeError('Refusing non-disposable database')
+            conn.execute((Path(__file__).resolve().parents[1]/'migrations/v8_booking_changes.sql').read_text())
+
+    def setUp(self):
+        import psycopg
+        with psycopg.connect(base.DSN,autocommit=True) as conn:
+            if conn.execute('SELECT current_database()').fetchone()!=('v7_disposable',):
+                raise RuntimeError('Refusing non-disposable database')
+            conn.execute('TRUNCATE nexus_v6_test.runs CASCADE')
+        super().setUp()
+
+    def sid(self,who):
+        return self.sess.latest_for_sender(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,
+            sender_digest=base.sender_digest(digest_key=base.KEY,clinic_id=base.CLINIC,sender=who))
+
+    def wait(self,who):
+        self.say(who,'agendar');self.run_ticks()
+        for choice in ('1','CONFIRM','1','CONFIRM','1','CONFIRM','1','CONFIRM','CONFIRM'):
+            self.tap(who,choice=choice);self.run_ticks()
+        self.assertEqual(self.phase(who),'NEEDS_OFFER')
+        self.assertEqual(self.sess.snapshot(self.sid(who))['state']['access_status'],'NO_FREE_TEST_SLOTS')
+
+    def new_consumer(self):
+        lock=NativeCalendarLock(self.conn,enabled=True,authority=lambda:True)
+        return SlotWaitlist(store=self.sess,calendar=self.calendar,binding=SCOPE,phone_id=base.PHONE,
+            professional_sender=base.PRO,resource_lock=lock,clock=base.now,authority=lambda:True)
+
+    def setup_cancelled(self):
+        self.book_one(A)
+        sid=self.sid(A)
+        load=lambda session:base.load_booking_origin(self.sess,session,app_secret=base.SECRET,
+            digest_key=base.KEY,now=base.now(),enabled=True)
+        origin=load(sid)
+        self.assertIsNotNone(origin)
+        self.origin=origin
+        self.slot=dict(slot_id=origin.slot_id,start=origin.starts_at.isoformat(),end=origin.ends_at.isoformat())
+        at=base.now()
+        with self.conn() as conn:
+            conn.execute("INSERT INTO nexus_v6_test.runs(run_id,clinic_id,calendar_id,opens_at,closes_at,authority_until,"
+                "fence_state,relay_enabled,consent_current,calendar_exclusive) VALUES(%s,%s,%s,%s,%s,%s,'CLOSED',false,true,true)",
+                (origin.run_id,origin.clinic_id,origin.calendar_id,at-timedelta(minutes=5),at-timedelta(minutes=1),at))
+            conn.execute("INSERT INTO nexus_v6_test.bookings(run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id) "
+                         "VALUES(%s,%s,%s,%s,%s,'CONFIRMED',%s)",
+                (origin.run_id,origin.clinic_id,origin.calendar_id,origin.operation_ref,origin.slot_id,origin.event_id))
+            conn.execute("INSERT INTO nexus_v6_test.runs(run_id,clinic_id,calendar_id,opens_at,closes_at,authority_until,"
+                "fence_state,relay_enabled,consent_current,calendar_exclusive) VALUES(%s,%s,%s,%s,%s,%s,'RUNNING',true,true,true)",
+                ('nia-v6-audit-waitlist-other',origin.clinic_id,origin.calendar_id,at-timedelta(seconds=30),
+                 at+timedelta(minutes=20),at+timedelta(minutes=21)))
+        # Both other patients have independently completed their signed intake.
+        with patch.object(self.calendar,'availability',side_effect=lambda candidates:dict(status='AVAILABLE',slots=[],checked_at=base.now().isoformat())):
+            self.wait(B);self.wait(C)
+        class Cal:
+            def read_current(c,origin,current):
+                w=base.WriteIntent(origin.clinic_id,origin.calendar_id,origin.professional_id,origin.unit_id,
+                    origin.booking_id,origin.operation_ref,'create',origin.starts_at,origin.ends_at)
+                return base.CalendarObservation(origin.origin_sha256,origin.calendar_id,origin.event_id,
+                    current.etag if current else '"v1"',current.starts_at if current else origin.starts_at,
+                    current.ends_at if current else origin.ends_at,base.now(),True,
+                    current.provider_intent_sha256 if current else w.fingerprint)
+            def availability(c,origin,current): return []
+            def execute_change(c,origin,intent,*,admission):
+                assert admission(intent)
+                return base.ChangeOutcome('APPLIED',intent.event_id,operation_sha256=intent.intent_sha256,observed_at=base.now())
+            def reconcile_change(c,origin,intent): raise AssertionError
+        changes=base.PgBookingChangeStore(self.conn,current_authority=lambda:True,enabled=True,
+            app_secret=base.SECRET,digest_key=base.KEY)
+        coord=base.ChangeCoordinator(store=changes,origin_loader=load,
+            policy=base.ChangePolicy(frozenset(),True,any_session=True),calendar=Cal(),
+            app_secret=base.SECRET,digest_key=base.KEY,current_authority=lambda:True,enabled=True,clock=base.now)
+        def packet(**kwargs):
+            self.n+=1
+            raw,sig=base.envelope(A,'wamid.waitlist.cancel%d'%self.n,**kwargs)
+            event=base.change_inspect(raw,sig,app_secret=base.SECRET,digest_key=base.KEY,
+                clinic_id=origin.clinic_id,phone_id=base.PHONE,sender=A,now=base.now())
+            self.assertEqual(self.sess.enqueue_raw(sid,raw=raw,signature=sig,event_digest=event['event_digest'])['status'],'ENQUEUED')
+            return raw,sig
+        time.sleep(max(0,(origin.verified_at.replace(microsecond=0)+timedelta(seconds=1)-base.now()).total_seconds())+.03)
+        op=coord.receive(sid,*packet(text='cancelar'),change_id='chg-waitlist')
+        self.assertEqual(op['status'],'OPENED',op)
+        plan=base.build_message(op['operation'],'cancel_review',base.KEY,A,presentation=base.fresh.presentation(base.now()))
+        self.assertEqual(changes.plan_once(plan)['status'],'PLANNED')
+        self.assertEqual(changes.claim_message(plan)['status'],'CLAIMED')
+        self.assertEqual(changes.finish_message(plan,'ACCEPTED','wamid.waitlist.cancelprompt')['status'],'ACCEPTED')
+        tok=next(a['token'] for a in plan.actions if a['action']=='CONFIRM')
+        self.assertEqual(coord.receive(sid,*packet(token=tok,context='wamid.waitlist.cancelprompt'))['status'],'TRANSITIONED')
+        self.assertEqual(coord.execute_ready('chg-waitlist'),{'status':'APPLIED'})
+        self.calendar.taken.discard(origin.slot_id)
+
+    def test_freed_slot_fifo_exclusive_offer_and_restart_never_double_notifies(self):
+        self.setup_cancelled()
+        gate=Barrier(2,timeout=15)
+        def compete(_):
+            consumer=self.new_consumer()
+            gate.wait()
+            return consumer.tick()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(compete,range(2))),[0,1])
+        consumer=self.new_consumer()
+        first=self.sess.snapshot(self.sid(B))
+        self.assertEqual(first['phase'],'OFFERED')
+        self.assertEqual(first['state']['waitlist_change_id'],'chg-waitlist')
+        self.assertEqual(first['state']['options'],[self.slot])
+        self.assertEqual(self.phase(C),'NEEDS_OFFER')
+        self.assertTrue(consumer.permits(self.slot,session=first))
+        self.assertFalse(consumer.permits(self.slot,session=self.sess.snapshot(self.sid(C))))
+        self.assertFalse(consumer.permits(self.slot))  # native reschedule/general offers
+        ledger=V6PgStore(self.conn,run_id='nia-v6-audit-waitlist-other',
+                         clinic_id=base.CLINIC,calendar_id=base.CALENDAR)
+        self.assertEqual(ledger.claim_once(Request('nia-v6-audit-waitlist-other',base.CLINIC,
+            'waitlist-foreign-claim',self.origin.slot_id)),'CONFLICT')
+        self.assertEqual(consumer.tick(),0)
+        # Existing session coordinator plans and sends the ordinary two-click
+        # offer; repeating the tick after a restart is deduplicated by outbox.
+        before=self.transport.sent.count((B,'offer'))
+        for _ in range(2):
+            self.mw.factory(dict(kind='SESSION',id=self.sid(B))).tick()
+        self.assertEqual(self.transport.sent.count((B,'offer')),before+1)
+        self.assertNotIn((C,'offer'),self.transport.sent)
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers").fetchone(),(1,))
+            conn.execute('SET ROLE nexus_v6_runtime')
+            with self.assertRaises(Exception):
+                conn.execute('SELECT * FROM nexus_v7_test.v8_slot_waitlist_offers')
+            conn.rollback()
+        print('V8_WAITLIST dispatchers=2 eligible=2 offers=1 sends=1 foreign_claim=blocked restart_replay=0')
+
+    def test_expired_waitlist_hold_releases_but_never_reuses_notification_event(self):
+        self.setup_cancelled()
+        def short_offer(*args,**kwargs):
+            transition=offer_transition(*args,**kwargs)
+            transition['state']['offer_expires_at']=(base.now()+timedelta(seconds=3)).isoformat()
+            return transition
+        with patch('scripts.v8_slot_waitlist.offer_transition',side_effect=short_offer):
+            self.assertEqual(self.new_consumer().tick(),1)
+        deadline=instant(self.sess.snapshot(self.sid(B))['state']['offer_expires_at'])
+        time.sleep(max(0,(deadline-base.now()).total_seconds())+.15)
+        consumer=self.new_consumer()
+        self.assertTrue(consumer.permits(self.slot))
+        self.assertFalse(consumer.permits(self.slot,session=self.sess.snapshot(self.sid(B))))
+        self.assertEqual(consumer.tick(),0)
+        ledger=V6PgStore(self.conn,run_id='nia-v6-audit-waitlist-other',clinic_id=base.CLINIC,calendar_id=base.CALENDAR)
+        self.assertEqual(ledger.claim_once(Request('nia-v6-audit-waitlist-other',base.CLINIC,
+            'waitlist-expired-claim',self.origin.slot_id)),'CLAIMED')
+        print('V8_WAITLIST expiry=released event_reuse=0')
