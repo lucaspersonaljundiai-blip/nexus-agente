@@ -144,6 +144,25 @@ class UnroutedPg(unittest.TestCase):
             base_binding=base, app_secret=SECRET, digest_key=KEY, open_new=True)
         self.assertEqual(old.receive(*envelope('5511933330107', 'wamid.old1')), 'NOT_COMMITTED')
 
+    def test_one_senders_refusal_does_not_block_the_other_senders_in_the_same_cycle(self):
+        a, b, now = '5511933330108', '5511933330109', datetime.now(timezone.utc)
+        self.assertEqual(self.rec.receive(*envelope(a, 'wamid.h1', now=now - timedelta(seconds=9))), 'ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(a, 'wamid.h2', text='mais uma', now=now - timedelta(seconds=8))),
+                         'ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(b, 'wamid.h3', now=now - timedelta(seconds=1))), 'ENQUEUED')
+        real, da = self.owner_ing._open_intake, self.d(a)
+        self.owner_ing._open_intake = lambda sender, digest, opened_at: None if digest == da else real(sender, digest, opened_at)
+        self.assertEqual(self.drain().drain(), 1)                 # only B is processed; A is held, in order
+        self.assertIsNotNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+                                                            sender_digest=self.d(b)))
+        self.assertIsNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR, sender_digest=da))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'), [(1,)])
+        self.owner_ing._open_intake = real                        # the refusal clears: A's two messages go in order
+        self.assertEqual(self.drain().drain(), 2)
+        self.assertEqual(self.rows("SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done d JOIN "
+            "nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) WHERE u.sender_digest=%s "
+            "ORDER BY u.message_at", da), [('OPENED',), ('ROUTED',)])
+
     def test_receiver_without_mailbox_support_is_refused(self):
         class Old:
             def snapshot(self, *a): ...

@@ -13,6 +13,7 @@ Only fixed outcome codes are logged: never numbers, text or exception messages.
 from datetime import timedelta
 
 from .v8_multi_ingress import verified_sender
+from .v8_session_store import SessionStoreUnavailable
 from .v8_session_protocol import inspect_incoming
 
 OPEN_WINDOW = timedelta(minutes=9)
@@ -58,7 +59,7 @@ class UnroutedDrain:
 
     def drain(self):
         """Process the pending batch; returns the number of rows closed."""
-        closed = 0
+        closed, held = 0, set()   # held: senders whose earlier message is still pending (order is kept per sender)
         for digest, raw, signature, message_at in self._pending():
             try:
                 sender = verified_sender(raw, signature, app_secret=self.secret,
@@ -69,6 +70,8 @@ class UnroutedDrain:
                     raise PermissionError()
             except Exception:
                 self._mark(digest, 'DENIED'); closed += 1; _log('V8_UNROUTED_DENIED'); continue
+            if event['sender_digest'] in held:
+                continue                              # keep this sender's order; other senders go on
             routed = self.ingress.has_route(event['sender_digest'])
             if not routed:
                 if self.clock() - event['timestamp'] > OPEN_WINDOW:
@@ -77,9 +80,11 @@ class UnroutedDrain:
                     self._mark(digest, 'CAPPED'); closed += 1; _log('V8_UNROUTED_CAPPED'); continue
             try:
                 result = self.ingress.receive(raw, signature)
-            except Exception:
-                _log('V8_UNROUTED_RETRY_LATER')       # nothing marked: the row stays pending, in order
+            except SessionStoreUnavailable:
+                _log('V8_UNROUTED_DB_UNAVAILABLE')    # affects the whole queue: stop the batch, rows stay pending
                 break
+            except Exception:
+                held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER'); continue
             if result in ('ENQUEUED', 'ALREADY_ENQUEUED'):
                 intake = self.ingress.intake.latest_for_sender(**self.ingress._scope(event['sender_digest']))
                 self._mark(digest, 'ROUTED' if routed else 'OPENED', intake)
@@ -87,5 +92,7 @@ class UnroutedDrain:
             elif result == 'DENIED':
                 self._mark(digest, 'DENIED'); closed += 1; _log('V8_UNROUTED_DENIED')
             else:
-                _log('V8_UNROUTED_RETRY_LATER'); break
+                # a refusal specific to this sender (for example an unreconciled earlier effect): hold only this
+                # sender's messages and keep serving the others in the same cycle
+                held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER')
         return closed
