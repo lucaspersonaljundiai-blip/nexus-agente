@@ -103,4 +103,26 @@ REVOKE ALL ON nexus_v7_test.v8_multi_unrouted_inbox,nexus_v7_test.v8_multi_unrou
   nexus_v7_test.v8_multi_unrouted_recovery,nexus_v7_test.v8_multi_unrouted_receipts
   FROM PUBLIC,nexus_v6_runtime;
 GRANT INSERT ON nexus_v7_test.v8_multi_unrouted_inbox,nexus_v7_test.v8_multi_unrouted_receipts TO nexus_v6_runtime;
+
+-- Indexed cross-attendance lookup, without a text/time-bucket dedupe.
+CREATE INDEX IF NOT EXISTS v8_intake_event_history ON nexus_v7_test.v8_intake_inbox(event_digest);
+CREATE INDEX IF NOT EXISTS v8_session_event_history ON nexus_v7_test.v8_session_inbox(event_digest);
+
+-- The restricted webhook may ask only whether its already-authenticated
+-- envelope matches the durable mailbox. It gets no body, route or identity.
+-- All callers serialize by event digest before this check and their insert.
+CREATE OR REPLACE FUNCTION nexus_v7_test.v8_mailbox_replay_status(
+  event_key TEXT, body_hash TEXT, clinic_key TEXT, sender_key TEXT, phone_key TEXT
+) RETURNS TEXT LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path=pg_catalog,pg_temp AS $receipt$
+ SELECT COALESCE((
+   SELECT CASE WHEN (u.raw_sha256,u.clinic_id,u.sender_digest,u.phone_id)=
+                    (body_hash,clinic_key,sender_key,phone_key)
+                    THEN 'MATCH' ELSE 'CONFLICT' END
+   FROM nexus_v7_test.v8_multi_unrouted_inbox u WHERE u.event_digest=event_key
+ ),'NOT_FOUND')
+$receipt$;
+REVOKE ALL ON FUNCTION nexus_v7_test.v8_mailbox_replay_status(TEXT,TEXT,TEXT,TEXT,TEXT) FROM PUBLIC,nexus_v6_runtime;
+GRANT EXECUTE ON FUNCTION nexus_v7_test.v8_mailbox_replay_status(TEXT,TEXT,TEXT,TEXT,TEXT) TO nexus_v6_runtime;
+
 COMMIT;
