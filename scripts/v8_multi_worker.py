@@ -221,5 +221,16 @@ def build_multi_worker(env, *, stop_requested=lambda: False):
                           notify=lambda recipient, reason, deadline, guard: make_transport(recipient).send_recovery_notice_once(
                               reason, not_after=deadline, before_post=lambda: authority() and guard()))
     scope = dict(clinic_id=env_clinic(provider),calendar_id=provider.binding['calendar_id'],phone_id=phone)
+    waitlist = None
+    if native is not None and env.get('NEXUS_V8_BOOKING_CHANGES_ENABLED')=='YES':
+        from .v8_slot_waitlist import SlotWaitlist
+        waitlist = SlotWaitlist(store=store,calendar=calendar,binding=provider.binding,phone_id=phone,
+            professional_sender=pro,resource_lock=calendar.resource_lock,clock=utcnow,
+            authority=native.flags.readable,stop_requested=stop_requested)
+        calendar.slot_waitlist = waitlist
+    def drain_and_offer():
+        drain.drain()
+        if waitlist is not None and not stop_requested() and native.flags.changes():
+            waitlist.tick()
     return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None, scope=scope),
-                       factory=factory, clock=utcnow, unrouted=drain.drain, stop_requested=stop_requested)
+                       factory=factory, clock=utcnow, unrouted=drain_and_offer, stop_requested=stop_requested)
