@@ -1,7 +1,7 @@
 name: V8 supply chain and secret evidence
 on:
   push:
-    branches: [review/v8-supply-chain-evidence-20261204]
+    branches: [review/v8-supply-chain-evidence-20261204, fix/v8-secret-scan-classification-20261204]
   pull_request:
     branches: [main, work/v8-stabilization-20261119, review/v8-production-readiness-20261204]
 permissions:
@@ -49,37 +49,61 @@ jobs:
           cache: false
       - name: Install secret scanner
         run: go install github.com/zricethezav/gitleaks/v8@v8.24.3
-      - name: Scan reachable commit history without disclosing matches
+      - name: Scan historical and current tracked sources without disclosing matches
         shell: bash
         run: |
-          report="$RUNNER_TEMP/gitleaks-redacted.json"
+          snapshot="$(mktemp -d "$RUNNER_TEMP/gitleaks-snapshot.XXXXXX")"
+          trap 'rm -rf "$snapshot"' EXIT
+          git archive HEAD | tar -x -C "$snapshot"
+          history="$RUNNER_TEMP/gitleaks-history.json"
+          current="$RUNNER_TEMP/gitleaks-current.json"
           set +e
-          gitleaks git . --log-opts="--all" --redact=100 --no-banner --report-format=json --report-path="$report" >"$RUNNER_TEMP/gitleaks-log" 2>&1
-          status=$?
+          gitleaks git . --log-opts="--all" --redact=100 --no-banner --exit-code=23 --report-format=json --report-path="$history" >"$RUNNER_TEMP/gitleaks-history-log" 2>&1
+          history_status=$?
+          gitleaks dir "$snapshot" --redact=100 --no-banner --exit-code=23 --report-format=json --report-path="$current" >"$RUNNER_TEMP/gitleaks-current-log" 2>&1
+          current_status=$?
           set -e
-          python - "$report" "$status" <<'PY'
-          import json, pathlib, sys, collections
-          path = pathlib.Path(sys.argv[1])
-          status = int(sys.argv[2])
-          if not path.exists():
-              if status != 0:
-                  raise SystemExit("SECRET_SCAN_INCOMPLETE")
-              print("Secret scanner exit 0; no report file")
-              raise SystemExit(0)
-          with path.open() as f:
-              findings = json.load(f)
-          if findings is None:
-              findings = []
-          if not isinstance(findings, list):
-              raise SystemExit("SECRET_SCAN_INVALID_REPORT")
-          print("Potential secret findings:", len(findings))
-          print("Counts by rule:", dict(collections.Counter(x.get("RuleID", "unknown") for x in findings)))
-          if status != 0 or findings:
-              raise SystemExit("SECRET_SCAN_REVIEW_REQUIRED")
+          python - "$history" "$history_status" "$current" "$current_status" <<'PY'
+          import collections, json, pathlib, re, sys
+
+          blocked = False
+          for name, report, code in (
+              ("history", sys.argv[1], int(sys.argv[2])),
+              ("current tracked snapshot", sys.argv[3], int(sys.argv[4])),
+          ):
+              print(f"{name}: scanner exit {code}")
+              path = pathlib.Path(report)
+              if code not in (0, 23) or not path.is_file():
+                  print(f"{name}: SECRET_SCAN_INCOMPLETE")
+                  blocked = True
+                  continue
+              try:
+                  findings = json.loads(path.read_text(encoding="utf-8"))
+              except (OSError, ValueError):
+                  print(f"{name}: SECRET_SCAN_INVALID_REPORT")
+                  blocked = True
+                  continue
+              if findings is None:
+                  findings = []
+              if not isinstance(findings, list) or any(not isinstance(x, dict) for x in findings):
+                  print(f"{name}: SECRET_SCAN_INVALID_REPORT")
+                  blocked = True
+                  continue
+              rules = collections.Counter()
+              for item in findings:
+                  rule = item.get("RuleID", "")
+                  # Only a bounded rule identifier, never values, locations or raw output.
+                  rules[rule if isinstance(rule, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,80}", rule) else "unknown"] += 1
+              print(f"{name}: potential findings {len(findings)}")
+              print(f"{name}: counts by rule {dict(rules)}")
+              if code != 0 or findings:
+                  blocked = True
+          if blocked:
+              raise SystemExit("SECRET_SCAN_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
       - name: Remove temporary private scanner output
         if: always()
-        run: rm -f "$RUNNER_TEMP/gitleaks-redacted.json" "$RUNNER_TEMP/gitleaks-log"
+        run: rm -f "$RUNNER_TEMP/gitleaks-history.json" "$RUNNER_TEMP/gitleaks-current.json" "$RUNNER_TEMP/gitleaks-history-log" "$RUNNER_TEMP/gitleaks-current-log"
   semgrep-review:
     runs-on: ubuntu-latest
     timeout-minutes: 20
