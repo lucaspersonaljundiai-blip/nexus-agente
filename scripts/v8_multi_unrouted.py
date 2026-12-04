@@ -32,13 +32,14 @@ def _log(code):
 
 class UnroutedDrain:
     def __init__(self, *, store, ingress, clinic_id, phone_id, app_secret, digest_key, clock,
-                 daily_cap=DEFAULT_DAILY_CAP, batch=100, notify=None):
+                 daily_cap=DEFAULT_DAILY_CAP, batch=100, notify=None, stop_requested=lambda: False):
         if getattr(ingress, 'open_new', False) is not True:
             raise PermissionError('Owner ingress required')
         self.store, self.ingress, self.clinic_id, self.phone_id = store, ingress, clinic_id, phone_id
         self.secret, self.key, self.clock = app_secret, digest_key, clock
         self.cap, self.batch = daily_cap, batch
         self.notify = notify
+        self.stop_requested = stop_requested
         self.lock_id = 'unrouted-' + hashlib.sha256((clinic_id+'\\0'+phone_id).encode()).hexdigest()
 
     def _pending(self):
@@ -91,11 +92,13 @@ class UnroutedDrain:
 
     def drain(self):
         """A single owner drain per clinic/phone serializes capacity checks and routing."""
+        if self.stop_requested():
+            return 0
         with self.store.leader_lock(self.lock_id) as acquired:
             if not acquired:
                 return 0
             closed = self._drain_locked()
-            if self.notify is not None:
+            if self.notify is not None and not self.stop_requested():
                 self._notify_recovery()
             return closed
 
@@ -103,6 +106,8 @@ class UnroutedDrain:
         """Process the pending batch; returns the number of rows closed."""
         closed, held = 0, set()   # held: senders whose earlier message is still pending (order is kept per sender)
         for digest, raw, signature, message_at, _sender, _rank in self._pending():
+            if self.stop_requested():
+                break
             try:
                 sender = verified_sender(raw, signature, app_secret=self.secret,
                                          clinic_id=self.clinic_id, phone_id=self.phone_id)
@@ -166,6 +171,8 @@ class UnroutedDrain:
                         (self.clinic_id,self.phone_id,self.batch))
             pending = cur.fetchall()
         for digest, reason, raw, signature, sender_hash in pending:
+            if self.stop_requested():
+                break
             try:
                 raw = bytes(raw)
                 sender = verified_sender(raw, signature, app_secret=self.secret,
