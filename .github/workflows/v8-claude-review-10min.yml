@@ -1,0 +1,98 @@
+name: NEXUS V8 - fila de revisao Claude 10 min
+on:
+  schedule:
+    - cron: '4-54/10 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [ops/v8-claude-review-10min-20261204]
+    paths: ['.github/workflows/v8-claude-review-10min.yml']
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+concurrency:
+  group: nexus-v8-claude-review-10min
+  cancel-in-progress: false
+jobs:
+  review-queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check review handoffs against exact PR SHA
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.parse, urllib.request
+          from datetime import datetime, timezone
+
+          repo = os.environ['GITHUB_REPOSITORY']
+          root = 'https://api.github.com/repos/' + repo
+          headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                     'Accept': 'application/vnd.github+json',
+                     'X-GitHub-Api-Version': '2022-11-28'}
+          def get(path, **params):
+              url = root + path
+              if params:
+                  url += '?' + urllib.parse.urlencode(params)
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20) as res:
+                  return json.load(res)
+          def pages(path, **params):
+              for page in range(1, 21):
+                  batch = get(path, page=page, per_page=100, **params)
+                  yield from batch
+                  if len(batch) < 100:
+                      return
+              raise RuntimeError('Pagination limit reached; queue incomplete')
+
+          verdict_re = re.compile(r'CLAUDE_VEREDITO PR=([1-9][0-9]*) SHA=([0-9a-f]{40}) RESULTADO=(APROVADO|CORRIGIR|BLOQUEADO)')
+          action_re = re.compile(r'CHATGPT_ACAO PARECER=([1-9][0-9]*) SHA=([0-9a-f]{40}) ESTADO=(ANALISADO|CORRIGIDO|BLOQUEADO)')
+          verdicts, actions = {}, {}
+          for c in pages('/issues/348/comments'):
+              body = c.get('body') or ''
+              first = body.splitlines()[0].strip() if body.splitlines() else ''
+              if c.get('author_association') != 'OWNER':
+                  continue
+              m = verdict_re.fullmatch(first)
+              if m:
+                  n, sha, result = m.groups()
+                  verdicts[int(c['id'])] = (int(n), sha, result, c['updated_at'])
+              m = action_re.fullmatch(first)
+              if m:
+                  ident, sha, state = m.groups()
+                  actions.setdefault(int(ident), []).append((sha, state, c['updated_at'], int(c['id'])))
+          prs = {p['number']: p for p in pages('/pulls', state='open')}
+          latest = {}
+          for ident, (n, sha, result, updated) in verdicts.items():
+              key = (n, sha)
+              if key not in latest or (updated, ident) > (verdicts[latest[key]][3], latest[key]):
+                  latest[key] = ident
+          lines = ['# NEXUS V8 — fila de pareceres', datetime.now(timezone.utc).isoformat(),
+                   'Registros do proprietario na issue #348: atribuicao declarada, nao identidade Claude autenticada.',
+                   'Nao chama Claude/ChatGPT, nao executa instrucoes dos comentarios, nao altera codigo, nao aprova PRs.',
+                   '', '### PRs abertos no SHA atual']
+          base = 'https://github.com/' + repo
+          pending = 0
+          for n, p in sorted(prs.items()):
+              sha = p['head']['sha']
+              ident = latest.get((n, sha))
+              prefix = f'- [PR #{n}]({base}/pull/{n}) `{sha}`: '
+              if ident is None:
+                  lines.append(prefix + 'AGUARDANDO PARECER NO SHA ATUAL')
+                  continue
+              _, _, result, updated = verdicts[ident]
+              response = max((a for a in actions.get(ident, []) if a[0] == sha and a[2] > updated),
+                             key=lambda a: (a[2], a[3]), default=None)
+              state = 'PENDENTE DE ANALISE' if response is None else 'Resposta registrada: ' + response[1]
+              pending += response is None
+              lines.append(prefix + result + ' — ' + state + f' ([parecer]({base}/issues/348#issuecomment-{ident}))')
+          lines += ['', '### Pareceres desatualizados ou PRs fechados']
+          for ident, (n, sha, _, _) in sorted(verdicts.items()):
+              if n not in prs or prs[n]['head']['sha'] != sha:
+                  lines.append(f'- PR #{n} — [parecer {ident}]({base}/issues/348#issuecomment-{ident}): nao aplicavel ao SHA aberto atual')
+          lines += ['', f'Pareceres atuais sem resposta registrada: {pending}',
+                    'Resposta registrada nao equivale a correcao validada. Novo commit exige nova revisao.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+              out.write('\n'.join(lines) + '\n')
+          PY
