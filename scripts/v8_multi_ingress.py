@@ -26,6 +26,10 @@ def _why(code):
 _INTAKE_TTL = timedelta(hours=23)
 
 
+class IntakeCommitUnknown(RuntimeError):
+    """A committed intake may already exist; never blindly repeat its creation."""
+
+
 def verified_sender(raw, signature, *, app_secret, clinic_id, phone_id):
     """Sender of the single message/status in a correctly signed envelope; else PermissionError."""
     try:
@@ -106,7 +110,7 @@ class V8MultiIngress:
                        phone_id=self.base['phone_id'], sender_digest=digest)
         try:
             r = self.intake.prepare_once(intake_id, binding=binding, request_ref='auto-' + intake_id,
-                expires_at=(now + _INTAKE_TTL).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
+                expires_at=(min(now + _INTAKE_TTL, opened_at + timedelta(hours=24))).isoformat(timespec='microseconds').replace('+00:00', 'Z'),
                 self_review_approved=True,
                 opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
         except Exception as error:
@@ -123,8 +127,20 @@ class V8MultiIngress:
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
             cause = str(r.get('cause') or r.get('reason') or '')
             _why('V8_MULTI_OPEN_STATUS_' + str(r.get('status'))[:24] + ('_' + cause[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', cause) else ''))
+            if r.get('status') == 'COMMIT_UNKNOWN_NO_RETRY':
+                raise IntakeCommitUnknown('INTAKE_COMMIT_UNKNOWN')
+            if cause.startswith(('OperationalError_', 'InterfaceError_', 'AdminShutdown_', 'ConnectionFailure_', 'CannotConnectNow_')):
+                from .v8_session_store import SessionStoreUnavailable
+                raise SessionStoreUnavailable('intake_database_unavailable')
             return None
         return intake_id
+
+    def history_scope(self,digest):
+        return dict(self._scope(digest),phone_id=self.base['phone_id'])
+
+    def historical_receipt(self,event,raw,signature):
+        return self.store.routed_receipt(raw=raw,signature=signature,event_digest=event['event_digest'],
+                                         **self.history_scope(event['sender_digest']))
 
     def receive(self, raw, signature):
         b = self.base
@@ -135,6 +151,9 @@ class V8MultiIngress:
         digest = event['sender_digest']
         if digest != sender_digest(digest_key=self.key, clinic_id=b['clinic_id'], sender=sender):
             return 'DENIED'
+        previous=self.historical_receipt(event,raw,signature)
+        if previous['status']!='NOT_FOUND':
+            return previous['status']
         if event['kind'] == 'STATUS':
             route = self.intake.receipt_route(event['provider_event_id'], clinic_id=b['clinic_id'],
                                               sender_digest=digest, phone_id=b['phone_id'])
@@ -144,8 +163,25 @@ class V8MultiIngress:
             if route['kind'] not in ('INTAKE', 'SESSION'):
                 return 'DENIED'
             store = self.intake if route['kind'] == 'INTAKE' else self.store
+            status_scope={'historical_status':True} if store is self.intake else {}
             return store.enqueue_raw(route['id'], raw=raw, signature=signature,
-                                     event_digest=event['event_digest'])['status']
+                                     event_digest=event['event_digest'],history_scope=self.history_scope(digest),
+                                     **status_scope)['status']
+        if self.open_new:
+            # Check before opening an attendance. The insertion transaction
+            # checks again under the global event lock.
+            mailbox=self.store.mailbox_replay_status(raw=raw,event_digest=event['event_digest'],
+                                                     **self.history_scope(digest))
+            if mailbox=='CONFLICT':
+                return 'CONFLICT'
+        from .v8_priority_command import parse_priority
+        priority,parsed=parse_priority(raw)
+        if priority:
+            if sender!=b['professional_sender'] or parsed is None or self.open_new:
+                return 'DENIED'
+            return self.intake.enqueue_unrouted(clinic_id=b['clinic_id'],sender_digest=digest,
+                phone_id=b['phone_id'],raw=raw,signature=signature,event_digest=event['event_digest'],
+                message_at=event['timestamp'],calendar_id=b['calendar_id'])['status']
         iid = self.intake.latest_for_sender(**self._scope(digest))
         if iid is not None:
             store, identity = self.intake, iid
@@ -156,16 +192,16 @@ class V8MultiIngress:
             elif not self.open_new:
                 result = self.intake.enqueue_unrouted(clinic_id=b['clinic_id'], sender_digest=digest,
                     phone_id=b['phone_id'], raw=raw, signature=signature,
-                    event_digest=event['event_digest'], message_at=event['timestamp'])
+                    event_digest=event['event_digest'], message_at=event['timestamp'],calendar_id=b['calendar_id'])
                 cause = result.get('cause') or result.get('reason') or ''
-                if result.get('status') == 'DENIED' and result.get('reason') == 'invalid_envelope':
-                    _why('V8_MULTI_UNROUTED_DROPPED_INVALID')
-                    return 'DROPPED_INVALID'      # permanent: a retry can never succeed, so do not make Meta retry
                 result = result['status']
                 _why('V8_MULTI_UNROUTED_' + str(result)[:24] + ('_' + str(cause)[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', str(cause)) else ''))
                 return result
             else:
-                identity = self._open_intake(sender, digest, event['timestamp'])
+                try:
+                    identity = self._open_intake(sender, digest, event['timestamp'])
+                except IntakeCommitUnknown:
+                    return 'COMMIT_UNKNOWN_NO_RETRY'
                 if identity is None:
                     return 'NOT_COMMITTED'
                 store = self.intake
@@ -178,4 +214,4 @@ class V8MultiIngress:
                 or not hmac.compare_digest(snap['sender_digest'], digest)):
             return 'DENIED'
         return store.enqueue_raw(identity, raw=raw, signature=signature,
-                                 event_digest=event['event_digest'])['status']
+                                 event_digest=event['event_digest'],history_scope=self.history_scope(digest),mailbox_guard=not self.open_new)['status']

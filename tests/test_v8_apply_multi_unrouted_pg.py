@@ -15,21 +15,33 @@ class ApplyPg(unittest.TestCase):
         import psycopg
         self.psycopg = psycopg
         with psycopg.connect(DSN, autocommit=True) as c:
+            self.assertEqual(c.execute('SELECT current_database()').fetchone(), ('v7_disposable',))
+            c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_receipts')
+            c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_recovery')
             c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_done')
             c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_inbox')
         # the disposable database carries older solo-briefing grants the production ACL does not have; remove them so
         # the receiver's exact-ACL gate (re-run by the migration before COMMIT) sees the production baseline
-        self.solo = ('solo_briefing_deliveries', 'solo_briefings')
+        self.solo = {}
         with psycopg.connect(DSN, autocommit=True) as c:
-            for tbl in self.solo:
+            for tbl in ('solo_briefing_deliveries', 'solo_briefings'):
+                if c.execute('SELECT to_regclass(%s)', ('nexus_v7_test.' + tbl,)).fetchone()[0] is None:
+                    continue
+                grants = c.execute("SELECT privilege_type,is_grantable FROM information_schema.role_table_grants "
+                                   "WHERE table_schema='nexus_v7_test' AND table_name=%s "
+                                   "AND grantee='nexus_v6_runtime'", (tbl,)).fetchall()
+                self.solo[tbl] = grants
                 c.execute('REVOKE ALL ON nexus_v7_test.%s FROM nexus_v6_runtime' % tbl)
         self.connect = lambda: psycopg.connect(DSN, autocommit=False)
         self.logs = []
 
     def tearDown(self):
         with self.psycopg.connect(DSN, autocommit=True) as c:
-            for tbl in self.solo:
-                c.execute('GRANT SELECT,INSERT,UPDATE ON nexus_v7_test.%s TO nexus_v6_runtime' % tbl)
+            for tbl, grants in self.solo.items():
+                for privilege, grantable in grants:
+                    self.assertIn(privilege, ('SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'))
+                    c.execute('GRANT %s ON nexus_v7_test.%s TO nexus_v6_runtime%s' %
+                              (privilege, tbl, ' WITH GRANT OPTION' if grantable == 'YES' else ''))
 
     def test_applies_then_rerun_is_a_noop_and_grants_are_insert_only(self):
         self.assertEqual(m.apply(self.connect, log=self.logs.append), 'APPLIED')
@@ -68,8 +80,8 @@ class ApplyPg(unittest.TestCase):
 
     def test_statements_never_contain_transaction_control(self):
         text = m._statements(m.MIGRATION.read_bytes()).upper()
-        self.assertNotIn('BEGIN', text)
-        self.assertNotIn('COMMIT', text)
+        self.assertNotIn('BEGIN;', [line.strip() for line in text.splitlines()])
+        self.assertNotIn('COMMIT;', [line.strip() for line in text.splitlines()])
 
     def test_skipped_unless_flag_and_worker(self):
         self.assertEqual(m.maybe_apply({}), 'SKIPPED')

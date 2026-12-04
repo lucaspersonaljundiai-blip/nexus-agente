@@ -227,6 +227,59 @@ class OriginalCalendarProvider:
             raise CalendarUnavailable("TOKEN_UNAVAILABLE") from None
         return policy, credential
 
+    def readback_create(self, intent):
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import TestCalendarGrant
+        from .v8_native_calendar_transport import V8GoogleReadHTTPSClient
+        if type(intent) is not WriteIntent or intent.operation!='create' or not self.matches(vars(intent)):
+            raise CalendarUnavailable("DENIED")
+        first = self._read_access()
+        policy,credential = first
+        grant = TestCalendarGrant(intent.clinic_id,intent.calendar_id,intent.professional_id,intent.unit_id,
+            min(policy.valid_until,credential.expires_at),credential.access_token,tuple(credential.granted_scopes),True)
+        def current():
+            try:
+                fresh=self._read_access()
+                return fresh==first and fresh[1].access_token==credential.access_token
+            except Exception:
+                return False
+        client=V8GoogleReadHTTPSClient(grant=grant,event_id=intent.event_id,current_authority=current,
+                                     clock=self.clock,enabled=True)
+        last=[0]
+        def transport(request):
+            result=client(request)
+            last[0]=result.status
+            return result
+        candidate=CalendarWriteCandidate(grant,transport=transport,clock=self.clock,prewrite_check=lambda _:False)
+        observed=candidate.reconcile(intent)
+        if last[0] != 404:
+            return observed,last[0],None
+        # A missing event is not evidence of a missing booking unless the
+        # very same credential still has access to the exact test calendar.
+        # The metadata probe does not list any event contents.
+        from .v7_private_provision import verify_calendar_metadata
+        from urllib.error import HTTPError
+        metadata=SimpleNamespace(start=intent.start,end=intent.end,calendar_summary="NEXUS — Testes")
+        if not current():
+            return observed,404,'SYNC_AUTH_ERROR'
+        try:
+            if verify_calendar_metadata(self.binding,metadata,credential) is not True:
+                return observed,404,'SYNC_AUTH_ERROR'
+        except HTTPError as error:
+            status=error.code
+            error.close()
+            return observed,404,'SYNC_AUTH_ERROR' if status in (401,403,404) else 'UNAVAILABLE'
+        except PermissionError:
+            return observed,404,'SYNC_AUTH_ERROR'
+        except Exception:
+            return observed,404,'UNAVAILABLE'
+        if not current():
+            return observed,404,'SYNC_AUTH_ERROR'
+        # Check again after validating calendar access. A late provider
+        # create may already have become visible. Never issue another POST.
+        last[0]=0
+        observed=candidate.reconcile(intent)
+        return observed,last[0],'ACCESS_VERIFIED' if current() else 'SYNC_AUTH_ERROR'
+
     def availability(self, candidates):
         from .v7_private_provision import verify_calendar_metadata
         from nexus_integrado.nexus_adaptacao.google_readonly import fetch_google_busy_snapshot
@@ -370,12 +423,16 @@ class SessionCalendarAdapter:
         if resource_lock is not None and not callable(resource_lock):
             raise ValueError('Private scheduling resource lock required')
         self.resource_lock = resource_lock
+        self.slot_waitlist = None
 
-    def availability(self, candidates):
+    def availability(self, candidates, *, session=None):
         if not self.enabled:
             return {"status": "DISABLED", "slots": []}
         try:
-            return self.provider.availability(_slots(candidates))
+            result = self.provider.availability(_slots(candidates))
+            if self.slot_waitlist is not None and result.get('status')=='AVAILABLE':
+                result = dict(result, slots=[slot for slot in result['slots'] if self.slot_waitlist.permits(slot,session=session)])
+            return result
         except CalendarUnavailable as exc:
             return {"status": exc.status, "slots": []}
         except Exception:
@@ -385,6 +442,24 @@ class SessionCalendarAdapter:
         result = self.store.record_epoch(session_id, epoch_id, phase=phase, policy_revision=revision, outcome=outcome)
         if type(result) is not dict or result.get("status") != "RECORDED":
             raise CalendarUnavailable("HOLD")
+
+    def recover_interrupted_booking(self,snapshot):
+        if not self.enabled or self.resource_lock is None:
+            return 'NOT_ELIGIBLE'
+        from .v8_calendar_reconcile import recover_interrupted_booking
+        return recover_interrupted_booking(self.store,self.provider,snapshot,resource_lock=self.resource_lock)
+
+    def recover_closed_epoch(self,snapshot):
+        if not self.enabled or self.resource_lock is None:
+            return 'HOLD'
+        from .v8_calendar_reconcile import recover_closed_booking_epoch
+        return recover_closed_booking_epoch(self.store,self.provider,snapshot,resource_lock=self.resource_lock)
+
+    def reconcile_pending(self,snapshot):
+        if not self.enabled or self.resource_lock is None:
+            return 'HOLD'
+        from .v8_calendar_reconcile import reconcile_booking
+        return reconcile_booking(self.store,self.provider,snapshot,resource_lock=self.resource_lock,clock=self.clock)
 
     def book(self, snapshot):
         if not self.enabled:
@@ -417,7 +492,12 @@ class SessionCalendarAdapter:
             if not self.provider.matches(snapshot) or _json(self.store.snapshot(snapshot["session_id"])) != _json(snapshot):
                 return {"status": "DENIED"}
             # Ordinary stale availability is resolved before any global/V6 claim.
-            available = self.availability([selected.as_dict()])
+            if self.slot_waitlist is not None:
+                if not self.slot_waitlist.permits(selected.as_dict(),session=snapshot):
+                    return {'status':'CONFLICT'}
+                available = self.availability([selected.as_dict()],session=snapshot)
+            else:
+                available = self.availability([selected.as_dict()])
             if available.get("status") != "AVAILABLE":
                 return {"status": available.get("status", "UNAVAILABLE")}
             if selected not in tuple(CalendarSlot.parse(s) for s in available["slots"]):
@@ -428,7 +508,9 @@ class SessionCalendarAdapter:
             epoch_id, run_id, operation = "v8epoch-" + identity[:32], "nia-v6-v7-epoch-" + identity[:24], "v8book-" + identity[:32]
             request = Request(run_id, snapshot["clinic_id"], operation, selected.slot_id)
             config = self.provider.epoch_config(snapshot, selected, run_id=run_id, offer_ref=epoch_id)
-            saved = dict(run_id=run_id, operation_ref=operation, legacy_config=config,
+            intent = WriteIntent(snapshot["clinic_id"], snapshot["calendar_id"], snapshot["professional_id"],
+                snapshot["unit_id"], run_id + ":" + operation, operation, "create", selected.start, selected.end)
+            saved = dict(google_event_id=intent.event_id, run_id=run_id, operation_ref=operation, legacy_config=config,
                          session_binding_hash=snapshot["binding_hash"], selected_slot=selected.as_dict())
             epoch_attempted = True
             epoch = self.store.claim_epoch(snapshot["session_id"], epoch_id=epoch_id, purpose="BOOKING", config=saved)
@@ -469,9 +551,6 @@ class SessionCalendarAdapter:
             if runtime.start_once() != "STARTED":
                 raise CalendarUnavailable("HOLD")
             self._record(session_id, epoch_id, "RUNNING", revision=revision)
-            intent = WriteIntent(snapshot["clinic_id"], snapshot["calendar_id"], snapshot["professional_id"],
-                snapshot["unit_id"], run_id + ":" + operation, operation, "create", selected.start, selected.end)
-
             def resolve(req):
                 if req != request:
                     raise CalendarUnavailable("DENIED")

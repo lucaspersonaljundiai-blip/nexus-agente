@@ -511,13 +511,38 @@ class V8SessionStore:
             return {'status': 'ADOPTED', 'session': self._session(cur, session_id)}, True
         return self._write(action)
 
-    def enqueue_raw(self, session_id, *, raw, signature, event_digest):
+    def mailbox_replay_status(self, *, raw, event_digest, **scope):
+        from .v8_message_history import mailbox_receipt
+        return self._read(lambda cur:mailbox_receipt(cur,raw=raw,event_digest=event_digest,**scope))
+
+    def routed_receipt(self, *, raw, signature, event_digest, **scope):
+        from .v8_message_history import routed_receipt
+        return self._read(lambda cur:routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**scope))
+
+    def enqueue_raw(self, session_id, *, raw, signature, event_digest, history_scope=None, mailbox_guard=False):
         """Append transport bytes only. Signature/role verification belongs to callers."""
         def action(cur):
             _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
                      and type(signature) is str and _SIGNATURE.fullmatch(signature) is not None,
                      'invalid_envelope')
-            _require(self._session(cur, session_id) is not None, 'session_unavailable')
+            target=self._session(cur, session_id)
+            _require(target is not None, 'session_unavailable')
+            if history_scope is not None:
+                from .v8_message_history import routed_receipt
+                _require(set(history_scope)=={'clinic_id','calendar_id','phone_id','sender_digest'}
+                         and all(target[k]==v for k,v in history_scope.items()),'history_scope_mismatch')
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+event_digest,))
+                previous=routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope)
+                if previous['status']!='NOT_FOUND':
+                    return previous,False
+                # Owner routing may consume an exact mailbox receipt, but
+                # neither role may route a conflicting envelope with that ID.
+                from .v8_message_history import mailbox_receipt
+                mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**history_scope)
+                if mailbox=='CONFLICT':
+                    return {'status':'CONFLICT'},False
+                if mailbox_guard and mailbox=='MATCH':
+                    return {'status':'ALREADY_ENQUEUED'},False
             digest = hashlib.sha256(raw).hexdigest()
             cur.execute('INSERT INTO nexus_v7_test.v8_session_inbox '
                 '(session_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) '
@@ -540,7 +565,7 @@ class V8SessionStore:
         return self._read(read)
 
     def commit_transition(self, session_id, *, expected_revision, phase, generation, state,
-                          event_ref, event_kind='TRANSITION', inbox_event_digest=None):
+                          event_ref, event_kind='TRANSITION', inbox_event_digest=None, release_change_id=None):
         def action(cur):
             _require(type(expected_revision) is int and expected_revision >= 0
                      and type(generation) is int and generation >= 0)
@@ -642,6 +667,13 @@ class V8SessionStore:
                     _require(state[field] == old_state[field], 'booking_proof_is_immutable')
             else:
                 _require(state['booking'] is None, 'booking_claim_api_required')
+            if release_change_id is not None:
+                from .v8_slot_waitlist import reserve_offer
+                _require(is_new_offer and event_kind=='FRESH_OFFER'
+                         and state.get('waitlist_change_id')==release_change_id
+                         and inbox_event_digest is None, 'waitlist_transition_required')
+                if not reserve_offer(cur,current,state,generation,release_change_id):
+                    return {'status':'CONFLICT','session':current},False
             changed_state = (phase, generation, state) != (old_phase, current['generation'], old_state)
             next_revision = expected_revision + int(changed_state)
             if changed_state:

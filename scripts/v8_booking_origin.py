@@ -169,21 +169,38 @@ def _session(cur, session_id, digest_key):
 
 def _booking_events(cur, session, claim, now):
     cur.execute('SELECT ' + _EVENT_COLUMNS + ' FROM nexus_v7_test.v8_session_events '
-        "WHERE session_id=%s AND event_kind IN ('BOOKING_CLAIMED','BOOKING_RESULT') "
-        'ORDER BY created_at,event_ref LIMIT 3', (session['session_id'],))
+        "WHERE session_id=%s AND event_kind IN ('BOOKING_CLAIMED','BOOKING_RESULT','BOOKING_RECONCILED') "
+        'ORDER BY created_at,event_ref LIMIT 4', (session['session_id'],))
     events = _events(cur.fetchall())
-    _require(len(events) == 2 and [event['event_kind'] for event in events]
-             == ['BOOKING_CLAIMED', 'BOOKING_RESULT'])
-    begun, finished = events
+    kinds = [event['event_kind'] for event in events]
+    _require(kinds in (['BOOKING_CLAIMED','BOOKING_RESULT'],
+                      ['BOOKING_CLAIMED','BOOKING_RESULT','BOOKING_RECONCILED']))
+    begun, finished = events[0],events[-1]
+    interim = events[1] if len(events)==3 else None
     original_claim = dict(claim, status='CLAIMED', event_id=None, verified_at=None)
-    _require(begun['data'] == {'claim': original_claim} and finished['data'] == {'claim': claim}
+    _require(begun['data'] == {'claim': original_claim}
              and begun['inbox_event_digest'] is None and finished['inbox_event_digest'] is None
              and begun['to_revision'] == begun['from_revision'] + 1
-             and finished['from_revision'] == begun['to_revision']
              and finished['to_revision'] == finished['from_revision'] + 1
              and finished['to_revision'] <= session['revision']
              and instant(claim['claimed_at']) <= begun['created_at']
              <= instant(claim['verified_at']) <= finished['created_at'] <= now)
+    if interim is None:
+        _require(finished['data']=={'claim':claim} and finished['from_revision']==begun['to_revision'])
+    else:
+        proof=finished['data'].get('readback')
+        _require(set(finished['data'])=={'claim','readback'} and finished['data']['claim']==claim
+                 and type(proof) is dict and set(proof)=={'google_event_id','intent_sha256','etag_sha256','stop_status'}
+                 and proof['google_event_id']==claim['event_id']
+                 and type(proof['intent_sha256']) is str and re.fullmatch(r'[0-9a-f]{64}',proof['intent_sha256']) is not None
+                 and type(proof['etag_sha256']) is str and re.fullmatch(r'[0-9a-f]{64}',proof['etag_sha256']) is not None
+                 and proof['stop_status']=='V7_RUN_CLOSED_CREATE_DISABLED'
+                 and interim['data']=={'claim':dict(original_claim,status='UNKNOWN')}
+                 and interim['inbox_event_digest'] is None
+                 and interim['from_revision']==begun['to_revision']
+                 and interim['to_revision']==interim['from_revision']+1
+                 and interim['to_revision']<=finished['from_revision']
+                 and begun['created_at']<=interim['created_at']<=instant(claim['verified_at']))
     cur.execute('SELECT ' + _EVENT_COLUMNS + ' FROM nexus_v7_test.v8_session_events '
         'WHERE session_id=%s AND to_revision=%s AND from_revision<to_revision '
         'ORDER BY created_at,event_ref LIMIT 2', (session['session_id'], begun['from_revision']))
@@ -209,10 +226,10 @@ def _booking_events(cur, session, claim, now):
                 'confirmation_event_digest', 'professional_event_digest',
                 'professional_expires_at', 'professional_decision'):
         _require(session['state'].get(key) == historical['state'].get(key))
-    return historical, begun, finished
+    return historical, begun, finished, interim
 
 
-def _epoch(cur, historical, claim, begun, finished, now):
+def _epoch(cur, historical, claim, begun, finished, now, interim=None):
     slot = selected_option(historical)
     state = historical['state']
     identity = _hash([historical['session_id'], historical['binding_hash'], historical['generation'],
@@ -221,7 +238,9 @@ def _epoch(cur, historical, claim, begun, finished, now):
     _require(claim['run_id'] == 'nia-v6-v7-epoch-' + identity[:24]
              and claim['operation_ref'] == 'v8book-' + identity[:32]
              and begun['event_ref'] == _hash([epoch_id, 'booking_claim'])
-             and finished['event_ref'] == _hash([epoch_id, 'booking_verified']))
+             and finished['event_ref'] == _hash([epoch_id, 'booking_reconciled' if interim is not None else 'booking_verified']))
+    if interim is not None:
+        _require(interim['event_ref']==_hash([epoch_id,'booking_unknown']))
     cur.execute('SELECT epoch_id,purpose,phase,config_json,policy_revision,outcome_json,created_at,updated_at '
         'FROM nexus_v7_test.v8_session_epochs WHERE session_id=%s ORDER BY created_at,epoch_id LIMIT 129',
         (historical['session_id'],))
@@ -233,8 +252,14 @@ def _epoch(cur, historical, claim, begun, finished, now):
     _require(len(booking) == 1)
     row = booking[0]
     _, _, _, config, policy_revision, outcome, created_at, updated_at = row
-    _require(row[0] == epoch_id and type(config) is dict and set(config) == {
-        'run_id', 'operation_ref', 'legacy_config', 'session_binding_hash', 'selected_slot'}
+    base_fields = {'run_id', 'operation_ref', 'legacy_config', 'session_binding_hash', 'selected_slot'}
+    expected_event = WriteIntent(historical['clinic_id'], historical['calendar_id'], historical['professional_id'],
+        historical['unit_id'], claim['run_id']+':'+claim['operation_ref'], claim['operation_ref'],
+        'create', instant(slot['start']), instant(slot['end'])).event_id
+    _require(row[0] == epoch_id and type(config) is dict
+        and set(config) in (base_fields, base_fields | {'google_event_id'})
+        and config.get('google_event_id',expected_event) == expected_event
+        and (interim is None or config.get('google_event_id')==expected_event)
         and config['run_id'] == claim['run_id'] and config['operation_ref'] == claim['operation_ref']
         and config['session_binding_hash'] == historical['binding_hash'] and config['selected_slot'] == slot
         and type(policy_revision) is int and policy_revision > 0 and outcome == 'CONFIRMED'
@@ -255,12 +280,14 @@ def _epoch(cur, historical, claim, begun, finished, now):
              and instant(created_at) <= origin['created_at'] <= instant(claim['claimed_at']))
     previous_phase, previous_at = 'CLAIMED', begun['created_at']
     execution_at = None
-    for event, phase in zip(events[1:], _EPOCH_STEPS):
+    steps = _EPOCH_STEPS if interim is None else _EPOCH_STEPS[:-1]+('HOLD',)
+    for event, phase in zip(events[1:], steps):
         revision = None if phase == 'PROVISION_ATTEMPTED' else policy_revision
-        final_outcome = 'CONFIRMED' if phase == 'CLOSED' else None
+        final_outcome = 'CONFIRMED' if phase == 'CLOSED' else ('PENDING_RECONCILIATION' if phase=='HOLD' else None)
         wanted = dict(epoch_id=epoch_id, from_phase=previous_phase, phase=phase,
                       policy_revision=revision, outcome=final_outcome)
-        expected_revision = finished['to_revision'] if phase in ('STOP_ATTEMPTED', 'CLOSED') else begun['to_revision']
+        terminal = finished if interim is None else interim
+        expected_revision = terminal['to_revision'] if phase in ('STOP_ATTEMPTED', 'CLOSED','HOLD') else begun['to_revision']
         _require(event['event_kind'] == 'EPOCH_RECORDED' and event['data'] == wanted
                  and event['event_ref'] == 'epoch-result:' + _hash(dict(epoch_id=epoch_id,
                      phase=phase, policy_revision=revision, outcome=final_outcome))
@@ -271,9 +298,29 @@ def _epoch(cur, historical, claim, begun, finished, now):
             execution_at = event['created_at']
             _require(execution_at <= instant(claim['verified_at']))
         if phase == 'STOP_ATTEMPTED':
-            _require(finished['created_at'] <= event['created_at'])
+            _require(terminal['created_at'] <= event['created_at'])
         previous_phase, previous_at = phase, event['created_at']
-    _require(instant(updated_at) <= events[-1]['created_at'])
+    if interim is None:
+        _require(instant(updated_at) <= events[-1]['created_at'])
+    else:
+        _require(events[-1]['created_at']<=instant(claim['verified_at']))
+        cur.execute('SELECT '+_EVENT_COLUMNS+' FROM nexus_v7_test.v8_session_events '
+                    "WHERE session_id=%s AND event_kind='EPOCH_RECONCILED' AND data_json->>'epoch_id'=%s",
+                    (historical['session_id'],epoch_id))
+        reconciled=_events(cur.fetchall())
+        _require(len(reconciled)==1)
+        event=reconciled[0]
+        proof=finished['data']['readback']
+        intent=WriteIntent(historical['clinic_id'],historical['calendar_id'],historical['professional_id'],
+            historical['unit_id'],claim['run_id']+':'+claim['operation_ref'],claim['operation_ref'],
+            'create',instant(slot['start']),instant(slot['end']))
+        _require(proof['intent_sha256']==intent.fingerprint
+                 and event['event_ref']==_hash([epoch_id,'epoch_reconciled'])
+                 and event['data']==dict(epoch_id=epoch_id,from_phase='HOLD',phase='CLOSED',
+                                         prior_outcome='PENDING_RECONCILIATION',readback=proof)
+                 and event['inbox_event_digest'] is None
+                 and event['from_revision']==event['to_revision']==finished['to_revision']
+                 and finished['created_at']<=instant(updated_at)<=event['created_at']<=now)
     # Parse only the original stored configuration at the real EXECUTE event.
     # This is a historical check; it does not construct a runtime or grant.
     config_value = SoloPilotConfig.parse(json.dumps(config['legacy_config']), now=execution_at)
@@ -383,8 +430,8 @@ def load_booking_origin(store, session_id, *, app_secret, digest_key, now, enabl
             _require(type(claim) is dict and claim['status'] == 'CONFIRMED'
                      and claim['generation'] == session['generation']
                      and session['state']['booking'] == {key: claim[key] for key in _BOOKING_FIELDS})
-            historical, begun, finished = _booking_events(cur, session, claim, now)
-            slot, epoch_id, execution_at = _epoch(cur, historical, claim, begun, finished, now)
+            historical, begun, finished, interim = _booking_events(cur, session, claim, now)
+            slot, epoch_id, execution_at = _epoch(cur, historical, claim, begun, finished, now, interim)
             proof_times = _action_history(cur, historical, claim, app_secret=app_secret,
                 digest_key=digest_key, execution_at=execution_at)
             intent = WriteIntent(session['clinic_id'], session['calendar_id'], session['professional_id'],

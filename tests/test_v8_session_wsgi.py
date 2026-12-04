@@ -126,11 +126,11 @@ class SessionReceiverTests(unittest.TestCase):
         self.assertLess(self.timeline.index(('durable','ALREADY_ENQUEUED')),
                         self.timeline.index(('http','200 OK')))
 
-    def test_permanently_invalid_payload_is_dropped_with_200_not_retried(self):
+    def test_permanently_invalid_payload_is_never_success_acknowledged(self):
         self.ingress.receive = lambda raw, signature: 'DROPPED_INVALID'
         result = self.call()
-        self.assertEqual(result['status'], '200 OK')
-        self.assertEqual(result['body'], b'EVENT_DROPPED')
+        self.assertEqual(result['status'], '422 Unprocessable Entity')
+        self.assertEqual(result['body'], b'INVALID_NOT_COMMITTED')
         self.assertEqual(self.store.queued, [])
 
     def test_rejected_or_uncertain_persistence_never_gets_success_ack(self):
@@ -202,7 +202,7 @@ class SessionReceiverTests(unittest.TestCase):
     def test_request_shape_guards_precede_factory(self):
         cases = (
             {'QUERY_STRING':'x=1'}, {'HTTP_TRANSFER_ENCODING':'chunked'},
-            {'CONTENT_TYPE':'text/plain'}, {'CONTENT_LENGTH':'0'}, {'CONTENT_LENGTH':'32769'},
+            {'CONTENT_TYPE':'text/plain'}, {'CONTENT_LENGTH':'0'},
             {'CONTENT_LENGTH':'-1'}, {'CONTENT_LENGTH':'999'},
             {'HTTP_X_HUB_SIGNATURE_256':''},
         )
@@ -212,6 +212,12 @@ class SessionReceiverTests(unittest.TestCase):
                 self.assertEqual(self.call(changes=changes)['status'], '403 Forbidden')
                 self.assertEqual(self.factory_calls, before)
         self.assertEqual(self.store.queued, [])
+
+    def test_oversized_payload_rejected_without_reading_or_factory(self):
+        result=self.call(changes={'CONTENT_LENGTH':'32769'})
+        self.assertEqual((result['status'],result['body']),('413 Payload Too Large',b'PAYLOAD_TOO_LARGE'))
+        self.assertEqual(self.factory_calls,0)
+        self.assertEqual(self.store.queued,[])
 
     def test_host_https_path_method_and_enable_guards(self):
         for changes, status in (

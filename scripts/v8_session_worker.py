@@ -37,6 +37,48 @@ class SessionHalted(RuntimeError):
     """A categorical result only; no provider details or automatic retry."""
 
 
+def accepted_send_ack(store, attendance_id, claimed, outcome, recorded, *, finish=None):
+    """Resolve lost local COMMIT acknowledgement by reading the exact receipt.
+
+    A provider timeout, missing receipt, mismatched provider ID or changed
+    immutable message is never authorization to send again. If the exact
+    provider success response is still in memory, one local idempotent
+    receipt-only completion is permitted under the attendance leader lock.
+    """
+    if outcome.state != 'ACCEPTED':
+        return False
+    if recorded.get('status') == 'RECORDED':
+        return True
+    if recorded.get('status') not in ('COMMIT_UNKNOWN_NO_RETRY','ALREADY_RECORDED'):
+        return False
+    before=claimed.get('message')
+    if not isinstance(before,dict) or before.get('state')!='ATTEMPTED':
+        return False
+    messages=[m for m in store.list_messages(attendance_id,with_presentation=True)
+              if m['message_key']==before['message_key']]
+    if len(messages)!=1:
+        return False
+    after=messages[0]
+    fields=('message_key','payload_sha256','payload','actions','context_sha256','expires_at','attempted_at')
+    if (not isinstance(outcome.provider_id,str)
+            or before.get('attempted_at') is None
+            or not all(k in before and k in after and before[k]==after[k] for k in fields)):
+        return False
+    if after.get('state')=='ACCEPTED':
+        return after.get('provider_id')==outcome.provider_id and after.get('completed_at') is not None
+    if (recorded.get('status')=='COMMIT_UNKNOWN_NO_RETRY' and callable(finish)
+            and after.get('state')=='ATTEMPTED' and after.get('provider_id') is None
+            and after.get('completed_at') is None):
+        # The original exact provider receipt is still held by the caller.
+        # Repeat only the CAS of that receipt, never the provider operation.
+        result=finish(attendance_id,before['message_key'],outcome='ACCEPTED',provider_id=outcome.provider_id)
+        if result.get('status') not in ('RECORDED','ALREADY_RECORDED','COMMIT_UNKNOWN_NO_RETRY'):
+            return False
+        return accepted_send_ack(store,attendance_id,claimed,outcome,
+                                 {'status':'COMMIT_UNKNOWN_NO_RETRY'})
+    return False
+
+
 def authorize_booking(store, expected, request, *, app_secret, digest_key, now):
     """Fresh locked business request, real global claim and signed role evidence."""
     from .v8_session_evidence import verify_booking_evidence
@@ -276,7 +318,7 @@ class SessionCoordinator:
         outcome = self.transport.send_session_once(plan['payload'], **send_args)
         recorded = self.store.record_send(self.session_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
-        if recorded.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
+        if not accepted_send_ack(self.store,self.session_id,claimed,outcome,recorded,finish=self.store.record_send):
             raise SessionHalted('MESSAGE_RESULT_REQUIRES_REVIEW')
         return 'SENT'
 
@@ -313,6 +355,23 @@ class SessionCoordinator:
                     # even after its original revision. Do not consume newer
                     # patient actions or begin Calendar work around that hold.
                     return blocked
+            if current.get('phase') in ('BOOKING','HOLD') and callable(getattr(self.calendar,'recover_interrupted_booking',None)):
+                recovery=self.calendar.recover_interrupted_booking(current)
+                if recovery=='READY_READBACK':
+                    current=self.snapshot()
+                elif recovery!='NOT_ELIGIBLE':
+                    return 'HOLD'
+            if current.get('phase')=='BOOKED' and callable(getattr(self.calendar,'recover_closed_epoch',None)):
+                if any(e['purpose']=='BOOKING' and e['phase']=='STOP_ATTEMPTED'
+                       for e in self.store.list_epochs(self.session_id)):
+                    status=self.calendar.recover_closed_epoch(current)
+                    if status not in ('RECOVERED','ALREADY_CLOSED'):
+                        return 'HOLD'
+                    current=self.snapshot()
+            if current.get('phase')=='HOLD' and callable(getattr(self.calendar,'reconcile_pending',None)):
+                if self.calendar.reconcile_pending(current)=='RECONCILED':
+                    self._send(self.snapshot(),'confirmed')
+                    return 'BOOKED'
             result = self._tick_locked()
             self._reply_status()
             return result
@@ -557,14 +616,15 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
     try:
-        from .v8_apply_multi_unrouted import maybe_apply
-        maybe_apply(dict(os.environ))      # one-shot and idempotent; a no-op unless the owner set the flag
+        from .v8_apply_multi_unrouted import require_worker_startup
+        require_worker_startup(dict(os.environ))
     except Exception:
         print('V8_MIGRATION_RUNNER_UNAVAILABLE', flush=True)
+        return 1
     try:
         if os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
             from .v8_multi_worker import build_multi_worker
-            worker = build_multi_worker(dict(os.environ))
+            worker = build_multi_worker(dict(os.environ), stop_requested=stop.is_set)
         else:
             worker = build_worker(dict(os.environ))
         from psycopg import OperationalError, InterfaceError

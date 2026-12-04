@@ -179,6 +179,8 @@ class BookingOriginPgTests(unittest.TestCase):
                 service_id='solo-test', slot_id=slot['slot_id'], start=slot['start'], end=slot['end'],
                 opens_at=opened.isoformat(), closes_at=(opened + timedelta(minutes=10)).isoformat(),
                 authority_until=(opened + timedelta(minutes=11)).isoformat(), calendar_summary='NEXUS — Testes'))
+        config['google_event_id'] = WriteIntent(current['clinic_id'], current['calendar_id'], current['professional_id'],
+            current['unit_id'], self.run_id + ':' + self.operation_ref, self.operation_ref, 'create', start, end).event_id
         claimed = self.session_store.claim_epoch(SESSION,
             epoch_id=self.epoch_id, purpose='BOOKING', config=config)
         self.assertEqual(claimed['status'], 'CLAIMED', claimed)

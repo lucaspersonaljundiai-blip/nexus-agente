@@ -278,10 +278,10 @@ class V8IntakeStore(V8SessionStore):
             if opened_by_message_at is not None:
                 # Multi-patient auto-open: the intake starts at the instant of the signed message that
                 # opened it, so that message itself is not older than the intake it began. Bounded to
-                # the last ten minutes of database time and never in the future.
+                # the last sixty minutes of database time and never in the future.
                 _require(os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES', 'multi_patient_required')
                 created = _time(opened_by_message_at)
-                _require(at - timedelta(minutes=10) <= created <= at, 'opening_message_time_invalid')
+                _require(at - timedelta(minutes=60) <= created <= at, 'opening_message_time_invalid')
             _require(created < deadline <= created + timedelta(hours=24) and at < deadline, 'intake_deadline_invalid')
             scope = (binding['clinic_id'], binding['sender_digest'], binding['calendar_id'])
             cur.execute('SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states i '
@@ -329,13 +329,55 @@ class V8IntakeStore(V8SessionStore):
             return {'status': 'PREPARED', 'intake': self._intake(cur, intake_id)}, True
         return self._write(action)
 
-    def enqueue_raw(self, intake_id, *, raw, signature, event_digest):
+    def enqueue_raw(self, intake_id, *, raw, signature, event_digest, history_scope=None, mailbox_guard=False,
+                    historical_status=False):
         """Append bytes only; neither a parsed choice nor a supplied stage is accepted."""
         def action(cur):
             _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
                 and type(signature) is str and _SIGNATURE.fullmatch(signature) is not None,
                 'invalid_envelope')
-            _require(self._intake(cur, intake_id) is not None, 'intake_unavailable')
+            target=self._intake(cur, intake_id)
+            _require(target is not None, 'intake_unavailable')
+            if history_scope is not None:
+                from .v8_message_history import routed_receipt
+                _require(set(history_scope)=={'clinic_id','calendar_id','phone_id','sender_digest'}
+                         and all(target[k]==v for k,v in history_scope.items()),'history_scope_mismatch')
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+event_digest,))
+                previous=routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope)
+                if previous['status']!='NOT_FOUND':
+                    return previous,False
+                # Owner routing may consume an exact mailbox receipt, but
+                # neither role may route a conflicting envelope with that ID.
+                from .v8_message_history import mailbox_receipt
+                mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**history_scope)
+                if mailbox=='CONFLICT':
+                    return {'status':'CONFLICT'},False
+                if mailbox_guard and mailbox=='MATCH':
+                    return {'status':'ALREADY_ENQUEUED'},False
+                # Serialize the final route decision with intake promotion.
+                # Historical delivery callbacks belong to their original
+                # prompt; ordinary new inputs belong to the promoted session.
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-intake-handoff:'+intake_id,))
+                cur.execute("SELECT session_id FROM nexus_v7_test.v8_session_sessions WHERE fresh_intake_id=%s",
+                            (intake_id,))
+                adopted=cur.fetchone()
+                if adopted is not None and not historical_status:
+                    session=V8SessionStore._session(cur,adopted[0])
+                    _require(session is not None and adopted[0]==intake_id
+                        and session['binding']==target['binding']
+                        and all(session[k]==v for k,v in history_scope.items())
+                        and session['self_review_approved'] is True,'handoff_scope_mismatch')
+                    if session['phase']=='EXPIRED' or _time(session['expires_at'])<=self._now(cur):
+                        return {'status':'NOT_COMMITTED'},False
+                    cur.execute("INSERT INTO nexus_v7_test.v8_session_inbox "
+                                "(session_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) "
+                                "ON CONFLICT DO NOTHING RETURNING event_digest",
+                                (intake_id,event_digest,raw,signature,hashlib.sha256(raw).hexdigest()))
+                    if cur.fetchone() is not None:
+                        return {'status':'ENQUEUED','event_digest':event_digest},True
+                    return routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope),False
+                if adopted is None and _time(target['expires_at'])<=self._now(cur) and not historical_status:
+                    return {'status':'NOT_COMMITTED'},False
             digest = hashlib.sha256(raw).hexdigest()
             cur.execute('INSERT INTO nexus_v7_test.v8_intake_inbox '
                 '(intake_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) '
@@ -347,17 +389,31 @@ class V8IntakeStore(V8SessionStore):
             return {'status': 'ALREADY_ENQUEUED' if cur.fetchone() == (digest, signature) else 'CONFLICT'}, False
         return self._write(action)
 
-    def enqueue_unrouted(self, *, clinic_id, sender_digest, phone_id, raw, signature, event_digest, message_at):
+    def enqueue_unrouted(self, *, clinic_id, sender_digest, phone_id, raw, signature, event_digest, message_at, calendar_id=None):
         """Receiver side: append one signed first message of a sender with no attendance. INSERT only."""
         def action(cur):
-            _require(type(raw) is bytes and 0 < len(raw) <= 16384 and _digest(event_digest)
+            _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
                 and _digest(sender_digest) and type(signature) is str and _SIGNATURE.fullmatch(signature) is not None
                 and type(clinic_id) is str and type(phone_id) is str,
                 'invalid_envelope')
-            _require(hashlib.sha256(raw).hexdigest() != '' and message_at is not None, 'invalid_envelope')
+            _require(message_at is not None, 'invalid_envelope')
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+event_digest,))
+            if calendar_id is not None:
+                from .v8_message_history import routed_receipt,mailbox_receipt
+                scope=dict(clinic_id=clinic_id,calendar_id=calendar_id,sender_digest=sender_digest,phone_id=phone_id)
+                previous=routed_receipt(cur,event_digest=event_digest,raw=raw,signature=signature,**scope)
+                if previous['status']!='NOT_FOUND':
+                    return previous,False
+                mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**scope)
+                if mailbox!='NOT_FOUND':
+                    return {'status':'ALREADY_ENQUEUED' if mailbox=='MATCH' else 'CONFLICT'},False
+            cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_receipts(event_digest,raw_sha256) '
+                        'VALUES(%s,%s) ON CONFLICT DO NOTHING', (event_digest,hashlib.sha256(raw).hexdigest()))
+            if cur.rowcount == 0:
+                return {'status':'ALREADY_ENQUEUED'}, False
             cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_inbox '
                 '(event_digest,clinic_id,sender_digest,phone_id,raw_body,signature,message_at) '
-                'VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',
+                'VALUES(%s,%s,%s,%s,%s,%s,%s)',
                 (event_digest, clinic_id, sender_digest, phone_id, raw, signature, message_at))
             return {'status': 'ENQUEUED' if cur.rowcount == 1 else 'ALREADY_ENQUEUED'}, cur.rowcount == 1
         return self._write(action)
@@ -628,6 +684,9 @@ class V8IntakeStore(V8SessionStore):
         """
         def action(cur):
             _require(callable(verify), 'completion_verifier_required')
+            multi=os.environ.get('NEXUS_V8_MULTI_PATIENT')=='YES'
+            if multi:
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-intake-handoff:'+intake_id,))
             current = self._intake(cur, intake_id, locked=True)
             _require(current is not None, 'intake_unavailable')
             _binding(current['binding']); _state(current['state'])
@@ -637,6 +696,12 @@ class V8IntakeStore(V8SessionStore):
             _require(state['stage'] == 'COMPLETE' and current['revision'] > 0,
                      'complete_fresh_intake_required')
             evidence = self._evidence(cur, intake_id, protocol_version=_protocol(current))
+            if multi:
+                cur.execute("SELECT 1 FROM nexus_v7_test.v8_session_sessions WHERE fresh_intake_id=%s",(intake_id,))
+                if cur.fetchone() is None:
+                    consumed={e['inbox_event_digest'] for e in evidence['events']}
+                    if any(i['event_digest'] not in consumed for i in evidence['inbox']):
+                        return {'status':'WAIT_PENDING_INPUTS'},False
             final = [e for e in evidence['events'] if e['inbox_event_digest'] == state['completion_event_digest']]
             _require(len(final) == 1 and final[0]['from_revision'] == current['revision'] - 1
                 and final[0]['to_revision'] == current['revision']

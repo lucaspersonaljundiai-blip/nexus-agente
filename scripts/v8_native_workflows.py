@@ -170,7 +170,7 @@ class NativeWorkflows:
             elif operation['phase'] not in TERMINAL or intent['booking_revision']!=current.revision:
                 return {'status':'CURRENT_OPERATION_UNVERIFIED'}
             if not self._writable():return {'status':'DISABLED'}
-            if operation['phase'] in ('ATTEMPTED','UNKNOWN'):
+            if operation['phase'] in ('ATTEMPTED','UNKNOWN') and intent.get('kind')!='RESCHEDULE':
                 result={'status':'UNKNOWN_REQUIRES_REVIEW'}
             else:result=self.change_coordinator.tick(change_id)
             return {'status':'TICKED','results':[dict(change_id=change_id,**result)]}

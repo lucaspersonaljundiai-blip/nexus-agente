@@ -769,5 +769,121 @@ class FreshIntakeStorePgTests(unittest.TestCase):
             sender_digest=BINDING['sender_digest'], phone_id=PHONE), {'kind': 'INTAKE', 'id': INTAKE})
 
 
+    def test_scoped_enqueue_during_promotion_keeps_one_destination_and_no_orphan(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'NEXUS_V8_MULTI_PATIENT':'YES'}):
+            complete=self.complete()
+            with self.psycopg.connect(DSN,autocommit=True) as conn:
+                self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+                conn.execute((ROOT/'migrations'/'v8_multi_unrouted.sql').read_text())
+            scope={k:BINDING[k] for k in ('clinic_id','calendar_id','phone_id','sender_digest')}
+            def restricted():
+                conn=self.connect(True)
+                conn.execute("SET application_name='nexus-v8-handoff-test'")
+                conn.commit()
+                return conn
+            runtime=V8IntakeStore(restricted,current_authority=lambda:True,enabled=True)
+            at=self.now()
+            raw,sig,event=self.signed(dict(id='wamid.handoff.new',timestamp=str(int(at.timestamp())),
+                **{'from':PATIENT},type='text',text={'body':'horarios'}),at)
+            entered,release,attempting=Event(),Event(),Event()
+            def verify(snapshot,evidence):
+                self.assertTrue(self.verify_complete(snapshot,evidence))
+                entered.set()
+                self.assertTrue(release.wait(5))
+                return True
+            def receive():
+                attempting.set()
+                return runtime.enqueue_raw(INTAKE,raw=raw,signature=sig,event_digest=event['event_digest'],
+                                           history_scope=scope,mailbox_guard=True)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                promotion=pool.submit(self.store.promote_once,INTAKE,verify=verify)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    ingress=pool.submit(receive)
+                    self.assertTrue(attempting.wait(5))
+                    # Verify PostgreSQL itself saw the competing transaction
+                    # waiting for the advisory lock, not merely two threads.
+                    until=time.monotonic()+2
+                    blocked=False
+                    while time.monotonic()<until:
+                        blocked=self.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE "
+                            "application_name='nexus-v8-handoff-test' AND wait_event_type='Lock' "
+                            "AND lower(wait_event)='advisory')")==[(True,)]
+                        if blocked:break
+                        time.sleep(0.02)
+                    self.assertTrue(blocked,'receiver must actually wait on the handoff lock')
+                finally:
+                    release.set()
+                self.assertEqual(promotion.result(timeout=10)['status'],'PROMOTED')
+                self.assertEqual(ingress.result(timeout=10)['status'],'ENQUEUED')
+            self.assertEqual(self.sql('SELECT raw,signature FROM nexus_v7_test.v8_session_inbox WHERE event_digest=%s',
+                                      (event['event_digest'],)),[(raw,sig)])
+            self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE event_digest=%s',
+                                      (event['event_digest'],)),[(0,)])
+            self.assertEqual(receive()['status'],'ALREADY_ENQUEUED')
+            self.assertEqual(self.store.snapshot(INTAKE),complete)
+            print('V8_HANDOFF promoted=1 session_receipt=1 orphan=0 replay=0')
+
+    def test_promotion_waits_for_pending_scoped_input_instead_of_abandoning_it(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'NEXUS_V8_MULTI_PATIENT':'YES'}):
+            complete=self.complete()
+            at=self.now()
+            raw,sig,event=self.signed(dict(id='wamid.handoff.before',timestamp=str(int(at.timestamp())),
+                **{'from':PATIENT},type='text',text={'body':'horarios'}),at)
+            self.assertEqual(self.store.enqueue_raw(INTAKE,raw=raw,signature=sig,event_digest=event['event_digest'])['status'],'ENQUEUED')
+            result=self.store.promote_once(INTAKE,verify=lambda *_:self.fail('must not promote with pending bytes'))
+            self.assertEqual(result['status'],'WAIT_PENDING_INPUTS')
+            self.assertEqual(self.store.pending_inputs(INTAKE)[0]['raw'],raw)
+            self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_sessions'),[(0,)])
+            state,label=apply_input(complete,self.store.pending_inputs(INTAKE)[0],
+                self.store.list_messages(INTAKE,with_presentation=True),app_secret=SECRET,digest_key=KEY,now=self.now())
+            self.assertEqual(self.store.commit_state(INTAKE,expected_revision=complete['revision'],state=state,
+                event_ref='input:'+event['event_digest'],event_kind=label,inbox_event_digest=event['event_digest'])['status'],'COMMITTED')
+            self.assertEqual(self.store.promote_once(INTAKE,verify=self.verify_complete)['status'],'PROMOTED')
+            print('V8_HANDOFF pending=preserved consumed=1 promoted=1')
+
+
+    def test_late_signed_delivery_after_promotion_is_audited_without_session_replay(self):
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_ingress import V8MultiIngress
+        with patch.dict(os.environ,{'NEXUS_V8_MULTI_PATIENT':'YES'}):
+            complete=self.complete()
+            with self.psycopg.connect(DSN,autocommit=True) as conn:
+                self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+                conn.execute((ROOT/'migrations'/'v8_multi_unrouted.sql').read_text())
+            promoted=self.store.promote_once(INTAKE,verify=self.verify_complete)
+            self.assertEqual(promoted['status'],'PROMOTED')
+            messages=self.store.list_messages(INTAKE,with_presentation=True)
+            summary=next(m for m in messages if m['stage']=='FINAL_REVIEW')
+            at=self.now()
+            raw=json.dumps(dict(object='whatsapp_business_account',entry=[dict(changes=[dict(field='messages',
+                value=dict(messaging_product='whatsapp',metadata=dict(phone_number_id=PHONE),
+                    statuses=[dict(id=summary['provider_id'],recipient_id=PATIENT,status='delivered',
+                                   timestamp=str(int(at.timestamp())))]))])])).encode()
+            sig='sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+            runtime=V8IntakeStore(lambda:self.connect(True),current_authority=lambda:True,enabled=True)
+            session=V8SessionStore(lambda:self.connect(True),current_authority=lambda:True,enabled=True)
+            receiver=V8MultiIngress(store=session,intake_store=runtime,app_secret=SECRET,digest_key=KEY,
+                base_binding={k:BINDING[k] for k in ('clinic_id','calendar_id','professional_sender','phone_id')})
+            self.assertEqual(receiver.receive(raw,sig),'ENQUEUED')
+            self.assertEqual(receiver.receive(raw,sig),'ALREADY_ENQUEUED')
+            owner=V8SessionStore(self.connect,current_authority=lambda:True,enabled=True)
+            scope={k:BINDING[k] for k in ('clinic_id','calendar_id','phone_id')}
+            review=MessageReview(owner,scope)
+            self.assertEqual(review.audit_expired_intakes(),1)
+            self.assertEqual(review.audit_expired_intakes(),0)
+            self.assertEqual(self.sql("SELECT r.reason,i.raw,i.signature FROM nexus_v7_test.v8_expired_intake_review r "
+                "JOIN nexus_v7_test.v8_intake_inbox i USING(intake_id,event_digest) WHERE r.intake_id=%s",(INTAKE,)),
+                [('PROMOTED_INTAKE_UNCONSUMED',raw,sig)])
+            self.assertEqual(owner.pending_inputs(INTAKE),[])
+            self.assertEqual(owner.snapshot(INTAKE),promoted['session'])
+            self.assertEqual(self.store.snapshot(INTAKE),complete)
+            print('V8_LATE_RECEIPT audit=1 raw_preserved=1 session_replay=0')
+
+
 if __name__ == '__main__':
     unittest.main()
