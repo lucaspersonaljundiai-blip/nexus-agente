@@ -152,3 +152,40 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         print('V8_RECONCILIATION_PG 404=HOLD claim=preserved provider_POST=0')
 
 
+
+    def test_readback_failure_is_journaled_before_network_and_throttled_across_restart(self):
+        from types import SimpleNamespace
+        from scripts.v8_calendar_reconcile import reconcile_booking
+        from scripts.v8_native_calendar_transport import NativeCalendarLock
+        from scripts.v8_multi_worker import list_attendances
+        held=self.book(uncertain=True)
+        calls=[]
+        def broken(intent):
+            self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.v8_session_events WHERE event_kind='BOOKING_READBACK_ATTEMPT'"),[(1,)])
+            calls.append(intent.event_id)
+            raise TimeoutError('synthetic provider unavailable')
+        provider=SimpleNamespace(matches=lambda _:True,readback_create=broken)
+        lock=NativeCalendarLock(self.connect,enabled=True,authority=lambda:True)
+        scope=dict(clinic_id=held['clinic_id'],calendar_id=held['calendar_id'],phone_id=held['phone_id'])
+        self.assertIn(dict(kind='SESSION',id=SESSION),list_attendances(self.session_store,scope=scope))
+        with self.session_store.leader_lock(SESSION) as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(reconcile_booking(self.session_store,provider,held,resource_lock=lock,clock=self.now),'HOLD')
+        # Another process has no memory of the failed call; only the database
+        # journal prevents an immediate repeat.
+        with self.session_store.leader_lock(SESSION) as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(reconcile_booking(self.session_store,provider,held,resource_lock=lock,clock=self.now),'HOLD')
+        self.assertEqual(calls,[self.intent.event_id])
+        self.assertEqual(self.sql("SELECT data_json->>'status' FROM nexus_v7_test.v8_session_events WHERE event_kind='BOOKING_READBACK'"),[('UNAVAILABLE',)])
+        self.assertNotIn(dict(kind='SESSION',id=SESSION),list_attendances(self.session_store,scope=scope))
+        print('V8_RECONCILE_CADENCE failed_get=1 durable_attempt=1 immediate_replay=0')
+
+    def test_booked_confirmation_without_receipt_is_scheduled_after_restart(self):
+        from scripts.v8_multi_worker import list_attendances
+        snapshot=self.book(notify=False)
+        scope=dict(clinic_id=snapshot['clinic_id'],calendar_id=snapshot['calendar_id'],phone_id=snapshot['phone_id'])
+        self.assertIn(dict(kind='SESSION',id=SESSION),list_attendances(self.session_store,scope=scope))
+        self.deliver(snapshot,'confirmed')
+        self.assertNotIn(dict(kind='SESSION',id=SESSION),list_attendances(self.session_store,scope=scope))
+        print('V8_CONFIRMATION_RESTART pending_scheduled=1 accepted_excluded=1')
