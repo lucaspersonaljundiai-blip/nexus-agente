@@ -90,7 +90,7 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
             self.deliver(self.booked, 'confirmed')
         return self.booked
 
-    def _reconcile_fixture(self, snapshot, found):
+    def _reconcile_fixture(self, snapshot, found, probe=None):
         from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
             CalendarWriteCandidate,TestCalendarGrant,HttpResponse)
         from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
@@ -111,7 +111,7 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
             return HttpResponse(200,remote) if found else HttpResponse(404)
         def readback(value):
             candidate=CalendarWriteCandidate(grant,transport=transport,clock=self.now,prewrite_check=lambda _:False)
-            return candidate.reconcile(value),200 if found else 404
+            return candidate.reconcile(value),200 if found else 404,probe
         def stop(config,revision):
             self.assertEqual(config['run_id'],self.run_id)
             self.assertEqual(revision,7)
@@ -189,3 +189,17 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         self.deliver(snapshot,'confirmed')
         self.assertNotIn(dict(kind='SESSION',id=SESSION),list_attendances(self.session_store,scope=scope))
         print('V8_CONFIRMATION_RESTART pending_scheduled=1 accepted_excluded=1')
+
+    def test_404_permission_error_is_journaled_and_keeps_slot_held(self):
+        held=self.book(uncertain=True)
+        self.assertEqual(self._reconcile_fixture(held,False,'SYNC_AUTH_ERROR'),'HOLD')
+        self.assertEqual(self.sql("SELECT data_json->>'status' FROM nexus_v7_test.v8_session_events WHERE event_kind='BOOKING_READBACK'"),[('SYNC_AUTH_ERROR',)])
+        self.assertEqual(self.sql('SELECT state FROM nexus_v6_test.bookings WHERE run_id=%s',(self.run_id,)),[('WRITE_ATTEMPTED',)])
+        print('V8_RECONCILIATION_ACCESS denied=held')
+
+    def test_404_verified_calendar_access_does_not_release_ambiguous_post(self):
+        held=self.book(uncertain=True)
+        self.assertEqual(self._reconcile_fixture(held,False,'ACCESS_VERIFIED'),'HOLD')
+        self.assertEqual(self.sql("SELECT data_json->>'status' FROM nexus_v7_test.v8_session_events WHERE event_kind='BOOKING_READBACK'"),[('ABSENT_ACCESS_VERIFIED',)])
+        self.assertEqual(self.sql('SELECT state FROM nexus_v6_test.bookings WHERE run_id=%s',(self.run_id,)),[('WRITE_ATTEMPTED',)])
+        print('V8_RECONCILIATION_ACCESS verified_absence=held late_create_risk=preserved')
