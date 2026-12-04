@@ -85,3 +85,21 @@ class SlotReusePgTests(base.BookingChangePgTests):
                                   (self.origin.run_id,)),[(None,None)])
         self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.v8_change_events WHERE event_kind='SLOT_FREED'"),[(0,)])
         print('V8_SLOT_REUSE uncertain_cancel=held events=0')
+
+    def test_native_slot_startup_requires_occupancy_index_and_active_release_triggers(self):
+        from scripts.v8_apply_multi_unrouted import require_native_slot_release
+        require_native_slot_release(self.connect)
+        self.sql('ALTER TABLE nexus_v7_test.v8_booking_current DISABLE TRIGGER v8_publish_slot_release')
+        try:
+            with self.assertRaises(SystemExit) as raised:
+                require_native_slot_release(self.connect)
+            self.assertEqual(raised.exception.code,1)
+        finally:
+            self.sql('ALTER TABLE nexus_v7_test.v8_booking_current ENABLE TRIGGER v8_publish_slot_release')
+        self.sql('DROP INDEX nexus_v6_test.v8_one_occupying_slot')
+        try:
+            with self.assertRaises(SystemExit):
+                require_native_slot_release(self.connect)
+        finally:
+            self.sql('CREATE UNIQUE INDEX v8_one_occupying_slot ON nexus_v6_test.bookings(clinic_id,calendar_id,slot_id) WHERE released_at IS NULL')
+        require_native_slot_release(self.connect)
