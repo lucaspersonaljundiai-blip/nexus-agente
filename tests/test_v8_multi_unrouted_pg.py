@@ -1243,5 +1243,91 @@ worker.tick()
         self.assertEqual(calls,['effect'])
 
 
+
+    def test_finish_real_tcp_commit_ack_loss(self):
+        """Drop the actual PostgreSQL CommandComplete(COMMIT), not a Python mock."""
+        import select
+        import socket
+        import struct
+        from concurrent.futures import ThreadPoolExecutor
+        from psycopg.conninfo import conninfo_to_dict
+        from scripts.v8_message_review import MessageReview
+
+        cfg=conninfo_to_dict(DSN)
+        self.assertEqual(cfg.get('dbname'),'v7_disposable')
+        self.assertIn(cfg.get('host'),('127.0.0.1','localhost'))
+        self.assertFalse(cfg.get('hostaddr'))
+        target=('127.0.0.1',int(cfg.get('port',5432)))
+        sender='5511933330401'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.finish.tcp')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        review=MessageReview(self.ostore,scope)
+
+        def relay(listener):
+            with listener:
+                listener.settimeout(10)
+                client,_=listener.accept()
+                with client,socket.create_connection(target,timeout=5) as server:
+                    client.settimeout(5)
+                    server.settimeout(5)
+                    buf=bytearray()
+                    while True:
+                        ready,_,_=select.select([client,server],[],[],10)
+                        if not ready:
+                            raise AssertionError('TCP proxy idle before COMMIT acknowledgment')
+                        for source in ready:
+                            data=source.recv(65536)
+                            if not data:
+                                raise AssertionError('TCP closed before COMMIT acknowledgment')
+                            if source is client:
+                                server.sendall(data)
+                                continue
+                            buf.extend(data)
+                            while len(buf)>=5:
+                                size=struct.unpack('!I',buf[1:5])[0]
+                                if not 4<=size<=16*1024*1024:
+                                    raise AssertionError('Invalid backend frame length')
+                                end=1+size
+                                if len(buf)<end:
+                                    break
+                                frame=bytes(buf[:end])
+                                del buf[:end]
+                                if frame[0:1]==b'C' and frame[5:]==b'COMMIT\x00':
+                                    # Backend finished the real commit; neither its
+                                    # completion frame nor ReadyForQuery reaches libpq.
+                                    client.shutdown(socket.SHUT_RDWR)
+                                    return 'DROPPED_COMMIT'
+                                client.sendall(frame)
+
+        with review.serialized(item) as acquired:
+            self.assertTrue(acquired)
+            token=review.begin(item)
+            self.assertIsNotNone(token)
+            self.assertTrue(review.blocked(item))
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
+                listener.bind(('127.0.0.1',0))
+                listener.listen(1)
+                port=listener.getsockname()[1]
+                def proxied():
+                    return self.psycopg.connect(DSN,host='127.0.0.1',port=port,
+                        sslmode='disable',gssencmode='disable',connect_timeout=5)
+                through=MessageReview(V8SessionStore(proxied,current_authority=lambda:True,enabled=True),scope)
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    proxy=pool.submit(relay,listener)
+                    with self.assertRaises(self.psycopg.OperationalError):
+                        through.finish(item,token)
+                    self.assertEqual(proxy.result(timeout=15),'DROPPED_COMMIT')
+
+        # A fresh direct connection establishes what actually survived.
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id=%s',iid),[(0,)])
+        review.recover_orphans()
+        self.assertFalse(review.blocked(item))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s',iid),[(0,)])
+        print('V8_REAL_PG_ACK_LOSS tcp_commit_frame_dropped=1 durable_finish=1 false_review=0')
+
+
 if __name__ == '__main__':
     unittest.main()
