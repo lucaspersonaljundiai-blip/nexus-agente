@@ -742,5 +742,42 @@ class UnroutedPg(unittest.TestCase):
         print('V8_SIGTERM_PROCESS exit=0 committed_before_stop=1 resumed=2 lost=0')
 
 
+    def test_routed_receipt_prevents_redelivery_to_a_new_attendance_and_scope_collision(self):
+        a,b='5511933330296','5511933330297'
+        raw,sig=envelope(a,'wamid.history.same',text='sim')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        original=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(a))
+        self.assertEqual(self.rec.receive(*envelope(b,'wamid.history.same',text='sim')),'CONFLICT')
+        self.assertEqual(self.rec.receive(*envelope(a,'wamid.history.same',text='nao')),'CONFLICT')
+        # Simulate route rollover without modifying immutable intake history.
+        from unittest.mock import patch
+        with patch.object(self.rec.intake,'latest_for_sender',side_effect=AssertionError('history must precede route lookup')):
+            self.assertEqual(self.rec.receive(raw,sig),'ALREADY_ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(a,'wamid.history.distinct',text='sim')),'ENQUEUED')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s',original),[(2,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(1,)])
+        print('V8_GLOBAL_RECEIPT historical=deduped foreign_sender=blocked distinct_id=accepted')
+
+    def test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects(self):
+        from unittest.mock import patch
+        raw,sig=envelope('5511933330298','wamid.dlq.committed')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        real=self.owner_ing.receive
+        def lost_commit_response(*args):
+            self.assertEqual(real(*args),'ENQUEUED')
+            return 'COMMIT_UNKNOWN_NO_RETRY'
+        with patch.object(self.owner_ing,'receive',side_effect=lost_commit_response):
+            self.assertEqual(self.drain().drain(),1)
+        self.assertEqual(self.rows('SELECT state,reason FROM nexus_v7_test.v8_multi_unrouted_recovery'),[('DEAD_LETTER','ROUTING_UNKNOWN')])
+        with patch.object(self.owner_ing,'receive',side_effect=AssertionError('already routed must never replay')):
+            self.assertEqual(self.drain().drain(),0)
+            self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(self.rows('SELECT state,reason FROM nexus_v7_test.v8_multi_unrouted_recovery'),[('RECOVERED','ROUTING_UNKNOWN')])
+        self.assertEqual(self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done'),[('DENIED',)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(1,)])
+        print('V8_DLQ_RECONCILE durable_receipt=1 replays=0 history_preserved=1')
+
+
 if __name__ == '__main__':
     unittest.main()
