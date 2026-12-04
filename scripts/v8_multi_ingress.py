@@ -26,6 +26,10 @@ def _why(code):
 _INTAKE_TTL = timedelta(hours=23)
 
 
+class IntakeCommitUnknown(RuntimeError):
+    """A committed intake may already exist; never blindly repeat its creation."""
+
+
 def verified_sender(raw, signature, *, app_secret, clinic_id, phone_id):
     """Sender of the single message/status in a correctly signed envelope; else PermissionError."""
     try:
@@ -123,6 +127,11 @@ class V8MultiIngress:
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
             cause = str(r.get('cause') or r.get('reason') or '')
             _why('V8_MULTI_OPEN_STATUS_' + str(r.get('status'))[:24] + ('_' + cause[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', cause) else ''))
+            if r.get('status') == 'COMMIT_UNKNOWN_NO_RETRY':
+                raise IntakeCommitUnknown('INTAKE_COMMIT_UNKNOWN')
+            if cause.startswith(('OperationalError_', 'InterfaceError_', 'AdminShutdown_', 'ConnectionFailure_', 'CannotConnectNow_')):
+                from .v8_session_store import SessionStoreUnavailable
+                raise SessionStoreUnavailable('intake_database_unavailable')
             return None
         return intake_id
 
@@ -162,7 +171,10 @@ class V8MultiIngress:
                 _why('V8_MULTI_UNROUTED_' + str(result)[:24] + ('_' + str(cause)[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', str(cause)) else ''))
                 return result
             else:
-                identity = self._open_intake(sender, digest, event['timestamp'])
+                try:
+                    identity = self._open_intake(sender, digest, event['timestamp'])
+                except IntakeCommitUnknown:
+                    return 'COMMIT_UNKNOWN_NO_RETRY'
                 if identity is None:
                     return 'NOT_COMMITTED'
                 store = self.intake
