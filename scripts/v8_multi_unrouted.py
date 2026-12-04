@@ -144,7 +144,7 @@ class UnroutedDrain:
         No expired authorization, outbound notice, or provider write is renewed.
         """
         with self.store.owner_transaction() as cur:
-            cur.execute("SELECT r.event_digest,u.raw_body,u.signature,u.sender_digest "
+            cur.execute("SELECT r.event_digest,u.raw_body,u.signature,u.sender_digest,r.reason "
                         "FROM nexus_v7_test.v8_multi_unrouted_recovery r "
                         "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) "
                         "WHERE r.state='DEAD_LETTER' AND r.reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED') "
@@ -154,22 +154,100 @@ class UnroutedDrain:
             rows=cur.fetchall()
         from .v8_message_history import routed_receipt
         count=0
-        for digest,raw,signature,sender_hash in rows:
+        for digest,raw,signature,sender_hash,reason in rows:
             if self.stop_requested():
                 break
             with self.store.owner_transaction() as cur:
                 cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+digest,))
                 previous=routed_receipt(cur,event_digest=digest,raw=bytes(raw),signature=signature,
                                         **self.ingress.history_scope(sender_hash))
-                if previous['status']!='ALREADY_ENQUEUED':
+                if previous['status']=='ALREADY_ENQUEUED':
+                    cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',"
+                                "retry_at=NULL,updated_at=clock_timestamp() WHERE event_digest=%s AND state='DEAD_LETTER' "
+                                "AND reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED')",(digest,))
+                    count+=cur.rowcount
                     continue
-                cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',"
-                            "retry_at=NULL,updated_at=clock_timestamp() WHERE event_digest=%s AND state='DEAD_LETTER' "
-                            "AND reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED')",(digest,))
-                count+=cur.rowcount
+            if previous['status']=='NOT_FOUND' and reason=='ROUTING_FAILED':
+                count+=self._recover_empty_intake(digest,bytes(raw),signature,sender_hash)
         if count:
             _log('V8_DLQ_RECEIPTS_RECONCILED_'+str(count))
         return count
+
+    def _recover_empty_intake(self,digest,raw,signature,sender_hash):
+        """Bounded automatic recovery only into an existing untouched intake.
+
+        Never recreate a session, replay an interactive action, renew an
+        expired authorization or retry an uncertain provider effect.
+        The inbox insert and RECOVERED state commit together.
+        """
+        from .v8_intake_protocol import inspect_incoming as inspect_intake
+        from .v8_message_history import routed_receipt
+        try:
+            sender=verified_sender(raw,signature,app_secret=self.secret,
+                                   clinic_id=self.clinic_id,phone_id=self.phone_id)
+            event=inspect_intake(raw,signature,app_secret=self.secret,digest_key=self.key,
+                clinic_id=self.clinic_id,phone_id=self.phone_id,sender=sender,now=self.clock())
+            if (event['kind']!='START' or event['event_digest']!=digest
+                    or event['sender_digest']!=sender_hash
+                    or not timedelta(0)<=self.clock()-event['timestamp']<=OPEN_WINDOW):
+                return 0
+        except PermissionError:
+            return 0
+        scope=self.ingress.history_scope(sender_hash)
+        iid=self.ingress.intake.latest_for_sender(**self.ingress._scope(sender_hash))
+        if iid is None:
+            return 0
+        with self.store.leader_lock(iid) as acquired:
+            if not acquired or self.stop_requested():
+                return 0
+            with self.store.owner_transaction() as cur:
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+digest,))
+                cur.execute("SELECT 1 FROM nexus_v7_test.v8_multi_unrouted_recovery r "
+                            "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) "
+                            "WHERE r.event_digest=%s AND r.state='DEAD_LETTER' AND r.reason='ROUTING_FAILED' "
+                            "AND u.clinic_id=%s AND u.phone_id=%s AND u.sender_digest=%s "
+                            "AND u.raw_body=%s AND u.signature=%s FOR UPDATE OF r",
+                            (digest,self.clinic_id,self.phone_id,sender_hash,raw,signature))
+                if cur.fetchone() is None:
+                    return 0
+                snapshot=self.ingress.intake._intake(cur,iid,locked=True)
+                if (snapshot is None or snapshot.get('self_review_approved') is not True
+                        or any(snapshot[k]!=v for k,v in scope.items())
+                        or snapshot.get('patient_sender')!=sender
+                        or snapshot['state'].get('stage')!='WAIT_USER' or snapshot['revision']!=0):
+                    return 0
+                # Require a live untouched auto-intake, no other attendance,
+                # no queued predecessor and no previous outbound attempt.
+                cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states t "
+                            "WHERE t.intake_id=%s AND t.request_ref LIKE 'auto-v8s-%%' "
+                            "AND t.expires_at>clock_timestamp() AND t.created_at<=clock_timestamp()) "
+                            "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s) "
+                            "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_outbox WHERE intake_id=%s) "
+                            "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_sessions "
+                            "WHERE clinic_id=%s AND calendar_id=%s AND sender_digest=%s) "
+                            "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states "
+                            "WHERE clinic_id=%s AND calendar_id=%s AND sender_digest=%s AND intake_id<>%s) "
+                            "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_multi_unrouted_inbox u "
+                            "JOIN nexus_v7_test.v8_multi_unrouted_inbox target ON target.event_digest=%s "
+                            "WHERE u.clinic_id=target.clinic_id AND u.phone_id=target.phone_id "
+                            "AND u.sender_digest=target.sender_digest AND u.event_digest<>target.event_digest "
+                            "AND (u.message_at,u.created_at,u.event_digest)<(target.message_at,target.created_at,target.event_digest))",
+                            (iid,iid,iid,self.clinic_id,scope['calendar_id'],sender_hash,
+                             self.clinic_id,scope['calendar_id'],sender_hash,iid,digest))
+                if cur.fetchone()!=(True,):
+                    return 0
+                previous=routed_receipt(cur,event_digest=digest,raw=raw,signature=signature,**scope)
+                if previous['status']!='NOT_FOUND':
+                    return 0
+                cur.execute("INSERT INTO nexus_v7_test.v8_intake_inbox(intake_id,event_digest,raw,signature,raw_sha256) "
+                            "VALUES(%s,%s,%s,%s,%s)",(iid,digest,raw,signature,hashlib.sha256(raw).hexdigest()))
+                cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',"
+                            "updated_at=clock_timestamp() WHERE event_digest=%s AND state='DEAD_LETTER' "
+                            "AND reason='ROUTING_FAILED'",(digest,))
+                if cur.rowcount!=1:
+                    raise RuntimeError('Recovery state changed')
+        _log('V8_DLQ_SAFE_LOCAL_RECOVERY')
+        return 1
 
     @rollback_safe
     def archive_verified_copies(self):
@@ -213,6 +291,16 @@ class UnroutedDrain:
                 self._mark(digest, 'DENIED'); closed += 1; _log('V8_UNROUTED_DENIED'); continue
             if event['sender_digest'] in held:
                 continue                              # keep this sender's order; other senders go on
+            previous=self.ingress.historical_receipt(event,raw,signature)
+            if previous['status']=='ALREADY_ENQUEUED':
+                self._mark(digest,'ROUTED',previous['id'] if previous['kind']=='INTAKE' else None)
+                closed+=1
+                continue
+            if previous['status']=='CONFLICT':
+                self._mark(digest,'DENIED')
+                closed+=1
+                _log('V8_UNROUTED_HISTORY_CONFLICT')
+                continue
             routed = self.ingress.has_route(event['sender_digest'])
             if not routed:
                 if self.clock() - event['timestamp'] > OPEN_WINDOW:
