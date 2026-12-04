@@ -4,7 +4,7 @@ Never connects to a DB. Existing booking/operation constraints are preserved.
 The reviewed source bodies are combined; the result still ends in ROLLBACK.
 """
 import argparse
-import hashlib
+from change_schema_source_integrity import verify_reviewed_bytes
 from pathlib import Path
 import re
 
@@ -14,8 +14,7 @@ MOVE_BLOB='47aa15fbc46f11af4537635167ee0233f2dce97c'
 
 def read_verified(path, expected):
     data=path.read_bytes()
-    if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()!=expected:
-        raise ValueError('Reviewed source blob mismatch')
+    verify_reviewed_bytes(data, expected)
     return data.decode()
 
 
