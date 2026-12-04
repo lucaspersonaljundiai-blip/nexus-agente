@@ -94,7 +94,10 @@ jobs:
                       'test_oversized_payload_rejected_without_reading_or_factory',
                       'test_persistent_routing_backoff_then_dead_letter_preserves_signed_envelope',
                       'test_unknown_intake_commit_is_held_without_automatic_retry',
-                      'test_legacy_capped_outcome_is_recovered_into_dlq_without_reopening'}
+                      'test_legacy_capped_outcome_is_recovered_into_dlq_without_reopening',
+                      'test_startup_gate_rejects_disabled_fingerprint_and_old_payload_constraint',
+                      'test_actual_postgresql_deadlock_rolls_back_and_retries_only_local_transaction',
+                      'test_transaction_retry_never_replays_connection_failure_or_unknown_commit'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
