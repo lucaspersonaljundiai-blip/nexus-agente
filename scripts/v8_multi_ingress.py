@@ -135,6 +135,13 @@ class V8MultiIngress:
             return None
         return intake_id
 
+    def history_scope(self,digest):
+        return dict(self._scope(digest),phone_id=self.base['phone_id'])
+
+    def historical_receipt(self,event,raw,signature):
+        return self.store.routed_receipt(raw=raw,signature=signature,event_digest=event['event_digest'],
+                                         **self.history_scope(event['sender_digest']))
+
     def receive(self, raw, signature):
         b = self.base
         sender = verified_sender(raw, signature, app_secret=self.secret,
@@ -144,6 +151,9 @@ class V8MultiIngress:
         digest = event['sender_digest']
         if digest != sender_digest(digest_key=self.key, clinic_id=b['clinic_id'], sender=sender):
             return 'DENIED'
+        previous=self.historical_receipt(event,raw,signature)
+        if previous['status']!='NOT_FOUND':
+            return previous['status']
         if event['kind'] == 'STATUS':
             route = self.intake.receipt_route(event['provider_event_id'], clinic_id=b['clinic_id'],
                                               sender_digest=digest, phone_id=b['phone_id'])
@@ -154,7 +164,7 @@ class V8MultiIngress:
                 return 'DENIED'
             store = self.intake if route['kind'] == 'INTAKE' else self.store
             return store.enqueue_raw(route['id'], raw=raw, signature=signature,
-                                     event_digest=event['event_digest'])['status']
+                                     event_digest=event['event_digest'],history_scope=self.history_scope(digest))['status']
         iid = self.intake.latest_for_sender(**self._scope(digest))
         if iid is not None:
             store, identity = self.intake, iid
@@ -187,4 +197,4 @@ class V8MultiIngress:
                 or not hmac.compare_digest(snap['sender_digest'], digest)):
             return 'DENIED'
         return store.enqueue_raw(identity, raw=raw, signature=signature,
-                                 event_digest=event['event_digest'])['status']
+                                 event_digest=event['event_digest'],history_scope=self.history_scope(digest))['status']
