@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_reconciled_booking_preserves_native_origin_and_never_posts tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_404_after_timeout_retains_durable_claim --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_multi_worker.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_reconciled_booking_preserves_native_origin_and_never_posts tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_404_after_timeout_retains_durable_claim --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
           python - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse('v8-infra-results.xml').getroot()
@@ -81,7 +81,13 @@ jobs:
                       'test_real_candidate_409_requires_exact_owner_and_intent',
                       'test_cross_operation_calendar_lock_30_independent_backends',
                       'test_phase3_reconciled_booking_preserves_native_origin_and_never_posts',
-                      'test_phase3_404_after_timeout_retains_durable_claim'}
+                      'test_phase3_404_after_timeout_retains_durable_claim',
+                      'test_connection_terminated_after_ack_recovers_without_message_loss',
+                      'test_uncommitted_insert_is_rolled_back_by_backend_termination',
+                      'test_stop_between_messages_leaves_remaining_signed_bytes_for_restart',
+                      'test_worker_listing_scope_excludes_foreign_phone_calendar_and_clinic',
+                      'test_stop_between_attendances_does_not_start_next_tick',
+                      'test_raw_driver_outage_pauses_without_halt_or_processing_other_sessions'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
