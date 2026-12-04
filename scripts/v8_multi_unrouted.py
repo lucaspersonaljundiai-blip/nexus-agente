@@ -54,7 +54,7 @@ class UnroutedDrain:
                 'WHERE u.clinic_id=%s AND u.phone_id=%s AND NOT EXISTS(SELECT 1 FROM '
                 'nexus_v7_test.v8_multi_unrouted_recovery r JOIN nexus_v7_test.v8_multi_unrouted_inbox w USING(event_digest) '
                 "WHERE w.clinic_id=u.clinic_id AND w.phone_id=u.phone_id AND w.sender_digest=u.sender_digest "
-                "AND r.state='WAIT_CAPACITY' AND r.retry_at>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM "
+                "AND r.state IN ('WAIT_CAPACITY','WAIT_RETRY') AND r.retry_at>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM "
                 'nexus_v7_test.v8_multi_unrouted_done d WHERE d.event_digest=u.event_digest)) q '
                 'WHERE rn<=%s ORDER BY rn,message_at,created_at,event_digest LIMIT %s',
                 (self.clinic_id, self.phone_id, PER_SENDER, self.batch))
@@ -75,8 +75,31 @@ class UnroutedDrain:
         with self.store.owner_transaction() as cur:
             cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery "
                         "(event_digest,state,reason,retry_at) VALUES(%s,'WAIT_CAPACITY','CAPACITY',clock_timestamp()+interval '1 minute') "
-                        "ON CONFLICT(event_digest) DO UPDATE SET retry_at=EXCLUDED.retry_at,updated_at=clock_timestamp() "
-                        "WHERE v8_multi_unrouted_recovery.state='WAIT_CAPACITY'", (digest,))
+                        "ON CONFLICT(event_digest) DO UPDATE SET state='WAIT_CAPACITY',reason='CAPACITY',retry_at=EXCLUDED.retry_at,updated_at=clock_timestamp() "
+                        "WHERE v8_multi_unrouted_recovery.state IN ('WAIT_CAPACITY','WAIT_RETRY')", (digest,))
+
+    def _routing_failure(self,digest,*,uncertain=False):
+        # Only the local DB routing step is retried. No Meta/Google write
+        # is performed here. Unknown commit outcomes are held for review.
+        with self.store.owner_transaction() as cur:
+            cur.execute("SELECT attempt_count FROM nexus_v7_test.v8_multi_unrouted_recovery WHERE event_digest=%s FOR UPDATE",(digest,))
+            old=cur.fetchone()
+            attempts=min(3,(old[0] if old else 0)+1)
+            terminal=uncertain or attempts>=3
+            reason='ROUTING_UNKNOWN' if uncertain else 'ROUTING_FAILED'
+            state='DEAD_LETTER' if terminal else 'WAIT_RETRY'
+            delay=None if terminal else 15*(2**(attempts-1))
+            cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery "
+                        "(event_digest,state,reason,retry_at,attempt_count) "
+                        "VALUES(%s,%s,%s,CASE WHEN %s::integer IS NULL THEN NULL ELSE clock_timestamp()+make_interval(secs=>%s::integer) END,%s) "
+                        "ON CONFLICT(event_digest) DO UPDATE SET state=EXCLUDED.state,reason=EXCLUDED.reason,"
+                        "retry_at=EXCLUDED.retry_at,attempt_count=EXCLUDED.attempt_count,updated_at=clock_timestamp() "
+                        "WHERE v8_multi_unrouted_recovery.state IN ('WAIT_CAPACITY','WAIT_RETRY')",
+                        (digest,state,reason,delay,delay,attempts))
+            if terminal:
+                cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_done(event_digest,outcome) "
+                            "VALUES(%s,'DENIED') ON CONFLICT DO NOTHING",(digest,))
+            return terminal
 
     def _mark(self, digest, outcome, intake_id=None):
         with self.store.owner_transaction() as cur:
@@ -89,7 +112,7 @@ class UnroutedDrain:
                             "WHERE v8_multi_unrouted_recovery.state='WAIT_CAPACITY'", (digest,outcome))
             else:
                 cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',retry_at=NULL,"
-                            "updated_at=clock_timestamp() WHERE event_digest=%s AND state='WAIT_CAPACITY'", (digest,))
+                            "updated_at=clock_timestamp() WHERE event_digest=%s AND state IN ('WAIT_CAPACITY','WAIT_RETRY')", (digest,))
 
     def drain(self):
         """A single owner drain per clinic/phone serializes capacity checks and routing."""
@@ -162,7 +185,12 @@ class UnroutedDrain:
                 _log('V8_UNROUTED_DB_UNAVAILABLE')    # affects the whole queue: stop the batch, rows stay pending
                 break
             except Exception as error:
+                from .v8_multi_worker import _database_unavailable
+                if _database_unavailable(error):
+                    raise
                 from .v8_session_store import error_code
+                if self._routing_failure(digest):
+                    closed += 1
                 held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER_' + error_code(error)); continue
             if result in ('ENQUEUED', 'ALREADY_ENQUEUED'):
                 intake = self.ingress.intake.latest_for_sender(**self.ingress._scope(event['sender_digest']))
@@ -173,6 +201,8 @@ class UnroutedDrain:
             else:
                 # a refusal specific to this sender (for example an unreconciled earlier effect): hold only this
                 # sender's messages and keep serving the others in the same cycle
+                if self._routing_failure(digest,uncertain=result=='COMMIT_UNKNOWN_NO_RETRY'):
+                    closed += 1
                 held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER_' + re.sub(r'[^A-Za-z0-9_]', '', str(result))[:24])
         return closed
 
