@@ -9,6 +9,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -113,8 +114,32 @@ def child(supplement, proposal=None):
     print('CURRENT_ACL_REHEARSAL_RESULT '+json.dumps({'tests':result.testsRun,'failures':len(result.failures),'errors':len(result.errors),'skips':len(result.skipped),'supplement':supplement,'connected_database_changed':False}), flush=True)
     return 0 if result.wasSuccessful() else 1
 
+PG_PROGRAMS = ('postgres', 'initdb', 'pg_ctl', 'createdb')
+
+
+def verified_pg_programs(directory):
+    """Accept only operator-selected, non-shared-writable PostgreSQL binaries."""
+    directory = directory.resolve(strict=True)
+    trusted_owners = {0, os.geteuid()}
+    for parent in (directory, *directory.parents):
+        meta = parent.stat()
+        if (not stat.S_ISDIR(meta.st_mode) or meta.st_uid not in trusted_owners
+                or meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+            raise PermissionError('Untrusted PostgreSQL binary directory')
+    programs = {}
+    for name in PG_PROGRAMS:
+        executable = directory / name
+        meta = executable.lstat()
+        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid not in trusted_owners
+                or meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+                or not os.access(executable, os.X_OK)):
+            raise PermissionError('Untrusted PostgreSQL executable')
+        programs[name] = str(executable)
+    return programs
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--pg-bin', type=Path)
     parser.add_argument('--postgres-version', choices=('16.15','18.7'), default='16.15')
     parser.add_argument('--supplement', type=Path)
@@ -190,21 +215,27 @@ def main():
         return child(supplement, args.proposal)
     if args.pg_bin is None:
         parser.error('--pg-bin is required')
-    pg = args.pg_bin.resolve()
-    env = {'PATH':str(pg)+os.pathsep+os.defpath,'HOME':os.environ.get('HOME','/tmp'),'LANG':'C.UTF-8','NEXUS_ALLOW_DISPOSABLE_PG':'fictitious-local-service-only','NEXUS_DISPOSABLE_PG_VERSION':args.postgres_version}
-    version = subprocess.check_output([str(pg/'postgres'),'--version'],env=env,text=True,timeout=10).strip()
-    if version != 'postgres (PostgreSQL) '+args.postgres_version:
-        raise PermissionError('Exact selected disposable PostgreSQL version required')
+    if os.geteuid() == 0:
+        raise PermissionError('Disposable PostgreSQL must run without root privileges')
+    programs = verified_pg_programs(args.pg_bin)
     with tempfile.TemporaryDirectory(prefix='nexus-acl-disposable-') as name:
         directory = Path(name)
+        env = {'PATH':str(Path(programs['postgres']).parent)+os.pathsep+os.defpath,
+               'HOME':str(directory),'LANG':'C.UTF-8',
+               'NEXUS_ALLOW_DISPOSABLE_PG':'fictitious-local-service-only',
+               'NEXUS_DISPOSABLE_PG_VERSION':args.postgres_version}
+        version = subprocess.check_output([programs['postgres'],'--version'],
+                                          env=env,text=True,timeout=10).strip()
+        if version != 'postgres (PostgreSQL) '+args.postgres_version:
+            raise PermissionError('Exact selected disposable PostgreSQL version required')
         password = directory/'password'
         password.write_text('fixture-local-only\n')
         password.chmod(0o600)
         data = directory/'data'
-        subprocess.run([str(pg/'initdb'),'-D',str(data),'-U','agent','--auth=scram-sha-256','--pwfile='+str(password)],env=env,check=True,capture_output=True,timeout=40)
+        subprocess.run([programs['initdb'],'-D',str(data),'-U','agent','--auth=scram-sha-256','--pwfile='+str(password)],env=env,check=True,capture_output=True,timeout=40)
         try:
-            subprocess.run([str(pg/'pg_ctl'),'-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],env=env,check=True,timeout=30)
-            subprocess.run([str(pg/'createdb'),'-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
+            subprocess.run([programs['pg_ctl'],'-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],env=env,check=True,timeout=30)
+            subprocess.run([programs['createdb'],'-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
             command = [sys.executable,str(Path(__file__).resolve()),'--child']
             if args.supplement:
                 command += ['--supplement',str(args.supplement.resolve())]
@@ -249,7 +280,7 @@ def main():
                         print('DISPOSABLE_PERMISSION_ERROR '+line.split('ERROR:',1)[1].strip(), flush=True)
         finally:
             if (data/'postmaster.pid').exists():
-                subprocess.run([str(pg/'pg_ctl'),'-D',str(data),'-m','fast','-w','stop'],env=env,check=True,timeout=30)
+                subprocess.run([programs['pg_ctl'],'-D',str(data),'-m','fast','-w','stop'],env=env,check=True,timeout=30)
         print('DISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT', flush=True)
     return result.returncode
 
