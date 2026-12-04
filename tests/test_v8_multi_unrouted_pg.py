@@ -28,6 +28,8 @@ class UnroutedPg(unittest.TestCase):
         import psycopg
         self.psycopg = psycopg
         with psycopg.connect(DSN, autocommit=True) as c:
+            if c.execute('SELECT current_database()').fetchone() != ('v7_disposable',):
+                raise RuntimeError('Refusing non-disposable database')
             c.execute(SQL.read_text())
             c.execute('SET session_replication_role = replica')
             for t in ('v8_multi_unrouted_done', 'v8_multi_unrouted_inbox', 'v8_intake_inbox', 'v8_intake_events',
@@ -392,6 +394,7 @@ class UnroutedPg(unittest.TestCase):
                 w.unrouted = lambda: self.drain().drain()
                 w.lister = lambda: []
                 w.workers, w.halted = {}, set()
+                w.stop_requested = lambda: False
                 w.tick()
             finally:
                 with self.ostore.owner_transaction() as cur:
@@ -440,6 +443,99 @@ class UnroutedPg(unittest.TestCase):
         with self.assertRaises(PermissionError):
             V8MultiIngress(store=Old(), intake_store=Old(), app_secret=SECRET, digest_key=KEY,
                 base_binding=dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_sender=PRO, phone_id=PHONE))
+
+
+    def test_connection_terminated_after_ack_recovers_without_message_loss(self):
+        from scripts.v8_multi_worker import MultiWorker
+        # Real PostgreSQL backend termination, strictly in the disposable CI DB.
+        # Acknowledged bytes and receipt are already durable; kill the next
+        # worker's connection before it can claim or route any message.
+        raw,sig=envelope('5511933330201','wamid.chaos.afterack')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        doomed=self.psycopg.connect(DSN)
+        pid=doomed.info.backend_pid
+        with self.psycopg.connect(DSN) as ctl:
+            self.assertEqual(ctl.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+            self.assertEqual(ctl.execute('SELECT pg_terminate_backend(%s)',(pid,)).fetchone(),(True,))
+        real=self.ostore.connect
+        self.ostore.connect=lambda:doomed
+        drain=self.drain()
+        mw=MultiWorker(lister=lambda:[],factory=None,clock=None,unrouted=drain.drain)
+        try:
+            self.assertEqual(mw.tick(),'WAIT_DATABASE_RECONNECT')
+            self.assertFalse(mw.halted)
+            self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'),[(0,)])
+        finally:
+            doomed.close()
+            self.ostore.connect=real
+        self.assertEqual(self.rec.receive(raw,sig),'ALREADY_ENQUEUED')
+        # New drain instance represents a fresh worker after the loss.
+        self.assertEqual(self.drain().drain(),1)
+        self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(1,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'),[(1,)])
+        print('V8_CHAOS_DB backend_terminated=1 durable_ack=1 recovered=1 duplicates=0')
+
+    def test_uncommitted_insert_is_rolled_back_by_backend_termination(self):
+        import hashlib
+        from scripts.v8_session_protocol import inspect_incoming
+        raw,sig=envelope('5511933330202','wamid.chaos.beforecommit')
+        at=datetime.now(timezone.utc)
+        event=inspect_incoming(raw,sig,app_secret=SECRET,digest_key=KEY,
+                               clinic_id=CLINIC,phone_id=PHONE,sender='5511933330202',now=at)
+        doomed=self.restricted()
+        try:
+            with doomed.cursor() as cur:
+                cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_receipts(event_digest,raw_sha256) VALUES(%s,%s)',
+                            (event['event_digest'],hashlib.sha256(raw).hexdigest()))
+                cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_inbox(event_digest,clinic_id,sender_digest,phone_id,raw_body,signature,message_at) VALUES(%s,%s,%s,%s,%s,%s,%s)',
+                            (event['event_digest'],CLINIC,event['sender_digest'],PHONE,raw,sig,event['timestamp']))
+            with self.psycopg.connect(DSN) as ctl:
+                self.assertEqual(ctl.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+                self.assertEqual(ctl.execute('SELECT pg_terminate_backend(%s)',(doomed.info.backend_pid,)).fetchone(),(True,))
+            with self.assertRaises(self.psycopg.OperationalError):
+                doomed.commit()
+        finally:
+            doomed.close()
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(0,)])
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(1,)])
+        print('V8_CHAOS_DB precommit_rollback=1 redelivery=1 duplicates=0')
+
+    def test_stop_between_messages_leaves_remaining_signed_bytes_for_restart(self):
+        import threading
+        stop=threading.Event()
+        for i,number in enumerate(('5511933330203','5511933330204','5511933330205')):
+            self.assertEqual(self.rec.receive(*envelope(number,'wamid.chaos.stop%d'%i)),'ENQUEUED')
+        drain=self.drain()
+        drain.stop_requested=stop.is_set
+        mark=drain._mark
+        def mark_and_stop(*args,**kwargs):
+            mark(*args,**kwargs)
+            stop.set()
+        drain._mark=mark_and_stop
+        self.assertEqual(drain.drain(),1)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(3,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'),[(1,)])
+        self.assertEqual(drain.drain(),0)
+        self.assertEqual(self.drain().drain(),2)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(3,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'),[(3,)])
+        print('V8_CHAOS_STOP received=3 before_stop=1 after_restart=2 lost=0')
+
+    def test_worker_listing_scope_excludes_foreign_phone_calendar_and_clinic(self):
+        from scripts.v8_multi_worker import list_attendances
+        self.assertEqual(self.rec.receive(*envelope('5511933330206','wamid.chaos.scope')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        items=list_attendances(self.ostore,scope=scope)
+        self.assertEqual(len(items),1)
+        self.assertEqual(items[0]['kind'],'INTAKE')
+        for field in scope:
+            with self.subTest(field=field):
+                foreign=dict(scope,**{field:'foreign-'+scope[field]})
+                self.assertEqual(list_attendances(self.ostore,scope=foreign),[])
 
 
 if __name__ == '__main__':
