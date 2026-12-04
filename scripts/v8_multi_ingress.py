@@ -175,7 +175,7 @@ class V8MultiIngress:
             elif not self.open_new:
                 result = self.intake.enqueue_unrouted(clinic_id=b['clinic_id'], sender_digest=digest,
                     phone_id=b['phone_id'], raw=raw, signature=signature,
-                    event_digest=event['event_digest'], message_at=event['timestamp'])
+                    event_digest=event['event_digest'], message_at=event['timestamp'],calendar_id=b['calendar_id'])
                 cause = result.get('cause') or result.get('reason') or ''
                 result = result['status']
                 _why('V8_MULTI_UNROUTED_' + str(result)[:24] + ('_' + str(cause)[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', str(cause)) else ''))
@@ -197,4 +197,4 @@ class V8MultiIngress:
                 or not hmac.compare_digest(snap['sender_digest'], digest)):
             return 'DENIED'
         return store.enqueue_raw(identity, raw=raw, signature=signature,
-                                 event_digest=event['event_digest'],history_scope=self.history_scope(digest))['status']
+                                 event_digest=event['event_digest'],history_scope=self.history_scope(digest),mailbox_guard=not self.open_new)['status']
