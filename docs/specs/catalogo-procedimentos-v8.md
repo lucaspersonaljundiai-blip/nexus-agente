@@ -38,7 +38,7 @@ Hoje a NIA só conduz uma triagem fixa (botões: modo, motivo, atendimento, exam
   2. Expirar as ofertas abertas com duração diferente de 30 (`OFFER_EXPIRED`; a pessoa recebe "o horário mudou, escolha de novo").
   3. **Esvaziar as reservas variáveis em andamento**: sessões em APPROVED ou BOOKING com duração diferente de 30 seguem pelo caminho atual até BOOKED ou HOLD. BOOKING com efeito no Calendar de resultado incerto continua pelo fluxo de reconciliação existente (consulta o evento pelo identificador; nunca recria, nunca descarta) e termina em BOOKED ou HOLD para revisão do profissional.
   4. Verificação objetiva antes do redeploy: contagem de sessões com duração diferente de 30 nos estados APPROVED, BOOKING e ofertas abertas deve ser **zero**; se não for, o rollback de código não prossegue.
-  5. Só então o redeploy do SHA anterior. BOOKED e HOLD com duração diferente de 30 permanecem válidos (a versão anterior só os lê; cancelar/remarcar de um BOOKED variável usa o intervalo gravado no evento, não 30 fixo).
+  5. Só então o redeploy do SHA anterior. **Reservas variáveis já confirmadas (BOOKED) bloqueiam o rollback de código.** A versão anterior não consegue cancelar nem remarcar um BOOKED com duração diferente de 30 minutos: a prova de origem (`v8_booking_origin._epoch()` via `SoloPilotConfig.parse()`) rejeita intervalos diferentes de 30. Escolha de desenho: **o rollback de código fica bloqueado enquanto existir BOOKED variável futuro**; a verificação do passo 4 passa a contar também BOOKED variável com início futuro. Alternativas: esperar o horário passar ou o paciente cancelar pela versão nova, ou fazer rollback para uma versão que já aceite duração variável. Não há rollback de código "parcial".
 - A versão nova, ao subir sobre ofertas de 30 minutos antigas, as trata normalmente.
 - Migração aditiva, sem remover nada, para o rollback do código não exigir rollback do banco.
 
@@ -62,7 +62,8 @@ Hoje a NIA só conduz uma triagem fixa (botões: modo, motivo, atendimento, exam
 - [ ] Procedimento que exige avaliação, com duração própria, ponta a ponta.
 - [ ] Rollback com oferta variável aberta: o passo de expiração a encerra; a versão antiga nunca confirma intervalo diferente de 30 minutos.
 - [ ] Rollback com sessão variável em BOOKING e efeito no Calendar de resultado incerto: a reconciliação conclui em BOOKED ou HOLD sem criar evento duplicado; a verificação de contagem zero bloqueia o redeploy enquanto houver pendência.
-- [ ] Com a chave desligada, nenhuma oferta nova sai com duração diferente de 30; cancelar/remarcar de um BOOKED variável usa o intervalo gravado.
+- [ ] Com a chave desligada, nenhuma oferta nova sai com duração diferente de 30.
+- [ ] Reserva variável já confirmada (BOOKED): cancelar e remarcar funcionam na versão nova (prova de origem com o intervalo gravado) e o teste de rollback prova que a verificação bloqueia o redeploy enquanto ela existir.
 - [ ] Dois números diferentes não veem o procedimento/consulta um do outro.
 - [ ] O receptor continua sem conseguir ler o catálogo (teste com o papel restrito).
 - [ ] TLA+: invariantes "nenhuma resposta fora do catálogo" e "horário nunca com duração diferente da escolhida"; sem contraexemplo no modelo.
