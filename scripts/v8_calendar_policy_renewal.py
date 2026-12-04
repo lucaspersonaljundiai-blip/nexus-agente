@@ -40,7 +40,7 @@ PURPOSE = 'new-solo-functional-test'
 SCHEMA = 'nexus_v8_policy_renewal'
 POLICY = 'nexus_v6_google_write_policy_v1.policies'
 OPT_IN = 'NEXUS_V8_POLICY_RENEWAL_OWNER_ENABLED'
-MAX_DURATION = timedelta(hours=24)
+MAX_DURATION = timedelta(days=365)   # owner-approved long window, only for this isolated fictitious test calendar
 PLAN_LIFETIME = timedelta(minutes=10)
 _REF = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{7,127}\Z')
 _HEX = re.compile(r'[0-9a-f]{64}\Z')
