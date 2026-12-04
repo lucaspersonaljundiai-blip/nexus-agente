@@ -44,12 +44,21 @@ def check(connect, env, log=print):
     except Exception:
         status, hours = 'POLICY_WATCH_UNAVAILABLE', None
     finally:
-        try:
-            if conn is not None:
-                conn.rollback(); conn.close()
-        except Exception:
-            pass
-    log('V8_%s%s' % (status, '' if hours is None else '_%sH' % hours))
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                status, hours = 'POLICY_WATCH_UNAVAILABLE', None
+            finally:
+                try:
+                    conn.close()
+                except Exception:
+                    status, hours = 'POLICY_WATCH_UNAVAILABLE', None
+    try:
+        log('V8_%s%s' % (status, '' if hours is None else '_%sH' % hours))
+    except Exception:
+        # A logging failure must not interrupt the operational worker.
+        status, hours = 'POLICY_WATCH_UNAVAILABLE', None
     return dict(status=status, hours_left=hours, writes=0, provider_requests=0)
 
 
