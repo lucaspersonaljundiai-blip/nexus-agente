@@ -109,7 +109,7 @@ class UnroutedDrain:
                 cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery (event_digest,state,reason) "
                             "VALUES(%s,'DEAD_LETTER',%s) ON CONFLICT(event_digest) DO UPDATE "
                             "SET state='DEAD_LETTER',reason=EXCLUDED.reason,retry_at=NULL,updated_at=clock_timestamp() "
-                            "WHERE v8_multi_unrouted_recovery.state='WAIT_CAPACITY'", (digest,outcome))
+                            "WHERE v8_multi_unrouted_recovery.state IN ('WAIT_CAPACITY','WAIT_RETRY')", (digest,outcome))
             else:
                 cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',retry_at=NULL,"
                             "updated_at=clock_timestamp() WHERE event_digest=%s AND state IN ('WAIT_CAPACITY','WAIT_RETRY')", (digest,))
