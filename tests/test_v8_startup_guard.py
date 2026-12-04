@@ -40,3 +40,25 @@ class StartupGuardTests(unittest.TestCase):
                     self.assertEqual(result.exception.code, 1)
                 self.assertTrue(logs)
                 self.assertNotIn('secret', ''.join(logs))
+
+    def test_worker_schema_preflight_uses_only_existing_owner_connection(self):
+        from scripts import v6_private_pilot_runtime as runtime
+        env = {'RENDER_SERVICE_ID': runtime.WORKER, 'NEXUS_V8_MULTI_PATIENT': 'YES'}
+        with patch.object(migration, 'maybe_apply', return_value='SKIPPED'), \
+             patch.object(runtime, 'owner_connection', return_value='owner') as owner, \
+             patch.object(migration, 'schema_ready', side_effect=lambda connect: connect() == 'owner'):
+            migration.require_worker_startup(env)
+        owner.assert_called_once_with(env)
+
+    def test_requested_migration_uses_existing_authorized_worker_only(self):
+        from scripts import v6_private_pilot_runtime as runtime
+        env = {'RENDER_SERVICE_ID': runtime.WORKER, migration.FLAG: migration.FLAG_VALUE}
+        with patch.object(runtime, 'owner_connection', return_value='owner'), \
+             patch.object(migration, 'apply', side_effect=lambda connect, **kw: 'APPLIED' if connect() == 'owner' else 'FAILED'):
+            migration.require_worker_startup(env)
+
+    def test_wrong_worker_is_refused_in_multi_mode(self):
+        with patch.object(migration, 'maybe_apply', return_value='SKIPPED'):
+            with self.assertRaises(SystemExit) as result:
+                migration.require_worker_startup({'NEXUS_V8_MULTI_PATIENT':'YES'})
+        self.assertEqual(result.exception.code, 1)
