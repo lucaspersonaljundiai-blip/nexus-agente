@@ -16,6 +16,7 @@ from datetime import timedelta
 
 from .v8_multi_ingress import verified_sender
 from .v8_session_store import SessionStoreUnavailable
+from .v8_db_retry import rollback_safe
 from .v8_session_protocol import inspect_incoming
 
 OPEN_WINDOW = timedelta(minutes=60)
@@ -71,6 +72,7 @@ class UnroutedDrain:
                         "AND created_at>clock_timestamp()-interval '24 hours'", (self.clinic_id,))
             return cur.fetchone()[0]
 
+    @rollback_safe
     def _wait_capacity(self, digest):
         with self.store.owner_transaction() as cur:
             cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery "
@@ -78,6 +80,7 @@ class UnroutedDrain:
                         "ON CONFLICT(event_digest) DO UPDATE SET state='WAIT_CAPACITY',reason='CAPACITY',retry_at=EXCLUDED.retry_at,updated_at=clock_timestamp() "
                         "WHERE v8_multi_unrouted_recovery.state IN ('WAIT_CAPACITY','WAIT_RETRY')", (digest,))
 
+    @rollback_safe
     def _routing_failure(self,digest,*,uncertain=False):
         # Only the local DB routing step is retried. No Meta/Google write
         # is performed here. Unknown commit outcomes are held for review.
@@ -101,6 +104,7 @@ class UnroutedDrain:
                             "VALUES(%s,'DENIED') ON CONFLICT DO NOTHING",(digest,))
             return terminal
 
+    @rollback_safe
     def _mark(self, digest, outcome, intake_id=None):
         with self.store.owner_transaction() as cur:
             cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_done (event_digest,outcome,intake_id) '
@@ -132,6 +136,7 @@ class UnroutedDrain:
                     _log('V8_UNROUTED_ARCHIVED_' + str(archived))
             return closed
 
+    @rollback_safe
     def archive_verified_copies(self):
         """Prune redundant first-message bytes after 90 days, never the proof.
         Keep the original signed immutable intake envelope, event digest,
@@ -213,6 +218,7 @@ class UnroutedDrain:
             row = cur.fetchone()
             return row in (('WAIT_CAPACITY',reason,'ATTEMPTED'),('DEAD_LETTER',reason,'ATTEMPTED'))
 
+    @rollback_safe
     def _notice_result(self, digest, state):
         if state not in ('ACCEPTED','REJECTED','UNKNOWN'):
             state = 'UNKNOWN'
