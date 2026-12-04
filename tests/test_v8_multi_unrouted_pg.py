@@ -32,7 +32,7 @@ class UnroutedPg(unittest.TestCase):
                 raise RuntimeError('Refusing non-disposable database')
             c.execute(SQL.read_text())
             c.execute('SET session_replication_role = replica')
-            for t in ('v8_attendance_review', 'v8_multi_unrouted_done', 'v8_multi_unrouted_inbox', 'v8_intake_inbox', 'v8_intake_events',
+            for t in ('v8_attendance_attempt', 'v8_attendance_review', 'v8_multi_unrouted_done', 'v8_multi_unrouted_inbox', 'v8_intake_inbox', 'v8_intake_events',
                       'v8_intake_outbox', 'v8_intake_states'):
                 c.execute('TRUNCATE nexus_v7_test.%s CASCADE' % t)
 
@@ -390,11 +390,9 @@ class UnroutedPg(unittest.TestCase):
                 cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox RENAME TO v8_multi_unrouted_inbox_x')
             try:
                 from scripts.v8_multi_worker import MultiWorker
-                w = MultiWorker.__new__(MultiWorker)
-                w.unrouted = lambda: self.drain().drain()
-                w.lister = lambda: []
-                w.workers, w.halted = {}, set()
-                w.stop_requested = lambda: False
+                w = MultiWorker(lister=lambda: [], factory=lambda item: None,
+                                clock=lambda: datetime.now(timezone.utc),
+                                unrouted=lambda: self.drain().drain())
                 w.tick()
             finally:
                 with self.ostore.owner_transaction() as cur:
@@ -1036,6 +1034,110 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_review'),[(iid,)])
         print('V8_REVIEW_RETRY journal_attempts=2 worker_ticks=1 durable_hold=1')
 
+
+
+    def test_interrupted_attempt_recovered_without_lister_or_provider_replay(self):
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330396'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.process.kill')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        item=dict(kind='INTAKE',id=iid)
+        # Independent OS process. The synthetic effect is outside PostgreSQL.
+        # Terminate the actual advisory-lock backend, then SIGKILL the worker
+        # before it can write a review. No in-memory state is reused.
+        code = """
+import json, os, sys, time
+from pathlib import Path
+import psycopg
+from scripts.v8_session_store import V8SessionStore
+from scripts.v8_message_review import MessageReview
+from scripts.v8_multi_worker import MultiWorker
+from types import SimpleNamespace
+item, scope = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+store = V8SessionStore(lambda: psycopg.connect(os.environ['NEXUS_TEST_PG_DSN'],
+    application_name='v8-p0-crash-fixture'), current_authority=lambda: True, enabled=True)
+def effect():
+    with open(sys.argv[3], 'ab') as f:
+        f.write(b'one\\n')
+        f.flush()
+        os.fsync(f.fileno())
+    print('EFFECT', flush=True)
+    while True:
+        time.sleep(1)
+worker = MultiWorker(lister=lambda:[item], factory=lambda _:SimpleNamespace(tick=effect),
+                     clock=None, review=MessageReview(store,scope))
+worker.tick()
+"""
+        import json
+        import selectors
+        with tempfile.TemporaryDirectory() as td:
+            marker=Path(td)/'effect'
+            proc=subprocess.Popen([sys.executable,'-u','-c',code,json.dumps(item),json.dumps(scope),str(marker)],
+                                  stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+            try:
+                with selectors.DefaultSelector() as selector:
+                    selector.register(proc.stdout,selectors.EVENT_READ)
+                    self.assertTrue(selector.select(timeout=15),'child did not reach effect barrier')
+                    self.assertEqual(proc.stdout.readline().strip(),'EFFECT')
+                self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id=%s',iid),[(1,)])
+                with self.psycopg.connect(DSN,autocommit=True) as conn:
+                    rows=conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                                      "WHERE application_name='v8-p0-crash-fixture'").fetchall()
+                    self.assertTrue(rows)
+                    self.assertTrue(all(r==(True,) for r in rows))
+                proc.kill()
+                proc.wait(timeout=10)
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=10)
+                proc.stdout.close()
+                proc.stderr.close()
+            self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_review'),[(0,)])
+            foreign=MessageReview(self.ostore,dict(scope,phone_id='foreign'))
+            foreign.recover_orphans()
+            self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(1,)])
+            review=MessageReview(self.ostore,scope)
+            self.assertEqual(MultiWorker(lister=lambda:[],factory=lambda _:self.fail('unexpected factory'),
+                clock=None,review=review).tick(),'WAIT_NO_ATTENDANCE')
+            self.assertEqual(self.rows('SELECT attendance_id,failure_code FROM nexus_v7_test.v8_attendance_review'),
+                             [(iid,'INTERRUPTED_ATTEMPT')])
+            self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+            for _ in range(2):
+                worker=MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('provider replay'),
+                                   clock=None,review=MessageReview(self.ostore,scope))
+                self.assertEqual(worker.tick(),'WAIT_NO_ATTENDANCE')
+            self.assertEqual(marker.read_bytes(),b'one\n')
+        print('V8_ATTENDANCE_ATTEMPT backend_terminated=1 process_killed=1 replay=0')
+
+    def test_unacknowledged_attempt_commit_never_runs_factory(self):
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330397'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.ack.loss')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        class LostAck(MessageReview):
+            def begin(self,item):
+                super().begin(item)
+                raise self.store_error
+        review=LostAck(self.ostore,scope)
+        review.store_error=self.psycopg.OperationalError('synthetic lost commit acknowledgment')
+        self.assertEqual(MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('unacknowledged factory'),
+            clock=None,review=review).tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(1,)])
+        self.assertEqual(MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('replayed factory'),
+            clock=None,review=MessageReview(self.ostore,scope)).tick(),'WAIT_NO_ATTENDANCE')
+        self.assertEqual(self.rows('SELECT failure_code FROM nexus_v7_test.v8_attendance_review'),[('INTERRUPTED_ATTEMPT',)])
 
 if __name__ == '__main__':
     unittest.main()

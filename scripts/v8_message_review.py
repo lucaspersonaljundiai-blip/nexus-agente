@@ -1,5 +1,6 @@
 """Owner-only durable review; no message payloads copied or provider effects."""
 from hashlib import sha256
+from uuid import uuid4
 from .v8_session_store import error_code
 
 
@@ -15,13 +16,76 @@ class MessageReview:
         # Same attendance identity before and after promotion.
         return self.store.leader_lock('review-'+sha256(item['id'].encode()).hexdigest())
 
+    def begin(self,item):
+        """Under serialized(): return only after the scoped attempt COMMIT."""
+        table,field={'INTAKE':('v8_intake_states','intake_id'),
+                     'SESSION':('v8_session_sessions','session_id')}[item['kind']]
+        token=uuid4().hex
+        with self.store.owner_transaction() as cur:
+            cur.execute("INSERT INTO nexus_v7_test.v8_attendance_attempt "
+                        "(attendance_id,kind,clinic_id,calendar_id,phone_id,attempt_id) "
+                        "SELECT "+field+",%s,clinic_id,calendar_id,binding_json->>'phone_id',%s "
+                        "FROM nexus_v7_test."+table+" WHERE "+field+"=%s "
+                        "AND (clinic_id,calendar_id,binding_json->>'phone_id')=(%s,%s,%s) "
+                        "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_review "
+                        "WHERE attendance_id=%s) ON CONFLICT DO NOTHING",
+                        (item['kind'],token,item['id'],*self.scope,item['id']))
+            inserted=cur.rowcount==1
+        return token if inserted else None
+
+    def finish(self,item,token):
+        """CAS, never in finally. Unknown commit propagates to caller."""
+        with self.store.owner_transaction() as cur:
+            cur.execute("DELETE FROM nexus_v7_test.v8_attendance_attempt "
+                        "WHERE attendance_id=%s AND attempt_id=%s "
+                        "AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s)",
+                        (item['id'],token,*self.scope))
+            if cur.rowcount!=1:
+                raise PermissionError('Attempt completion not acknowledged')
+
+    def recover_orphans(self):
+        """Independent of the attendance lister; ambiguity means private hold."""
+        with self.store.owner_transaction() as cur:
+            cur.execute("SELECT attendance_id,kind,attempt_id FROM nexus_v7_test.v8_attendance_attempt "
+                        "WHERE (clinic_id,calendar_id,phone_id)=(%s,%s,%s) ORDER BY attendance_id",self.scope)
+            attempts=cur.fetchall()
+        for attendance_id,kind,token in attempts:
+            item=dict(id=attendance_id,kind=kind)
+            with self.serialized(item) as acquired:
+                if not acquired:
+                    continue
+                with self.store.owner_transaction() as cur:
+                    cur.execute("SELECT 1 FROM nexus_v7_test.v8_attendance_attempt "
+                                "WHERE attendance_id=%s AND attempt_id=%s "
+                                "AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s) FOR UPDATE",
+                                (attendance_id,token,*self.scope))
+                    if cur.fetchone() is None:
+                        continue
+                    cur.execute("INSERT INTO nexus_v7_test.v8_attendance_review "
+                                "(attendance_id,kind,clinic_id,calendar_id,phone_id,failure_code) "
+                                "VALUES(%s,%s,%s,%s,%s,'INTERRUPTED_ATTEMPT') ON CONFLICT DO NOTHING",
+                                (attendance_id,kind,*self.scope))
+                    cur.execute("SELECT 1 FROM nexus_v7_test.v8_attendance_review "
+                                "WHERE attendance_id=%s AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s)",
+                                (attendance_id,*self.scope))
+                    if cur.fetchone() is None:
+                        raise PermissionError('Interrupted attempt scope conflict')
+                    cur.execute("DELETE FROM nexus_v7_test.v8_attendance_attempt "
+                                "WHERE attendance_id=%s AND attempt_id=%s "
+                                "AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s)",
+                                (attendance_id,token,*self.scope))
+                    if cur.rowcount!=1:
+                        raise PermissionError('Interrupted attempt CAS failed')
+
     def blocked(self,item):
         # Same identity for intake and its promoted session; promotion
         # must not bypass a hold from the prior attendance stage.
         with self.store.owner_transaction() as cur:
             cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_review "
+                        "WHERE attendance_id=%s AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s)) "
+                        "OR EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_attempt "
                         "WHERE attendance_id=%s AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s))",
-                        (item['id'],*self.scope))
+                        (item['id'],*self.scope,item['id'],*self.scope))
             return cur.fetchone()==(True,)
 
     def record(self,item,error):

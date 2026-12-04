@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = 'df95d7821fcf58099683dd27913044a3e4fdfd33ef34745d7641c9e99e3b20e3'
+MIGRATION_SHA256 = '4ebfab05d1737174a4a72a4b1fb2359c0b36683626e92f070804cfe670976352'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -84,6 +84,7 @@ def schema_ready(connect):
             'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at','archived_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
         'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
+        'v8_attendance_attempt': {'attendance_id','kind','clinic_id','calendar_id','phone_id','attempt_id','created_at'},
         'v8_attendance_review': {'attendance_id','kind','clinic_id','calendar_id','phone_id','failure_code','created_at'},
         'v8_expired_intake_review': {'intake_id','event_digest','reason','created_at'},
         'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state','attempt_count'},
@@ -150,7 +151,8 @@ def schema_ready(connect):
             if cur.fetchone() != (True, False, False, False, True, False):
                 return False
             cur.execute("SELECT NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') "
-                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_expired_intake_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")
+                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_expired_intake_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') "
+                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_attempt','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")
             if cur.fetchone()!=(True,):
                 return False
             cur.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_constraint WHERE "
