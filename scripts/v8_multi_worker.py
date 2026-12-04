@@ -247,6 +247,10 @@ def build_multi_worker(env, *, stop_requested=lambda: False):
             authority=native.flags.readable,stop_requested=stop_requested)
         calendar.slot_waitlist = waitlist
         waitlist.review = review
+        from .v8_priority_command import apply_priority
+        drain.priority_handler=lambda raw,signature:apply_priority(waitlist,raw,signature,
+            app_secret=secret,digest_key=key,clock=utcnow,
+            authority=lambda:authority() and native.flags.changes())
     def drain_and_offer():
         review.audit_expired_intakes()
         drain.drain()
