@@ -101,6 +101,17 @@ jobs:
           if blocked:
               raise SystemExit("SECRET_SCAN_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
+      - name: Seal gitleaks audit metadata for private review
+        if: always()
+        run: python3 scripts/ci/export_private_security_metadata.py gitleaks
+      - name: Preserve encrypted gitleaks metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nexus-gitleaks-audit-encrypted
+          path: ${{ runner.temp }}/nexus-gitleaks-audit.der
+          if-no-files-found: error
+          retention-days: 3
       - name: Remove temporary private scanner output
         if: always()
         run: rm -f "$RUNNER_TEMP/gitleaks-history.json" "$RUNNER_TEMP/gitleaks-current.json" "$RUNNER_TEMP/gitleaks-history-log" "$RUNNER_TEMP/gitleaks-current-log"
@@ -248,6 +259,17 @@ jobs:
           if status != 0 or errors or counts["ERROR"] or counts["UNKNOWN"]:
               raise SystemExit("SEMGREP_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
+      - name: Seal semgrep audit metadata for private review
+        if: always()
+        run: python3 scripts/ci/export_private_security_metadata.py semgrep
+      - name: Preserve encrypted semgrep metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nexus-semgrep-audit-encrypted
+          path: ${{ runner.temp }}/nexus-semgrep-audit.der
+          if-no-files-found: error
+          retention-days: 3
       - name: Remove raw scanner output
         if: always()
         run: rm -f "$RUNNER_TEMP/semgrep-private.json" "$RUNNER_TEMP/semgrep-log" "$RUNNER_TEMP/semgrep-status"
