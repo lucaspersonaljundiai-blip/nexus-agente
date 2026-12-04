@@ -353,7 +353,7 @@ class FreshIntakeCoordinator:
                                                  digest_key=self.key, presentation=presentation)
         recorded = self.store.finish_message_once(self.intake_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
-        if not accepted_send_ack(self.store,self.intake_id,claim,outcome,recorded):
+        if not accepted_send_ack(self.store,self.intake_id,claim,outcome,recorded,finish=self.store.finish_message_once):
             raise SessionHalted('FRESH_INTAKE_SEND_REQUIRES_REVIEW')
         return 'SENT'
 
