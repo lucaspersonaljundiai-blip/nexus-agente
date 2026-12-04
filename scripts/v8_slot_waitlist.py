@@ -4,6 +4,7 @@ Only existing authenticated, completed intakes awaiting availability can
 receive an offer. The session's original two-action protocol and outbox send
 it. A cancellation event can fund at most one five-minute exclusive offer.
 """
+from contextlib import nullcontext
 from datetime import timedelta
 import re
 from .v8_session_flow import offer_transition, instant
@@ -119,37 +120,44 @@ class SlotWaitlist:
                 or type(decision_ref) is not str or re.fullmatch(r'[0-9a-f]{64}',decision_ref) is None):
             raise PermissionError('Authorized clinical ranking required')
         deadline=instant(expires_at)
-        with self.store.leader_lock(session_id) as leader:
-            if not leader:
+        review=getattr(self,'review',None)
+        item=dict(kind='SESSION',id=session_id)
+        with (review.serialized(item) if review is not None else nullcontext(True)) as guarded:
+            if not guarded:
                 return 'BUSY'
-            with self.resource_lock(self.binding) as acquired:
-                if not acquired:
+            if review is not None and review.blocked(item):
+                return 'DENIED'
+            with self.store.leader_lock(session_id) as leader:
+                if not leader:
                     return 'BUSY'
-                with self.store.owner_transaction() as cur:
-                    snapshot=self.store._session(cur,session_id,locked=True)
-                    if (snapshot is None or session_id==PROTECTED_SESSION
-                            or snapshot['phase']!='NEEDS_OFFER'
-                            or snapshot['state'].get('access_status')!='NO_FREE_TEST_SLOTS'
-                            or snapshot['state'].get('initial_query_only') is True
-                            or snapshot.get('self_review_approved') is not True
-                            or any(snapshot[k]!=self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id'))
-                            or snapshot['phone_id']!=self.phone_id
-                            or snapshot['professional_sender']!=self.professional_sender
-                            or not self.authority() or operator_authority() is not True):
-                        raise PermissionError('Ranking scope unavailable')
-                    cur.execute("SELECT clock_timestamp()")
-                    at=cur.fetchone()[0]
-                    if not at<deadline<=min(at+timedelta(hours=24),instant(snapshot['expires_at'])):
-                        raise ValueError('Clinical priority expiry outside live session')
-                    cur.execute("INSERT INTO nexus_v7_test.v8_waitlist_priority "
-                                "(session_id,decision_ref,binding_hash,urgency_level,expires_at) "
-                                "VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
-                                (session_id,decision_ref,snapshot['binding_hash'],urgency_level,deadline))
-                    if cur.rowcount==1:
-                        return 'RECORDED'
-                    cur.execute("SELECT binding_hash,urgency_level,expires_at FROM nexus_v7_test.v8_waitlist_priority "
-                                "WHERE session_id=%s AND decision_ref=%s",(session_id,decision_ref))
-                    return 'ALREADY_RECORDED' if cur.fetchone()==(snapshot['binding_hash'],urgency_level,deadline) else 'CONFLICT'
+                with self.resource_lock(self.binding) as acquired:
+                    if not acquired:
+                        return 'BUSY'
+                    with self.store.owner_transaction() as cur:
+                        snapshot=self.store._session(cur,session_id,locked=True)
+                        if (snapshot is None or session_id==PROTECTED_SESSION
+                                or snapshot['phase']!='NEEDS_OFFER'
+                                or snapshot['state'].get('access_status')!='NO_FREE_TEST_SLOTS'
+                                or snapshot['state'].get('initial_query_only') is True
+                                or snapshot.get('self_review_approved') is not True
+                                or any(snapshot[k]!=self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id'))
+                                or snapshot['phone_id']!=self.phone_id
+                                or snapshot['professional_sender']!=self.professional_sender
+                                or not self.authority() or operator_authority() is not True):
+                            raise PermissionError('Ranking scope unavailable')
+                        cur.execute("SELECT clock_timestamp()")
+                        at=cur.fetchone()[0]
+                        if not at<deadline<=min(at+timedelta(hours=24),instant(snapshot['expires_at'])):
+                            raise ValueError('Clinical priority expiry outside live session')
+                        cur.execute("INSERT INTO nexus_v7_test.v8_waitlist_priority "
+                                    "(session_id,decision_ref,binding_hash,urgency_level,expires_at) "
+                                    "VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                                    (session_id,decision_ref,snapshot['binding_hash'],urgency_level,deadline))
+                        if cur.rowcount==1:
+                            return 'RECORDED'
+                        cur.execute("SELECT binding_hash,urgency_level,expires_at FROM nexus_v7_test.v8_waitlist_priority "
+                                    "WHERE session_id=%s AND decision_ref=%s",(session_id,decision_ref))
+                        return 'ALREADY_RECORDED' if cur.fetchone()==(snapshot['binding_hash'],urgency_level,deadline) else 'CONFLICT'
 
     def _eligible(self,change_id):
         review=getattr(self,'review',None)
@@ -189,34 +197,39 @@ class SlotWaitlist:
             for sid in self._eligible(change_id):
                 if not self.authority() or self.stop_requested():
                     return 0
-                with self.store.leader_lock(sid) as leader:
-                    if not leader:
+                review=getattr(self,'review',None)
+                item=dict(kind='SESSION',id=sid)
+                with (review.serialized(item) if review is not None else nullcontext(True)) as guarded:
+                    if not guarded or (review is not None and review.blocked(item)):
                         continue
-                    with self.resource_lock(self.binding) as acquired:
-                        if not acquired:
-                            return 0
-                        snapshot=self.store.snapshot(sid)
-                        if snapshot is None or self._eligible(change_id)[:1]!=[sid]:
+                    with self.store.leader_lock(sid) as leader:
+                        if not leader:
                             continue
-                        slot=dict(slot_id=event['original_slot_id'],start=instant(event['starts_at']).isoformat(),
-                                  end=instant(event['ends_at']).isoformat())
-                        available=self.calendar.availability([slot])
-                        if available.get('status')!='AVAILABLE' or slot not in available.get('slots',[]):
+                        with self.resource_lock(self.binding) as acquired:
+                            if not acquired:
+                                return 0
+                            snapshot=self.store.snapshot(sid)
+                            if snapshot is None or self._eligible(change_id)[:1]!=[sid]:
+                                continue
+                            slot=dict(slot_id=event['original_slot_id'],start=instant(event['starts_at']).isoformat(),
+                                      end=instant(event['ends_at']).isoformat())
+                            available=self.calendar.availability([slot])
+                            if available.get('status')!='AVAILABLE' or slot not in available.get('slots',[]):
+                                break
+                            now=self.clock()
+                            transition=offer_transition(snapshot,[slot],checked_at=available['checked_at'],now=now)
+                            transition['state'].pop('next_calendar_check_at',None)
+                            transition['state'].pop('access_status',None)
+                            transition['state']['waitlist_change_id']=change_id
+                            transition['state']['offer_expires_at']=min(instant(transition['state']['offer_expires_at']),
+                                instant(slot['start'])-timedelta(minutes=5)).isoformat()
+                            result=self.store.commit_transition(sid,expected_revision=snapshot['revision'],
+                                **transition,event_ref=_hash(['slot-freed',change_id]),event_kind='FRESH_OFFER',
+                                release_change_id=change_id)
+                            if result.get('status')=='COMMITTED':
+                                return 1
+                            # An ambiguous commit is never repeated in this cycle.
+                            if result.get('status')=='COMMIT_UNKNOWN_NO_RETRY':
+                                return 0
                             break
-                        now=self.clock()
-                        transition=offer_transition(snapshot,[slot],checked_at=available['checked_at'],now=now)
-                        transition['state'].pop('next_calendar_check_at',None)
-                        transition['state'].pop('access_status',None)
-                        transition['state']['waitlist_change_id']=change_id
-                        transition['state']['offer_expires_at']=min(instant(transition['state']['offer_expires_at']),
-                            instant(slot['start'])-timedelta(minutes=5)).isoformat()
-                        result=self.store.commit_transition(sid,expected_revision=snapshot['revision'],
-                            **transition,event_ref=_hash(['slot-freed',change_id]),event_kind='FRESH_OFFER',
-                            release_change_id=change_id)
-                        if result.get('status')=='COMMITTED':
-                            return 1
-                        # An ambiguous commit is never repeated in this cycle.
-                        if result.get('status')=='COMMIT_UNKNOWN_NO_RETRY':
-                            return 0
-                        break
         return 0
