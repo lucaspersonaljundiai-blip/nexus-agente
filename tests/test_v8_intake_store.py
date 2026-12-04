@@ -847,5 +847,43 @@ class FreshIntakeStorePgTests(unittest.TestCase):
             print('V8_HANDOFF pending=preserved consumed=1 promoted=1')
 
 
+    def test_late_signed_delivery_after_promotion_is_audited_without_session_replay(self):
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_ingress import V8MultiIngress
+        with patch.dict(os.environ,{'NEXUS_V8_MULTI_PATIENT':'YES'}):
+            complete=self.complete()
+            with self.psycopg.connect(DSN,autocommit=True) as conn:
+                self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+                conn.execute((ROOT/'migrations'/'v8_multi_unrouted.sql').read_text())
+            promoted=self.store.promote_once(INTAKE,verify=self.verify_complete)
+            self.assertEqual(promoted['status'],'PROMOTED')
+            messages=self.store.list_messages(INTAKE,with_presentation=True)
+            summary=next(m for m in messages if m['stage']=='FINAL_REVIEW')
+            at=self.now()
+            raw=json.dumps(dict(object='whatsapp_business_account',entry=[dict(changes=[dict(field='messages',
+                value=dict(messaging_product='whatsapp',metadata=dict(phone_number_id=PHONE),
+                    statuses=[dict(id=summary['provider_id'],recipient_id=PATIENT,status='delivered',
+                                   timestamp=str(int(at.timestamp())))]))])])).encode()
+            sig='sha256='+hmac.new(SECRET,raw,hashlib.sha256).hexdigest()
+            runtime=V8IntakeStore(lambda:self.connect(True),current_authority=lambda:True,enabled=True)
+            session=V8SessionStore(lambda:self.connect(True),current_authority=lambda:True,enabled=True)
+            receiver=V8MultiIngress(store=session,intake_store=runtime,app_secret=SECRET,digest_key=KEY,
+                base_binding={k:BINDING[k] for k in ('clinic_id','calendar_id','professional_sender','phone_id')})
+            self.assertEqual(receiver.receive(raw,sig),'ENQUEUED')
+            self.assertEqual(receiver.receive(raw,sig),'ALREADY_ENQUEUED')
+            owner=V8SessionStore(self.connect,current_authority=lambda:True,enabled=True)
+            scope={k:BINDING[k] for k in ('clinic_id','calendar_id','phone_id')}
+            review=MessageReview(owner,scope)
+            self.assertEqual(review.audit_expired_intakes(),1)
+            self.assertEqual(review.audit_expired_intakes(),0)
+            self.assertEqual(self.sql("SELECT r.reason,i.raw,i.signature FROM nexus_v7_test.v8_expired_intake_review r "
+                "JOIN nexus_v7_test.v8_intake_inbox i USING(intake_id,event_digest) WHERE r.intake_id=%s",(INTAKE,)),
+                [('PROMOTED_INTAKE_UNCONSUMED',raw,sig)])
+            self.assertEqual(owner.pending_inputs(INTAKE),[])
+            self.assertEqual(owner.snapshot(INTAKE),promoted['session'])
+            self.assertEqual(self.store.snapshot(INTAKE),complete)
+            print('V8_LATE_RECEIPT audit=1 raw_preserved=1 session_replay=0')
+
+
 if __name__ == '__main__':
     unittest.main()
