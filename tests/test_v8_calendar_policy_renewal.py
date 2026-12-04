@@ -247,7 +247,7 @@ class RenewalPureAndFakeTests(unittest.TestCase):
 
     def test_bounded_request_requires_new_evidence_and_timestamp(self):
         snapshot=dict(revision=84,valid_until=OLD,envelope_sha256='f'*64)
-        cases=[renewal.RenewalRequest('new-test-request',NOW,NOW+timedelta(hours=24,seconds=1),'a'*64),
+        cases=[renewal.RenewalRequest('new-test-request',NOW,NOW+timedelta(days=365,seconds=1),'a'*64),
             renewal.RenewalRequest('new-test-request',NOW+timedelta(seconds=1),NOW+timedelta(hours=23),'a'*64),
             renewal.RenewalRequest(renewal.REFERENCE,NOW,NOW+timedelta(hours=24),'a'*64),
             renewal.RenewalRequest('new-test-request',OLD-timedelta(seconds=1),NOW+timedelta(hours=1),'a'*64),
@@ -257,6 +257,14 @@ class RenewalPureAndFakeTests(unittest.TestCase):
             with self.subTest(request=value), self.assertRaises(renewal.RenewalDenied):
                 renewal.build_plan(snapshot,value,binding_hash='b'*64,config_sha256='c'*64,
                     database_now=NOW,expected_revision=84,expected_valid_until=OLD)
+
+    def test_long_window_is_accepted_up_to_exactly_365_days_and_no_further(self):
+        snapshot=dict(revision=84,valid_until=OLD,envelope_sha256='f'*64)
+        kw=dict(binding_hash='b'*64,config_sha256='c'*64,database_now=NOW,expected_revision=84,expected_valid_until=OLD)
+        ok=renewal.RenewalRequest('new-test-request',NOW,NOW+timedelta(days=365),'a'*64)
+        plan=renewal.build_plan(snapshot,ok,**kw)
+        self.assertEqual(renewal._time(plan['new_valid_until']),NOW+timedelta(days=365))
+        self.assertEqual(renewal.MAX_DURATION,timedelta(days=365))
 
     def test_exact_review_cannot_approve_different_plan_or_old_request(self):
         for kind in ('review_hash','request_digest','scope','expired_plan'):
