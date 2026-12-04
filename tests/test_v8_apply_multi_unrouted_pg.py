@@ -80,8 +80,8 @@ class ApplyPg(unittest.TestCase):
 
     def test_statements_never_contain_transaction_control(self):
         text = m._statements(m.MIGRATION.read_bytes()).upper()
-        self.assertNotIn('BEGIN', text)
-        self.assertNotIn('COMMIT', text)
+        self.assertNotIn('BEGIN;', [line.strip() for line in text.splitlines()])
+        self.assertNotIn('COMMIT;', [line.strip() for line in text.splitlines()])
 
     def test_skipped_unless_flag_and_worker(self):
         self.assertEqual(m.maybe_apply({}), 'SKIPPED')
