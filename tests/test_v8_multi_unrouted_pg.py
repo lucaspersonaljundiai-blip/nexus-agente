@@ -779,5 +779,48 @@ class UnroutedPg(unittest.TestCase):
         print('V8_DLQ_RECONCILE durable_receipt=1 replays=0 history_preserved=1')
 
 
+    def test_pending_mailbox_receipt_cannot_be_bypassed_by_later_direct_route(self):
+        a='5511933330299'
+        at=datetime.now(timezone.utc)
+        raw,sig=envelope(a,'wamid.history.mailbox',now=at)
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        iid=self.owner_ing._open_intake(a,self.d(a),at)
+        self.assertIsNotNone(iid)
+        self.assertEqual(self.rec.receive(raw,sig),'ALREADY_ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(a,'wamid.history.mailbox',text='different',now=at)),'CONFLICT')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(0,)])
+        self.assertEqual(self.drain().drain(),1)
+        self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s',iid),[(raw,sig)])
+        self.assertEqual(self.rec.receive(raw,sig),'ALREADY_ENQUEUED')
+        print('V8_GLOBAL_RECEIPT pending_mailbox_bypass=blocked owner_route=1')
+
+    def test_concurrent_mailbox_and_direct_route_commit_exactly_one_destination(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from scripts.v8_session_protocol import inspect_incoming
+        a='5511933330300'
+        at=datetime.now(timezone.utc)
+        raw,sig=envelope(a,'wamid.history.race',now=at)
+        iid=self.owner_ing._open_intake(a,self.d(a),at)
+        self.assertIsNotNone(iid)
+        event=inspect_incoming(raw,sig,app_secret=SECRET,digest_key=KEY,clinic_id=CLINIC,phone_id=PHONE,sender=a,now=at)
+        barrier=Barrier(2,timeout=15)
+        def direct():
+            barrier.wait()
+            return self.rec.receive(raw,sig)
+        def mailbox():
+            barrier.wait()
+            return self.rec.intake.enqueue_unrouted(clinic_id=CLINIC,calendar_id=CALENDAR,
+                sender_digest=self.d(a),phone_id=PHONE,raw=raw,signature=sig,
+                event_digest=event['event_digest'],message_at=event['timestamp'])['status']
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            x,y=pool.submit(direct),pool.submit(mailbox)
+            self.assertEqual(sorted([x.result(),y.result()]),['ALREADY_ENQUEUED','ENQUEUED'])
+        self.drain().drain()
+        self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s',iid),[(raw,sig)])
+        self.assertEqual(self.rec.receive(raw,sig),'ALREADY_ENQUEUED')
+        print('V8_GLOBAL_RECEIPT mailbox_direct_race=2 routed=1 duplicates=0')
+
+
 if __name__ == '__main__':
     unittest.main()
