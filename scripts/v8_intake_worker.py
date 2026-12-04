@@ -49,7 +49,8 @@ def _reply(event, messages, snapshot, *, digest_key, now):
     return verify_reply(event, matches[0], snapshot, digest_key=digest_key, now=now)
 
 
-def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None, contextual=False):
+def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None,
+                contextual=False, negation_v2=True):
     """Authenticate, reduce and label an envelope; invalid input is a no-op."""
     state = deepcopy(snapshot['state'])
     try:
@@ -74,8 +75,9 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
             # categories, not free text; no choice or action token is manufactured.
             item = json.loads(bytes(row['raw']))['entry'][0]['changes'][0]['value']['messages'][0]
             if item.get('type') == 'text':
-                state = transition_context(snapshot, event, item['text']['body'], now=now)
-                return state, 'TEXT_CONTEXT'
+                state = transition_context(snapshot, event, item['text']['body'],
+                    now=now, negation_v2=negation_v2)
+                return state, 'TEXT_CONTEXT_V2' if negation_v2 else 'TEXT_CONTEXT'
         choice = (_reply(event, messages, snapshot, digest_key=digest_key, now=now)
                   if event['kind'] == 'ACTION' else None)
         state = transition(snapshot, event, choice=choice, now=now)
@@ -142,7 +144,8 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
             state, label = apply_input(replay, row, available, app_secret=app_secret,
                 digest_key=digest_key, now=processed, voice=attestation,
                 inbox=evidence['inbox'] if version == 2 else None,
-                contextual=record['event_kind'] == 'TEXT_CONTEXT')
+                contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2'),
+                negation_v2=record['event_kind'] == 'TEXT_CONTEXT_V2')
             changed = state != replay['state']
             revision = replay['revision'] + int(changed)
             data = record['data']

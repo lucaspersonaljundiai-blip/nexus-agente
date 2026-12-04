@@ -533,7 +533,7 @@ def transition(snapshot, event, *, choice=None, now):
         raise PermissionError("V8 intake transition unavailable") from None
 
 
-def transition_context(snapshot, event, text, *, now):
+def transition_context(snapshot, event, text, *, now, negation_v2=True):
     """Signed free text may update context, never an answer or booking authority."""
     base = _snapshot(snapshot)
     state = base["state"]
@@ -544,7 +544,7 @@ def transition_context(snapshot, event, text, *, now):
             or event.get("token") is not None):
         raise PermissionError("Contextual text unavailable")
     state["conversation"] = classify_text(text, previous=state.get("conversation"),
-                                          event_digest=event["event_digest"])
+                                          event_digest=event["event_digest"], negation_v2=negation_v2)
     state["last_user_at"] = _iso(stamp)
     return validate_state(state)
 

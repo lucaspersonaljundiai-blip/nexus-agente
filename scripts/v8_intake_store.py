@@ -150,7 +150,7 @@ def _transition(current, state, inbox_event_digest, at, *, event_kind=None):
     next_stages = ({'MODE'} if version == 2 and old['stage'] == 'WAIT_USER'
                    else {'MOTIVE'} if version == 2 and old['stage'] == 'MODE'
                    else _NEXT.get(old['stage'], set()))
-    context_only = event_kind == 'TEXT_CONTEXT'
+    context_only = event_kind in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2')
     if context_only:
         _require(version == 2 and old.get('mode') == 'text'
             and old['stage'] not in ('WAIT_USER', 'MODE', 'COMPLETE')

@@ -18,7 +18,7 @@ def validate_context(value):
     return value
 
 
-def classify_text(text, *, previous, event_digest):
+def classify_text(text, *, previous, event_digest, negation_v2=True):
     if type(text) is not str or len(text) > 4096:
         raise ValueError("Invalid free text")
     if previous is not None:
@@ -30,12 +30,23 @@ def classify_text(text, *, previous, event_digest):
     matches = set(re.findall(r"\b(manha|tarde|noite)\b", word))
     preference = re.search(r"\b(prefiro|preferencia|gosto|quero|posso|consigo|melhor|disponivel)\b", word)
     standalone = re.fullmatch(r"(?:de |a |pela |na )?(manha|tarde|noite)[.!]?", word)
-    negated = re.search(r"\b(nao|nunca)\s+(?:\w+\s+){0,2}(?:prefiro|gosto|quero|posso|consigo)\b", word)
+    negated = re.search(r"\b(?:nao|nunca)\s+(?:\w+\s+){0,2}(?:prefiro|gosto|quero|posso|consigo)\b", word)
+    if negation_v2 and not negated:
+        negated = re.search(
+            r"\b(?:prefiro|gosto|quero)\s+(?:de\s+)?(?:nao|nunca)\b[^,;.!?]*\b(?:manha|tarde|noite)\b",
+            word,
+        )
     if re.search(r"\b(atendente|humano|recepcionista|pessoa real)\b", word):
         reply = "human"
     elif (preference or standalone) and matches:
-        if len(matches) == 1 and not negated and "?" not in word:
-            period, reply = next(iter(matches)), "preference"
+        if len(matches) == 1 and "?" not in word:
+            mentioned_period = next(iter(matches))
+            if negated:
+                if negation_v2 and period == mentioned_period:
+                    period = None
+                reply = "clarify"
+            else:
+                period, reply = mentioned_period, "preference"
         else:
             reply = "clarify"
     elif "?" in word or re.search(r"\b(preco|valor|endereco|quanto custa|onde fica)\b", word):

@@ -13,13 +13,13 @@ from tests.test_v8_intake_mode import versioned, inspect_v2
 from tests.test_v8_intake_protocol import KEY, NOW, SECRET, message, raw_envelope, plan, receipt, reply
 
 
-def consume(value, item, *, contextual=True, messages=(), bad=False):
+def consume(value, item, *, contextual=True, messages=(), bad=False, negation_v2=True):
     raw = raw_envelope(item)
     event = inspect_v2(item)
     signature = "sha256=" + ("0" * 64 if bad else hmac.new(SECRET, raw, hashlib.sha256).hexdigest())
     row = dict(raw=raw, signature=signature, event_digest=event["event_digest"])
     state, label = apply_input(value, row, messages, app_secret=SECRET, digest_key=KEY,
-                               now=NOW, contextual=contextual)
+                               now=NOW, contextual=contextual, negation_v2=negation_v2)
     return state, label, event
 
 
@@ -27,7 +27,7 @@ def test_morning_during_exam_confirmation_and_explicit_button_still_required():
     value = versioned("REVIEW_EXAMS", mode="text")
     value["state"]["pending_choice"] = "2"
     state, label, event = consume(value, message("Eu gosto de manhã"))
-    assert label == "TEXT_CONTEXT"
+    assert label == "TEXT_CONTEXT_V2"
     assert state["stage"] == "REVIEW_EXAMS" and state["pending_choice"] == "2"
     assert state["answers"] == value["state"]["answers"]
     assert state["conversation"]["period"] == "manha"
@@ -58,6 +58,41 @@ def test_correction_ambiguity_and_unknown_question_do_not_infer_answers():
         changed = classify_text(text, previous=after["conversation"], event_digest="a" * 64)
         assert changed["period"] == "tarde"
         assert changed["reply"] != "preference"
+
+
+@pytest.mark.parametrize("text", [
+    "Prefiro não ir de manhã",
+    "Não posso ir pela manhã",
+    "Quero não ter de ir de manhã",
+])
+def test_rejected_period_clears_matching_preference_and_preserves_pending_review(text):
+    value = versioned("REVIEW_EXAMS", mode="text")
+    value["state"]["pending_choice"] = "2"
+    first, _, _ = consume(value, message("Prefiro manhã"))
+    current = dict(value, state=first, revision=value["revision"] + 1)
+
+    state, label, event = consume(current, message(text, provider_id="wamid.correction"))
+
+    assert label == "TEXT_CONTEXT_V2"
+    assert state["conversation"]["period"] is None
+    assert state["conversation"]["reply"] == "clarify"
+    assert state["stage"] == first["stage"] and state["pending_choice"] == "2"
+    assert state["answers"] == first["answers"]
+    assert _transition(current, state, event["event_digest"], NOW, event_kind=label)
+
+    after = classify_text(text, previous=dict(first["conversation"], period="tarde"),
+                          event_digest="a" * 64)
+    assert after["period"] == "tarde"
+    assert after["reply"] == "clarify"
+
+
+def test_legacy_context_event_can_still_be_reduced_with_its_original_rules():
+    value = versioned("REVIEW_EXAMS", mode="text")
+    item = message("Prefiro não ir de manhã")
+    state, label, event = consume(value, item, negation_v2=False)
+    assert label == "TEXT_CONTEXT"
+    assert state["conversation"]["period"] == "manha"
+    assert _transition(value, state, event["event_digest"], NOW, event_kind=label)
 
 
 def test_bad_signature_legacy_replay_and_audio_preserve_old_behavior():
