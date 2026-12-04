@@ -529,5 +529,32 @@ class OriginalReadTests(unittest.TestCase):
             self.p.refresh_eligibility()
 
 
+    def test_readback_404_probe_denial_never_retries_event_or_posts(self):
+        from urllib.error import HTTPError
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import WriteIntent
+        slot=self.slots[0]
+        intent=WriteIntent(**BINDING,booking_id='run-ci:book-ci',operation_id='op-ci',operation='create',start=slot.start,end=slot.end)
+        for code in (401,403,404):
+            with self.subTest(code=code), patch("scripts.v8_native_calendar_transport.V8GoogleReadHTTPSClient") as client, patch("scripts.v7_private_provision.verify_calendar_metadata",side_effect=HTTPError('https://www.googleapis.com',code,'denied',{},None)):
+                client.return_value.return_value=HttpResponse(404)
+                outcome,status,probe=self.p.readback_create(intent)
+                self.assertEqual((outcome.state,status,probe),('unknown',404,'SYNC_AUTH_ERROR'))
+                self.assertEqual(client.return_value.call_count,1)
+                self.assertEqual(client.return_value.call_args.args[0].method,'GET')
+
+    def test_readback_404_verified_access_rechecks_same_event_read_only(self):
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import WriteIntent
+        slot=self.slots[0]
+        intent=WriteIntent(**BINDING,booking_id='run-ci:book-ci',operation_id='op-ci',operation='create',start=slot.start,end=slot.end)
+        with patch("scripts.v8_native_calendar_transport.V8GoogleReadHTTPSClient") as client, patch("scripts.v7_private_provision.verify_calendar_metadata",return_value=True) as metadata:
+            client.return_value.return_value=HttpResponse(404)
+            outcome,status,probe=self.p.readback_create(intent)
+            self.assertEqual((outcome.state,status,probe),('unknown',404,'ACCESS_VERIFIED'))
+            self.assertEqual(client.return_value.call_count,2)
+            self.assertTrue(all(call.args[0].method=='GET' for call in client.return_value.call_args_list))
+            self.assertEqual(client.return_value.call_args_list[0].args[0].url,client.return_value.call_args_list[1].args[0].url)
+            self.assertIs(metadata.call_args.args[2],self.credential)
+
+
 if __name__ == "__main__":
     unittest.main()
