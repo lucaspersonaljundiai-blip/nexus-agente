@@ -98,9 +98,16 @@ class V8MultiIngress:
                 self_review_approved=True,
                 opened_by_message_at=opened_at.isoformat(timespec='microseconds').replace('+00:00', 'Z'))
         except Exception as error:
+            # Never log exception text: database errors can quote values. Only the exception class,
+            # the five-character SQLSTATE and, for our own fixed refusals, the fixed reason code.
             import re
-            _why('V8_MULTI_OPEN_RAISED_' + type(error).__name__ + '_'
-                 + re.sub(r'[^a-z0-9_]', '', str(error).lower())[:48])
+            code = getattr(error, 'sqlstate', None)
+            code = code if isinstance(code, str) and re.fullmatch(r'[0-9A-Z]{5}', code) else 'NONE'
+            reason = ''
+            if type(error).__name__ == '_Denied':
+                text = str(error)
+                reason = '_' + text if re.fullmatch(r'[a-z0-9_]{1,60}', text) else ''
+            _why('V8_MULTI_OPEN_RAISED_' + type(error).__name__ + '_' + code + reason)
             raise
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
             _why('V8_MULTI_OPEN_STATUS_' + str(r.get('status'))[:24])
