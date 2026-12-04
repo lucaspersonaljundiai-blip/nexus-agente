@@ -125,6 +125,7 @@ class UnroutedDrain:
         with self.store.leader_lock(self.lock_id) as acquired:
             if not acquired:
                 return 0
+            self.reconcile_dlq_receipts()
             closed = self._drain_locked()
             if self.notify is not None and not self.stop_requested():
                 self._notify_recovery()
@@ -135,6 +136,40 @@ class UnroutedDrain:
                 if archived:
                     _log('V8_UNROUTED_ARCHIVED_' + str(archived))
             return closed
+
+    def reconcile_dlq_receipts(self):
+        """Recover only a proven already-routed receipt, never replay effects.
+
+        The old DENIED result remains historical; recovery state is separate.
+        No expired authorization, outbound notice, or provider write is renewed.
+        """
+        with self.store.owner_transaction() as cur:
+            cur.execute("SELECT r.event_digest,u.raw_body,u.signature,u.sender_digest "
+                        "FROM nexus_v7_test.v8_multi_unrouted_recovery r "
+                        "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) "
+                        "WHERE r.state='DEAD_LETTER' AND r.reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED') "
+                        "AND u.clinic_id=%s AND u.phone_id=%s AND u.archived_at IS NULL "
+                        "ORDER BY r.updated_at,r.event_digest LIMIT %s",
+                        (self.clinic_id,self.phone_id,self.batch))
+            rows=cur.fetchall()
+        from .v8_message_history import routed_receipt
+        count=0
+        for digest,raw,signature,sender_hash in rows:
+            if self.stop_requested():
+                break
+            with self.store.owner_transaction() as cur:
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+digest,))
+                previous=routed_receipt(cur,event_digest=digest,raw=bytes(raw),signature=signature,
+                                        **self.ingress.history_scope(sender_hash))
+                if previous['status']!='ALREADY_ENQUEUED':
+                    continue
+                cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',"
+                            "retry_at=NULL,updated_at=clock_timestamp() WHERE event_digest=%s AND state='DEAD_LETTER' "
+                            "AND reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED')",(digest,))
+                count+=cur.rowcount
+        if count:
+            _log('V8_DLQ_RECEIPTS_RECONCILED_'+str(count))
+        return count
 
     @rollback_safe
     def archive_verified_copies(self):
@@ -198,7 +233,13 @@ class UnroutedDrain:
                     closed += 1
                 held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER_' + error_code(error)); continue
             if result in ('ENQUEUED', 'ALREADY_ENQUEUED'):
-                intake = self.ingress.intake.latest_for_sender(**self.ingress._scope(event['sender_digest']))
+                previous=self.ingress.historical_receipt(event,raw,signature)
+                if previous['status']!='ALREADY_ENQUEUED':
+                    if self._routing_failure(digest,uncertain=True):
+                        closed+=1
+                    held.add(event['sender_digest'])
+                    continue
+                intake=previous['id'] if previous['kind']=='INTAKE' else None
                 self._mark(digest, 'ROUTED' if routed else 'OPENED', intake)
                 closed += 1; _log('V8_UNROUTED_' + ('ROUTED' if routed else 'OPENED'))
             elif result == 'DENIED':
