@@ -266,6 +266,14 @@ def _no_credentials(value):
             _no_credentials(child)
 
 
+def error_code(error):
+    """Fixed-shape diagnostic for logs: exception class + SQLSTATE. Never the exception text (it can quote values)."""
+    import re as _re
+    code = getattr(error, 'sqlstate', None)
+    code = code if isinstance(code, str) and _re.fullmatch(r'[0-9A-Z]{5}', code) else 'NONE'
+    name = type(error).__name__
+    return (name if _re.fullmatch(r'[A-Za-z0-9_]{1,40}', name) else 'Error') + '_' + code
+
 class V8SessionStore:
     def __init__(self, connect, *, current_authority, enabled=False):
         if not callable(connect) or not callable(current_authority) or type(enabled) is not bool:
@@ -322,8 +330,10 @@ class V8SessionStore:
             return result
         except _Denied as error:
             result = {'status': 'DENIED', 'reason': str(error)}
-        except Exception:
-            result = {'status': 'COMMIT_UNKNOWN_NO_RETRY' if committing else 'NOT_COMMITTED'}
+        except Exception as error:
+            # the commit-unknown shape is a frozen contract: it carries no extra keys
+            result = ({'status': 'COMMIT_UNKNOWN_NO_RETRY'} if committing
+                      else {'status': 'NOT_COMMITTED', 'cause': error_code(error)})
         finally:
             if conn is not None:
                 if not committing:
