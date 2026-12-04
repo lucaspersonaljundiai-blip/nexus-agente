@@ -822,5 +822,43 @@ class UnroutedPg(unittest.TestCase):
         print('V8_GLOBAL_RECEIPT mailbox_direct_race=2 routed=1 duplicates=0')
 
 
+    def test_dlq_known_failure_recovers_only_untouched_intake_atomically(self):
+        from unittest.mock import patch
+        a='5511933330301'
+        at=datetime.now(timezone.utc)
+        raw,sig=envelope(a,'wamid.dlq.safe',text='agendar',now=at)
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        iid=self.owner_ing._open_intake(a,self.d(a),at)
+        self.assertIsNotNone(iid)
+        with self.ostore.owner_transaction() as cur:
+            cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_done(event_digest,outcome) SELECT event_digest,'DENIED' FROM nexus_v7_test.v8_multi_unrouted_inbox")
+            cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery(event_digest,state,reason,attempt_count) SELECT event_digest,'DEAD_LETTER','ROUTING_FAILED',3 FROM nexus_v7_test.v8_multi_unrouted_inbox")
+        with patch.object(self.owner_ing,'receive',side_effect=AssertionError('must not replay ingress or external effects')):
+            self.assertEqual(self.drain().drain(),0)
+            self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(self.rows('SELECT state,reason FROM nexus_v7_test.v8_multi_unrouted_recovery'),[('RECOVERED','ROUTING_FAILED')])
+        self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s',iid),[(raw,sig)])
+        self.assertEqual(self.rows('SELECT revision FROM nexus_v7_test.v8_intake_states WHERE intake_id=%s',iid),[(0,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_outbox'),[(0,)])
+        self.assertEqual(self.rec.receive(raw,sig),'ALREADY_ENQUEUED')
+        print('V8_DLQ_SAFE_RECOVERY local_insert=1 external_replay=0')
+
+    def test_dlq_unknown_without_receipt_and_nonstart_message_stay_held(self):
+        a,b='5511933330302','5511933330303'
+        at=datetime.now(timezone.utc)
+        for sender,mid,body,reason in ((a,'wamid.dlq.unknown.safe','agendar','ROUTING_UNKNOWN'),
+                                       (b,'wamid.dlq.nonstart','sim','ROUTING_FAILED')):
+            raw,sig=envelope(sender,mid,text=body,now=at)
+            self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+            self.assertIsNotNone(self.owner_ing._open_intake(sender,self.d(sender),at))
+            with self.ostore.owner_transaction() as cur:
+                cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_done(event_digest,outcome) SELECT event_digest,'DENIED' FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE sender_digest=%s",(self.d(sender),))
+                cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery(event_digest,state,reason,attempt_count) SELECT event_digest,'DEAD_LETTER',%s,3 FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE sender_digest=%s",(reason,self.d(sender)))
+        self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_recovery WHERE state='DEAD_LETTER'"),[(2,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(0,)])
+        print('V8_DLQ_SAFE_RECOVERY unknown=held nonstart=held')
+
+
 if __name__ == '__main__':
     unittest.main()
