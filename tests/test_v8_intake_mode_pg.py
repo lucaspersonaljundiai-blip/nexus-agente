@@ -150,5 +150,42 @@ class FreshIntakeModePgTests(unittest.TestCase):
             "'nexus_v7_test.v8_intake_audio_outbox','UPDATE')", runtime=True), [(False, False)])
 
 
+    def test_audio_ack_recovery_retries_only_local_receipt_and_waits_delivery(self):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from scripts.v8_intake_audio import STATIC_AUDIO_ASSETS
+        from scripts.v8_intake_media import MediaJournal,IntakeMediaCoordinator
+        current=self.input(self.prepare()['intake'])
+        self.assertEqual(current['state']['stage'],'MODE')
+        _,sha,size=STATIC_AUDIO_ASSETS['MODE']
+        asset=dict(version=1,stage='MODE',asset_sha256=sha,asset_size=size,
+                   media_id='9988776655443322',expires_at=(self.now()+timedelta(days=20)).isoformat())
+        journal=MediaJournal(self.store)
+        sent,completed=[],[]
+        def send(*args,**kwargs):
+            sent.append(1)
+            return SimpleNamespace(state='ACCEPTED',provider_id='wamid.synthetic.audioack')
+        media=IntakeMediaCoordinator(journal=journal,audio_authority=SimpleNamespace(resolve=lambda *a,**kw:asset),
+            transport=SimpleNamespace(send_audio_once=send),binding=BINDING,
+            app_secret=fixture.SECRET,digest_key=fixture.KEY,clock=self.now)
+        real=journal.finish
+        def finish(*args,**kwargs):
+            completed.append(kwargs['provider_id'])
+            if len(completed)==1:
+                return {'status':'COMMIT_UNKNOWN_NO_RETRY'}
+            return real(*args,**kwargs)
+        with self.store.leadership(INTAKE) as acquired:
+            self.assertTrue(acquired)
+            with patch.object(journal,'finish',side_effect=finish):
+                self.assertEqual(media.before_prompt(current),'WAIT_AUDIO_DELIVERY')
+            self.assertEqual(media.before_prompt(current),'WAIT_AUDIO_DELIVERY')
+        self.assertEqual(sent,[1])
+        self.assertEqual(completed,['wamid.synthetic.audioack']*2)
+        self.assertEqual([(m['state'],m['provider_id']) for m in journal.messages(INTAKE)],
+                         [('ACCEPTED','wamid.synthetic.audioack')])
+        print('V8_AUDIO_ACK local_completion=2 provider_sends=1 wait_delivery=1')
+
+
 if __name__ == '__main__':
     unittest.main()
