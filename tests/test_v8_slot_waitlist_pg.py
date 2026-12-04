@@ -465,3 +465,95 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
             self.assertEqual(conn.execute("SELECT session_id FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchall(),[(sc,)])
             self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id IN (%s,%s)",(sb,sc)).fetchone(),(0,))
         print('V8_WAITLIST_LOCK_CONTENTION priority=recorded dispatch=nonblocking offers=1')
+
+
+    def test_waitlist_real_sql_deadlock_holds_cohort_until_resolution(self):
+        """Force a real lock cycle in the offer transaction with a disposable rival.
+
+        The rival's inverse acquisition order is a fault fixture, not a claim
+        that a second production path has been observed using that order.
+        """
+        from contextlib import closing
+        import psycopg
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_session_store import V8SessionStore
+
+        self.setup_cancelled()
+        sb, sc = self.sid(B), self.sid(C)
+        scope = dict(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,phone_id=base.PHONE)
+        store = V8SessionStore(lambda: psycopg.connect(base.DSN,
+            application_name='v8-waitlist-deadlock-victim',
+            options='-c deadlock_timeout=100ms -c lock_timeout=10s -c statement_timeout=15s'),
+            current_authority=lambda:True, enabled=True)
+        consumer = self.new_consumer()
+        consumer.store = store
+        consumer.review = MessageReview(store,scope)
+        results = []
+        original = store.commit_transition
+
+        def observe(*args,**kwargs):
+            outcome = original(*args,**kwargs)
+            results.append(outcome)
+            return outcome
+
+        before = list(self.transport.sent)
+        with closing(psycopg.connect(base.DSN,
+                options='-c deadlock_timeout=5s -c lock_timeout=12s -c statement_timeout=15s')) as rival:
+            self.assertEqual(rival.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+            self.assertIsNotNone(rival.execute(
+                "SELECT run_id FROM nexus_v6_test.bookings WHERE clinic_id=%s AND calendar_id=%s "
+                "AND slot_id=%s AND released_at IS NOT NULL ORDER BY released_at DESC,run_id DESC LIMIT 1 FOR UPDATE",
+                (base.CLINIC,base.CALENDAR,self.origin.slot_id)).fetchone())
+            pid = rival.info.backend_pid
+            with patch.object(store,'commit_transition',side_effect=observe):
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    future = pool.submit(consumer.tick)
+                    try:
+                        with closing(psycopg.connect(base.DSN,autocommit=True)) as monitor:
+                            deadline = time.monotonic()+8
+                            while time.monotonic()<deadline:
+                                if future.done():
+                                    self.fail('offer ended before lock-cycle barrier')
+                                waiting = monitor.execute(
+                                    "SELECT EXISTS(SELECT 1 FROM pg_stat_activity "
+                                    "WHERE application_name='v8-waitlist-deadlock-victim' "
+                                    "AND %s=ANY(pg_blocking_pids(pid)))",(pid,)).fetchone()
+                                if waiting==(True,):
+                                    break
+                                time.sleep(.02)
+                            else:
+                                self.fail('offer did not wait for released booking row')
+                        # Offer owns the session row and waits for rival's booking row.
+                        # Rival requests that session row, so PostgreSQL detects 40P01.
+                        self.assertEqual(rival.execute(
+                            "SELECT session_id FROM nexus_v7_test.v8_session_sessions "
+                            "WHERE session_id=%s FOR UPDATE",(sb,)).fetchone(),(sb,))
+                    finally:
+                        rival.rollback()
+                    self.assertEqual(future.result(timeout=15),0)
+        self.assertEqual(len(results),1)
+        self.assertEqual(results[0],dict(status='NOT_COMMITTED',cause='DeadlockDetected_40P01'))
+        self.assertEqual(self.transport.sent,before)
+        restarted = self.new_consumer()
+        restarted.review = MessageReview(self.sess,scope)
+        self.assertTrue(restarted.review.blocked(dict(kind='SESSION',id=sb)))
+        self.assertEqual(restarted.tick(),0)
+        restarted.review.recover_orphans()
+        self.assertEqual(restarted.tick(),0)
+        self.assertEqual(self.phase(B),'NEEDS_OFFER')
+        self.assertEqual(self.phase(C),'NEEDS_OFFER')
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers "
+                "WHERE change_id='chg-waitlist'").fetchone(),(0,))
+            self.assertEqual(conn.execute("SELECT failure_code FROM nexus_v7_test.v8_attendance_review "
+                "WHERE attendance_id=%s",(sb,)).fetchall(),[('INTERRUPTED_ATTEMPT',)])
+            # Explicit resolution solely in the disposable test fixture.
+            conn.execute("DELETE FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s",(sb,))
+        self.assertEqual(restarted.tick(),1)
+        self.assertEqual(restarted.tick(),0)
+        self.assertEqual(self.phase(B),'OFFERED')
+        self.assertEqual(self.phase(C),'NEEDS_OFFER')
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT session_id FROM nexus_v7_test.v8_slot_waitlist_offers "
+                "WHERE change_id='chg-waitlist'").fetchall(),[(sb,)])
+        print('V8_WAITLIST_REAL_40P01 victim_rollback=1 premature_offers=0 resolved_offers=1')
