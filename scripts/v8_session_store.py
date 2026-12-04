@@ -511,6 +511,10 @@ class V8SessionStore:
             return {'status': 'ADOPTED', 'session': self._session(cur, session_id)}, True
         return self._write(action)
 
+    def mailbox_replay_status(self, *, raw, event_digest, **scope):
+        from .v8_message_history import mailbox_receipt
+        return self._read(lambda cur:mailbox_receipt(cur,raw=raw,event_digest=event_digest,**scope))
+
     def routed_receipt(self, *, raw, signature, event_digest, **scope):
         from .v8_message_history import routed_receipt
         return self._read(lambda cur:routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**scope))
@@ -531,11 +535,14 @@ class V8SessionStore:
                 previous=routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope)
                 if previous['status']!='NOT_FOUND':
                     return previous,False
-                if mailbox_guard:
-                    from .v8_message_history import mailbox_receipt
-                    mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**history_scope)
-                    if mailbox!='NOT_FOUND':
-                        return {'status':'ALREADY_ENQUEUED' if mailbox=='MATCH' else 'CONFLICT'},False
+                # Owner routing may consume an exact mailbox receipt, but
+                # neither role may route a conflicting envelope with that ID.
+                from .v8_message_history import mailbox_receipt
+                mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**history_scope)
+                if mailbox=='CONFLICT':
+                    return {'status':'CONFLICT'},False
+                if mailbox_guard and mailbox=='MATCH':
+                    return {'status':'ALREADY_ENQUEUED'},False
             digest = hashlib.sha256(raw).hexdigest()
             cur.execute('INSERT INTO nexus_v7_test.v8_session_inbox '
                 '(session_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) '
