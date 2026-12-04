@@ -569,7 +569,7 @@ def main():
     try:
         if os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
             from .v8_multi_worker import build_multi_worker
-            worker = build_multi_worker(dict(os.environ))
+            worker = build_multi_worker(dict(os.environ), stop_requested=stop.is_set)
         else:
             worker = build_worker(dict(os.environ))
         from psycopg import OperationalError, InterfaceError
