@@ -300,3 +300,97 @@ def recover_closed_booking_epoch(store,provider,snapshot,*,resource_lock):
             return store._write(action).get('status','HOLD')
     except Exception:
         return 'HOLD'
+
+
+def recover_interrupted_booking(store,provider,snapshot,*,resource_lock):
+    """Resume only cleanup of an EXECUTE_ATTEMPTED booking with an exact
+    legacy CONFIRMED receipt. No CREATE, lease or renewed approval.
+    Each normal journal step is durable; a restart may resume cleanup.
+    Positive Google readback is still required by reconcile_booking.
+    Caller holds the attendance leader lock.
+    """
+    phase=snapshot.get('phase')
+    claim=snapshot.get('state',{}).get('booking')
+    if not isinstance(claim,dict) or (phase,claim.get('status')) not in (
+            ('BOOKING','CLAIMED'),('HOLD','UNKNOWN')):
+        return 'NOT_ELIGIBLE'
+    try:
+        sid=snapshot['session_id']
+        epochs=[e for e in store.list_epochs(sid) if e['purpose']=='BOOKING']
+        if len(epochs)!=1:
+            return 'NOT_ELIGIBLE'
+        epoch=epochs[0]
+        if epoch['phase'] not in ('EXECUTE_ATTEMPTED','STOP_ATTEMPTED'):
+            return 'NOT_ELIGIBLE'
+        if phase=='BOOKING' and epoch['phase']!='EXECUTE_ATTEMPTED':
+            return 'NOT_ELIGIBLE'
+        if not callable(resource_lock):
+            return 'HOLD'
+        # Reuse the existing exact intent check, but do not mutate persisted
+        # state until the real legacy receipt and journal have been checked.
+        pending=dict(snapshot,phase='HOLD',state=dict(snapshot['state'],booking=dict(claim,status='UNKNOWN')))
+        held=dict(epoch,phase='HOLD',outcome='PENDING_RECONCILIATION')
+        intent,slot=_intent(pending,held)
+        selected=next(s for s in snapshot['state']['options'] if s['slot_id']==snapshot['state']['selected_slot'])
+        identity=_hash([sid,snapshot['binding_hash'],snapshot['generation'],selected,
+            snapshot['state']['selection_event_digest'],snapshot['state']['confirmation_event_digest'],
+            snapshot['state']['professional_event_digest']])
+        if (epoch['epoch_id'],claim['run_id'],claim['operation_ref'])!=(
+                'v8epoch-'+identity[:32],'nia-v6-v7-epoch-'+identity[:24],'v8book-'+identity[:32]):
+            return 'HOLD'
+        binding={k:snapshot[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')}
+        with resource_lock(binding) as acquired:
+            if acquired is not True or not provider.matches(snapshot):
+                return 'HOLD'
+            with store.owner_transaction() as cur:
+                current=store._session(cur,sid,locked=True)
+                actual=store._booking(cur,sid)
+                _require(current==snapshot and actual is not None
+                    and actual['generation']==snapshot['generation']
+                    and all(actual[k]==claim[k] for k in ('status','run_id','operation_ref','event_id','verified_at')),
+                    'interrupted_claim_mismatch')
+                _require(store._epoch(cur,sid,epoch['epoch_id'])==epoch,'interrupted_epoch_changed')
+                cur.execute("SELECT b.state,b.event_id,r.fence_state,r.relay_enabled "
+                            "FROM nexus_v6_test.bookings b JOIN nexus_v6_test.runs r USING(run_id) "
+                            "WHERE b.run_id=%s AND b.operation_ref=%s AND b.slot_id=%s "
+                            "AND b.clinic_id=%s AND b.calendar_id=%s "
+                            "AND r.clinic_id=b.clinic_id AND r.calendar_id=b.calendar_id FOR SHARE OF r,b",
+                            (claim['run_id'],claim['operation_ref'],slot.slot_id,intent.clinic_id,intent.calendar_id))
+                row=cur.fetchone()
+                _require(row is not None and row[:2]==('CONFIRMED',intent.event_id)
+                         and row[2] in ('RUNNING','HOLD','CLOSED')
+                         and (row[2]=='RUNNING' or row[3] is False),'interrupted_legacy_receipt_missing')
+                cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE run_id=%s AND state='ACTIVE')",
+                            (claim['run_id'],))
+                _require(cur.fetchone()==(True,),'interrupted_active_lease')
+                cur.execute("SELECT event_kind,to_revision FROM nexus_v7_test.v8_session_events "
+                            "WHERE session_id=%s AND event_ref=%s",
+                            (sid,_hash([epoch['epoch_id'],'booking_claim' if phase=='BOOKING' else 'booking_unknown'])))
+                _require(cur.fetchone()==('BOOKING_CLAIMED' if phase=='BOOKING' else 'BOOKING_RESULT',
+                                           snapshot['revision']),'interrupted_claim_journal_missing')
+                cur.execute("SELECT event_kind FROM nexus_v7_test.v8_session_events WHERE session_id=%s AND event_ref=%s",
+                            (sid,'epoch-result:'+_hash(dict(epoch_id=epoch['epoch_id'],phase='EXECUTE_ATTEMPTED',
+                                policy_revision=epoch['policy_revision'],outcome=None))))
+                _require(cur.fetchone()==('EPOCH_RECORDED',),'interrupted_execution_journal_missing')
+            if phase=='BOOKING':
+                result=store.finish_booking_once(sid,outcome='PENDING_RECONCILIATION',
+                    event_ref=_hash([epoch['epoch_id'],'booking_unknown']))
+                if result.get('status') not in ('RECORDED','ALREADY_RECORDED'):
+                    return 'HOLD'
+            if epoch['phase']=='EXECUTE_ATTEMPTED':
+                result=store.record_epoch(sid,epoch['epoch_id'],phase='STOP_ATTEMPTED',
+                                          policy_revision=epoch['policy_revision'])
+                if result.get('status') not in ('RECORDED','ALREADY_RECORDED'):
+                    return 'HOLD'
+            if provider.stop(epoch['config']['legacy_config'],epoch['policy_revision'])!=CLOSED:
+                # STOP is idempotent containment only. Leave the attempt
+                # durable; do not start a new provider write or free the slot.
+                return 'HOLD'
+            result=store.record_epoch(sid,epoch['epoch_id'],phase='HOLD',
+                policy_revision=epoch['policy_revision'],outcome='PENDING_RECONCILIATION')
+            if result.get('status') in ('RECORDED','ALREADY_RECORDED'):
+                print('V8_INTERRUPTED_BOOKING_CLEANUP_READY_READBACK',flush=True)
+                return 'READY_READBACK'
+            return 'HOLD'
+    except Exception:
+        return 'HOLD'
