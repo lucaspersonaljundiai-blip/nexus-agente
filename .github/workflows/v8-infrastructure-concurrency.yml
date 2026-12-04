@@ -24,6 +24,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 20
     env:
       NEXUS_TEST_PG_DSN: postgresql://postgres:disposable-ci-only@127.0.0.1:5432/v7_disposable
+      NEXUS_V7_DISPOSABLE_TEST_DSN: postgresql://postgres:disposable-ci-only@127.0.0.1:5432/v7_disposable
       PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py tests/test_v8_booking_origin_pg.py::BookingOriginPgTests::test_phase3_reconciled_booking_preserves_native_origin_and_never_posts tests/test_v8_booking_origin_pg.py::BookingOriginPgTests::test_phase3_404_after_timeout_retains_durable_claim --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
           python - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse('v8-infra-results.xml').getroot()
@@ -78,7 +79,9 @@ jobs:
                       'test_two_drain_workers_cannot_hold_same_clinic_lock',
                       'test_real_candidate_timeout_readback_matches_only_original_event',
                       'test_real_candidate_409_requires_exact_owner_and_intent',
-                      'test_cross_operation_calendar_lock_30_independent_backends'}
+                      'test_cross_operation_calendar_lock_30_independent_backends',
+                      'test_phase3_reconciled_booking_preserves_native_origin_and_never_posts',
+                      'test_phase3_404_after_timeout_retains_durable_claim'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
