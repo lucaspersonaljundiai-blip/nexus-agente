@@ -236,3 +236,68 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.v8_session_events WHERE event_kind='EPOCH_RECORDED' AND data_json->>'phase'='CLOSED'"),[(1,)])
         self.assertEqual(self.sql("SELECT count(*) FROM nexus_v6_test.bookings WHERE run_id=%s",(self.run_id,)),[(1,)])
         print('V8_STOP_RECOVERY prior_hold=preserved closed=1 replay=0 provider_io=0')
+
+
+    def _confirmation_worker(self,transport):
+        from scripts.v8_session_worker import SessionCoordinator
+        snap=self.session_store.snapshot(SESSION)
+        binding=dict(session_id=SESSION,clinic_id=snap['clinic_id'],calendar_id=snap['calendar_id'],
+                     sender=snap['patient_sender'],professional_sender=snap['professional_sender'],phone_id=snap['phone_id'])
+        return SessionCoordinator(store=self.session_store,session_id=SESSION,binding=binding,
+            app_secret=fresh.SECRET,digest_key=fresh.KEY,transport=transport,calendar=None,clock=self.now)
+
+    def test_lost_notification_ack_reads_exact_committed_receipt_without_replay(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        self.book(notify=False)
+        sent=[]
+        def send(*args,**kwargs):
+            sent.append(1)
+            return SimpleNamespace(state='ACCEPTED',provider_id='wamid.synthetic.lostack')
+        transport=SimpleNamespace(send_session_once=send)
+        real=self.session_store.record_send
+        def lost(*args,**kwargs):
+            self.assertEqual(real(*args,**kwargs)['status'],'RECORDED')
+            return {'status':'COMMIT_UNKNOWN_NO_RETRY'}
+        with patch.object(self.session_store,'record_send',side_effect=lost):
+            worker=self._confirmation_worker(transport)
+            with self.session_store.leader_lock(SESSION) as acquired:
+                self.assertTrue(acquired)
+                self.assertEqual(worker._send(worker.snapshot(),'confirmed'),'SENT')
+        barrier=Barrier(8,timeout=30)
+        def replay(_):
+            worker=self._confirmation_worker(transport)
+            barrier.wait()
+            with self.session_store.leader_lock(SESSION) as acquired:
+                return worker._send(worker.snapshot(),'confirmed') if acquired else 'BUSY'
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results=list(pool.map(replay,range(8)))
+        self.assertIn('ALREADY_SENT',results)
+        self.assertTrue(all(x in ('ALREADY_SENT','BUSY') for x in results))
+        self.assertEqual(sent,[1])
+        self.assertEqual(self.sql("SELECT state,provider_id FROM nexus_v7_test.v8_session_outbox WHERE message_key LIKE 'confirmed:%%'"),
+                         [('ACCEPTED','wamid.synthetic.lostack')])
+        print('V8_NOTIFICATION_ACK committed=verified concurrent=8 sends=1')
+
+    def test_notification_without_durable_ack_stays_held_after_restart(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from scripts.v8_session_worker import SessionHalted
+        self.book(notify=False)
+        sent=[]
+        def send(*args,**kwargs):
+            sent.append(1)
+            return SimpleNamespace(state='ACCEPTED',provider_id='wamid.synthetic.unrecorded')
+        transport=SimpleNamespace(send_session_once=send)
+        worker=self._confirmation_worker(transport)
+        with patch.object(self.session_store,'record_send',return_value={'status':'COMMIT_UNKNOWN_NO_RETRY'}):
+            with self.assertRaises(SessionHalted):
+                worker._send(worker.snapshot(),'confirmed')
+        worker=self._confirmation_worker(transport)
+        with self.assertRaises(SessionHalted):
+            worker._send(worker.snapshot(),'confirmed')
+        self.assertEqual(sent,[1])
+        self.assertEqual(self.sql("SELECT state,provider_id FROM nexus_v7_test.v8_session_outbox WHERE message_key LIKE 'confirmed:%%'"),[('ATTEMPTED',None)])
+        print('V8_NOTIFICATION_ACK absent=held sends=1 restart_replay=0')
