@@ -37,6 +37,34 @@ class SessionHalted(RuntimeError):
     """A categorical result only; no provider details or automatic retry."""
 
 
+def accepted_send_ack(store, attendance_id, claimed, outcome, recorded):
+    """Resolve lost local COMMIT acknowledgement by reading the exact receipt.
+
+    A provider timeout, missing receipt, mismatched provider ID or changed
+    immutable message is never authorization to send again. No writes here.
+    """
+    if outcome.state != 'ACCEPTED':
+        return False
+    if recorded.get('status') == 'RECORDED':
+        return True
+    if recorded.get('status') not in ('COMMIT_UNKNOWN_NO_RETRY','ALREADY_RECORDED'):
+        return False
+    before=claimed.get('message')
+    if not isinstance(before,dict) or before.get('state')!='ATTEMPTED':
+        return False
+    messages=[m for m in store.list_messages(attendance_id,with_presentation=True)
+              if m['message_key']==before['message_key']]
+    if len(messages)!=1:
+        return False
+    after=messages[0]
+    fields=('message_key','payload_sha256','payload','actions','context_sha256','expires_at','attempted_at')
+    return (after.get('state')=='ACCEPTED' and isinstance(outcome.provider_id,str)
+            and after.get('provider_id')==outcome.provider_id
+            and before.get('attempted_at') is not None
+            and all(k in before and k in after and before[k]==after[k] for k in fields)
+            and after.get('completed_at') is not None)
+
+
 def authorize_booking(store, expected, request, *, app_secret, digest_key, now):
     """Fresh locked business request, real global claim and signed role evidence."""
     from .v8_session_evidence import verify_booking_evidence
@@ -276,7 +304,7 @@ class SessionCoordinator:
         outcome = self.transport.send_session_once(plan['payload'], **send_args)
         recorded = self.store.record_send(self.session_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
-        if recorded.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
+        if not accepted_send_ack(self.store,self.session_id,claimed,outcome,recorded):
             raise SessionHalted('MESSAGE_RESULT_REQUIRES_REVIEW')
         return 'SENT'
 
