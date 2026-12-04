@@ -46,8 +46,11 @@ def list_attendances(store, *, limit=200, with_changes=False, scope=None):
             "WHERE " + session_scope + "(s.phase=ANY(%s) OR (s.phase='HOLD' AND EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_epochs e "
             "WHERE e.session_id=s.session_id AND e.purpose='BOOKING' AND e.phase='HOLD' "
             "AND e.config_json ? 'google_event_id') AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e "
-            "WHERE e.session_id=s.session_id AND e.event_kind='BOOKING_READBACK' "
-            "AND e.created_at>clock_timestamp()-interval '60 seconds')) " + (" OR " + _BOOKED_WITH_CHANGE if with_changes else "") + " OR EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i "
+            "WHERE e.session_id=s.session_id AND e.event_kind IN ('BOOKING_READBACK','BOOKING_READBACK_ATTEMPT') "
+            "AND e.created_at>clock_timestamp()-interval '60 seconds')) " + (" OR " + _BOOKED_WITH_CHANGE if with_changes else "") +
+            " OR (s.phase='BOOKED' AND s.expires_at>clock_timestamp() AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_outbox o "
+            "WHERE o.session_id=s.session_id AND o.message_key LIKE 'confirmed:%%' AND o.state<>'PLANNED')) "
+            " OR EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i "
             "WHERE i.session_id=s.session_id AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e "
             "WHERE e.session_id=i.session_id AND e.inbox_event_digest=i.event_digest))) "
             "UNION ALL SELECT 'INTAKE',t.intake_id,t.created_at FROM nexus_v7_test.v8_intake_states t "
