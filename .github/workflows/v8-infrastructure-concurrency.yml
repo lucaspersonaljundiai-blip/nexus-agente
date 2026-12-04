@@ -124,6 +124,7 @@ jobs:
                       'test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects',
                       'test_pending_mailbox_receipt_cannot_be_bypassed_by_later_direct_route',
                       'test_concurrent_mailbox_and_direct_route_commit_exactly_one_destination',
+                      'test_mailbox_collision_is_denied_before_owner_opens_or_routes_attendance',
                       'test_dlq_known_failure_recovers_only_untouched_intake_atomically',
                       'test_dlq_unknown_without_receipt_and_nonstart_message_stay_held',
                       'test_attendance_review_survives_worker_restart_and_does_not_block_other_patient',
