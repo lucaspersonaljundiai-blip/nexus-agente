@@ -1139,5 +1139,42 @@ worker.tick()
             clock=None,review=MessageReview(self.ostore,scope)).tick(),'WAIT_NO_ATTENDANCE')
         self.assertEqual(self.rows('SELECT failure_code FROM nexus_v7_test.v8_attendance_review'),[('INTERRUPTED_ATTEMPT',)])
 
+    def test_attendance_journal_forces_synchronous_commit(self):
+        from contextlib import contextmanager
+        from scripts.v8_message_review import MessageReview
+        sender='5511933330398'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.sync.commit')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        observed=[]
+        class InspectStore(V8SessionStore):
+            @contextmanager
+            def owner_transaction(self):
+                with super().owner_transaction() as cur:
+                    cur.execute('SHOW synchronous_commit')
+                    if cur.fetchone()!=('off',):
+                        raise AssertionError('fixture must start with asynchronous commit')
+                    yield cur
+                    cur.execute('SHOW synchronous_commit')
+                    observed.append(cur.fetchone()[0])
+        store=InspectStore(lambda:self.psycopg.connect(DSN,options='-c synchronous_commit=off'),
+                           current_authority=lambda:True,enabled=True)
+        review=MessageReview(store,scope)
+        with review.serialized(item) as acquired:
+            self.assertTrue(acquired)
+            token=review.begin(item)
+            self.assertIsNotNone(token)
+            review.finish(item,token)
+            self.assertIsNotNone(review.begin(item))
+        review.recover_orphans()
+        review.record(item,RuntimeError('synthetic'))
+        # Orphan scan is read-only; every journal mutation must force WAL flush.
+        self.assertEqual(observed,['on','on','on','off','on','on'])
+        self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_review'),[(iid,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+
+
 if __name__ == '__main__':
     unittest.main()
