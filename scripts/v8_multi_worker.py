@@ -7,6 +7,7 @@ keep running. Native cancel (and reschedule) workflows are attached when their o
 schema are ready; briefings stay off in multi-patient mode.
 """
 from datetime import timedelta
+from contextlib import nullcontext
 
 from .v8_session_store import SessionStoreUnavailable
 
@@ -90,6 +91,7 @@ class MultiWorker:
         self.workers, self.halted = {}, set()
         self.stop_requested = stop_requested
         self.review = review
+        self.pending_reviews = {}
 
     def tick(self):
         if self.stop_requested():
@@ -119,28 +121,38 @@ class MultiWorker:
             if self.stop_requested():
                 return 'STOP_REQUESTED'
             key = (item['kind'], item['id'])
-            if key in self.halted:
-                continue
-            review=getattr(self,'review',None)
-            if review is not None and review.blocked(item):
-                continue
+            review=self.review
             try:
-                worker = self.workers.get(key) or self.workers.setdefault(key, self.factory(item))
-                results.append(worker.tick())
-            except SessionStoreUnavailable:
-                return 'WAIT_DATABASE_RECONNECT'
+                with (review.serialized(item) if review is not None else nullcontext(True)) as acquired:
+                    if not acquired:
+                        continue
+                    if key in self.pending_reviews:
+                        review.record(item,self.pending_reviews[key])
+                        self.pending_reviews.pop(key,None)
+                    if key in self.halted or (review is not None and review.blocked(item)):
+                        continue
+                    try:
+                        worker = self.workers.get(key) or self.workers.setdefault(key, self.factory(item))
+                        results.append(worker.tick())
+                    except Exception as error:
+                        if _database_unavailable(error):
+                            return 'WAIT_DATABASE_RECONNECT'
+                        self.halted.add(key)
+                        self.workers.pop(key,None)
+                        if review is not None:
+                            # Record before releasing the outer guard. If
+                            # storage fails, this live worker never replays
+                            # the failed attendance; retry only the journal.
+                            self.pending_reviews[key]=error
+                            review.record(item,error)
+                            self.pending_reviews.pop(key,None)
+                        from .v8_session_store import error_code
+                        print('V8_MULTI_ATTENDANCE_REVIEW_'+error_code(error),flush=True)
+                        results.append('HOLD_PRIVATE_REVIEW')
             except Exception as error:
                 if _database_unavailable(error):
                     return 'WAIT_DATABASE_RECONNECT'
-                # Same rule as the solo worker: never replay after an unclassified failure.
-                # Only this attendance is held for private review; others continue.
-                self.halted.add(key)
-                self.workers.pop(key, None)
-                if review is not None:
-                    review.record(item,error)
-                from .v8_session_store import error_code
-                print('V8_MULTI_ATTENDANCE_REVIEW_'+error_code(error),flush=True)
-                results.append('HOLD_PRIVATE_REVIEW')
+                raise
         if not results:
             return 'WAIT_NO_ATTENDANCE'
         for r in results:
