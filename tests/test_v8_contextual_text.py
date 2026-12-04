@@ -64,7 +64,11 @@ def test_bad_signature_legacy_replay_and_audio_preserve_old_behavior():
     value = versioned("REVIEW_EXAMS", mode="text")
     item = message("Eu gosto de manhã")
     old, label, _ = consume(value, item, contextual=False)
-    assert old == value["state"] and label == "INPUT_IGNORED"
+    # The deployed session parser recognizes morning as a QUERY; the legacy
+    # intake did not act on it. Preserve its exact journal label.
+    assert old == value["state"] and label == "INPUT_QUERY"
+    ignored, label, _ = consume(value, message("Estou aguardando", provider_id="wamid.other"), contextual=False)
+    assert ignored == value["state"] and label == "INPUT_IGNORED"
     rejected, label, _ = consume(value, item, bad=True)
     assert rejected == value["state"] and label == "INPUT_REJECTED"
     audio = versioned("REVIEW_EXAMS", mode="audio")
