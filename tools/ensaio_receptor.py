@@ -123,21 +123,20 @@ def main():
         psql = start_postgres(work)
         dsn_runtime = 'postgresql://%s:run-pass@%s/%s?sslmode=require' % (RUNTIME, HOST_DB, DB)
         port = free_port()
-        env = dict(PATH=os.environ['PATH'], RENDER_SERVICE_ID=SERVICE,
+        env = dict(PATH='/usr/bin:/bin', LANG='C.UTF-8', RENDER_SERVICE_ID=SERVICE,
             NEXUS_V8_SESSION_INGRESS_ENABLED='YES', NEXUS_V8_FRESH_INTAKE_ENABLED='YES', NEXUS_V8_MULTI_PATIENT='YES',
             NEXUS_V6_META_APP_SECRET=SECRET, NEXUS_V6_INGRESS_DIGEST_KEY_B64=KEY, NEXUS_V6_META_VERIFY_TOKEN='t' * 40,
             NEXUS_V6_INGRESS_DATABASE_URL=dsn_runtime, NEXUS_V8_PROFESSIONAL_SENDER=PRO, NEXUS_V8_PHONE_ID=PHONE,
             NEXUS_V8_SESSION_BINDING_JSON=json.dumps(dict(session_id='v8s-ensaio-0000001', clinic_id=CLINIC,
                 calendar_id=CALENDAR, sender='5511995814886', phone_id=PHONE)))
-        server = subprocess.Popen([sys.executable, '-m', 'gunicorn', 'scripts.v7_meta_host_wsgi:application',
-            '--bind', '127.0.0.1:%d' % port, '--workers', '1', '--threads', '2', '--forwarded-allow-ips', '*',
-            '--access-logfile', '-'] if False else [sys.executable, '-m', 'gunicorn',
-            'scripts.v7_meta_host_wsgi:application', '--bind', '127.0.0.1:%d' % port, '--workers', '1',
-            '--threads', '2', '--forwarded-allow-ips', '*'], cwd=ROOT, env=env, stdout=subprocess.PIPE,
+        server = subprocess.Popen([sys.executable, '-m', 'gunicorn',
+            'scripts.v7_meta_host_wsgi:application', '--bind', '127.0.0.1:%d' % port,
+            '--workers', '1', '--threads', '2', '--forwarded-allow-ips', '127.0.0.1'],
+            cwd=ROOT, env=env, stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT, text=True)
         for _ in range(80):
             if server.poll() is not None:
-                print('servidor encerrou cedo:\n' + server.communicate()[0][-2500:]); results.append(False); return
+                print('servidor encerrou cedo: exit %s' % server.returncode); results.append(False); return
             try:
                 urllib.request.urlopen('http://127.0.0.1:%d/healthz' % port, timeout=.3).read()
                 break
@@ -186,11 +185,12 @@ def main():
         if server is not None:
             server.terminate()
             try:
-                out = server.communicate(timeout=5)[0]
-            except Exception:
-                server.kill(); out = ''
+                server.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                server.wait(timeout=5)
             if any(not r for r in results):
-                print('--- log do servidor ---\n' + (out or '')[-2000:])
+                print('servidor de ensaio encerrado; saída bruta omitida')
         subprocess.run(['/usr/sbin/runuser', '-u', 'postgres', '--',
                         PGBIN + '/pg_ctl', '-D', str(work / 'data'), '-m', 'immediate', 'stop'],
                        capture_output=True)
