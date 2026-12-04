@@ -56,10 +56,33 @@ def _record(store, snapshot, epoch, status):
                           'google_event_id':epoch['config']['google_event_id']})
 
 
+def _claim_readback(store,snapshot,epoch):
+    """Persist the read attempt before network I/O, including on timeout.
+    The session leader lock serializes attempts. The journal prevents a
+    provider or credential outage from turning the worker into a tight loop.
+    """
+    with store.owner_transaction() as cur:
+        current=store._session(cur,snapshot['session_id'],locked=True)
+        if current is None or current['phase']!='HOLD':
+            return False
+        cur.execute("SELECT clock_timestamp()")
+        at=cur.fetchone()[0]
+        cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events "
+                    "WHERE session_id=%s AND event_kind IN ('BOOKING_READBACK_ATTEMPT','BOOKING_READBACK') "
+                    "AND created_at>clock_timestamp()-interval '60 seconds')",(snapshot['session_id'],))
+        if cur.fetchone()!=(True,):
+            return False
+        ref=_hash([epoch['epoch_id'],'readback_attempt',at.isoformat()])
+        store._event(cur,snapshot['session_id'],ref,'BOOKING_READBACK_ATTEMPT',
+                     current['revision'],current['revision'],
+                     {'epoch_id':epoch['epoch_id'],'google_event_id':epoch['config']['google_event_id']})
+        return True
+
+
 def _due(store, session_id):
     with store.owner_transaction() as cur:
         cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events "
-                    "WHERE session_id=%s AND event_kind='BOOKING_READBACK' "
+                    "WHERE session_id=%s AND event_kind IN ('BOOKING_READBACK','BOOKING_READBACK_ATTEMPT') "
                     "AND created_at>clock_timestamp()-interval '60 seconds')",(session_id,))
         return cur.fetchone()==(True,)
 
@@ -155,10 +178,16 @@ def reconcile_booking(store,provider,snapshot,*,resource_lock,clock):
         with resource_lock(binding) as acquired:
             if acquired is not True or not provider.matches(snapshot):
                 return 'HOLD'
+            if not _claim_readback(store,snapshot,epoch):
+                return 'HOLD'
             if not _legacy_match(store,snapshot,intent,slot):
                 _record(store,snapshot,epoch,'STOP_PENDING')
                 return 'HOLD'
-            observed,http_status=provider.readback_create(intent)
+            try:
+                observed,http_status=provider.readback_create(intent)
+            except Exception:
+                _record(store,snapshot,epoch,'UNAVAILABLE')
+                return 'HOLD'
             if type(observed) is not WriteOutcome or observed.state!='applied' or observed.event_id!=intent.event_id:
                 status='ABSENT_UNCERTAIN' if http_status==404 else ('CONFLICT' if getattr(observed,'state',None)=='conflict' else 'UNAVAILABLE')
                 _record(store,snapshot,epoch,status)
