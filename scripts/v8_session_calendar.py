@@ -395,12 +395,16 @@ class SessionCalendarAdapter:
         if resource_lock is not None and not callable(resource_lock):
             raise ValueError('Private scheduling resource lock required')
         self.resource_lock = resource_lock
+        self.slot_waitlist = None
 
-    def availability(self, candidates):
+    def availability(self, candidates, *, session=None):
         if not self.enabled:
             return {"status": "DISABLED", "slots": []}
         try:
-            return self.provider.availability(_slots(candidates))
+            result = self.provider.availability(_slots(candidates))
+            if self.slot_waitlist is not None and result.get('status')=='AVAILABLE':
+                result = dict(result, slots=[slot for slot in result['slots'] if self.slot_waitlist.permits(slot,session=session)])
+            return result
         except CalendarUnavailable as exc:
             return {"status": exc.status, "slots": []}
         except Exception:
@@ -448,7 +452,12 @@ class SessionCalendarAdapter:
             if not self.provider.matches(snapshot) or _json(self.store.snapshot(snapshot["session_id"])) != _json(snapshot):
                 return {"status": "DENIED"}
             # Ordinary stale availability is resolved before any global/V6 claim.
-            available = self.availability([selected.as_dict()])
+            if self.slot_waitlist is not None:
+                if not self.slot_waitlist.permits(selected.as_dict(),session=snapshot):
+                    return {'status':'CONFLICT'}
+                available = self.availability([selected.as_dict()],session=snapshot)
+            else:
+                available = self.availability([selected.as_dict()])
             if available.get("status") != "AVAILABLE":
                 return {"status": available.get("status", "UNAVAILABLE")}
             if selected not in tuple(CalendarSlot.parse(s) for s in available["slots"]):
