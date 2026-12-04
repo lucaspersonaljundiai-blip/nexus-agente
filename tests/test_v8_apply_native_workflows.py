@@ -66,7 +66,7 @@ class Cursor(mode.Cursor):
                     if name in runner.NEW_VIEWS else None, False, False) for name in names]
         elif marker == 'functions':
             functions = runner.function_hashes(db.bodies) if after or db.faults.get('orphan_function') else {}
-            self.rows = [(name, 0, False, None, runner.OWNER,
+            self.rows = [(name, 0, *runner.FUNCTION_SETTINGS.get(name, (False, None)), runner.OWNER,
                 '0'*64 if after and db.faults.get('new_function') else sha) for name, sha in functions.items()]
         elif marker == 'triggers':
             self.rows = [(table,name,fn,kind,'O',True,0,'nexus_v7_test')
@@ -85,6 +85,26 @@ class Cursor(mode.Cursor):
                 ['change_id'] if db.faults.get('pending_index_columns') else ['session_id'],
                 "phase <> ALL (ARRAY['APPLIED'::text,'REJECTED'::text,'CONFLICT'::text,'EXPIRED'::text,'ABORTED'::text])"
                 + (' OR TRUE' if db.faults.get('pending_index') else ''))]
+        elif marker == 'legacy-columns':
+            self.rows = [('released_at','timestamp with time zone',False),
+                         ('release_change_id','text',False)] if after else []
+            if after and db.faults.get('legacy_columns'):
+                self.rows.pop()
+        elif marker == 'legacy-unique':
+            self.rows = [] if after else [('u',True,True,True,True,True,['clinic_id','calendar_id','slot_id'])]
+            if not after and db.faults.get('legacy_unique'):
+                self.rows = []
+        elif marker == 'occupancy-index':
+            self.rows = [(True,True,True,True,True,3,3,True,True,['clinic_id','calendar_id','slot_id'],
+                          'released_at IS NULL' if not db.faults.get('occupancy_index') else 'released_at IS NOT NULL')] if after else []
+        elif marker == 'release-check':
+            self.rows = [('c',True,"CHECK ((released_at IS NULL AND release_change_id IS NULL) OR "
+                          "(released_at IS NOT NULL AND release_change_id IS NOT NULL AND state='CONFIRMED'))")] if after else []
+            if after and db.faults.get('release_check'):
+                self.rows = []
+        elif marker == 'legacy-fingerprint':
+            self.rows = [(2,'0'*64 if after and db.faults.get('legacy_changed') else 'a'*64,
+                          int(after and bool(db.faults.get('legacy_released'))))]
         elif marker.startswith('fingerprint:'):
             table = marker.split(':')[1]
             sha = hashlib.sha256(table.encode()).hexdigest()
@@ -138,6 +158,8 @@ class NativeWorkflowMigrationRunnerTests(unittest.TestCase):
         self.assertTrue(all('nexus_v7_test.'+table in queries[lock] for table in runner.TABLES))
         self.assertTrue(all(queries.count(body) == 1 for body in db.bodies.values()))
         self.assertTrue(result['new_tables_empty'])
+        self.assertEqual(result['legacy_bookings_before'], result['legacy_bookings_after'])
+        self.assertIn('nexus_v6_test.bookings', queries[lock])
         self.assertIn('READ COMMITTED, READ WRITE', queries[0])
 
     def test_hash_pins_exact_sources_and_strips_only_top_level_wrappers(self):
@@ -185,7 +207,7 @@ class NativeWorkflowMigrationRunnerTests(unittest.TestCase):
     def test_existing_mode_or_partial_native_schema_is_never_repaired(self):
         for fault in ({'owner':'other'}, {'function_changed':True}, {'missing_origin_trigger':True},
                       {'already_applied':True}, {'partial_object':True}, {'orphan_function':True},
-                      {'missing_base_grant':True}):
+                      {'missing_base_grant':True}, {'legacy_unique':True}):
             with self.subTest(fault=fault):
                 result, db = self.invoke(apply=True, **fault)
                 self.assertEqual(result['status'], 'BLOCKED', result)
@@ -213,7 +235,9 @@ class NativeWorkflowMigrationRunnerTests(unittest.TestCase):
         faults = [{'new_function':True},{'new_trigger':True},{'foreign_key':True},
                   {'pending_index':True},{'pending_index_owner':True},{'pending_index_columns':True},
                   {'view_barrier':True},{'extra_grant':True},
-                  {'private-acl':True},{'private-functions':True}]
+                  {'private-acl':True},{'private-functions':True},
+                  {'legacy_columns':True},{'occupancy_index':True},{'release_check':True},
+                  {'legacy_changed':True},{'legacy_released':True}]
         faults += [{'new_row':name} for name in runner.NEW_TABLES]
         for fault in faults:
             with self.subTest(fault=fault):

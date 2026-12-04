@@ -21,14 +21,14 @@ from .v6_google_storage_metadata_probe import approved_dsn
 DATABASE, OWNER, ROOT = installed.DATABASE, installed.OWNER, installed.ROOT
 Denied, require = installed.Denied, installed.require
 SQL_HASHES = {
-    'v8_booking_changes.sql': 'cc844edc9c2d85385283747b894da41dca4d0bd8b2bafccc7ae77367aecbe774',
+    'v8_booking_changes.sql': '60387b0764f54b5bd448c93a48c7c762fb0ec3a5e37aafbcfbc3d268b81beca8',
     'v8_session_briefing.sql': 'e767fa6bd1ad57d0e432d237b80935fc0100b98def924b4a4ad7f74efdfff872',
 }
 # The two audio objects are inspected in the installed, pinned mode schema.
 TABLES = installed.TABLES + installed.NEW_TABLES
 NEW_TABLES = ('v8_booking_current', 'v8_change_operations', 'v8_change_inbox',
               'v8_change_events', 'v8_change_outbox', 'v8_session_briefings',
-              'v8_session_briefing_deliveries')
+              'v8_session_briefing_deliveries', 'v8_slot_waitlist_offers', 'v8_waitlist_priority')
 NEW_VIEWS = ('v8_change_receipt_routes',)
 NEW_GRANTS = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
 OFF_FLAGS = ('NEXUS_V8_BOOKING_CHANGES_ENABLED', 'NEXUS_V8_NATIVE_CANCEL_APPROVED',
@@ -43,6 +43,17 @@ NEW_TRIGGERS = {
     ('v8_session_briefings', 'v8_briefing_once'): ('v8_briefing_once', 31),
     ('v8_session_briefing_deliveries', 'v8_briefing_delivery_immutable'):
         ('v8_briefing_delivery_immutable', 27),
+    ('v8_booking_current', 'v8_publish_slot_release'): ('v8_publish_slot_release', 17),
+    ('v8_slot_waitlist_offers', 'v8_waitlist_immutable'): ('v8_change_immutable_history', 27),
+    ('v8_waitlist_priority', 'v8_waitlist_priority_immutable'): ('v8_change_immutable_history', 27),
+    ('bookings', 'v8_legacy_slot_release_guard'): ('v8_legacy_slot_release_guard', 23),
+    ('bookings', 'v8_waitlist_occupancy_guard'): ('v8_waitlist_occupancy_guard', 7),
+}
+LEGACY_TRIGGER_NAMES = ('v8_legacy_slot_release_guard', 'v8_waitlist_occupancy_guard')
+FUNCTION_SETTINGS = {
+    'v8_legacy_slot_release_guard': (False, ['search_path=pg_catalog, pg_temp']),
+    'v8_publish_slot_release': (False, ['search_path=pg_catalog, pg_temp']),
+    'v8_waitlist_occupancy_guard': (True, ['search_path=pg_catalog, pg_temp']),
 }
 FK_TARGETS = {
     ('v8_booking_current', ('session_id',), 'v8_session_booking_claims', ('session_id',), False, False),
@@ -58,6 +69,9 @@ FK_TARGETS = {
     ('v8_change_outbox', ('change_id',), 'v8_change_operations', ('change_id',), False, False),
     ('v8_session_briefings', ('session_id',), 'v8_session_booking_claims', ('session_id',), False, False),
     ('v8_session_briefing_deliveries', ('source_session_id','event_digest'), 'v8_session_inbox', ('session_id','event_digest'), False, False),
+    ('v8_slot_waitlist_offers', ('session_id',), 'v8_session_sessions', ('session_id',), False, False),
+    ('v8_slot_waitlist_offers', ('change_id','event_ref'), 'v8_change_events', ('change_id','event_ref'), False, False),
+    ('v8_waitlist_priority', ('session_id',), 'v8_session_sessions', ('session_id',), False, False),
 }
 
 
@@ -81,8 +95,12 @@ def migration_bodies(root=ROOT):
 def function_hashes(bodies):
     functions = {}
     for body in bodies.values():
-        for name, source in re.findall(r'CREATE OR REPLACE FUNCTION\s+nexus_v7_test\.([a-z_0-9]+)\(\)'
-                r'.*?\bAS\s*\$\$(.*?)\$\$;', body, re.S):
+        for name, delimiter, source in re.findall(
+                r'CREATE OR REPLACE FUNCTION\s+nexus_v7_test\.([a-z_0-9]+)\(\)\s+'
+                r'RETURNS\s+trigger\s+LANGUAGE\s+plpgsql\s*'
+                r'(?:SECURITY DEFINER\s+)?(?:SET search_path=pg_catalog,pg_temp\s+)?'
+                r'AS\s*(\$(?:[A-Za-z_][A-Za-z_0-9]*)?\$)(.*?)\2;',
+                body, re.S | re.I):
             require(name not in functions, 'SQL_FUNCTION_AMBIGUOUS')
             functions[name] = hashlib.sha256(source.encode()).hexdigest()
     require(set(functions) == {value[0] for value in NEW_TRIGGERS.values()}, 'SQL_FUNCTIONS_UNEXPECTED')
@@ -111,7 +129,8 @@ def _new_schema(cur, functions, *, after=False):
     rows = cur.fetchall()
     require(len(rows) == (len(functions) if after else 0)
         and (not after or {row[0] for row in rows} == set(functions)
-             and all((arity, security, config, owner, sha) == (0, False, None, OWNER, functions[name])
+             and all((arity, security, config, owner, sha) ==
+                     (0, *FUNCTION_SETTINGS.get(name, (False, None)), OWNER, functions[name])
                      for name, arity, security, config, owner, sha in rows)),
         'NATIVE_FUNCTION_IDENTITY_MISMATCH')
     if not after:
@@ -119,8 +138,10 @@ def _new_schema(cur, functions, *, after=False):
     cur.execute("/* v8-native:triggers */ SELECT c.relname,t.tgname,p.proname,t.tgtype,t.tgenabled,"
         "t.tgqual IS NULL,t.tgnargs,n.nspname FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
         "JOIN pg_namespace cn ON cn.oid=c.relnamespace JOIN pg_proc p ON p.oid=t.tgfoid "
-        "JOIN pg_namespace n ON n.oid=p.pronamespace WHERE cn.nspname='nexus_v7_test' "
-        "AND c.relname=ANY(%s) AND NOT t.tgisinternal", (list(NEW_TABLES),))
+        "JOIN pg_namespace n ON n.oid=p.pronamespace WHERE NOT t.tgisinternal AND "
+        "((cn.nspname='nexus_v7_test' AND c.relname=ANY(%s)) OR "
+        "(cn.nspname='nexus_v6_test' AND c.relname='bookings' AND t.tgname=ANY(%s)))",
+        (list(NEW_TABLES), list(LEGACY_TRIGGER_NAMES)))
     triggers = {(table, name): (fn, kind, enabled, unqualified, nargs, schema)
                 for table, name, fn, kind, enabled, unqualified, nargs, schema in cur.fetchall()}
     require(set(triggers) == set(NEW_TRIGGERS) and all(triggers[key][:2] == value
@@ -153,6 +174,62 @@ def _new_schema(cur, functions, *, after=False):
         and installed._flat(row[5]) in {installed._flat('phase <> ALL ('+phases+')'),
                                       installed._flat('NOT (phase = ANY ('+phases+'))')},
         'NATIVE_ONE_PENDING_INDEX_MISMATCH')
+
+
+def _legacy_occupancy(cur, *, after=False):
+    """Prove the old slot constraint before DDL and the exact replacement after."""
+    cur.execute("/* v8-native:legacy-columns */ SELECT attname,format_type(atttypid,atttypmod),attnotnull "
+        "FROM pg_attribute WHERE attrelid='nexus_v6_test.bookings'::regclass AND NOT attisdropped "
+        "AND attname IN ('released_at','release_change_id')")
+    expected = {('released_at','timestamp with time zone',False), ('release_change_id','text',False)} if after else set()
+    require(set(cur.fetchall()) == expected, 'LEGACY_RELEASE_COLUMNS_MISMATCH')
+    cur.execute("/* v8-native:legacy-unique */ SELECT k.contype,k.convalidated,i.indisunique,i.indisvalid,"
+        "i.indisready,i.indimmediate,ARRAY(SELECT a.attname FROM unnest(k.conkey) WITH ORDINALITY q(num,ord) "
+        "JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=q.num ORDER BY q.ord) "
+        "FROM pg_constraint k JOIN pg_index i ON i.indexrelid=k.conindid "
+        "WHERE k.conrelid='nexus_v6_test.bookings'::regclass "
+        "AND k.conname='bookings_clinic_id_calendar_id_slot_id_key'")
+    rows = cur.fetchall()
+    require(rows == ([] if after else [('u',True,True,True,True,True,['clinic_id','calendar_id','slot_id'])]),
+            'LEGACY_ORIGINAL_UNIQUENESS_MISMATCH')
+    cur.execute("/* v8-native:occupancy-index */ SELECT i.indisunique,i.indisvalid,i.indisready,"
+        "i.indislive,i.indimmediate,i.indnkeyatts,i.indnatts,i.indexprs IS NULL,"
+        "i.indrelid='nexus_v6_test.bookings'::regclass,"
+        "ARRAY(SELECT a.attname FROM unnest(i.indkey) WITH ORDINALITY q(num,ord) "
+        "JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=q.num ORDER BY q.ord),"
+        "pg_get_expr(i.indpred,i.indrelid) FROM pg_index i "
+        "WHERE i.indexrelid=to_regclass('nexus_v6_test.v8_one_occupying_slot')")
+    rows = cur.fetchall()
+    require((not after and rows == []) or (after and len(rows)==1
+        and rows[0][:9] == (True,True,True,True,True,3,3,True,True)
+        and rows[0][9] == ['clinic_id','calendar_id','slot_id']
+        and type(rows[0][10]) is str and installed._flat(rows[0][10]) == 'released_atISNULL'),
+        'LEGACY_OCCUPANCY_INDEX_MISMATCH')
+    cur.execute("/* v8-native:release-check */ SELECT contype,convalidated,pg_get_constraintdef(oid) "
+        "FROM pg_constraint WHERE conrelid='nexus_v6_test.bookings'::regclass "
+        "AND conname='v8_booking_release_pair'")
+    rows = cur.fetchall()
+    definition = ("CHECK ((released_at IS NULL AND release_change_id IS NULL) OR "
+                  "(released_at IS NOT NULL AND release_change_id IS NOT NULL AND state='CONFIRMED'))")
+    require((not after and rows == []) or (after and len(rows)==1 and rows[0][:2]==('c',True)
+        and installed._boolean_check(rows[0][2]) == installed._boolean_check(definition)),
+        'LEGACY_RELEASE_CHECK_MISMATCH')
+
+
+def _legacy_fingerprint(cur):
+    # Preserve all original receipt fields, independent of the newly added NULL columns.
+    cur.execute("/* v8-native:legacy-fingerprint */ SELECT count(*),"
+        "encode(sha256(convert_to(COALESCE(string_agg(h,'' ORDER BY h),''),'UTF8')),'hex'),"
+        "count(*) FILTER (WHERE row_json->>'released_at' IS NOT NULL OR "
+        "row_json->>'release_change_id' IS NOT NULL) "
+        "FROM (SELECT row_json,encode(sha256(convert_to("
+        "(row_json-'released_at'-'release_change_id')::text,'UTF8')),'hex') h "
+        "FROM (SELECT to_jsonb(b) row_json FROM nexus_v6_test.bookings b) source) receipts")
+    count, sha, released = cur.fetchone()
+    require(type(count) is int and count >= 0 and type(sha) is str
+            and re.fullmatch('[0-9a-f]{64}',sha) is not None and released == 0,
+            'LEGACY_RECEIPT_FINGERPRINT_UNAVAILABLE')
+    return {'rows':count,'sha256':sha}
 
 
 def _fingerprints(cur):
@@ -232,16 +309,20 @@ def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT)
             require(cur.fetchone() == (report['database'],OWNER,OWNER,'off' if apply else 'on',True),
                 'DATABASE_IDENTITY_OR_TRANSACTION_MISMATCH')
             if apply:
-                cur.execute('LOCK TABLE '+','.join('nexus_v7_test.'+table for table in TABLES)+' IN ACCESS EXCLUSIVE MODE')
+                cur.execute('LOCK TABLE '+','.join('nexus_v7_test.'+table for table in TABLES)+
+                            ',nexus_v6_test.bookings IN ACCESS EXCLUSIVE MODE')
             installed._schema(cur, after=True)
             _new_schema(cur, functions)
+            _legacy_occupancy(cur)
+            legacy_before = _legacy_fingerprint(cur)
             before = _fingerprints(cur)
             sessions = installed._protected(cur, disposable=disposable)
             grants = _runtime_grants(cur)
             require(v7_runtime_grants_allowed(grants) is True
                 and v7_runtime_grants_allowed(grants | NEW_GRANTS) is True,
                 'DEPLOYED_RUNTIME_ACL_INCOMPATIBLE')
-            report.update(before=before, protected_sessions=sessions, runtime_acl_compatible=True)
+            report.update(before=before, legacy_bookings_before=legacy_before,
+                          protected_sessions=sessions, runtime_acl_compatible=True)
             if not apply:
                 report['status'] = 'PLAN_READY'
             else:
@@ -250,6 +331,9 @@ def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT)
                     cur.execute(body)
                 installed._schema(cur, after=True)
                 _new_schema(cur, functions, after=True)
+                _legacy_occupancy(cur, after=True)
+                legacy_after = _legacy_fingerprint(cur)
+                require(legacy_after == legacy_before, 'LEGACY_RECEIPTS_CHANGED')
                 after = _fingerprints(cur)
                 require(after == before, 'EXISTING_ROWS_CHANGED')
                 require(sessions == installed._protected(cur, disposable=disposable), 'PROTECTED_SESSIONS_CHANGED')
@@ -263,7 +347,8 @@ def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT)
                     'RUNTIME_GRANTS_CHANGED_UNEXPECTEDLY')
                 _private_acl(cur, functions)
                 _flags_off(env)
-                report.update(after=after, existing_rows_preserved=True, new_tables_empty=True)
+                report.update(after=after, legacy_bookings_after=legacy_after,
+                              existing_rows_preserved=True, new_tables_empty=True)
         if apply:
             commit_started = True
             conn.commit()
