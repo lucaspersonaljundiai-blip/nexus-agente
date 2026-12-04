@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia]
   push:
-    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-p0-durable-wal-ack-20261204]
+    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204]
 permissions:
   contents: read
 jobs:
@@ -140,6 +140,8 @@ jobs:
                       'test_interrupted_attempt_recovered_without_lister_or_provider_replay',
                       'test_unacknowledged_attempt_commit_never_runs_factory',
                       'test_attendance_journal_forces_synchronous_commit',
+                      'test_finish_failure_before_commit_preserves_review_without_replay',
+                      'test_finish_ack_loss_after_commit_does_not_create_false_review',
                       'test_simultaneous_cancel_and_twelve_claims_release_only_after_verified_result',
                       'test_simultaneous_uncertain_cancel_and_twelve_claims_never_release',
                       'test_expired_intake_pending_message_is_audited_once_without_deleting_bytes',
