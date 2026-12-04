@@ -14,6 +14,39 @@ from .v8_media_contract import audio_deadline, audio_fingerprint, audio_key, aud
 from .v8_session_store import V8SessionStore, _Denied, _digest, _iso, _json, _require, _time
 
 
+def recover_audio_ack(journal, identity, scope, claim, outcome, result):
+    """Only recover the exact known audio receipt; never send again."""
+    if outcome.state!='ACCEPTED':
+        return False
+    if result.get('status')=='RECORDED':
+        return True
+    if result.get('status') not in ('COMMIT_UNKNOWN_NO_RETRY','ALREADY_RECORDED'):
+        return False
+    before=claim.get('message')
+    if not isinstance(before,dict) or before.get('state')!='ATTEMPTED' or before.get('scope')!=scope:
+        return False
+    if not isinstance(outcome.provider_id,str) or not before.get('attempted_at'):
+        return False
+    immutable=('scope','message_key','intake_revision','stage','purpose','context_sha256',
+               'descriptor','payload','payload_sha256','expires_at','created_at','attempted_at')
+    def read():
+        matches=[m for m in journal.messages(identity,scope=scope) if m['message_key']==before['message_key']]
+        if len(matches)!=1 or not all(k in before and k in matches[0] and before[k]==matches[0][k] for k in immutable):
+            return None
+        return matches[0]
+    def accepted(row):
+        return row is not None and row.get('state')=='ACCEPTED' and row.get('provider_id')==outcome.provider_id and row.get('completed_at') is not None
+    after=read()
+    if accepted(after):
+        return True
+    if (result.get('status')!='COMMIT_UNKNOWN_NO_RETRY' or after is None
+            or after.get('state')!='ATTEMPTED' or after.get('provider_id') is not None
+            or after.get('completed_at') is not None):
+        return False
+    retry=journal.finish(identity,before['message_key'],scope=scope,outcome='ACCEPTED',provider_id=outcome.provider_id)
+    return retry.get('status') in ('RECORDED','ALREADY_RECORDED','COMMIT_UNKNOWN_NO_RETRY') and accepted(read())
+
+
 def utcnow():
     return datetime.now(timezone.utc)
 
@@ -306,7 +339,7 @@ class IntakeMediaCoordinator:
             context_sha256=message['context_sha256'], event_digest=event_digest)
         result = self.journal.finish(identity, key, scope=scope, outcome=outcome.state,
                                       provider_id=outcome.provider_id)
-        if result.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
+        if not recover_audio_ack(self.journal,identity,scope,claim,outcome,result):
             raise SessionHalted('AUDIO_SEND_REQUIRES_REVIEW')
         return 'WAIT_AUDIO_DELIVERY'
 
