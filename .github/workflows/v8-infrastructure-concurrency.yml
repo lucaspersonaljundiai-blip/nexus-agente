@@ -1,0 +1,76 @@
+name: V8 infrastructure and concurrency
+on:
+  pull_request:
+    branches: [main, work/v8-stabilization-20261119]
+  push:
+    branches: [fix/v8-auditoria-infra-concorrencia]
+permissions:
+  contents: read
+jobs:
+  v8-infrastructure-concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: v7_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d v7_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NEXUS_TEST_PG_DSN: postgresql://postgres:disposable-ci-only@127.0.0.1:5432/v7_disposable
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install pytest hypothesis "psycopg[binary]>=3.2,<4" cryptography requests
+      - name: Prepare isolated PostgreSQL from reviewed migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import psycopg
+          with psycopg.connect(os.environ['NEXUS_TEST_PG_DSN'], autocommit=True) as conn:
+              assert conn.execute('select current_database()').fetchone() == ('v7_disposable',)
+              conn.execute('CREATE ROLE nexus_v6_runtime NOLOGIN NOINHERIT')
+              conn.execute('CREATE ROLE nexus_pilot_runtime_v1 NOLOGIN')
+              for filename in (
+                  'v6_independent_test_schema.sql', 'v7_conversation.sql',
+                  'v8_solo_audio_delivery.sql', 'v8_solo_medical_approval.sql',
+                  'v8_resume.sql', 'v8_durable_session.sql', 'v8_fresh_intake.sql',
+                  'v8_intake_mode.sql', 'v8_multi_unrouted.sql',
+              ):
+                  conn.execute((Path('migrations') / filename).read_text())
+          PY
+      - name: Fail-fast, contract and concurrent PostgreSQL tests (no skips)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_state_contract.py --junitxml=v8-infra-results.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('v8-infra-results.xml').getroot()
+          cases = list(root.iter('testcase'))
+          required = {'test_concurrent_10_independent_receivers', 'test_concurrent_30_independent_receivers',
+                      'test_concurrent_50_independent_receivers', 'test_migration_failure_aborts_before_worker_factory',
+                      'test_schema_preflight_rejects_missing_table_and_preserves_receiver_acl'}
+          assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
+          assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
+          PY
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v8-infrastructure-test-results
+          path: v8-infra-results.xml
+          if-no-files-found: warn
