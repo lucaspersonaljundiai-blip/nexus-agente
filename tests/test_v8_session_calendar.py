@@ -246,6 +246,7 @@ class BookingTests(unittest.TestCase):
         saved = next(iter(self.store.epochs.values()))
         self.assertTrue(saved["config"]["run_id"].startswith("nia-v6-v7-epoch-"))
         self.assertEqual(saved["config"]["selected_slot"], self.snapshot["state"]["options"][0])
+        self.assertEqual(saved["config"]["google_event_id"], result["event_id"])
         self.assertEqual(saved["policy_revision"], 7)
         self.assertEqual(self.provider.google.event["id"], result["event_id"])
 
