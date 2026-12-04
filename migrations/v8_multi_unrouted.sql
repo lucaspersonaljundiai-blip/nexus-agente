@@ -17,6 +17,35 @@ ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox
   ADD CONSTRAINT v8_multi_unrouted_inbox_raw_body_check CHECK (octet_length(raw_body) BETWEEN 1 AND 32768);
 ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox
   ADD COLUMN IF NOT EXISTS raw_sha256 TEXT GENERATED ALWAYS AS (encode(sha256(raw_body),'hex')) STORED;
+-- Keep the replay identity and digest, but permit owner-only pruning of
+-- redundant raw bytes once a matching immutable intake copy is verified.
+ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox
+  ALTER COLUMN raw_sha256 DROP EXPRESSION IF EXISTS,
+  ALTER COLUMN raw_sha256 SET NOT NULL,
+  ALTER COLUMN raw_body DROP NOT NULL,
+  ALTER COLUMN signature DROP NOT NULL,
+  ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox
+  DROP CONSTRAINT IF EXISTS v8_multi_unrouted_archive_guard,
+  ADD CONSTRAINT v8_multi_unrouted_archive_guard CHECK (
+    (archived_at IS NULL AND raw_body IS NOT NULL AND signature IS NOT NULL
+     AND raw_sha256=encode(sha256(raw_body),'hex'))
+    OR (archived_at IS NOT NULL AND raw_body IS NULL AND signature IS NULL)
+  );
+CREATE OR REPLACE FUNCTION nexus_v7_test.v8_multi_unrouted_fingerprint()
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
+BEGIN
+  IF NEW.archived_at IS NOT NULL OR NEW.raw_body IS NULL OR NEW.signature IS NULL THEN
+    RAISE EXCEPTION 'v8_signed_envelope_required' USING ERRCODE='23514';
+  END IF;
+  NEW.raw_sha256 := encode(sha256(NEW.raw_body),'hex');
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION nexus_v7_test.v8_multi_unrouted_fingerprint() FROM PUBLIC,nexus_v6_runtime;
+DROP TRIGGER IF EXISTS v8_multi_unrouted_fingerprint ON nexus_v7_test.v8_multi_unrouted_inbox;
+CREATE TRIGGER v8_multi_unrouted_fingerprint BEFORE INSERT ON nexus_v7_test.v8_multi_unrouted_inbox
+  FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_multi_unrouted_fingerprint();
 CREATE UNIQUE INDEX IF NOT EXISTS v8_multi_unrouted_content_key
   ON nexus_v7_test.v8_multi_unrouted_inbox(event_digest,raw_sha256);
 CREATE INDEX IF NOT EXISTS v8_multi_unrouted_by_sender
