@@ -232,6 +232,46 @@ class UnroutedPg(unittest.TestCase):
             with self.ostore.owner_transaction() as cur:
                 cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox_x RENAME TO v8_multi_unrouted_inbox')
 
+    def test_actual_worker_process_exits_before_consumption_with_missing_schema(self):
+        import subprocess
+        import sys
+        from scripts.v6_private_pilot_runtime import WORKER
+        with self.ostore.owner_transaction() as cur:
+            cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox RENAME TO v8_multi_unrouted_inbox_x')
+        try:
+            source = (
+                "import os, psycopg\n"
+                "from unittest.mock import patch\n"
+                "from scripts import v6_private_pilot_runtime as runtime\n"
+                "from scripts import v8_session_worker as worker\n"
+                "from scripts import v8_multi_worker as multi\n"
+                "def unexpected(*a, **kw): raise AssertionError('WORKER_FACTORY_REACHED')\n"
+                "with patch.object(runtime, 'owner_connection', lambda env: psycopg.connect(os.environ['NEXUS_TEST_PG_DSN'])), patch.object(multi, 'build_multi_worker', unexpected):\n"
+                "    raise SystemExit(worker.main())\n"
+            )
+            env = dict(os.environ, RENDER_SERVICE_ID=WORKER, NEXUS_V8_MULTI_PATIENT='YES')
+            env.pop('NEXUS_V8_APPLY_MIGRATION', None)
+            proc = subprocess.run([sys.executable, '-c', source], env=env, capture_output=True,
+                                  text=True, timeout=20)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertIn('V8_STARTUP_SCHEMA_NOT_READY', proc.stdout)
+            self.assertNotIn('WORKER_FACTORY_REACHED', proc.stdout + proc.stderr)
+        finally:
+            with self.ostore.owner_transaction() as cur:
+                cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox_x RENAME TO v8_multi_unrouted_inbox')
+
+    def test_schema_rejects_excessive_receiver_privileges(self):
+        from scripts.v8_apply_multi_unrouted import require_schema
+        with self.ostore.owner_transaction() as cur:
+            cur.execute('GRANT SELECT ON nexus_v7_test.v8_multi_unrouted_inbox TO nexus_v6_runtime')
+        try:
+            with self.assertRaises(SystemExit) as result:
+                require_schema(self.restricted)
+            self.assertEqual(result.exception.code, 1)
+        finally:
+            with self.ostore.owner_transaction() as cur:
+                cur.execute('REVOKE SELECT ON nexus_v7_test.v8_multi_unrouted_inbox FROM nexus_v6_runtime')
+
     def test_daily_cap_limits_new_attendances(self):
         for i, n in enumerate(('5511933330105', '5511933330106')):
             self.assertEqual(self.rec.receive(*envelope(n, 'wamid.cap%d' % i)), 'ENQUEUED')
