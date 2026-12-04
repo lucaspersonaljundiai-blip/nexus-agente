@@ -5,6 +5,7 @@ state is read; the sender is read only from the verified payload and then every 
 check (inspect_incoming) runs for exactly that sender. A sender with no open attendance
 gets a new fresh intake automatically; a past booking never swallows a new message.
 """
+import re
 import hmac
 import json
 from datetime import datetime, timedelta, timezone
@@ -111,7 +112,6 @@ class V8MultiIngress:
         except Exception as error:
             # Never log exception text: database errors can quote values. Only the exception class,
             # the five-character SQLSTATE and, for our own fixed refusals, the fixed reason code.
-            import re
             code = getattr(error, 'sqlstate', None)
             code = code if isinstance(code, str) and re.fullmatch(r'[0-9A-Z]{5}', code) else 'NONE'
             reason = ''
@@ -121,7 +121,8 @@ class V8MultiIngress:
             _why('V8_MULTI_OPEN_RAISED_' + type(error).__name__ + '_' + code + reason)
             raise
         if r.get('status') not in ('PREPARED', 'ALREADY_PREPARED'):
-            _why('V8_MULTI_OPEN_STATUS_' + str(r.get('status'))[:24])
+            cause = str(r.get('cause') or r.get('reason') or '')
+            _why('V8_MULTI_OPEN_STATUS_' + str(r.get('status'))[:24] + ('_' + cause[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', cause) else ''))
             return None
         return intake_id
 
@@ -155,8 +156,10 @@ class V8MultiIngress:
             elif not self.open_new:
                 result = self.intake.enqueue_unrouted(clinic_id=b['clinic_id'], sender_digest=digest,
                     phone_id=b['phone_id'], raw=raw, signature=signature,
-                    event_digest=event['event_digest'], message_at=event['timestamp'])['status']
-                _why('V8_MULTI_UNROUTED_' + str(result)[:24])
+                    event_digest=event['event_digest'], message_at=event['timestamp'])
+                cause = result.get('cause') or result.get('reason') or ''
+                result = result['status']
+                _why('V8_MULTI_UNROUTED_' + str(result)[:24] + ('_' + str(cause)[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', str(cause)) else ''))
                 return result
             else:
                 identity = self._open_intake(sender, digest, event['timestamp'])

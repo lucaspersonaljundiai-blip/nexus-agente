@@ -10,6 +10,7 @@ attendance (owner role) and routes the message through the normal ingress. Rules
   * every message gets exactly one row in v8_multi_unrouted_done, so replays are harmless.
 Only fixed outcome codes are logged: never numbers, text or exception messages.
 """
+import re
 from datetime import timedelta
 
 from .v8_multi_ingress import verified_sender
@@ -93,8 +94,9 @@ class UnroutedDrain:
             except SessionStoreUnavailable:
                 _log('V8_UNROUTED_DB_UNAVAILABLE')    # affects the whole queue: stop the batch, rows stay pending
                 break
-            except Exception:
-                held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER'); continue
+            except Exception as error:
+                from .v8_session_store import error_code
+                held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER_' + error_code(error)); continue
             if result in ('ENQUEUED', 'ALREADY_ENQUEUED'):
                 intake = self.ingress.intake.latest_for_sender(**self.ingress._scope(event['sender_digest']))
                 self._mark(digest, 'ROUTED' if routed else 'OPENED', intake)
@@ -104,5 +106,5 @@ class UnroutedDrain:
             else:
                 # a refusal specific to this sender (for example an unreconciled earlier effect): hold only this
                 # sender's messages and keep serving the others in the same cycle
-                held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER')
+                held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER_' + re.sub(r'[^A-Za-z0-9_]', '', str(result))[:24])
         return closed

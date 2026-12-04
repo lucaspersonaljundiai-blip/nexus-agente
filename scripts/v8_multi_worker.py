@@ -46,8 +46,11 @@ class MultiWorker:
                 self.unrouted()
             except SessionStoreUnavailable:
                 return 'WAIT_DATABASE_RECONNECT'
-            except Exception:
-                pass                      # the queue is retried on the next tick; attendances keep running
+            except Exception as error:
+                # the queue is retried on the next tick and attendances keep running, but never silently:
+                # a missing table or grant must be visible (class + SQLSTATE only, never the text)
+                from .v8_session_store import error_code
+                print('V8_MULTI_WORKER_UNROUTED_FAILED_' + error_code(error), flush=True)
         results = []
         for item in self.lister():
             key = (item['kind'], item['id'])
