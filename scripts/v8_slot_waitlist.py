@@ -112,12 +112,10 @@ class SlotWaitlist:
                         (*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
                          instant(slot['end']),instant(slot['start'])))
             pending=[r[0] for r in cur.fetchall()]
-        review=getattr(self,'review',None)
-        for change_id in pending:
-            cohort=self._eligible(change_id,include_pending=True)
-            if cohort and (review is None or any(review.blocked(dict(kind='SESSION',id=sid)) for sid in cohort)):
-                return False
-        return True
+        # Match the database admission policy: preserve a freed interval
+        # for its live cohort before the first exclusive offer exists.
+        # Pending input must not hide a patient from this protection.
+        return not any(self._eligible(change_id,include_pending=True) for change_id in pending)
 
     def _pending(self):
         with self.store.owner_transaction() as cur:
