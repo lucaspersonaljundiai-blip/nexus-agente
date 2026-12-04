@@ -157,14 +157,7 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_attendance_attempt (
  clinic_id TEXT NOT NULL,
  calendar_id TEXT NOT NULL,
  phone_id TEXT NOT NULL,
- attempt_id TEXT NOT NULL CHECK(attempt_id ~ '^[0-9a-f]{32}
- created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
-);
-CREATE INDEX IF NOT EXISTS v8_attendance_attempt_scope_idx
- ON nexus_v7_test.v8_attendance_attempt(clinic_id,calendar_id,phone_id,attendance_id);
-REVOKE ALL ON nexus_v7_test.v8_attendance_attempt FROM PUBLIC,nexus_v6_runtime;
-COMMIT;
-),
+ attempt_id TEXT NOT NULL CHECK(attempt_id ~ '^[0-9a-f]{32}$'),
  created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 CREATE INDEX IF NOT EXISTS v8_attendance_attempt_scope_idx
