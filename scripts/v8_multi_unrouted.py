@@ -18,6 +18,7 @@ from .v8_session_protocol import inspect_incoming
 
 OPEN_WINDOW = timedelta(minutes=9)
 DEFAULT_DAILY_CAP = 50
+PER_SENDER = 5   # rows per sender per cycle
 
 
 def _log(code):
@@ -38,13 +39,19 @@ class UnroutedDrain:
 
     def _pending(self):
         with self.store.owner_transaction() as cur:
-            cur.execute('SELECT u.event_digest,u.raw_body,u.signature,u.message_at '
+            # round-robin across senders: take each sender's oldest rows first (rank), so one sender with many
+            # pending (or held) rows cannot fill the batch; then restore per-sender order for processing
+            cur.execute('SELECT event_digest,raw_body,signature,message_at,sender_digest,rn FROM ('
+                'SELECT u.event_digest,u.raw_body,u.signature,u.message_at,u.sender_digest,u.created_at,'
+                'row_number() OVER (PARTITION BY u.sender_digest ORDER BY u.message_at,u.created_at,u.event_digest) rn '
                 'FROM nexus_v7_test.v8_multi_unrouted_inbox u '
                 'WHERE u.clinic_id=%s AND u.phone_id=%s AND NOT EXISTS(SELECT 1 FROM '
-                'nexus_v7_test.v8_multi_unrouted_done d WHERE d.event_digest=u.event_digest) '
-                'ORDER BY u.sender_digest,u.message_at,u.created_at,u.event_digest LIMIT %s',
-                (self.clinic_id, self.phone_id, self.batch))
-            return [(r[0], bytes(r[1]), r[2], r[3]) for r in cur.fetchall()]
+                'nexus_v7_test.v8_multi_unrouted_done d WHERE d.event_digest=u.event_digest)) q '
+                'WHERE rn<=%s ORDER BY rn,message_at,created_at,event_digest LIMIT %s',
+                (self.clinic_id, self.phone_id, PER_SENDER, self.batch))
+            rows = cur.fetchall()
+            rows.sort(key=lambda r: (r[4], r[5]))   # per-sender order; senders are independent
+            return [(r[0], bytes(r[1]), r[2], r[3], r[4], r[5]) for r in rows]
 
     def _opened_last_day(self):
         # Derived from the durable intake records (auto-opened ones), not from the separately committed drain
@@ -63,7 +70,7 @@ class UnroutedDrain:
     def drain(self):
         """Process the pending batch; returns the number of rows closed."""
         closed, held = 0, set()   # held: senders whose earlier message is still pending (order is kept per sender)
-        for digest, raw, signature, message_at in self._pending():
+        for digest, raw, signature, message_at, _sender, _rank in self._pending():
             try:
                 sender = verified_sender(raw, signature, app_secret=self.secret,
                                          clinic_id=self.clinic_id, phone_id=self.phone_id)

@@ -152,6 +152,17 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_intake_states "
                                    "WHERE request_ref LIKE 'auto-v8s-%%'")[0][0], 1)
 
+    def test_one_sender_with_many_pending_rows_cannot_fill_the_batch(self):
+        a, b = '5511933330109', '5511933330110'
+        for i in range(8):
+            self.assertEqual(self.rec.receive(*envelope(a, 'wamid.flood%d' % i)), 'ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(b, 'wamid.other')), 'ENQUEUED')
+        d = self.drain()
+        d.batch = 3
+        pending = d._pending()
+        self.assertEqual(len(pending), 3)
+        self.assertEqual(len({p[4] for p in pending}), 2)   # the second sender is inside the batch
+
     def test_regression_old_behaviour_failed_for_the_restricted_role(self):
         # The production bug: a receiver that opens attendances itself is denied by the real role.
         base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
