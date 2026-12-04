@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from scripts.rehearse_current_runtime_acl import PG_PROGRAMS, verified_pg_programs
+from scripts.rehearse_current_runtime_acl import PG_PROGRAMS, verified_pg_programs, disposable_child_environment
 
 
 @unittest.skipUnless(os.name == "posix", "POSIX permission boundary")
@@ -52,3 +52,27 @@ class VerifiedPostgresProgramTests(unittest.TestCase):
         (self.bin / "createdb").chmod(stat.S_IRUSR | stat.S_IWUSR)
         with self.assertRaises(PermissionError):
             verified_pg_programs(self.bin)
+
+    def test_child_environment_does_not_inherit_ambient_authority(self):
+        programs = verified_pg_programs(self.bin)
+        with patch.dict(os.environ, {
+            "PGHOST": "remote.invalid", "PGOPTIONS": "fixture", "PGPASSWORD": "synthetic",
+            "LD_PRELOAD": "/untrusted/fixture", "PYTHONPATH": "/untrusted/fixture",
+            "NEXUS_GOOGLE_CLIENT_SECRET": "synthetic", "PATH": "/untrusted/fixture"
+        }, clear=True):
+            env = disposable_child_environment(programs, Path(self.tmp), "16.15")
+            self.assertEqual(set(env), {"PATH", "HOME", "LANG",
+                "NEXUS_ALLOW_DISPOSABLE_PG", "NEXUS_DISPOSABLE_PG_VERSION"})
+            self.assertEqual(env["PATH"], str(self.bin.resolve()) + os.pathsep + os.defpath)
+            self.assertEqual(os.environ["PATH"], "/untrusted/fixture")
+
+    def test_rejects_unreviewed_version(self):
+        with self.assertRaises(PermissionError):
+            disposable_child_environment(verified_pg_programs(self.bin), Path(self.tmp), "unreviewed")
+
+    def test_rejects_nonprivate_working_directory(self):
+        shared = Path(self.tmp) / "shared"
+        shared.mkdir(mode=stat.S_IRWXU)
+        shared.chmod(stat.S_IRWXU | stat.S_IRGRP)
+        with self.assertRaises(PermissionError):
+            disposable_child_environment(verified_pg_programs(self.bin), shared, "16.15")
