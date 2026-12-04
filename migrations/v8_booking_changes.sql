@@ -392,4 +392,58 @@ CREATE TRIGGER v8_publish_slot_release AFTER UPDATE ON nexus_v7_test.v8_booking_
  FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_publish_slot_release();
 REVOKE ALL ON FUNCTION nexus_v7_test.v8_legacy_slot_release_guard(),nexus_v7_test.v8_publish_slot_release() FROM PUBLIC,nexus_v6_runtime;
 
+
+-- One cancellation event may notify only one patient. Expired offers remain
+-- as immutable deduplication evidence; expiry removes the temporary hold.
+CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_slot_waitlist_offers (
+ change_id TEXT PRIMARY KEY,
+ event_ref TEXT NOT NULL CHECK(event_ref='slot-release'),
+ session_id TEXT NOT NULL REFERENCES nexus_v7_test.v8_session_sessions(session_id),
+ generation INTEGER NOT NULL CHECK(generation>0),
+ clinic_id TEXT NOT NULL,
+ calendar_id TEXT NOT NULL,
+ slot_id TEXT NOT NULL,
+ starts_at TIMESTAMPTZ NOT NULL,
+ ends_at TIMESTAMPTZ NOT NULL,
+ expires_at TIMESTAMPTZ NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ UNIQUE(session_id,generation),
+ FOREIGN KEY(change_id,event_ref) REFERENCES nexus_v7_test.v8_change_events(change_id,event_ref),
+ CHECK(ends_at=starts_at+interval '30 minutes'),
+ CHECK(expires_at<=starts_at-interval '5 minutes' AND expires_at>created_at
+       AND expires_at<=created_at+interval '5 minutes')
+);
+CREATE INDEX IF NOT EXISTS v8_waitlist_by_interval
+ ON nexus_v7_test.v8_slot_waitlist_offers(calendar_id,starts_at,ends_at,expires_at);
+REVOKE ALL ON nexus_v7_test.v8_slot_waitlist_offers FROM PUBLIC,nexus_v6_runtime;
+DROP TRIGGER IF EXISTS v8_waitlist_immutable ON nexus_v7_test.v8_slot_waitlist_offers;
+CREATE TRIGGER v8_waitlist_immutable BEFORE UPDATE OR DELETE ON nexus_v7_test.v8_slot_waitlist_offers
+ FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_change_immutable_history();
+
+-- Narrow trigger: the restricted V6 booking writer can only receive a
+-- normal conflict, not SELECT the waitlist or any patient's identity.
+CREATE OR REPLACE FUNCTION nexus_v7_test.v8_waitlist_occupancy_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $waitlist$
+BEGIN
+ PERFORM b.run_id FROM nexus_v6_test.bookings b
+  WHERE b.clinic_id=NEW.clinic_id AND b.calendar_id=NEW.calendar_id AND b.slot_id=NEW.slot_id
+    AND b.released_at IS NOT NULL ORDER BY b.released_at DESC,b.run_id DESC LIMIT 1 FOR UPDATE;
+ IF EXISTS(
+   SELECT 1 FROM nexus_v7_test.v8_slot_waitlist_offers w
+   WHERE w.calendar_id=NEW.calendar_id AND w.slot_id=NEW.slot_id AND w.expires_at>clock_timestamp()
+   AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_booking_claims c
+     JOIN nexus_v7_test.v8_session_sessions s USING(session_id)
+     WHERE c.session_id=w.session_id AND c.generation=w.generation AND c.run_id=NEW.run_id
+       AND c.operation_ref=NEW.operation_ref AND s.clinic_id=NEW.clinic_id AND s.calendar_id=NEW.calendar_id
+       AND s.state_json->>'selected_slot'=NEW.slot_id
+       AND s.state_json->>'waitlist_change_id'=w.change_id)
+ ) THEN RETURN NULL; END IF;
+ RETURN NEW;
+END;
+$waitlist$;
+REVOKE ALL ON FUNCTION nexus_v7_test.v8_waitlist_occupancy_guard() FROM PUBLIC,nexus_v6_runtime;
+DROP TRIGGER IF EXISTS v8_waitlist_occupancy_guard ON nexus_v6_test.bookings;
+CREATE TRIGGER v8_waitlist_occupancy_guard BEFORE INSERT ON nexus_v6_test.bookings
+ FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_waitlist_occupancy_guard();
+
 COMMIT;
