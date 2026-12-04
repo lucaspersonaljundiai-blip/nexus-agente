@@ -226,12 +226,24 @@ jobs:
           if not isinstance(findings, list) or not isinstance(errors, list):
               raise SystemExit("SEMGREP_INCOMPLETE_REPORT")
           counts = collections.Counter()
+          rule_counts = collections.Counter()
           for item in findings:
               if not isinstance(item, dict) or not isinstance(item.get("extra"), dict):
                   raise SystemExit("SEMGREP_INVALID_FINDING")
               sev = item["extra"].get("severity")
-              counts[sev if sev in ("ERROR", "WARNING", "INFO", "INVENTORY", "EXPERIMENT") else "UNKNOWN"] += 1
+              sev = sev if sev in ("ERROR", "WARNING", "INFO", "INVENTORY", "EXPERIMENT") else "UNKNOWN"
+              counts[sev] += 1
+              # Rule identifiers are metadata from the configured registry packs.
+              # Never print filenames, positions, snippets, messages or metavariables.
+              rule = item.get("check_id")
+              if not isinstance(rule, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,200}", rule):
+                  rule = "UNKNOWN_RULE"
+              rule_counts[(sev, rule)] += 1
           print("Findings by severity:", dict(counts))
+          print("Findings by severity and rule:", [
+              {"severity": sev, "rule": rule, "count": n}
+              for (sev, rule), n in sorted(rule_counts.items())
+          ])
           print("Scanner errors:", len(errors))
           if status != 0 or errors or counts["ERROR"] or counts["UNKNOWN"]:
               raise SystemExit("SEMGREP_REVIEW_REQUIRED_OR_INCOMPLETE")
