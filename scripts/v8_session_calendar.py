@@ -227,6 +227,31 @@ class OriginalCalendarProvider:
             raise CalendarUnavailable("TOKEN_UNAVAILABLE") from None
         return policy, credential
 
+    def readback_create(self, intent):
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import TestCalendarGrant
+        from .v8_native_calendar_transport import V8GoogleReadHTTPSClient
+        if type(intent) is not WriteIntent or intent.operation!='create' or not self.matches(vars(intent)):
+            raise CalendarUnavailable("DENIED")
+        first = self._read_access()
+        policy,credential = first
+        grant = TestCalendarGrant(intent.clinic_id,intent.calendar_id,intent.professional_id,intent.unit_id,
+            min(policy.valid_until,credential.expires_at),credential.access_token,tuple(credential.granted_scopes),True)
+        def current():
+            try:
+                fresh=self._read_access()
+                return fresh==first and fresh[1].access_token==credential.access_token
+            except Exception:
+                return False
+        client=V8GoogleReadHTTPSClient(grant=grant,event_id=intent.event_id,current_authority=current,
+                                     clock=self.clock,enabled=True)
+        last=[0]
+        def transport(request):
+            result=client(request)
+            last[0]=result.status
+            return result
+        candidate=CalendarWriteCandidate(grant,transport=transport,clock=self.clock,prewrite_check=lambda _:False)
+        return candidate.reconcile(intent),last[0]
+
     def availability(self, candidates):
         from .v7_private_provision import verify_calendar_metadata
         from nexus_integrado.nexus_adaptacao.google_readonly import fetch_google_busy_snapshot
@@ -385,6 +410,12 @@ class SessionCalendarAdapter:
         result = self.store.record_epoch(session_id, epoch_id, phase=phase, policy_revision=revision, outcome=outcome)
         if type(result) is not dict or result.get("status") != "RECORDED":
             raise CalendarUnavailable("HOLD")
+
+    def reconcile_pending(self,snapshot):
+        if not self.enabled or self.resource_lock is None:
+            return 'HOLD'
+        from .v8_calendar_reconcile import reconcile_booking
+        return reconcile_booking(self.store,self.provider,snapshot,resource_lock=self.resource_lock,clock=self.clock)
 
     def book(self, snapshot):
         if not self.enabled:
