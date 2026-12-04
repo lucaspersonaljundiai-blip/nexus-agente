@@ -76,3 +76,58 @@ def maybe_apply(env, *, log=print):
     if env.get(FLAG) != FLAG_VALUE or env.get('RENDER_SERVICE_ID') != WORKER:
         return 'SKIPPED'
     return apply(lambda: owner_connection(env), log=log)
+
+def schema_ready(connect):
+    """Read-only catalog preflight; works with the restricted receiver role."""
+    required = {
+        'v8_multi_unrouted_inbox': {'event_digest', 'clinic_id', 'sender_digest',
+            'phone_id', 'raw_body', 'signature', 'message_at', 'created_at'},
+        'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
+        'v8_intake_states': {'intake_id', 'sender_digest', 'expires_at'},
+        'v8_intake_inbox': {'intake_id', 'event_digest'},
+        'v8_session_sessions': {'session_id', 'phase'},
+    }
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT c.relname,a.attname FROM pg_catalog.pg_class c "
+                        "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
+                        "JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid "
+                        "WHERE n.nspname='nexus_v7_test' AND c.relkind IN ('r','p') "
+                        "AND a.attnum>0 AND NOT a.attisdropped")
+            found = {}
+            for table, column in cur.fetchall():
+                found.setdefault(table, set()).add(column)
+            if any(not cols <= found.get(table, set()) for table, cols in required.items()):
+                return False
+            cur.execute("SELECT has_table_privilege('nexus_v6_runtime',%s,'INSERT'),"
+                        "has_table_privilege('nexus_v6_runtime',%s,'SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
+                        "has_table_privilege('nexus_v6_runtime',%s,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
+                        (INBOX, INBOX, DONE))
+            return cur.fetchone() == (True, False, False)
+    finally:
+        conn.close()
+
+
+def require_schema(connect, *, log=print):
+    try:
+        if schema_ready(connect):
+            return
+        log('V8_STARTUP_SCHEMA_NOT_READY')
+    except Exception as error:
+        log('V8_STARTUP_SCHEMA_CHECK_FAILED_' + error_code(error))
+    raise SystemExit(1)
+
+
+def require_worker_startup(env, *, log=print):
+    """Never consume the queue after an unsuccessful requested migration."""
+    from .v6_private_pilot_runtime import WORKER, owner_connection
+    status = maybe_apply(env, log=log)
+    if status not in ('APPLIED', 'SKIPPED') or (env.get(FLAG) and status != 'APPLIED'):
+        log('V8_STARTUP_MIGRATION_BLOCKED')
+        raise SystemExit(1)
+    if env.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
+        if env.get('RENDER_SERVICE_ID') != WORKER:
+            log('V8_STARTUP_WORKER_ID_MISMATCH')
+            raise SystemExit(1)
+        require_schema(lambda: owner_connection(env), log=log)
