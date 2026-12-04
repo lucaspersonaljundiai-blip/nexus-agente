@@ -145,6 +145,9 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_expired_intake_review (
  PRIMARY KEY(intake_id,event_digest),
  FOREIGN KEY(intake_id,event_digest) REFERENCES nexus_v7_test.v8_intake_inbox(intake_id,event_digest)
 );
+ALTER TABLE nexus_v7_test.v8_expired_intake_review DROP CONSTRAINT IF EXISTS v8_expired_intake_review_reason_check;
+ALTER TABLE nexus_v7_test.v8_expired_intake_review ADD CONSTRAINT v8_expired_intake_review_reason_check
+ CHECK(reason IN ('INTAKE_EXPIRED','PROMOTED_INTAKE_UNCONSUMED'));
 REVOKE ALL ON nexus_v7_test.v8_attendance_review,nexus_v7_test.v8_expired_intake_review FROM PUBLIC,nexus_v6_runtime;
 
 COMMIT;
