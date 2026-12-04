@@ -4,7 +4,7 @@ Authorized by the owner (Lucas) in chat on 2026-12-03 as the only route that nei
 nor adds a service. Safety rails:
 - runs only when NEXUS_V8_APPLY_MIGRATION == 'v8_multi_unrouted' AND the process is the private worker;
 - executes only the reviewed file: its SHA-256 is pinned here, any other content is refused;
-- additive only (two new tables + an INSERT-only grant to the receiver); IF NOT EXISTS makes a rerun a no-op;
+- preserves signed history, upgrades the payload constraint and exact-replay arbiter, adds owner-only recovery;
 - verifies the final grants and logs fixed codes only (never SQL text, DSNs or exception text).
 Remove the environment variable after the first success: leaving it set is idempotent but reapplies the grant and opens an
 owner connection on every boot.
@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = '9279b6be2ffd2c971f026ea54acf004b448cfbf3926159da452a176fde7dfc75'
+MIGRATION_SHA256 = '98d473d862316d82cd4d11b1b0373ad1e18425ffe10d8f09eb9cbf7fa5d3c76f'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -56,7 +56,7 @@ def apply(connect, *, path=MIGRATION, log=print):
                             "AND has_table_privilege('nexus_v6_runtime',c.oid,p.name)")
                 granted = cur.fetchall()
                 cur.execute("SELECT count(*) FROM information_schema.role_table_grants "
-                            "WHERE table_schema='nexus_v7_test' AND table_name IN ('v8_multi_unrouted_inbox','v8_multi_unrouted_done') "
+                            "WHERE table_schema='nexus_v7_test' AND table_name IN ('v8_multi_unrouted_inbox','v8_multi_unrouted_done','v8_multi_unrouted_recovery') "
                             "AND grantee NOT IN (current_user,'nexus_v6_runtime') ")
                 other_grantees = cur.fetchone()[0]
             from nexus_integrado.nexus_adaptacao.v6_google_write_connection import v7_runtime_grants_allowed
@@ -81,8 +81,9 @@ def schema_ready(connect):
     """Read-only catalog preflight; works with the restricted receiver role."""
     required = {
         'v8_multi_unrouted_inbox': {'event_digest', 'clinic_id', 'sender_digest',
-            'phone_id', 'raw_body', 'signature', 'message_at', 'created_at'},
+            'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
+        'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state'},
         'v8_intake_states': {'intake_id', 'sender_digest', 'expires_at'},
         'v8_intake_inbox': {'intake_id', 'event_digest'},
         'v8_session_sessions': {'session_id', 'phase'},
@@ -102,9 +103,10 @@ def schema_ready(connect):
                 return False
             cur.execute("SELECT has_table_privilege('nexus_v6_runtime',%s,'INSERT'),"
                         "has_table_privilege('nexus_v6_runtime',%s,'SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
-                        "has_table_privilege('nexus_v6_runtime',%s,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
+                        "has_table_privilege('nexus_v6_runtime',%s,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
+                        "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_recovery','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
                         (INBOX, INBOX, DONE))
-            return cur.fetchone() == (True, False, False)
+            return cur.fetchone() == (True, False, False, False)
     finally:
         conn.close()
 
