@@ -370,3 +370,53 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
         with self.conn() as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchone(),(0,))
         print('V8_WAITLIST_COHORT unread=1 uncertain_priority=1 offers=0')
+
+
+    def test_waitlist_uncertain_priority_beyond_original_twenty_limit(self):
+        from scripts.v8_message_review import MessageReview
+        self.setup_cancelled()
+        extra=['551191112%04d' % index for index in range(1,20)]
+        # Every candidate uses the actual signed intake path. Restrict only
+        # the test worker's scheduler to the new attendance to avoid ticking
+        # all previously completed patients on every intake step.
+        original_lister=self.mw.lister
+        with patch.object(self.calendar,'availability',side_effect=lambda candidates:
+                dict(status='AVAILABLE',slots=[],checked_at=base.now().isoformat())):
+            for who in extra:
+                digest=base.sender_digest(digest_key=base.KEY,clinic_id=base.CLINIC,sender=who)
+                def current_items():
+                    ids={self.sid(who),self.intake.latest_for_sender(
+                        clinic_id=base.CLINIC,calendar_id=base.CALENDAR,sender_digest=digest)}
+                    return [item for item in original_lister() if item['id'] in ids]
+                with patch.object(self.mw,'lister',side_effect=current_items):
+                    self.wait(who)
+        scope=dict(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,phone_id=base.PHONE)
+        consumer=self.new_consumer()
+        consumer.review=MessageReview(self.sess,scope)
+        cohort=consumer._eligible('chg-waitlist')
+        self.assertEqual(len(cohort),21)
+        self.assertEqual(cohort[0],self.sid(B))
+        last=self.sid(extra[-1])
+        self.assertEqual(cohort[20],last)
+        item=dict(kind='SESSION',id=last)
+        with consumer.review.serialized(item) as acquired:
+            self.assertTrue(acquired)
+            self.assertIsNotNone(consumer.review.begin(item))
+        restarted=self.new_consumer()
+        restarted.review=MessageReview(self.sess,scope)
+        restarted.review.recover_orphans()
+        self.assertTrue(restarted.review.blocked(item))
+        before=list(self.transport.sent)
+        self.assertEqual(restarted.tick(),0)
+        self.assertEqual(self.transport.sent,before)
+        for who in [B,C,*extra]:
+            self.assertEqual(self.phase(who),'NEEDS_OFFER')
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchone(),(0,))
+            # Resolution is deliberately confined to this disposable fixture.
+            conn.execute("DELETE FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s",(last,))
+        self.assertEqual(restarted.tick(),1)
+        self.assertEqual(self.phase(B),'OFFERED')
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT session_id FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchall(),[(self.sid(B),)])
+        print('V8_WAITLIST_COHORT_21 last_review_blocks=1 offers_after_resolution=1')
