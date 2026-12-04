@@ -40,3 +40,19 @@ O número de teste está fixo em 8 módulos, em camadas independentes: receptor 
 Variáveis, receptor e worker: `NEXUS_V8_MULTI_PATIENT=YES`, `NEXUS_V8_PHONE_ID=<phone_number_id da Meta>`, `NEXUS_V8_PROFESSIONAL_SENDER=<número do profissional, diferente do paciente>`; no worker também `NEXUS_V8_FRESH_INTAKE_ENABLED=YES` e as flags já existentes. Sem `NEXUS_V8_MULTI_PATIENT` nada muda (V8 solo).
 Provado em `tests/test_v8_multi_e2e_pg.py`, contra Postgres local com o esquema V8: duas pacientes fictícias percorrem questionário, oferta, dois toques e reserva (com a verificação real de evidência), em horários distintos, sem mensagem cruzada e sem nenhuma ao número do profissional. A mensagem que abre o atendimento conta como a primeira dele (`opened_by_message_at`, no máximo 10 min de recuo, só em modo multi).
 Não provado/pendente: Google Calendar real (credencial e janela de escrita de produção), envio real pela Meta com número oficial, cancelar/remarcar/lembrete T−10 no modo multi, aviso LGPD (#296), carga com dez conversas simultâneas, e a renovação da política do Calendar (`v8_calendar_policy_renewal`) que ainda é solo.
+
+## Caixa de número novo (opção A, aprovada por Lucas em 03/12/2026)
+
+Em produção o receptor roda como `nexus_v6_runtime`, que só lê as tabelas de atendimento e só insere nas caixas de entrada
+de atendimentos já existentes. Abrir atendimento (INSERT em `v8_intake_states`/`v8_intake_events`, leitura com bloqueio) é negado.
+
+- **Receptor** (`open_new=False`): remetente sem atendimento ativo → a mensagem assinada é só ANEXADA a
+  `v8_multi_unrouted_inbox` (INSERT-only; sem SELECT/UPDATE/DELETE). Nenhum atendimento nasce no receptor.
+- **Worker** (dono, `UnroutedDrain`): reverifica a assinatura, ordena por horário da Meta, abre o atendimento e roteia a
+  mensagem; grava o desfecho em `v8_multi_unrouted_done` (OPENED/ROUTED/EXPIRED/CAPPED/DENIED). Mensagem com mais de 9 min
+  não abre atendimento (EXPIRED, sem retry); teto de novos atendimentos por 24 h: `NEXUS_V8_MULTI_DAILY_NEW_CAP` (padrão 50).
+- **Banco**: `migrations/v8_multi_unrouted.sql`, aplicada só pelo dono, ANTES de ligar o código novo. A trava de ACL exata
+  (`v7_runtime_grants_allowed`) aceita `INSERT` nessa tabela somente junto com o conjunto de intake.
+- **Verificação**: `tests/test_v8_multi_unrouted_pg.py` (papel restrito de verdade), `tools/ensaio_receptor.py` (gunicorn real,
+  TLS+SCRAM, mesmos nomes de banco/papel, 10 números novos) e TLA+ (`Enqueue`/`WorkerOpen`, invariante `QueueOnlyWithoutRoute`).
+- **Fora do escopo/pendente**: retenção/purga da caixa (job do dono), LGPD (#296), resposta 200 para recusas definitivas.

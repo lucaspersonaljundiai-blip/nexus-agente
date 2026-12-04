@@ -48,7 +48,7 @@ class MultiIngressPg(unittest.TestCase):
         base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
                     professional_sender=PRO, phone_id=PHONE)
         self.ing = V8MultiIngress(store=self.sess, intake_store=self.intake, base_binding=base,
-                                  app_secret=SECRET, digest_key=KEY)
+                                  app_secret=SECRET, digest_key=KEY, open_new=True)
 
     def tearDown(self):
         os.environ.pop('NEXUS_V8_MULTI_PATIENT', None)
@@ -63,7 +63,7 @@ class MultiIngressPg(unittest.TestCase):
             def pilot_identifiers(self, **kw):
                 return ('profissional-piloto', 'unidade-piloto')
         ing = V8MultiIngress(store=Store(self.conn, current_authority=lambda: True, enabled=True),
-            intake_store=self.intake, base_binding=base, app_secret=SECRET, digest_key=KEY)
+            intake_store=self.intake, base_binding=base, app_secret=SECRET, digest_key=KEY, open_new=True)
         a = '5511933330001'
         raw, sig = envelope(a, 'wamid.noenroll1')
         self.assertEqual(ing.receive(raw, sig), 'ENQUEUED')

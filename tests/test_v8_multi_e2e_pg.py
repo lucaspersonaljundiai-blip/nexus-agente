@@ -123,7 +123,7 @@ class MultiPatientEndToEnd(unittest.TestCase):
         base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
                     professional_sender=PRO, phone_id=PHONE)
         self.ing = V8MultiIngress(store=self.sess, intake_store=self.intake, base_binding=base,
-                                  app_secret=SECRET, digest_key=KEY)
+                                  app_secret=SECRET, digest_key=KEY, open_new=True)
         self.transport, self.calendar, self.image = Transport(), Calendar(self.sess), Image()
         self.n = 0
 
