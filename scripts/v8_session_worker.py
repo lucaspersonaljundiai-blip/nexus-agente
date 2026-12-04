@@ -313,6 +313,10 @@ class SessionCoordinator:
                     # even after its original revision. Do not consume newer
                     # patient actions or begin Calendar work around that hold.
                     return blocked
+            if current.get('phase')=='HOLD' and callable(getattr(self.calendar,'reconcile_pending',None)):
+                if self.calendar.reconcile_pending(current)=='RECONCILED':
+                    self._send(self.snapshot(),'confirmed')
+                    return 'BOOKED'
             result = self._tick_locked()
             self._reply_status()
             return result
