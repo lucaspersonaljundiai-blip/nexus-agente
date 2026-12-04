@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = '98d473d862316d82cd4d11b1b0373ad1e18425ffe10d8f09eb9cbf7fa5d3c76f'
+MIGRATION_SHA256 = 'f5b80aa58e3a3be8e22f8a21fa892b2fa0b7608b49b6ba8e8ce9cbf450fce7c1'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -56,11 +56,11 @@ def apply(connect, *, path=MIGRATION, log=print):
                             "AND has_table_privilege('nexus_v6_runtime',c.oid,p.name)")
                 granted = cur.fetchall()
                 cur.execute("SELECT count(*) FROM information_schema.role_table_grants "
-                            "WHERE table_schema='nexus_v7_test' AND table_name IN ('v8_multi_unrouted_inbox','v8_multi_unrouted_done','v8_multi_unrouted_recovery') "
+                            "WHERE table_schema='nexus_v7_test' AND table_name IN ('v8_multi_unrouted_inbox','v8_multi_unrouted_done','v8_multi_unrouted_recovery','v8_multi_unrouted_receipts') "
                             "AND grantee NOT IN (current_user,'nexus_v6_runtime') ")
                 other_grantees = cur.fetchone()[0]
             from nexus_integrado.nexus_adaptacao.v6_google_write_connection import v7_runtime_grants_allowed
-            if (not v7_runtime_grants_allowed(granted) or ('v8_multi_unrouted_inbox', 'INSERT') not in set(granted)
+            if (not v7_runtime_grants_allowed(granted) or not {('v8_multi_unrouted_inbox', 'INSERT'), ('v8_multi_unrouted_receipts','INSERT')} <= set(granted)
                     or other_grantees != 0):
                 conn.rollback(); log('V8_MIGRATION_GRANTS_UNEXPECTED'); return 'GRANTS_UNEXPECTED'
             conn.commit()
@@ -83,6 +83,7 @@ def schema_ready(connect):
         'v8_multi_unrouted_inbox': {'event_digest', 'clinic_id', 'sender_digest',
             'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
+        'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
         'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state'},
         'v8_intake_states': {'intake_id', 'sender_digest', 'expires_at'},
         'v8_intake_inbox': {'intake_id', 'event_digest'},
@@ -104,9 +105,11 @@ def schema_ready(connect):
             cur.execute("SELECT has_table_privilege('nexus_v6_runtime',%s,'INSERT'),"
                         "has_table_privilege('nexus_v6_runtime',%s,'SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
                         "has_table_privilege('nexus_v6_runtime',%s,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
-                        "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_recovery','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
+                        "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_recovery','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
+                        "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_receipts','INSERT'),"
+                        "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_receipts','SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
                         (INBOX, INBOX, DONE))
-            return cur.fetchone() == (True, False, False, False)
+            return cur.fetchone() == (True, False, False, False, True, False)
     finally:
         conn.close()
 
