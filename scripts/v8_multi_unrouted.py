@@ -43,6 +43,7 @@ class UnroutedDrain:
         self.priority_handler=priority_handler
         self.stop_requested = stop_requested
         self.next_archive = None
+        self.reconcile_cursor = None
         self.lock_id = 'unrouted-' + hashlib.sha256((clinic_id+'\\0'+phone_id).encode()).hexdigest()
 
     def _pending(self):
@@ -139,23 +140,30 @@ class UnroutedDrain:
             return closed
 
     def reconcile_dlq_receipts(self):
-        """Recover only a proven already-routed receipt, never replay effects.
+        """Check bounded rotating batches; never replay external effects.
 
-        The old DENIED result remains historical; recovery state is separate.
-        No expired authorization, outbound notice, or provider write is renewed.
+        An unresolved first batch must not starve later recoverable receipts.
+        Cursor is local to this drain instance; after restart the scan starts
+        from the beginning. No record is deleted or marked recovered on a miss.
         """
         with self.store.owner_transaction() as cur:
-            cur.execute("SELECT r.event_digest,u.raw_body,u.signature,u.sender_digest,r.reason "
-                        "FROM nexus_v7_test.v8_multi_unrouted_recovery r "
-                        "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) "
-                        "WHERE r.state='DEAD_LETTER' AND r.reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED') "
-                        "AND u.clinic_id=%s AND u.phone_id=%s AND u.archived_at IS NULL "
-                        "ORDER BY r.updated_at,r.event_digest LIMIT %s",
-                        (self.clinic_id,self.phone_id,self.batch))
+            sql=("SELECT r.event_digest,u.raw_body,u.signature,u.sender_digest,r.reason,r.updated_at "
+                 "FROM nexus_v7_test.v8_multi_unrouted_recovery r "
+                 "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) "
+                 "WHERE r.state='DEAD_LETTER' AND r.reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED') "
+                 "AND u.clinic_id=%s AND u.phone_id=%s AND u.archived_at IS NULL ")
+            args=(self.clinic_id,self.phone_id)
+            if self.reconcile_cursor is not None:
+                sql+="AND (r.updated_at,r.event_digest)>(%s,%s) "
+                args+=self.reconcile_cursor
+            cur.execute(sql+"ORDER BY r.updated_at,r.event_digest LIMIT %s",(*args,self.batch))
             rows=cur.fetchall()
+        if not rows:
+            self.reconcile_cursor=None
+            return 0
         from .v8_message_history import routed_receipt
         count=0
-        for digest,raw,signature,sender_hash,reason in rows:
+        for digest,raw,signature,sender_hash,reason,updated in rows:
             if self.stop_requested():
                 break
             with self.store.owner_transaction() as cur:
@@ -167,9 +175,11 @@ class UnroutedDrain:
                                 "retry_at=NULL,updated_at=clock_timestamp() WHERE event_digest=%s AND state='DEAD_LETTER' "
                                 "AND reason IN ('ROUTING_UNKNOWN','ROUTING_FAILED')",(digest,))
                     count+=cur.rowcount
+                    self.reconcile_cursor=(updated,digest)
                     continue
             if previous['status']=='NOT_FOUND' and reason=='ROUTING_FAILED':
                 count+=self._recover_empty_intake(digest,bytes(raw),signature,sender_hash)
+            self.reconcile_cursor=(updated,digest)
         if count:
             _log('V8_DLQ_RECEIPTS_RECONCILED_'+str(count))
         return count
