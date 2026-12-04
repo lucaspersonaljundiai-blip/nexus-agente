@@ -37,11 +37,13 @@ class SessionHalted(RuntimeError):
     """A categorical result only; no provider details or automatic retry."""
 
 
-def accepted_send_ack(store, attendance_id, claimed, outcome, recorded):
+def accepted_send_ack(store, attendance_id, claimed, outcome, recorded, *, finish=None):
     """Resolve lost local COMMIT acknowledgement by reading the exact receipt.
 
     A provider timeout, missing receipt, mismatched provider ID or changed
-    immutable message is never authorization to send again. No writes here.
+    immutable message is never authorization to send again. If the exact
+    provider success response is still in memory, one local idempotent
+    receipt-only completion is permitted under the attendance leader lock.
     """
     if outcome.state != 'ACCEPTED':
         return False
@@ -58,11 +60,23 @@ def accepted_send_ack(store, attendance_id, claimed, outcome, recorded):
         return False
     after=messages[0]
     fields=('message_key','payload_sha256','payload','actions','context_sha256','expires_at','attempted_at')
-    return (after.get('state')=='ACCEPTED' and isinstance(outcome.provider_id,str)
-            and after.get('provider_id')==outcome.provider_id
-            and before.get('attempted_at') is not None
-            and all(k in before and k in after and before[k]==after[k] for k in fields)
-            and after.get('completed_at') is not None)
+    if (not isinstance(outcome.provider_id,str)
+            or before.get('attempted_at') is None
+            or not all(k in before and k in after and before[k]==after[k] for k in fields)):
+        return False
+    if after.get('state')=='ACCEPTED':
+        return after.get('provider_id')==outcome.provider_id and after.get('completed_at') is not None
+    if (recorded.get('status')=='COMMIT_UNKNOWN_NO_RETRY' and callable(finish)
+            and after.get('state')=='ATTEMPTED' and after.get('provider_id') is None
+            and after.get('completed_at') is None):
+        # The original exact provider receipt is still held by the caller.
+        # Repeat only the CAS of that receipt, never the provider operation.
+        result=finish(attendance_id,before['message_key'],outcome='ACCEPTED',provider_id=outcome.provider_id)
+        if result.get('status') not in ('RECORDED','ALREADY_RECORDED','COMMIT_UNKNOWN_NO_RETRY'):
+            return False
+        return accepted_send_ack(store,attendance_id,claimed,outcome,
+                                 {'status':'COMMIT_UNKNOWN_NO_RETRY'})
+    return False
 
 
 def authorize_booking(store, expected, request, *, app_secret, digest_key, now):
@@ -304,7 +318,7 @@ class SessionCoordinator:
         outcome = self.transport.send_session_once(plan['payload'], **send_args)
         recorded = self.store.record_send(self.session_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
-        if not accepted_send_ack(self.store,self.session_id,claimed,outcome,recorded):
+        if not accepted_send_ack(self.store,self.session_id,claimed,outcome,recorded,finish=self.store.record_send):
             raise SessionHalted('MESSAGE_RESULT_REQUIRES_REVIEW')
         return 'SENT'
 
