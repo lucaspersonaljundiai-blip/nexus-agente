@@ -85,9 +85,16 @@ def schema_ready(connect):
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
         'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
         'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state','attempt_count'},
-        'v8_intake_states': {'intake_id', 'sender_digest', 'expires_at'},
-        'v8_intake_inbox': {'intake_id', 'event_digest'},
-        'v8_session_sessions': {'session_id', 'phase'},
+        'v8_intake_states': {'intake_id','clinic_id','calendar_id','sender_digest','binding_json','expires_at','protocol_version','revision','state_json'},
+        'v8_intake_inbox': {'intake_id','event_digest','raw','raw_sha256','signature'},
+        'v8_intake_events': {'intake_id','event_ref','inbox_event_digest','data_json'},
+        'v8_intake_outbox': {'intake_id','message_key','state','provider_id'},
+        'v8_session_sessions': {'session_id','clinic_id','calendar_id','sender_digest','binding_json','phase','revision','state_json','fresh_intake_id'},
+        'v8_session_inbox': {'session_id','event_digest','raw','raw_sha256','signature'},
+        'v8_session_events': {'session_id','event_ref','event_kind','inbox_event_digest','data_json'},
+        'v8_session_outbox': {'session_id','message_key','state','provider_id'},
+        'v8_session_booking_claims': {'session_id','run_id','operation_ref','status','event_id','verified_at'},
+        'v8_session_epochs': {'session_id','epoch_id','purpose','phase','config_json','policy_revision','outcome_json'},
     }
     conn = connect()
     try:
@@ -101,6 +108,28 @@ def schema_ready(connect):
             for table, column in cur.fetchall():
                 found.setdefault(table, set()).add(column)
             if any(not cols <= found.get(table, set()) for table, cols in required.items()):
+                return False
+            # The presence of tables alone does not prove the reviewed
+            # migration revision. Require its validated constraints, enabled
+            # fingerprint trigger and the immutable signed-history triggers.
+            cur.execute("SELECT conname,pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                        "WHERE conrelid='nexus_v7_test.v8_multi_unrouted_inbox'::regclass AND convalidated")
+            constraints=dict(cur.fetchall())
+            if ('32768' not in constraints.get('v8_multi_unrouted_inbox_raw_body_check','')
+                    or 'archived_at' not in constraints.get('v8_multi_unrouted_archive_guard','')):
+                return False
+            cur.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_constraint "
+                        "WHERE conrelid='nexus_v7_test.v8_multi_unrouted_receipts'::regclass "
+                        "AND confrelid='nexus_v7_test.v8_multi_unrouted_inbox'::regclass "
+                        "AND contype='f' AND convalidated AND condeferrable AND condeferred "
+                        "AND pg_get_constraintdef(oid) LIKE 'FOREIGN KEY (event_digest, raw_sha256)%')")
+            if cur.fetchone() != (True,):
+                return False
+            cur.execute("SELECT t.tgname FROM pg_catalog.pg_trigger t "
+                        "JOIN pg_catalog.pg_class c ON c.oid=t.tgrelid "
+                        "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
+                        "WHERE n.nspname='nexus_v7_test' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')")
+            if not {'v8_multi_unrouted_fingerprint','v8_intake_inbox_immutable','v8_session_inbox_immutable'} <= {r[0] for r in cur.fetchall()}:
                 return False
             cur.execute("SELECT has_table_privilege('nexus_v6_runtime',%s,'INSERT'),"
                         "has_table_privilege('nexus_v6_runtime',%s,'SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
