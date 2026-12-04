@@ -17,12 +17,16 @@ jobs:
           python-version: '3.12'
       - name: Resolve in a clean Linux Python 3.12 environment
         run: |
-          python -m pip install 'pip-tools==7.5.2' 'pip-audit==2.9.0'
+          python -m pip install 'pip==26.2.2'
+          python -m pip install 'pip-tools==7.7.0' 'pip-audit==2.9.0'
           mkdir -p evidence
           pip-compile --resolver=backtracking --generate-hashes --strip-extras --allow-unsafe --output-file=evidence/runtime-linux-py312.lock nexus_integrado/requirements-hosted-demo.txt
       - name: Verify locked runtime and audit exact versions
         run: |
-          python -m pip download --require-hashes -r evidence/runtime-linux-py312.lock -d "$RUNNER_TEMP/runtime-wheels"
+          python -m pip download --only-binary=:all: --require-hashes -r evidence/runtime-linux-py312.lock -d "$RUNNER_TEMP/runtime-wheels"
+          python -m venv "$RUNNER_TEMP/runtime-check"
+          "$RUNNER_TEMP/runtime-check/bin/python" -m pip install --no-index --find-links "$RUNNER_TEMP/runtime-wheels" --require-hashes -r evidence/runtime-linux-py312.lock
+          "$RUNNER_TEMP/runtime-check/bin/python" -m pip check
           python -m pip_audit --strict --require-hashes -r evidence/runtime-linux-py312.lock --format json --output evidence/locked-runtime-audit.json
       - name: Preserve candidate lock and vulnerability report
         if: always()
@@ -42,8 +46,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
+          cache: false
       - name: Install secret scanner
-        run: go install github.com/gitleaks/gitleaks/v8@v8.24.3
+        run: go install github.com/zricethezav/gitleaks/v8@v8.24.3
       - name: Scan reachable commit history without disclosing matches
         shell: bash
         run: |
@@ -89,7 +94,7 @@ jobs:
         run: python -m pip install 'semgrep==1.128.0'
       - name: Run local analysis with telemetry disabled
         run: |
-          semgrep scan --config=auto --metrics=off --disable-version-check --json --output="$RUNNER_TEMP/semgrep-private.json" . >"$RUNNER_TEMP/semgrep-log" 2>&1
+          semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$RUNNER_TEMP/semgrep-private.json" . >"$RUNNER_TEMP/semgrep-log" 2>&1
       - name: Report sanitized counts and gate errors
         run: |
           python - <<'PY'
