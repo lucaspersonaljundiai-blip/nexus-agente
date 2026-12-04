@@ -167,7 +167,7 @@ class SlotWaitlist:
                         review.finish(item,attempt)
                     return result
 
-    def _eligible(self,change_id):
+    def _eligible(self,change_id,*,include_pending=False):
         # Keep held patients in the ranked cohort: filtering them out can
         # bypass FIFO or an uncertain clinical-priority update.
         with self.store.owner_transaction() as cur:
@@ -186,13 +186,13 @@ class SlotWaitlist:
                         "AND COALESCE(s.state_json->>'initial_query_only','false')<>'true' "
                         "AND (s.state_json->>'last_user_at')::timestamptz>clock_timestamp()-interval '24 hours' "
                         "AND s.expires_at>clock_timestamp()+interval '5 minutes' "
-                        "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i WHERE i.session_id=s.session_id "
+                        "AND (%s OR NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i WHERE i.session_id=s.session_id "
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e WHERE e.session_id=i.session_id "
-                        "AND e.inbox_event_digest=i.event_digest)) "
+                        "AND e.inbox_event_digest=i.event_digest))) "
                         "ORDER BY CASE WHEN priority.expires_at>clock_timestamp() THEN priority.urgency_level ELSE 1 END DESC,"
-                        "s.confirmed_at,s.session_id LIMIT 20",
+                        "s.confirmed_at,s.session_id",
                         (change_id,*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
-                         self.phone_id,self.professional_sender,PROTECTED_SESSION))
+                         self.phone_id,self.professional_sender,PROTECTED_SESSION,include_pending))
             ids=[r[0] for r in cur.fetchall()]
         return ids
 
@@ -222,7 +222,7 @@ class SlotWaitlist:
                             # promotion to urgent priority. Freeze this cohort
                             # until durable attempts/reviews have been resolved.
                             if review is not None and any(review.blocked(dict(kind='SESSION',id=candidate))
-                                                          for candidate in ranked):
+                                                          for candidate in self._eligible(change_id,include_pending=True)):
                                 break
                             slot=dict(slot_id=event['original_slot_id'],start=instant(event['starts_at']).isoformat(),
                                       end=instant(event['ends_at']).isoformat())

@@ -342,3 +342,31 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
         self.assertEqual(self.phase(C),'OFFERED')
         self.assertEqual(self.phase(B),'NEEDS_OFFER')
         print('V8_WAITLIST_URGENT_REVIEW no_bypass=1 resolved_priority=1')
+
+    def test_waitlist_pending_input_cannot_hide_uncertain_priority(self):
+        from scripts.v8_message_review import MessageReview
+        self.setup_cancelled()
+        consumer=self.new_consumer()
+        scope=dict(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,phone_id=base.PHONE)
+        consumer.review=MessageReview(self.sess,scope)
+        sb,sc=self.sid(B),self.sid(C)
+        self.assertEqual(consumer._eligible('chg-waitlist'),[sb,sc])
+        self.say(C,'preciso de ajuda')
+        self.assertEqual(consumer._eligible('chg-waitlist'),[sb])
+        self.assertEqual(consumer._eligible('chg-waitlist',include_pending=True),[sb,sc])
+        item=dict(kind='SESSION',id=sc)
+        with consumer.review.serialized(item) as acquired:
+            self.assertTrue(acquired)
+            self.assertIsNotNone(consumer.review.begin(item))
+        restarted=self.new_consumer()
+        restarted.review=MessageReview(self.sess,scope)
+        restarted.review.recover_orphans()
+        self.assertTrue(restarted.review.blocked(item))
+        before=list(self.transport.sent)
+        self.assertEqual(restarted.tick(),0)
+        self.assertEqual(self.phase(B),'NEEDS_OFFER')
+        self.assertEqual(self.phase(C),'NEEDS_OFFER')
+        self.assertEqual(self.transport.sent,before)
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchone(),(0,))
+        print('V8_WAITLIST_COHORT unread=1 uncertain_priority=1 offers=0')
