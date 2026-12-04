@@ -16,6 +16,7 @@ class ApplyPg(unittest.TestCase):
         self.psycopg = psycopg
         with psycopg.connect(DSN, autocommit=True) as c:
             self.assertEqual(c.execute('SELECT current_database()').fetchone(), ('v7_disposable',))
+            c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_receipts')
             c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_recovery')
             c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_done')
             c.execute('DROP TABLE IF EXISTS nexus_v7_test.v8_multi_unrouted_inbox')
