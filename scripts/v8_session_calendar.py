@@ -426,12 +426,24 @@ class SessionCalendarAdapter:
         self.slot_waitlist = None
 
     def availability(self, candidates, *, session=None):
+        return self._availability(candidates,session=session)
+
+    def availability_for_waitlist(self,candidates):
+        """Read-only path for the ranked dispatcher, never a write admission."""
+        return self._availability(candidates,dispatch_read=True)
+
+    def _availability(self,candidates,*,session=None,dispatch_read=False):
         if not self.enabled:
             return {"status": "DISABLED", "slots": []}
         try:
             result = self.provider.availability(_slots(candidates))
             if self.slot_waitlist is not None and result.get('status')=='AVAILABLE':
-                result = dict(result, slots=[slot for slot in result['slots'] if self.slot_waitlist.permits(slot,session=session)])
+                if dispatch_read:
+                    result = dict(result, slots=[slot for slot in result['slots']
+                        if self.slot_waitlist.permits(slot,session=session,_dispatch_read=True)])
+                else:
+                    result = dict(result, slots=[slot for slot in result['slots']
+                        if self.slot_waitlist.permits(slot,session=session)])
             return result
         except CalendarUnavailable as exc:
             return {"status": exc.status, "slots": []}
