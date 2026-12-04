@@ -84,6 +84,7 @@ def schema_ready(connect):
             'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at','archived_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
         'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
+        'v8_attendance_attempt': {'attendance_id','kind','clinic_id','calendar_id','phone_id','attempt_id','created_at'},
         'v8_attendance_review': {'attendance_id','kind','clinic_id','calendar_id','phone_id','failure_code','created_at'},
         'v8_expired_intake_review': {'intake_id','event_digest','reason','created_at'},
         'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state','attempt_count'},
@@ -150,7 +151,8 @@ def schema_ready(connect):
             if cur.fetchone() != (True, False, False, False, True, False):
                 return False
             cur.execute("SELECT NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') "
-                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_expired_intake_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")
+                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_expired_intake_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') "
+                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_attempt','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")
             if cur.fetchone()!=(True,):
                 return False
             cur.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_constraint WHERE "
