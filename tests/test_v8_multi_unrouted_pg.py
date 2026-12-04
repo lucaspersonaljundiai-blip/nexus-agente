@@ -1176,5 +1176,72 @@ worker.tick()
         self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
 
 
+    def test_finish_failure_before_commit_preserves_review_without_replay(self):
+        from types import SimpleNamespace
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330399'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.finish.before')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        calls=[]
+        failure=self.psycopg.OperationalError('synthetic failure before finish commit')
+        class BeforeCommit(MessageReview):
+            def finish(self,item,token):
+                raise failure
+        def effect():
+            calls.append('effect')
+            return 'WAIT_NO_ATTENDANCE'
+        worker=MultiWorker(lister=lambda:[item],factory=lambda _:SimpleNamespace(tick=effect),
+            clock=None,review=BeforeCommit(self.ostore,scope))
+        self.assertEqual(worker.tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertEqual(worker.halted,set())
+        self.assertEqual(worker.pending_reviews,{})
+        self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_attempt'),[(iid,)])
+        restarted=MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('provider replay'),
+            clock=None,review=MessageReview(self.ostore,scope))
+        self.assertEqual(restarted.tick(),'WAIT_NO_ATTENDANCE')
+        self.assertEqual(self.rows('SELECT attendance_id,failure_code FROM nexus_v7_test.v8_attendance_review'),
+                         [(iid,'INTERRUPTED_ATTEMPT')])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+        self.assertEqual(calls,['effect'])
+
+    def test_finish_ack_loss_after_commit_does_not_create_false_review(self):
+        from types import SimpleNamespace
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330400'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.finish.after')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        calls=[]
+        failure=self.psycopg.OperationalError('synthetic lost finish acknowledgment')
+        class AfterCommit(MessageReview):
+            def finish(self,item,token):
+                super().finish(item,token)
+                raise failure
+        def effect():
+            calls.append('effect')
+            return 'WAIT_NO_ATTENDANCE'
+        worker=MultiWorker(lister=lambda:[item],factory=lambda _:SimpleNamespace(tick=effect),
+            clock=None,review=AfterCommit(self.ostore,scope))
+        self.assertEqual(worker.tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertEqual(worker.halted,set())
+        self.assertEqual(worker.pending_reviews,{})
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+        review=MessageReview(self.ostore,scope)
+        review.recover_orphans()
+        self.assertFalse(review.blocked(item))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_review'),[(0,)])
+        # Only the attendance journal is under test. Provider replay safety
+        # when the lister still returns this attendance requires separate
+        # effect-specific journal tests.
+        self.assertEqual(calls,['effect'])
+
+
 if __name__ == '__main__':
     unittest.main()
