@@ -155,6 +155,22 @@ jobs:
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
+      - name: Mandatory native migration, historical origin, calendar and worker regression
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -s tests/test_v8_apply_native_workflows.py tests/test_v8_booking_origin.py tests/test_v8_booking_calendar.py tests/test_v8_native_worker_integration.py --junitxml=v8-native-regressions.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('v8-native-regressions.xml').getroot()
+          cases = list(root.iter('testcase'))
+          required = {'tests.test_v8_apply_native_workflows', 'tests.test_v8_booking_origin',
+                      'tests.test_v8_booking_calendar', 'tests.test_v8_native_worker_integration'}
+          seen = {c.attrib['classname'].rsplit('.', 1)[0] for c in cases}
+          assert required <= seen, 'mandatory native test module missing'
+          assert not list(root.iter('skipped')), 'mandatory native suite contained skipped tests'
+          PY
       - name: Crash and recover disposable PostgreSQL container (real HTTP ACK contract)
         shell: bash
         env:
@@ -227,5 +243,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: v8-infrastructure-test-results
-          path: v8-infra-results.xml
+          path: |
+            v8-infra-results.xml
+            v8-native-regressions.xml
           if-no-files-found: warn
