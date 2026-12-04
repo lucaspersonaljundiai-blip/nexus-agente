@@ -165,6 +165,13 @@ class V8MultiIngress:
             store = self.intake if route['kind'] == 'INTAKE' else self.store
             return store.enqueue_raw(route['id'], raw=raw, signature=signature,
                                      event_digest=event['event_digest'],history_scope=self.history_scope(digest))['status']
+        if self.open_new:
+            # Check before opening an attendance. The insertion transaction
+            # checks again under the global event lock.
+            mailbox=self.store.mailbox_replay_status(raw=raw,event_digest=event['event_digest'],
+                                                     **self.history_scope(digest))
+            if mailbox=='CONFLICT':
+                return 'CONFLICT'
         from .v8_priority_command import parse_priority
         priority,parsed=parse_priority(raw)
         if priority:
