@@ -40,6 +40,7 @@ class UnroutedDrain:
         self.cap, self.batch = daily_cap, batch
         self.notify = notify
         self.stop_requested = stop_requested
+        self.next_archive = None
         self.lock_id = 'unrouted-' + hashlib.sha256((clinic_id+'\\0'+phone_id).encode()).hexdigest()
 
     def _pending(self):
@@ -100,7 +101,37 @@ class UnroutedDrain:
             closed = self._drain_locked()
             if self.notify is not None and not self.stop_requested():
                 self._notify_recovery()
+            if not self.stop_requested() and (self.next_archive is None or self.clock() >= self.next_archive):
+                archived = self.archive_verified_copies()
+                if archived < self.batch:
+                    self.next_archive = self.clock() + timedelta(days=1)
+                if archived:
+                    _log('V8_UNROUTED_ARCHIVED_' + str(archived))
             return closed
+
+    def archive_verified_copies(self):
+        """Prune redundant first-message bytes after 90 days, never the proof.
+        Keep the original signed immutable intake envelope, event digest,
+        content hash, durable receipt and terminal outcome. Pending, refused
+        and DLQ messages are deliberately excluded.
+        """
+        with self.store.owner_transaction() as cur:
+            cur.execute("WITH eligible AS (SELECT u.event_digest FROM nexus_v7_test.v8_multi_unrouted_inbox u "
+                        "JOIN nexus_v7_test.v8_multi_unrouted_done d USING(event_digest) "
+                        "JOIN nexus_v7_test.v8_intake_inbox i ON i.intake_id=d.intake_id AND i.event_digest=u.event_digest "
+                        "JOIN nexus_v7_test.v8_intake_states t ON t.intake_id=i.intake_id "
+                        "WHERE u.clinic_id=%s AND u.phone_id=%s AND u.archived_at IS NULL "
+                        "AND d.outcome IN ('OPENED','ROUTED') AND d.done_at<clock_timestamp()-interval '90 days' "
+                        "AND u.message_at<clock_timestamp()-interval '90 days' "
+                        "AND u.created_at<clock_timestamp()-interval '90 days' "
+                        "AND t.clinic_id=u.clinic_id AND t.sender_digest=u.sender_digest "
+                        "AND t.binding_json->>'phone_id'=u.phone_id "
+                        "AND i.raw=u.raw_body AND i.signature=u.signature "
+                        "ORDER BY d.done_at,u.event_digest LIMIT %s FOR UPDATE OF u SKIP LOCKED) "
+                        "UPDATE nexus_v7_test.v8_multi_unrouted_inbox u SET raw_body=NULL,signature=NULL,archived_at=clock_timestamp() "
+                        "FROM eligible WHERE u.event_digest=eligible.event_digest",
+                        (self.clinic_id,self.phone_id,self.batch))
+            return cur.rowcount
 
     def _drain_locked(self):
         """Process the pending batch; returns the number of rows closed."""
