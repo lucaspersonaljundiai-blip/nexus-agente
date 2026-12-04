@@ -6,7 +6,8 @@ nor adds a service. Safety rails:
 - executes only the reviewed file: its SHA-256 is pinned here, any other content is refused;
 - additive only (two new tables + an INSERT-only grant to the receiver); IF NOT EXISTS makes a rerun a no-op;
 - verifies the final grants and logs fixed codes only (never SQL text, DSNs or exception text).
-Remove the environment variable after the first success; leaving it set is harmless (idempotent).
+Remove the environment variable after the first success: leaving it set is idempotent but reapplies the grant and opens an
+owner connection on every boot.
 """
 import hashlib
 from pathlib import Path
@@ -42,13 +43,25 @@ def apply(connect, *, path=MIGRATION, log=print):
         conn = connect()
         try:
             with conn.cursor() as cur:
+                cur.execute('SELECT pg_advisory_xact_lock(hashtextextended(%s,0))', ('v8-apply-multi-unrouted',))
                 cur.execute(_statements(raw))
-                cur.execute("SELECT has_table_privilege('nexus_v6_runtime', %s, 'INSERT'),"
-                            " has_table_privilege('nexus_v6_runtime', %s, 'SELECT'),"
-                            " has_table_privilege('nexus_v6_runtime', %s, 'INSERT'),"
-                            " has_table_privilege('nexus_v6_runtime', %s, 'SELECT')", (INBOX, INBOX, DONE, DONE))
-                insert_inbox, select_inbox, insert_done, select_done = cur.fetchone()
-            if not (insert_inbox is True and select_inbox is False and insert_done is False and select_done is False):
+                # reproduce, inside the same transaction and before COMMIT, the exact check the receiver runs at
+                # connect time (v6_google_write_connection), for the receiver role: if the gate would refuse the
+                # resulting ACL, the receiver would go dark, so we roll back instead of committing
+                cur.execute("SELECT c.relname, p.name FROM pg_class c "
+                            "CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE',"
+                            "'REFERENCES','TRIGGER']) AS p(name) "
+                            "WHERE c.relnamespace='nexus_v7_test'::regnamespace "
+                            "AND c.relkind IN ('r','p','v','m','f') "
+                            "AND has_table_privilege('nexus_v6_runtime',c.oid,p.name)")
+                granted = cur.fetchall()
+                cur.execute("SELECT count(*) FROM information_schema.role_table_grants "
+                            "WHERE table_schema='nexus_v7_test' AND table_name IN ('v8_multi_unrouted_inbox','v8_multi_unrouted_done') "
+                            "AND grantee NOT IN (current_user,'nexus_v6_runtime') ")
+                other_grantees = cur.fetchone()[0]
+            from nexus_integrado.nexus_adaptacao.v6_google_write_connection import v7_runtime_grants_allowed
+            if (not v7_runtime_grants_allowed(granted) or ('v8_multi_unrouted_inbox', 'INSERT') not in set(granted)
+                    or other_grantees != 0):
                 conn.rollback(); log('V8_MIGRATION_GRANTS_UNEXPECTED'); return 'GRANTS_UNEXPECTED'
             conn.commit()
         finally:
