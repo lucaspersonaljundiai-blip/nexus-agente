@@ -190,6 +190,30 @@ class WorkerTest(unittest.TestCase):
         self.worker.tick()
         self.assertNotIn('Desculpe pela interrupção', self.transport.calls[-1][1]['interactive']['body']['text'])
 
+    def test_calendar_recovery_after_170_minutes_and_restarts(self):
+        self.add(text='continuar')
+        answers = deepcopy(self.store.view['answers'])
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(self.worker.tick(), 'ACCESS_RENEWAL_REQUIRED')
+        # Reproduce the observed pilot interruption, including worker restarts.
+        for _ in range(170):
+            self.clock.advance(minutes=1)
+            self.assertEqual(self.new_worker().tick(), 'ACCESS_RENEWAL_REQUIRED')
+            self.assertEqual(self.store.view['answers'], answers)
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume'])
+        self.assertEqual(self.calendar.books, [])
+        self.calendar.availability = available
+        self.clock.advance(minutes=1)
+        self.assertEqual(self.new_worker().tick(), 'OFFERED')
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume', 'offer'])
+        self.assertIn('Consegui consultar a agenda novamente',
+                      self.transport.calls[-1][1]['interactive']['body']['text'])
+        self.assertEqual(self.store.view['answers'], answers)
+        self.assertEqual(self.calendar.books, [])
+        self.new_worker().tick()
+        self.assertEqual(len(self.transport.calls), 2)
+
     def test_expired_session_does_not_send_recovery_offer(self):
         self.add(text='continuar')
         available = self.calendar.availability
