@@ -114,7 +114,9 @@ jobs:
                       'test_404_permission_error_is_journaled_and_keeps_slot_held',
                       'test_404_verified_calendar_access_does_not_release_ambiguous_post',
                       'test_routed_receipt_prevents_redelivery_to_a_new_attendance_and_scope_collision',
-                      'test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects'}
+                      'test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects',
+                      'test_pending_mailbox_receipt_cannot_be_bypassed_by_later_direct_route',
+                      'test_concurrent_mailbox_and_direct_route_commit_exactly_one_destination'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
