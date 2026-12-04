@@ -1,0 +1,83 @@
+"""Signed contextual text must never confirm an unrelated pending answer."""
+from copy import deepcopy
+from datetime import timedelta
+import hashlib
+import hmac
+
+import pytest
+
+from scripts.v8_intake_worker import apply_input
+from scripts.v8_intake_store import _transition, _Denied
+from scripts.v8_contextual_text import classify_text
+from tests.test_v8_intake_mode import versioned, inspect_v2
+from tests.test_v8_intake_protocol import KEY, NOW, SECRET, message, raw_envelope, plan, receipt, reply
+
+
+def consume(value, item, *, contextual=True, messages=(), bad=False):
+    raw = raw_envelope(item)
+    event = inspect_v2(item)
+    signature = "sha256=" + ("0" * 64 if bad else hmac.new(SECRET, raw, hashlib.sha256).hexdigest())
+    row = dict(raw=raw, signature=signature, event_digest=event["event_digest"])
+    state, label = apply_input(value, row, messages, app_secret=SECRET, digest_key=KEY,
+                               now=NOW, contextual=contextual)
+    return state, label, event
+
+
+def test_morning_during_exam_confirmation_and_explicit_button_still_required():
+    value = versioned("REVIEW_EXAMS", mode="text")
+    value["state"]["pending_choice"] = "2"
+    state, label, event = consume(value, message("Eu gosto de manhã"))
+    assert label == "TEXT_CONTEXT"
+    assert state["stage"] == "REVIEW_EXAMS" and state["pending_choice"] == "2"
+    assert state["answers"] == value["state"]["answers"]
+    assert state["conversation"]["period"] == "manha"
+    assert _transition(value, state, event["event_digest"], NOW, event_kind=label)
+    current = dict(value, state=state, revision=value["revision"] + 1)
+    prompt = plan(current)
+    assert "manhã" in prompt["payload"]["interactive"]["body"]["text"]
+    assert "exames" in prompt["payload"]["interactive"]["body"]["text"].lower()
+    recorded = receipt(current, sent=NOW)
+    action = next(a for a in recorded["actions"] if a["choice"] == "CONFIRM")
+    completed, label, event = consume(current, reply(action["token"], provider_id="wamid.confirm"),
+                                       messages=[recorded])
+    assert label == "ACTION_CONFIRM"
+    assert completed["stage"] == "FINAL_REVIEW" and completed["answers"]["exams"] == "nao"
+    assert completed["conversation"]["period"] == "manha"
+    assert completed["conversation"]["reply"] is None
+    assert _transition(current, completed, event["event_digest"], NOW, event_kind=label)
+
+
+def test_correction_ambiguity_and_unknown_question_do_not_infer_answers():
+    value = versioned("REVIEW_EXAMS", mode="text")
+    first, _, _ = consume(value, message("Não vou levar exames, prefiro terça de manhã"))
+    current = dict(value, state=first, revision=value["revision"] + 1)
+    after, _, _ = consume(current, message("Na verdade prefiro à tarde", provider_id="wamid.change"))
+    assert after["conversation"]["period"] == "tarde"
+    assert after["stage"] == first["stage"] and after["answers"] == first["answers"]
+    for text in ("Prefiro manhã ou tarde", "Qual o endereço?", "não gosto de manhã"):
+        changed = classify_text(text, previous=after["conversation"], event_digest="a" * 64)
+        assert changed["period"] == "tarde"
+        assert changed["reply"] != "preference"
+
+
+def test_bad_signature_legacy_replay_and_audio_preserve_old_behavior():
+    value = versioned("REVIEW_EXAMS", mode="text")
+    item = message("Eu gosto de manhã")
+    old, label, _ = consume(value, item, contextual=False)
+    assert old == value["state"] and label == "INPUT_IGNORED"
+    rejected, label, _ = consume(value, item, bad=True)
+    assert rejected == value["state"] and label == "INPUT_REJECTED"
+    audio = versioned("REVIEW_EXAMS", mode="audio")
+    unchanged, _, _ = consume(audio, item)
+    assert unchanged == audio["state"]
+
+
+def test_store_denies_context_with_answer_change_or_unrelated_evidence():
+    value = versioned("REVIEW_EXAMS", mode="text")
+    state, label, event = consume(value, message("Prefiro manhã"))
+    tampered = deepcopy(state)
+    tampered["pending_choice"] = "2"
+    with pytest.raises(_Denied):
+        _transition(value, tampered, event["event_digest"], NOW, event_kind=label)
+    with pytest.raises(_Denied):
+        _transition(value, state, "e" * 64, NOW, event_kind=label)

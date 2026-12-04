@@ -1,0 +1,33 @@
+name: V8 NIA contextual text regression
+on:
+  push:
+    branches: [fix/v8-nia-contextual-text-20261204]
+  pull_request:
+    branches: [review/v8-consolidated-release-20261204, work/v8-stabilization-20261119]
+permissions:
+  contents: read
+jobs:
+  contextual-text:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pytest "psycopg[binary]>=3.2,<4" cryptography requests
+      - run: python -m pytest -q tests/test_v8_contextual_text.py tests/test_v8_intake_protocol.py tests/test_v8_intake_mode.py --junitxml=nia-context.xml
+      - run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("nia-context.xml").getroot()
+          assert len(list(root.iter("testcase"))) >= 4
+          assert not list(root.iter("skipped"))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nia-contextual-regressions
+          path: nia-context.xml
