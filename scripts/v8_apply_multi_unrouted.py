@@ -153,6 +153,41 @@ def require_schema(connect, *, log=print):
     raise SystemExit(1)
 
 
+
+def native_slot_release_ready(connect):
+    """Fail closed on an old or partially applied native booking schema."""
+    conn=connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_index i "
+                        "JOIN pg_catalog.pg_class c ON c.oid=i.indexrelid "
+                        "WHERE i.indrelid=to_regclass('nexus_v6_test.bookings') "
+                        "AND c.relname='v8_one_occupying_slot' AND i.indisunique AND i.indisvalid "
+                        "AND i.indisready AND pg_get_expr(i.indpred,i.indrelid)='(released_at IS NULL)') "
+                        "AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_constraint "
+                        "WHERE conrelid=to_regclass('nexus_v6_test.bookings') "
+                        "AND conname='bookings_clinic_id_calendar_id_slot_id_key')")
+            if cur.fetchone()!=(True,):
+                return False
+            cur.execute("SELECT t.tgname FROM pg_catalog.pg_trigger t "
+                        "WHERE t.tgenabled IN ('O','A') AND NOT t.tgisinternal AND "
+                        "((t.tgrelid=to_regclass('nexus_v6_test.bookings') AND t.tgname='v8_legacy_slot_release_guard') "
+                        "OR (t.tgrelid=to_regclass('nexus_v7_test.v8_booking_current') AND t.tgname='v8_publish_slot_release'))")
+            return {r[0] for r in cur.fetchall()}=={'v8_legacy_slot_release_guard','v8_publish_slot_release'}
+    finally:
+        conn.close()
+
+
+def require_native_slot_release(connect, *, log=print):
+    try:
+        if native_slot_release_ready(connect):
+            return
+        log('V8_STARTUP_NATIVE_SLOT_SCHEMA_NOT_READY')
+    except Exception as error:
+        log('V8_STARTUP_NATIVE_SLOT_SCHEMA_CHECK_FAILED_' + error_code(error))
+    raise SystemExit(1)
+
+
 def require_worker_startup(env, *, log=print):
     """Never consume the queue after an unsuccessful requested migration."""
     from .v6_private_pilot_runtime import WORKER, owner_connection
@@ -165,3 +200,8 @@ def require_worker_startup(env, *, log=print):
             log('V8_STARTUP_WORKER_ID_MISMATCH')
             raise SystemExit(1)
         require_schema(lambda: owner_connection(env), log=log)
+    if env.get('NEXUS_V8_NATIVE_SCHEMA_READY')=='YES' and env.get('NEXUS_V8_BOOKING_CHANGES_ENABLED')=='YES':
+        if env.get('RENDER_SERVICE_ID')!=WORKER:
+            log('V8_STARTUP_WORKER_ID_MISMATCH')
+            raise SystemExit(1)
+        require_native_slot_release(lambda:owner_connection(env),log=log)
