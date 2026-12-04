@@ -908,7 +908,7 @@ class UnroutedPg(unittest.TestCase):
         with self.psycopg.connect(DSN) as conn:
             self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
             conn.execute('SET LOCAL session_replication_role=replica')
-            conn.execute("UPDATE nexus_v7_test.v8_intake_states SET created_at=clock_timestamp()-interval '25 hours',expires_at=clock_timestamp()-interval '1 hour' WHERE intake_id=%s",(iid,))
+            conn.execute("UPDATE nexus_v7_test.v8_intake_states SET created_at=statement_timestamp()-interval '25 hours',expires_at=statement_timestamp()-interval '1 hour' WHERE intake_id=%s",(iid,))
         review=MessageReview(self.ostore,dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE))
         foreign=MessageReview(self.ostore,dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id='foreign'))
         self.assertEqual(foreign.audit_expired_intakes(),0)
