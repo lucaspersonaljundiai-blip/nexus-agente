@@ -245,3 +245,32 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
         self.assertEqual(self.phase(C),'OFFERED')
         self.assertEqual(self.phase(B),'NEEDS_OFFER')
         print('V8_PRIORITY_COMMAND signed_professional=accepted foreign=denied replay=0 target_only=1')
+
+
+    def test_waitlist_uncertain_commit_holds_patient_and_does_not_reoffer(self):
+        from scripts.v8_message_review import MessageReview
+        self.setup_cancelled()
+        consumer=self.new_consumer()
+        scope=dict(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,phone_id=base.PHONE)
+        consumer.review=MessageReview(self.sess,scope)
+        sid=self.sid(B)
+        original=self.sess.commit_transition
+        def lost_ack(*args,**kwargs):
+            outcome=original(*args,**kwargs)
+            self.assertEqual(outcome['status'],'COMMITTED')
+            return {'status':'COMMIT_UNKNOWN_NO_RETRY'}
+        with patch.object(self.sess,'commit_transition',side_effect=lost_ack):
+            self.assertEqual(consumer.tick(),0)
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id=%s",(sid,)).fetchone(),(1,))
+        restarted=self.new_consumer()
+        restarted.review=MessageReview(self.sess,scope)
+        restarted.review.recover_orphans()
+        self.assertTrue(restarted.review.blocked(dict(kind='SESSION',id=sid)))
+        self.assertEqual(restarted.tick(),0)
+        self.assertEqual(self.phase(B),'OFFERED')
+        self.assertEqual(self.phase(C),'NEEDS_OFFER')
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchone(),(1,))
+            conn.execute("DELETE FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s",(sid,))
+        print('V8_WAITLIST_UNKNOWN committed_offer=1 replay=0 private_hold=1')
