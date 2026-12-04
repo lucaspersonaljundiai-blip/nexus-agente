@@ -1,9 +1,9 @@
 name: V8 infrastructure and concurrency
 on:
   pull_request:
-    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204]
+    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204, fix/v8-waitlist-normal-reservation-guard-20261204]
   push:
-    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204]
+    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204, test/v8-migration-reapply-history-20261204]
 permissions:
   contents: read
 jobs:
@@ -222,6 +222,69 @@ jobs:
           test "$ready" = 1
           python -m tests.chaos_v8_waitlist_double_crash after
           trap - EXIT
+      - name: Restore disposable backup and verify durable booking history
+        shell: bash
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$PG_CONTAINER"
+          test "$NEXUS_TEST_PG_DSN" = 'postgresql://nexus_inbox_teste:disposable-ci-only@127.0.0.1:5432/v7_disposable'
+          test "$(docker exec "$PG_CONTAINER" psql -XAt -U nexus_inbox_teste -d v7_disposable -c 'select current_database()')" = v7_disposable
+          backup="$(mktemp)"
+          chmod 600 "$backup"
+          trap 'rm -f "$backup"' EXIT
+          docker exec "$PG_CONTAINER" pg_dump -U nexus_inbox_teste -d v7_disposable -Fc > "$backup"
+          test -s "$backup"
+          docker exec "$PG_CONTAINER" createdb -U nexus_inbox_teste -T template0 v8_disposable_restore
+          docker exec -i "$PG_CONTAINER" pg_restore -U nexus_inbox_teste -d v8_disposable_restore --exit-on-error < "$backup"
+          python - <<'PY'
+          import hashlib
+          import os
+          import psycopg
+          from psycopg import sql
+          from psycopg.conninfo import make_conninfo
+          from scripts.v8_apply_multi_unrouted import native_slot_release_ready
+          source = os.environ['NEXUS_TEST_PG_DSN']
+          target = make_conninfo(source, dbname='v8_disposable_restore')
+          tables = [
+              ('nexus_v6_test', 'bookings'),
+              ('nexus_v7_test', 'v8_booking_current'),
+              ('nexus_v7_test', 'v8_change_operations'),
+              ('nexus_v7_test', 'v8_change_events'),
+              ('nexus_v7_test', 'v8_session_sessions'),
+              ('nexus_v7_test', 'v8_session_outbox'),
+              ('nexus_v7_test', 'v8_waitlist_priority'),
+              ('nexus_v7_test', 'v8_slot_waitlist_offers'),
+              ('nexus_v7_test', 'v8_attendance_attempt'),
+              ('nexus_v7_test', 'v8_attendance_review'),
+          ]
+          required_nonempty = {
+              'bookings', 'v8_booking_current', 'v8_change_events',
+              'v8_session_sessions', 'v8_waitlist_priority', 'v8_slot_waitlist_offers',
+          }
+          def snapshot(dsn, expected):
+              with psycopg.connect(dsn) as conn:
+                  conn.execute('SET TRANSACTION READ ONLY')
+                  assert conn.execute('SELECT current_database()').fetchone() == (expected,)
+                  result = {}
+                  for schema, table in tables:
+                      query = sql.SQL('SELECT row_to_json(t)::text FROM {} t ORDER BY row_to_json(t)::text').format(sql.Identifier(schema, table))
+                      rows = conn.execute(query).fetchall()
+                      h = hashlib.sha256()
+                      for (row,) in rows:
+                          raw = row.encode('utf-8')
+                          h.update(len(raw).to_bytes(8, 'big'))
+                          h.update(raw)
+                      if table in required_nonempty:
+                          assert rows, table
+                      result[table] = (len(rows), h.hexdigest())
+                  assert conn.execute("SELECT NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_slot_waitlist_offers','SELECT') AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_review','SELECT')").fetchone() == (True,)
+                  return result
+          assert snapshot(source, 'v7_disposable') == snapshot(target, 'v8_disposable_restore')
+          assert native_slot_release_ready(lambda: psycopg.connect(target))
+          print('V8_BACKUP_RESTORE disposable=1 exact_tables=10 schema_ready=1 restricted_acl=1')
+          PY
       - name: Preserve test evidence
         if: always()
         uses: actions/upload-artifact@v4
