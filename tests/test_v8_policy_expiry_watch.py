@@ -81,5 +81,27 @@ class ClassifyTests(unittest.TestCase):
         conn.commit.assert_not_called()
 
 
+    def test_rollback_failure_still_closes_connection(self):
+        from scripts import v8_policy_expiry_watch as watch
+        conn = MagicMock()
+        cur = conn.cursor.return_value.__enter__.return_value
+        cur.fetchone.return_value = (NOW + timedelta(hours=5), False, False)
+        conn.rollback.side_effect = RuntimeError('synthetic rollback error')
+        with patch.object(watch, '_context', return_value=SimpleNamespace(locator=b'synthetic')), \
+             patch.object(watch, '_owner_identity'), \
+             patch.object(watch, '_database_now', return_value=NOW):
+            result = watch.check(lambda: conn, {}, log=lambda _: None)
+        self.assertEqual(result['status'], 'POLICY_WATCH_UNAVAILABLE')
+        conn.close.assert_called_once_with()
+        conn.commit.assert_not_called()
+
+    def test_logging_failure_is_isolated(self):
+        logger = MagicMock(side_effect=RuntimeError('synthetic logger error'))
+        result = check(lambda: 1 / 0, {}, log=logger)
+        self.assertEqual(result, dict(status='POLICY_WATCH_UNAVAILABLE',
+                                      hours_left=None, writes=0, provider_requests=0))
+        logger.assert_called_once()
+
+
 if __name__ == '__main__':
     unittest.main()
