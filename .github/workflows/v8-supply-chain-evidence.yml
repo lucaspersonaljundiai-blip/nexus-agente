@@ -101,6 +101,9 @@ jobs:
           if blocked:
               raise SystemExit("SECRET_SCAN_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
+      - name: Read-only global lookup of remaining historical findings
+        if: always()
+        run: python3 scripts/ci/gitleaks_global_lookup.py "$RUNNER_TEMP/gitleaks-history.json"
       - name: Seal gitleaks audit metadata for private review
         if: always()
         run: python3 scripts/ci/export_private_security_metadata.py gitleaks
