@@ -73,6 +73,34 @@ class SlotReusePgTests(base.BookingChangePgTests):
         self.assertEqual(results.count('CONFLICT'),29)
         self.assertEqual(self.sql("SELECT count(*) FROM nexus_v6_test.bookings WHERE clinic_id=%s AND calendar_id=%s AND slot_id=%s AND released_at IS NULL",
                                   (self.origin.clinic_id,self.origin.calendar_id,self.origin.slot_id)),[(1,)])
+        # A legitimate slot reuse creates two historical rows for the same
+        # slot. An old unconditional UNIQUE constraint cannot represent it.
+        # Reapply the forward migration twice and compare the complete rows
+        # and the original receipt history without changing provider state.
+        from pathlib import Path
+        from scripts.v8_apply_multi_unrouted import require_native_slot_release
+        scope=(self.origin.clinic_id,self.origin.calendar_id,self.origin.slot_id)
+        rows_sql=("SELECT row_to_json(b)::text FROM nexus_v6_test.bookings b "
+                  "WHERE clinic_id=%s AND calendar_id=%s AND slot_id=%s "
+                  "ORDER BY run_id,operation_ref")
+        before=self.sql(rows_sql,scope)
+        self.assertEqual(len(before),2)
+        self.assertEqual(self.sql(
+            "SELECT count(*) FROM (SELECT clinic_id,calendar_id,slot_id "
+            "FROM nexus_v6_test.bookings WHERE clinic_id=%s AND calendar_id=%s AND slot_id=%s "
+            "GROUP BY clinic_id,calendar_id,slot_id HAVING count(*)>1) h",scope),[(1,)])
+        migration=(Path(__file__).resolve().parents[1]/'migrations/v8_booking_changes.sql').read_text()
+        from contextlib import closing
+        for _ in range(2):
+            with closing(self.connect()) as conn:
+                conn.autocommit=True
+                self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+                conn.execute(migration)
+            require_native_slot_release(self.connect)
+            self.assertEqual(self.sql(rows_sql,scope),before)
+            self.assertEqual(self.source_rows(),self.original)
+            self.assertEqual(self.calendar.calls,1)
+        print('V8_MIGRATION_REAPPLY history=2 occupying=1 reapply=2 old_unique_incompatible=1')
         print('V8_SLOT_REUSE cancellation=verified historical=preserved events=1 connections=30 claimed=1 conflicts=29')
 
     def test_uncertain_cancellation_does_not_release_or_publish_freed_slot(self):

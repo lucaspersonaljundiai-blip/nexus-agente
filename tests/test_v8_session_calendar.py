@@ -231,6 +231,63 @@ class BookingTests(unittest.TestCase):
     def book(self):
         return self.adapter.book(self.snapshot)
 
+    def test_waitlist_dispatch_read_does_not_authorize_create(self):
+        # A dispatcher may inspect availability, but ordinary CREATE must
+        # independently obtain admission before claiming or provisioning.
+        calls = []
+        def permits(slot, *, session=None, _dispatch_read=False):
+            calls.append((slot['slot_id'], session is not None, _dispatch_read))
+            return _dispatch_read
+        self.adapter.slot_waitlist = SimpleNamespace(permits=permits)
+        options = self.snapshot['state']['options']
+        self.assertEqual(self.adapter.availability(options)['slots'], [])
+        self.assertEqual(self.adapter.availability_for_waitlist(options)['slots'], options)
+        self.assertEqual(self.book(), {'status': 'CONFLICT'})
+        self.assertEqual(self.provider.google.posts, 0)
+        self.assertIsNone(self.provider.ledger.state)
+        self.assertEqual(self.store.epochs, {})
+        self.assertNotIn('global_claim', self.trace)
+        self.assertNotIn('provision', self.trace)
+        self.assertEqual(calls, [('slot-ci', False, False),
+                                 ('slot-ci', False, True),
+                                 ('slot-ci', True, False)])
+
+    def test_waitlist_recheck_blocks_create_after_initial_admission(self):
+        # The second check is through ordinary availability, not dispatcher
+        # inspection. A hold appearing between the two checks wins.
+        calls = []
+        def permits(slot, *, session=None, _dispatch_read=False):
+            calls.append(_dispatch_read)
+            return len(calls) == 1
+        self.adapter.slot_waitlist = SimpleNamespace(permits=permits)
+        self.assertEqual(self.book(), {'status': 'CONFLICT'})
+        self.assertEqual(calls, [False, False])
+        self.assertEqual(self.provider.google.posts, 0)
+        self.assertEqual(self.store.epochs, {})
+        self.assertNotIn('global_claim', self.trace)
+        self.assertNotIn('provision', self.trace)
+
+    def test_native_patch_availability_uses_ordinary_interval_guard(self):
+        from tests.test_v8_booking_calendar import NativeBookingCalendarTests
+        native = NativeBookingCalendarTests()
+        native.setUp()
+        calls = []
+        def permits(slot, *, session=None, _dispatch_read=False):
+            calls.append((slot['slot_id'], slot['start'], slot['end'], _dispatch_read))
+            return _dispatch_read
+        self.adapter.slot_waitlist = SimpleNamespace(permits=permits)
+        def available(origin, current, target):
+            candidate = dict(slot_id='v8native-target',
+                             start=target[0].isoformat(), end=target[1].isoformat())
+            result = self.adapter.availability([candidate])
+            return result['status'] == 'AVAILABLE' and len(result['slots']) == 1
+        result = native.execute(availability=available)
+        self.assertEqual(result.state, 'CONFLICT')
+        self.assertEqual(native.calls, [])
+        self.assertEqual(calls, [('v8native-target',
+            native.intent.target_starts_at.isoformat(),
+            native.intent.target_ends_at.isoformat(), False)])
+
     def test_real_candidate_and_coordinator_create_once_with_prior_journals_and_final_stop(self):
         result = self.book()
         self.assertEqual(result["status"], "CONFIRMED")

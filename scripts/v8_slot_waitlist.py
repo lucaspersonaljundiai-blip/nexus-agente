@@ -78,7 +78,7 @@ class SlotWaitlist:
             store,calendar,dict(binding),phone_id,professional_sender)
         self.resource_lock,self.clock,self.authority,self.stop_requested=resource_lock,clock,authority,stop_requested
 
-    def permits(self,slot,*,session=None):
+    def permits(self,slot,*,session=None,_dispatch_read=False):
         """Read guard for normal CREATE and native rescheduling (interval overlap)."""
         if not self.authority():
             raise PermissionError('Waitlist authority unavailable')
@@ -94,8 +94,30 @@ class SlotWaitlist:
                 cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id=%s "
                             "AND session_id=%s AND generation=%s AND slot_id=%s AND expires_at>clock_timestamp())",
                             (session['state']['waitlist_change_id'],session['session_id'],session['generation'],slot['slot_id']))
-                return cur.fetchone()==(True,)
-            return True
+                if cur.fetchone()!=(True,):
+                    return False
+            if _dispatch_read:
+                # Read-only dispatcher availability: tick already checks the
+                # entire cohort under the calendar lock, then claims its attempt.
+                return True
+            cur.execute("SELECT e.change_id FROM nexus_v7_test.v8_change_events e "
+                        "WHERE e.event_kind='SLOT_FREED' AND e.event_ref='slot-release' "
+                        "AND e.data_json->>'clinic_id'=%s AND e.data_json->>'calendar_id'=%s "
+                        "AND e.data_json->>'professional_id'=%s AND e.data_json->>'unit_id'=%s "
+                        "AND (e.data_json->>'starts_at')::timestamptz<%s "
+                        "AND (e.data_json->>'ends_at')::timestamptz>%s "
+                        "AND (e.data_json->>'starts_at')::timestamptz>clock_timestamp()+interval '10 minutes' "
+                        "AND (e.data_json->>'ends_at')::timestamptz<=clock_timestamp()+interval '2 days' "
+                        "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_slot_waitlist_offers w WHERE w.change_id=e.change_id)",
+                        (*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
+                         instant(slot['end']),instant(slot['start'])))
+            pending=[r[0] for r in cur.fetchall()]
+        review=getattr(self,'review',None)
+        for change_id in pending:
+            cohort=self._eligible(change_id,include_pending=True)
+            if cohort and (review is None or any(review.blocked(dict(kind='SESSION',id=sid)) for sid in cohort)):
+                return False
+        return True
 
     def _pending(self):
         with self.store.owner_transaction() as cur:
@@ -230,7 +252,8 @@ class SlotWaitlist:
                             attempt=review.begin(item) if review is not None else None
                             if review is not None and attempt is None:
                                 break
-                            available=self.calendar.availability([slot])
+                            read=getattr(self.calendar,'availability_for_waitlist',self.calendar.availability)
+                            available=read([slot])
                             if available.get('status')!='AVAILABLE':
                                 return 0
                             if slot not in available.get('slots',[]):

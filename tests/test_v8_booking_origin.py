@@ -95,7 +95,10 @@ class OriginStore:
                              for ref in params[1] if ref in self.presentations]
                 return
             values = self.events
-            if "event_kind IN ('BOOKING_CLAIMED','BOOKING_RESULT')" in sql:
+            if "event_kind IN ('BOOKING_CLAIMED','BOOKING_RESULT','BOOKING_RECONCILED')" in sql:
+                values = [event for event in values if event['event_kind'] in (
+                    'BOOKING_CLAIMED', 'BOOKING_RESULT', 'BOOKING_RECONCILED')]
+            elif "event_kind IN ('BOOKING_CLAIMED','BOOKING_RESULT')" in sql:
                 values = [event for event in values if event['event_kind'] in ('BOOKING_CLAIMED', 'BOOKING_RESULT')]
             elif 'to_revision=%s AND from_revision<to_revision' in sql:
                 values = [event for event in values if event['to_revision'] == params[1]
