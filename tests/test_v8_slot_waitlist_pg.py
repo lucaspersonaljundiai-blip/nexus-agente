@@ -291,11 +291,17 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
             self.assertTrue(acquired)
             self.assertIsNotNone(consumer.review.begin(item))
         try:
+            # Normal CREATE and native reschedule must not bypass a cohort
+            # held before its first exclusive offer exists.
+            self.assertFalse(consumer.permits(self.slot))
+            self.assertFalse(consumer.permits(self.slot,session=self.sess.snapshot(sb)))
             self.assertEqual(consumer.tick(),0)
             restarted=self.new_consumer()
             restarted.review=MessageReview(self.sess,scope)
             restarted.review.recover_orphans()
             self.assertTrue(restarted.review.blocked(item))
+            self.assertFalse(restarted.permits(self.slot))
+            self.assertFalse(restarted.permits(self.slot,session=self.sess.snapshot(sb)))
             self.assertEqual(restarted._eligible('chg-waitlist'),[sb,sc])
             self.assertEqual(restarted.tick(),0)
             self.assertEqual(self.phase(B),'NEEDS_OFFER')
