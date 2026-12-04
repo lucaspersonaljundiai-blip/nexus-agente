@@ -825,7 +825,7 @@ class UnroutedPg(unittest.TestCase):
     def test_dlq_known_failure_recovers_only_untouched_intake_atomically(self):
         from unittest.mock import patch
         a='5511933330301'
-        at=datetime.now(timezone.utc)
+        at=datetime.now(timezone.utc).replace(microsecond=0)
         raw,sig=envelope(a,'wamid.dlq.safe',text='agendar',now=at)
         self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
         iid=self.owner_ing._open_intake(a,self.d(a),at)
@@ -845,7 +845,7 @@ class UnroutedPg(unittest.TestCase):
 
     def test_dlq_unknown_without_receipt_and_nonstart_message_stay_held(self):
         a,b='5511933330302','5511933330303'
-        at=datetime.now(timezone.utc)
+        at=datetime.now(timezone.utc).replace(microsecond=0)
         for sender,mid,body,reason in ((a,'wamid.dlq.unknown.safe','agendar','ROUTING_UNKNOWN'),
                                        (b,'wamid.dlq.nonstart','sim','ROUTING_FAILED')):
             raw,sig=envelope(sender,mid,text=body,now=at)
