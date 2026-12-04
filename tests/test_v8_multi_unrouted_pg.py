@@ -922,3 +922,24 @@ class UnroutedPg(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+    def test_mailbox_collision_is_denied_before_owner_opens_or_routes_attendance(self):
+        a,b='5511933330390','5511933330391'
+        at=datetime.now(timezone.utc)
+        raw,sig=envelope(a,'wamid.mailbox.scope',now=at)
+        changed=envelope(a,'wamid.mailbox.scope',text='alterado',now=at)
+        foreign=envelope(b,'wamid.mailbox.scope',now=at)
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        for packet in (changed,foreign):
+            self.assertEqual(self.rec.receive(*packet),'CONFLICT')
+            self.assertEqual(self.owner_ing.receive(*packet),'CONFLICT')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_states'),[(0,)])
+        iid=self.owner_ing._open_intake(a,self.d(a),at)
+        self.assertIsNotNone(iid)
+        self.assertEqual(self.owner_ing.receive(*changed),'CONFLICT')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(0,)])
+        self.assertEqual(self.drain().drain(),1)
+        self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox'),[(raw,sig)])
+        self.assertEqual(self.owner_ing.receive(raw,sig),'ALREADY_ENQUEUED')
+        print('V8_MAILBOX_COLLISION restricted=denied owner=denied foreign=denied original=1')
