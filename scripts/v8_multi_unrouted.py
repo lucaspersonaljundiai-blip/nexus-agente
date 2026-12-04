@@ -47,9 +47,12 @@ class UnroutedDrain:
             return [(r[0], bytes(r[1]), r[2], r[3]) for r in cur.fetchall()]
 
     def _opened_last_day(self):
+        # Derived from the durable intake records (auto-opened ones), not from the separately committed drain
+        # outcome: a restart between "intake committed" and "outcome recorded" cannot undercount.
         with self.store.owner_transaction() as cur:
-            cur.execute("SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done "
-                        "WHERE outcome='OPENED' AND done_at>clock_timestamp()-interval '24 hours'")
+            cur.execute("SELECT count(*) FROM nexus_v7_test.v8_intake_states "
+                        "WHERE request_ref LIKE 'auto-v8s-%%' AND clinic_id=%s "
+                        "AND created_at>clock_timestamp()-interval '24 hours'", (self.clinic_id,))
             return cur.fetchone()[0]
 
     def _mark(self, digest, outcome, intake_id=None):

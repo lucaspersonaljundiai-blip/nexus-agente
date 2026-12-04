@@ -134,6 +134,24 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(sorted(r[0] for r in self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done')),
                          ['CAPPED', 'OPENED'])
 
+    def test_cap_survives_a_crash_between_opening_and_recording_the_outcome(self):
+        a, b = '5511933330107', '5511933330108'
+        for i, n in enumerate((a, b)):
+            self.assertEqual(self.rec.receive(*envelope(n, 'wamid.crash%d' % i)), 'ENQUEUED')
+        first = self.drain(cap=1)
+        real = first._mark
+        def boom(*args, **kwargs):
+            raise RuntimeError('crash after the attendance was opened')
+        first._mark = boom
+        with self.assertRaises(RuntimeError):
+            first.drain()
+        first._mark = real
+        self.drain(cap=1).drain()
+        outcomes = dict((self.rows('SELECT outcome,count(*) FROM nexus_v7_test.v8_multi_unrouted_done GROUP BY 1')))
+        self.assertEqual(outcomes.get('CAPPED'), 1)
+        self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_intake_states "
+                                   "WHERE request_ref LIKE 'auto-v8s-%%'")[0][0], 1)
+
     def test_regression_old_behaviour_failed_for_the_restricted_role(self):
         # The production bug: a receiver that opens attendances itself is denied by the real role.
         base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
