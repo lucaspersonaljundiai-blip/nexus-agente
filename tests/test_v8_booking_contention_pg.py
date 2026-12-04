@@ -159,3 +159,103 @@ class BookingContentionPg(unittest.TestCase):
         self.assertEqual(results.count(True), 1)
         self.assertEqual(results.count(False), 49)
         print('V8_CALENDAR_LOCK connections=50 winners=1 blocked=49')
+
+    def test_real_candidate_timeout_readback_matches_only_original_event(self):
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
+            CalendarWriteCandidate, WriteIntent, TestCalendarGrant, HttpResponse)
+        from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
+        req = self.request(0)
+        intent = WriteIntent(self.clinic,self.calendar,'professional-audit','unit-audit',
+                             req.run_id+':'+req.operation_ref,req.operation_ref,'create',
+                             self.now+timedelta(hours=1),self.now+timedelta(hours=1,minutes=30))
+        grant = TestCalendarGrant(self.clinic,self.calendar,'professional-audit','unit-audit',
+                                  self.authority,'synthetic-test-credential-'+'x'*32,WRITE_SCOPES,True)
+        ledger = self.ledger()
+        self.assertEqual(ledger.claim_once(req),'CLAIMED')
+        self.assertTrue(ledger.mark_write_attempt_once(req))
+        writes, remote = [], {}
+        available = [False]
+        def transport(request):
+            if request.method == 'POST':
+                writes.append(request.body['id'])
+                remote.update(request.body,etag='"audit"')
+                raise TimeoutError('synthetic response lost after remote create')
+            if request.method == 'GET':
+                return HttpResponse(200,dict(remote)) if available[0] else HttpResponse(404)
+            raise AssertionError('unexpected mutation')
+        candidate = CalendarWriteCandidate(grant,transport=transport,clock=lambda:datetime.now(timezone.utc),
+                                           prewrite_check=lambda value:value==intent)
+        self.assertEqual(candidate.attempt(intent).state,'unknown')
+        self.assertEqual(writes,[intent.event_id])
+        # 404 alone must never release a slot after an ambiguous POST.
+        self.assertEqual(candidate.reconcile(intent).state,'unknown')
+        self.assertEqual(self.ledger().claim_once(self.request(1)),'CONFLICT')
+        available[0] = True
+        observed = candidate.reconcile(intent)
+        self.assertEqual((observed.state,observed.event_id),('applied',intent.event_id))
+        self.assertTrue(self.ledger().confirm_once(req,observed.event_id))
+        self.assertEqual(writes,[intent.event_id])
+        with self.connect() as conn:
+            self.assertEqual(conn.execute('SELECT state,event_id FROM nexus_v6_test.bookings WHERE run_id=%s',
+                                          (self.run_id,)).fetchone(),('CONFIRMED',intent.event_id))
+        print('V8_CALENDAR_TIMEOUT readback_404=held readback_200=confirmed writes=1')
+
+    def test_real_candidate_409_requires_exact_owner_and_intent(self):
+        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
+            CalendarWriteCandidate, WriteIntent, TestCalendarGrant, HttpResponse)
+        from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
+        req = self.request(0)
+        intent = WriteIntent(self.clinic,self.calendar,'professional-audit','unit-audit',
+                             req.run_id+':'+req.operation_ref,req.operation_ref,'create',
+                             self.now+timedelta(hours=1),self.now+timedelta(hours=1,minutes=30))
+        grant = TestCalendarGrant(self.clinic,self.calendar,'professional-audit','unit-audit',
+                                  self.authority,'synthetic-test-credential-'+'x'*32,WRITE_SCOPES,True)
+        ledger = self.ledger()
+        self.assertEqual(ledger.claim_once(req),'CLAIMED')
+        self.assertTrue(ledger.mark_write_attempt_once(req))
+        remote = {}
+        writes = []
+        def transport(request):
+            if request.method=='POST':
+                writes.append(request.body['id'])
+                remote.update(request.body,etag='"audit"')
+                return HttpResponse(409)
+            if request.method=='GET':
+                return HttpResponse(200,dict(remote)) if remote else HttpResponse(404)
+            raise AssertionError('unexpected mutation')
+        candidate = CalendarWriteCandidate(grant,transport=transport,clock=lambda:datetime.now(timezone.utc),
+                                           prewrite_check=lambda value:value==intent)
+        observed = candidate.attempt(intent)
+        self.assertEqual((observed.state,observed.event_id),('applied',intent.event_id))
+        self.assertTrue(ledger.confirm_once(req,observed.event_id))
+        remote['extendedProperties']={'private':{'nexusOwner':'foreign','nexusIntent':intent.fingerprint}}
+        self.assertEqual(candidate.reconcile(intent).state,'conflict')
+        self.assertEqual(writes,[intent.event_id])
+
+    def test_cross_operation_calendar_lock_30_independent_backends(self):
+        # Exercises the production common lock used by CREATE and native
+        # CANCEL/RESCHEDULE, not the full provider cancellation workflow.
+        start, attempted, mutex, pids = Barrier(30,timeout=60),Barrier(30,timeout=60),Lock(),set()
+        def contender(i):
+            def connect():
+                conn=self.connect()
+                try:
+                    with mutex:
+                        pids.add(conn.info.backend_pid)
+                    start.wait()
+                except BaseException:
+                    conn.close()
+                    raise
+                return conn
+            lock=NativeCalendarLock(connect,enabled=True,authority=lambda:True)
+            binding=dict(clinic_id=self.clinic,calendar_id=self.calendar,
+                         professional_id='professional-audit',unit_id='unit-audit')
+            with lock(binding) as acquired:
+                attempted.wait()
+                return ('CREATE' if i%2==0 else 'CANCEL',acquired)
+        with ThreadPoolExecutor(max_workers=30) as pool:
+            results=list(pool.map(contender,range(30)))
+        self.assertEqual(len(pids),30)
+        self.assertEqual(sum(1 for _, acquired in results if acquired),1)
+        self.assertEqual({kind for kind,_ in results},{'CREATE','CANCEL'})
+        print('V8_CROSS_LOCK connections=30 create=15 cancel=15 acquired=1')
