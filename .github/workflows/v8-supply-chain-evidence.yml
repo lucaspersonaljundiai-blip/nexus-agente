@@ -127,6 +127,23 @@ jobs:
           python-version: '3.12'
       - name: Verify disposable PostgreSQL subprocess security boundary
         run: python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py -v
+      - name: Verify SHA-256 pins and immutable historical review bytes
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p test_change_schema_sha256_pins.py -v
+          reviewed="$(mktemp -d "$RUNNER_TEMP/nexus-reviewed-source.XXXXXX")"
+          trap 'rm -rf "$reviewed"' EXIT
+          git fetch --no-tags --depth=1 origin c6f62460b74880c54cea356b0260f12434167c21
+          git archive c6f62460b74880c54cea356b0260f12434167c21 nexus_integrado/nexus_adaptacao nexus_integrado/sql sql | tar -x -C "$reviewed"
+          PYTHONPATH=scripts python - "$reviewed" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from change_schema_source_pins import verify_manifest
+          manifest = json.loads(Path("docs/evidence/change-migration-source-manifest-20261114.json").read_text())
+          verify_manifest(Path(sys.argv[1]), manifest)
+          print("Verified original SHA-256 source inventory:", len(manifest["files"]))
+          PY
       - name: Install separate static scanner
         # Semgrep 1.128's OpenTelemetry dependency still imports pkg_resources.
         run: python -m pip install 'semgrep==1.128.0' 'setuptools==80.9.0'
