@@ -112,6 +112,13 @@ class MultiWorker:
                 if _database_unavailable(failure):
                     return 'WAIT_DATABASE_RECONNECT'
                 raise
+        if self.review is not None:
+            try:
+                self.review.recover_orphans()
+            except Exception as failure:
+                if _database_unavailable(failure):
+                    return 'WAIT_DATABASE_RECONNECT'
+                raise
         if self.unrouted is not None:
             try:
                 self.unrouted()
@@ -144,9 +151,20 @@ class MultiWorker:
                         continue
                     if key in self.halted or (review is not None and review.blocked(item)):
                         continue
+                    attempt=review.begin(item) if review is not None else None
+                    if review is not None and attempt is None:
+                        continue
                     try:
                         worker = self.workers.get(key) or self.workers.setdefault(key, self.factory(item))
-                        results.append(worker.tick())
+                        result=worker.tick()
+                        # Existing effect-specific journals remain authoritative.
+                        # Unacknowledged execution must not retire this attempt.
+                        if review is not None and (not isinstance(result,str) or
+                                'UNKNOWN' in result or 'DATABASE' in result):
+                            self.workers.pop(key,None)
+                            return 'WAIT_PRIVATE_REVIEW_JOURNAL'
+                    # Finish only outside the coordinator exception handler: an
+                    # uncertain finish must never be mistaken for a safe tick.
                     except Exception as error:
                         if _database_unavailable(error):
                             return 'WAIT_DATABASE_RECONNECT'
@@ -162,6 +180,10 @@ class MultiWorker:
                         from .v8_session_store import error_code
                         print('V8_MULTI_ATTENDANCE_REVIEW_'+error_code(error),flush=True)
                         results.append('HOLD_PRIVATE_REVIEW')
+                    else:
+                        results.append(result)
+                    if review is not None:
+                        review.finish(item,attempt)
             except Exception as error:
                 if _database_unavailable(error):
                     return 'WAIT_DATABASE_RECONNECT'
