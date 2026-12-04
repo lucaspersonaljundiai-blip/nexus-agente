@@ -244,18 +244,20 @@ def main():
     with tempfile.TemporaryDirectory(prefix='nexus-acl-disposable-') as name:
         directory = Path(name)
         env = disposable_child_environment(programs, directory, args.postgres_version)
-        version = subprocess.check_output([programs['postgres'],'--version'],
-                                          env=env,text=True,timeout=10).strip()
+        # Fix argv[0] to the selected tool name and bind the actual executable
+        # to its separately verified absolute path. No PATH fallback at exec.
+        version = subprocess.check_output(['postgres','--version'],
+                                          executable=programs['postgres'],env=env,text=True,timeout=10).strip()
         if version != 'postgres (PostgreSQL) '+args.postgres_version:
             raise PermissionError('Exact selected disposable PostgreSQL version required')
         password = directory/'password'
         password.write_text('fixture-local-only\n')
         password.chmod(0o600)
         data = directory/'data'
-        subprocess.run([programs['initdb'],'-D',str(data),'-U','agent','--auth=scram-sha-256','--pwfile='+str(password)],env=env,check=True,capture_output=True,timeout=40)
+        subprocess.run(['initdb','-D',str(data),'-U','agent','--auth=scram-sha-256','--pwfile='+str(password)],executable=programs['initdb'],env=env,check=True,capture_output=True,timeout=40)
         try:
-            subprocess.run([programs['pg_ctl'],'-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],env=env,check=True,timeout=30)
-            subprocess.run([programs['createdb'],'-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
+            subprocess.run(['pg_ctl','-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],executable=programs['pg_ctl'],env=env,check=True,timeout=30)
+            subprocess.run(['createdb','-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],executable=programs['createdb'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
             command = [sys.executable,str(Path(__file__).resolve()),'--child']
             if args.supplement:
                 command += ['--supplement',str(args.supplement.resolve())]
@@ -300,7 +302,7 @@ def main():
                         print('DISPOSABLE_PERMISSION_ERROR '+line.split('ERROR:',1)[1].strip(), flush=True)
         finally:
             if (data/'postmaster.pid').exists():
-                subprocess.run([programs['pg_ctl'],'-D',str(data),'-m','fast','-w','stop'],env=env,check=True,timeout=30)
+                subprocess.run(['pg_ctl','-D',str(data),'-m','fast','-w','stop'],executable=programs['pg_ctl'],env=env,check=True,timeout=30)
         print('DISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT', flush=True)
     return result.returncode
 
