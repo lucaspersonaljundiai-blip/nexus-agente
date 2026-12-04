@@ -61,11 +61,12 @@ def list_attendances(store, *, limit=200, with_changes=False, scope=None):
 
 
 class MultiWorker:
-    def __init__(self, *, lister, factory, clock, unrouted=None, stop_requested=lambda: False):
+    def __init__(self, *, lister, factory, clock, unrouted=None, stop_requested=lambda: False, review=None):
         self.lister, self.factory, self.clock = lister, factory, clock
         self.unrouted = unrouted          # callable: opens attendances for senders queued by the receiver
         self.workers, self.halted = {}, set()
         self.stop_requested = stop_requested
+        self.review = review
 
     def tick(self):
         if self.stop_requested():
@@ -97,6 +98,9 @@ class MultiWorker:
             key = (item['kind'], item['id'])
             if key in self.halted:
                 continue
+            review=getattr(self,'review',None)
+            if review is not None and review.blocked(item):
+                continue
             try:
                 worker = self.workers.get(key) or self.workers.setdefault(key, self.factory(item))
                 results.append(worker.tick())
@@ -109,6 +113,10 @@ class MultiWorker:
                 # Only this attendance is held for private review; others continue.
                 self.halted.add(key)
                 self.workers.pop(key, None)
+                if review is not None:
+                    review.record(item,error)
+                from .v8_session_store import error_code
+                print('V8_MULTI_ATTENDANCE_REVIEW_'+error_code(error),flush=True)
                 results.append('HOLD_PRIVATE_REVIEW')
         if not results:
             return 'WAIT_NO_ATTENDANCE'
@@ -221,6 +229,8 @@ def build_multi_worker(env, *, stop_requested=lambda: False):
                           notify=lambda recipient, reason, deadline, guard: make_transport(recipient).send_recovery_notice_once(
                               reason, not_after=deadline, before_post=lambda: authority() and guard()))
     scope = dict(clinic_id=env_clinic(provider),calendar_id=provider.binding['calendar_id'],phone_id=phone)
+    from .v8_message_review import MessageReview
+    review=MessageReview(store,scope)
     waitlist = None
     if native is not None and env.get('NEXUS_V8_BOOKING_CHANGES_ENABLED')=='YES':
         from .v8_slot_waitlist import SlotWaitlist
@@ -229,8 +239,9 @@ def build_multi_worker(env, *, stop_requested=lambda: False):
             authority=native.flags.readable,stop_requested=stop_requested)
         calendar.slot_waitlist = waitlist
     def drain_and_offer():
+        review.audit_expired_intakes()
         drain.drain()
         if waitlist is not None and not stop_requested() and native.flags.changes():
             waitlist.tick()
     return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None, scope=scope),
-                       factory=factory, clock=utcnow, unrouted=drain_and_offer, stop_requested=stop_requested)
+                       factory=factory, clock=utcnow, unrouted=drain_and_offer, stop_requested=stop_requested, review=review)
