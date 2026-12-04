@@ -540,7 +540,7 @@ class V8SessionStore:
         return self._read(read)
 
     def commit_transition(self, session_id, *, expected_revision, phase, generation, state,
-                          event_ref, event_kind='TRANSITION', inbox_event_digest=None):
+                          event_ref, event_kind='TRANSITION', inbox_event_digest=None, release_change_id=None):
         def action(cur):
             _require(type(expected_revision) is int and expected_revision >= 0
                      and type(generation) is int and generation >= 0)
@@ -642,6 +642,13 @@ class V8SessionStore:
                     _require(state[field] == old_state[field], 'booking_proof_is_immutable')
             else:
                 _require(state['booking'] is None, 'booking_claim_api_required')
+            if release_change_id is not None:
+                from .v8_slot_waitlist import reserve_offer
+                _require(is_new_offer and event_kind=='FRESH_OFFER'
+                         and state.get('waitlist_change_id')==release_change_id
+                         and inbox_event_digest is None, 'waitlist_transition_required')
+                if not reserve_offer(cur,current,state,generation,release_change_id):
+                    return {'status':'CONFLICT','session':current},False
             changed_state = (phase, generation, state) != (old_phase, current['generation'], old_state)
             next_revision = expected_revision + int(changed_state)
             if changed_state:
