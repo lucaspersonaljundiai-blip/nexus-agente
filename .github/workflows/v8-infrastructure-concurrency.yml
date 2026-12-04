@@ -1,7 +1,7 @@
 name: V8 infrastructure and concurrency
 on:
   pull_request:
-    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204]
+    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204]
   push:
     branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204]
 permissions:
@@ -183,6 +183,38 @@ jobs:
           done
           test "$ready" = 1
           python -m tests.chaos_v8_postgres_restart after
+          trap - EXIT
+      - name: Crash PostgreSQL and priority worker during real waitlist transaction recovery
+        shell: bash
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$PG_CONTAINER"
+          export V8_WAITLIST_CRASH_MARKER="$(mktemp -d)/priority-ready"
+          python -m tests.chaos_v8_waitlist_double_crash worker &
+          worker_pid=$!
+          trap 'kill -KILL "$worker_pid" 2>/dev/null || true; docker start "$PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 180); do
+            if test -s "$V8_WAITLIST_CRASH_MARKER"; then break; fi
+            kill -0 "$worker_pid"
+            sleep 1
+          done
+          test -s "$V8_WAITLIST_CRASH_MARKER"
+          docker kill --signal=KILL "$PG_CONTAINER" >/dev/null
+          kill -KILL "$worker_pid"
+          wait "$worker_pid" 2>/dev/null || test "$?" = 137
+          docker start "$PG_CONTAINER" >/dev/null
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" pg_isready -U nexus_inbox_teste -d v7_disposable >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          python -m tests.chaos_v8_waitlist_double_crash after
           trap - EXIT
       - name: Preserve test evidence
         if: always()
