@@ -250,7 +250,35 @@ class OriginalCalendarProvider:
             last[0]=result.status
             return result
         candidate=CalendarWriteCandidate(grant,transport=transport,clock=self.clock,prewrite_check=lambda _:False)
-        return candidate.reconcile(intent),last[0]
+        observed=candidate.reconcile(intent)
+        if last[0] != 404:
+            return observed,last[0],None
+        # A missing event is not evidence of a missing booking unless the
+        # very same credential still has access to the exact test calendar.
+        # The metadata probe does not list any event contents.
+        from .v7_private_provision import verify_calendar_metadata
+        from urllib.error import HTTPError
+        metadata=SimpleNamespace(start=intent.start,end=intent.end,calendar_summary="NEXUS — Testes")
+        if not current():
+            return observed,404,'SYNC_AUTH_ERROR'
+        try:
+            if verify_calendar_metadata(self.binding,metadata,credential) is not True:
+                return observed,404,'SYNC_AUTH_ERROR'
+        except HTTPError as error:
+            status=error.code
+            error.close()
+            return observed,404,'SYNC_AUTH_ERROR' if status in (401,403,404) else 'UNAVAILABLE'
+        except PermissionError:
+            return observed,404,'SYNC_AUTH_ERROR'
+        except Exception:
+            return observed,404,'UNAVAILABLE'
+        if not current():
+            return observed,404,'SYNC_AUTH_ERROR'
+        # Check again after validating calendar access. A late provider
+        # create may already have become visible. Never issue another POST.
+        last[0]=0
+        observed=candidate.reconcile(intent)
+        return observed,last[0],'ACCESS_VERIFIED' if current() else 'SYNC_AUTH_ERROR'
 
     def availability(self, candidates):
         from .v7_private_provision import verify_calendar_metadata
