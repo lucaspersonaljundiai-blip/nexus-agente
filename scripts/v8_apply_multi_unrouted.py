@@ -173,7 +173,12 @@ def native_slot_release_ready(connect):
                         "WHERE t.tgenabled IN ('O','A') AND NOT t.tgisinternal AND "
                         "((t.tgrelid=to_regclass('nexus_v6_test.bookings') AND t.tgname='v8_legacy_slot_release_guard') "
                         "OR (t.tgrelid=to_regclass('nexus_v7_test.v8_booking_current') AND t.tgname='v8_publish_slot_release'))")
-            return {r[0] for r in cur.fetchall()}=={'v8_legacy_slot_release_guard','v8_publish_slot_release'}
+            if {r[0] for r in cur.fetchall()}!={'v8_legacy_slot_release_guard','v8_publish_slot_release'}:
+                return False
+            cur.execute("SELECT to_regclass('nexus_v7_test.v8_slot_waitlist_offers') IS NOT NULL AND "
+                        "EXISTS(SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass('nexus_v6_test.bookings') "
+                        "AND tgname='v8_waitlist_occupancy_guard' AND tgenabled IN ('O','A'))")
+            return cur.fetchone()==(True,)
     finally:
         conn.close()
 
