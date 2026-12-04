@@ -1,7 +1,7 @@
 name: V8 supply chain and secret evidence
 on:
   push:
-    branches: [review/v8-supply-chain-evidence-20261204, fix/v8-secret-scan-classification-20261204]
+    branches: [review/v8-supply-chain-evidence-20261204, fix/v8-secret-scan-classification-20261204, fix/v8-semgrep-failclosed-report-20261204]
   pull_request:
     branches: [main, work/v8-stabilization-20261119, review/v8-production-readiness-20261204]
 permissions:
@@ -117,21 +117,75 @@ jobs:
       - name: Install separate static scanner
         run: python -m pip install 'semgrep==1.128.0'
       - name: Run local analysis with telemetry disabled
+        shell: bash
         run: |
-          semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$RUNNER_TEMP/semgrep-private.json" . >"$RUNNER_TEMP/semgrep-log" 2>&1
+          report="$RUNNER_TEMP/semgrep-private.json"
+          log="$RUNNER_TEMP/semgrep-log"
+          status_file="$RUNNER_TEMP/semgrep-status"
+          # Preserve the original scan scope and both rule packs.
+          # Capture exit status so the sanitized reporting step always runs.
+          set +e
+          semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$report" . >"$log" 2>&1
+          status=$?
+          set -e
+          # Retry only a missing-report failure with a recognizable transient
+          # transport error. Findings and invalid rules are never retried away.
+          if [ "$status" -ne 0 ] && [ ! -s "$report" ] && grep -Eiq 'timed out|timeout|temporary failure|connection reset|connection refused|429 Too Many|502 Bad Gateway|503 Service Unavailable|504 Gateway' "$log"; then
+            sleep 5
+            set +e
+            semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$report" . >"$log" 2>&1
+            status=$?
+            set -e
+          fi
+          printf '%s\n' "$status" >"$status_file"
       - name: Report sanitized counts and gate errors
+        if: always()
         run: |
           python - <<'PY'
-          import json, pathlib, os, collections
-          report = pathlib.Path(os.environ["RUNNER_TEMP"]) / "semgrep-private.json"
-          with report.open() as f:
-              result = json.load(f)
+          import collections, json, os, pathlib, re
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          status_file = temp / "semgrep-status"
+          if not status_file.is_file():
+              raise SystemExit("SEMGREP_NOT_EXECUTED")
+          status = int(status_file.read_text())
+          print("Semgrep exit status:", status)
+          report = temp / "semgrep-private.json"
+          if not report.is_file() or not report.stat().st_size:
+              log = temp / "semgrep-log"
+              raw = log.read_text(errors="replace") if log.is_file() else ""
+              # Never echo scanner output, snippets, paths or arbitrary error text.
+              categories = {
+                  "transport": r"timed out|timeout|connection reset|connection refused|temporary failure|502 Bad Gateway|503 Service Unavailable|504 Gateway",
+                  "registry_access": r"401 Unauthorized|403 Forbidden|429 Too Many|certificate verify failed|SSL error",
+                  "cli_options": r"no such option|unrecognized arguments|unknown option|invalid value for",
+                  "rules_config": r"invalid configuration|invalid rule|failed to download|error while loading|invalid yaml|could not find config",
+                  "resource": r"out of memory|no space left|killed",
+              }
+              matches = [name for name, pattern in categories.items() if re.search(pattern, raw, re.I)]
+              print("Sanitized diagnostic categories:", matches or ["unclassified"])
+              raise SystemExit("SEMGREP_MISSING_REPORT")
+          try:
+              result = json.loads(report.read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              raise SystemExit("SEMGREP_INVALID_REPORT")
+          if not isinstance(result, dict):
+              raise SystemExit("SEMGREP_INVALID_REPORT")
           findings = result.get("results")
-          assert isinstance(findings, list), "Missing scan results"
-          print("Findings by severity:", dict(collections.Counter(x.get("extra", {}).get("severity", "UNKNOWN") for x in findings)))
-          assert not result.get("errors"), "Scan contains errors"
-          assert not any(x.get("extra", {}).get("severity") == "ERROR" for x in findings), "High priority review required"
+          errors = result.get("errors")
+          if not isinstance(findings, list) or not isinstance(errors, list):
+              raise SystemExit("SEMGREP_INCOMPLETE_REPORT")
+          counts = collections.Counter()
+          for item in findings:
+              if not isinstance(item, dict) or not isinstance(item.get("extra"), dict):
+                  raise SystemExit("SEMGREP_INVALID_FINDING")
+              sev = item["extra"].get("severity")
+              counts[sev if sev in ("ERROR", "WARNING", "INFO", "INVENTORY", "EXPERIMENT") else "UNKNOWN"] += 1
+          print("Findings by severity:", dict(counts))
+          print("Scanner errors:", len(errors))
+          if status != 0 or errors or counts["ERROR"] or counts["UNKNOWN"]:
+              raise SystemExit("SEMGREP_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
       - name: Remove raw scanner output
         if: always()
-        run: rm -f "$RUNNER_TEMP/semgrep-private.json" "$RUNNER_TEMP/semgrep-log"
+        run: rm -f "$RUNNER_TEMP/semgrep-private.json" "$RUNNER_TEMP/semgrep-log" "$RUNNER_TEMP/semgrep-status"
