@@ -1,0 +1,61 @@
+# Spec: Catálogo de procedimentos (NIA explica antes de agendar)
+
+- Status: rascunho
+- Aprovada por / data: aguardando o Lucas
+
+## Contexto
+Hoje a NIA só conduz uma triagem fixa (botões: modo, motivo, atendimento, exames) pensada para odontologia, e só entende texto livre depois da consulta marcada (cancelar, remarcar, status). Uma clínica de estética tem muitos procedimentos, e a pessoa quer entender o que é cada um **antes** de agendar. Hoje isso não existe: Informação não mapeada no grafo atual.
+
+## Comportamento esperado
+1. A clínica tem um **catálogo** de procedimentos cadastrado (não escrito pela NIA). Cada item: nome, nomes populares, categoria, explicação em linguagem leiga, como é feito (passos simples), duração, número de sessões típico, preparo, cuidados depois, quem NÃO deve fazer (avisos), observações, faixa de preço (opcional), exige avaliação prévia (sim/não).
+2. Em qualquer momento antes de agendar, a pessoa pode perguntar ("o que é peeling?", "quais procedimentos vocês fazem?", "dói?", "quanto dura?"). A NIA responde **só com o que está no catálogo**, em português claro para leigo, curto, uma ideia por mensagem.
+3. Se a informação pedida não está cadastrada (por exemplo preço sem faixa), a NIA diz que não tem essa informação e oferece falar com a clínica. Nunca inventa.
+4. A NIA não dá conselho médico, não diagnostica, não promete resultado, não diz que um procedimento "serve" para a pessoa. Para "qual é o melhor pra mim?", explica as opções do catálogo e indica avaliação com o profissional.
+5. Depois de entender, a pessoa toca em **"Quero agendar este"**. O procedimento escolhido entra no atendimento (substitui a pergunta de motivo) e a **duração do catálogo define o tamanho do horário** oferecido.
+6. Procedimentos que exigem avaliação prévia só oferecem horário de **avaliação**.
+7. Cada pessoa tem seu atendimento isolado (modo multi-paciente); o que uma consulta não aparece para outra.
+8. Texto livre continua sem aprovar nem selecionar nada sozinho: a escolha do procedimento e do horário exige toque de confirmação.
+
+## Desenho (nós e arestas novos no grafo)
+- Nó **Catálogo de procedimentos** (tabela por clínica, só leitura para a NIA) → alimenta **Explicação ao leigo** → leva a **Escolha de procedimento** → define **Duração do horário** → **Agendamento V8** (Google Calendar).
+- Nó **Intenção "quero saber de procedimento"** no texto livre (hoje só existe pós-agendamento). Entende nome com ou sem acento, sinônimos e apelidos do catálogo, e listas ("o que vocês fazem?").
+- Nó **Limites de linguagem** (não prometer, não diagnosticar), aplicado a toda resposta do catálogo.
+- Cadastro: o Lucas fornece os procedimentos; eu carrego no banco **de teste**, com dados fictícios até ele mandar.
+
+## Fora de escopo (o que NÃO pode mudar)
+- Fluxos já provados: BOOKED 19/11 e 02/12; janelas e flags de segurança; escrita externa só com autorização válida.
+- Sem dados de pacientes reais, sem gasto novo, sem V9, sem abertura de rede do banco, sem ampliar privilégio do receptor.
+- Preço, indicação clínica e contraindicação só aparecem se o Lucas cadastrar e, para estética real, depois de revisão do profissional responsável.
+- O papel do receptor continua só inserindo; o catálogo é lido pelo worker (papel dono), nunca pelo receptor.
+
+## Riscos
+- **Linguagem clínica:** explicação errada ou promessa de resultado. Mitigação: só texto cadastrado, aviso fixo, revisão do profissional antes de uso real.
+- **Conflito com a triagem odontológica:** a pergunta de motivo hoje é fixa. Mitigação: catálogo por clínica; sem catálogo, fluxo atual intacto.
+- **Duração × agenda:** horários de durações diferentes podem bater com compromissos existentes. Mitigação: ocupação calculada pela duração do catálogo, teste de borda.
+- **Mensagens longas no WhatsApp:** explicação dividida em partes curtas, com botão "Quero agendar este" / "Ver outro".
+- **Cobertura de teste:** o TLA+ só cobre o modelo; o ensaio ponta a ponta precisa ganhar o caso do catálogo.
+
+## Critérios de aceite
+- [ ] Sem catálogo cadastrado, o fluxo atual não muda (teste de regressão).
+- [ ] "Quais procedimentos vocês fazem?" lista só itens ativos do catálogo.
+- [ ] Pergunta sobre procedimento cadastrado devolve apenas campos cadastrados, em partes curtas.
+- [ ] Campo não cadastrado (ex.: preço) gera "não tenho essa informação", nunca um valor.
+- [ ] "Qual é o melhor pra mim?" não recomenda; indica avaliação.
+- [ ] Texto livre nunca seleciona procedimento nem horário sem toque de confirmação.
+- [ ] Escolher procedimento define a duração do horário oferecido; procedimento com avaliação prévia só oferece avaliação.
+- [ ] Dois números diferentes não veem o procedimento/consulta um do outro.
+- [ ] O receptor continua sem conseguir ler o catálogo (teste com o papel restrito).
+- [ ] TLA+: invariantes "nenhuma resposta fora do catálogo" e "horário nunca com duração diferente da escolhida"; sem contraexemplo no modelo.
+- [ ] Ensaio ponta a ponta inclui: pergunta, explicação, escolha, horário, confirmação.
+
+## Plano de teste
+Testes unitários do entendimento de intenção e da montagem das respostas; testes PostgreSQL descartáveis com o papel restrito; extensão do TLA+ e do ensaio; catálogo fictício de estética (limpeza de pele, peeling, depilação a laser, toxina, preenchimento etc.) só nos testes.
+
+## Plano de rollback
+Redeploy do SHA anterior; catálogo vazio desliga a função; flags voltam ao padrão desligado.
+
+## Decisões pendentes do Lucas
+1. Os procedimentos detalhados (ele disse que vai mandar). Até lá, só catálogo fictício de teste.
+2. Quem revisa o texto clínico antes de uso real.
+3. Se preço pode aparecer (faixa) ou sempre "falar com a clínica".
+4. Migração da tabela do catálogo: só o Lucas aplica, com o papel dono.
