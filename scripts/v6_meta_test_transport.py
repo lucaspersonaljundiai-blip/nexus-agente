@@ -149,6 +149,8 @@ class V6MetaTestTransport:
             'CAPACITY': 'Recebemos sua mensagem. Estamos com alta demanda e ela está na fila de espera. Se não receber atendimento em até uma hora, envie uma nova mensagem.',
             'EXPIRED': 'Recebemos sua mensagem, mas o tempo seguro para iniciar o atendimento expirou. Envie uma nova mensagem para continuar.',
             'DENIED': 'Não foi possível processar sua mensagem. Envie uma nova mensagem para iniciar o atendimento.',
+            'ROUTING_FAILED': 'Recebemos sua mensagem, mas não conseguimos concluir o atendimento. Sua solicitação está registrada para revisão.',
+            'ROUTING_UNKNOWN': 'Recebemos sua mensagem. Estamos verificando o atendimento para evitar informações duplicadas. Aguarde a confirmação.',
         }
         if (self._enabled is not True or reason not in bodies or not callable(before_post)
                 or type(not_after) is not datetime or not_after.tzinfo is None
