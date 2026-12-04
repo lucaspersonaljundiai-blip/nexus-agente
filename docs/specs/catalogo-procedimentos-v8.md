@@ -12,7 +12,9 @@ Hoje a NIA só conduz uma triagem fixa (botões: modo, motivo, atendimento, exam
 3. Se a informação pedida não está cadastrada (por exemplo preço sem faixa), a NIA diz que não tem essa informação e oferece falar com a clínica. Nunca inventa.
 4. A NIA não dá conselho médico, não diagnostica, não promete resultado, não diz que um procedimento "serve" para a pessoa. Para "qual é o melhor pra mim?", explica as opções do catálogo e indica avaliação com o profissional.
 5. Depois de entender, a pessoa toca em **"Quero agendar este"**. O procedimento escolhido entra no atendimento (substitui a pergunta de motivo) e a **duração do catálogo define o tamanho do horário** oferecido.
-6. Procedimentos que exigem avaliação prévia só oferecem horário de **avaliação**.
+6. Procedimentos que exigem avaliação prévia só oferecem horário de **avaliação**, com **duração própria de avaliação** cadastrada no catálogo (campo obrigatório quando "exige avaliação" = sim; sem ele o procedimento não é oferecido para agendar).
+6a. **Duração única de ponta a ponta.** Hoje o protocolo de sessão (`v8_session_protocol.py`, linha 381) e o adaptador de calendário (`v8_session_calendar.py`, linha 76) exigem exatamente 30 minutos. A mudança troca essa constante por uma **duração efetiva** gravada no atendimento no momento da escolha (`duration_minutes`, inteiro, múltiplo de 5, limites definidos no catálogo). Oferta, confirmação, bloqueio provisório e evento no Google Calendar usam **o mesmo intervalo**; qualquer divergência é recusada antes de gravar (nunca oferecer algo que a confirmação recusaria).
+6b. **Sem catálogo ou sem duração escolhida, vale 30 minutos** (comportamento atual preservado).
 7. Cada pessoa tem seu atendimento isolado (modo multi-paciente); o que uma consulta não aparece para outra.
 8. Texto livre continua sem aprovar nem selecionar nada sozinho: a escolha do procedimento e do horário exige toque de confirmação.
 
@@ -28,9 +30,16 @@ Hoje a NIA só conduz uma triagem fixa (botões: modo, motivo, atendimento, exam
 - Preço, indicação clínica e contraindicação só aparecem se o Lucas cadastrar e, para estética real, depois de revisão do profissional responsável.
 - O papel do receptor continua só inserindo; o catálogo é lido pelo worker (papel dono), nunca pelo receptor.
 
+## Rollback com ofertas abertas (decisão de desenho)
+- O atendimento grava `duration_minutes` junto com a oferta. A versão anterior só entende 30 minutos.
+- Antes do redeploy de rollback, ofertas abertas com duração diferente de 30 minutos são **expiradas por um passo explícito** (marca `OFFER_EXPIRED`, a pessoa recebe "o horário mudou, escolha de novo"), nunca confirmadas pela versão antiga.
+- A versão nova, ao subir sobre ofertas de 30 minutos antigas, as trata normalmente (30 é o padrão).
+- Migração aditiva (coluna com padrão 30), sem remover nada, para o rollback do código não exigir rollback do banco.
+
 ## Riscos
 - **Linguagem clínica:** explicação errada ou promessa de resultado. Mitigação: só texto cadastrado, aviso fixo, revisão do profissional antes de uso real.
 - **Conflito com a triagem odontológica:** a pergunta de motivo hoje é fixa. Mitigação: catálogo por clínica; sem catálogo, fluxo atual intacto.
+- **Duração × protocolo e calendário:** as duas validações fixas de 30 minutos precisam virar a duração efetiva ao mesmo tempo (mudança atômica no mesmo PR), senão uma oferta é aceita e depois recusada.
 - **Duração × agenda:** horários de durações diferentes podem bater com compromissos existentes. Mitigação: ocupação calculada pela duração do catálogo, teste de borda.
 - **Mensagens longas no WhatsApp:** explicação dividida em partes curtas, com botão "Quero agendar este" / "Ver outro".
 - **Cobertura de teste:** o TLA+ só cobre o modelo; o ensaio ponta a ponta precisa ganhar o caso do catálogo.
@@ -42,7 +51,10 @@ Hoje a NIA só conduz uma triagem fixa (botões: modo, motivo, atendimento, exam
 - [ ] Campo não cadastrado (ex.: preço) gera "não tenho essa informação", nunca um valor.
 - [ ] "Qual é o melhor pra mim?" não recomenda; indica avaliação.
 - [ ] Texto livre nunca seleciona procedimento nem horário sem toque de confirmação.
-- [ ] Escolher procedimento define a duração do horário oferecido; procedimento com avaliação prévia só oferece avaliação.
+- [ ] Escolher procedimento define a duração do horário oferecido; procedimento com avaliação prévia só oferece avaliação, com a duração de avaliação própria.
+- [ ] Ponta a ponta com procedimento de duração diferente de 30 minutos: oferta, confirmação e evento no Calendar com o mesmo intervalo; divergência é recusada antes de gravar.
+- [ ] Procedimento que exige avaliação, com duração própria, ponta a ponta.
+- [ ] Rollback com oferta variável aberta: o passo de expiração a encerra; a versão antiga nunca confirma intervalo diferente de 30 minutos.
 - [ ] Dois números diferentes não veem o procedimento/consulta um do outro.
 - [ ] O receptor continua sem conseguir ler o catálogo (teste com o papel restrito).
 - [ ] TLA+: invariantes "nenhuma resposta fora do catálogo" e "horário nunca com duração diferente da escolhida"; sem contraexemplo no modelo.
