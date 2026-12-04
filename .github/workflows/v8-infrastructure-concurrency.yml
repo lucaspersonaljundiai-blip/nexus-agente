@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_state_contract.py --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
           python - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse('v8-infra-results.xml').getroot()
@@ -70,7 +70,15 @@ jobs:
                       'test_calendar_lock_excludes_50_connections_across_professionals',
                       'test_actual_worker_process_exits_before_consumption_with_missing_schema',
                       'test_rolls_back_when_the_receiver_gate_would_refuse_the_resulting_acl',
-                      'test_applies_then_rerun_is_a_noop_and_grants_are_insert_only'}
+                      'test_applies_then_rerun_is_a_noop_and_grants_are_insert_only',
+                      'test_signed_32k_envelope_and_content_collision',
+                      'test_fifty_nine_minute_signed_message_can_open_intake',
+                      'test_capacity_notice_attempt_is_durable_and_never_repeated_after_timeout',
+                      'test_capacity_wait_retries_after_available_and_recovers_without_discard',
+                      'test_two_drain_workers_cannot_hold_same_clinic_lock',
+                      'test_real_candidate_timeout_readback_matches_only_original_event',
+                      'test_real_candidate_409_requires_exact_owner_and_intent',
+                      'test_cross_operation_calendar_lock_30_independent_backends'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
