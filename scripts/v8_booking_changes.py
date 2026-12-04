@@ -403,7 +403,7 @@ class ChangeCoordinator:
                 return self.store.finish_once(intent,outcome)
         except Exception:return {'status':'CHANGE_RESULT_UNVERIFIED_NO_RETRY'}
 
-    def reconcile(self,change_id):
+    def reconcile(self,change_id,*,scheduled=False):
         """Only a READ for uncertain PATCH. Never repeat a write or settle unknown DELETE."""
         if self.enabled is not True:return {'status':'DISABLED'}
         try:
@@ -418,6 +418,9 @@ class ChangeCoordinator:
                     or origin.booking_id!=intent.booking_id):return {'status':'ORIGIN_OR_POLICY_DENIED'}
             with self.store.booking_lock(origin.booking_id) as acquired:
                 if not acquired:return {'status':'OTHER_WORKER_ACTIVE'}
+                if scheduled:
+                    claim=self.store.claim_reconciliation_read(intent)
+                    if claim.get('status')!='CLAIMED':return claim
                 outcome=self.calendar.reconcile_change(origin,intent)
                 if not valid_outcome(intent,outcome,now=self.clock(),reconciliation=True) or outcome.state!='APPLIED':
                     return {'status':'UNKNOWN_REQUIRES_REVIEW'}
@@ -504,7 +507,9 @@ class ChangeCoordinator:
             operation=self.store.snapshot(change_id)
             if operation is None:return {'status':'NOT_FOUND'}
             if operation['phase']=='READY':return self.execute_ready(change_id)
-            if operation['phase'] in ('ATTEMPTED','UNKNOWN'):return {'status':'UNKNOWN_REQUIRES_REVIEW'}
+            if operation['phase'] in ('ATTEMPTED','UNKNOWN'):
+                return (self.reconcile(change_id,scheduled=True) if operation['intent']['kind']=='RESCHEDULE'
+                        else {'status':'UNKNOWN_REQUIRES_REVIEW'})
             if operation['phase'] not in TERMINAL and self.clock()>=instant(operation['intent']['expires_at']):
                 return self.store.expire_once(operation)
             return self.dispatch_prompt(change_id)
