@@ -1,0 +1,27 @@
+name: V8 Calendar policy renewal offline
+on:
+  push:
+    branches: [work/v8-prazo-longo-20261204]
+  pull_request:
+    branches: [work/v8-stabilization-20261119]
+permissions:
+  contents: read
+jobs:
+  offline-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install pytest 'psycopg[binary]>=3.2,<4' cryptography requests google-auth google-auth-oauthlib
+      - run: python -m pytest -q tests/test_v8_calendar_policy_renewal.py::RenewalPureAndFakeTests --junitxml=policy-results.xml
+      - name: Require tests without skips
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          tests = ET.parse('policy-results.xml').findall('.//testcase')
+          assert tests and not any(t.find('skipped') is not None for t in tests)
+          print('POLICY_OFFLINE_CASES', len(tests))
+          PY
