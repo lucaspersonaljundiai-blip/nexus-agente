@@ -329,7 +329,7 @@ class V8IntakeStore(V8SessionStore):
             return {'status': 'PREPARED', 'intake': self._intake(cur, intake_id)}, True
         return self._write(action)
 
-    def enqueue_raw(self, intake_id, *, raw, signature, event_digest, history_scope=None):
+    def enqueue_raw(self, intake_id, *, raw, signature, event_digest, history_scope=None, mailbox_guard=False):
         """Append bytes only; neither a parsed choice nor a supplied stage is accepted."""
         def action(cur):
             _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
@@ -345,6 +345,11 @@ class V8IntakeStore(V8SessionStore):
                 previous=routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope)
                 if previous['status']!='NOT_FOUND':
                     return previous,False
+                if mailbox_guard:
+                    from .v8_message_history import mailbox_receipt
+                    mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**history_scope)
+                    if mailbox!='NOT_FOUND':
+                        return {'status':'ALREADY_ENQUEUED' if mailbox=='MATCH' else 'CONFLICT'},False
             digest = hashlib.sha256(raw).hexdigest()
             cur.execute('INSERT INTO nexus_v7_test.v8_intake_inbox '
                 '(intake_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) '
@@ -356,7 +361,7 @@ class V8IntakeStore(V8SessionStore):
             return {'status': 'ALREADY_ENQUEUED' if cur.fetchone() == (digest, signature) else 'CONFLICT'}, False
         return self._write(action)
 
-    def enqueue_unrouted(self, *, clinic_id, sender_digest, phone_id, raw, signature, event_digest, message_at):
+    def enqueue_unrouted(self, *, clinic_id, sender_digest, phone_id, raw, signature, event_digest, message_at, calendar_id=None):
         """Receiver side: append one signed first message of a sender with no attendance. INSERT only."""
         def action(cur):
             _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
@@ -364,6 +369,13 @@ class V8IntakeStore(V8SessionStore):
                 and type(clinic_id) is str and type(phone_id) is str,
                 'invalid_envelope')
             _require(message_at is not None, 'invalid_envelope')
+            cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+event_digest,))
+            if calendar_id is not None:
+                from .v8_message_history import routed_receipt
+                previous=routed_receipt(cur,event_digest=event_digest,raw=raw,signature=signature,
+                    clinic_id=clinic_id,calendar_id=calendar_id,sender_digest=sender_digest,phone_id=phone_id)
+                if previous['status']!='NOT_FOUND':
+                    return previous,False
             cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_receipts(event_digest,raw_sha256) '
                         'VALUES(%s,%s) ON CONFLICT DO NOTHING', (event_digest,hashlib.sha256(raw).hexdigest()))
             if cur.rowcount == 0:
