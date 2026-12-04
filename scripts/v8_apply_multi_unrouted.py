@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = '38a5434107663c069e2d40e8c7f02b0dcd8e276cefdd940ede1d736bfa5dd7b1'
+MIGRATION_SHA256 = 'df95d7821fcf58099683dd27913044a3e4fdfd33ef34745d7641c9e99e3b20e3'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -151,6 +151,12 @@ def schema_ready(connect):
                 return False
             cur.execute("SELECT NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') "
                         "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_expired_intake_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")
+            if cur.fetchone()!=(True,):
+                return False
+            cur.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_constraint WHERE "
+                        "conrelid='nexus_v7_test.v8_expired_intake_review'::regclass AND convalidated "
+                        "AND conname='v8_expired_intake_review_reason_check' "
+                        "AND pg_get_constraintdef(oid) LIKE '%PROMOTED_INTAKE_UNCONSUMED%')")
             return cur.fetchone()==(True,)
     finally:
         conn.close()
