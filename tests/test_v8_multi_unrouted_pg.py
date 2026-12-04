@@ -163,6 +163,27 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(len(pending), 3)
         self.assertEqual(len({p[4] for p in pending}), 2)   # the second sender is inside the batch
 
+    def test_missing_table_is_visible_in_the_logs_with_class_and_sqlstate_only(self):
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            with self.ostore.owner_transaction() as cur:
+                cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox RENAME TO v8_multi_unrouted_inbox_x')
+            try:
+                from scripts.v8_multi_worker import MultiWorker
+                w = MultiWorker.__new__(MultiWorker)
+                w.unrouted = lambda: self.drain().drain()
+                w.lister = lambda: []
+                w.workers, w.halted = {}, set()
+                w.tick()
+            finally:
+                with self.ostore.owner_transaction() as cur:
+                    cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox_x RENAME TO v8_multi_unrouted_inbox')
+        out = buf.getvalue()
+        self.assertIn('V8_MULTI_WORKER_UNROUTED_FAILED_', out)
+        self.assertIn('42P01', out)
+        self.assertNotIn('relation', out)       # never the exception text
+
     def test_regression_old_behaviour_failed_for_the_restricted_role(self):
         # The production bug: a receiver that opens attendances itself is denied by the real role.
         base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
