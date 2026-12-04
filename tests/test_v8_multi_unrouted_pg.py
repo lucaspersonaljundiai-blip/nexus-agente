@@ -428,6 +428,8 @@ class UnroutedPg(unittest.TestCase):
         self.assertIsNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR, sender_digest=da))
         self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'), [(1,)])
         self.owner_ing._open_intake = real                        # the refusal clears: A's two messages go in order
+        with self.ostore.owner_transaction() as cur:
+            cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET retry_at=clock_timestamp()-interval '1 second' WHERE state='WAIT_RETRY'")
         self.assertEqual(self.drain().drain(), 2)
         self.assertEqual(self.rows("SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done d JOIN "
             "nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) WHERE u.sender_digest=%s "
@@ -570,6 +572,54 @@ class UnroutedPg(unittest.TestCase):
             with self.assertRaises(self.psycopg.errors.CheckViolation):
                 conn.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_inbox(event_digest,clinic_id,sender_digest,phone_id,raw_sha256,message_at,archived_at) VALUES(%s,%s,%s,%s,%s,clock_timestamp(),clock_timestamp())",('a'*64,CLINIC,'b'*64,PHONE,'c'*64))
             conn.rollback()
+
+
+    def test_persistent_routing_backoff_then_dead_letter_preserves_signed_envelope(self):
+        raw,sig=envelope('5511933330210','wamid.dlq.retry')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        self.owner_ing._open_intake=lambda *args:None
+        for count in (1,2,3):
+            self.assertEqual(self.drain().drain(),1 if count==3 else 0)
+            state='DEAD_LETTER' if count==3 else 'WAIT_RETRY'
+            self.assertEqual(self.rows('SELECT state,reason,attempt_count FROM nexus_v7_test.v8_multi_unrouted_recovery'),
+                             [(state,'ROUTING_FAILED',count)])
+            self.assertEqual(self.rows('SELECT raw_body,signature FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(raw,sig)])
+            if count<3:
+                self.assertEqual(self.drain().drain(),0)
+                self.assertEqual(self.rows('SELECT attempt_count FROM nexus_v7_test.v8_multi_unrouted_recovery'),[(count,)])
+                with self.ostore.owner_transaction() as cur:
+                    cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET retry_at=clock_timestamp()-interval '1 second'")
+        self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(0,)])
+        self.assertEqual(self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done'),[('DENIED',)])
+        print('V8_DLQ routing_attempts=3 persisted=1 auto_replay=0')
+
+    def test_unknown_intake_commit_is_held_without_automatic_retry(self):
+        raw,sig=envelope('5511933330211','wamid.dlq.unknown')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        calls=[]
+        def uncertain(*args,**kwargs):
+            calls.append(True)
+            return {'status':'COMMIT_UNKNOWN_NO_RETRY'}
+        self.ointake.prepare_once=uncertain
+        self.assertEqual(self.drain().drain(),1)
+        self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(calls,[True])
+        self.assertEqual(self.rows('SELECT state,reason,attempt_count FROM nexus_v7_test.v8_multi_unrouted_recovery'),
+                         [('DEAD_LETTER','ROUTING_UNKNOWN',1)])
+        self.assertEqual(self.rows('SELECT raw_body,signature FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(raw,sig)])
+
+    def test_legacy_capped_outcome_is_recovered_into_dlq_without_reopening(self):
+        raw,sig=envelope('5511933330212','wamid.dlq.legacy')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        with self.ostore.owner_transaction() as cur:
+            cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_done(event_digest,outcome) SELECT event_digest,'CAPPED' FROM nexus_v7_test.v8_multi_unrouted_inbox")
+        with self.psycopg.connect(DSN,autocommit=True) as conn:
+            self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+            conn.execute(SQL.read_text())
+        self.assertEqual(self.rows('SELECT state,reason FROM nexus_v7_test.v8_multi_unrouted_recovery'),[('DEAD_LETTER','CAPACITY')])
+        self.assertEqual(self.rows('SELECT raw_body,signature FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(raw,sig)])
+        self.assertEqual(self.drain().drain(),0)
 
 
 if __name__ == '__main__':
