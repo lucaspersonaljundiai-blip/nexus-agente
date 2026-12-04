@@ -8,6 +8,10 @@ class V7HostApplication:
     """Keep the approved callback and static privacy URL across the upgrade."""
     def __init__(self, env):
         self.env = env
+        if env.get('NEXUS_V8_MULTI_PATIENT') == 'YES' and env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES':
+            from .v8_apply_multi_unrouted import require_schema
+            from nexus_integrado.nexus_adaptacao.v6_google_write_connection import connect_v6_write
+            require_schema(lambda: connect_v6_write(env['NEXUS_V6_INGRESS_DATABASE_URL']))
         self.v7 = build_application(env)
         self.v6 = V6MetaWebhookApplication(env)
         from .v8_session_wsgi import build_session_application
