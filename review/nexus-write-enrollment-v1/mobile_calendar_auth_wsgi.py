@@ -46,8 +46,7 @@ def configure_private_pilot_connection():
     password = os.environ.get("NEXUS_GOOGLE_ENROLLMENT_PASSWORD")
     if not host or not password:
         logging.getLogger(__name__).warning(
-            "Enrollment connection inputs: host_present=%s password_present=%s",
-            bool(host), bool(password))
+            "Enrollment connection inputs incomplete")
         return
     from urllib.parse import quote, urlsplit
     try:
