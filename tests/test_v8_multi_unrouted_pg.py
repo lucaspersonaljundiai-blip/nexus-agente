@@ -1002,5 +1002,40 @@ class UnroutedPg(unittest.TestCase):
         print('V8_REVIEW_GUARD concurrent_replay=0 durable_hold=1')
 
 
+    def test_failed_review_journal_retries_before_lister_and_never_replays_attendance(self):
+        from types import SimpleNamespace
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330395'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.db.failure')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        attempts,calls=[],[]
+        class FailOnce(MessageReview):
+            def record(self,item,error):
+                attempts.append(item['id'])
+                if len(attempts)==1:
+                    raise self.store_error
+                return super().record(item,error)
+        review=FailOnce(self.ostore,scope)
+        review.store_error=self.psycopg.OperationalError('synthetic unavailable')
+        def fail():
+            calls.append('tick')
+            raise RuntimeError('synthetic failure')
+        def list_items():
+            return [item] if not calls else []
+        worker=MultiWorker(lister=list_items,factory=lambda _:SimpleNamespace(tick=fail),
+            clock=None,review=review)
+        self.assertEqual(worker.tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_review'),[(0,)])
+        self.assertEqual(worker.tick(),'WAIT_NO_ATTENDANCE')
+        self.assertEqual(attempts,[iid,iid])
+        self.assertEqual(calls,['tick'])
+        self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_review'),[(iid,)])
+        print('V8_REVIEW_RETRY journal_attempts=2 worker_ticks=1 durable_hold=1')
+
+
 if __name__ == '__main__':
     unittest.main()
