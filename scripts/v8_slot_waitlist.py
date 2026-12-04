@@ -191,7 +191,7 @@ class SlotWaitlist:
                         if not acquired:
                             return 0
                         snapshot=self.store.snapshot(sid)
-                        if snapshot is None or sid not in self._eligible(change_id):
+                        if snapshot is None or self._eligible(change_id)[:1]!=[sid]:
                             continue
                         slot=dict(slot_id=event['original_slot_id'],start=instant(event['starts_at']).isoformat(),
                                   end=instant(event['ends_at']).isoformat())
