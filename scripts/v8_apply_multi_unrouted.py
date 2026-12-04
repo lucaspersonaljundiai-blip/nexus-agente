@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = '25d0d7c12fd15f04fd238b7b07e0b3ac14cdfda6205799746320b73642543261'
+MIGRATION_SHA256 = '66dade169ee8473a12ae96f02b556747f277c0877a3aaeb60e944e5e46e83f48'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -81,7 +81,7 @@ def schema_ready(connect):
     """Read-only catalog preflight; works with the restricted receiver role."""
     required = {
         'v8_multi_unrouted_inbox': {'event_digest', 'clinic_id', 'sender_digest',
-            'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at'},
+            'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at','archived_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
         'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
         'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state'},
