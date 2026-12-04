@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = 'defa6cc376e6577e711c13b33e1dffb68e38cc1b4bd24bffb9bd98665916389a'
+MIGRATION_SHA256 = '405fc0247ba46c1924658cef63bef6b27966530958bb30b6148f54f835bf0a8b'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -130,6 +130,13 @@ def schema_ready(connect):
                         "JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace "
                         "WHERE n.nspname='nexus_v7_test' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')")
             if not {'v8_multi_unrouted_fingerprint','v8_intake_inbox_immutable','v8_session_inbox_immutable'} <= {r[0] for r in cur.fetchall()}:
+                return False
+            cur.execute("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_proc p "
+                        "WHERE p.oid=to_regprocedure('nexus_v7_test.v8_mailbox_replay_status(text,text,text,text,text)') "
+                        "AND p.prosecdef AND has_function_privilege('nexus_v6_runtime',p.oid,'EXECUTE') "
+                        "AND NOT EXISTS(SELECT 1 FROM aclexplode(COALESCE(p.proacl,acldefault('f',p.proowner))) a "
+                        "WHERE a.grantee=0 AND a.privilege_type='EXECUTE'))")
+            if cur.fetchone()!=(True,):
                 return False
             cur.execute("SELECT has_table_privilege('nexus_v6_runtime',%s,'INSERT'),"
                         "has_table_privilege('nexus_v6_runtime',%s,'SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'),"
