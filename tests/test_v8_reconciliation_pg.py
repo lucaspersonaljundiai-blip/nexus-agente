@@ -11,7 +11,7 @@ from tests import test_v8_intake_store as fresh
 
 
 class ReconciliationPgTests(base.BookingOriginPgTests):
-    def book(self, *, close=True, notify=True, uncertain=False):
+    def book(self, *, close=True, notify=True, uncertain=False, interrupted=False):
         complete = self.complete('TEXT')
         promoted = self.store.promote_once(SESSION, verify=self.verify_complete)
         self.assertEqual(promoted['status'], 'PROMOTED', promoted)
@@ -61,6 +61,16 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         intent = WriteIntent(current['clinic_id'], current['calendar_id'], current['professional_id'],
             current['unit_id'], self.run_id + ':' + self.operation_ref, self.operation_ref,
             'create', start, end)
+        if interrupted:
+            self.sql("INSERT INTO nexus_v6_test.runs(run_id,clinic_id,calendar_id,opens_at,closes_at,authority_until,"
+                     "fence_state,relay_enabled,consent_current,calendar_exclusive) VALUES(%s,%s,%s,%s,%s,%s,'HOLD',false,true,true)",
+                     (self.run_id,current['clinic_id'],current['calendar_id'],opened,
+                      opened+timedelta(minutes=10),opened+timedelta(minutes=11)))
+            self.sql("INSERT INTO nexus_v6_test.bookings(run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id) "
+                     "VALUES(%s,%s,%s,%s,%s,'CONFIRMED',%s)",
+                     (self.run_id,current['clinic_id'],current['calendar_id'],self.operation_ref,slot['slot_id'],intent.event_id))
+            self.intent=intent
+            return self.session_store.snapshot(SESSION)
         if uncertain:
             held=self.session_store.finish_booking_once(SESSION,outcome='PENDING_RECONCILIATION',
                 event_ref=_hash([self.epoch_id,'booking_unknown']))
@@ -326,3 +336,64 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         self.assertEqual(sent,[1])
         self.assertEqual(worker._send(worker.snapshot(),'confirmed'),'ALREADY_SENT')
         print('V8_NOTIFICATION_ACK local_completion=2 provider_sends=1')
+
+
+    def test_interrupted_legacy_confirmation_resumes_cleanup_and_readback_without_create(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from types import SimpleNamespace
+        from scripts.v8_calendar_reconcile import recover_interrupted_booking
+        from scripts.v8_native_calendar_transport import NativeCalendarLock
+        self.book(interrupted=True)
+        calls=[]
+        def stop(config,revision):
+            self.assertEqual(config['run_id'],self.run_id)
+            self.assertEqual(revision,7)
+            self.assertEqual(self.session_store.snapshot(SESSION)['state']['booking']['status'],'UNKNOWN')
+            self.assertEqual(self.session_store.list_epochs(SESSION)[0]['phase'],'STOP_ATTEMPTED')
+            calls.append('STOP')
+            self.sql("UPDATE nexus_v6_test.runs SET fence_state='CLOSED',relay_enabled=false WHERE run_id=%s",(self.run_id,))
+            return 'V7_RUN_CLOSED_CREATE_DISABLED'
+        provider=SimpleNamespace(matches=lambda _:True,stop=stop)
+        lock=NativeCalendarLock(self.connect,enabled=True,authority=lambda:True)
+        barrier=Barrier(8,timeout=30)
+        def resume(_):
+            barrier.wait()
+            with self.session_store.leader_lock(SESSION) as acquired:
+                if not acquired:
+                    return 'BUSY'
+                return recover_interrupted_booking(self.session_store,provider,self.session_store.snapshot(SESSION),resource_lock=lock)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results=list(pool.map(resume,range(8)))
+        self.assertEqual(results.count('READY_READBACK'),1,results)
+        self.assertTrue(all(x in ('READY_READBACK','NOT_ELIGIBLE','BUSY') for x in results),results)
+        self.assertEqual(calls,['STOP'])
+        held=self.session_store.snapshot(SESSION)
+        self.assertEqual((held['phase'],held['state']['booking']['status']),('HOLD','UNKNOWN'))
+        self.assertEqual(self._reconcile_fixture(held,True),'RECONCILED')
+        booked=self.session_store.snapshot(SESSION)
+        self.assertEqual(booked['phase'],'BOOKED')
+        self.deliver(booked,'confirmed')
+        self.assertIsNotNone(self.load())
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v6_test.bookings WHERE run_id=%s",(self.run_id,)),[(1,)])
+        print('V8_INTERRUPTED_LEGACY concurrent=8 cleanup=1 create=0 historical_origin=verified')
+
+    def test_interrupted_legacy_cleanup_refuses_active_lease_and_wrong_scope(self):
+        from types import SimpleNamespace
+        from scripts.v8_calendar_reconcile import recover_interrupted_booking
+        from scripts.v8_native_calendar_transport import NativeCalendarLock
+        self.book(interrupted=True)
+        calls=[]
+        provider=SimpleNamespace(matches=lambda _:True,stop=lambda *args:calls.append(1))
+        lock=NativeCalendarLock(self.connect,enabled=True,authority=lambda:True)
+        self.sql("INSERT INTO nexus_v6_test.leases(run_id,lease_ref,state) VALUES(%s,'synthetic-active','ACTIVE')",(self.run_id,))
+        with self.session_store.leader_lock(SESSION) as acquired:
+            self.assertTrue(acquired)
+            snap=self.session_store.snapshot(SESSION)
+            self.assertEqual(recover_interrupted_booking(self.session_store,provider,snap,resource_lock=lock),'HOLD')
+            self.assertEqual(recover_interrupted_booking(self.session_store,SimpleNamespace(matches=lambda _:False,stop=provider.stop),
+                snap,resource_lock=lock),'HOLD')
+        self.assertEqual(calls,[])
+        self.assertEqual(self.session_store.snapshot(SESSION)['phase'],'BOOKING')
+        self.assertEqual(self.session_store.list_epochs(SESSION)[0]['phase'],'EXECUTE_ATTEMPTED')
+        print('V8_INTERRUPTED_LEGACY active_lease=held wrong_scope=held create=0')
