@@ -29,14 +29,18 @@ def v7_runtime_grants_allowed(granted):
     }
     intake_audio = {('v8_intake_audio_outbox', 'SELECT')}
     native_receipts = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
-    optional = {('medical_approvals', 'SELECT')} | resume | durable_session | fresh_intake | intake_audio | native_receipts
+    # Multi-patient first-message mailbox: INSERT only, never SELECT/UPDATE/DELETE for the runtime role.
+    multi_unrouted = {('v8_multi_unrouted_inbox', 'INSERT')}
+    optional = ({('medical_approvals', 'SELECT')} | resume | durable_session | fresh_intake | intake_audio
+                | native_receipts | multi_unrouted)
     if (granted - optional != expected
             or granted & resume not in (set(), resume)
             or granted & durable_session not in (set(), durable_session)
             or granted & fresh_intake not in (set(), fresh_intake)
             or granted & fresh_intake and granted & durable_session != durable_session
             or granted & intake_audio and granted & fresh_intake != fresh_intake
-            or granted & native_receipts and granted & durable_session != durable_session):
+            or granted & native_receipts and granted & durable_session != durable_session
+            or granted & multi_unrouted and granted & fresh_intake != fresh_intake):
         return False
     return True
 

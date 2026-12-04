@@ -35,11 +35,19 @@ def list_attendances(store, *, limit=200, with_changes=False):
 
 
 class MultiWorker:
-    def __init__(self, *, lister, factory, clock):
+    def __init__(self, *, lister, factory, clock, unrouted=None):
         self.lister, self.factory, self.clock = lister, factory, clock
+        self.unrouted = unrouted          # callable: opens attendances for senders queued by the receiver
         self.workers, self.halted = {}, set()
 
     def tick(self):
+        if self.unrouted is not None:
+            try:
+                self.unrouted()
+            except SessionStoreUnavailable:
+                return 'WAIT_DATABASE_RECONNECT'
+            except Exception:
+                pass                      # the queue is retried on the next tick; attendances keep running
         results = []
         for item in self.lister():
             key = (item['kind'], item['id'])
@@ -150,5 +158,13 @@ def build_multi_worker(env):
         return FreshIntakeCoordinator(store=intake_store, intake_id=item['id'], binding=binding,
             app_secret=secret, digest_key=key, transport=transport, session_coordinator=coordinator,
             image_authority=image_authority)
+    from .v8_multi_ingress import V8MultiIngress
+    from .v8_multi_unrouted import UnroutedDrain, DEFAULT_DAILY_CAP
+    owner_ingress = V8MultiIngress(store=store, intake_store=intake_store, app_secret=secret, digest_key=key,
+        base_binding=dict(clinic_id=env_clinic(provider), calendar_id=provider.binding['calendar_id'],
+                          professional_sender=pro, phone_id=phone), open_new=True)
+    cap = int(env.get('NEXUS_V8_MULTI_DAILY_NEW_CAP') or DEFAULT_DAILY_CAP)
+    drain = UnroutedDrain(store=store, ingress=owner_ingress, clinic_id=env_clinic(provider), phone_id=phone,
+                          app_secret=secret, digest_key=key, clock=utcnow, daily_cap=cap)
     return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None),
-                       factory=factory, clock=utcnow)
+                       factory=factory, clock=utcnow, unrouted=drain.drain)

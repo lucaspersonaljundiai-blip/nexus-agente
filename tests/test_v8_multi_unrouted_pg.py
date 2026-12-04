@@ -1,0 +1,208 @@
+"""Rehearsal of the first-message mailbox with the REAL restricted receiver role.
+
+The receiver connection runs as nexus_v6_runtime (the production runtime role, with only the grants the
+migrations give it); the worker side runs as the database owner. A test that used the owner for the
+receiver would hide exactly the production failure this feature fixes.
+Needs NEXUS_TEST_PG_DSN (disposable database, migrations applied). Fictitious numbers only.
+"""
+import os
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from scripts.v8_intake_store import CALENDAR, CLINIC, V8IntakeStore
+from scripts.v8_multi_ingress import V8MultiIngress
+from scripts.v8_multi_unrouted import UnroutedDrain
+from scripts.v8_session_protocol import sender_digest
+from scripts.v8_session_store import V8SessionStore
+from tests.test_v8_multi_ingress_pg import KEY, PHONE, PRO, SECRET, envelope
+
+DSN = os.environ.get('NEXUS_TEST_PG_DSN')
+SQL = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
+
+
+@unittest.skipUnless(DSN, 'NEXUS_TEST_PG_DSN required')
+class UnroutedPg(unittest.TestCase):
+    def setUp(self):
+        os.environ['NEXUS_V8_MULTI_PATIENT'] = 'YES'
+        import psycopg
+        self.psycopg = psycopg
+        with psycopg.connect(DSN, autocommit=True) as c:
+            c.execute(SQL.read_text())
+            c.execute('SET session_replication_role = replica')
+            for t in ('v8_multi_unrouted_done', 'v8_multi_unrouted_inbox', 'v8_intake_inbox', 'v8_intake_events',
+                      'v8_intake_outbox', 'v8_intake_states'):
+                c.execute('TRUNCATE nexus_v7_test.%s CASCADE' % t)
+
+        def restricted():
+            conn = psycopg.connect(DSN)
+            conn.execute('SET ROLE nexus_v6_runtime')
+            conn.commit()
+            return conn
+        self.restricted = restricted
+        auth = lambda: True
+        base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
+                    professional_sender=PRO, phone_id=PHONE)
+        # public receiver: restricted role, cannot open attendances
+        self.rec = V8MultiIngress(store=V8SessionStore(restricted, current_authority=auth, enabled=True),
+            intake_store=V8IntakeStore(restricted, current_authority=auth, enabled=True),
+            base_binding=base, app_secret=SECRET, digest_key=KEY)
+        # private worker: owner role
+        owner = lambda: psycopg.connect(DSN)
+        self.ostore = V8SessionStore(owner, current_authority=auth, enabled=True)
+        self.ointake = V8IntakeStore(owner, current_authority=auth, enabled=True)
+        self.owner_ing = V8MultiIngress(store=self.ostore, intake_store=self.ointake, base_binding=base,
+                                        app_secret=SECRET, digest_key=KEY, open_new=True)
+        self.now = [datetime.now(timezone.utc)]
+        self.drain = lambda cap=50: UnroutedDrain(store=self.ostore, ingress=self.owner_ing, clinic_id=CLINIC,
+            phone_id=PHONE, app_secret=SECRET, digest_key=KEY, clock=lambda: datetime.now(timezone.utc),
+            daily_cap=cap)
+
+    def tearDown(self):
+        os.environ.pop('NEXUS_V8_MULTI_PATIENT', None)
+
+    def d(self, n):
+        return sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=n)
+
+    def rows(self, sql, *a):
+        with self.psycopg.connect(DSN) as c:
+            return c.execute(sql, a).fetchall()
+
+    def test_restricted_role_really_cannot_open_attendances_or_read_the_mailbox(self):
+        with self.restricted() as c:
+            for sql in ("INSERT INTO nexus_v7_test.v8_intake_states (intake_id) VALUES ('x')",
+                        'SELECT 1 FROM nexus_v7_test.v8_multi_unrouted_inbox',
+                        "UPDATE nexus_v7_test.v8_multi_unrouted_inbox SET clinic_id='x'",
+                        'DELETE FROM nexus_v7_test.v8_multi_unrouted_inbox',
+                        'SELECT 1 FROM nexus_v7_test.v8_multi_unrouted_done'):
+                with self.assertRaises(self.psycopg.errors.InsufficientPrivilege, msg=sql):
+                    c.execute(sql)
+                c.rollback()
+
+    def test_new_number_is_queued_by_the_restricted_receiver_then_opened_by_the_worker(self):
+        a = '5511933330101'
+        raw, sig = envelope(a, 'wamid.un1')
+        self.assertEqual(self.rec.receive(raw, sig), 'ENQUEUED')
+        self.assertIsNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+                                                         sender_digest=self.d(a)))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'), [(1,)])
+        self.assertEqual(self.drain().drain(), 1)
+        iid = self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR, sender_digest=self.d(a))
+        self.assertIsNotNone(iid)
+        self.assertEqual(self.rows('SELECT outcome,intake_id FROM nexus_v7_test.v8_multi_unrouted_done'),
+                         [('OPENED', iid)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s', iid),
+                         [(1,)])
+        # once the attendance exists, the restricted receiver routes the next message by itself
+        raw2, sig2 = envelope(a, 'wamid.un2', text='segunda')
+        self.assertEqual(self.rec.receive(raw2, sig2), 'ENQUEUED')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s', iid),
+                         [(2,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'), [(1,)])
+
+    def test_redelivery_is_idempotent(self):
+        raw, sig = envelope('5511933330102', 'wamid.un3')
+        self.assertEqual(self.rec.receive(raw, sig), 'ENQUEUED')
+        self.assertEqual(self.rec.receive(raw, sig), 'ALREADY_ENQUEUED')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'), [(1,)])
+
+    def test_two_messages_queued_before_the_worker_runs_keep_meta_order(self):
+        a, now = '5511933330103', datetime.now(timezone.utc)
+        later, first = envelope(a, 'wamid.un5', text='depois', now=now - timedelta(seconds=2)), \
+            envelope(a, 'wamid.un4', text='antes', now=now - timedelta(seconds=5))
+        self.assertEqual(self.rec.receive(*later), 'ENQUEUED')      # arrives first, was sent second
+        self.assertEqual(self.rec.receive(*first), 'ENQUEUED')
+        self.assertEqual(self.drain().drain(), 2)
+        self.assertEqual(self.rows("SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done d "
+            "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) ORDER BY u.message_at"),
+            [('OPENED',), ('ROUTED',)])
+
+    def test_message_too_old_to_open_an_attendance_is_expired_not_retried(self):
+        a = '5511933330104'
+        raw, sig = envelope(a, 'wamid.un6', now=datetime.now(timezone.utc) - timedelta(minutes=20))
+        self.assertEqual(self.rec.receive(raw, sig), 'ENQUEUED')
+        self.assertEqual(self.drain().drain(), 1)
+        self.assertEqual(self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done'), [('EXPIRED',)])
+        self.assertIsNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+                                                         sender_digest=self.d(a)))
+        self.assertEqual(self.drain().drain(), 0)
+
+    def test_daily_cap_limits_new_attendances(self):
+        for i, n in enumerate(('5511933330105', '5511933330106')):
+            self.assertEqual(self.rec.receive(*envelope(n, 'wamid.cap%d' % i)), 'ENQUEUED')
+        self.assertEqual(self.drain(cap=1).drain(), 2)
+        self.assertEqual(sorted(r[0] for r in self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done')),
+                         ['CAPPED', 'OPENED'])
+
+    def test_cap_survives_a_crash_between_opening_and_recording_the_outcome(self):
+        a, b = '5511933330107', '5511933330108'
+        for i, n in enumerate((a, b)):
+            self.assertEqual(self.rec.receive(*envelope(n, 'wamid.crash%d' % i)), 'ENQUEUED')
+        first = self.drain(cap=1)
+        real = first._mark
+        def boom(*args, **kwargs):
+            raise RuntimeError('crash after the attendance was opened')
+        first._mark = boom
+        with self.assertRaises(RuntimeError):
+            first.drain()
+        first._mark = real
+        self.drain(cap=1).drain()
+        outcomes = dict((self.rows('SELECT outcome,count(*) FROM nexus_v7_test.v8_multi_unrouted_done GROUP BY 1')))
+        self.assertEqual(outcomes.get('CAPPED'), 1)
+        self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_intake_states "
+                                   "WHERE request_ref LIKE 'auto-v8s-%%'")[0][0], 1)
+
+    def test_one_sender_with_many_pending_rows_cannot_fill_the_batch(self):
+        a, b = '5511933330109', '5511933330110'
+        for i in range(8):
+            self.assertEqual(self.rec.receive(*envelope(a, 'wamid.flood%d' % i)), 'ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(b, 'wamid.other')), 'ENQUEUED')
+        d = self.drain()
+        d.batch = 3
+        pending = d._pending()
+        self.assertEqual(len(pending), 3)
+        self.assertEqual(len({p[4] for p in pending}), 2)   # the second sender is inside the batch
+
+    def test_regression_old_behaviour_failed_for_the_restricted_role(self):
+        # The production bug: a receiver that opens attendances itself is denied by the real role.
+        base = dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_id='prof-1', unit_id='unit-1',
+                    professional_sender=PRO, phone_id=PHONE)
+        auth = lambda: True
+        old = V8MultiIngress(store=V8SessionStore(self.restricted, current_authority=auth, enabled=True),
+            intake_store=V8IntakeStore(self.restricted, current_authority=auth, enabled=True),
+            base_binding=base, app_secret=SECRET, digest_key=KEY, open_new=True)
+        self.assertEqual(old.receive(*envelope('5511933330107', 'wamid.old1')), 'NOT_COMMITTED')
+
+    def test_one_senders_refusal_does_not_block_the_other_senders_in_the_same_cycle(self):
+        a, b, now = '5511933330108', '5511933330109', datetime.now(timezone.utc)
+        self.assertEqual(self.rec.receive(*envelope(a, 'wamid.h1', now=now - timedelta(seconds=9))), 'ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(a, 'wamid.h2', text='mais uma', now=now - timedelta(seconds=8))),
+                         'ENQUEUED')
+        self.assertEqual(self.rec.receive(*envelope(b, 'wamid.h3', now=now - timedelta(seconds=1))), 'ENQUEUED')
+        real, da = self.owner_ing._open_intake, self.d(a)
+        self.owner_ing._open_intake = lambda sender, digest, opened_at: None if digest == da else real(sender, digest, opened_at)
+        self.assertEqual(self.drain().drain(), 1)                 # only B is processed; A is held, in order
+        self.assertIsNotNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+                                                            sender_digest=self.d(b)))
+        self.assertIsNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR, sender_digest=da))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'), [(1,)])
+        self.owner_ing._open_intake = real                        # the refusal clears: A's two messages go in order
+        self.assertEqual(self.drain().drain(), 2)
+        self.assertEqual(self.rows("SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done d JOIN "
+            "nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) WHERE u.sender_digest=%s "
+            "ORDER BY u.message_at", da), [('OPENED',), ('ROUTED',)])
+
+    def test_receiver_without_mailbox_support_is_refused(self):
+        class Old:
+            def snapshot(self, *a): ...
+            def enqueue_raw(self, *a, **k): ...
+            def latest_for_sender(self, *a, **k): ...
+            def prepare_once(self, *a, **k): ...
+            def receipt_route(self, *a, **k): ...
+        with self.assertRaises(PermissionError):
+            V8MultiIngress(store=Old(), intake_store=Old(), app_secret=SECRET, digest_key=KEY,
+                base_binding=dict(clinic_id=CLINIC, calendar_id=CALENDAR, professional_sender=PRO, phone_id=PHONE))
+
+
+if __name__ == '__main__':
+    unittest.main()

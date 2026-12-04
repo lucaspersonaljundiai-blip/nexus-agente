@@ -43,7 +43,7 @@ def verified_sender(raw, signature, *, app_secret, clinic_id, phone_id):
 
 class V8MultiIngress:
     def __init__(self, *, store, intake_store, base_binding, app_secret, digest_key,
-                 clock=lambda: datetime.now(timezone.utc)):
+                 clock=lambda: datetime.now(timezone.utc), open_new=False):
         for obj, names in ((store, ('snapshot', 'enqueue_raw', 'latest_for_sender')),
                            (intake_store, ('snapshot', 'enqueue_raw', 'latest_for_sender',
                                            'prepare_once', 'receipt_route'))):
@@ -56,6 +56,12 @@ class V8MultiIngress:
             raise PermissionError('Exact clinic binding required')
         self.store, self.intake, self.base = store, intake_store, dict(base_binding)
         self.secret, self.key, self.clock = app_secret, digest_key, clock
+        # The public receiver (open_new=False) can never create an attendance: a sender with no open
+        # attendance is only appended, signed and untouched, to the unrouted mailbox. The private worker
+        # (open_new=True, owner role) opens the attendance and routes the message.
+        self.open_new = open_new is True
+        if not self.open_new and not callable(getattr(intake_store, 'enqueue_unrouted', None)):
+            raise PermissionError('Private multi-patient ingress dependencies required')
 
     def _ids(self):
         if 'professional_id' in self.base and 'unit_id' in self.base:
@@ -83,6 +89,11 @@ class V8MultiIngress:
             except Exception:
                 return sid
         return sid
+
+    def has_route(self, digest):
+        """True when the sender already has an open intake or an active session."""
+        return (self.intake.latest_for_sender(**self._scope(digest)) is not None
+                or self._active_session(digest) is not None)
 
     def _open_intake(self, sender, digest, opened_at):
         now = self.clock()
@@ -141,6 +152,12 @@ class V8MultiIngress:
             sid = self._active_session(digest)
             if sid is not None:
                 store, identity = self.store, sid
+            elif not self.open_new:
+                result = self.intake.enqueue_unrouted(clinic_id=b['clinic_id'], sender_digest=digest,
+                    phone_id=b['phone_id'], raw=raw, signature=signature,
+                    event_digest=event['event_digest'], message_at=event['timestamp'])['status']
+                _why('V8_MULTI_UNROUTED_' + str(result)[:24])
+                return result
             else:
                 identity = self._open_intake(sender, digest, event['timestamp'])
                 if identity is None:
