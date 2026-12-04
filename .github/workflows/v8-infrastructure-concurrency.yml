@@ -56,14 +56,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_state_contract.py --junitxml=v8-infra-results.xml
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_state_contract.py --junitxml=v8-infra-results.xml
           python - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse('v8-infra-results.xml').getroot()
           cases = list(root.iter('testcase'))
           required = {'test_concurrent_10_independent_receivers', 'test_concurrent_30_independent_receivers',
                       'test_concurrent_50_independent_receivers', 'test_migration_failure_aborts_before_worker_factory',
-                      'test_schema_preflight_rejects_missing_table_and_preserves_receiver_acl'}
+                      'test_schema_preflight_rejects_missing_table_and_preserves_receiver_acl',
+                      'test_50_independent_booking_claims_one_winner',
+                      'test_50_concurrent_bookings_only_one_provider_write',
+                      'test_unknown_provider_effect_survives_restart_without_second_write',
+                      'test_calendar_lock_excludes_50_connections_across_professionals'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
