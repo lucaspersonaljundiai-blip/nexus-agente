@@ -126,7 +126,11 @@ def build_multi_worker(env):
     def admission(expected, request):
         return authority() and authorize_booking(store, expected, request,
                                                  app_secret=secret, digest_key=key, now=utcnow())
-    calendar = SessionCalendarAdapter(provider=provider, store=store, session_authority=admission, enabled=True)
+    from .v8_native_calendar_transport import NativeCalendarLock
+    # CREATE must serialize by external calendar even when optional native changes are disabled.
+    resource_lock = NativeCalendarLock(lambda: owner_connection(env), enabled=True, authority=authority)
+    calendar = SessionCalendarAdapter(provider=provider, store=store, session_authority=admission,
+                                      enabled=True, resource_lock=resource_lock)
     token = env['NEXUS_V6_META_ACCESS_TOKEN']
     image_authority = SessionImageAuthority(lambda: owner_connection(env), access_token=token,
                                             phone_id=phone, enabled=True)
