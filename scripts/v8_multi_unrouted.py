@@ -33,13 +33,14 @@ def _log(code):
 
 class UnroutedDrain:
     def __init__(self, *, store, ingress, clinic_id, phone_id, app_secret, digest_key, clock,
-                 daily_cap=DEFAULT_DAILY_CAP, batch=100, notify=None, stop_requested=lambda: False):
+                 daily_cap=DEFAULT_DAILY_CAP, batch=100, notify=None, stop_requested=lambda: False, priority_handler=None):
         if getattr(ingress, 'open_new', False) is not True:
             raise PermissionError('Owner ingress required')
         self.store, self.ingress, self.clinic_id, self.phone_id = store, ingress, clinic_id, phone_id
         self.secret, self.key, self.clock = app_secret, digest_key, clock
         self.cap, self.batch = daily_cap, batch
         self.notify = notify
+        self.priority_handler=priority_handler
         self.stop_requested = stop_requested
         self.next_archive = None
         self.lock_id = 'unrouted-' + hashlib.sha256((clinic_id+'\\0'+phone_id).encode()).hexdigest()
@@ -292,6 +293,28 @@ class UnroutedDrain:
                 self._mark(digest, 'DENIED'); closed += 1; _log('V8_UNROUTED_DENIED'); continue
             if event['sender_digest'] in held:
                 continue                              # keep this sender's order; other senders go on
+            from .v8_priority_command import parse_priority
+            priority,parsed=parse_priority(raw)
+            if priority:
+                if (parsed is None or sender!=self.ingress.base['professional_sender']
+                        or self.priority_handler is None):
+                    self._mark(digest,'DENIED')
+                    closed+=1
+                    _log('V8_PRIORITY_COMMAND_DENIED')
+                    continue
+                result=self.priority_handler(raw,signature)
+                if result in ('RECORDED','ALREADY_RECORDED'):
+                    self._mark(digest,'ROUTED')
+                    closed+=1
+                    _log('V8_PRIORITY_COMMAND_RECORDED')
+                elif result=='BUSY':
+                    self._wait_capacity(digest)
+                    held.add(event['sender_digest'])
+                else:
+                    self._mark(digest,'DENIED')
+                    closed+=1
+                    _log('V8_PRIORITY_COMMAND_DENIED')
+                continue
             previous=self.ingress.historical_receipt(event,raw,signature)
             if previous['status']=='ALREADY_ENQUEUED':
                 self._mark(digest,'ROUTED',previous['id'] if previous['kind']=='INTAKE' else None)
