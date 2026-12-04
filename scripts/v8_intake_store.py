@@ -329,13 +329,22 @@ class V8IntakeStore(V8SessionStore):
             return {'status': 'PREPARED', 'intake': self._intake(cur, intake_id)}, True
         return self._write(action)
 
-    def enqueue_raw(self, intake_id, *, raw, signature, event_digest):
+    def enqueue_raw(self, intake_id, *, raw, signature, event_digest, history_scope=None):
         """Append bytes only; neither a parsed choice nor a supplied stage is accepted."""
         def action(cur):
             _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
                 and type(signature) is str and _SIGNATURE.fullmatch(signature) is not None,
                 'invalid_envelope')
-            _require(self._intake(cur, intake_id) is not None, 'intake_unavailable')
+            target=self._intake(cur, intake_id)
+            _require(target is not None, 'intake_unavailable')
+            if history_scope is not None:
+                from .v8_message_history import routed_receipt
+                _require(set(history_scope)=={'clinic_id','calendar_id','phone_id','sender_digest'}
+                         and all(target[k]==v for k,v in history_scope.items()),'history_scope_mismatch')
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-message:'+event_digest,))
+                previous=routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope)
+                if previous['status']!='NOT_FOUND':
+                    return previous,False
             digest = hashlib.sha256(raw).hexdigest()
             cur.execute('INSERT INTO nexus_v7_test.v8_intake_inbox '
                 '(intake_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) '
