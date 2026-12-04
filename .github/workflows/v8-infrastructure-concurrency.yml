@@ -91,7 +91,10 @@ jobs:
                       'test_retention_prunes_only_verified_redundant_bytes_and_preserves_replay',
                       'test_restricted_role_cannot_forge_archived_envelope',
                       'test_permanently_invalid_payload_is_never_success_acknowledged',
-                      'test_oversized_payload_rejected_without_reading_or_factory'}
+                      'test_oversized_payload_rejected_without_reading_or_factory',
+                      'test_persistent_routing_backoff_then_dead_letter_preserves_signed_envelope',
+                      'test_unknown_intake_commit_is_held_without_automatic_retry',
+                      'test_legacy_capped_outcome_is_recovered_into_dlq_without_reopening'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
