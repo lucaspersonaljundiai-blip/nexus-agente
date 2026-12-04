@@ -6,6 +6,9 @@ credentials. All input envelopes are synthetic, signed by the test fixture.
 import io
 import os
 import sys
+import time
+from pathlib import Path
+from types import SimpleNamespace
 from datetime import datetime,timezone
 
 import psycopg
@@ -23,7 +26,8 @@ os.environ['NEXUS_V8_MULTI_PATIENT']='YES'
 BASE=dict(clinic_id=CLINIC,calendar_id=CALENDAR,professional_id='prof-1',
           unit_id='unit-1',professional_sender=PRO,phone_id=PHONE)
 CASES=[('5511933330291','wamid.chaos.container.ack'),
-       ('5511933330292','wamid.chaos.container.redelivery')]
+       ('5511933330292','wamid.chaos.container.redelivery'),
+       ('5511933330293','wamid.chaos.container.worker')]
 
 
 def connection(restricted=False):
@@ -77,16 +81,82 @@ def assert_mailbox(i,count):
             assert rows==[(raw,sig)]
 
 
+def crash_item():
+    _,_,event=packet(2)
+    with connection() as conn:
+        row=conn.execute("SELECT intake_id FROM nexus_v7_test.v8_multi_unrouted_done "
+                         "WHERE event_digest=%s AND outcome IN ('OPENED','ROUTED')",
+                         (event['event_digest'],)).fetchone()
+        assert row and row[0]
+        return dict(kind='INTAKE',id=row[0])
+
+
+def review_for(owner):
+    from scripts.v8_message_review import MessageReview
+    return MessageReview(owner.store,dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE))
+
+
+def worker_during_crash():
+    from scripts.v8_multi_worker import MultiWorker
+    marker=Path(os.environ['V8_CHAOS_EFFECT_MARKER'])
+    owner=ingress()
+    item=crash_item()
+    def synthetic_effect():
+        with marker.open('xb') as file:
+            file.write(b'one')
+            file.flush()
+            os.fsync(file.fileno())
+        while True:
+            time.sleep(1)
+    MultiWorker(lister=lambda:[item],factory=lambda _:SimpleNamespace(tick=synthetic_effect),
+                clock=None,review=review_for(owner)).tick()
+    raise AssertionError('worker exited before crash')
+
+
+def verify_worker_recovery():
+    from scripts.v8_multi_worker import MultiWorker
+    item=crash_item()
+    owner=ingress()
+    review=review_for(owner)
+    with connection() as conn:
+        assert conn.execute("SELECT count(*) FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s",
+                            (item['id'],)).fetchone()==(0,)
+        assert conn.execute("SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id=%s",
+                            (item['id'],)).fetchone()==(1,)
+    def forbidden(_):
+        raise AssertionError('effect replay after crash')
+    assert MultiWorker(lister=lambda:[],factory=forbidden,clock=None,review=review).tick()=='WAIT_NO_ATTENDANCE'
+    assert review.blocked(item)
+    assert MultiWorker(lister=lambda:[item],factory=forbidden,clock=None,review=review_for(ingress())).tick()=='WAIT_NO_ATTENDANCE'
+    with connection() as conn:
+        assert conn.execute("SELECT failure_code FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s",
+                            (item['id'],)).fetchone()==('INTERRUPTED_ATTEMPT',)
+        assert conn.execute("SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id=%s",
+                            (item['id'],)).fetchone()==(0,)
+    assert Path(os.environ['V8_CHAOS_EFFECT_MARKER']).read_bytes()==b'one'
+    print('V8_CONTAINER_WORKER_RECOVERY private_hold=1 provider_replay=0')
+
+
 def run(phase):
     if phase=='before':
         assert http(0)==('200 OK',b'EVENT_COMMITTED')
         assert_mailbox(0,1)
         assert_mailbox(1,0)
+        assert http(2)==('200 OK',b'EVENT_COMMITTED')
+        owner=ingress()
+        drain=UnroutedDrain(store=owner.store,ingress=owner,clinic_id=CLINIC,phone_id=PHONE,
+            app_secret=SECRET,digest_key=KEY,clock=lambda:datetime.now(timezone.utc),daily_cap=1000)
+        for _ in range(3):
+            drain.drain()
+        crash_item()
         print('V8_CONTAINER_BEFORE durable_http_ack=1')
+    elif phase=='worker':
+        worker_during_crash()
     elif phase=='offline':
         assert http(1)==('503 Service Unavailable',b'NOT_COMMITTED')
         print('V8_CONTAINER_OFFLINE http=503 false_ack=0')
     elif phase=='after':
+        verify_worker_recovery()
         assert_mailbox(0,1)
         assert_mailbox(1,0)
         assert http(0)==('200 OK',b'EVENT_COMMITTED')
