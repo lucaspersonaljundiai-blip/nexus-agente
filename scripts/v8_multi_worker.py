@@ -29,7 +29,7 @@ def _database_unavailable(error):
         return False
 
 
-def list_attendances(store, *, limit=200, with_changes=False, scope=None):
+def list_attendances(store, *, limit=200, with_changes=False, scope=None, exclude_review=False):
     """Read-only: [{'kind': 'INTAKE'|'SESSION', 'id': ...}] needing a tick, oldest first."""
     # Production supplies all three immutable scope fields; legacy disposable
     # fixtures may omit the scope to inspect their entire isolated database.
@@ -40,6 +40,14 @@ def list_attendances(store, *, limit=200, with_changes=False, scope=None):
     params = tuple(scope[k] for k in ('clinic_id','calendar_id','phone_id')) if scoped else ()
     session_scope = ("s.clinic_id=%s AND s.calendar_id=%s AND s.binding_json->>'phone_id'=%s AND " if scoped else "")
     intake_scope = ("t.clinic_id=%s AND t.calendar_id=%s AND t.binding_json->>'phone_id'=%s AND " if scoped else "")
+    if exclude_review and not scoped:
+        raise PermissionError('Review exclusion requires exact scope')
+    session_scope += ("NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_review r "
+                      "WHERE r.attendance_id=s.session_id AND (r.clinic_id,r.calendar_id,r.phone_id)="
+                      "(s.clinic_id,s.calendar_id,s.binding_json->>'phone_id')) AND " if exclude_review else "")
+    intake_scope += ("NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_review r "
+                     "WHERE r.attendance_id=t.intake_id AND (r.clinic_id,r.calendar_id,r.phone_id)="
+                     "(t.clinic_id,t.calendar_id,t.binding_json->>'phone_id')) AND " if exclude_review else "")
     with store.owner_transaction() as cur:
         cur.execute(
             "SELECT 'SESSION',s.session_id,s.created_at FROM nexus_v7_test.v8_session_sessions s "
@@ -238,10 +246,11 @@ def build_multi_worker(env, *, stop_requested=lambda: False):
             professional_sender=pro,resource_lock=calendar.resource_lock,clock=utcnow,
             authority=native.flags.readable,stop_requested=stop_requested)
         calendar.slot_waitlist = waitlist
+        waitlist.review = review
     def drain_and_offer():
         review.audit_expired_intakes()
         drain.drain()
         if waitlist is not None and not stop_requested() and native.flags.changes():
             waitlist.tick()
-    return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None, scope=scope),
+    return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None, scope=scope, exclude_review=True),
                        factory=factory, clock=utcnow, unrouted=drain_and_offer, stop_requested=stop_requested, review=review)
