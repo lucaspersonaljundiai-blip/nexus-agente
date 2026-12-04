@@ -123,8 +123,13 @@ def verified_pg_programs(directory):
     trusted_owners = {0, os.geteuid()}
     for parent in (directory, *directory.parents):
         meta = parent.stat()
+        shared_write = bool(meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+        # A root-owned sticky ancestor (e.g. /tmp) protects entries owned by
+        # the operator. Never permit shared writes in the binary directory.
+        sticky_ancestor = (parent != directory and meta.st_uid == 0
+                           and bool(meta.st_mode & stat.S_ISVTX))
         if (not stat.S_ISDIR(meta.st_mode) or meta.st_uid not in trusted_owners
-                or meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+                or (shared_write and not sticky_ancestor)):
             raise PermissionError('Untrusted PostgreSQL binary directory')
     programs = {}
     for name in PG_PROGRAMS:
