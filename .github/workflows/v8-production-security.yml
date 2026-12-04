@@ -1,7 +1,7 @@
 name: V8 production security baseline
 on:
   push:
-    branches: [review/v8-production-readiness-20261204]
+    branches: [review/v8-production-readiness-20261204, fix/v8-reviewed-source-sha256-20261204]
   pull_request:
     branches: [main, work/v8-stabilization-20261119, review/v8-consolidated-release-20261204, fix/v8-waitlist-normal-reservation-guard-20261204]
 permissions:
@@ -35,6 +35,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Fetch exact reviewed historical sources
+        run: git fetch --no-tags origin c6f62460b74880c54cea356b0260f12434167c21
+      - name: Verify historical source SHA-256 pins and tamper rejection
+        run: python scripts/test_change_schema_source_integrity.py
       - name: Install static analysis tooling
         run: python -m pip install 'bandit==1.8.6'
       - name: Collect static analysis findings

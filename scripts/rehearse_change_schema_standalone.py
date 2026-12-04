@@ -6,7 +6,7 @@ Review ROLLBACK is changed only in in-memory disposable fixture copies.
 """
 import argparse
 import ast
-import hashlib
+from change_schema_source_integrity import verify_manifest
 import json
 from pathlib import Path
 import re
@@ -42,13 +42,7 @@ def assert_sql(expression):
 
 def rehearse(root, bindir, manifest):
     # Refuse changed source before creating any database.
-    for entry in manifest['files']:
-        data = (root/entry['path']).read_bytes()
-        actual = hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
-        if actual != entry['git_blob']:
-            raise ValueError('Source blob mismatch: '+entry['path'])
-    if len(manifest['files']) != 19:
-        raise ValueError('Expected exact 19-source dependency inventory')
+    verify_manifest(root, manifest)
     version = subprocess.check_output([str(bindir/'postgres'), '--version'], text=True).strip()
     if not version.startswith('postgres (PostgreSQL) 16.'):
         raise ValueError('This structural rehearsal requires PostgreSQL major 16')
