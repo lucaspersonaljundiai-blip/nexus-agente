@@ -116,7 +116,9 @@ jobs:
                       'test_routed_receipt_prevents_redelivery_to_a_new_attendance_and_scope_collision',
                       'test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects',
                       'test_pending_mailbox_receipt_cannot_be_bypassed_by_later_direct_route',
-                      'test_concurrent_mailbox_and_direct_route_commit_exactly_one_destination'}
+                      'test_concurrent_mailbox_and_direct_route_commit_exactly_one_destination',
+                      'test_dlq_known_failure_recovers_only_untouched_intake_atomically',
+                      'test_dlq_unknown_without_receipt_and_nonstart_message_stay_held'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
