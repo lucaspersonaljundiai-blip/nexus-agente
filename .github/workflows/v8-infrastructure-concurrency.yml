@@ -1,9 +1,9 @@
 name: V8 infrastructure and concurrency
 on:
   pull_request:
-    branches: [main, work/v8-stabilization-20261119]
+    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia]
   push:
-    branches: [fix/v8-auditoria-infra-concorrencia]
+    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim]
 permissions:
   contents: read
 jobs:
@@ -134,6 +134,8 @@ jobs:
                       'test_attendance_review_survives_worker_restart_and_does_not_block_other_patient',
                       'test_review_guard_excludes_concurrent_worker_until_hold_is_committed',
                       'test_failed_review_journal_retries_before_lister_and_never_replays_attendance',
+                      'test_interrupted_attempt_recovered_without_lister_or_provider_replay',
+                      'test_unacknowledged_attempt_commit_never_runs_factory',
                       'test_simultaneous_cancel_and_twelve_claims_release_only_after_verified_result',
                       'test_simultaneous_uncertain_cancel_and_twelve_claims_never_release',
                       'test_expired_intake_pending_message_is_audited_once_without_deleting_bytes',
