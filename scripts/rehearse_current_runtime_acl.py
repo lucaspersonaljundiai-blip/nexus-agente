@@ -143,6 +143,24 @@ def verified_pg_programs(directory):
     return programs
 
 
+def disposable_child_environment(programs, directory, version):
+    """Build an allowlisted child environment, never inherit ambient secrets."""
+    if version not in ('16.15', '18.7'):
+        raise PermissionError('Unreviewed disposable PostgreSQL version')
+    directory = directory.resolve(strict=True)
+    meta = directory.stat()
+    if (not stat.S_ISDIR(meta.st_mode) or meta.st_uid != os.geteuid()
+            or stat.S_IMODE(meta.st_mode) != stat.S_IRWXU):
+        raise PermissionError('Private disposable working directory required')
+    return {
+        'PATH': str(Path(programs['postgres']).parent) + os.pathsep + os.defpath,
+        'HOME': str(directory),
+        'LANG': 'C.UTF-8',
+        'NEXUS_ALLOW_DISPOSABLE_PG': 'fictitious-local-service-only',
+        'NEXUS_DISPOSABLE_PG_VERSION': version,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--pg-bin', type=Path)
@@ -225,10 +243,7 @@ def main():
     programs = verified_pg_programs(args.pg_bin)
     with tempfile.TemporaryDirectory(prefix='nexus-acl-disposable-') as name:
         directory = Path(name)
-        env = {'PATH':str(Path(programs['postgres']).parent)+os.pathsep+os.defpath,
-               'HOME':str(directory),'LANG':'C.UTF-8',
-               'NEXUS_ALLOW_DISPOSABLE_PG':'fictitious-local-service-only',
-               'NEXUS_DISPOSABLE_PG_VERSION':args.postgres_version}
+        env = disposable_child_environment(programs, directory, args.postgres_version)
         version = subprocess.check_output([programs['postgres'],'--version'],
                                           env=env,text=True,timeout=10).strip()
         if version != 'postgres (PostgreSQL) '+args.postgres_version:
