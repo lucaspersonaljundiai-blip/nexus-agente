@@ -127,7 +127,7 @@ class UnroutedPg(unittest.TestCase):
                                                          sender_digest=self.d(a)))
         self.assertEqual(self.drain().drain(), 0)
 
-    def test_ten_new_numbers_each_get_their_own_attendance_without_mixing_or_duplicates(self):
+    def test_ten_sequential_new_numbers_each_get_their_own_attendance_without_mixing_or_duplicates(self):
         nums = ['55119333302%02d' % i for i in range(10)]
         for i, n in enumerate(nums):
             for j in range(2):
@@ -149,6 +149,88 @@ class UnroutedPg(unittest.TestCase):
             self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s', iid),
                              [(2,)])
         self.assertEqual(len(ids), 10)
+
+    def _concurrent_new_senders(self, count):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Lock
+        import json
+
+        barrier = Barrier(count, timeout=60)
+        pids, pid_lock = set(), Lock()
+        nums = ['551193334%04d' % i for i in range(count)]
+        def send(pair):
+            i, number = pair
+            first = True
+            def connect():
+                nonlocal first
+                conn = self.restricted()
+                if first:
+                    first = False
+                    try:
+                        with pid_lock:
+                            pids.add(conn.info.backend_pid)
+                        barrier.wait()
+                    except BaseException:
+                        conn.close()
+                        raise
+                return conn
+            ingress = V8MultiIngress(
+                store=V8SessionStore(connect, current_authority=lambda: True, enabled=True),
+                intake_store=V8IntakeStore(connect, current_authority=lambda: True, enabled=True),
+                base_binding=dict(self.rec.base), app_secret=SECRET, digest_key=KEY)
+            for j in range(2):
+                raw, sig = envelope(number, 'wamid.concurrent%d_%d' % (i, j),
+                                    text='synthetic-%d-%d' % (i, j))
+                self.assertEqual(ingress.receive(raw, sig), 'ENQUEUED')
+                self.assertEqual(ingress.receive(raw, sig), 'ALREADY_ENQUEUED')
+        with ThreadPoolExecutor(max_workers=count) as pool:
+            list(pool.map(send, enumerate(nums)))
+        self.assertEqual(len(pids), count)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'), [(2 * count,)])
+        drain = self.drain(cap=count)
+        drain.batch = 2 * count
+        self.assertEqual(drain.drain(), 2 * count)
+        self.assertEqual(drain.drain(), 0)
+        self.assertEqual(sorted(r[0] for r in self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done')),
+                         ['OPENED'] * count + ['ROUTED'] * count)
+        ids = set()
+        for i, number in enumerate(nums):
+            iid = self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
+                                                sender_digest=self.d(number))
+            self.assertIsNotNone(iid)
+            ids.add(iid)
+            rows = self.rows('SELECT raw FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s', iid)
+            messages = [json.loads(bytes(row[0]))['entry'][0]['changes'][0]['value']['messages'][0]
+                        for row in rows]
+            self.assertEqual({m['from'] for m in messages}, {number})
+            self.assertEqual({m['text']['body'] for m in messages},
+                             {'synthetic-%d-0' % i, 'synthetic-%d-1' % i})
+            self.assertEqual(len(messages), 2)
+        self.assertEqual(len(ids), count)
+        print('V8_CONCURRENT_INGRESS patients=%d independent_backends=%d messages=%d' %
+              (count, len(pids), 2 * count))
+
+    def test_concurrent_10_independent_receivers(self):
+        self._concurrent_new_senders(10)
+
+    def test_concurrent_30_independent_receivers(self):
+        self._concurrent_new_senders(30)
+
+    def test_concurrent_50_independent_receivers(self):
+        self._concurrent_new_senders(50)
+
+    def test_schema_preflight_rejects_missing_table_and_preserves_receiver_acl(self):
+        from scripts.v8_apply_multi_unrouted import require_schema
+        require_schema(self.restricted)
+        with self.ostore.owner_transaction() as cur:
+            cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox RENAME TO v8_multi_unrouted_inbox_x')
+        try:
+            with self.assertRaises(SystemExit) as result:
+                require_schema(self.restricted)
+            self.assertEqual(result.exception.code, 1)
+        finally:
+            with self.ostore.owner_transaction() as cur:
+                cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox_x RENAME TO v8_multi_unrouted_inbox')
 
     def test_daily_cap_limits_new_attendances(self):
         for i, n in enumerate(('5511933330105', '5511933330106')):
