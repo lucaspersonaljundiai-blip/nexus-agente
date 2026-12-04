@@ -278,10 +278,10 @@ class V8IntakeStore(V8SessionStore):
             if opened_by_message_at is not None:
                 # Multi-patient auto-open: the intake starts at the instant of the signed message that
                 # opened it, so that message itself is not older than the intake it began. Bounded to
-                # the last ten minutes of database time and never in the future.
+                # the last sixty minutes of database time and never in the future.
                 _require(os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES', 'multi_patient_required')
                 created = _time(opened_by_message_at)
-                _require(at - timedelta(minutes=10) <= created <= at, 'opening_message_time_invalid')
+                _require(at - timedelta(minutes=60) <= created <= at, 'opening_message_time_invalid')
             _require(created < deadline <= created + timedelta(hours=24) and at < deadline, 'intake_deadline_invalid')
             scope = (binding['clinic_id'], binding['sender_digest'], binding['calendar_id'])
             cur.execute('SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states i '
@@ -350,14 +350,14 @@ class V8IntakeStore(V8SessionStore):
     def enqueue_unrouted(self, *, clinic_id, sender_digest, phone_id, raw, signature, event_digest, message_at):
         """Receiver side: append one signed first message of a sender with no attendance. INSERT only."""
         def action(cur):
-            _require(type(raw) is bytes and 0 < len(raw) <= 16384 and _digest(event_digest)
+            _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
                 and _digest(sender_digest) and type(signature) is str and _SIGNATURE.fullmatch(signature) is not None
                 and type(clinic_id) is str and type(phone_id) is str,
                 'invalid_envelope')
-            _require(hashlib.sha256(raw).hexdigest() != '' and message_at is not None, 'invalid_envelope')
+            _require(message_at is not None, 'invalid_envelope')
             cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_inbox '
                 '(event_digest,clinic_id,sender_digest,phone_id,raw_body,signature,message_at) '
-                'VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING',
+                'VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT ON CONSTRAINT v8_multi_unrouted_exact_replay DO NOTHING',
                 (event_digest, clinic_id, sender_digest, phone_id, raw, signature, message_at))
             return {'status': 'ENQUEUED' if cur.rowcount == 1 else 'ALREADY_ENQUEUED'}, cur.rowcount == 1
         return self._write(action)
