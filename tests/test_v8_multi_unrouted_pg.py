@@ -310,6 +310,46 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(self.rows('SELECT state,reason,notice_state FROM nexus_v7_test.v8_multi_unrouted_recovery'), [('WAIT_CAPACITY','CAPACITY','PENDING')])
         self.assertEqual(self.drain(cap=1).drain(), 0)
 
+    def test_capacity_notice_attempt_is_durable_and_never_repeated_after_timeout(self):
+        from types import SimpleNamespace
+        calls = []
+        for i,n in enumerate(('5511933330194','5511933330195')):
+            self.assertEqual(self.rec.receive(*envelope(n,'wamid.notice%d'%i)), 'ENQUEUED')
+        drain = self.drain(cap=1)
+        def notify(sender,reason,deadline,guard):
+            self.assertTrue(guard())
+            self.assertEqual(reason,'CAPACITY')
+            self.assertGreater(deadline,datetime.now(timezone.utc))
+            self.assertEqual(self.rows('SELECT notice_state FROM nexus_v7_test.v8_multi_unrouted_recovery'), [('ATTEMPTED',)])
+            calls.append(sender)
+            return SimpleNamespace(state='UNKNOWN')
+        drain.notify = notify
+        self.assertEqual(drain.drain(),1)
+        self.assertEqual(len(calls),1)
+        self.assertEqual(self.rows('SELECT notice_state FROM nexus_v7_test.v8_multi_unrouted_recovery'), [('UNKNOWN',)])
+        restarted = self.drain(cap=1)
+        restarted.notify = notify
+        self.assertEqual(restarted.drain(),0)
+        self.assertEqual(len(calls),1)
+
+    def test_capacity_wait_retries_after_available_and_recovers_without_discard(self):
+        for i,n in enumerate(('5511933330196','5511933330197')):
+            self.assertEqual(self.rec.receive(*envelope(n,'wamid.wait%d'%i)), 'ENQUEUED')
+        self.assertEqual(self.drain(cap=1).drain(),1)
+        with self.ostore.owner_transaction() as cur:
+            cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET retry_at=clock_timestamp()-interval '1 second'")
+        self.assertEqual(self.drain(cap=2).drain(),1)
+        self.assertEqual(self.rows('SELECT state FROM nexus_v7_test.v8_multi_unrouted_recovery'), [('RECOVERED',)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'), [(2,)])
+
+    def test_two_drain_workers_cannot_hold_same_clinic_lock(self):
+        drain = self.drain()
+        self.assertEqual(self.rec.receive(*envelope('5511933330198','wamid.lock')), 'ENQUEUED')
+        with self.ostore.leader_lock(drain.lock_id) as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(self.drain().drain(),0)
+        self.assertEqual(drain.drain(),1)
+
     def test_cap_survives_a_crash_between_opening_and_recording_the_outcome(self):
         a, b = '5511933330107', '5511933330108'
         for i, n in enumerate((a, b)):
