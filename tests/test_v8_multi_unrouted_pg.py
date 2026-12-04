@@ -1035,8 +1035,6 @@ class UnroutedPg(unittest.TestCase):
         print('V8_REVIEW_RETRY journal_attempts=2 worker_ticks=1 durable_hold=1')
 
 
-if __name__ == '__main__':
-    unittest.main()
 
     def test_interrupted_attempt_recovered_without_lister_or_provider_replay(self):
         import subprocess
@@ -1140,3 +1138,6 @@ worker.tick()
         self.assertEqual(MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('replayed factory'),
             clock=None,review=MessageReview(self.ostore,scope)).tick(),'WAIT_NO_ATTENDANCE')
         self.assertEqual(self.rows('SELECT failure_code FROM nexus_v7_test.v8_attendance_review'),[('INTERRUPTED_ATTEMPT',)])
+
+if __name__ == '__main__':
+    unittest.main()
