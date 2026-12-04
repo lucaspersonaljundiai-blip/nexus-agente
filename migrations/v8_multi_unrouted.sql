@@ -125,4 +125,26 @@ $receipt$;
 REVOKE ALL ON FUNCTION nexus_v7_test.v8_mailbox_replay_status(TEXT,TEXT,TEXT,TEXT,TEXT) FROM PUBLIC,nexus_v6_runtime;
 GRANT EXECUTE ON FUNCTION nexus_v7_test.v8_mailbox_replay_status(TEXT,TEXT,TEXT,TEXT,TEXT) TO nexus_v6_runtime;
 
+
+-- Owner-only review journal. Raw signed messages remain in their inboxes.
+-- A worker failure survives process restarts, without replaying provider I/O.
+CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_attendance_review (
+ attendance_id TEXT PRIMARY KEY,
+ kind TEXT NOT NULL CHECK(kind IN ('INTAKE','SESSION')),
+ clinic_id TEXT NOT NULL,
+ calendar_id TEXT NOT NULL,
+ phone_id TEXT NOT NULL,
+ failure_code TEXT NOT NULL CHECK(failure_code ~ '^[A-Za-z0-9_]{1,64}$'),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_expired_intake_review (
+ intake_id TEXT NOT NULL,
+ event_digest TEXT NOT NULL,
+ reason TEXT NOT NULL DEFAULT 'INTAKE_EXPIRED' CHECK(reason='INTAKE_EXPIRED'),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ PRIMARY KEY(intake_id,event_digest),
+ FOREIGN KEY(intake_id,event_digest) REFERENCES nexus_v7_test.v8_intake_inbox(intake_id,event_digest)
+);
+REVOKE ALL ON nexus_v7_test.v8_attendance_review,nexus_v7_test.v8_expired_intake_review FROM PUBLIC,nexus_v6_runtime;
+
 COMMIT;
