@@ -203,3 +203,36 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         self.assertEqual(self.sql("SELECT data_json->>'status' FROM nexus_v7_test.v8_session_events WHERE event_kind='BOOKING_READBACK'"),[('ABSENT_ACCESS_VERIFIED',)])
         self.assertEqual(self.sql('SELECT state FROM nexus_v6_test.bookings WHERE run_id=%s',(self.run_id,)),[('WRITE_ATTEMPTED',)])
         print('V8_RECONCILIATION_ACCESS verified_absence=held late_create_risk=preserved')
+
+
+    def test_recover_interrupted_stop_after_exact_durable_confirmation(self):
+        from scripts.v8_calendar_reconcile import recover_closed_booking_epoch
+        from scripts.v8_native_calendar_transport import NativeCalendarLock
+        from types import SimpleNamespace
+        booked=self.book(close=False,notify=False)
+        epoch=self.session_store.list_epochs(SESSION)[0]
+        config=epoch['config']
+        legacy=config['legacy_config']
+        self.sql("INSERT INTO nexus_v6_test.runs(run_id,clinic_id,calendar_id,opens_at,closes_at,authority_until,"
+                 "fence_state,relay_enabled,consent_current,calendar_exclusive) VALUES(%s,%s,%s,%s,%s,%s,'HOLD',false,true,true)",
+                 (self.run_id,booked['clinic_id'],booked['calendar_id'],legacy['opens_at'],legacy['closes_at'],legacy['authority_until']))
+        self.sql("INSERT INTO nexus_v6_test.bookings(run_id,clinic_id,calendar_id,operation_ref,slot_id,state,event_id) "
+                 "VALUES(%s,%s,%s,%s,%s,'CONFIRMED',%s)",
+                 (self.run_id,booked['clinic_id'],booked['calendar_id'],self.operation_ref,
+                  config['selected_slot']['slot_id'],config['google_event_id']))
+        provider=SimpleNamespace(matches=lambda _:True)
+        lock=NativeCalendarLock(self.connect,enabled=True,authority=lambda:True)
+        def recover():
+            with self.session_store.leader_lock(SESSION) as acquired:
+                self.assertTrue(acquired)
+                return recover_closed_booking_epoch(self.session_store,provider,self.session_store.snapshot(SESSION),resource_lock=lock)
+        self.assertNotEqual(recover(),'RECOVERED')
+        self.assertEqual(self.session_store.list_epochs(SESSION)[0]['phase'],'STOP_ATTEMPTED')
+        self.sql("UPDATE nexus_v6_test.runs SET fence_state='CLOSED' WHERE run_id=%s",(self.run_id,))
+        self.assertEqual(recover(),'RECOVERED')
+        self.assertEqual(recover(),'ALREADY_CLOSED')
+        self.assertEqual(self.session_store.snapshot(SESSION)['revision'],booked['revision'])
+        self.assertEqual(self.session_store.list_epochs(SESSION)[0]['phase'],'CLOSED')
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.v8_session_events WHERE event_kind='EPOCH_RECORDED' AND data_json->>'phase'='CLOSED'"),[(1,)])
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v6_test.bookings WHERE run_id=%s",(self.run_id,)),[(1,)])
+        print('V8_STOP_RECOVERY prior_hold=preserved closed=1 replay=0 provider_io=0')
