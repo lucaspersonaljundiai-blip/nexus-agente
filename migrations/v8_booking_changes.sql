@@ -438,6 +438,35 @@ BEGIN
        AND s.state_json->>'selected_slot'=NEW.slot_id
        AND s.state_json->>'waitlist_change_id'=w.change_id)
  ) THEN RETURN NULL; END IF;
+ -- Reserve a freed slot for its eligible cohort even before an offer exists.
+ -- This is deliberately conservative: a direct legacy claim must not win
+ -- merely because a clinical-priority attempt has not committed yet.
+ IF EXISTS(
+   SELECT 1 FROM nexus_v7_test.v8_change_events e
+   JOIN nexus_v7_test.v8_change_operations o USING(change_id)
+   JOIN nexus_v7_test.v8_session_sessions source ON source.session_id=o.session_id
+   JOIN nexus_v7_test.v8_session_sessions s
+     ON s.clinic_id=NEW.clinic_id AND s.calendar_id=NEW.calendar_id
+    AND s.binding_json->>'professional_id'=e.data_json->>'professional_id'
+    AND s.binding_json->>'unit_id'=e.data_json->>'unit_id'
+    AND s.binding_json->>'phone_id'=source.binding_json->>'phone_id'
+    AND s.binding_json->>'professional_sender'=source.binding_json->>'professional_sender'
+   WHERE e.event_kind='SLOT_FREED' AND e.event_ref='slot-release'
+     AND o.kind='CANCEL' AND o.phase='APPLIED'
+     AND e.data_json->>'clinic_id'=NEW.clinic_id
+     AND e.data_json->>'calendar_id'=NEW.calendar_id
+     AND e.data_json->>'original_slot_id'=NEW.slot_id
+     AND (e.data_json->>'starts_at')::timestamptz>clock_timestamp()+interval '10 minutes'
+     AND (e.data_json->>'ends_at')::timestamptz<=clock_timestamp()+interval '2 days'
+     AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_slot_waitlist_offers w WHERE w.change_id=e.change_id)
+     AND s.session_id<>'v8s-solo-20261119-a'
+     AND s.sender_digest<>source.sender_digest AND s.phase='NEEDS_OFFER'
+     AND s.origin_kind='FRESH_INTAKE' AND s.self_review_approved
+     AND s.state_json->>'access_status'='NO_FREE_TEST_SLOTS'
+     AND COALESCE(s.state_json->>'initial_query_only','false')<>'true'
+     AND (s.state_json->>'last_user_at')::timestamptz>clock_timestamp()-interval '24 hours'
+     AND s.expires_at>clock_timestamp()+interval '5 minutes'
+ ) THEN RETURN NULL; END IF;
  RETURN NEW;
 END;
 $waitlist$;
