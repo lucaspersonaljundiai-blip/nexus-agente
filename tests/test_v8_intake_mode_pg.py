@@ -154,13 +154,14 @@ class FreshIntakeModePgTests(unittest.TestCase):
         from datetime import timedelta
         from types import SimpleNamespace
         from unittest.mock import patch
-        from scripts.v8_intake_audio import STATIC_AUDIO_ASSETS
+        from scripts.v8_intake_audio import STATIC_AUDIO_ASSETS, validate_descriptor
         from scripts.v8_intake_media import MediaJournal,IntakeMediaCoordinator
         current=self.input(self.prepare()['intake'])
         self.assertEqual(current['state']['stage'],'MODE')
         _,sha,size=STATIC_AUDIO_ASSETS['MODE']
         asset=dict(version=1,stage='MODE',asset_sha256=sha,asset_size=size,
                    media_id='9988776655443322',expires_at=(self.now()+timedelta(days=20)).isoformat())
+        asset=validate_descriptor(asset)
         journal=MediaJournal(self.store)
         sent,completed=[],[]
         def send(*args,**kwargs):
