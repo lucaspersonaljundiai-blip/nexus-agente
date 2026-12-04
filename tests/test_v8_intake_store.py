@@ -779,7 +779,12 @@ class FreshIntakeStorePgTests(unittest.TestCase):
                 self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
                 conn.execute((ROOT/'migrations'/'v8_multi_unrouted.sql').read_text())
             scope={k:BINDING[k] for k in ('clinic_id','calendar_id','phone_id','sender_digest')}
-            runtime=V8IntakeStore(lambda:self.connect(True),current_authority=lambda:True,enabled=True)
+            def restricted():
+                conn=self.connect(True)
+                conn.execute("SET application_name='nexus-v8-handoff-test'")
+                conn.commit()
+                return conn
+            runtime=V8IntakeStore(restricted,current_authority=lambda:True,enabled=True)
             at=self.now()
             raw,sig,event=self.signed(dict(id='wamid.handoff.new',timestamp=str(int(at.timestamp())),
                 **{'from':PATIENT},type='text',text={'body':'horarios'}),at)
@@ -799,6 +804,17 @@ class FreshIntakeStorePgTests(unittest.TestCase):
                     self.assertTrue(entered.wait(5))
                     ingress=pool.submit(receive)
                     self.assertTrue(attempting.wait(5))
+                    # Verify PostgreSQL itself saw the competing transaction
+                    # waiting for the advisory lock, not merely two threads.
+                    until=time.monotonic()+2
+                    blocked=False
+                    while time.monotonic()<until:
+                        blocked=self.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE "
+                            "application_name='nexus-v8-handoff-test' AND wait_event_type='Lock' "
+                            "AND lower(wait_event)='advisory')")==[(True,)]
+                        if blocked:break
+                        time.sleep(0.02)
+                    self.assertTrue(blocked,'receiver must actually wait on the handoff lock')
                 finally:
                     release.set()
                 self.assertEqual(promotion.result(timeout=10)['status'],'PROMOTED')
