@@ -538,5 +538,39 @@ class UnroutedPg(unittest.TestCase):
                 self.assertEqual(list_attendances(self.ostore,scope=foreign),[])
 
 
+    def test_retention_prunes_only_verified_redundant_bytes_and_preserves_replay(self):
+        from scripts.v8_session_protocol import inspect_incoming
+        import hashlib
+        sender='5511933330207'
+        raw,sig=envelope(sender,'wamid.retention.done')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        pending,psig=envelope('5511933330208','wamid.retention.pending')
+        self.assertEqual(self.rec.receive(pending,psig),'ENQUEUED')
+        with self.ostore.owner_transaction() as cur:
+            cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_inbox SET message_at=clock_timestamp()-interval '91 days',created_at=clock_timestamp()-interval '91 days'")
+            cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_done SET done_at=clock_timestamp()-interval '91 days'")
+        drain=self.drain()
+        self.assertEqual(drain.archive_verified_copies(),1)
+        self.assertEqual(drain.archive_verified_copies(),0)
+        self.assertEqual(self.rows("SELECT raw_body IS NULL,signature IS NULL,archived_at IS NOT NULL FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE sender_digest=%s",self.d(sender)),
+                         [(True,True,True)])
+        self.assertEqual(self.rows("SELECT raw_sha256 FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE sender_digest=%s",self.d(sender)),[(hashlib.sha256(raw).hexdigest(),)])
+        self.assertEqual(self.rows("SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox"),[(raw,sig)])
+        self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_receipts"),[(2,)])
+        self.assertEqual(self.rows("SELECT raw_body,signature FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE archived_at IS NULL"),[(pending,psig)])
+        event=inspect_incoming(raw,sig,app_secret=SECRET,digest_key=KEY,clinic_id=CLINIC,
+                               phone_id=PHONE,sender=sender,now=datetime.now(timezone.utc))
+        self.assertEqual(self.rec.intake.enqueue_unrouted(clinic_id=CLINIC,sender_digest=self.d(sender),
+            phone_id=PHONE,raw=raw,signature=sig,event_digest=event['event_digest'],message_at=event['timestamp'])['status'],'ALREADY_ENQUEUED')
+        print('V8_RETENTION raw_duplicate_pruned=1 signed_origin_retained=1 pending_preserved=1 replay_deduped=1')
+
+    def test_restricted_role_cannot_forge_archived_envelope(self):
+        with self.restricted() as conn:
+            with self.assertRaises(self.psycopg.errors.CheckViolation):
+                conn.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_inbox(event_digest,clinic_id,sender_digest,phone_id,raw_sha256,message_at,archived_at) VALUES(%s,%s,%s,%s,%s,clock_timestamp(),clock_timestamp())",('a'*64,CLINIC,'b'*64,PHONE,'c'*64))
+            conn.rollback()
+
+
 if __name__ == '__main__':
     unittest.main()
