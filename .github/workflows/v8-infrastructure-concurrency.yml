@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install test dependencies
-        run: python -m pip install pytest hypothesis "psycopg[binary]>=3.2,<4" cryptography requests
+        run: python -m pip install pytest pytest-cov hypothesis "psycopg[binary]>=3.2,<4" cryptography requests
       - name: Prepare isolated PostgreSQL from reviewed migrations
         shell: bash
         run: |
@@ -56,7 +56,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_state_contract.py --junitxml=v8-infra-results.xml
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_booking_contention_pg.py tests/test_v8_state_contract.py --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
           python - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse('v8-infra-results.xml').getroot()
@@ -67,7 +67,10 @@ jobs:
                       'test_50_independent_booking_claims_one_winner',
                       'test_50_concurrent_bookings_only_one_provider_write',
                       'test_unknown_provider_effect_survives_restart_without_second_write',
-                      'test_calendar_lock_excludes_50_connections_across_professionals'}
+                      'test_calendar_lock_excludes_50_connections_across_professionals',
+                      'test_actual_worker_process_exits_before_consumption_with_missing_schema',
+                      'test_rolls_back_when_the_receiver_gate_would_refuse_the_resulting_acl',
+                      'test_applies_then_rerun_is_a_noop_and_grants_are_insert_only'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
