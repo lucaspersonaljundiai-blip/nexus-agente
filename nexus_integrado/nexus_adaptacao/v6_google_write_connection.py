@@ -31,8 +31,9 @@ def v7_runtime_grants_allowed(granted):
     native_receipts = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
     # Multi-patient first-message mailbox: INSERT only, never SELECT/UPDATE/DELETE for the runtime role.
     multi_unrouted = {('v8_multi_unrouted_inbox', 'INSERT')}
+    multi_receipts = {('v8_multi_unrouted_receipts', 'INSERT')}
     optional = ({('medical_approvals', 'SELECT')} | resume | durable_session | fresh_intake | intake_audio
-                | native_receipts | multi_unrouted)
+                | native_receipts | multi_unrouted | multi_receipts)
     if (granted - optional != expected
             or granted & resume not in (set(), resume)
             or granted & durable_session not in (set(), durable_session)
@@ -40,7 +41,8 @@ def v7_runtime_grants_allowed(granted):
             or granted & fresh_intake and granted & durable_session != durable_session
             or granted & intake_audio and granted & fresh_intake != fresh_intake
             or granted & native_receipts and granted & durable_session != durable_session
-            or granted & multi_unrouted and granted & fresh_intake != fresh_intake):
+            or granted & multi_unrouted and granted & fresh_intake != fresh_intake
+            or granted & multi_receipts and not multi_unrouted <= granted):
         return False
     return True
 
