@@ -284,6 +284,9 @@ class BookingChangePgTests(unittest.TestCase):
         self.assertEqual(self.source_rows(),self.original)
 
 
+
+class ScheduledRecoveryPgTests(BookingChangePgTests):
+    """Additional infrastructure tests; the frozen six-case class stays intact."""
     def test_worker_reconciles_uncertain_reschedule_with_durable_cadence_and_schedules_notice(self):
         from unittest.mock import patch
         from scripts.v8_native_workflows import NativeWorkflows
