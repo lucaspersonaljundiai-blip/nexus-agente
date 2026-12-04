@@ -117,15 +117,45 @@ class UnroutedPg(unittest.TestCase):
             "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) ORDER BY u.message_at"),
             [('OPENED',), ('ROUTED',)])
 
+    def test_signed_32k_envelope_and_content_collision(self):
+        import json
+        import hashlib
+        import hmac
+        raw, sig = envelope('5511933330190', 'wamid.large', text='sim')
+        body = json.loads(raw)
+        # Extra signed metadata, not an oversized conversational text field.
+        body['entry'][0]['changes'][0]['value']['audit_padding'] = ''
+        n = 32768 - len(json.dumps(body).encode())
+        body['entry'][0]['changes'][0]['value']['audit_padding'] = 'x' * n
+        raw = json.dumps(body).encode()
+        self.assertEqual(len(raw), 32768)
+        sig = 'sha256=' + hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+        self.assertEqual(self.rec.receive(raw,sig), 'ENQUEUED')
+        self.assertEqual(self.rec.receive(raw,sig), 'ALREADY_ENQUEUED')
+        self.assertNotIn(self.rec.receive(*envelope('5511933330190','wamid.large',text='outro')),
+                         ('ENQUEUED','ALREADY_ENQUEUED','DROPPED_INVALID'))
+        self.assertEqual(self.rec.receive(*envelope('5511933330190','wamid.distinct',text='sim')), 'ENQUEUED')
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'), [(2,)])
+        self.assertEqual(self.rows('SELECT raw_sha256 FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE octet_length(raw_body)=32768'),
+                         [(hashlib.sha256(raw).hexdigest(),)])
+
+    def test_fifty_nine_minute_signed_message_can_open_intake(self):
+        a = '5511933330191'
+        raw, sig = envelope(a, 'wamid.old-valid', now=datetime.now(timezone.utc)-timedelta(minutes=59))
+        self.assertEqual(self.rec.receive(raw,sig), 'ENQUEUED')
+        self.assertEqual(self.drain().drain(), 1)
+        self.assertEqual(self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done'), [('OPENED',)])
+
     def test_message_too_old_to_open_an_attendance_is_expired_not_retried(self):
         a = '5511933330104'
-        raw, sig = envelope(a, 'wamid.un6', now=datetime.now(timezone.utc) - timedelta(minutes=20))
+        raw, sig = envelope(a, 'wamid.un6', now=datetime.now(timezone.utc) - timedelta(minutes=61))
         self.assertEqual(self.rec.receive(raw, sig), 'ENQUEUED')
         self.assertEqual(self.drain().drain(), 1)
         self.assertEqual(self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done'), [('EXPIRED',)])
         self.assertIsNone(self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR,
                                                          sender_digest=self.d(a)))
         self.assertEqual(self.drain().drain(), 0)
+        self.assertEqual(self.rows('SELECT state,reason FROM nexus_v7_test.v8_multi_unrouted_recovery'), [('DEAD_LETTER','EXPIRED')])
 
     def test_ten_sequential_new_numbers_each_get_their_own_attendance_without_mixing_or_duplicates(self):
         nums = ['55119333302%02d' % i for i in range(10)]
@@ -275,9 +305,10 @@ class UnroutedPg(unittest.TestCase):
     def test_daily_cap_limits_new_attendances(self):
         for i, n in enumerate(('5511933330105', '5511933330106')):
             self.assertEqual(self.rec.receive(*envelope(n, 'wamid.cap%d' % i)), 'ENQUEUED')
-        self.assertEqual(self.drain(cap=1).drain(), 2)
-        self.assertEqual(sorted(r[0] for r in self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done')),
-                         ['CAPPED', 'OPENED'])
+        self.assertEqual(self.drain(cap=1).drain(), 1)
+        self.assertEqual(self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done'), [('OPENED',)])
+        self.assertEqual(self.rows('SELECT state,reason,notice_state FROM nexus_v7_test.v8_multi_unrouted_recovery'), [('WAIT_CAPACITY','CAPACITY','PENDING')])
+        self.assertEqual(self.drain(cap=1).drain(), 0)
 
     def test_cap_survives_a_crash_between_opening_and_recording_the_outcome(self):
         a, b = '5511933330107', '5511933330108'
@@ -293,7 +324,8 @@ class UnroutedPg(unittest.TestCase):
         first._mark = real
         self.drain(cap=1).drain()
         outcomes = dict((self.rows('SELECT outcome,count(*) FROM nexus_v7_test.v8_multi_unrouted_done GROUP BY 1')))
-        self.assertEqual(outcomes.get('CAPPED'), 1)
+        self.assertIsNone(outcomes.get('CAPPED'))
+        self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_recovery WHERE state='WAIT_CAPACITY'"), [(1,)])
         self.assertEqual(self.rows("SELECT count(*) FROM nexus_v7_test.v8_intake_states "
                                    "WHERE request_ref LIKE 'auto-v8s-%%'")[0][0], 1)
 
