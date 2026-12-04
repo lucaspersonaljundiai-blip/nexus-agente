@@ -43,7 +43,6 @@ header p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
 #legend button:focus-visible,#reset:focus-visible,.conn:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #legend button[aria-pressed="true"]{border-color:var(--fg)}
 .dot{width:9px;height:9px;border-radius:50%}
-#fitall{position:absolute;right:12px;top:48px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 #reset,#layoutBtn{position:absolute;right:12px;top:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);
   border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 aside{width:320px;flex:none;margin-block:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
@@ -80,16 +79,41 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
 .node text{pointer-events:none;font-family:var(--font);fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:3px;stroke-linejoin:round}
 .elabel{font-family:var(--font);font-size:9px;fill:#9fb0d9;paint-order:stroke;stroke:var(--bg);stroke-width:3px;text-anchor:middle;pointer-events:none}
 .dim{opacity:.12}
-@media (max-width:760px){
+/* telas pequenas: o app ocupa exatamente a tela (dvh), a barra de baixo fica sempre visível e o painel vira uma folha que abre por cima */
+#infoBtn{display:none}
+#panelClose{display:none}
+@media (max-width:760px),(max-height:520px){
   header p{display:none}
   #top{right:12px}
-  #tools{position:static;flex-direction:row;flex-wrap:wrap;justify-content:flex-start;overflow:visible;gap:8px;margin:0 0 10px}
-  #tools button{white-space:nowrap;font-size:12px;padding:6px 10px;flex:none}
-  #stage{height:auto;min-height:100svh}
-  #view{flex:1;min-height:62svh}
-  body{overflow:auto}
-  #app{flex-direction:column;height:auto;min-height:100%}
-  aside{width:auto;margin-top:0}
+  body{overflow:hidden;padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px))}
+  #app{height:100dvh;padding-top:max(6px,env(safe-area-inset-top,0px));padding-bottom:max(6px,env(safe-area-inset-bottom,0px));gap:0}
+  html,body{margin:0}
+  #stage{height:100%;min-height:0;margin:0;border-radius:10px}
+  #view{flex:1;min-height:0}
+  #bottom{padding:6px 8px;gap:6px}
+  #tools,#legend,#time{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  #tools::-webkit-scrollbar,#legend::-webkit-scrollbar{display:none}
+  #tools{position:static;flex-direction:row;gap:6px;margin:0}
+  #tools button,#legend button{white-space:nowrap;font-size:12px;padding:5px 9px;flex:none}
+  #infoBtn{display:inline-block}
+  #cmd{position:sticky;bottom:0}
+  #cmd input{min-width:0;flex:1;font-size:16px}
+  aside{position:fixed;z-index:20;left:8px;right:8px;bottom:0;width:auto;margin:0;max-height:55dvh;border-radius:14px 14px 0 0;
+    transform:translateY(105%);transition:transform .22s ease;padding-bottom:max(16px,env(safe-area-inset-bottom,0px));box-shadow:0 -10px 30px rgba(0,0,0,.5)}
+  aside.open{transform:none}
+  #panelClose{display:block;position:sticky;top:0;float:right;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.95);border:1px solid var(--line);border-radius:8px;padding:4px 10px;cursor:pointer}
+}
+/* horizontal (celular deitado): mapa grande à esquerda, controles numa coluna à direita */
+@media (max-height:520px) and (orientation:landscape){
+  #stage{flex-direction:row}
+  #view{flex:1}
+  #bottom{width:min(280px,38vw);flex:none;border-top:0;border-left:1px solid var(--line);overflow-y:auto;justify-content:flex-start}
+  #tools,#legend{flex-wrap:wrap;overflow:visible}
+  #time{flex-wrap:wrap}
+  #cmd{margin-top:auto}
+  aside{left:auto;width:min(340px,46vw);right:8px;top:6px;bottom:6px;max-height:none;border-radius:12px;transform:translateX(110%)}
+  aside.open{transform:none}
+  h1{font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -112,6 +136,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
       <button id="layoutBtn" type="button">Layout: sistema solar</button>
       <button id="colorBtn" type="button" aria-pressed="false">Cor: por sistema</button>
       <button id="blocksBtn" type="button" aria-pressed="false">Blocos: abertos</button>
+      <button id="infoBtn" type="button">Info</button>
       <button id="d3Btn" type="button" aria-pressed="false">Modo 3D: desligado</button>
       <button id="pedBtn" type="button" hidden>Pedidos: 0</button>
       </div>
@@ -175,7 +200,7 @@ const L=[
 const SINCE={multi:14,abrir:14,direto:14,tla:14,ensaio:14,migracao:14,nia:0,whatsapp:0,receptor:0,render:0,worker:0,postgres:0,agenda:0,calendar:0,seg:0,flags:1,lucas:0,loop:0,issue:0,github:0,anthropic:14,status:2,ci:2,testes:2,cancelar:5,remarcar:5,duplo:6,meta:7,lgpd:7,t10:9,texto:12,manifest:13,sonda:13,monitor:14};
 const D0=new Date(2026,10,19);
 const dlab=i=>{const d=new Date(D0.getTime()+i*864e5);return String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');};
-try{if(matchMedia('(max-width:760px)').matches)document.getElementById('bottom').insertBefore(document.getElementById('tools'),document.getElementById('time'));}catch(e){}
+try{if(matchMedia('(max-width:760px),(max-height:520px)').matches)document.getElementById('bottom').insertBefore(document.getElementById('tools'),document.getElementById('time'));}catch(e){}
 let curDay=14, use3d=false, yaw=0, colorMode='area';
 const collapsed=new Set();
 const PARENT={receptor:'whatsapp',t10:'calendar',ci:'github',issue:'github',monitor:'github',whatsapp:'nia',multi:'nia',abrir:'receptor',migracao:'postgres',direto:'calendar',texto:'whatsapp',meta:'whatsapp',lgpd:'flags',tla:'loop',ensaio:'loop',nia:'lucas',calendar:'nia',postgres:'nia',render:'nia',github:'nia',agenda:'nia',loop:'nia',seg:'nia',worker:'render'};
@@ -192,7 +217,7 @@ const OK=['no ar','sempre ligado','comprovado','verde','ativo','regra fixa','tes
 const deg=id=>L.filter(l=>(l.source.id||l.source)===id||(l.target.id||l.target)===id).length;
 const HUB='lucas';
 const isStar=d=>d.id!==HUB&&d.id!=='nia'&&(d.kind==='sun'||INTEG.has(d.id));
-const rad=d=>d.id===HUB?60:d.id==='nia'?38:isStar(d)?28:d.kind==='planet'?12.5+Math.min(3,deg(d.id)*.3):6.5+Math.min(2,deg(d.id)*.3);
+const rad=d=>d.id===HUB?84:d.id==='nia'?32:isStar(d)?28:d.kind==='planet'?12.5+Math.min(3,deg(d.id)*.3):6.5+Math.min(2,deg(d.id)*.3);
 const fs=d=>d.id===HUB?20:d.id==='nia'?16:isStar(d)?13:d.kind==='planet'?10.5:9.5;
 const svg=d3.select('#svg'), stage=document.getElementById('view'), panel=document.getElementById('panel');
 let W=stage.clientWidth,H=stage.clientHeight;
@@ -371,6 +396,12 @@ function fit(ms,all){
   const t=d3.zoomIdentity.translate(W/2-k*c.px,H/2-k*c.py).scale(k);
   svg.transition().duration(typeof ms==='number'?ms:500).call(zoom.transform,t);
 }
+
+/* painel em folha nas telas pequenas: abre quando o conteúdo muda e fecha no X */
+(function(){const small=()=>matchMedia('(max-width:760px),(max-height:520px)').matches;let first=true,own=false;
+  const ensure=()=>{if(!panel.querySelector('#panelClose')){own=true;const b=document.createElement('button');b.id='panelClose';b.type='button';b.textContent='Fechar';b.onclick=()=>panel.classList.remove('open');panel.prepend(b);}};
+  new MutationObserver(()=>{if(own){own=false;return;}ensure();if(first){first=false;return;}if(small())panel.classList.add('open');}).observe(panel,{childList:true});
+  const ib=document.getElementById('infoBtn');if(ib)ib.onclick=()=>{ensure();panel.classList.toggle('open');};})();
 document.getElementById('fitall').onclick=()=>fit(500,true);
 document.getElementById('reset').onclick=()=>{if(use3d){yaw=.35;pitch=.85;roll=0;}fit();};
 
