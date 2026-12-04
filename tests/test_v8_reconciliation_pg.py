@@ -301,3 +301,28 @@ class ReconciliationPgTests(base.BookingOriginPgTests):
         self.assertEqual(sent,[1])
         self.assertEqual(self.sql("SELECT state,provider_id FROM nexus_v7_test.v8_session_outbox WHERE message_key LIKE 'confirmed:%%'"),[('ATTEMPTED',None)])
         print('V8_NOTIFICATION_ACK absent=held sends=1 restart_replay=0')
+
+
+    def test_notification_known_receipt_retries_only_local_completion(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        self.book(notify=False)
+        sent,completed=[],[]
+        def send(*args,**kwargs):
+            sent.append(1)
+            return SimpleNamespace(state='ACCEPTED',provider_id='wamid.synthetic.localretry')
+        real=self.session_store.record_send
+        def finish(*args,**kwargs):
+            completed.append(kwargs['provider_id'])
+            if len(completed)==1:
+                return {'status':'COMMIT_UNKNOWN_NO_RETRY'}
+            return real(*args,**kwargs)
+        worker=self._confirmation_worker(SimpleNamespace(send_session_once=send))
+        with patch.object(self.session_store,'record_send',side_effect=finish):
+            with self.session_store.leader_lock(SESSION) as acquired:
+                self.assertTrue(acquired)
+                self.assertEqual(worker._send(worker.snapshot(),'confirmed'),'SENT')
+        self.assertEqual(completed,['wamid.synthetic.localretry']*2)
+        self.assertEqual(sent,[1])
+        self.assertEqual(worker._send(worker.snapshot(),'confirmed'),'ALREADY_SENT')
+        print('V8_NOTIFICATION_ACK local_completion=2 provider_sends=1')
