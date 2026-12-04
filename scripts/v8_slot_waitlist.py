@@ -152,6 +152,10 @@ class SlotWaitlist:
                     return 'ALREADY_RECORDED' if cur.fetchone()==(snapshot['binding_hash'],urgency_level,deadline) else 'CONFLICT'
 
     def _eligible(self,change_id):
+        review=getattr(self,'review',None)
+        review_filter=("AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_review r "
+                       "WHERE r.attendance_id=s.session_id AND (r.clinic_id,r.calendar_id,r.phone_id)="
+                       "(s.clinic_id,s.calendar_id,s.binding_json->>'phone_id')) " if review is not None else "")
         with self.store.owner_transaction() as cur:
             cur.execute("SELECT s.session_id FROM nexus_v7_test.v8_session_sessions s "
                         "JOIN nexus_v7_test.v8_change_operations o ON o.change_id=%s "
@@ -171,13 +175,12 @@ class SlotWaitlist:
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i WHERE i.session_id=s.session_id "
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e WHERE e.session_id=i.session_id "
                         "AND e.inbox_event_digest=i.event_digest)) "
-                        "ORDER BY CASE WHEN priority.expires_at>clock_timestamp() THEN priority.urgency_level ELSE 1 END DESC,"
+                        + review_filter + "ORDER BY CASE WHEN priority.expires_at>clock_timestamp() THEN priority.urgency_level ELSE 1 END DESC,"
                         "s.confirmed_at,s.session_id LIMIT 20",
                         (change_id,*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
                          self.phone_id,self.professional_sender,PROTECTED_SESSION))
             ids=[r[0] for r in cur.fetchall()]
-        review=getattr(self,'review',None)
-        return [sid for sid in ids if review is None or not review.blocked(dict(kind='SESSION',id=sid))]
+        return ids
 
     def tick(self):
         if not self.authority() or self.stop_requested():
