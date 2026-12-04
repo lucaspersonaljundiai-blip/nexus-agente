@@ -57,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_multi_worker.py tests/test_v8_session_wsgi.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_reconciled_booking_preserves_native_origin_and_never_posts tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_404_after_timeout_retains_durable_claim --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_multi_worker.py tests/test_v8_session_wsgi.py tests/test_v8_booking_contention_pg.py tests/test_v8_session_calendar.py tests/test_v8_state_contract.py tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_reconciled_booking_preserves_native_origin_and_never_posts tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_404_after_timeout_retains_durable_claim tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_readback_failure_is_journaled_before_network_and_throttled_across_restart tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_booked_confirmation_without_receipt_is_scheduled_after_restart --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
           python - <<'PY'
           import xml.etree.ElementTree as ET
           root = ET.parse('v8-infra-results.xml').getroot()
@@ -97,7 +97,10 @@ jobs:
                       'test_legacy_capped_outcome_is_recovered_into_dlq_without_reopening',
                       'test_startup_gate_rejects_disabled_fingerprint_and_old_payload_constraint',
                       'test_actual_postgresql_deadlock_rolls_back_and_retries_only_local_transaction',
-                      'test_transaction_retry_never_replays_connection_failure_or_unknown_commit'}
+                      'test_transaction_retry_never_replays_connection_failure_or_unknown_commit',
+                      'test_readback_failure_is_journaled_before_network_and_throttled_across_restart',
+                      'test_booked_confirmation_without_receipt_is_scheduled_after_restart',
+                      'test_actual_sigterm_worker_process_stops_after_durable_unit_and_resumes'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
