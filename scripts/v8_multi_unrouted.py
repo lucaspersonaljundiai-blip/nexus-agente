@@ -4,9 +4,9 @@ The public receiver can only append a sender's first signed message to
 v8_multi_unrouted_inbox. This drain, running in the private worker, re-verifies each message, opens the
 attendance (owner role) and routes the message through the normal ingress. Rules:
   * messages are handled per sender in the order of the Meta timestamp, then arrival;
-  * a message older than OPEN_WINDOW cannot open an attendance (the intake store allows 10 minutes);
-    it is recorded as EXPIRED, never retried;
-  * at most `daily_cap` new attendances per rolling 24 h (CAPPED beyond that);
+  * a message older than OPEN_WINDOW cannot open an attendance (the intake store allows 60 minutes);
+    it is recorded as EXPIRED in the durable dead-letter queue, never auto-opened;
+  * at most `daily_cap` new attendances per rolling 24 h (durable WAIT_CAPACITY beyond that);
   * every message gets exactly one row in v8_multi_unrouted_done, so replays are harmless.
 Only fixed outcome codes are logged: never numbers, text or exception messages.
 """
@@ -17,7 +17,7 @@ from .v8_multi_ingress import verified_sender
 from .v8_session_store import SessionStoreUnavailable
 from .v8_session_protocol import inspect_incoming
 
-OPEN_WINDOW = timedelta(minutes=9)
+OPEN_WINDOW = timedelta(minutes=60)
 DEFAULT_DAILY_CAP = 50
 PER_SENDER = 5   # rows per sender per cycle
 
@@ -47,6 +47,9 @@ class UnroutedDrain:
                 'row_number() OVER (PARTITION BY u.sender_digest ORDER BY u.message_at,u.created_at,u.event_digest) rn '
                 'FROM nexus_v7_test.v8_multi_unrouted_inbox u '
                 'WHERE u.clinic_id=%s AND u.phone_id=%s AND NOT EXISTS(SELECT 1 FROM '
+                'nexus_v7_test.v8_multi_unrouted_recovery r JOIN nexus_v7_test.v8_multi_unrouted_inbox w USING(event_digest) '
+                "WHERE w.clinic_id=u.clinic_id AND w.phone_id=u.phone_id AND w.sender_digest=u.sender_digest "
+                "AND r.state='WAIT_CAPACITY' AND r.retry_at>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM "
                 'nexus_v7_test.v8_multi_unrouted_done d WHERE d.event_digest=u.event_digest)) q '
                 'WHERE rn<=%s ORDER BY rn,message_at,created_at,event_digest LIMIT %s',
                 (self.clinic_id, self.phone_id, PER_SENDER, self.batch))
@@ -63,10 +66,25 @@ class UnroutedDrain:
                         "AND created_at>clock_timestamp()-interval '24 hours'", (self.clinic_id,))
             return cur.fetchone()[0]
 
+    def _wait_capacity(self, digest):
+        with self.store.owner_transaction() as cur:
+            cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery "
+                        "(event_digest,state,reason,retry_at) VALUES(%s,'WAIT_CAPACITY','CAPACITY',clock_timestamp()+interval '1 minute') "
+                        "ON CONFLICT(event_digest) DO UPDATE SET retry_at=EXCLUDED.retry_at,updated_at=clock_timestamp() "
+                        "WHERE v8_multi_unrouted_recovery.state='WAIT_CAPACITY'", (digest,))
+
     def _mark(self, digest, outcome, intake_id=None):
         with self.store.owner_transaction() as cur:
             cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_done (event_digest,outcome,intake_id) '
                         'VALUES(%s,%s,%s) ON CONFLICT DO NOTHING', (digest, outcome, intake_id))
+            if outcome in ('EXPIRED','DENIED'):
+                cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery (event_digest,state,reason) "
+                            "VALUES(%s,'DEAD_LETTER',%s) ON CONFLICT(event_digest) DO UPDATE "
+                            "SET state='DEAD_LETTER',reason=EXCLUDED.reason,retry_at=NULL,updated_at=clock_timestamp() "
+                            "WHERE v8_multi_unrouted_recovery.state='WAIT_CAPACITY'", (digest,outcome))
+            else:
+                cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET state='RECOVERED',retry_at=NULL,"
+                            "updated_at=clock_timestamp() WHERE event_digest=%s AND state='WAIT_CAPACITY'", (digest,))
 
     def drain(self):
         """Process the pending batch; returns the number of rows closed."""
@@ -77,7 +95,7 @@ class UnroutedDrain:
                                          clinic_id=self.clinic_id, phone_id=self.phone_id)
                 event = inspect_incoming(raw, signature, app_secret=self.secret, digest_key=self.key,
                     clinic_id=self.clinic_id, phone_id=self.phone_id, sender=sender, now=self.clock())
-                if event['event_digest'] != digest or event['kind'] == 'STATUS':
+                if event['event_digest'] != digest or event['sender_digest'] != _sender or event['kind'] == 'STATUS':
                     raise PermissionError()
             except Exception:
                 self._mark(digest, 'DENIED'); closed += 1; _log('V8_UNROUTED_DENIED'); continue
@@ -88,7 +106,7 @@ class UnroutedDrain:
                 if self.clock() - event['timestamp'] > OPEN_WINDOW:
                     self._mark(digest, 'EXPIRED'); closed += 1; _log('V8_UNROUTED_EXPIRED'); continue
                 if self._opened_last_day() >= self.cap:
-                    self._mark(digest, 'CAPPED'); closed += 1; _log('V8_UNROUTED_CAPPED'); continue
+                    self._wait_capacity(digest); held.add(event['sender_digest']); _log('V8_UNROUTED_WAIT_CAPACITY'); continue
             try:
                 result = self.ingress.receive(raw, signature)
             except SessionStoreUnavailable:
