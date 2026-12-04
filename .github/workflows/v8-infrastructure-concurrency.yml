@@ -1,9 +1,9 @@
 name: V8 infrastructure and concurrency
 on:
   pull_request:
-    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204]
+    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204, fix/v8-waitlist-normal-reservation-guard-20261204]
   push:
-    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204]
+    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204, test/v8-migration-reapply-history-20261204]
 permissions:
   contents: read
 jobs:
