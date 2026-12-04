@@ -220,9 +220,10 @@ class UnroutedDrain:
                 # no queued predecessor and no previous outbound attempt.
                 cur.execute("SELECT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states t "
                             "WHERE t.intake_id=%s AND t.request_ref LIKE 'auto-v8s-%%' "
-                            "AND t.expires_at>clock_timestamp() AND t.created_at<=clock_timestamp()) "
+                            "AND t.expires_at>clock_timestamp() AND t.created_at=%s) "
                             "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s) "
                             "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_outbox WHERE intake_id=%s) "
+                            "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_audio_outbox WHERE intake_id=%s) "
                             "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_sessions "
                             "WHERE clinic_id=%s AND calendar_id=%s AND sender_digest=%s) "
                             "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_intake_states "
@@ -232,7 +233,7 @@ class UnroutedDrain:
                             "WHERE u.clinic_id=target.clinic_id AND u.phone_id=target.phone_id "
                             "AND u.sender_digest=target.sender_digest AND u.event_digest<>target.event_digest "
                             "AND (u.message_at,u.created_at,u.event_digest)<(target.message_at,target.created_at,target.event_digest))",
-                            (iid,iid,iid,self.clinic_id,scope['calendar_id'],sender_hash,
+                            (iid,event['timestamp'],iid,iid,iid,self.clinic_id,scope['calendar_id'],sender_hash,
                              self.clinic_id,scope['calendar_id'],sender_hash,iid,digest))
                 if cur.fetchone()!=(True,):
                     return 0
