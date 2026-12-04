@@ -72,16 +72,32 @@ CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_multi_unrouted_done (
 
 CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_multi_unrouted_recovery (
   event_digest TEXT PRIMARY KEY REFERENCES nexus_v7_test.v8_multi_unrouted_inbox(event_digest),
-  state TEXT NOT NULL CHECK (state IN ('WAIT_CAPACITY','DEAD_LETTER','RECOVERED')),
-  reason TEXT NOT NULL CHECK (reason IN ('CAPACITY','EXPIRED','DENIED')),
+  state TEXT NOT NULL CHECK (state IN ('WAIT_CAPACITY','WAIT_RETRY','DEAD_LETTER','RECOVERED')),
+  reason TEXT NOT NULL CHECK (reason IN ('CAPACITY','EXPIRED','DENIED','ROUTING_FAILED','ROUTING_UNKNOWN')),
   retry_at TIMESTAMPTZ,
   notice_state TEXT NOT NULL DEFAULT 'PENDING' CHECK (notice_state IN ('PENDING','ATTEMPTED','ACCEPTED','UNKNOWN','REJECTED')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
-  CHECK ((state='WAIT_CAPACITY') = (retry_at IS NOT NULL))
+  attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 3),
+  CHECK ((state IN ('WAIT_CAPACITY','WAIT_RETRY')) = (retry_at IS NOT NULL))
 );
+ALTER TABLE nexus_v7_test.v8_multi_unrouted_recovery
+  ADD COLUMN IF NOT EXISTS attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count BETWEEN 0 AND 3);
+ALTER TABLE nexus_v7_test.v8_multi_unrouted_recovery
+  DROP CONSTRAINT IF EXISTS v8_multi_unrouted_recovery_state_check,
+  DROP CONSTRAINT IF EXISTS v8_multi_unrouted_recovery_reason_check,
+  DROP CONSTRAINT IF EXISTS v8_multi_unrouted_recovery_check,
+  ADD CONSTRAINT v8_multi_unrouted_recovery_state_check CHECK (state IN ('WAIT_CAPACITY','WAIT_RETRY','DEAD_LETTER','RECOVERED')),
+  ADD CONSTRAINT v8_multi_unrouted_recovery_reason_check CHECK (reason IN ('CAPACITY','EXPIRED','DENIED','ROUTING_FAILED','ROUTING_UNKNOWN')),
+  ADD CONSTRAINT v8_multi_unrouted_recovery_check CHECK ((state IN ('WAIT_CAPACITY','WAIT_RETRY')) = (retry_at IS NOT NULL));
+-- Old CAPPED outcomes remain historical facts; their signed bodies become
+-- visible in the owner-only DLQ, without manufacturing new authorizations.
+INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery(event_digest,state,reason)
+  SELECT event_digest,'DEAD_LETTER','CAPACITY' FROM nexus_v7_test.v8_multi_unrouted_done
+  WHERE outcome='CAPPED' ON CONFLICT DO NOTHING;
 CREATE INDEX IF NOT EXISTS v8_multi_recovery_retry
   ON nexus_v7_test.v8_multi_unrouted_recovery(retry_at) WHERE state='WAIT_CAPACITY';
+CREATE INDEX IF NOT EXISTS v8_multi_recovery_routing_retry ON nexus_v7_test.v8_multi_unrouted_recovery(retry_at) WHERE state='WAIT_RETRY';
 
 REVOKE ALL ON nexus_v7_test.v8_multi_unrouted_inbox,nexus_v7_test.v8_multi_unrouted_done,
   nexus_v7_test.v8_multi_unrouted_recovery,nexus_v7_test.v8_multi_unrouted_receipts
