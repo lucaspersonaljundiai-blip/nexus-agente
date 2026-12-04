@@ -964,5 +964,43 @@ class UnroutedPg(unittest.TestCase):
         print('V8_DLQ_ROTATION held_first=1 later_recovered=1 external_replay=0')
 
 
+    def test_review_guard_excludes_concurrent_worker_until_hold_is_committed(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from types import SimpleNamespace
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330394'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.guard')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        item=dict(kind='INTAKE',id=iid)
+        entered,release=Event(),Event()
+        class PausedReview(MessageReview):
+            def record(self,item,error):
+                entered.set()
+                if not release.wait(10):
+                    raise RuntimeError('fixture timeout')
+                return super().record(item,error)
+        def failure():
+            raise RuntimeError('synthetic private detail')
+        first=MultiWorker(lister=lambda:[item],factory=lambda _:SimpleNamespace(tick=failure),
+                          clock=None,review=PausedReview(self.ostore,scope))
+        second=MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('concurrent replay'),
+                           clock=None,review=MessageReview(self.ostore,scope))
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            run=pool.submit(first.tick)
+            try:
+                self.assertTrue(entered.wait(5))
+                self.assertEqual(second.tick(),'WAIT_NO_ATTENDANCE')
+            finally:
+                release.set()
+            self.assertEqual(run.result(timeout=10),'HOLD_PRIVATE_REVIEW')
+        self.assertEqual(second.tick(),'WAIT_NO_ATTENDANCE')
+        self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_review'),[(iid,)])
+        print('V8_REVIEW_GUARD concurrent_replay=0 durable_hold=1')
+
+
 if __name__ == '__main__':
     unittest.main()
