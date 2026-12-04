@@ -363,6 +363,9 @@ def recover_interrupted_booking(store,provider,snapshot,*,resource_lock):
                 cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v6_test.leases WHERE run_id=%s AND state='ACTIVE')",
                             (claim['run_id'],))
                 _require(cur.fetchone()==(True,),'interrupted_active_lease')
+                cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v6_test.runs WHERE calendar_id=%s "
+                            "AND run_id<>%s AND fence_state<>'CLOSED')",(intent.calendar_id,claim['run_id']))
+                _require(cur.fetchone()==(True,),'interrupted_other_run_active')
                 cur.execute("SELECT event_kind,to_revision FROM nexus_v7_test.v8_session_events "
                             "WHERE session_id=%s AND event_ref=%s",
                             (sid,_hash([epoch['epoch_id'],'booking_claim' if phase=='BOOKING' else 'booking_unknown'])))
@@ -382,6 +385,18 @@ def recover_interrupted_booking(store,provider,snapshot,*,resource_lock):
                                           policy_revision=epoch['policy_revision'])
                 if result.get('status') not in ('RECORDED','ALREADY_RECORDED'):
                     return 'HOLD'
+            with store.owner_transaction() as cur:
+                current=store._session(cur,sid,locked=True)
+                cur.execute("SELECT clock_timestamp()")
+                at=cur.fetchone()[0]
+                cur.execute("SELECT NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events "
+                            "WHERE session_id=%s AND event_kind='BOOKING_CLEANUP_ATTEMPT' "
+                            "AND created_at>clock_timestamp()-interval '60 seconds')",(sid,))
+                if cur.fetchone()!=(True,):
+                    return 'HOLD'
+                store._event(cur,sid,_hash([epoch['epoch_id'],'cleanup',at.isoformat()]),
+                    'BOOKING_CLEANUP_ATTEMPT',current['revision'],current['revision'],
+                    {'epoch_id':epoch['epoch_id']})
             if provider.stop(epoch['config']['legacy_config'],epoch['policy_revision'])!=CLOSED:
                 # STOP is idempotent containment only. Leave the attempt
                 # durable; do not start a new provider write or free the slot.
