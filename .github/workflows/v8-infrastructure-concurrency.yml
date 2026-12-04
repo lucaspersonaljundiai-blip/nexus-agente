@@ -101,6 +101,30 @@ jobs:
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
+      - name: Crash and recover disposable PostgreSQL container (real HTTP ACK contract)
+        shell: bash
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$PG_CONTAINER"
+          export V8_CHAOS_TIMESTAMP="$(date -u +%s)"
+          python -m tests.chaos_v8_postgres_restart before
+          trap 'docker start "$PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          docker kill --signal=KILL "$PG_CONTAINER" >/dev/null
+          python -m tests.chaos_v8_postgres_restart offline
+          docker start "$PG_CONTAINER" >/dev/null
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" pg_isready -U postgres -d v7_disposable >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          python -m tests.chaos_v8_postgres_restart after
+          trap - EXIT
       - name: Preserve test evidence
         if: always()
         uses: actions/upload-artifact@v4
