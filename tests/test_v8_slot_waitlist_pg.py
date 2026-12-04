@@ -169,3 +169,34 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
         self.assertEqual(ledger.claim_once(Request('nia-v6-audit-waitlist-other',base.CLINIC,
             'waitlist-expired-claim',self.origin.slot_id)),'CLAIMED')
         print('V8_WAITLIST expiry=released event_reuse=0')
+
+    def test_clinician_priority_precedes_fifo_and_rejects_unverified_decisions(self):
+        self.setup_cancelled()
+        consumer=self.new_consumer()
+        sb,sc=self.sid(B),self.sid(C)
+        self.assertEqual(consumer._eligible('chg-waitlist'),[sb,sc])
+        deadline=base.now()+timedelta(minutes=20)
+        def rank(sid,level,ref,auth=lambda:True):
+            return consumer.record_priority(sid,urgency_level=level,decision_ref=ref,
+                expires_at=deadline,operator_authority=auth)
+        with self.assertRaises(PermissionError):
+            rank(sc,3,'a'*64,auth=lambda:False)
+        with self.assertRaises(PermissionError):
+            rank(sc,4,'a'*64)
+        self.assertEqual(rank(sc,3,'a'*64),'RECORDED')
+        self.assertEqual(rank(sc,3,'a'*64),'ALREADY_RECORDED')
+        self.assertEqual(rank(sc,2,'a'*64),'CONFLICT')
+        self.assertEqual(consumer._eligible('chg-waitlist'),[sc,sb])
+        self.assertEqual(rank(sb,3,'b'*64),'RECORDED')
+        self.assertEqual(consumer._eligible('chg-waitlist'),[sb,sc])
+        self.assertEqual(rank(sb,1,'c'*64),'RECORDED')
+        self.assertEqual(consumer._eligible('chg-waitlist'),[sc,sb])
+        self.assertEqual(consumer.tick(),1)
+        self.assertEqual(self.phase(C),'OFFERED')
+        self.assertEqual(self.phase(B),'NEEDS_OFFER')
+        with self.conn() as conn:
+            conn.execute('SET ROLE nexus_v6_runtime')
+            with self.assertRaises(Exception):
+                conn.execute('SELECT * FROM nexus_v7_test.v8_waitlist_priority')
+            conn.rollback()
+        print('V8_WAITLIST_PRIORITY clinician=verified priority_before_fifo=1 equal_fifo=1 unauthorized=blocked')
