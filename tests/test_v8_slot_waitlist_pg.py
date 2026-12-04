@@ -200,3 +200,48 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
                 conn.execute('SELECT * FROM nexus_v7_test.v8_waitlist_priority')
             conn.rollback()
         print('V8_WAITLIST_PRIORITY clinician=verified priority_before_fifo=1 equal_fifo=1 unauthorized=blocked')
+
+
+    def test_signed_professional_command_prioritizes_only_target_and_is_idempotent(self):
+        from scripts.v8_priority_command import apply_priority
+        from scripts.v8_multi_unrouted import UnroutedDrain
+        from scripts.v8_multi_ingress import V8MultiIngress
+        from scripts.v8_session_store import V8SessionStore
+        from scripts.v8_intake_store import V8IntakeStore
+        self.setup_cancelled()
+        with self.conn() as conn:
+            self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+            conn.execute('TRUNCATE nexus_v7_test.v8_multi_unrouted_inbox CASCADE')
+        def restricted():
+            conn=self.conn()
+            conn.execute('SET ROLE nexus_v6_runtime')
+            conn.commit()
+            return conn
+        receiver=V8MultiIngress(store=V8SessionStore(restricted,current_authority=lambda:True,enabled=True),
+            intake_store=V8IntakeStore(restricted,current_authority=lambda:True,enabled=True),
+            base_binding=dict(self.ing.base),app_secret=base.SECRET,digest_key=base.KEY)
+        consumer=self.new_consumer()
+        handle=lambda raw,sig:apply_priority(consumer,raw,sig,app_secret=base.SECRET,digest_key=base.KEY,
+                                              clock=base.now,authority=lambda:True)
+        drain=UnroutedDrain(store=self.sess,ingress=self.ing,clinic_id=base.CLINIC,phone_id=base.PHONE,
+            app_secret=base.SECRET,digest_key=base.KEY,clock=base.now,priority_handler=handle)
+        command='NEXUS PRIORIDADE '+self.sid(C)+' 3'
+        forged=base.envelope(B,'wamid.priority.foreign',text=command)
+        self.assertEqual(receiver.receive(*forged),'DENIED')
+        self.assertEqual(handle(*forged),'DENIED')
+        raw,sig=base.envelope(base.PRO,'wamid.priority.authorized',text=command)
+        with self.assertRaises(PermissionError):
+            receiver.receive(raw,'sha256='+'0'*64)
+        self.assertEqual(receiver.receive(raw,sig),'ENQUEUED')
+        self.assertEqual(receiver.receive(raw,sig),'ALREADY_ENQUEUED')
+        self.assertEqual(drain.drain(),1)
+        self.assertEqual(drain.drain(),0)
+        self.assertEqual(handle(raw,sig),'ALREADY_RECORDED')
+        self.assertEqual(consumer._eligible('chg-waitlist'),[self.sid(C),self.sid(B)])
+        with self.conn() as conn:
+            self.assertEqual(conn.execute('SELECT session_id,urgency_level FROM nexus_v7_test.v8_waitlist_priority').fetchall(),[(self.sid(C),3)])
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done WHERE outcome='ROUTED'").fetchone(),(1,))
+        self.assertEqual(consumer.tick(),1)
+        self.assertEqual(self.phase(C),'OFFERED')
+        self.assertEqual(self.phase(B),'NEEDS_OFFER')
+        print('V8_PRIORITY_COMMAND signed_professional=accepted foreign=denied replay=0 target_only=1')
