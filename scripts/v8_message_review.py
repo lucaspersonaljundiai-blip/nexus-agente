@@ -22,6 +22,8 @@ class MessageReview:
                      'SESSION':('v8_session_sessions','session_id')}[item['kind']]
         token=uuid4().hex
         with self.store.owner_transaction() as cur:
+            # Never allow an asynchronously acknowledged claim before external effects.
+            cur.execute("SET LOCAL synchronous_commit = on")
             cur.execute("INSERT INTO nexus_v7_test.v8_attendance_attempt "
                         "(attendance_id,kind,clinic_id,calendar_id,phone_id,attempt_id) "
                         "SELECT "+field+",%s,clinic_id,calendar_id,binding_json->>'phone_id',%s "
@@ -36,6 +38,7 @@ class MessageReview:
     def finish(self,item,token):
         """CAS, never in finally. Unknown commit propagates to caller."""
         with self.store.owner_transaction() as cur:
+            cur.execute("SET LOCAL synchronous_commit = on")
             cur.execute("DELETE FROM nexus_v7_test.v8_attendance_attempt "
                         "WHERE attendance_id=%s AND attempt_id=%s "
                         "AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s)",
@@ -55,6 +58,7 @@ class MessageReview:
                 if not acquired:
                     continue
                 with self.store.owner_transaction() as cur:
+                    cur.execute("SET LOCAL synchronous_commit = on")
                     cur.execute("SELECT 1 FROM nexus_v7_test.v8_attendance_attempt "
                                 "WHERE attendance_id=%s AND attempt_id=%s "
                                 "AND (clinic_id,calendar_id,phone_id)=(%s,%s,%s) FOR UPDATE",
@@ -92,6 +96,7 @@ class MessageReview:
         table,field={'INTAKE':('v8_intake_states','intake_id'),
                      'SESSION':('v8_session_sessions','session_id')}[item['kind']]
         with self.store.owner_transaction() as cur:
+            cur.execute("SET LOCAL synchronous_commit = on")
             cur.execute("INSERT INTO nexus_v7_test.v8_attendance_review "
                         "(attendance_id,kind,clinic_id,calendar_id,phone_id,failure_code) "
                         "SELECT "+field+",%s,clinic_id,calendar_id,binding_json->>'phone_id',%s "
