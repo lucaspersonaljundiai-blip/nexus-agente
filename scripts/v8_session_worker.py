@@ -355,6 +355,12 @@ class SessionCoordinator:
                     # even after its original revision. Do not consume newer
                     # patient actions or begin Calendar work around that hold.
                     return blocked
+            if current.get('phase') in ('BOOKING','HOLD') and callable(getattr(self.calendar,'recover_interrupted_booking',None)):
+                recovery=self.calendar.recover_interrupted_booking(current)
+                if recovery=='READY_READBACK':
+                    current=self.snapshot()
+                elif recovery!='NOT_ELIGIBLE':
+                    return 'HOLD'
             if current.get('phase')=='BOOKED' and callable(getattr(self.calendar,'recover_closed_epoch',None)):
                 if any(e['purpose']=='BOOKING' and e['phase']=='STOP_ATTEMPTED'
                        for e in self.store.list_epochs(self.session_id)):
