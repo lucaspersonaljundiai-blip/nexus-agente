@@ -19,44 +19,78 @@ _BOOKED_WITH_CHANGE = ("(s.phase='BOOKED' AND EXISTS(SELECT 1 FROM nexus_v7_test
     "WHERE o.session_id=s.session_id AND o.phase NOT IN ('APPLIED','REJECTED','CONFLICT','EXPIRED','ABORTED')))")
 
 
-def list_attendances(store, *, limit=200, with_changes=False):
+def _database_unavailable(error):
+    if isinstance(error, SessionStoreUnavailable):
+        return True
+    try:
+        from psycopg import OperationalError, InterfaceError
+        return isinstance(error, (OperationalError, InterfaceError))
+    except ImportError:
+        return False
+
+
+def list_attendances(store, *, limit=200, with_changes=False, scope=None):
     """Read-only: [{'kind': 'INTAKE'|'SESSION', 'id': ...}] needing a tick, oldest first."""
+    # Production supplies all three immutable scope fields; legacy disposable
+    # fixtures may omit the scope to inspect their entire isolated database.
+    scoped = scope is not None
+    if scoped and (set(scope) != {'clinic_id','calendar_id','phone_id'}
+                   or any(type(v) is not str or not v for v in scope.values())):
+        raise PermissionError('Exact worker scope required')
+    params = tuple(scope[k] for k in ('clinic_id','calendar_id','phone_id')) if scoped else ()
+    session_scope = ("s.clinic_id=%s AND s.calendar_id=%s AND s.binding_json->>'phone_id'=%s AND " if scoped else "")
+    intake_scope = ("t.clinic_id=%s AND t.calendar_id=%s AND t.binding_json->>'phone_id'=%s AND " if scoped else "")
     with store.owner_transaction() as cur:
         cur.execute(
             "SELECT 'SESSION',s.session_id,s.created_at FROM nexus_v7_test.v8_session_sessions s "
-            "WHERE s.phase=ANY(%s) OR (s.phase='HOLD' AND EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_epochs e "
+            "WHERE " + session_scope + "(s.phase=ANY(%s) OR (s.phase='HOLD' AND EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_epochs e "
             "WHERE e.session_id=s.session_id AND e.purpose='BOOKING' AND e.phase='HOLD' "
             "AND e.config_json ? 'google_event_id') AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e "
             "WHERE e.session_id=s.session_id AND e.event_kind='BOOKING_READBACK' "
             "AND e.created_at>clock_timestamp()-interval '60 seconds')) " + (" OR " + _BOOKED_WITH_CHANGE if with_changes else "") + " OR EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i "
             "WHERE i.session_id=s.session_id AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e "
-            "WHERE e.session_id=i.session_id AND e.inbox_event_digest=i.event_digest)) "
+            "WHERE e.session_id=i.session_id AND e.inbox_event_digest=i.event_digest))) "
             "UNION ALL SELECT 'INTAKE',t.intake_id,t.created_at FROM nexus_v7_test.v8_intake_states t "
-            "WHERE t.expires_at>clock_timestamp() AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_sessions s "
+            "WHERE " + intake_scope + "t.expires_at>clock_timestamp() AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_sessions s "
             "WHERE s.fresh_intake_id=t.intake_id) "
-            "ORDER BY 3,2 LIMIT %s", (list(_ACTIVE), limit))
+            "ORDER BY 3,2 LIMIT %s", (*params, list(_ACTIVE), *params, limit))
         return [dict(kind=r[0], id=r[1]) for r in cur.fetchall()]
 
 
 class MultiWorker:
-    def __init__(self, *, lister, factory, clock, unrouted=None):
+    def __init__(self, *, lister, factory, clock, unrouted=None, stop_requested=lambda: False):
         self.lister, self.factory, self.clock = lister, factory, clock
         self.unrouted = unrouted          # callable: opens attendances for senders queued by the receiver
         self.workers, self.halted = {}, set()
+        self.stop_requested = stop_requested
 
     def tick(self):
+        if self.stop_requested():
+            return 'STOP_REQUESTED'
         if self.unrouted is not None:
             try:
                 self.unrouted()
             except SessionStoreUnavailable:
                 return 'WAIT_DATABASE_RECONNECT'
             except Exception as error:
+                if _database_unavailable(error):
+                    return 'WAIT_DATABASE_RECONNECT'
                 # the queue is retried on the next tick and attendances keep running, but never silently:
                 # a missing table or grant must be visible (class + SQLSTATE only, never the text)
                 from .v8_session_store import error_code
                 print('V8_MULTI_WORKER_UNROUTED_FAILED_' + error_code(error), flush=True)
+        if self.stop_requested():
+            return 'STOP_REQUESTED'
+        try:
+            items = self.lister()
+        except Exception as error:
+            if _database_unavailable(error):
+                return 'WAIT_DATABASE_RECONNECT'
+            raise
         results = []
-        for item in self.lister():
+        for item in items:
+            if self.stop_requested():
+                return 'STOP_REQUESTED'
             key = (item['kind'], item['id'])
             if key in self.halted:
                 continue
@@ -65,7 +99,9 @@ class MultiWorker:
                 results.append(worker.tick())
             except SessionStoreUnavailable:
                 return 'WAIT_DATABASE_RECONNECT'
-            except Exception:
+            except Exception as error:
+                if _database_unavailable(error):
+                    return 'WAIT_DATABASE_RECONNECT'
                 # Same rule as the solo worker: never replay after an unclassified failure.
                 # Only this attendance is held for private review; others continue.
                 self.halted.add(key)
@@ -98,7 +134,7 @@ def env_clinic(provider):
     return provider.binding['clinic_id']
 
 
-def build_multi_worker(env):
+def build_multi_worker(env, *, stop_requested=lambda: False):
     from .v6_private_pilot_runtime import WORKER, owner_connection
     from .v6_private_credential_preflight import configuration
     from .v6_exclusive_meta_line import V6ExclusiveMetaLine
@@ -153,8 +189,10 @@ def build_multi_worker(env):
 
     def factory(item):
         snap = (store if item['kind'] == 'SESSION' else intake_store).snapshot(item['id'])
-        if snap is None:
-            raise PermissionError('Attendance unavailable')
+        if (snap is None or not provider.matches(snap)
+                or snap.get('phone_id') != phone or snap.get('professional_sender') != pro
+                or snap.get('self_review_approved') is not True):
+            raise PermissionError('Attendance outside worker scope')
         patient = snap['patient_sender']
         binding = dict(session_id=item['id'], clinic_id=snap['clinic_id'], calendar_id=snap['calendar_id'],
                        sender=patient, professional_sender=snap['professional_sender'], phone_id=phone)
@@ -176,8 +214,9 @@ def build_multi_worker(env):
                           professional_sender=pro, phone_id=phone), open_new=True)
     cap = int(env.get('NEXUS_V8_MULTI_DAILY_NEW_CAP') or DEFAULT_DAILY_CAP)
     drain = UnroutedDrain(store=store, ingress=owner_ingress, clinic_id=env_clinic(provider), phone_id=phone,
-                          app_secret=secret, digest_key=key, clock=utcnow, daily_cap=cap,
+                          app_secret=secret, digest_key=key, clock=utcnow, daily_cap=cap, stop_requested=stop_requested,
                           notify=lambda recipient, reason, deadline, guard: make_transport(recipient).send_recovery_notice_once(
                               reason, not_after=deadline, before_post=lambda: authority() and guard()))
-    return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None),
-                       factory=factory, clock=utcnow, unrouted=drain.drain)
+    scope = dict(clinic_id=env_clinic(provider),calendar_id=provider.binding['calendar_id'],phone_id=phone)
+    return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None, scope=scope),
+                       factory=factory, clock=utcnow, unrouted=drain.drain, stop_requested=stop_requested)
