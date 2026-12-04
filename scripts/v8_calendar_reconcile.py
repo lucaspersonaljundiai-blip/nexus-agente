@@ -38,7 +38,7 @@ def _intent(snapshot, epoch):
 
 
 def _record(store, snapshot, epoch, status):
-    if status not in ('MATCHED','ABSENT_UNCERTAIN','CONFLICT','UNAVAILABLE','STOP_PENDING'):
+    if status not in ('MATCHED','ABSENT_UNCERTAIN','ABSENT_ACCESS_VERIFIED','SYNC_AUTH_ERROR','CONFLICT','UNAVAILABLE','STOP_PENDING'):
         raise ValueError('RECONCILIATION_STATUS_INVALID')
     with store.owner_transaction() as cur:
         current = store._session(cur,snapshot['session_id'],locked=True)
@@ -184,12 +184,22 @@ def reconcile_booking(store,provider,snapshot,*,resource_lock,clock):
                 _record(store,snapshot,epoch,'STOP_PENDING')
                 return 'HOLD'
             try:
-                observed,http_status=provider.readback_create(intent)
-            except Exception:
+                observed,http_status,probe=provider.readback_create(intent)
+            except Exception as error:
+                from .v8_session_calendar import CalendarUnavailable
+                if isinstance(error,CalendarUnavailable) and error.status in ('ACCESS_UNAVAILABLE','ACCESS_RENEWAL_REQUIRED','TOKEN_UNAVAILABLE','DENIED'):
+                    _record(store,snapshot,epoch,'SYNC_AUTH_ERROR')
+                    print('V8_RECONCILIATION_SYNC_AUTH_ERROR',flush=True)
+                    return 'HOLD'
                 _record(store,snapshot,epoch,'UNAVAILABLE')
                 return 'HOLD'
+            if probe=='SYNC_AUTH_ERROR' or http_status in (401,403):
+                _record(store,snapshot,epoch,'SYNC_AUTH_ERROR')
+                print('V8_RECONCILIATION_SYNC_AUTH_ERROR',flush=True)
+                return 'HOLD'
             if type(observed) is not WriteOutcome or observed.state!='applied' or observed.event_id!=intent.event_id:
-                status='ABSENT_UNCERTAIN' if http_status==404 else ('CONFLICT' if getattr(observed,'state',None)=='conflict' else 'UNAVAILABLE')
+                status=('ABSENT_ACCESS_VERIFIED' if probe=='ACCESS_VERIFIED' else
+                        'ABSENT_UNCERTAIN') if http_status==404 else ('CONFLICT' if getattr(observed,'state',None)=='conflict' else 'UNAVAILABLE')
                 _record(store,snapshot,epoch,status)
                 return 'HOLD'
             from .v6_pg_ledger import V6PgStore
