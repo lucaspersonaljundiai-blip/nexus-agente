@@ -384,6 +384,8 @@ class FreshIntakeCoordinator:
                     result = self.store.promote_once(self.intake_id,
                         verify=lambda current, evidence: verify_intake_evidence(current, evidence,
                             app_secret=self.secret, digest_key=self.key, now=self.clock()))
+                    if result.get('status')=='WAIT_PENDING_INPUTS':
+                        return 'INTAKE_WAIT_PENDING_INPUTS'
                     if result.get('status') not in ('PROMOTED', 'ALREADY_PROMOTED'):
                         raise SessionHalted('FRESH_INTAKE_PROMOTION_NOT_ACKNOWLEDGED')
                     ready = self._normal_ready(self.snapshot())
