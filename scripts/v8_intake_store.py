@@ -355,9 +355,13 @@ class V8IntakeStore(V8SessionStore):
                 and type(clinic_id) is str and type(phone_id) is str,
                 'invalid_envelope')
             _require(message_at is not None, 'invalid_envelope')
+            cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_receipts(event_digest,raw_sha256) '
+                        'VALUES(%s,%s) ON CONFLICT DO NOTHING', (event_digest,hashlib.sha256(raw).hexdigest()))
+            if cur.rowcount == 0:
+                return {'status':'ALREADY_ENQUEUED'}, False
             cur.execute('INSERT INTO nexus_v7_test.v8_multi_unrouted_inbox '
                 '(event_digest,clinic_id,sender_digest,phone_id,raw_body,signature,message_at) '
-                'VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT ON CONSTRAINT v8_multi_unrouted_exact_replay DO NOTHING',
+                'VALUES(%s,%s,%s,%s,%s,%s,%s)',
                 (event_digest, clinic_id, sender_digest, phone_id, raw, signature, message_at))
             return {'status': 'ENQUEUED' if cur.rowcount == 1 else 'ALREADY_ENQUEUED'}, cur.rowcount == 1
         return self._write(action)
