@@ -96,6 +96,22 @@ class MultiWorker:
     def tick(self):
         if self.stop_requested():
             return 'STOP_REQUESTED'
+        # Flush review-only work before listing or waitlist dispatch. A
+        # failed attendance may already have disappeared from the lister.
+        for key,error in list(self.pending_reviews.items()):
+            if self.stop_requested():
+                return 'STOP_REQUESTED'
+            item=dict(kind=key[0],id=key[1])
+            try:
+                with self.review.serialized(item) as acquired:
+                    if not acquired:
+                        return 'WAIT_PRIVATE_REVIEW_JOURNAL'
+                    self.review.record(item,error)
+                    self.pending_reviews.pop(key,None)
+            except Exception as failure:
+                if _database_unavailable(failure):
+                    return 'WAIT_DATABASE_RECONNECT'
+                raise
         if self.unrouted is not None:
             try:
                 self.unrouted()
@@ -126,9 +142,6 @@ class MultiWorker:
                 with (review.serialized(item) if review is not None else nullcontext(True)) as acquired:
                     if not acquired:
                         continue
-                    if key in self.pending_reviews:
-                        review.record(item,self.pending_reviews[key])
-                        self.pending_reviews.pop(key,None)
                     if key in self.halted or (review is not None and review.blocked(item)):
                         continue
                     try:
