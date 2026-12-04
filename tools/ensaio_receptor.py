@@ -37,16 +37,15 @@ def check(name, ok, detail=''):
     print(('PASS ' if ok else 'FAIL ') + name + (' :: ' + str(detail) if detail and not ok else ''))
 
 
-def _run(cmd, **kw):
-    r = subprocess.run(cmd, shell=True, capture_output=True, text=True, **kw)
+def sh(argv, **kw):
+    if not isinstance(argv, (tuple, list)) or not argv:
+        raise TypeError('Expected explicit command arguments')
+    r = subprocess.run(argv, capture_output=True, text=True, **kw)
     if r.returncode:
-        print('FALHOU: ' + cmd[:160] + '\n' + (r.stderr or '')[-1500:])
+        # Do not log arguments or stderr: SQL and environment may carry credentials.
+        print('FALHOU: %s (exit %d)' % (Path(argv[0]).name, r.returncode))
         raise SystemExit(2)
     return r
-
-
-def sh(cmd, **kw):
-    return subprocess.run(cmd, shell=True, check=True, capture_output=True, text=True, **kw) if False else _run(cmd, **kw)
 
 
 def free_port():
@@ -59,27 +58,35 @@ def start_postgres(work):
     data = work / 'data'
     pw = work / 'pw'
     pw.write_text('ens-super\n')
-    sh('chown -R postgres:postgres %s && chmod 700 %s' % (work, work))
-    sh('su postgres -c "%s/initdb -D %s --auth-local=trust --auth-host=scram-sha-256 -U postgres" ' % (PGBIN, data))
-    sh('openssl req -new -x509 -days 2 -nodes -subj /CN=%s -keyout %s/server.key -out %s/server.crt'
-       % (HOST_DB, data, data))
-    sh('chown postgres:postgres %s/server.* && chmod 600 %s/server.key' % (data, data))
+    sh(['/usr/bin/chown', '-R', 'postgres:postgres', str(work)])
+    work.chmod(0o700)
+    sh(['/usr/sbin/runuser', '-u', 'postgres', '--', PGBIN + '/initdb',
+        '-D', str(data), '--auth-local=trust', '--auth-host=scram-sha-256', '-U', 'postgres'])
+    sh(['/usr/bin/openssl', 'req', '-new', '-x509', '-days', '2', '-nodes',
+        '-subj', '/CN=' + HOST_DB, '-keyout', str(data / 'server.key'),
+        '-out', str(data / 'server.crt')])
+    sh(['/usr/bin/chown', 'postgres:postgres', str(data / 'server.key'), str(data / 'server.crt')])
+    (data / 'server.key').chmod(0o600)
     conf = data / 'postgresql.conf'
     conf.write_text(conf.read_text() + "\nport=5432\nlisten_addresses='127.0.0.1'\nssl=on\n"
                     "password_encryption='scram-sha-256'\nunix_socket_directories='%s'\n" % work)
-    sh('su postgres -c "%s/pg_ctl -D %s -l %s/log -w start"' % (PGBIN, data, work))
-    psql = lambda sql, db='postgres': sh('%s/psql -h %s -U postgres -d %s -v ON_ERROR_STOP=1 -qAtc "%s"'
-                                         % (PGBIN, work, db, sql))
+    sh(['/usr/sbin/runuser', '-u', 'postgres', '--', PGBIN + '/pg_ctl',
+        '-D', str(data), '-l', str(work / 'log'), '-w', 'start'])
+
+    def psql(sql, db='postgres'):
+        return sh([PGBIN + '/psql', '-h', str(work), '-U', 'postgres', '-d', db,
+                   '-v', 'ON_ERROR_STOP=1', '-qAtc', sql])
     psql("CREATE ROLE %s LOGIN PASSWORD 'own-pass' NOSUPERUSER" % OWNER)
     psql("CREATE ROLE %s LOGIN NOINHERIT PASSWORD 'run-pass' NOSUPERUSER NOREPLICATION NOCREATEROLE NOCREATEDB NOBYPASSRLS" % RUNTIME)
     psql('CREATE ROLE nexus_pilot_runtime_v1 NOLOGIN')
     psql('CREATE DATABASE %s OWNER %s' % (DB, OWNER))
     # isolamento de escrita (esquemas OAuth/politica do Google), como em producao: o receptor so conecta se existirem
-    sh('%s/psql -h %s -U %s -d %s -v ON_ERROR_STOP=1 -q -f %s'
-       % (PGBIN, work, OWNER, DB, ROOT / 'review' / 'nexus-v6-write-isolation' / 'SCHEMA_REVIEW_ONLY.sql'))
+    sh([PGBIN + '/psql', '-h', str(work), '-U', OWNER, '-d', DB,
+        '-v', 'ON_ERROR_STOP=1', '-q', '-f',
+        str(ROOT / 'review' / 'nexus-v6-write-isolation' / 'SCHEMA_REVIEW_ONLY.sql')])
     for name in MIGRATIONS:
-        sh('%s/psql -h %s -U %s -d %s -v ON_ERROR_STOP=1 -q -f %s'
-           % (PGBIN, work, OWNER, DB, ROOT / 'migrations' / name))
+        sh([PGBIN + '/psql', '-h', str(work), '-U', OWNER, '-d', DB,
+            '-v', 'ON_ERROR_STOP=1', '-q', '-f', str(ROOT / 'migrations' / name)])
     return psql
 
 
@@ -184,7 +191,8 @@ def main():
                 server.kill(); out = ''
             if any(not r for r in results):
                 print('--- log do servidor ---\n' + (out or '')[-2000:])
-        subprocess.run('su postgres -c "%s/pg_ctl -D %s -m immediate stop"' % (PGBIN, work / 'data'), shell=True,
+        subprocess.run(['/usr/sbin/runuser', '-u', 'postgres', '--',
+                        PGBIN + '/pg_ctl', '-D', str(work / 'data'), '-m', 'immediate', 'stop'],
                        capture_output=True)
         hosts.write_text(original_hosts)
         if not keep:
