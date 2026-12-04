@@ -11,7 +11,7 @@ from psycopg.conninfo import conninfo_to_dict
 from scripts import v8_apply_native_workflows as native
 from scripts import v8_apply_multi_unrouted as mailbox
 from tests.test_v8_apply_native_workflows import ENV
-from tests.test_v8_booking_origin_pg import BookingOriginPgTests
+from tests import test_v8_booking_origin_pg as origin_pg
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,8 +31,8 @@ class IncrementalUpgradePg(unittest.TestCase):
             conn.execute('CREATE ROLE nexus_v6_runtime NOLOGIN NOINHERIT')
             conn.execute('CREATE ROLE nexus_pilot_runtime_v1 NOLOGIN')
         # Build historical rows with existing production signing and session APIs.
-        BookingOriginPgTests.setUpClass()
-        case = BookingOriginPgTests(methodName='runTest')
+        origin_pg.BookingOriginPgTests.setUpClass()
+        case = origin_pg.BookingOriginPgTests(methodName='runTest')
         case.setUp()
         case.book()
         origin = case.load()
