@@ -428,7 +428,9 @@ class SessionCalendarAdapter:
             epoch_id, run_id, operation = "v8epoch-" + identity[:32], "nia-v6-v7-epoch-" + identity[:24], "v8book-" + identity[:32]
             request = Request(run_id, snapshot["clinic_id"], operation, selected.slot_id)
             config = self.provider.epoch_config(snapshot, selected, run_id=run_id, offer_ref=epoch_id)
-            saved = dict(run_id=run_id, operation_ref=operation, legacy_config=config,
+            intent = WriteIntent(snapshot["clinic_id"], snapshot["calendar_id"], snapshot["professional_id"],
+                snapshot["unit_id"], run_id + ":" + operation, operation, "create", selected.start, selected.end)
+            saved = dict(google_event_id=intent.event_id, run_id=run_id, operation_ref=operation, legacy_config=config,
                          session_binding_hash=snapshot["binding_hash"], selected_slot=selected.as_dict())
             epoch_attempted = True
             epoch = self.store.claim_epoch(snapshot["session_id"], epoch_id=epoch_id, purpose="BOOKING", config=saved)
@@ -469,9 +471,6 @@ class SessionCalendarAdapter:
             if runtime.start_once() != "STARTED":
                 raise CalendarUnavailable("HOLD")
             self._record(session_id, epoch_id, "RUNNING", revision=revision)
-            intent = WriteIntent(snapshot["clinic_id"], snapshot["calendar_id"], snapshot["professional_id"],
-                snapshot["unit_id"], run_id + ":" + operation, operation, "create", selected.start, selected.end)
-
             def resolve(req):
                 if req != request:
                     raise CalendarUnavailable("DENIED")
