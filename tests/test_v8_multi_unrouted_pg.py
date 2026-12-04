@@ -622,5 +622,73 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(self.drain().drain(),0)
 
 
+    def test_startup_gate_rejects_disabled_fingerprint_and_old_payload_constraint(self):
+        from scripts.v8_apply_multi_unrouted import require_schema
+        require_schema(self.restricted)
+        with self.ostore.owner_transaction() as cur:
+            cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox DISABLE TRIGGER v8_multi_unrouted_fingerprint')
+        try:
+            with self.assertRaises(SystemExit) as raised:
+                require_schema(self.restricted)
+            self.assertEqual(raised.exception.code,1)
+        finally:
+            with self.ostore.owner_transaction() as cur:
+                cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox ENABLE TRIGGER v8_multi_unrouted_fingerprint')
+        with self.ostore.owner_transaction() as cur:
+            cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox DROP CONSTRAINT v8_multi_unrouted_inbox_raw_body_check, ADD CONSTRAINT v8_multi_unrouted_inbox_raw_body_check CHECK (octet_length(raw_body) BETWEEN 1 AND 16384)')
+        try:
+            with self.assertRaises(SystemExit) as raised:
+                require_schema(self.restricted)
+            self.assertEqual(raised.exception.code,1)
+        finally:
+            with self.ostore.owner_transaction() as cur:
+                cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox DROP CONSTRAINT v8_multi_unrouted_inbox_raw_body_check, ADD CONSTRAINT v8_multi_unrouted_inbox_raw_body_check CHECK (octet_length(raw_body) BETWEEN 1 AND 32768)')
+        require_schema(self.restricted)
+
+    def test_actual_postgresql_deadlock_rolls_back_and_retries_only_local_transaction(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier,Lock
+        from scripts.v8_db_retry import retry_transaction
+        for i,number in enumerate(('5511933330213','5511933330214')):
+            self.assertEqual(self.rec.receive(*envelope(number,'wamid.deadlock%d'%i)),'ENQUEUED')
+        digests=[r[0] for r in self.rows('SELECT event_digest FROM nexus_v7_test.v8_multi_unrouted_inbox ORDER BY event_digest')]
+        barrier,mutex=Barrier(2,timeout=15),Lock()
+        retries=[]
+        def contend(index):
+            count=0
+            order=digests if index==0 else list(reversed(digests))
+            def action():
+                nonlocal count
+                count+=1
+                with self.psycopg.connect(DSN,options='-c deadlock_timeout=100ms -c lock_timeout=5000') as conn:
+                    if conn.execute('SELECT current_database()').fetchone()!=('v7_disposable',):
+                        raise RuntimeError('Refusing non-disposable database')
+                    for n,digest in enumerate(order):
+                        conn.execute('SELECT event_digest FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE event_digest=%s FOR UPDATE',(digest,))
+                        if n==0 and count==1:
+                            barrier.wait()
+                    conn.execute('SELECT 1')
+                return 'COMMITTED'
+            def retry(attempt):
+                with mutex:
+                    retries.append((index,attempt))
+            return retry_transaction(action,on_retry=retry)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(list(pool.map(contend,range(2))),['COMMITTED','COMMITTED'])
+        self.assertEqual(len(retries),1)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'),[(2,)])
+        print('V8_DEADLOCK sqlstate=40P01 detected=1 retried=1 unhandled=0')
+
+    def test_transaction_retry_never_replays_connection_failure_or_unknown_commit(self):
+        from scripts.v8_db_retry import retry_transaction
+        calls=[]
+        def broken():
+            calls.append(1)
+            raise self.psycopg.OperationalError('synthetic unknown commit')
+        with self.assertRaises(self.psycopg.OperationalError):
+            retry_transaction(broken)
+        self.assertEqual(calls,[1])
+
+
 if __name__ == '__main__':
     unittest.main()
