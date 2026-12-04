@@ -515,7 +515,7 @@ class V8SessionStore:
         from .v8_message_history import routed_receipt
         return self._read(lambda cur:routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**scope))
 
-    def enqueue_raw(self, session_id, *, raw, signature, event_digest, history_scope=None):
+    def enqueue_raw(self, session_id, *, raw, signature, event_digest, history_scope=None, mailbox_guard=False):
         """Append transport bytes only. Signature/role verification belongs to callers."""
         def action(cur):
             _require(type(raw) is bytes and 0 < len(raw) <= 32768 and _digest(event_digest)
@@ -531,6 +531,11 @@ class V8SessionStore:
                 previous=routed_receipt(cur,raw=raw,signature=signature,event_digest=event_digest,**history_scope)
                 if previous['status']!='NOT_FOUND':
                     return previous,False
+                if mailbox_guard:
+                    from .v8_message_history import mailbox_receipt
+                    mailbox=mailbox_receipt(cur,event_digest=event_digest,raw=raw,**history_scope)
+                    if mailbox!='NOT_FOUND':
+                        return {'status':'ALREADY_ENQUEUED' if mailbox=='MATCH' else 'CONFLICT'},False
             digest = hashlib.sha256(raw).hexdigest()
             cur.execute('INSERT INTO nexus_v7_test.v8_session_inbox '
                 '(session_id,event_digest,raw,signature,raw_sha256) VALUES(%s,%s,%s,%s,%s) '
