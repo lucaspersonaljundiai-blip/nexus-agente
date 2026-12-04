@@ -103,3 +103,63 @@ class SlotReusePgTests(base.BookingChangePgTests):
         finally:
             self.sql('CREATE UNIQUE INDEX v8_one_occupying_slot ON nexus_v6_test.bookings(clinic_id,calendar_id,slot_id) WHERE released_at IS NULL')
         require_native_slot_release(self.connect)
+
+
+    def _mixed_cancel_and_claims(self,uncertain):
+        from threading import Event
+        from unittest.mock import patch
+        from scripts.v8_native_calendar_transport import NativeCalendarLock
+        self.original_ledger()
+        intent=write_intent(self.ready())
+        self.calendar.uncertain=uncertain
+        entered,release=Event(),Event()
+        binding={k:getattr(self.origin,k) for k in ('clinic_id','calendar_id','professional_id','unit_id')}
+        resource=NativeCalendarLock(self.connect,enabled=True,authority=lambda:True)
+        real=self.calendar.execute_change
+        def paused(origin,intent,*,admission):
+            with resource(binding) as acquired:
+                self.assertTrue(acquired)
+                self.assertTrue(admission(intent))
+                entered.set()
+                self.assertTrue(release.wait(30))
+                return real(origin,intent,admission=admission)
+        barrier=Barrier(12,timeout=30)
+        mutex,pids=Lock(),set()
+        def claim(i):
+            conn=self.connect()
+            try:
+                with mutex:
+                    pids.add(conn.info.backend_pid)
+                barrier.wait()
+                return self.ledger(lambda:conn).claim_once(self.request(i))
+            finally:
+                conn.close()
+        with patch.object(self.calendar,'execute_change',side_effect=paused):
+            with ThreadPoolExecutor(max_workers=13) as pool:
+                cancel=pool.submit(self.coordinator.execute_ready,intent.change_id)
+                try:
+                    self.assertTrue(entered.wait(10))
+                    self.assertEqual(self.changes.snapshot(intent.change_id)['phase'],'ATTEMPTED')
+                    with resource(binding) as other:
+                        self.assertFalse(other)
+                    self.assertEqual(self.coordinator.execute_ready(intent.change_id),{'status':'ATTEMPTED'})
+                    results=list(pool.map(claim,range(12)))
+                    self.assertEqual(results,['CONFLICT']*12)
+                    self.assertEqual(len(pids),12)
+                    self.assertEqual(self.sql("SELECT released_at FROM nexus_v6_test.bookings WHERE run_id=%s",
+                                              (self.origin.run_id,)),[(None,)])
+                finally:
+                    release.set()
+                self.assertEqual(cancel.result(timeout=30),{'status':'UNKNOWN' if uncertain else 'APPLIED'})
+        self.assertEqual(self.calendar.calls,1)
+        self.assertEqual(self.ledger().claim_once(self.request('after')),'CONFLICT' if uncertain else 'CLAIMED')
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v6_test.bookings WHERE clinic_id=%s AND calendar_id=%s AND slot_id=%s AND released_at IS NULL",
+                                  (self.origin.clinic_id,self.origin.calendar_id,self.origin.slot_id)),[(1,)])
+        self.assertEqual(self.source_rows(),self.original)
+        print('V8_MIXED_CANCEL claims=12 conflicts_during=12 cancel_writes=1 after='+('held' if uncertain else 'claimed'))
+
+    def test_simultaneous_cancel_and_twelve_claims_release_only_after_verified_result(self):
+        self._mixed_cancel_and_claims(False)
+
+    def test_simultaneous_uncertain_cancel_and_twelve_claims_never_release(self):
+        self._mixed_cancel_and_claims(True)
