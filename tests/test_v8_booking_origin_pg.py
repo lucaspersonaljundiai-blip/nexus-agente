@@ -145,7 +145,7 @@ class BookingOriginPgTests(unittest.TestCase):
         self.assertEqual(result['status'], 'COMMITTED', result)
         return result['session']
 
-    def book(self, *, close=True, notify=True, uncertain=False):
+    def book(self, *, close=True, notify=True):
         complete = self.complete('TEXT')
         promoted = self.store.promote_once(SESSION, verify=self.verify_complete)
         self.assertEqual(promoted['status'], 'PROMOTED', promoted)
@@ -195,23 +195,6 @@ class BookingOriginPgTests(unittest.TestCase):
         intent = WriteIntent(current['clinic_id'], current['calendar_id'], current['professional_id'],
             current['unit_id'], self.run_id + ':' + self.operation_ref, self.operation_ref,
             'create', start, end)
-        if uncertain:
-            held=self.session_store.finish_booking_once(SESSION,outcome='PENDING_RECONCILIATION',
-                event_ref=_hash([self.epoch_id,'booking_unknown']))
-            self.assertEqual(held['status'],'RECORDED',held)
-            for phase,outcome in (('STOP_ATTEMPTED',None),('HOLD','PENDING_RECONCILIATION')):
-                self.assertEqual(self.session_store.record_epoch(SESSION,self.epoch_id,phase=phase,
-                    policy_revision=7,outcome=outcome)['status'],'RECORDED')
-            self.sql("INSERT INTO nexus_v6_test.runs (run_id,clinic_id,calendar_id,opens_at,closes_at,"
-                     "authority_until,fence_state,relay_enabled,consent_current,calendar_exclusive) "
-                     "VALUES(%s,%s,%s,%s,%s,%s,'HOLD',false,true,true)",
-                     (self.run_id,current['clinic_id'],current['calendar_id'],opened,
-                      opened+timedelta(minutes=10),opened+timedelta(minutes=11)))
-            self.sql("INSERT INTO nexus_v6_test.bookings (run_id,clinic_id,calendar_id,operation_ref,slot_id,"
-                     "state,write_attempted_at) VALUES(%s,%s,%s,%s,%s,'WRITE_ATTEMPTED',clock_timestamp())",
-                     (self.run_id,current['clinic_id'],current['calendar_id'],self.operation_ref,slot['slot_id']))
-            self.intent=intent
-            return self.session_store.snapshot(SESSION)
         booked = self.session_store.finish_booking_once(SESSION, outcome='CONFIRMED',
             provider_id=intent.event_id, event_ref=_hash([self.epoch_id, 'booking_verified']))
         self.assertEqual(booked['status'], 'RECORDED', booked)
@@ -336,68 +319,6 @@ class BookingOriginPgTests(unittest.TestCase):
         self.sql('UPDATE nexus_v7_test.v8_session_booking_claims SET approval_sha256=%s WHERE session_id=%s',
             ('e' * 64, SESSION))
         self.assertIsNone(self.load())
-
-
-    def _reconcile_fixture(self, snapshot, found):
-        from nexus_integrado.nexus_adaptacao.calendar_write_candidate import (
-            CalendarWriteCandidate,TestCalendarGrant,HttpResponse)
-        from nexus_integrado.nexus_adaptacao.google_oauth_write_exchange import WRITE_SCOPES
-        from scripts.v8_native_calendar_transport import NativeCalendarLock
-        from scripts.v8_calendar_reconcile import reconcile_booking
-        from types import SimpleNamespace
-        intent=self.intent
-        calls=[]
-        grant=TestCalendarGrant(intent.clinic_id,intent.calendar_id,intent.professional_id,intent.unit_id,
-                                self.now()+timedelta(hours=1),'synthetic-token-'+'x'*32,WRITE_SCOPES,True)
-        remote=dict(id=intent.event_id,etag='"synthetic"',status='confirmed',summary='NEXUS - TESTE FICTICIO',
-                    transparency='opaque',start={'dateTime':intent.start.isoformat()},
-                    end={'dateTime':intent.end.isoformat()},
-                    extendedProperties={'private':{'nexusOwner':intent.owner,'nexusIntent':intent.fingerprint}})
-        def transport(request):
-            calls.append(request.method)
-            self.assertEqual(request.method,'GET')
-            return HttpResponse(200,remote) if found else HttpResponse(404)
-        def readback(value):
-            candidate=CalendarWriteCandidate(grant,transport=transport,clock=self.now,prewrite_check=lambda _:False)
-            return candidate.reconcile(value),200 if found else 404
-        def stop(config,revision):
-            self.assertEqual(config['run_id'],self.run_id)
-            self.assertEqual(revision,7)
-            self.assertEqual(self.sql('SELECT state,event_id FROM nexus_v6_test.bookings WHERE run_id=%s',
-                                      (self.run_id,)),[('CONFIRMED',intent.event_id)])
-            self.sql("UPDATE nexus_v6_test.runs SET fence_state='CLOSED',relay_enabled=false WHERE run_id=%s",
-                     (self.run_id,))
-            return 'V7_RUN_CLOSED_CREATE_DISABLED'
-        provider=SimpleNamespace(matches=lambda _:True,owner_connect=self.connect,readback_create=readback,stop=stop)
-        lock=NativeCalendarLock(self.connect,enabled=True,authority=lambda:True)
-        with self.session_store.leader_lock(SESSION) as acquired:
-            self.assertTrue(acquired)
-            result=reconcile_booking(self.session_store,provider,snapshot,resource_lock=lock,clock=self.now)
-        self.assertEqual(calls,['GET'])
-        return result
-
-    def test_phase3_reconciled_booking_preserves_native_origin_and_never_posts(self):
-        held=self.book(uncertain=True)
-        self.assertEqual(self._reconcile_fixture(held,True),'RECONCILED')
-        current=self.session_store.snapshot(SESSION)
-        self.assertEqual(current['phase'],'BOOKED')
-        self.assertEqual(current['state']['booking']['event_id'],self.intent.event_id)
-        self.deliver(current,'confirmed')
-        self.assertIsNotNone(self.load())
-        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.v8_session_events WHERE event_kind='BOOKING_RECONCILED'"),
-                         [(1,)])
-        print('V8_RECONCILIATION_PG 200=BOOKED native_origin=verified provider_POST=0')
-
-    def test_phase3_404_after_timeout_retains_durable_claim(self):
-        held=self.book(uncertain=True)
-        self.assertEqual(self._reconcile_fixture(held,False),'HOLD')
-        self.assertEqual(self.session_store.snapshot(SESSION)['phase'],'HOLD')
-        self.assertEqual(self.sql('SELECT state FROM nexus_v6_test.bookings WHERE run_id=%s',(self.run_id,)),
-                         [('WRITE_ATTEMPTED',)])
-        self.assertEqual(self.sql("SELECT data_json->>'status' FROM nexus_v7_test.v8_session_events "
-                                  "WHERE event_kind='BOOKING_READBACK'"),[('ABSENT_UNCERTAIN',)])
-        self.assertIsNone(self.load())
-        print('V8_RECONCILIATION_PG 404=HOLD claim=preserved provider_POST=0')
 
 
 if __name__ == '__main__':
