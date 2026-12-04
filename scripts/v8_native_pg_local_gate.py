@@ -20,7 +20,7 @@ import subprocess
 import sys
 
 
-MANIFEST_SHA = "9f9b9477444913c7fc5237069d51cb3f0600feed1fa8a2f7f3f98cee8c612fbe"
+MANIFEST_SHA = "10a4d2b00cca1eae40cd616360956ef9d7e576da11c56a90e9405ad6bb8c1e8a"
 DATABASE = "v7_disposable"
 OWNER = "nexus_inbox_teste"
 RUNTIME = "nexus_v6_runtime"
