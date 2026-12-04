@@ -557,6 +557,11 @@ def main():
     for signum in (signal.SIGTERM, signal.SIGINT):
         signal.signal(signum, lambda *_: stop.set())
     try:
+        from .v8_apply_multi_unrouted import maybe_apply
+        maybe_apply(dict(os.environ))      # one-shot and idempotent; a no-op unless the owner set the flag
+    except Exception:
+        print('V8_MIGRATION_RUNNER_UNAVAILABLE', flush=True)
+    try:
         if os.environ.get('NEXUS_V8_MULTI_PATIENT') == 'YES':
             from .v8_multi_worker import build_multi_worker
             worker = build_multi_worker(dict(os.environ))
