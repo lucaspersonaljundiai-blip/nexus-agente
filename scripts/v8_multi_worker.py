@@ -16,7 +16,15 @@ _ACTIVE = ('NEEDS_OFFER', 'OFFERED', 'SELECTED', 'AWAITING_PROFESSIONAL', 'APPRO
 
 
 _BOOKED_WITH_CHANGE = ("(s.phase='BOOKED' AND EXISTS(SELECT 1 FROM nexus_v7_test.v8_change_operations o "
-    "WHERE o.session_id=s.session_id AND o.phase NOT IN ('APPLIED','REJECTED','CONFLICT','EXPIRED','ABORTED')))")
+    "WHERE o.session_id=s.session_id AND (o.phase IN ('CANCEL_REVIEW','OFFERED','PATIENT_REVIEW','PROFESSIONAL_REVIEW','READY') "
+    "OR (o.kind='RESCHEDULE' AND o.phase IN ('ATTEMPTED','UNKNOWN') AND NOT EXISTS(SELECT 1 "
+    "FROM nexus_v7_test.v8_change_events e WHERE e.change_id=o.change_id AND e.event_kind='READBACK_ATTEMPT' "
+    "AND e.created_at>clock_timestamp()-interval '60 seconds')) "
+    "OR (o.phase='APPLIED' AND (o.state_json->>'patient_last_user_at')::timestamptz>clock_timestamp()-interval '24 hours' "
+    "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_change_operations newer WHERE newer.session_id=o.session_id "
+    "AND (newer.created_at,newer.change_id)>(o.created_at,o.change_id)) "
+    "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_change_outbox m WHERE m.change_id=o.change_id "
+    "AND m.kind='applied' AND (m.state<>'PLANNED' OR m.expires_at<=clock_timestamp()))))))")
 
 
 def _database_unavailable(error):
