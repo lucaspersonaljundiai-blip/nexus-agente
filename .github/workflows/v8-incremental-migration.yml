@@ -1,0 +1,54 @@
+name: V8 incremental migration rehearsal
+on:
+  pull_request:
+    branches: [work/v8-stabilization-20261119]
+  push:
+    branches: [review/v8-consolidated-release-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  incremental-migration-rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nexus_inbox_teste
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: v7_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_inbox_teste -d v7_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NEXUS_V7_DISPOSABLE_TEST_DSN: postgresql://nexus_inbox_teste:disposable-ci-only@127.0.0.1:5432/v7_disposable
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: python -m pip install pytest "psycopg[binary]>=3.2,<4" cryptography requests
+      - name: Rehearse populated historical schema, rollback, upgrade and duplicate-slot rejection
+        run: |
+          python -m pytest -q -s tests/test_v8_incremental_upgrade_pg.py --junitxml=incremental-results.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('incremental-results.xml').getroot()
+          cases = list(root.iter('testcase'))
+          assert len(cases) == 1 and not list(root.iter('skipped'))
+          assert cases[0].attrib['name'] == 'test_populated_baseline_upgrade_and_rollback'
+          PY
+      - name: Preserve sanitized test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v8-incremental-rehearsal
+          path: incremental-results.xml
+          retention-days: 14
