@@ -690,5 +690,57 @@ class UnroutedPg(unittest.TestCase):
         self.assertEqual(calls,[1])
 
 
+    def test_actual_sigterm_worker_process_stops_after_durable_unit_and_resumes(self):
+        import subprocess,sys,textwrap
+        for i,n in enumerate(('5511933330293','5511933330294','5511933330295')):
+            self.assertEqual(self.rec.receive(*envelope(n,'wamid.signal%d'%i)),'ENQUEUED')
+        child=textwrap.dedent("""
+            import os,signal
+            import psycopg
+            from datetime import datetime,timezone
+            from unittest.mock import patch
+            from scripts import v8_session_worker as main
+            from scripts import v8_multi_worker as multi
+            from scripts import v8_apply_multi_unrouted as migration
+            from scripts.v8_intake_store import CALENDAR,CLINIC,V8IntakeStore
+            from scripts.v8_session_store import V8SessionStore
+            from scripts.v8_multi_ingress import V8MultiIngress
+            from scripts.v8_multi_unrouted import UnroutedDrain
+            from tests.test_v8_multi_ingress_pg import KEY,PHONE,PRO,SECRET
+            def connect():
+                conn=psycopg.connect(os.environ['NEXUS_TEST_PG_DSN'])
+                if conn.execute('SELECT current_database()').fetchone()!=('v7_disposable',):
+                    conn.close()
+                    raise RuntimeError('Refusing non-disposable database')
+                conn.commit()
+                return conn
+            def factory(env,*,stop_requested):
+                auth=lambda:True
+                store=V8SessionStore(connect,current_authority=auth,enabled=True)
+                intake=V8IntakeStore(connect,current_authority=auth,enabled=True)
+                owner=V8MultiIngress(store=store,intake_store=intake,base_binding=dict(
+                    clinic_id=CLINIC,calendar_id=CALENDAR,professional_id='prof-1',unit_id='unit-1',
+                    professional_sender=PRO,phone_id=PHONE),app_secret=SECRET,digest_key=KEY,open_new=True)
+                drain=UnroutedDrain(store=store,ingress=owner,clinic_id=CLINIC,phone_id=PHONE,
+                    app_secret=SECRET,digest_key=KEY,clock=lambda:datetime.now(timezone.utc),stop_requested=stop_requested)
+                mark=drain._mark
+                def completed(*args,**kwargs):
+                    mark(*args,**kwargs)
+                    os.kill(os.getpid(),signal.SIGTERM)
+                drain._mark=completed
+                return multi.MultiWorker(lister=lambda:[],factory=None,clock=None,unrouted=drain.drain,stop_requested=stop_requested)
+            with patch.object(migration,'require_worker_startup'),patch.object(multi,'build_multi_worker',side_effect=factory):
+                raise SystemExit(main.main())
+        """)
+        result=subprocess.run([sys.executable,'-c',child],capture_output=True,text=True,timeout=30)
+        self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertIn('V8_SESSION_SUPERVISOR_STOPPED',result.stdout)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_done'),[(1,)])
+        self.assertEqual(self.drain().drain(),2)
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox'),[(3,)])
+        self.assertEqual(self.drain().drain(),0)
+        print('V8_SIGTERM_PROCESS exit=0 committed_before_stop=1 resumed=2 lost=0')
+
+
 if __name__ == '__main__':
     unittest.main()
