@@ -390,11 +390,9 @@ class UnroutedPg(unittest.TestCase):
                 cur.execute('ALTER TABLE nexus_v7_test.v8_multi_unrouted_inbox RENAME TO v8_multi_unrouted_inbox_x')
             try:
                 from scripts.v8_multi_worker import MultiWorker
-                w = MultiWorker.__new__(MultiWorker)
-                w.unrouted = lambda: self.drain().drain()
-                w.lister = lambda: []
-                w.workers, w.halted = {}, set()
-                w.stop_requested = lambda: False
+                w = MultiWorker(lister=lambda: [], factory=lambda item: None,
+                                clock=lambda: datetime.now(timezone.utc),
+                                unrouted=lambda: self.drain().drain())
                 w.tick()
             finally:
                 with self.ostore.owner_transaction() as cur:
