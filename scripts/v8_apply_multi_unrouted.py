@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = '405fc0247ba46c1924658cef63bef6b27966530958bb30b6148f54f835bf0a8b'
+MIGRATION_SHA256 = '38a5434107663c069e2d40e8c7f02b0dcd8e276cefdd940ede1d736bfa5dd7b1'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -84,6 +84,8 @@ def schema_ready(connect):
             'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at','archived_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
         'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
+        'v8_attendance_review': {'attendance_id','kind','clinic_id','calendar_id','phone_id','failure_code','created_at'},
+        'v8_expired_intake_review': {'intake_id','event_digest','reason','created_at'},
         'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state','attempt_count'},
         'v8_intake_states': {'intake_id','clinic_id','calendar_id','sender_digest','binding_json','expires_at','protocol_version','revision','state_json'},
         'v8_intake_inbox': {'intake_id','event_digest','raw','raw_sha256','signature'},
@@ -145,7 +147,11 @@ def schema_ready(connect):
                         "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_receipts','INSERT'),"
                         "has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_multi_unrouted_receipts','SELECT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')",
                         (INBOX, INBOX, DONE))
-            return cur.fetchone() == (True, False, False, False, True, False)
+            if cur.fetchone() != (True, False, False, False, True, False):
+                return False
+            cur.execute("SELECT NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_attendance_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') "
+                        "AND NOT has_table_privilege('nexus_v6_runtime','nexus_v7_test.v8_expired_intake_review','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')")
+            return cur.fetchone()==(True,)
     finally:
         conn.close()
 
