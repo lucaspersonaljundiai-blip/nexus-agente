@@ -443,6 +443,12 @@ class SessionCalendarAdapter:
         if type(result) is not dict or result.get("status") != "RECORDED":
             raise CalendarUnavailable("HOLD")
 
+    def recover_closed_epoch(self,snapshot):
+        if not self.enabled or self.resource_lock is None:
+            return 'HOLD'
+        from .v8_calendar_reconcile import recover_closed_booking_epoch
+        return recover_closed_booking_epoch(self.store,self.provider,snapshot,resource_lock=self.resource_lock)
+
     def reconcile_pending(self,snapshot):
         if not self.enabled or self.resource_lock is None:
             return 'HOLD'
