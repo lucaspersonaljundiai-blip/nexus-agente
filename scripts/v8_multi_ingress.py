@@ -165,6 +165,14 @@ class V8MultiIngress:
             store = self.intake if route['kind'] == 'INTAKE' else self.store
             return store.enqueue_raw(route['id'], raw=raw, signature=signature,
                                      event_digest=event['event_digest'],history_scope=self.history_scope(digest))['status']
+        from .v8_priority_command import parse_priority
+        priority,parsed=parse_priority(raw)
+        if priority:
+            if sender!=b['professional_sender'] or parsed is None or self.open_new:
+                return 'DENIED'
+            return self.intake.enqueue_unrouted(clinic_id=b['clinic_id'],sender_digest=digest,
+                phone_id=b['phone_id'],raw=raw,signature=signature,event_digest=event['event_digest'],
+                message_at=event['timestamp'],calendar_id=b['calendar_id'])['status']
         iid = self.intake.latest_for_sender(**self._scope(digest))
         if iid is not None:
             store, identity = self.intake, iid
