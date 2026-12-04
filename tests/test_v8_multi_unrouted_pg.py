@@ -127,6 +127,29 @@ class UnroutedPg(unittest.TestCase):
                                                          sender_digest=self.d(a)))
         self.assertEqual(self.drain().drain(), 0)
 
+    def test_ten_new_numbers_each_get_their_own_attendance_without_mixing_or_duplicates(self):
+        nums = ['55119333302%02d' % i for i in range(10)]
+        for i, n in enumerate(nums):
+            for j in range(2):
+                raw, sig = envelope(n, 'wamid.ten%d_%d' % (i, j), text='msg%d' % j)
+                self.assertEqual(self.rec.receive(raw, sig), 'ENQUEUED')
+                self.assertEqual(self.rec.receive(raw, sig), 'ALREADY_ENQUEUED')   # Meta retry
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_multi_unrouted_inbox'), [(20,)])
+        d = self.drain(cap=10)
+        d.batch = 50
+        self.assertEqual(d.drain(), 20)
+        self.assertEqual(d.drain(), 0)
+        self.assertEqual(sorted(r[0] for r in self.rows('SELECT outcome FROM nexus_v7_test.v8_multi_unrouted_done')),
+                         ['OPENED'] * 10 + ['ROUTED'] * 10)
+        ids = set()
+        for n in nums:
+            iid = self.ointake.latest_for_sender(clinic_id=CLINIC, calendar_id=CALENDAR, sender_digest=self.d(n))
+            self.assertIsNotNone(iid)
+            ids.add(iid)
+            self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s', iid),
+                             [(2,)])
+        self.assertEqual(len(ids), 10)
+
     def test_daily_cap_limits_new_attendances(self):
         for i, n in enumerate(('5511933330105', '5511933330106')):
             self.assertEqual(self.rec.receive(*envelope(n, 'wamid.cap%d' % i)), 'ENQUEUED')
