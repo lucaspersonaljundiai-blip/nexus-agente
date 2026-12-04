@@ -446,4 +446,24 @@ DROP TRIGGER IF EXISTS v8_waitlist_occupancy_guard ON nexus_v6_test.bookings;
 CREATE TRIGGER v8_waitlist_occupancy_guard BEFORE INSERT ON nexus_v6_test.bookings
  FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_waitlist_occupancy_guard();
 
+
+-- Clinical ranking is an explicit private operator decision, not an NLP
+-- diagnosis or a patient-controlled field. No free text or patient details.
+CREATE TABLE IF NOT EXISTS nexus_v7_test.v8_waitlist_priority (
+ session_id TEXT NOT NULL REFERENCES nexus_v7_test.v8_session_sessions(session_id),
+ decision_ref TEXT NOT NULL CHECK(decision_ref ~ '^[0-9a-f]{64}$'),
+ binding_hash TEXT NOT NULL CHECK(binding_hash ~ '^[0-9a-f]{64}$'),
+ urgency_level SMALLINT NOT NULL CHECK(urgency_level BETWEEN 1 AND 3),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),
+ expires_at TIMESTAMPTZ NOT NULL,
+ PRIMARY KEY(session_id,decision_ref),
+ CHECK(expires_at>created_at AND expires_at<=created_at+interval '24 hours')
+);
+CREATE INDEX IF NOT EXISTS v8_waitlist_priority_latest
+ ON nexus_v7_test.v8_waitlist_priority(session_id,created_at DESC,decision_ref DESC);
+REVOKE ALL ON nexus_v7_test.v8_waitlist_priority FROM PUBLIC,nexus_v6_runtime;
+DROP TRIGGER IF EXISTS v8_waitlist_priority_immutable ON nexus_v7_test.v8_waitlist_priority;
+CREATE TRIGGER v8_waitlist_priority_immutable BEFORE UPDATE OR DELETE ON nexus_v7_test.v8_waitlist_priority
+ FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_change_immutable_history();
+
 COMMIT;
