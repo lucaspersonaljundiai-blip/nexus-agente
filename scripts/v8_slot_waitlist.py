@@ -5,6 +5,7 @@ receive an offer. The session's original two-action protocol and outbox send
 it. A cancellation event can fund at most one five-minute exclusive offer.
 """
 from datetime import timedelta
+import re
 from .v8_session_flow import offer_transition, instant
 from .v8_session_store import _hash
 from .v8_booking_changes import PROTECTED_SESSION
@@ -108,11 +109,56 @@ class SlotWaitlist:
                         tuple(self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')))
             return cur.fetchall()
 
+    def record_priority(self,session_id,*,urgency_level,decision_ref,expires_at,operator_authority):
+        """Private owner API only. Caller must verify the clinician decision.
+        No public webhook invokes this method. The opaque decision reference
+        identifies the clinical review without storing its medical contents.
+        """
+        if (not callable(operator_authority) or operator_authority() is not True
+                or not self.authority() or type(urgency_level) is not int or urgency_level not in (1,2,3)
+                or type(decision_ref) is not str or re.fullmatch(r'[0-9a-f]{64}',decision_ref) is None):
+            raise PermissionError('Authorized clinical ranking required')
+        deadline=instant(expires_at)
+        with self.store.leader_lock(session_id) as leader:
+            if not leader:
+                return 'BUSY'
+            with self.resource_lock(self.binding) as acquired:
+                if not acquired:
+                    return 'BUSY'
+                with self.store.owner_transaction() as cur:
+                    snapshot=self.store._session(cur,session_id,locked=True)
+                    if (snapshot is None or session_id==PROTECTED_SESSION
+                            or snapshot['phase']!='NEEDS_OFFER'
+                            or snapshot['state'].get('access_status')!='NO_FREE_TEST_SLOTS'
+                            or snapshot['state'].get('initial_query_only') is True
+                            or snapshot.get('self_review_approved') is not True
+                            or any(snapshot[k]!=self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id'))
+                            or snapshot['phone_id']!=self.phone_id
+                            or snapshot['professional_sender']!=self.professional_sender
+                            or not self.authority() or operator_authority() is not True):
+                        raise PermissionError('Ranking scope unavailable')
+                    cur.execute("SELECT clock_timestamp()")
+                    at=cur.fetchone()[0]
+                    if not at<deadline<=min(at+timedelta(hours=24),instant(snapshot['expires_at'])):
+                        raise ValueError('Clinical priority expiry outside live session')
+                    cur.execute("INSERT INTO nexus_v7_test.v8_waitlist_priority "
+                                "(session_id,decision_ref,binding_hash,urgency_level,expires_at) "
+                                "VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING",
+                                (session_id,decision_ref,snapshot['binding_hash'],urgency_level,deadline))
+                    if cur.rowcount==1:
+                        return 'RECORDED'
+                    cur.execute("SELECT binding_hash,urgency_level,expires_at FROM nexus_v7_test.v8_waitlist_priority "
+                                "WHERE session_id=%s AND decision_ref=%s",(session_id,decision_ref))
+                    return 'ALREADY_RECORDED' if cur.fetchone()==(snapshot['binding_hash'],urgency_level,deadline) else 'CONFLICT'
+
     def _eligible(self,change_id):
         with self.store.owner_transaction() as cur:
             cur.execute("SELECT s.session_id FROM nexus_v7_test.v8_session_sessions s "
                         "JOIN nexus_v7_test.v8_change_operations o ON o.change_id=%s "
                         "JOIN nexus_v7_test.v8_session_sessions source ON source.session_id=o.session_id "
+                        "LEFT JOIN LATERAL (SELECT p.urgency_level,p.expires_at FROM nexus_v7_test.v8_waitlist_priority p "
+                        "WHERE p.session_id=s.session_id AND p.binding_hash=s.binding_hash "
+                        "ORDER BY p.created_at DESC,p.decision_ref DESC LIMIT 1) priority ON true "
                         "WHERE s.clinic_id=%s AND s.calendar_id=%s AND s.binding_json->>'professional_id'=%s "
                         "AND s.binding_json->>'unit_id'=%s AND s.binding_json->>'phone_id'=%s "
                         "AND s.binding_json->>'professional_sender'=%s AND s.session_id<>%s "
@@ -125,7 +171,8 @@ class SlotWaitlist:
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i WHERE i.session_id=s.session_id "
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e WHERE e.session_id=i.session_id "
                         "AND e.inbox_event_digest=i.event_digest)) "
-                        "ORDER BY s.confirmed_at,s.session_id LIMIT 20",
+                        "ORDER BY CASE WHEN priority.expires_at>clock_timestamp() THEN priority.urgency_level ELSE 1 END DESC,"
+                        "s.confirmed_at,s.session_id LIMIT 20",
                         (change_id,*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
                          self.phone_id,self.professional_sender,PROTECTED_SESSION))
             return [r[0] for r in cur.fetchall()]
