@@ -860,5 +860,63 @@ class UnroutedPg(unittest.TestCase):
         print('V8_DLQ_SAFE_RECOVERY unknown=held nonstart=held')
 
 
+    def test_attendance_review_survives_worker_restart_and_does_not_block_other_patient(self):
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        from types import SimpleNamespace
+        ids=[]
+        for i,sender in enumerate(('5511933330304','5511933330305')):
+            self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review%d'%i)),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),2)
+        for sender in ('5511933330304','5511933330305'):
+            ids.append(self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender)))
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        items=[dict(kind='INTAKE',id=i) for i in ids]
+        calls=[]
+        def factory(item):
+            def tick():
+                calls.append(item['id'])
+                if item['id']==ids[0]:
+                    raise RuntimeError('synthetic private detail')
+                return 'WAIT_USER_MESSAGE'
+            return SimpleNamespace(tick=tick)
+        w=MultiWorker(lister=lambda:items,factory=factory,clock=None,review=MessageReview(self.ostore,scope))
+        self.assertEqual(w.tick(),'HOLD_PRIVATE_REVIEW')
+        self.assertEqual(calls,ids)
+        self.assertEqual(self.rows('SELECT attendance_id,failure_code FROM nexus_v7_test.v8_attendance_review'),[(ids[0],'RuntimeError_NONE')])
+        calls.clear()
+        restarted=MultiWorker(lister=lambda:items,factory=factory,clock=None,review=MessageReview(self.ostore,scope))
+        self.assertEqual(restarted.tick(),'WAIT_USER_MESSAGE')
+        self.assertEqual(calls,[ids[1]])
+        self.assertTrue(restarted.review.blocked(dict(kind='SESSION',id=ids[0])))
+        with self.restricted() as conn:
+            with self.assertRaises(self.psycopg.errors.InsufficientPrivilege):
+                conn.execute('SELECT * FROM nexus_v7_test.v8_attendance_review')
+            conn.rollback()
+        print('V8_DURABLE_REVIEW restart=held other_patient=progressed')
+
+    def test_expired_intake_pending_message_is_audited_once_without_deleting_bytes(self):
+        from scripts.v8_message_review import MessageReview
+        a='5511933330306'
+        raw,sig=envelope(a,'wamid.expired.audit')
+        self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(a))
+        # Simulate passage of time without changing the signed inbox.
+        with self.psycopg.connect(DSN) as conn:
+            self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+            conn.execute('SET LOCAL session_replication_role=replica')
+            conn.execute("UPDATE nexus_v7_test.v8_intake_states SET created_at=clock_timestamp()-interval '25 hours',expires_at=clock_timestamp()-interval '1 hour' WHERE intake_id=%s",(iid,))
+        review=MessageReview(self.ostore,dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE))
+        foreign=MessageReview(self.ostore,dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id='foreign'))
+        self.assertEqual(foreign.audit_expired_intakes(),0)
+        self.assertEqual(review.audit_expired_intakes(),1)
+        self.assertEqual(review.audit_expired_intakes(),0)
+        self.assertEqual(self.rows('SELECT intake_id,reason FROM nexus_v7_test.v8_expired_intake_review'),[(iid,'INTAKE_EXPIRED')])
+        self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox WHERE intake_id=%s',iid),[(raw,sig)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_intake_events WHERE inbox_event_digest IS NOT NULL'),[(0,)])
+        print('V8_EXPIRED_INTAKE_AUDIT pending=1 recorded=1 raw_preserved=1 replay=0')
+
+
 if __name__ == '__main__':
     unittest.main()
