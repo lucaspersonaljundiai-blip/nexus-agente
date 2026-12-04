@@ -185,6 +185,8 @@ def offer_transition(snapshot, slots, *, checked_at, now):
         # clears prior proofs without deleting the required nullable fields.
         state[key] = None
     state.pop('waitlist_change_id',None)
+    state.pop('calendar_recovery_pending', None)
+    state.pop('offer_after_calendar_recovery', None)
     state.update(options=options, offer_expires_at=min(now + timedelta(minutes=5),
         instant(snapshot['expires_at'])).isoformat(), availability_checked_at=checked_at.isoformat())
     return _result(snapshot, 'OFFERED', state, generation=snapshot['generation'] + 1)
