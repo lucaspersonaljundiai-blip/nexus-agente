@@ -116,6 +116,55 @@ jobs:
           python-version: '3.12'
       - name: Install separate static scanner
         run: python -m pip install 'semgrep==1.128.0'
+      - name: Check scanner CLI and local engine independently of registry
+        shell: bash
+        run: |
+          probe="$(mktemp -d "$RUNNER_TEMP/semgrep-probe.XXXXXX")"
+          trap 'rm -rf "$probe"' EXIT
+          printf '%s\n' 'print("nexus_scanner_probe")' >"$probe/probe.py"
+          cat >"$probe/probe.yml" <<'YAML'
+          rules:
+            - id: nexus-scanner-probe
+              pattern: print("nexus_scanner_probe")
+              message: local probe
+              languages: [python]
+              severity: WARNING
+          YAML
+          set +e
+          semgrep --version >"$probe/version" 2>&1
+          version_status=$?
+          semgrep scan --help >"$probe/help" 2>&1
+          help_status=$?
+          semgrep scan --config="$probe/probe.yml" --metrics=off --disable-version-check --json --output="$probe/report.json" "$probe/probe.py" >"$probe/log" 2>&1
+          engine_status=$?
+          set -e
+          python - "$probe" "$version_status" "$help_status" "$engine_status" <<'PY'
+          import json, pathlib, re, sys
+          directory = pathlib.Path(sys.argv[1])
+          version, help_status, engine = map(int, sys.argv[2:])
+          print("Semgrep preflight exits:", {"version": version, "help": help_status, "local_engine": engine})
+          report = directory / "report.json"
+          valid = False
+          if report.is_file():
+              try:
+                  payload = json.loads(report.read_text())
+                  valid = len(payload.get("results", [])) == 1 and not payload.get("errors")
+              except (OSError, ValueError, TypeError):
+                  pass
+          print("Local engine fixture detected:", valid)
+          # Only fixed labels are public; no scanner output or arbitrary exception text.
+          raw = "\n".join((directory / name).read_text(errors="replace") for name in ("version", "help", "log"))
+          known = {
+              "import_failure": r"ModuleNotFoundError|ImportError",
+              "missing_library": r"cannot open shared object file|library not loaded",
+              "unsupported_option": r"no such option|unknown option|unrecognized arguments",
+              "permission": r"PermissionError|Permission denied",
+              "runtime_exception": r"Traceback \(most recent call last\)|Fatal Python error",
+          }
+          print("Local preflight diagnostic:", [k for k, pattern in known.items() if re.search(pattern, raw, re.I)])
+          if version or help_status or engine or not valid:
+              raise SystemExit("SEMGREP_LOCAL_PREFLIGHT_FAILED")
+          PY
       - name: Run local analysis with telemetry disabled
         shell: bash
         run: |
