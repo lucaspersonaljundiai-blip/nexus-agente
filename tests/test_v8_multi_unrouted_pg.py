@@ -1139,5 +1139,195 @@ worker.tick()
             clock=None,review=MessageReview(self.ostore,scope)).tick(),'WAIT_NO_ATTENDANCE')
         self.assertEqual(self.rows('SELECT failure_code FROM nexus_v7_test.v8_attendance_review'),[('INTERRUPTED_ATTEMPT',)])
 
+    def test_attendance_journal_forces_synchronous_commit(self):
+        from contextlib import contextmanager
+        from scripts.v8_message_review import MessageReview
+        sender='5511933330398'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.sync.commit')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        observed=[]
+        class InspectStore(V8SessionStore):
+            @contextmanager
+            def owner_transaction(self):
+                with super().owner_transaction() as cur:
+                    cur.execute('SHOW synchronous_commit')
+                    if cur.fetchone()!=('off',):
+                        raise AssertionError('fixture must start with asynchronous commit')
+                    yield cur
+                    cur.execute('SHOW synchronous_commit')
+                    observed.append(cur.fetchone()[0])
+        store=InspectStore(lambda:self.psycopg.connect(DSN,options='-c synchronous_commit=off'),
+                           current_authority=lambda:True,enabled=True)
+        review=MessageReview(store,scope)
+        with review.serialized(item) as acquired:
+            self.assertTrue(acquired)
+            token=review.begin(item)
+            self.assertIsNotNone(token)
+            review.finish(item,token)
+            self.assertIsNotNone(review.begin(item))
+        review.recover_orphans()
+        review.record(item,RuntimeError('synthetic'))
+        # Orphan scan is read-only; every journal mutation must force WAL flush.
+        self.assertEqual(observed,['on','on','on','off','on','on'])
+        self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_review'),[(iid,)])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+
+
+    def test_finish_failure_before_commit_preserves_review_without_replay(self):
+        from types import SimpleNamespace
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330399'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.finish.before')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        calls=[]
+        failure=self.psycopg.OperationalError('synthetic failure before finish commit')
+        class BeforeCommit(MessageReview):
+            def finish(self,item,token):
+                raise failure
+        def effect():
+            calls.append('effect')
+            return 'WAIT_NO_ATTENDANCE'
+        worker=MultiWorker(lister=lambda:[item],factory=lambda _:SimpleNamespace(tick=effect),
+            clock=None,review=BeforeCommit(self.ostore,scope))
+        self.assertEqual(worker.tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertEqual(worker.halted,set())
+        self.assertEqual(worker.pending_reviews,{})
+        self.assertEqual(self.rows('SELECT attendance_id FROM nexus_v7_test.v8_attendance_attempt'),[(iid,)])
+        restarted=MultiWorker(lister=lambda:[item],factory=lambda _:self.fail('provider replay'),
+            clock=None,review=MessageReview(self.ostore,scope))
+        self.assertEqual(restarted.tick(),'WAIT_NO_ATTENDANCE')
+        self.assertEqual(self.rows('SELECT attendance_id,failure_code FROM nexus_v7_test.v8_attendance_review'),
+                         [(iid,'INTERRUPTED_ATTEMPT')])
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+        self.assertEqual(calls,['effect'])
+
+    def test_finish_ack_loss_after_commit_does_not_create_false_review(self):
+        from types import SimpleNamespace
+        from scripts.v8_message_review import MessageReview
+        from scripts.v8_multi_worker import MultiWorker
+        sender='5511933330400'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.finish.after')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        calls=[]
+        failure=self.psycopg.OperationalError('synthetic lost finish acknowledgment')
+        class AfterCommit(MessageReview):
+            def finish(self,item,token):
+                super().finish(item,token)
+                raise failure
+        def effect():
+            calls.append('effect')
+            return 'WAIT_NO_ATTENDANCE'
+        worker=MultiWorker(lister=lambda:[item],factory=lambda _:SimpleNamespace(tick=effect),
+            clock=None,review=AfterCommit(self.ostore,scope))
+        self.assertEqual(worker.tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertEqual(worker.halted,set())
+        self.assertEqual(worker.pending_reviews,{})
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt'),[(0,)])
+        review=MessageReview(self.ostore,scope)
+        review.recover_orphans()
+        self.assertFalse(review.blocked(item))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_review'),[(0,)])
+        # Only the attendance journal is under test. Provider replay safety
+        # when the lister still returns this attendance requires separate
+        # effect-specific journal tests.
+        self.assertEqual(calls,['effect'])
+
+
+
+    def test_finish_real_tcp_commit_ack_loss(self):
+        """Drop the actual PostgreSQL CommandComplete(COMMIT), not a Python mock."""
+        import select
+        import socket
+        import struct
+        from concurrent.futures import ThreadPoolExecutor
+        from psycopg.conninfo import conninfo_to_dict
+        from scripts.v8_message_review import MessageReview
+
+        cfg=conninfo_to_dict(DSN)
+        self.assertEqual(cfg.get('dbname'),'v7_disposable')
+        self.assertIn(cfg.get('host'),('127.0.0.1','localhost'))
+        self.assertFalse(cfg.get('hostaddr'))
+        target=('127.0.0.1',int(cfg.get('port',5432)))
+        sender='5511933330401'
+        self.assertEqual(self.rec.receive(*envelope(sender,'wamid.review.finish.tcp')),'ENQUEUED')
+        self.assertEqual(self.drain().drain(),1)
+        iid=self.ointake.latest_for_sender(clinic_id=CLINIC,calendar_id=CALENDAR,sender_digest=self.d(sender))
+        item=dict(kind='INTAKE',id=iid)
+        scope=dict(clinic_id=CLINIC,calendar_id=CALENDAR,phone_id=PHONE)
+        review=MessageReview(self.ostore,scope)
+
+        def relay(listener):
+            with listener:
+                listener.settimeout(10)
+                client,_=listener.accept()
+                with client,socket.create_connection(target,timeout=5) as server:
+                    client.settimeout(5)
+                    server.settimeout(5)
+                    buf=bytearray()
+                    while True:
+                        ready,_,_=select.select([client,server],[],[],10)
+                        if not ready:
+                            raise AssertionError('TCP proxy idle before COMMIT acknowledgment')
+                        for source in ready:
+                            data=source.recv(65536)
+                            if not data:
+                                raise AssertionError('TCP closed before COMMIT acknowledgment')
+                            if source is client:
+                                server.sendall(data)
+                                continue
+                            buf.extend(data)
+                            while len(buf)>=5:
+                                size=struct.unpack('!I',buf[1:5])[0]
+                                if not 4<=size<=16*1024*1024:
+                                    raise AssertionError('Invalid backend frame length')
+                                end=1+size
+                                if len(buf)<end:
+                                    break
+                                frame=bytes(buf[:end])
+                                del buf[:end]
+                                if frame[0:1]==b'C' and frame[5:]==b'COMMIT\x00':
+                                    # Backend finished the real commit; neither its
+                                    # completion frame nor ReadyForQuery reaches libpq.
+                                    client.shutdown(socket.SHUT_RDWR)
+                                    return 'DROPPED_COMMIT'
+                                client.sendall(frame)
+
+        with review.serialized(item) as acquired:
+            self.assertTrue(acquired)
+            token=review.begin(item)
+            self.assertIsNotNone(token)
+            self.assertTrue(review.blocked(item))
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as listener:
+                listener.bind(('127.0.0.1',0))
+                listener.listen(1)
+                port=listener.getsockname()[1]
+                def proxied():
+                    return self.psycopg.connect(DSN,host='127.0.0.1',port=port,
+                        sslmode='disable',gssencmode='disable',connect_timeout=5)
+                through=MessageReview(V8SessionStore(proxied,current_authority=lambda:True,enabled=True),scope)
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    proxy=pool.submit(relay,listener)
+                    with self.assertRaises(self.psycopg.OperationalError):
+                        through.finish(item,token)
+                    self.assertEqual(proxy.result(timeout=15),'DROPPED_COMMIT')
+
+        # A fresh direct connection establishes what actually survived.
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id=%s',iid),[(0,)])
+        review.recover_orphans()
+        self.assertFalse(review.blocked(item))
+        self.assertEqual(self.rows('SELECT count(*) FROM nexus_v7_test.v8_attendance_review WHERE attendance_id=%s',iid),[(0,)])
+        print('V8_REAL_PG_ACK_LOSS tcp_commit_frame_dropped=1 durable_finish=1 false_review=0')
+
+
 if __name__ == '__main__':
     unittest.main()
