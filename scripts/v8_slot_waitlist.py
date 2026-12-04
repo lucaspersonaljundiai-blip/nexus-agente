@@ -168,14 +168,8 @@ class SlotWaitlist:
                     return result
 
     def _eligible(self,change_id):
-        review=getattr(self,'review',None)
-        review_filter=("AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_review r "
-                       "WHERE r.attendance_id=s.session_id AND (r.clinic_id,r.calendar_id,r.phone_id)="
-                       "(s.clinic_id,s.calendar_id,s.binding_json->>'phone_id')) " if review is not None else "")
-        if review is not None:
-            review_filter += ("AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_attendance_attempt a "
-                              "WHERE a.attendance_id=s.session_id AND (a.clinic_id,a.calendar_id,a.phone_id)="
-                              "(s.clinic_id,s.calendar_id,s.binding_json->>'phone_id')) ")
+        # Keep held patients in the ranked cohort: filtering them out can
+        # bypass FIFO or an uncertain clinical-priority update.
         with self.store.owner_transaction() as cur:
             cur.execute("SELECT s.session_id FROM nexus_v7_test.v8_session_sessions s "
                         "JOIN nexus_v7_test.v8_change_operations o ON o.change_id=%s "
@@ -195,7 +189,7 @@ class SlotWaitlist:
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_inbox i WHERE i.session_id=s.session_id "
                         "AND NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_session_events e WHERE e.session_id=i.session_id "
                         "AND e.inbox_event_digest=i.event_digest)) "
-                        + review_filter + "ORDER BY CASE WHEN priority.expires_at>clock_timestamp() THEN priority.urgency_level ELSE 1 END DESC,"
+                        "ORDER BY CASE WHEN priority.expires_at>clock_timestamp() THEN priority.urgency_level ELSE 1 END DESC,"
                         "s.confirmed_at,s.session_id LIMIT 20",
                         (change_id,*[self.binding[k] for k in ('clinic_id','calendar_id','professional_id','unit_id')],
                          self.phone_id,self.professional_sender,PROTECTED_SESSION))
@@ -213,22 +207,29 @@ class SlotWaitlist:
                 item=dict(kind='SESSION',id=sid)
                 with (review.serialized(item) if review is not None else nullcontext(True)) as guarded:
                     if not guarded or (review is not None and review.blocked(item)):
-                        continue
+                        break
                     with self.store.leader_lock(sid) as leader:
                         if not leader:
-                            continue
+                            break
                         with self.resource_lock(self.binding) as acquired:
                             if not acquired:
                                 return 0
                             snapshot=self.store.snapshot(sid)
-                            if snapshot is None or self._eligible(change_id)[:1]!=[sid]:
-                                continue
+                            ranked=self._eligible(change_id)
+                            if snapshot is None or ranked[:1]!=[sid]:
+                                break
+                            # A lower-ranked patient may have an unacknowledged
+                            # promotion to urgent priority. Freeze this cohort
+                            # until durable attempts/reviews have been resolved.
+                            if review is not None and any(review.blocked(dict(kind='SESSION',id=candidate))
+                                                          for candidate in ranked):
+                                break
                             slot=dict(slot_id=event['original_slot_id'],start=instant(event['starts_at']).isoformat(),
                                       end=instant(event['ends_at']).isoformat())
                             # Persist attempt before availability or offer transition.
                             attempt=review.begin(item) if review is not None else None
                             if review is not None and attempt is None:
-                                continue
+                                break
                             available=self.calendar.availability([slot])
                             if available.get('status')!='AVAILABLE':
                                 return 0
