@@ -87,7 +87,9 @@ jobs:
                       'test_stop_between_messages_leaves_remaining_signed_bytes_for_restart',
                       'test_worker_listing_scope_excludes_foreign_phone_calendar_and_clinic',
                       'test_stop_between_attendances_does_not_start_next_tick',
-                      'test_raw_driver_outage_pauses_without_halt_or_processing_other_sessions'}
+                      'test_raw_driver_outage_pauses_without_halt_or_processing_other_sessions',
+                      'test_retention_prunes_only_verified_redundant_bytes_and_preserves_replay',
+                      'test_restricted_role_cannot_forge_archived_envelope'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
