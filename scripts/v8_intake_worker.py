@@ -19,7 +19,7 @@ from .v8_media_contract import audio_key
 from .v8_session_flow import instant
 from .v8_session_presentation import resolve_presentation
 from .v8_session_store import _hash
-from .v8_session_worker import SessionHalted
+from .v8_session_worker import SessionHalted, accepted_send_ack
 
 
 def utcnow():
@@ -353,7 +353,7 @@ class FreshIntakeCoordinator:
                                                  digest_key=self.key, presentation=presentation)
         recorded = self.store.finish_message_once(self.intake_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
-        if recorded.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
+        if not accepted_send_ack(self.store,self.intake_id,claim,outcome,recorded):
             raise SessionHalted('FRESH_INTAKE_SEND_REQUIRES_REVIEW')
         return 'SENT'
 
