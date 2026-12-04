@@ -112,7 +112,9 @@ jobs:
                       'test_readback_404_probe_denial_never_retries_event_or_posts',
                       'test_readback_404_verified_access_rechecks_same_event_read_only',
                       'test_404_permission_error_is_journaled_and_keeps_slot_held',
-                      'test_404_verified_calendar_access_does_not_release_ambiguous_post'}
+                      'test_404_verified_calendar_access_does_not_release_ambiguous_post',
+                      'test_routed_receipt_prevents_redelivery_to_a_new_attendance_and_scope_collision',
+                      'test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects'}
           assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
           assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
           PY
