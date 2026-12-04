@@ -11,6 +11,7 @@ attendance (owner role) and routes the message through the normal ingress. Rules
 Only fixed outcome codes are logged: never numbers, text or exception messages.
 """
 import re
+import hashlib
 from datetime import timedelta
 
 from .v8_multi_ingress import verified_sender
@@ -31,12 +32,14 @@ def _log(code):
 
 class UnroutedDrain:
     def __init__(self, *, store, ingress, clinic_id, phone_id, app_secret, digest_key, clock,
-                 daily_cap=DEFAULT_DAILY_CAP, batch=100):
+                 daily_cap=DEFAULT_DAILY_CAP, batch=100, notify=None):
         if getattr(ingress, 'open_new', False) is not True:
             raise PermissionError('Owner ingress required')
         self.store, self.ingress, self.clinic_id, self.phone_id = store, ingress, clinic_id, phone_id
         self.secret, self.key, self.clock = app_secret, digest_key, clock
         self.cap, self.batch = daily_cap, batch
+        self.notify = notify
+        self.lock_id = 'unrouted-' + hashlib.sha256((clinic_id+'\\0'+phone_id).encode()).hexdigest()
 
     def _pending(self):
         with self.store.owner_transaction() as cur:
@@ -87,6 +90,16 @@ class UnroutedDrain:
                             "updated_at=clock_timestamp() WHERE event_digest=%s AND state='WAIT_CAPACITY'", (digest,))
 
     def drain(self):
+        """A single owner drain per clinic/phone serializes capacity checks and routing."""
+        with self.store.leader_lock(self.lock_id) as acquired:
+            if not acquired:
+                return 0
+            closed = self._drain_locked()
+            if self.notify is not None:
+                self._notify_recovery()
+            return closed
+
+    def _drain_locked(self):
         """Process the pending batch; returns the number of rows closed."""
         closed, held = 0, set()   # held: senders whose earlier message is still pending (order is kept per sender)
         for digest, raw, signature, message_at, _sender, _rank in self._pending():
@@ -126,3 +139,58 @@ class UnroutedDrain:
                 # sender's messages and keep serving the others in the same cycle
                 held.add(event['sender_digest']); _log('V8_UNROUTED_RETRY_LATER_' + re.sub(r'[^A-Za-z0-9_]', '', str(result))[:24])
         return closed
+
+    def _notice_current(self, digest, reason):
+        with self.store.owner_transaction() as cur:
+            cur.execute("SELECT state,reason,notice_state FROM nexus_v7_test.v8_multi_unrouted_recovery "
+                        "WHERE event_digest=%s", (digest,))
+            row = cur.fetchone()
+            return row in (('WAIT_CAPACITY',reason,'ATTEMPTED'),('DEAD_LETTER',reason,'ATTEMPTED'))
+
+    def _notice_result(self, digest, state):
+        if state not in ('ACCEPTED','REJECTED','UNKNOWN'):
+            state = 'UNKNOWN'
+        with self.store.owner_transaction() as cur:
+            cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET notice_state=%s,updated_at=clock_timestamp() "
+                        "WHERE event_digest=%s AND notice_state='ATTEMPTED'", (state,digest))
+
+    def _notify_recovery(self):
+        # No outbound effect without a committed attempt and a fresh signed
+        # sender proof. A crash after ATTEMPTED must not produce a second POST.
+        with self.store.owner_transaction() as cur:
+            cur.execute("SELECT r.event_digest,r.reason,u.raw_body,u.signature,u.sender_digest "
+                        "FROM nexus_v7_test.v8_multi_unrouted_recovery r "
+                        "JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) "
+                        "WHERE u.clinic_id=%s AND u.phone_id=%s AND r.notice_state='PENDING' "
+                        "AND r.state IN ('WAIT_CAPACITY','DEAD_LETTER') ORDER BY r.created_at LIMIT %s",
+                        (self.clinic_id,self.phone_id,self.batch))
+            pending = cur.fetchall()
+        for digest, reason, raw, signature, sender_hash in pending:
+            try:
+                raw = bytes(raw)
+                sender = verified_sender(raw, signature, app_secret=self.secret,
+                                         clinic_id=self.clinic_id,phone_id=self.phone_id)
+                event = inspect_incoming(raw, signature, app_secret=self.secret,digest_key=self.key,
+                    clinic_id=self.clinic_id,phone_id=self.phone_id,sender=sender,now=self.clock())
+                if (event['event_digest'],event['sender_digest']) != (digest,sender_hash) or event['kind']=='STATUS':
+                    raise PermissionError()
+                deadline = event['timestamp']+timedelta(hours=24)
+            except Exception:
+                sender, deadline = None, None
+            with self.store.owner_transaction() as cur:
+                cur.execute("UPDATE nexus_v7_test.v8_multi_unrouted_recovery SET notice_state='ATTEMPTED',"
+                            "updated_at=clock_timestamp() WHERE event_digest=%s AND reason=%s "
+                            "AND state IN ('WAIT_CAPACITY','DEAD_LETTER') AND notice_state='PENDING' RETURNING event_digest",
+                            (digest,reason))
+                claimed = cur.fetchone() == (digest,)
+            if not claimed:
+                continue
+            state = 'REJECTED'
+            if sender is not None and self.clock() < deadline:
+                try:
+                    result = self.notify(sender, reason, deadline,
+                                         lambda: self._notice_current(digest,reason))
+                    state = getattr(result,'state','UNKNOWN')
+                except Exception:
+                    state = 'UNKNOWN'
+            self._notice_result(digest,state)
