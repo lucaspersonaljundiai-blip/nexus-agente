@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = '66dade169ee8473a12ae96f02b556747f277c0877a3aaeb60e944e5e46e83f48'
+MIGRATION_SHA256 = 'defa6cc376e6577e711c13b33e1dffb68e38cc1b4bd24bffb9bd98665916389a'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
@@ -84,7 +84,7 @@ def schema_ready(connect):
             'phone_id', 'raw_body', 'raw_sha256', 'signature', 'message_at', 'created_at','archived_at'},
         'v8_multi_unrouted_done': {'event_digest', 'outcome', 'intake_id', 'done_at'},
         'v8_multi_unrouted_receipts': {'event_digest','raw_sha256'},
-        'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state'},
+        'v8_multi_unrouted_recovery': {'event_digest','state','reason','retry_at','notice_state','attempt_count'},
         'v8_intake_states': {'intake_id', 'sender_digest', 'expires_at'},
         'v8_intake_inbox': {'intake_id', 'event_digest'},
         'v8_session_sessions': {'session_id', 'phase'},
