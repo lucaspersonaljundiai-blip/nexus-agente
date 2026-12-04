@@ -34,3 +34,12 @@ def routed_receipt(cur, *, event_digest, raw, signature, clinic_id, calendar_id,
             or bytes(body)!=raw):
         return {'status':'CONFLICT'}
     return {'status':'ALREADY_ENQUEUED','kind':kind,'id':identity}
+
+
+def mailbox_receipt(cur,*,event_digest,raw,clinic_id,calendar_id,phone_id,sender_digest):
+    cur.execute("SELECT nexus_v7_test.v8_mailbox_replay_status(%s,%s,%s,%s,%s)",
+                (event_digest,sha256(raw).hexdigest(),clinic_id,sender_digest,phone_id))
+    row=cur.fetchone()
+    if row is None or row[0] not in ('MATCH','CONFLICT','NOT_FOUND'):
+        raise RuntimeError('mailbox_receipt_unavailable')
+    return row[0]
