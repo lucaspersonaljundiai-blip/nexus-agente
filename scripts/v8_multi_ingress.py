@@ -158,6 +158,9 @@ class V8MultiIngress:
                     phone_id=b['phone_id'], raw=raw, signature=signature,
                     event_digest=event['event_digest'], message_at=event['timestamp'])
                 cause = result.get('cause') or result.get('reason') or ''
+                if result.get('status') == 'DENIED' and result.get('reason') == 'invalid_envelope':
+                    _why('V8_MULTI_UNROUTED_DROPPED_INVALID')
+                    return 'DROPPED_INVALID'      # permanent: a retry can never succeed, so do not make Meta retry
                 result = result['status']
                 _why('V8_MULTI_UNROUTED_' + str(result)[:24] + ('_' + str(cause)[:60] if re.fullmatch(r'[A-Za-z0-9_]{1,60}', str(cause)) else ''))
                 return result

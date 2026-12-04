@@ -178,6 +178,9 @@ class V8SessionApplication:
         except Exception as error:
             _log('V8_INGRESS_ERROR_' + type(error).__name__)
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
+        if result == 'DROPPED_INVALID':
+            _log('V8_INGRESS_DROPPED_INVALID')   # never stored; 200 only so Meta stops retrying an unacceptable payload
+            return response(start, '200 OK', 'EVENT_DROPPED')
         if result not in ('ENQUEUED', 'ALREADY_ENQUEUED'):
             _log('V8_INGRESS_NOT_COMMITTED_' + re.sub(r'[^A-Z0-9_]', '', str(result).upper())[:40])
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')

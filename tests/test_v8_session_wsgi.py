@@ -126,6 +126,13 @@ class SessionReceiverTests(unittest.TestCase):
         self.assertLess(self.timeline.index(('durable','ALREADY_ENQUEUED')),
                         self.timeline.index(('http','200 OK')))
 
+    def test_permanently_invalid_payload_is_dropped_with_200_not_retried(self):
+        self.ingress.receive = lambda raw, signature: 'DROPPED_INVALID'
+        result = self.call()
+        self.assertEqual(result['status'], '200 OK')
+        self.assertEqual(result['body'], b'EVENT_DROPPED')
+        self.assertEqual(self.store.queued, [])
+
     def test_rejected_or_uncertain_persistence_never_gets_success_ack(self):
         for outcome in ('NOT_COMMITTED', 'COMMIT_UNKNOWN_NO_RETRY', 'CONFLICT', 'DENIED',
                         'COMMITTED', 'ALREADY_COMMITTED', None):
