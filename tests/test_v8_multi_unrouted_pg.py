@@ -920,9 +920,6 @@ class UnroutedPg(unittest.TestCase):
         print('V8_EXPIRED_INTAKE_AUDIT pending=1 recorded=1 raw_preserved=1 replay=0')
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
     def test_mailbox_collision_is_denied_before_owner_opens_or_routes_attendance(self):
         a,b='5511933330390','5511933330391'
@@ -943,3 +940,29 @@ if __name__ == '__main__':
         self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox'),[(raw,sig)])
         self.assertEqual(self.owner_ing.receive(raw,sig),'ALREADY_ENQUEUED')
         print('V8_MAILBOX_COLLISION restricted=denied owner=denied foreign=denied original=1')
+
+    def test_dlq_held_first_batch_does_not_starve_later_recoverable_receipt(self):
+        a,b='5511933330392','5511933330393'
+        at=datetime.now(timezone.utc).replace(microsecond=0)
+        packets=[]
+        for i,sender in enumerate((a,b)):
+            raw,sig=envelope(sender,'wamid.dlq.rotate.'+str(i),text='agendar',now=at)
+            packets.append((raw,sig))
+            self.assertEqual(self.rec.receive(raw,sig),'ENQUEUED')
+            self.assertIsNotNone(self.owner_ing._open_intake(sender,self.d(sender),at))
+            with self.ostore.owner_transaction() as cur:
+                cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_done(event_digest,outcome) SELECT event_digest,'DENIED' FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE sender_digest=%s",(self.d(sender),))
+                cur.execute("INSERT INTO nexus_v7_test.v8_multi_unrouted_recovery(event_digest,state,reason,attempt_count) SELECT event_digest,'DEAD_LETTER',%s,3 FROM nexus_v7_test.v8_multi_unrouted_inbox WHERE sender_digest=%s",('ROUTING_UNKNOWN' if i==0 else 'ROUTING_FAILED',self.d(sender)))
+        drain=self.drain()
+        drain.batch=1
+        self.assertEqual(drain.reconcile_dlq_receipts(),0)
+        self.assertEqual(drain.reconcile_dlq_receipts(),1)
+        self.assertEqual(self.rows("SELECT r.state FROM nexus_v7_test.v8_multi_unrouted_recovery r JOIN nexus_v7_test.v8_multi_unrouted_inbox u USING(event_digest) WHERE u.sender_digest=%s",self.d(a)),[('DEAD_LETTER',)])
+        self.assertEqual(self.rows('SELECT raw,signature FROM nexus_v7_test.v8_intake_inbox'),[packets[1]])
+        self.assertEqual(drain.reconcile_dlq_receipts(),0)
+        self.assertEqual(drain.reconcile_dlq_receipts(),0)
+        print('V8_DLQ_ROTATION held_first=1 later_recovered=1 external_replay=0')
+
+
+if __name__ == '__main__':
+    unittest.main()
