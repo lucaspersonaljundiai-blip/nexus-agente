@@ -284,4 +284,41 @@ class BookingChangePgTests(unittest.TestCase):
         self.assertEqual(self.source_rows(),self.original)
 
 
+
+class ScheduledRecoveryPgTests(BookingChangePgTests):
+    """Additional infrastructure tests; the frozen six-case class stays intact."""
+    def test_worker_reconciles_uncertain_reschedule_with_durable_cadence_and_schedules_notice(self):
+        from unittest.mock import patch
+        from scripts.v8_native_workflows import NativeWorkflows
+        from scripts.v8_multi_worker import list_attendances
+        operation=self.ready('RESCHEDULE')
+        intent=write_intent(operation)
+        self.calendar.uncertain=True
+        self.assertEqual(self.coordinator.execute_ready(intent.change_id),{'status':'UNKNOWN'})
+        native=NativeWorkflows(origin_loader=self.load_origin,change_coordinator=self.coordinator,
+            change_store=self.changes,auth=lambda:True,read_auth=lambda:True,
+            app_secret=fresh.SECRET,digest_key=fresh.KEY,clock=self.now,enabled=True)
+        def tick():
+            return native.tick_booking(SESSION)['results'][0]['status']
+        with patch.object(self.calendar,'reconcile_change',return_value=ChangeOutcome('UNKNOWN')) as read:
+            self.assertEqual(tick(),'UNKNOWN_REQUIRES_REVIEW')
+            self.assertEqual(tick(),'WAIT_READBACK')
+            self.assertEqual(read.call_count,1)
+        # Advance only the journal timestamp in the disposable test fixture.
+        with self.connect() as conn:
+            self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+            conn.execute('SET LOCAL session_replication_role=replica')
+            conn.execute("UPDATE nexus_v7_test.v8_change_events SET created_at=clock_timestamp()-interval '61 seconds' "
+                         "WHERE change_id=%s AND event_kind='READBACK_ATTEMPT'",(intent.change_id,))
+        self.assertEqual(tick(),'APPLIED')
+        self.assertEqual(self.calendar.calls,1)
+        self.assertEqual(self.sql("SELECT count(*) FROM nexus_v7_test.v8_change_events WHERE change_id=%s AND event_kind='READBACK_ATTEMPT'",
+                                  (intent.change_id,)),[(2,)])
+        self.assertFalse(self.changes.current_verified(self.origin).pending_change)
+        self.assertIn(dict(kind='SESSION',id=SESSION),list_attendances(self.session_store,with_changes=True,
+            scope=dict(clinic_id=self.origin.clinic_id,calendar_id=self.origin.calendar_id,phone_id=self.origin.phone_id)))
+        self.assertEqual(self.source_rows(),self.original)
+        print('V8_SCHEDULED_PATCH readback=2 throttled=1 writes=1 final_notice=pending')
+
+
 if __name__=='__main__':unittest.main()

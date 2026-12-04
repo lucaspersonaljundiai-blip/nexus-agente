@@ -41,5 +41,40 @@ class MultiWorkerIsolation(unittest.TestCase):
         self.assertEqual(MultiWorker(lister=lambda: [], factory=None, clock=None).tick(), 'WAIT_NO_ATTENDANCE')
 
 
+    def test_stop_between_attendances_does_not_start_next_tick(self):
+        from threading import Event
+        stop=Event()
+        calls=[]
+        def factory(i):
+            def run():
+                calls.append(i['id'])
+                stop.set()
+                return 'WAIT_USER_MESSAGE'
+            return W(run)
+        mw=MultiWorker(lister=lambda:[dict(kind='SESSION',id='a'),dict(kind='SESSION',id='b')],
+                       factory=factory,clock=None,stop_requested=stop.is_set)
+        self.assertEqual(mw.tick(),'STOP_REQUESTED')
+        self.assertEqual(mw.tick(),'STOP_REQUESTED')
+        self.assertEqual(calls,['a'])
+
+    def test_raw_driver_outage_pauses_without_halt_or_processing_other_sessions(self):
+        from psycopg import OperationalError
+        calls=[]
+        def factory(i):
+            def run():
+                calls.append(i['id'])
+                if len(calls)==1:
+                    raise OperationalError('synthetic disconnect')
+                return 'WAIT_USER_MESSAGE'
+            return W(run)
+        mw=MultiWorker(lister=lambda:[dict(kind='SESSION',id='a'),dict(kind='SESSION',id='b')],
+                       factory=factory,clock=None)
+        self.assertEqual(mw.tick(),'WAIT_DATABASE_RECONNECT')
+        self.assertFalse(mw.halted)
+        self.assertEqual(calls,['a'])
+        self.assertEqual(mw.tick(),'WAIT_USER_MESSAGE')
+        self.assertEqual(calls,['a','a','b'])
+
+
 if __name__ == '__main__':
     unittest.main()

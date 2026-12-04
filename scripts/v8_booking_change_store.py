@@ -382,6 +382,36 @@ class PgBookingChangeStore:
                 return cur.fetchone()==(1,)
         except Exception:return False
 
+    def claim_reconciliation_read(self,intent):
+        """Persist bounded GET-only recovery cadence before network I/O.
+        The caller holds the same booking lock as writes and briefings.
+        """
+        def action(cur):
+            _require(intent.kind=='RESCHEDULE')
+            cur.execute('SELECT '+_OP+',write_intent_json,write_intent_sha256 FROM nexus_v7_test.v8_change_operations '
+                        'WHERE change_id=%s FOR UPDATE',(intent.change_id,))
+            row=cur.fetchone()
+            _require(row is not None)
+            current=_operation(row[:4])
+            _require(current['phase'] in ('ATTEMPTED','UNKNOWN') and write_intent(current)==intent
+                     and row[4]==json_document(asdict(intent)) and row[5]==intent.intent_sha256)
+            cur.execute("SELECT 1 FROM nexus_v7_test.v8_booking_current WHERE session_id=%s "
+                        "AND pending_change_id=%s AND booking_revision=%s AND state='ACTIVE' "
+                        "AND etag=%s FOR SHARE",(intent.session_id,intent.change_id,intent.booking_revision,intent.expected_etag))
+            _require(cur.fetchone()==(1,))
+            cur.execute("SELECT clock_timestamp(), NOT EXISTS(SELECT 1 FROM nexus_v7_test.v8_change_events "
+                        "WHERE change_id=%s AND event_kind='READBACK_ATTEMPT' "
+                        "AND created_at>clock_timestamp()-interval '60 seconds')",(intent.change_id,))
+            at,due=cur.fetchone()
+            if not due:
+                return {'status':'WAIT_READBACK'},False
+            cur.execute("INSERT INTO nexus_v7_test.v8_change_events(change_id,event_ref,event_kind,data_json) "
+                        "VALUES(%s,%s,'READBACK_ATTEMPT',%s::jsonb)",
+                        (intent.change_id,'readback:'+digest([intent.intent_sha256,iso(at)]),
+                         _json(dict(intent_sha256=intent.intent_sha256))))
+            return {'status':'CLAIMED'},True
+        return self._write(action)
+
     def finish_once(self,intent,outcome,*,reconciliation=False):
         def action(cur):
             cur.execute('SELECT '+_OP+',write_intent_json,write_intent_sha256 FROM nexus_v7_test.v8_change_operations '

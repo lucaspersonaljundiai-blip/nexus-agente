@@ -1,0 +1,249 @@
+name: V8 infrastructure and concurrency
+on:
+  pull_request:
+    branches: [main, work/v8-stabilization-20261119, fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204]
+  push:
+    branches: [fix/v8-auditoria-infra-concorrencia, fix/v8-p0-durable-review-claim, fix/v8-waitlist-full-cohort-20261204, test/v8-waitlist-cohort-over20-20261204, review/v8-consolidated-release-20261204, fix/v8-p0-durable-wal-ack-20261204, test/v8-finish-commit-boundary-20261204, test/v8-real-pg-commit-ack-loss-20261204, test/v8-waitlist-priority-contention-20261204, test/v8-waitlist-double-crash-20261204]
+permissions:
+  contents: read
+jobs:
+  v8-infrastructure-concurrency:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: nexus_inbox_teste
+          POSTGRES_PASSWORD: disposable-ci-only
+          POSTGRES_DB: v7_disposable
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexus_inbox_teste -d v7_disposable"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      NEXUS_TEST_PG_DSN: postgresql://nexus_inbox_teste:disposable-ci-only@127.0.0.1:5432/v7_disposable
+      NEXUS_V7_DISPOSABLE_TEST_DSN: postgresql://nexus_inbox_teste:disposable-ci-only@127.0.0.1:5432/v7_disposable
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install pytest pytest-cov hypothesis "psycopg[binary]>=3.2,<4" cryptography requests
+      - name: Prepare isolated PostgreSQL from reviewed migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import psycopg
+          with psycopg.connect(os.environ['NEXUS_TEST_PG_DSN'], autocommit=True) as conn:
+              assert conn.execute('select current_database(),current_user,session_user').fetchone() == ('v7_disposable','nexus_inbox_teste','nexus_inbox_teste')
+              conn.execute('CREATE ROLE nexus_v6_runtime NOLOGIN NOINHERIT')
+              conn.execute('CREATE ROLE nexus_pilot_runtime_v1 NOLOGIN')
+              for filename in (
+                  'v6_independent_test_schema.sql', 'v7_conversation.sql',
+                  'v8_solo_audio_delivery.sql', 'v8_solo_medical_approval.sql',
+                  'v8_resume.sql', 'v8_durable_session.sql', 'v8_fresh_intake.sql',
+                  'v8_intake_mode.sql', 'v8_multi_unrouted.sql',
+              ):
+                  conn.execute((Path('migrations') / filename).read_text())
+          PY
+      - name: Fail-fast, contract and concurrent PostgreSQL tests (no skips)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -s tests/test_v8_startup_guard.py tests/test_v8_apply_multi_unrouted_pg.py tests/test_v8_multi_unrouted_pg.py tests/test_v8_multi_worker.py tests/test_v8_session_wsgi.py tests/test_v8_booking_contention_pg.py tests/test_v8_intake_mode_pg.py::FreshIntakeModePgTests::test_audio_ack_recovery_retries_only_local_receipt_and_waits_delivery tests/test_v8_intake_store.py::FreshIntakeStorePgTests::test_scoped_enqueue_during_promotion_keeps_one_destination_and_no_orphan tests/test_v8_intake_store.py::FreshIntakeStorePgTests::test_promotion_waits_for_pending_scoped_input_instead_of_abandoning_it tests/test_v8_intake_store.py::FreshIntakeStorePgTests::test_late_signed_delivery_after_promotion_is_audited_without_session_replay tests/test_v8_booking_change_pg.py::ScheduledRecoveryPgTests::test_worker_reconciles_uncertain_reschedule_with_durable_cadence_and_schedules_notice tests/test_v8_session_calendar.py tests/test_v8_state_contract.py tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_reconciled_booking_preserves_native_origin_and_never_posts tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_phase3_404_after_timeout_retains_durable_claim tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_readback_failure_is_journaled_before_network_and_throttled_across_restart tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_booked_confirmation_without_receipt_is_scheduled_after_restart tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_recover_interrupted_stop_after_exact_durable_confirmation tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_lost_notification_ack_reads_exact_committed_receipt_without_replay tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_notification_without_durable_ack_stays_held_after_restart tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_notification_known_receipt_retries_only_local_completion tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_interrupted_legacy_confirmation_resumes_cleanup_and_readback_without_create tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_interrupted_legacy_cleanup_refuses_active_lease_and_wrong_scope tests/test_v8_slot_reuse_pg.py::SlotReusePgTests::test_verified_cancellation_releases_once_then_30_real_claims_have_one_winner tests/test_v8_slot_reuse_pg.py::SlotReusePgTests::test_uncertain_cancellation_does_not_release_or_publish_freed_slot tests/test_v8_slot_reuse_pg.py::SlotReusePgTests::test_simultaneous_cancel_and_twelve_claims_release_only_after_verified_result tests/test_v8_slot_reuse_pg.py::SlotReusePgTests::test_simultaneous_uncertain_cancel_and_twelve_claims_never_release tests/test_v8_slot_reuse_pg.py::SlotReusePgTests::test_native_slot_startup_requires_occupancy_index_and_active_release_triggers tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_freed_slot_fifo_exclusive_offer_and_restart_never_double_notifies tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_expired_waitlist_hold_releases_but_never_reuses_notification_event tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_clinician_priority_precedes_fifo_and_rejects_unverified_decisions tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_signed_professional_command_prioritizes_only_target_and_is_idempotent tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_uncertain_commit_holds_patient_and_does_not_reoffer tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_uncertain_priority_beyond_original_twenty_limit tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_dispatch_priority_contention_real_locks tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_real_sql_deadlock_holds_cohort_until_resolution tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_pending_input_cannot_hide_uncertain_priority tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_uncertain_priority_freezes_ranked_cohort tests/test_v8_slot_waitlist_pg.py::SlotWaitlistPgTests::test_waitlist_reviewed_urgent_head_is_not_bypassed tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_404_permission_error_is_journaled_and_keeps_slot_held tests/test_v8_reconciliation_pg.py::ReconciliationPgTests::test_404_verified_calendar_access_does_not_release_ambiguous_post --cov=scripts.v8_apply_multi_unrouted --cov-branch --cov-fail-under=80 --cov-report=term-missing --junitxml=v8-infra-results.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('v8-infra-results.xml').getroot()
+          cases = list(root.iter('testcase'))
+          required = {'test_concurrent_10_independent_receivers', 'test_concurrent_30_independent_receivers',
+                      'test_concurrent_50_independent_receivers', 'test_migration_failure_aborts_before_worker_factory',
+                      'test_schema_preflight_rejects_missing_table_and_preserves_receiver_acl',
+                      'test_50_independent_booking_claims_one_winner',
+                      'test_50_concurrent_bookings_only_one_provider_write',
+                      'test_unknown_provider_effect_survives_restart_without_second_write',
+                      'test_calendar_lock_excludes_50_connections_across_professionals',
+                      'test_actual_worker_process_exits_before_consumption_with_missing_schema',
+                      'test_rolls_back_when_the_receiver_gate_would_refuse_the_resulting_acl',
+                      'test_applies_then_rerun_is_a_noop_and_grants_are_insert_only',
+                      'test_signed_32k_envelope_and_content_collision',
+                      'test_fifty_nine_minute_signed_message_can_open_intake',
+                      'test_capacity_notice_attempt_is_durable_and_never_repeated_after_timeout',
+                      'test_capacity_wait_retries_after_available_and_recovers_without_discard',
+                      'test_two_drain_workers_cannot_hold_same_clinic_lock',
+                      'test_real_candidate_timeout_readback_matches_only_original_event',
+                      'test_real_candidate_409_requires_exact_owner_and_intent',
+                      'test_cross_operation_calendar_lock_30_independent_backends',
+                      'test_phase3_reconciled_booking_preserves_native_origin_and_never_posts',
+                      'test_phase3_404_after_timeout_retains_durable_claim',
+                      'test_connection_terminated_after_ack_recovers_without_message_loss',
+                      'test_uncommitted_insert_is_rolled_back_by_backend_termination',
+                      'test_stop_between_messages_leaves_remaining_signed_bytes_for_restart',
+                      'test_worker_listing_scope_excludes_foreign_phone_calendar_and_clinic',
+                      'test_stop_between_attendances_does_not_start_next_tick',
+                      'test_raw_driver_outage_pauses_without_halt_or_processing_other_sessions',
+                      'test_retention_prunes_only_verified_redundant_bytes_and_preserves_replay',
+                      'test_restricted_role_cannot_forge_archived_envelope',
+                      'test_permanently_invalid_payload_is_never_success_acknowledged',
+                      'test_oversized_payload_rejected_without_reading_or_factory',
+                      'test_persistent_routing_backoff_then_dead_letter_preserves_signed_envelope',
+                      'test_unknown_intake_commit_is_held_without_automatic_retry',
+                      'test_legacy_capped_outcome_is_recovered_into_dlq_without_reopening',
+                      'test_startup_gate_rejects_disabled_fingerprint_and_old_payload_constraint',
+                      'test_actual_postgresql_deadlock_rolls_back_and_retries_only_local_transaction',
+                      'test_transaction_retry_never_replays_connection_failure_or_unknown_commit',
+                      'test_readback_failure_is_journaled_before_network_and_throttled_across_restart',
+                      'test_booked_confirmation_without_receipt_is_scheduled_after_restart',
+                      'test_recover_interrupted_stop_after_exact_durable_confirmation',
+                      'test_lost_notification_ack_reads_exact_committed_receipt_without_replay',
+                      'test_notification_without_durable_ack_stays_held_after_restart',
+                      'test_notification_known_receipt_retries_only_local_completion',
+                      'test_interrupted_legacy_confirmation_resumes_cleanup_and_readback_without_create',
+                      'test_interrupted_legacy_cleanup_refuses_active_lease_and_wrong_scope',
+                      'test_actual_sigterm_worker_process_stops_after_durable_unit_and_resumes',
+                      'test_verified_cancellation_releases_once_then_30_real_claims_have_one_winner',
+                      'test_uncertain_cancellation_does_not_release_or_publish_freed_slot',
+                      'test_native_slot_startup_requires_occupancy_index_and_active_release_triggers',
+                      'test_native_schema_gate_requires_worker_identity_and_owner_connection',
+                      'test_native_schema_check_exception_fails_closed_without_private_detail',
+                      'test_freed_slot_fifo_exclusive_offer_and_restart_never_double_notifies',
+                      'test_expired_waitlist_hold_releases_but_never_reuses_notification_event',
+                      'test_clinician_priority_precedes_fifo_and_rejects_unverified_decisions',
+                      'test_signed_professional_command_prioritizes_only_target_and_is_idempotent',
+                      'test_waitlist_uncertain_commit_holds_patient_and_does_not_reoffer',
+                      'test_waitlist_uncertain_priority_beyond_original_twenty_limit',
+                      'test_waitlist_pending_input_cannot_hide_uncertain_priority',
+                      'test_waitlist_uncertain_priority_freezes_ranked_cohort',
+                      'test_waitlist_reviewed_urgent_head_is_not_bypassed',
+                      'test_readback_404_probe_denial_never_retries_event_or_posts',
+                      'test_readback_404_verified_access_rechecks_same_event_read_only',
+                      'test_404_permission_error_is_journaled_and_keeps_slot_held',
+                      'test_404_verified_calendar_access_does_not_release_ambiguous_post',
+                      'test_routed_receipt_prevents_redelivery_to_a_new_attendance_and_scope_collision',
+                      'test_dlq_unknown_commit_recovers_exact_receipt_without_replaying_provider_effects',
+                      'test_pending_mailbox_receipt_cannot_be_bypassed_by_later_direct_route',
+                      'test_concurrent_mailbox_and_direct_route_commit_exactly_one_destination',
+                      'test_mailbox_collision_is_denied_before_owner_opens_or_routes_attendance',
+                      'test_dlq_held_first_batch_does_not_starve_later_recoverable_receipt',
+                      'test_scoped_enqueue_during_promotion_keeps_one_destination_and_no_orphan',
+                      'test_promotion_waits_for_pending_scoped_input_instead_of_abandoning_it',
+                      'test_late_signed_delivery_after_promotion_is_audited_without_session_replay',
+                      'test_dlq_known_failure_recovers_only_untouched_intake_atomically',
+                      'test_dlq_unknown_without_receipt_and_nonstart_message_stay_held',
+                      'test_attendance_review_survives_worker_restart_and_does_not_block_other_patient',
+                      'test_review_guard_excludes_concurrent_worker_until_hold_is_committed',
+                      'test_failed_review_journal_retries_before_lister_and_never_replays_attendance',
+                      'test_interrupted_attempt_recovered_without_lister_or_provider_replay',
+                      'test_attendance_journal_forces_synchronous_commit',
+                      'test_finish_failure_before_commit_preserves_review_without_replay',
+                      'test_finish_ack_loss_after_commit_does_not_create_false_review',
+                      'test_finish_real_tcp_commit_ack_loss',
+                      'test_waitlist_dispatch_priority_contention_real_locks',
+                      'test_waitlist_real_sql_deadlock_holds_cohort_until_resolution',
+                      'test_unacknowledged_attempt_commit_never_runs_factory',
+                      'test_simultaneous_cancel_and_twelve_claims_release_only_after_verified_result',
+                      'test_simultaneous_uncertain_cancel_and_twelve_claims_never_release',
+                      'test_expired_intake_pending_message_is_audited_once_without_deleting_bytes',
+                      'test_audio_ack_recovery_retries_only_local_receipt_and_waits_delivery',
+                      'test_worker_reconciles_uncertain_reschedule_with_durable_cadence_and_schedules_notice'}
+          assert cases and required <= {c.attrib['name'] for c in cases}, 'critical test missing'
+          assert not list(root.iter('skipped')), 'critical suite contained skipped tests'
+          PY
+      - name: Mandatory native migration, historical origin, calendar and worker regression
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest -q -s tests/test_v8_apply_native_workflows.py tests/test_v8_booking_origin.py tests/test_v8_booking_calendar.py tests/test_v8_native_worker_integration.py --junitxml=v8-native-regressions.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse('v8-native-regressions.xml').getroot()
+          cases = list(root.iter('testcase'))
+          required = {'tests.test_v8_apply_native_workflows', 'tests.test_v8_booking_origin',
+                      'tests.test_v8_booking_calendar', 'tests.test_v8_native_worker_integration'}
+          seen = {c.attrib['classname'].rsplit('.', 1)[0] for c in cases}
+          assert required <= seen, 'mandatory native test module missing'
+          assert not list(root.iter('skipped')), 'mandatory native suite contained skipped tests'
+          PY
+      - name: Crash and recover disposable PostgreSQL container (real HTTP ACK contract)
+        shell: bash
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$PG_CONTAINER"
+          export V8_CHAOS_TIMESTAMP="$(date -u +%s)"
+          export V8_CHAOS_EFFECT_MARKER="$(mktemp -d)/effect"
+          python -m tests.chaos_v8_postgres_restart before
+          python -m tests.chaos_v8_postgres_restart worker &
+          worker_pid=$!
+          trap 'kill -KILL "$worker_pid" 2>/dev/null || true; docker start "$PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if test -s "$V8_CHAOS_EFFECT_MARKER"; then break; fi
+            kill -0 "$worker_pid"
+            sleep 1
+          done
+          test -s "$V8_CHAOS_EFFECT_MARKER"
+          docker kill --signal=KILL "$PG_CONTAINER" >/dev/null
+          kill -KILL "$worker_pid"
+          wait "$worker_pid" 2>/dev/null || test "$?" = 137
+          python -m tests.chaos_v8_postgres_restart offline
+          docker start "$PG_CONTAINER" >/dev/null
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" pg_isready -U nexus_inbox_teste -d v7_disposable >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          python -m tests.chaos_v8_postgres_restart after
+          trap - EXIT
+      - name: Crash PostgreSQL and priority worker during real waitlist transaction recovery
+        shell: bash
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          test -n "$PG_CONTAINER"
+          export V8_WAITLIST_CRASH_MARKER="$(mktemp -d)/priority-ready"
+          python -m tests.chaos_v8_waitlist_double_crash worker &
+          worker_pid=$!
+          trap 'kill -KILL "$worker_pid" 2>/dev/null || true; docker start "$PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 180); do
+            if test -s "$V8_WAITLIST_CRASH_MARKER"; then break; fi
+            kill -0 "$worker_pid"
+            sleep 1
+          done
+          test -s "$V8_WAITLIST_CRASH_MARKER"
+          docker kill --signal=KILL "$PG_CONTAINER" >/dev/null
+          kill -KILL "$worker_pid"
+          wait "$worker_pid" 2>/dev/null || test "$?" = 137
+          docker start "$PG_CONTAINER" >/dev/null
+          ready=0
+          for attempt in $(seq 1 30); do
+            if docker exec "$PG_CONTAINER" pg_isready -U nexus_inbox_teste -d v7_disposable >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = 1
+          python -m tests.chaos_v8_waitlist_double_crash after
+          trap - EXIT
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v8-infrastructure-test-results
+          path: |
+            v8-infra-results.xml
+            v8-native-regressions.xml
+          if-no-files-found: warn

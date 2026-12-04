@@ -157,6 +157,9 @@ class V8SessionApplication:
                     ('application/json', 'application/json; charset=utf-8')):
                 raise ValueError()
             length, signature = environ.get('CONTENT_LENGTH', ''), environ.get('HTTP_X_HUB_SIGNATURE_256', '')
+            if re.fullmatch(r'[0-9]{1,18}',length) and int(length)>32768:
+                _log('V8_INGRESS_PAYLOAD_TOO_LARGE')
+                return response(start,'413 Payload Too Large','PAYLOAD_TOO_LARGE')
             if (not re.fullmatch(r'[0-9]{1,5}', length) or not 1 <= int(length) <= 32768
                     or not re.fullmatch(r'sha256=[0-9a-f]{64}', signature)):
                 raise ValueError()
@@ -179,8 +182,8 @@ class V8SessionApplication:
             _log('V8_INGRESS_ERROR_' + type(error).__name__)
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
         if result == 'DROPPED_INVALID':
-            _log('V8_INGRESS_DROPPED_INVALID')   # never stored; 200 only so Meta stops retrying an unacceptable payload
-            return response(start, '200 OK', 'EVENT_DROPPED')
+            _log('V8_INGRESS_INVALID_NOT_COMMITTED')
+            return response(start, '422 Unprocessable Entity', 'INVALID_NOT_COMMITTED')
         if result not in ('ENQUEUED', 'ALREADY_ENQUEUED'):
             _log('V8_INGRESS_NOT_COMMITTED_' + re.sub(r'[^A-Z0-9_]', '', str(result).upper())[:40])
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')

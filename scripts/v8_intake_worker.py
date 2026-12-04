@@ -19,7 +19,7 @@ from .v8_media_contract import audio_key
 from .v8_session_flow import instant
 from .v8_session_presentation import resolve_presentation
 from .v8_session_store import _hash
-from .v8_session_worker import SessionHalted
+from .v8_session_worker import SessionHalted, accepted_send_ack
 
 
 def utcnow():
@@ -353,7 +353,7 @@ class FreshIntakeCoordinator:
                                                  digest_key=self.key, presentation=presentation)
         recorded = self.store.finish_message_once(self.intake_id, plan['message_key'],
             outcome=outcome.state, provider_id=outcome.provider_id)
-        if recorded.get('status') != 'RECORDED' or outcome.state != 'ACCEPTED':
+        if not accepted_send_ack(self.store,self.intake_id,claim,outcome,recorded,finish=self.store.finish_message_once):
             raise SessionHalted('FRESH_INTAKE_SEND_REQUIRES_REVIEW')
         return 'SENT'
 
@@ -384,6 +384,8 @@ class FreshIntakeCoordinator:
                     result = self.store.promote_once(self.intake_id,
                         verify=lambda current, evidence: verify_intake_evidence(current, evidence,
                             app_secret=self.secret, digest_key=self.key, now=self.clock()))
+                    if result.get('status')=='WAIT_PENDING_INPUTS':
+                        return 'INTAKE_WAIT_PENDING_INPUTS'
                     if result.get('status') not in ('PROMOTED', 'ALREADY_PROMOTED'):
                         raise SessionHalted('FRESH_INTAKE_PROMOTION_NOT_ACKNOWLEDGED')
                     ready = self._normal_ready(self.snapshot())
