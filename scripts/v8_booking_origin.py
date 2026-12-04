@@ -233,8 +233,13 @@ def _epoch(cur, historical, claim, begun, finished, now):
     _require(len(booking) == 1)
     row = booking[0]
     _, _, _, config, policy_revision, outcome, created_at, updated_at = row
-    _require(row[0] == epoch_id and type(config) is dict and set(config) == {
-        'run_id', 'operation_ref', 'legacy_config', 'session_binding_hash', 'selected_slot'}
+    base_fields = {'run_id', 'operation_ref', 'legacy_config', 'session_binding_hash', 'selected_slot'}
+    expected_event = WriteIntent(historical['clinic_id'], historical['calendar_id'], historical['professional_id'],
+        historical['unit_id'], claim['run_id']+':'+claim['operation_ref'], claim['operation_ref'],
+        'create', instant(slot['start']), instant(slot['end'])).event_id
+    _require(row[0] == epoch_id and type(config) is dict
+        and set(config) in (base_fields, base_fields | {'google_event_id'})
+        and config.get('google_event_id',expected_event) == expected_event
         and config['run_id'] == claim['run_id'] and config['operation_ref'] == claim['operation_ref']
         and config['session_binding_hash'] == historical['binding_hash'] and config['selected_slot'] == slot
         and type(policy_revision) is int and policy_revision > 0 and outcome == 'CONFIRMED'
