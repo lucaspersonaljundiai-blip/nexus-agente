@@ -370,3 +370,48 @@ class SlotWaitlistPgTests(base.MultiPatientEndToEnd):
         with self.conn() as conn:
             self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchone(),(0,))
         print('V8_WAITLIST_COHORT unread=1 uncertain_priority=1 offers=0')
+
+    def test_waitlist_dispatch_priority_contention_real_locks(self):
+        from threading import Event
+        from scripts.v8_message_review import MessageReview
+        self.setup_cancelled()
+        scope=dict(clinic_id=base.CLINIC,calendar_id=base.CALENDAR,phone_id=base.PHONE)
+        ranker,dispatcher=self.new_consumer(),self.new_consumer()
+        ranker.review=MessageReview(self.sess,scope)
+        dispatcher.review=MessageReview(self.sess,scope)
+        sb,sc=self.sid(B),self.sid(C)
+        entered,release=Event(),Event()
+        original=ranker.review.begin
+
+        def pause_at_begin(item):
+            # This point holds the real review, session, calendar and session-row locks.
+            entered.set()
+            if not release.wait(15):
+                raise AssertionError('priority transaction did not resume')
+            return original(item)
+
+        def rank():
+            return ranker.record_priority(sc,urgency_level=3,decision_ref='d'*64,
+                expires_at=base.now()+timedelta(minutes=20),operator_authority=lambda:True)
+
+        with patch.object(ranker.review,'begin',side_effect=pause_at_begin):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                pending=pool.submit(rank)
+                try:
+                    self.assertTrue(entered.wait(10))
+                    competing=pool.submit(dispatcher.tick)
+                    self.assertEqual(competing.result(timeout=5),0)
+                    self.assertEqual(self.phase(B),'NEEDS_OFFER')
+                    self.assertEqual(self.phase(C),'NEEDS_OFFER')
+                finally:
+                    release.set()
+                self.assertEqual(pending.result(timeout=15),'RECORDED')
+
+        self.assertEqual(dispatcher._eligible('chg-waitlist'),[sc,sb])
+        self.assertEqual(dispatcher.tick(),1)
+        self.assertEqual(self.phase(C),'OFFERED')
+        self.assertEqual(self.phase(B),'NEEDS_OFFER')
+        with self.conn() as conn:
+            self.assertEqual(conn.execute("SELECT session_id FROM nexus_v7_test.v8_slot_waitlist_offers WHERE change_id='chg-waitlist'").fetchall(),[(sc,)])
+            self.assertEqual(conn.execute("SELECT count(*) FROM nexus_v7_test.v8_attendance_attempt WHERE attendance_id IN (%s,%s)",(sb,sc)).fetchone(),(0,))
+        print('V8_WAITLIST_LOCK_CONTENTION priority=recorded dispatch=nonblocking offers=1')
