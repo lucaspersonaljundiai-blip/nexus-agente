@@ -315,7 +315,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS v8_one_occupying_slot
 ALTER TABLE nexus_v6_test.bookings DROP CONSTRAINT IF EXISTS bookings_clinic_id_calendar_id_slot_id_key;
 
 CREATE OR REPLACE FUNCTION nexus_v7_test.v8_legacy_slot_release_guard()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 BEGIN
  IF TG_OP='INSERT' THEN
    IF NEW.released_at IS NOT NULL OR NEW.release_change_id IS NOT NULL THEN
@@ -352,13 +352,13 @@ BEGIN
     ) THEN RAISE EXCEPTION 'verified_cancel_release_required' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS v8_legacy_slot_release_guard ON nexus_v6_test.bookings;
 CREATE TRIGGER v8_legacy_slot_release_guard BEFORE INSERT OR UPDATE ON nexus_v6_test.bookings
  FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_legacy_slot_release_guard();
 
 CREATE OR REPLACE FUNCTION nexus_v7_test.v8_publish_slot_release()
-RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $
+RETURNS trigger LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
 DECLARE changed integer; kind text;
 BEGIN
  -- Only a proven first cancellation releases the exact original V6 slot.
@@ -386,7 +386,7 @@ BEGIN
    'starts_at',OLD.starts_at,'ends_at',OLD.ends_at,'original_slot_id',NEW.origin_json->>'slot_id'));
  RETURN NEW;
 END;
-$;
+$$;
 DROP TRIGGER IF EXISTS v8_publish_slot_release ON nexus_v7_test.v8_booking_current;
 CREATE TRIGGER v8_publish_slot_release AFTER UPDATE ON nexus_v7_test.v8_booking_current
  FOR EACH ROW EXECUTE FUNCTION nexus_v7_test.v8_publish_slot_release();
