@@ -43,6 +43,7 @@ header p{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
 #legend button:focus-visible,#reset:focus-visible,.conn:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 #legend button[aria-pressed="true"]{border-color:var(--fg)}
 .dot{width:9px;height:9px;border-radius:50%}
+#fitall{position:absolute;right:12px;top:48px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 #reset,#layoutBtn{position:absolute;right:12px;top:12px;z-index:3;font:inherit;font-size:12px;color:var(--fg);background:rgba(17,24,39,.85);
   border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
 aside{width:320px;flex:none;margin-block:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;
@@ -107,6 +108,7 @@ aside h3{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(
       </div>
       <div id="tools">
       <button id="reset" type="button">Recentralizar</button>
+      <button id="fitall" type="button">Ver tudo</button>
       <button id="layoutBtn" type="button">Layout: sistema solar</button>
       <button id="colorBtn" type="button" aria-pressed="false">Cor: por sistema</button>
       <button id="blocksBtn" type="button" aria-pressed="false">Blocos: abertos</button>
@@ -360,14 +362,16 @@ svg.call(zoom).on('dblclick.zoom',null);
     tick();});
   const up=e=>{ptr.delete(e.pointerId);ang0=null;};
   el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);})();
-function fit(ms){
-  /* enquadra tudo com o Lucas exatamente no meio da tela */
-  const c=byId.get(HUB);
-  const vn=N.filter(n=>!n.__h);const R3=d3.max(vn,d=>Math.hypot(d.x-c.x,d.y-c.y,d.z||0))*.72,hx=(use3d?R3:d3.max(vn,d=>Math.abs(d.px-c.px)))+70, hy=(use3d?R3:d3.max(vn,d=>Math.abs(d.py-c.py)))+55;
+function fit(ms,all){
+  /* padrão: enquadra o sistema da NIA (perto o bastante para ler); "Ver tudo" mostra também o Lucas e a órbita inteira */
+  const c=byId.get(all?HUB:'nia')||byId.get(HUB);
+  const vn=N.filter(n=>!n.__h&&(all||n.id!==HUB));const Q=all?(a=>d3.max(a)):(a=>d3.quantile(a.sort(d3.ascending),.5));
+  const R3=Q(vn.map(d=>Math.hypot(d.x-c.x,d.y-c.y,d.z||0)))*.72,hx=(use3d?R3:Q(vn.map(d=>Math.abs(d.px-c.px))))+70, hy=(use3d?R3:Q(vn.map(d=>Math.abs(d.py-c.py))))+55;
   const k=Math.min(2,.95*Math.min(W/(2*hx),H/(2*hy)));
   const t=d3.zoomIdentity.translate(W/2-k*c.px,H/2-k*c.py).scale(k);
   svg.transition().duration(typeof ms==='number'?ms:500).call(zoom.transform,t);
 }
+document.getElementById('fitall').onclick=()=>fit(500,true);
 document.getElementById('reset').onclick=()=>{if(use3d){yaw=.35;pitch=.85;roll=0;}fit();};
 
 node.call(d3.drag()
@@ -505,7 +509,7 @@ function runLocal(text){
   if(/^acompanh/.test(t)&&/\bteste\b/.test(t)){if(!mcpNs)return say('<h2>Só na versão do Claude</h2><p>O acompanhamento ao vivo funciona abrindo o mapa pelo Claude.</p>');return startAcompanhar();}
   const parts=t.split(/\s+/),verb=parts[0],arg=parts.slice(1).join(' ');
   if(['ajuda','help','?','comandos'].includes(verb))return help();
-  if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit();}
+  if(['limpar','todos','tudo','reset','voltar','centralizar'].includes(verb)){pinned=null;setFilter(null);intro();return fit(500,['todos','tudo'].includes(verb));}
   if(verb==='cor'||verb==='cores'){return setColor(/estado|status/.test(arg)?'estado':'area');}
   if(/\b(3d|2d)\b/.test(t)){return set3d(!(/\b2d\b/.test(t)||/\b(desl|desativ|sem|tira|fecha|sai)/.test(t)));}
   if(verb==='recolher'||verb==='fechar'){const g=/todos|tudo/.test(arg)?'todos':findGroup(arg.replace(/^(o|a|os|as)\s+/,''));if(g){collapse(g,true);return;}}
