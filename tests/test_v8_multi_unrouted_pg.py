@@ -32,7 +32,7 @@ class UnroutedPg(unittest.TestCase):
                 raise RuntimeError('Refusing non-disposable database')
             c.execute(SQL.read_text())
             c.execute('SET session_replication_role = replica')
-            for t in ('v8_multi_unrouted_done', 'v8_multi_unrouted_inbox', 'v8_intake_inbox', 'v8_intake_events',
+            for t in ('v8_attendance_review', 'v8_multi_unrouted_done', 'v8_multi_unrouted_inbox', 'v8_intake_inbox', 'v8_intake_events',
                       'v8_intake_outbox', 'v8_intake_states'):
                 c.execute('TRUNCATE nexus_v7_test.%s CASCADE' % t)
 
