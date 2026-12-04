@@ -131,6 +131,7 @@ jobs:
                       'test_dlq_known_failure_recovers_only_untouched_intake_atomically',
                       'test_dlq_unknown_without_receipt_and_nonstart_message_stay_held',
                       'test_attendance_review_survives_worker_restart_and_does_not_block_other_patient',
+                      'test_review_guard_excludes_concurrent_worker_until_hold_is_committed',
                       'test_expired_intake_pending_message_is_audited_once_without_deleting_bytes',
                       'test_audio_ack_recovery_retries_only_local_receipt_and_waits_delivery',
                       'test_worker_reconciles_uncertain_reschedule_with_durable_cadence_and_schedules_notice'}
