@@ -172,6 +172,8 @@ def build_multi_worker(env):
                           professional_sender=pro, phone_id=phone), open_new=True)
     cap = int(env.get('NEXUS_V8_MULTI_DAILY_NEW_CAP') or DEFAULT_DAILY_CAP)
     drain = UnroutedDrain(store=store, ingress=owner_ingress, clinic_id=env_clinic(provider), phone_id=phone,
-                          app_secret=secret, digest_key=key, clock=utcnow, daily_cap=cap)
+                          app_secret=secret, digest_key=key, clock=utcnow, daily_cap=cap,
+                          notify=lambda recipient, reason, deadline, guard: make_transport(recipient).send_recovery_notice_once(
+                              reason, not_after=deadline, before_post=lambda: authority() and guard()))
     return MultiWorker(lister=lambda: list_attendances(store, with_changes=native is not None),
                        factory=factory, clock=utcnow, unrouted=drain.drain)
