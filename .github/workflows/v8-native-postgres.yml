@@ -7,7 +7,7 @@ on:
       - .github/workflows/v8-native-postgres.yml
       - scripts/v8_native_pg_local_gate.py
       - scripts/v8_native_pg_frozen_gate.py
-      - docs/evidence/v8_native_pg_manifest_20261202.json
+      - docs/evidence/v8_native_pg_manifest_20261204.json
       - tests/test_v8_booking_origin_pg.py
       - tests/test_v8_session_briefing_pg.py
       - tests/test_v8_booking_change_pg.py
@@ -49,7 +49,7 @@ jobs:
           python scripts/v8_native_pg_local_gate.py \
             --lab "$RUNNER_TEMP/nexus-native-pg" \
             --package "$GITHUB_WORKSPACE" \
-            --manifest "$GITHUB_WORKSPACE/docs/evidence/v8_native_pg_manifest_20261202.json" \
+            --manifest "$GITHUB_WORKSPACE/docs/evidence/v8_native_pg_manifest_20261204.json" \
             --gate-runner "$GITHUB_WORKSPACE/scripts/v8_native_pg_frozen_gate.py" \
             --execution-environment GITHUB_ACTIONS_DISPOSABLE \
             --pg-bin "$nexus_pg_bin"
