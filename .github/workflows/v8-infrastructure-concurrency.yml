@@ -153,9 +153,20 @@ jobs:
           set -euo pipefail
           test -n "$PG_CONTAINER"
           export V8_CHAOS_TIMESTAMP="$(date -u +%s)"
+          export V8_CHAOS_EFFECT_MARKER="$(mktemp -d)/effect"
           python -m tests.chaos_v8_postgres_restart before
-          trap 'docker start "$PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          python -m tests.chaos_v8_postgres_restart worker &
+          worker_pid=$!
+          trap 'kill -KILL "$worker_pid" 2>/dev/null || true; docker start "$PG_CONTAINER" >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if test -s "$V8_CHAOS_EFFECT_MARKER"; then break; fi
+            kill -0 "$worker_pid"
+            sleep 1
+          done
+          test -s "$V8_CHAOS_EFFECT_MARKER"
           docker kill --signal=KILL "$PG_CONTAINER" >/dev/null
+          kill -KILL "$worker_pid"
+          wait "$worker_pid" 2>/dev/null || test "$?" = 137
           python -m tests.chaos_v8_postgres_restart offline
           docker start "$PG_CONTAINER" >/dev/null
           ready=0
