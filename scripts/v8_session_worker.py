@@ -313,6 +313,13 @@ class SessionCoordinator:
                     # even after its original revision. Do not consume newer
                     # patient actions or begin Calendar work around that hold.
                     return blocked
+            if current.get('phase')=='BOOKED' and callable(getattr(self.calendar,'recover_closed_epoch',None)):
+                if any(e['purpose']=='BOOKING' and e['phase']=='STOP_ATTEMPTED'
+                       for e in self.store.list_epochs(self.session_id)):
+                    status=self.calendar.recover_closed_epoch(current)
+                    if status not in ('RECOVERED','ALREADY_CLOSED'):
+                        return 'HOLD'
+                    current=self.snapshot()
             if current.get('phase')=='HOLD' and callable(getattr(self.calendar,'reconcile_pending',None)):
                 if self.calendar.reconcile_pending(current)=='RECONCILED':
                     self._send(self.snapshot(),'confirmed')
