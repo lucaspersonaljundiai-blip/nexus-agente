@@ -99,7 +99,8 @@ REVOKE ALL ON nexus_v7_test.v8_multi_unrouted_inbox,nexus_v7_test.v8_multi_unrou
 GRANT INSERT ON nexus_v7_test.v8_multi_unrouted_inbox TO nexus_v6_runtime;
 COMMIT;
 ),
-  PRIMARY KEY(event_digest,raw_sha256)
+  PRIMARY KEY(event_digest,raw_sha256),
+  FOREIGN KEY(event_digest) REFERENCES nexus_v7_test.v8_multi_unrouted_inbox(event_digest) DEFERRABLE INITIALLY DEFERRED
 );
 INSERT INTO nexus_v7_test.v8_multi_unrouted_receipts(event_digest,raw_sha256)
   SELECT event_digest,raw_sha256 FROM nexus_v7_test.v8_multi_unrouted_inbox
