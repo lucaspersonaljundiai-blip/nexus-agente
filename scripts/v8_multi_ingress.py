@@ -163,8 +163,10 @@ class V8MultiIngress:
             if route['kind'] not in ('INTAKE', 'SESSION'):
                 return 'DENIED'
             store = self.intake if route['kind'] == 'INTAKE' else self.store
+            status_scope={'historical_status':True} if store is self.intake else {}
             return store.enqueue_raw(route['id'], raw=raw, signature=signature,
-                                     event_digest=event['event_digest'],history_scope=self.history_scope(digest))['status']
+                                     event_digest=event['event_digest'],history_scope=self.history_scope(digest),
+                                     **status_scope)['status']
         if self.open_new:
             # Check before opening an attendance. The insertion transaction
             # checks again under the global event lock.
