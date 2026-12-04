@@ -221,6 +221,7 @@ class UnroutedDrain:
                             (digest,self.clinic_id,self.phone_id,sender_hash,raw,signature))
                 if cur.fetchone() is None:
                     return 0
+                cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",('v8-intake-handoff:'+iid,))
                 snapshot=self.ingress.intake._intake(cur,iid,locked=True)
                 if (snapshot is None or snapshot.get('self_review_approved') is not True
                         or any(snapshot[k]!=v for k,v in scope.items())
