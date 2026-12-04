@@ -25,7 +25,9 @@ class Database(mode.Database):
         # separately so inherited catalog fixtures describe that fixed baseline.
         self.after = True
         self.native_count = 0
-        self.bodies = runner.migration_bodies()
+        self.incremental = bool(faults.get('incremental'))
+        self.bodies = ({runner.INCREMENTAL_FILE: runner.incremental_body()} if self.incremental
+                       else runner.migration_bodies())
 
     def cursor(self):
         return Cursor(self)
@@ -51,12 +53,14 @@ class Cursor(mode.Cursor):
         if match is None:
             raise AssertionError('Unexpected unmarked statement')
         marker = match.group(1)
-        after = db.native_count == len(runner.SQL_HASHES)
+        after = db.native_count == len(db.bodies)
+        baseline = db.incremental and not after
         if marker == 'identity':
             self.rows = [(db.faults.get('database', db.database), runner.OWNER, runner.OWNER,
                           'off' if db.apply else 'on', True)]
         elif marker == 'objects':
-            names = list(runner.NEW_TABLES+runner.NEW_VIEWS) if after else []
+            names = list(runner.NEW_TABLES+runner.NEW_VIEWS) if after else (
+                list(runner.BASE_NATIVE_TABLES+runner.NEW_VIEWS) if baseline else [])
             if db.faults.get('already_applied'):
                 names = list(runner.NEW_TABLES+runner.NEW_VIEWS)
             if db.faults.get('partial_object') and not after:
@@ -65,17 +69,21 @@ class Cursor(mode.Cursor):
                 (['security_barrier=true'] if not db.faults.get('view_barrier') else None)
                     if name in runner.NEW_VIEWS else None, False, False) for name in names]
         elif marker == 'functions':
-            functions = runner.function_hashes(db.bodies) if after or db.faults.get('orphan_function') else {}
+            functions = runner.function_hashes(runner.migration_bodies()) if after or baseline or db.faults.get('orphan_function') else {}
+            if baseline:
+                functions = {name: sha for name, sha in functions.items() if name not in runner.FUNCTION_SETTINGS}
             self.rows = [(name, 0, *runner.FUNCTION_SETTINGS.get(name, (False, None)), runner.OWNER,
                 '0'*64 if after and db.faults.get('new_function') else sha) for name, sha in functions.items()]
         elif marker == 'triggers':
             self.rows = [(table,name,fn,kind,'O',True,0,'nexus_v7_test')
-                for (table,name),(fn,kind) in runner.NEW_TRIGGERS.items()]
+                for (table,name),(fn,kind) in runner.NEW_TRIGGERS.items()
+                 if not baseline or (table in runner.BASE_NATIVE_TABLES and fn not in runner.FUNCTION_SETTINGS)]
             if db.faults.get('new_trigger'):
                 self.rows.pop()
         elif marker == 'foreign-keys':
             self.rows = [(a,list(b),c,list(d),e,f,True,'nexus_v7_test','a','a')
-                         for a,b,c,d,e,f in sorted(runner.FK_TARGETS)]
+                         for a,b,c,d,e,f in sorted(runner.FK_TARGETS)
+                         if not baseline or a in runner.BASE_NATIVE_TABLES]
             if db.faults.get('foreign_key'):
                 a,b,_,d,e,f,*tail = self.rows[0]
                 self.rows[0] = (a,b,'conversations',d,e,f,*tail)
@@ -112,14 +120,14 @@ class Cursor(mode.Cursor):
                 sha = '0'*64
             self.rows = [(2,sha)]
         elif marker == 'grants':
-            grants = BASE_GRANTS | (runner.NEW_GRANTS if after else set())
+            grants = BASE_GRANTS | (runner.NEW_GRANTS if after or baseline else set())
             if db.faults.get('missing_base_grant'):
                 grants = grants - {('v8_session_inbox','INSERT')}
             if after and db.faults.get('extra_grant'):
                 grants = grants | {('v8_change_operations','INSERT')}
             self.rows = list(grants)
         elif marker == 'new-counts':
-            self.rows = [(name, int(name == db.faults.get('new_row'))) for name in runner.NEW_TABLES]
+            self.rows = [(name, int(name == db.faults.get('new_row'))) for name in (runner.INCREMENTAL_TABLES if db.incremental else runner.NEW_TABLES)]
         elif marker in ('private-acl','private-functions'):
             self.rows = [(int(bool(db.faults.get(marker))),)]
         else:
@@ -131,6 +139,47 @@ class NativeWorkflowMigrationRunnerTests(unittest.TestCase):
         db = Database(**faults)
         result = runner.run(dict(ENV), apply=apply, disposable=disposable, connect=db.connect)
         return result, db
+
+    def test_incremental_plan_and_disposable_apply_preserve_existing_native_rows(self):
+        for apply in (False, True):
+            db = Database(incremental=True)
+            result = runner.run(dict(ENV), apply=apply, disposable=True, incremental=True, connect=db.connect)
+            self.assertEqual(result['status'], 'APPLIED' if apply else 'PLAN_READY', result)
+            self.assertEqual(set(result['before']), set(runner.TABLES + runner.BASE_NATIVE_TABLES))
+            self.assertEqual(db.native_count, int(apply))
+            if apply:
+                self.assertEqual(result['before'], result['after'])
+                self.assertEqual(result['legacy_bookings_before'], result['legacy_bookings_after'])
+                self.assertEqual(db.commits, 1)
+
+    def test_incremental_production_apply_is_blocked_before_connect(self):
+        connect = Mock()
+        result = runner.run(dict(ENV), apply=True, incremental=True, connect=connect)
+        self.assertEqual(result['reason'], 'INCREMENTAL_PRODUCTION_REVIEW_REQUIRED')
+        connect.assert_not_called()
+
+    def test_incremental_drift_or_changed_history_rolls_back(self):
+        for faults in ({'already_applied': True}, {'legacy_unique': True},
+                       {'changed_table': 'v8_booking_current'}, {'occupancy_index': True},
+                       {'legacy_changed': True}):
+            with self.subTest(faults=faults):
+                db = Database(incremental=True, **faults)
+                result = runner.run(dict(ENV), apply=True, disposable=True, incremental=True, connect=db.connect)
+                self.assertEqual(result['status'], 'BLOCKED', result)
+                self.assertEqual(db.commits, 0)
+
+    def test_incremental_delta_tamper_rejected_before_connection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'migrations'
+            path.mkdir()
+            for filename in (*runner.SQL_HASHES, runner.INCREMENTAL_FILE):
+                (path/filename).write_bytes((runner.ROOT/'migrations'/filename).read_bytes())
+            delta = path / runner.INCREMENTAL_FILE
+            delta.write_bytes(delta.read_bytes() + b'-- tampered\n')
+            connect = Mock()
+            result = runner.run(dict(ENV), incremental=True, connect=connect, root=temp)
+            self.assertEqual(result['reason'], 'INCREMENTAL_SQL_HASH_MISMATCH')
+            connect.assert_not_called()
 
     def test_plan_default_reads_installed_mode_and_all_rows_without_lock_ddl_or_commit(self):
         result, db = self.invoke()

@@ -29,7 +29,12 @@ TABLES = installed.TABLES + installed.NEW_TABLES
 NEW_TABLES = ('v8_booking_current', 'v8_change_operations', 'v8_change_inbox',
               'v8_change_events', 'v8_change_outbox', 'v8_session_briefings',
               'v8_session_briefing_deliveries', 'v8_slot_waitlist_offers', 'v8_waitlist_priority')
+INCREMENTAL_TABLES = ('v8_slot_waitlist_offers', 'v8_waitlist_priority')
+BASE_NATIVE_TABLES = tuple(name for name in NEW_TABLES if name not in INCREMENTAL_TABLES)
 NEW_VIEWS = ('v8_change_receipt_routes',)
+BASE_BOOKING_SQL_HASH = 'cc844edc9c2d85385283747b894da41dca4d0bd8b2bafccc7ae77367aecbe774'
+INCREMENTAL_FILE = 'v8_booking_changes_incremental_20261204.sql'
+INCREMENTAL_BOUNDARY = '\n-- V8 verified cancellation:'
 NEW_GRANTS = {('v8_session_briefings', 'SELECT'), ('v8_change_receipt_routes', 'SELECT')}
 OFF_FLAGS = ('NEXUS_V8_BOOKING_CHANGES_ENABLED', 'NEXUS_V8_NATIVE_CANCEL_APPROVED',
              'NEXUS_V8_NATIVE_RESCHEDULE_APPROVED', 'NEXUS_V8_BRIEFING_ENABLED',
@@ -92,6 +97,22 @@ def migration_bodies(root=ROOT):
     return result
 
 
+def incremental_body(root=ROOT):
+    # Validate both the reviewed full source and the exact previously pinned
+    # prefix. A changed prefix must not be silently reapplied to old history.
+    migration_bodies(root)
+    raw = (Path(root) / 'migrations' / 'v8_booking_changes.sql').read_bytes()
+    marker = INCREMENTAL_BOUNDARY.encode()
+    require(raw.count(marker) == 1, 'INCREMENTAL_BOUNDARY_MISMATCH')
+    prefix, suffix = raw.split(marker, 1)
+    require(hashlib.sha256(prefix + b'COMMIT;\n').hexdigest() == BASE_BOOKING_SQL_HASH,
+            'INCREMENTAL_BASE_HASH_MISMATCH')
+    expected = b'BEGIN;\n' + marker + suffix
+    actual = (Path(root) / 'migrations' / INCREMENTAL_FILE).read_bytes()
+    require(actual == expected and actual.endswith(b'COMMIT;\n'), 'INCREMENTAL_SQL_HASH_MISMATCH')
+    return actual.decode('utf-8')[len('BEGIN;'):-len('COMMIT;\n')]
+
+
 def function_hashes(bodies):
     functions = {}
     for body in bodies.values():
@@ -107,13 +128,21 @@ def function_hashes(bodies):
     return functions
 
 
-def _new_schema(cur, functions, *, after=False):
+def _new_schema(cur, functions, *, after=False, incremental=False):
+    baseline = incremental and not after
+    tables = BASE_NATIVE_TABLES if baseline else NEW_TABLES
+    expected_functions = ({name: sha for name, sha in functions.items()
+                           if name not in FUNCTION_SETTINGS} if baseline else functions if after else {})
+    expected_triggers = ({key: value for key, value in NEW_TRIGGERS.items()
+                          if key[0] in BASE_NATIVE_TABLES and value[0] not in FUNCTION_SETTINGS}
+                         if baseline else NEW_TRIGGERS)
+    expected_fks = {row for row in FK_TARGETS if row[0] in tables}
     cur.execute("/* v8-native:objects */ SELECT c.relname,c.relkind,pg_get_userbyid(c.relowner),"
         "pg_get_userbyid(n.nspowner),c.reloptions,c.relrowsecurity,c.relforcerowsecurity "
         "FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "
         "WHERE n.nspname='nexus_v7_test' AND c.relname=ANY(%s)", (list(NEW_TABLES+NEW_VIEWS),))
     rows = cur.fetchall()
-    expected = set(NEW_TABLES+NEW_VIEWS) if after else set()
+    expected = set(tables+NEW_VIEWS) if after or baseline else set()
     require(len(rows) == len(expected) and {row[0] for row in rows} == expected,
             'NATIVE_SCHEMA_PRESENT_OR_INCOMPLETE')
     for name, kind, owner, schema_owner, options, rls, forced in rows:
@@ -127,13 +156,13 @@ def _new_schema(cur, functions, *, after=False):
         "FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace "
         "WHERE n.nspname='nexus_v7_test' AND p.proname=ANY(%s)", (list(functions),))
     rows = cur.fetchall()
-    require(len(rows) == (len(functions) if after else 0)
-        and (not after or {row[0] for row in rows} == set(functions)
-             and all((arity, security, config, owner, sha) ==
-                     (0, *FUNCTION_SETTINGS.get(name, (False, None)), OWNER, functions[name])
-                     for name, arity, security, config, owner, sha in rows)),
+    require(len(rows) == len(expected_functions)
+        and {row[0] for row in rows} == set(expected_functions)
+        and all((arity, security, config, owner, sha) ==
+                (0, *FUNCTION_SETTINGS.get(name, (False, None)), OWNER, expected_functions[name])
+                for name, arity, security, config, owner, sha in rows),
         'NATIVE_FUNCTION_IDENTITY_MISMATCH')
-    if not after:
+    if not after and not baseline:
         return
     cur.execute("/* v8-native:triggers */ SELECT c.relname,t.tgname,p.proname,t.tgtype,t.tgenabled,"
         "t.tgqual IS NULL,t.tgnargs,n.nspname FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid "
@@ -144,9 +173,9 @@ def _new_schema(cur, functions, *, after=False):
         (list(NEW_TABLES), list(LEGACY_TRIGGER_NAMES)))
     triggers = {(table, name): (fn, kind, enabled, unqualified, nargs, schema)
                 for table, name, fn, kind, enabled, unqualified, nargs, schema in cur.fetchall()}
-    require(set(triggers) == set(NEW_TRIGGERS) and all(triggers[key][:2] == value
+    require(set(triggers) == set(expected_triggers) and all(triggers[key][:2] == value
         and triggers[key][2] in ('O','A') and triggers[key][3:] == (True,0,'nexus_v7_test')
-        for key, value in NEW_TRIGGERS.items()), 'NATIVE_TRIGGERS_MISMATCH')
+        for key, value in expected_triggers.items()), 'NATIVE_TRIGGERS_MISMATCH')
     cur.execute("/* v8-native:foreign-keys */ SELECT c.relname,"
         "ARRAY(SELECT a.attname FROM unnest(k.conkey) WITH ORDINALITY q(num,ord) "
         "JOIN pg_attribute a ON a.attrelid=k.conrelid AND a.attnum=q.num ORDER BY q.ord),"
@@ -158,8 +187,8 @@ def _new_schema(cur, functions, *, after=False):
         "JOIN pg_namespace rn ON rn.oid=rc.relnamespace WHERE n.nspname='nexus_v7_test' "
         "AND c.relname=ANY(%s) AND k.contype='f'", (list(NEW_TABLES),))
     rows = cur.fetchall()
-    require(len(rows) == len(FK_TARGETS) and all(row[6:] == (True,'nexus_v7_test','a','a') for row in rows)
-        and {(a, tuple(b), c, tuple(d), e, f) for a,b,c,d,e,f,*_ in rows} == FK_TARGETS,
+    require(len(rows) == len(expected_fks) and all(row[6:] == (True,'nexus_v7_test','a','a') for row in rows)
+        and {(a, tuple(b), c, tuple(d), e, f) for a,b,c,d,e,f,*_ in rows} == expected_fks,
         'NATIVE_FOREIGN_KEY_MISMATCH')
     cur.execute("/* v8-native:pending-index */ SELECT i.indisunique,i.indisvalid,i.indisready,"
         "t.relname,ARRAY(SELECT a.attname FROM unnest(i.indkey) WITH ORDINALITY q(num,ord) "
@@ -232,9 +261,9 @@ def _legacy_fingerprint(cur):
     return {'rows':count,'sha256':sha}
 
 
-def _fingerprints(cur):
+def _fingerprints(cur, tables=TABLES):
     results = {}
-    for table in TABLES:
+    for table in tables:
         cur.execute('/* v8-native:fingerprint:'+table+' */ SELECT count(*),'
             "encode(sha256(convert_to(COALESCE(string_agg(h,'' ORDER BY h),''),'UTF8')),'hex') "
             "FROM (SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') h "
@@ -277,17 +306,27 @@ def _flags_off(env):
                 in ('','NO','OFF','FALSE','0') for flag in OFF_FLAGS), 'NATIVE_FEATURES_MUST_REMAIN_OFF')
 
 
-def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT):
+def run(environ=None, *, apply=False, disposable=False, incremental=False, connect=None, root=ROOT):
     env = os.environ if environ is None else environ
     report = dict(status='BLOCKED', apply_requested=apply, committed=False,
         database='v7_disposable' if disposable else DATABASE, sql_sha256=dict(SQL_HASHES),
-        native_effects_enabled=False)
+        native_effects_enabled=False, incremental=incremental)
     conn, commit_started = None, False
     try:
-        require(type(apply) is bool and type(disposable) is bool, 'EXPLICIT_BOOLEAN_MODE_REQUIRED')
+        require(type(apply) is bool and type(disposable) is bool and type(incremental) is bool,
+                'EXPLICIT_BOOLEAN_MODE_REQUIRED')
+        # This candidate permits production PLAN, not production incremental APPLY.
+        # Remove this interlock only in a separately reviewed release decision.
+        require(not (incremental and apply and not disposable), 'INCREMENTAL_PRODUCTION_REVIEW_REQUIRED')
         _flags_off(env)
         bodies = migration_bodies(root)
         functions = function_hashes(bodies)
+        existing_tables = TABLES + (BASE_NATIVE_TABLES if incremental else ())
+        new_tables = INCREMENTAL_TABLES if incremental else NEW_TABLES
+        ddl = (incremental_body(root),) if incremental else tuple(bodies.values())
+        if incremental:
+            report['incremental_sha256'] = hashlib.sha256(
+                (Path(root) / 'migrations' / INCREMENTAL_FILE).read_bytes()).hexdigest()
         dsn = env.get('NEXUS_CATALOG_DATABASE_URL')
         require(approved_dsn(dsn) and unquote(urlsplit(dsn).username or '') == OWNER, 'PRIVATE_OWNER_DSN_REQUIRED')
         if connect is None:
@@ -309,17 +348,20 @@ def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT)
             require(cur.fetchone() == (report['database'],OWNER,OWNER,'off' if apply else 'on',True),
                 'DATABASE_IDENTITY_OR_TRANSACTION_MISMATCH')
             if apply:
-                cur.execute('LOCK TABLE '+','.join('nexus_v7_test.'+table for table in TABLES)+
+                cur.execute('LOCK TABLE '+','.join('nexus_v7_test.'+table for table in existing_tables)+
                             ',nexus_v6_test.bookings IN ACCESS EXCLUSIVE MODE')
             installed._schema(cur, after=True)
-            _new_schema(cur, functions)
+            _new_schema(cur, functions, incremental=incremental)
+            if incremental:
+                _private_acl(cur, functions)
             _legacy_occupancy(cur)
             legacy_before = _legacy_fingerprint(cur)
-            before = _fingerprints(cur)
+            before = _fingerprints(cur, existing_tables)
             sessions = installed._protected(cur, disposable=disposable)
             grants = _runtime_grants(cur)
             require(v7_runtime_grants_allowed(grants) is True
-                and v7_runtime_grants_allowed(grants | NEW_GRANTS) is True,
+                and v7_runtime_grants_allowed(grants | NEW_GRANTS) is True
+                and (not incremental or NEW_GRANTS <= grants),
                 'DEPLOYED_RUNTIME_ACL_INCOMPATIBLE')
             report.update(before=before, legacy_bookings_before=legacy_before,
                           protected_sessions=sessions, runtime_acl_compatible=True)
@@ -327,20 +369,20 @@ def run(environ=None, *, apply=False, disposable=False, connect=None, root=ROOT)
                 report['status'] = 'PLAN_READY'
             else:
                 _flags_off(env)
-                for body in bodies.values():
+                for body in ddl:
                     cur.execute(body)
                 installed._schema(cur, after=True)
                 _new_schema(cur, functions, after=True)
                 _legacy_occupancy(cur, after=True)
                 legacy_after = _legacy_fingerprint(cur)
                 require(legacy_after == legacy_before, 'LEGACY_RECEIPTS_CHANGED')
-                after = _fingerprints(cur)
+                after = _fingerprints(cur, existing_tables)
                 require(after == before, 'EXISTING_ROWS_CHANGED')
                 require(sessions == installed._protected(cur, disposable=disposable), 'PROTECTED_SESSIONS_CHANGED')
                 cur.execute('/* v8-native:new-counts */ '+ ' UNION ALL '.join(
-                    "SELECT '"+table+"',count(*) FROM nexus_v7_test."+table for table in NEW_TABLES))
+                    "SELECT '"+table+"',count(*) FROM nexus_v7_test."+table for table in new_tables))
                 rows = cur.fetchall()
-                require(len(rows) == len(NEW_TABLES) and dict(rows) == {name:0 for name in NEW_TABLES},
+                require(len(rows) == len(new_tables) and dict(rows) == {name:0 for name in new_tables},
                     'NATIVE_TABLES_NOT_EMPTY')
                 after_grants = _runtime_grants(cur)
                 require(after_grants == grants | NEW_GRANTS and v7_runtime_grants_allowed(after_grants) is True,
@@ -380,8 +422,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--apply', action='store_true', help='Apply both pinned migrations in one transaction')
     parser.add_argument('--disposable', action='store_true', help='Use only the existing v7_disposable database')
+    parser.add_argument('--incremental', action='store_true', help='Upgrade the exact installed native baseline; APPLY only in v7_disposable')
     args = parser.parse_args()
-    report = run(apply=args.apply, disposable=args.disposable)
+    report = run(apply=args.apply, disposable=args.disposable, incremental=args.incremental)
     print(json.dumps(report, sort_keys=True), flush=True)
     return 0 if report['status'] in ('PLAN_READY','APPLIED') else 2
 
