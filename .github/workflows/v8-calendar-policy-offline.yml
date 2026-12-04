@@ -1,7 +1,7 @@
-name: V8 Calendar policy expiry read-only
+name: V8 Calendar policy offline
 on:
   push:
-    branches: [work/v8-policy-watch-20261204]
+    branches: [work/v8-policy-watch-20261204, work/v8-prazo-longo-20261204]
   pull_request:
     branches: [work/v8-stabilization-20261119]
 permissions:
@@ -16,12 +16,24 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install pytest 'psycopg[binary]>=3.2,<4' cryptography requests google-auth google-auth-oauthlib
-      - run: python -m pytest -q tests/test_v8_policy_expiry_watch.py --junitxml=policy-results.xml
+      - name: Run policy tests with no provider access
+        run: |
+          python -m pytest -q tests/test_v8_calendar_policy_renewal.py::RenewalPureAndFakeTests --junitxml=renewal-results.xml
+          if [ -f tests/test_v8_policy_expiry_watch.py ]; then
+            python -m pytest -q tests/test_v8_policy_expiry_watch.py --junitxml=watch-results.xml
+          elif [ "${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}" = "work/v8-policy-watch-20261204" ]; then
+            echo "Missing required expiry watcher tests"
+            exit 1
+          fi
       - name: Require tests without skips
         run: |
           python - <<'PY'
+          import pathlib
           import xml.etree.ElementTree as ET
-          tests = ET.parse('policy-results.xml').findall('.//testcase')
-          assert tests and not any(t.find('skipped') is not None for t in tests)
-          print('POLICY_OFFLINE_CASES', len(tests))
+          reports = list(pathlib.Path('.').glob('*-results.xml'))
+          assert pathlib.Path('renewal-results.xml') in reports
+          for report in reports:
+              tests = ET.parse(report).findall('.//testcase')
+              assert tests and not any(t.find('skipped') is not None for t in tests)
+              print(report.name, len(tests))
           PY
