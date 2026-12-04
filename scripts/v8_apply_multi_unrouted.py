@@ -15,7 +15,7 @@ from pathlib import Path
 import re
 
 MIGRATION = Path(__file__).resolve().parents[1] / 'migrations' / 'v8_multi_unrouted.sql'
-MIGRATION_SHA256 = 'f5b80aa58e3a3be8e22f8a21fa892b2fa0b7608b49b6ba8e8ce9cbf450fce7c1'
+MIGRATION_SHA256 = '1b23cfc1ba1ecaff1ebf87a1874d88a028e7a37044d6ee3dfb6fbc6621d4813b'
 FLAG = 'NEXUS_V8_APPLY_MIGRATION'
 FLAG_VALUE = 'v8_multi_unrouted'
 INBOX, DONE = 'nexus_v7_test.v8_multi_unrouted_inbox', 'nexus_v7_test.v8_multi_unrouted_done'
