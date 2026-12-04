@@ -769,5 +769,67 @@ class FreshIntakeStorePgTests(unittest.TestCase):
             sender_digest=BINDING['sender_digest'], phone_id=PHONE), {'kind': 'INTAKE', 'id': INTAKE})
 
 
+    def test_scoped_enqueue_during_promotion_keeps_one_destination_and_no_orphan(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'NEXUS_V8_MULTI_PATIENT':'YES'}):
+            complete=self.complete()
+            with self.psycopg.connect(DSN,autocommit=True) as conn:
+                self.assertEqual(conn.execute('SELECT current_database()').fetchone(),('v7_disposable',))
+                conn.execute((ROOT/'migrations'/'v8_multi_unrouted.sql').read_text())
+            scope={k:BINDING[k] for k in ('clinic_id','calendar_id','phone_id','sender_digest')}
+            runtime=V8IntakeStore(lambda:self.connect(True),current_authority=lambda:True,enabled=True)
+            at=self.now()
+            raw,sig,event=self.signed(dict(id='wamid.handoff.new',timestamp=str(int(at.timestamp())),
+                **{'from':PATIENT},type='text',text={'body':'horarios'}),at)
+            entered,release,attempting=Event(),Event(),Event()
+            def verify(snapshot,evidence):
+                self.assertTrue(self.verify_complete(snapshot,evidence))
+                entered.set()
+                self.assertTrue(release.wait(5))
+                return True
+            def receive():
+                attempting.set()
+                return runtime.enqueue_raw(INTAKE,raw=raw,signature=sig,event_digest=event['event_digest'],
+                                           history_scope=scope,mailbox_guard=True)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                promotion=pool.submit(self.store.promote_once,INTAKE,verify=verify)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    ingress=pool.submit(receive)
+                    self.assertTrue(attempting.wait(5))
+                finally:
+                    release.set()
+                self.assertEqual(promotion.result(timeout=10)['status'],'PROMOTED')
+                self.assertEqual(ingress.result(timeout=10)['status'],'ENQUEUED')
+            self.assertEqual(self.sql('SELECT raw,signature FROM nexus_v7_test.v8_session_inbox WHERE event_digest=%s',
+                                      (event['event_digest'],)),[(raw,sig)])
+            self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_intake_inbox WHERE event_digest=%s',
+                                      (event['event_digest'],)),[(0,)])
+            self.assertEqual(receive()['status'],'ALREADY_ENQUEUED')
+            self.assertEqual(self.store.snapshot(INTAKE),complete)
+            print('V8_HANDOFF promoted=1 session_receipt=1 orphan=0 replay=0')
+
+    def test_promotion_waits_for_pending_scoped_input_instead_of_abandoning_it(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ,{'NEXUS_V8_MULTI_PATIENT':'YES'}):
+            complete=self.complete()
+            at=self.now()
+            raw,sig,event=self.signed(dict(id='wamid.handoff.before',timestamp=str(int(at.timestamp())),
+                **{'from':PATIENT},type='text',text={'body':'horarios'}),at)
+            self.assertEqual(self.store.enqueue_raw(INTAKE,raw=raw,signature=sig,event_digest=event['event_digest'])['status'],'ENQUEUED')
+            result=self.store.promote_once(INTAKE,verify=lambda *_:self.fail('must not promote with pending bytes'))
+            self.assertEqual(result['status'],'WAIT_PENDING_INPUTS')
+            self.assertEqual(self.store.pending_inputs(INTAKE)[0]['raw'],raw)
+            self.assertEqual(self.sql('SELECT count(*) FROM nexus_v7_test.v8_session_sessions'),[(0,)])
+            state,label=apply_input(complete,self.store.pending_inputs(INTAKE)[0],
+                self.store.list_messages(INTAKE,with_presentation=True),app_secret=SECRET,digest_key=KEY,now=self.now())
+            self.assertEqual(self.store.commit_state(INTAKE,expected_revision=complete['revision'],state=state,
+                event_ref='input:'+event['event_digest'],event_kind=label,inbox_event_digest=event['event_digest'])['status'],'COMMITTED')
+            self.assertEqual(self.store.promote_once(INTAKE,verify=self.verify_complete)['status'],'PROMOTED')
+            print('V8_HANDOFF pending=preserved consumed=1 promoted=1')
+
+
 if __name__ == '__main__':
     unittest.main()
