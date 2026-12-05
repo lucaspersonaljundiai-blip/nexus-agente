@@ -39,9 +39,22 @@ def validate_calendar_id(calendar_id: str) -> str:
 
 def prepare_private_dir(base: str | Path = DEFAULT_PRIVATE_DIR) -> Path:
     path = Path(base).expanduser().resolve()
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
     try:
-        os.chmod(path, 0o700)
+        if os.name == "posix":
+            fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                info = os.fstat(fd)
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
+                    raise PermissionError("Private directory owner mismatch")
+                os.fchmod(fd, stat.S_IRWXU)
+                if stat.S_IMODE(os.fstat(fd).st_mode) != stat.S_IRWXU:
+                    raise PermissionError("Private directory permission mismatch")
+            finally:
+                os.close(fd)
+        else:
+            # Preserve the existing non-POSIX behavior; ACL review is separate.
+            os.chmod(path, stat.S_IRWXU)
     except OSError as exc:
         raise ScheduleError("Nao foi possivel proteger a pasta de credenciais.") from exc
     return path

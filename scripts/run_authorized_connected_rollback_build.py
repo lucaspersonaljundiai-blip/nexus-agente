@@ -55,13 +55,23 @@ def main():
             print('CONNECTED_ROLLBACK_CLIENT '+json.dumps({'status':'VERIFIED_PG18_CLIENT_READY','packages_sha256_verified':29}),flush=True)
             child={'PATH':str(prefix/'bin')+os.pathsep+os.environ.get('PATH',os.defpath),'LANG':'C.UTF-8',
               'RENDER_SERVICE_ID':SERVICE,'PILOT_DATABASE_ADMIN_DSN':os.environ['PILOT_DATABASE_ADMIN_DSN']}
-            diagnostic=sys.argv[1:] == ['--inspect-client-transport-only']
-            stage='read_only_client_probe' if diagnostic else 'authorized_rehearsal_once'
-            script='inspect_connected_psql_transport.py' if diagnostic else 'rehearse_connected_test_acl_rollback.py'
-            if sys.argv[1:] == ['--owner-authorized-empty-private-structure']:
-                script='install_empty_private_test_structure.py'
+            # The original invocation is authorized above; forward only fixed
+            # command arguments selected by the three supported modes.
+            if sys.argv[1:] == ['--inspect-client-transport-only']:
+                stage='read_only_client_probe'
+                script='inspect_connected_psql_transport.py'
+                flag='--inspect-client-transport-only'
+            elif sys.argv[1:] == ['--owner-authorized-empty-private-structure']:
                 stage='owner_authorized_empty_private_structure'
-            result=subprocess.run([sys.executable,'-I',str(ROOT/'scripts'/script),sys.argv[1]],env=child,timeout=60)
+                script='install_empty_private_test_structure.py'
+                flag='--owner-authorized-empty-private-structure'
+            elif sys.argv[1:] == [FLAG]:
+                stage='authorized_rehearsal_once'
+                script='rehearse_connected_test_acl_rollback.py'
+                flag=FLAG
+            else:
+                raise PermissionError()
+            result=subprocess.run([sys.executable,'-I',str(ROOT/'scripts'/script),flag],env=child,timeout=60)
             return result.returncode
     except Exception:
         print('CONNECTED_ROLLBACK_PREPARATION '+json.dumps({'status':'NOT_VERIFIED_NO_RETRY','stage':stage,'provider_called':False,'retry_allowed':False}),flush=True)

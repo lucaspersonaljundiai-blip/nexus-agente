@@ -4,19 +4,22 @@ Never connects to a DB. Existing booking/operation constraints are preserved.
 The reviewed source bodies are combined; the result still ends in ROLLBACK.
 """
 import argparse
-import hashlib
 from pathlib import Path
 import re
+from change_schema_source_pins import PINS, verified_bytes
 
 CANCEL_BLOB='bc3e62c20d39f67f72dc222ed50f81c701f9afb0'
 MOVE_BLOB='47aa15fbc46f11af4537635167ee0233f2dce97c'
 
 
 def read_verified(path, expected):
-    data=path.read_bytes()
-    if hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()!=expected:
-        raise ValueError('Reviewed source blob mismatch')
-    return data.decode()
+    # Keep the historical interface: the expected Git identity must be pinned,
+    # but the actual raw bytes are now verified using SHA-256.
+    root = path.parent.parent.parent
+    relative = path.relative_to(root).as_posix()
+    if relative not in PINS or PINS[relative][0] != expected:
+        raise ValueError('Unreviewed source identity')
+    return verified_bytes(root, relative).decode()
 
 
 def build(root):

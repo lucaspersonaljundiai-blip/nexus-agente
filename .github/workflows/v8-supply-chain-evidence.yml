@@ -1,7 +1,7 @@
 name: V8 supply chain and secret evidence
 on:
   push:
-    branches: [review/v8-supply-chain-evidence-20261204, fix/v8-secret-scan-classification-20261204]
+    branches: [review/v8-supply-chain-evidence-20261204, fix/v8-secret-scan-classification-20261204, fix/v8-semgrep-failclosed-report-20261204]
   pull_request:
     branches: [main, work/v8-stabilization-20261119, review/v8-production-readiness-20261204]
 permissions:
@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
       - name: Resolve in a clean Linux Python 3.12 environment
@@ -30,7 +30,7 @@ jobs:
           python -m pip_audit --strict --require-hashes -r evidence/runtime-linux-py312.lock --format json --output evidence/locked-runtime-audit.json
       - name: Preserve candidate lock and vulnerability report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: v8-runtime-lock-review
           path: evidence/
@@ -39,11 +39,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: '1.24.x'
           cache: false
@@ -101,6 +101,20 @@ jobs:
           if blocked:
               raise SystemExit("SECRET_SCAN_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
+      - name: Read-only global lookup of remaining historical findings
+        if: always()
+        run: python3 scripts/ci/gitleaks_global_lookup.py "$RUNNER_TEMP/gitleaks-history.json"
+      - name: Seal gitleaks audit metadata for private review
+        if: always()
+        run: python3 scripts/ci/export_private_security_metadata.py gitleaks
+      - name: Preserve encrypted gitleaks metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nexus-gitleaks-audit-encrypted
+          path: ${{ runner.temp }}/nexus-gitleaks-audit.der
+          if-no-files-found: error
+          retention-days: 3
       - name: Remove temporary private scanner output
         if: always()
         run: rm -f "$RUNNER_TEMP/gitleaks-history.json" "$RUNNER_TEMP/gitleaks-current.json" "$RUNNER_TEMP/gitleaks-history-log" "$RUNNER_TEMP/gitleaks-current-log"
@@ -108,30 +122,176 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
-      - name: Install separate static scanner
-        run: python -m pip install 'semgrep==1.128.0'
-      - name: Run local analysis with telemetry disabled
+      - name: Verify disposable PostgreSQL subprocess security boundary
+        run: python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py -v
+      - name: Verify SHA-256 pins and immutable historical review bytes
+        shell: bash
         run: |
-          semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$RUNNER_TEMP/semgrep-private.json" . >"$RUNNER_TEMP/semgrep-log" 2>&1
+          python -m unittest discover -s tests -p test_change_schema_sha256_pins.py -v
+          reviewed="$(mktemp -d "$RUNNER_TEMP/nexus-reviewed-source.XXXXXX")"
+          trap 'rm -rf "$reviewed"' EXIT
+          git fetch --no-tags --depth=1 origin c6f62460b74880c54cea356b0260f12434167c21
+          git archive c6f62460b74880c54cea356b0260f12434167c21 nexus_integrado/nexus_adaptacao nexus_integrado/sql sql | tar -x -C "$reviewed"
+          PYTHONPATH=scripts python - "$reviewed" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from change_schema_source_pins import verify_manifest
+          manifest = json.loads(Path("docs/evidence/change-migration-source-manifest-20261114.json").read_text())
+          verify_manifest(Path(sys.argv[1]), manifest)
+          print("Verified original SHA-256 source inventory:", len(manifest["files"]))
+          PY
+      - name: Install separate static scanner
+        # Semgrep 1.128's OpenTelemetry dependency still imports pkg_resources.
+        run: python -m pip install 'semgrep==1.128.0' 'setuptools==80.9.0'
+      - name: Check scanner CLI and local engine independently of registry
+        shell: bash
+        run: |
+          probe="$(mktemp -d "$RUNNER_TEMP/semgrep-probe.XXXXXX")"
+          trap 'rm -rf "$probe"' EXIT
+          printf '%s\n' 'print("nexus_scanner_probe")' >"$probe/probe.py"
+          cat >"$probe/probe.yml" <<'YAML'
+          rules:
+            - id: nexus-scanner-probe
+              pattern: print("nexus_scanner_probe")
+              message: local probe
+              languages: [python]
+              severity: WARNING
+          YAML
+          set +e
+          semgrep scan --version --metrics=off --disable-version-check >"$probe/version" 2>&1
+          version_status=$?
+          semgrep scan --help >"$probe/help" 2>&1
+          help_status=$?
+          semgrep scan --config="$probe/probe.yml" --metrics=off --disable-version-check --json --output="$probe/report.json" "$probe/probe.py" >"$probe/log" 2>&1
+          engine_status=$?
+          set -e
+          python - "$probe" "$version_status" "$help_status" "$engine_status" <<'PY'
+          import json, pathlib, re, sys
+          directory = pathlib.Path(sys.argv[1])
+          version, help_status, engine = map(int, sys.argv[2:])
+          print("Semgrep preflight exits:", {"version": version, "help": help_status, "local_engine": engine})
+          report = directory / "report.json"
+          valid = False
+          if report.is_file():
+              try:
+                  payload = json.loads(report.read_text())
+                  valid = len(payload.get("results", [])) == 1 and not payload.get("errors")
+              except (OSError, ValueError, TypeError):
+                  pass
+          print("Local engine fixture detected:", valid)
+          # Only fixed labels are public; no scanner output or arbitrary exception text.
+          raw = "\n".join((directory / name).read_text(errors="replace") for name in ("version", "help", "log"))
+          known = {
+              "import_failure": r"ModuleNotFoundError|ImportError",
+              "missing_library": r"cannot open shared object file|library not loaded",
+              "unsupported_option": r"no such option|unknown option|unrecognized arguments",
+              "permission": r"PermissionError|Permission denied",
+              "runtime_exception": r"Traceback \(most recent call last\)|Fatal Python error",
+          }
+          print("Local preflight diagnostic:", [k for k, pattern in known.items() if re.search(pattern, raw, re.I)])
+          if version or help_status or engine or not valid:
+              raise SystemExit("SEMGREP_LOCAL_PREFLIGHT_FAILED")
+          PY
+      - name: Run local analysis with telemetry disabled
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/semgrep-private.json"
+          log="$RUNNER_TEMP/semgrep-log"
+          status_file="$RUNNER_TEMP/semgrep-status"
+          # Preserve the original scan scope and both rule packs.
+          # Capture exit status so the sanitized reporting step always runs.
+          set +e
+          semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$report" . >"$log" 2>&1
+          status=$?
+          set -e
+          # Retry only a missing-report failure with a recognizable transient
+          # transport error. Findings and invalid rules are never retried away.
+          if [ "$status" -ne 0 ] && [ ! -s "$report" ] && grep -Eiq 'timed out|timeout|temporary failure|connection reset|connection refused|429 Too Many|502 Bad Gateway|503 Service Unavailable|504 Gateway' "$log"; then
+            sleep 5
+            set +e
+            semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$report" . >"$log" 2>&1
+            status=$?
+            set -e
+          fi
+          printf '%s\n' "$status" >"$status_file"
       - name: Report sanitized counts and gate errors
+        if: always()
         run: |
           python - <<'PY'
-          import json, pathlib, os, collections
-          report = pathlib.Path(os.environ["RUNNER_TEMP"]) / "semgrep-private.json"
-          with report.open() as f:
-              result = json.load(f)
+          import collections, json, os, pathlib, re
+
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          status_file = temp / "semgrep-status"
+          if not status_file.is_file():
+              raise SystemExit("SEMGREP_NOT_EXECUTED")
+          status = int(status_file.read_text())
+          print("Semgrep exit status:", status)
+          report = temp / "semgrep-private.json"
+          if not report.is_file() or not report.stat().st_size:
+              log = temp / "semgrep-log"
+              raw = log.read_text(errors="replace") if log.is_file() else ""
+              # Never echo scanner output, snippets, paths or arbitrary error text.
+              categories = {
+                  "transport": r"timed out|timeout|connection reset|connection refused|temporary failure|502 Bad Gateway|503 Service Unavailable|504 Gateway",
+                  "registry_access": r"401 Unauthorized|403 Forbidden|429 Too Many|certificate verify failed|SSL error",
+                  "cli_options": r"no such option|unrecognized arguments|unknown option|invalid value for",
+                  "rules_config": r"invalid configuration|invalid rule|failed to download|error while loading|invalid yaml|could not find config",
+                  "resource": r"out of memory|no space left|killed",
+              }
+              matches = [name for name, pattern in categories.items() if re.search(pattern, raw, re.I)]
+              print("Sanitized diagnostic categories:", matches or ["unclassified"])
+              raise SystemExit("SEMGREP_MISSING_REPORT")
+          try:
+              result = json.loads(report.read_text(encoding="utf-8"))
+          except (OSError, ValueError):
+              raise SystemExit("SEMGREP_INVALID_REPORT")
+          if not isinstance(result, dict):
+              raise SystemExit("SEMGREP_INVALID_REPORT")
           findings = result.get("results")
-          assert isinstance(findings, list), "Missing scan results"
-          print("Findings by severity:", dict(collections.Counter(x.get("extra", {}).get("severity", "UNKNOWN") for x in findings)))
-          assert not result.get("errors"), "Scan contains errors"
-          assert not any(x.get("extra", {}).get("severity") == "ERROR" for x in findings), "High priority review required"
+          errors = result.get("errors")
+          if not isinstance(findings, list) or not isinstance(errors, list):
+              raise SystemExit("SEMGREP_INCOMPLETE_REPORT")
+          counts = collections.Counter()
+          rule_counts = collections.Counter()
+          for item in findings:
+              if not isinstance(item, dict) or not isinstance(item.get("extra"), dict):
+                  raise SystemExit("SEMGREP_INVALID_FINDING")
+              sev = item["extra"].get("severity")
+              sev = sev if sev in ("ERROR", "WARNING", "INFO", "INVENTORY", "EXPERIMENT") else "UNKNOWN"
+              counts[sev] += 1
+              # Rule identifiers are metadata from the configured registry packs.
+              # Never print filenames, positions, snippets, messages or metavariables.
+              rule = item.get("check_id")
+              if not isinstance(rule, str) or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,200}", rule):
+                  rule = "UNKNOWN_RULE"
+              rule_counts[(sev, rule)] += 1
+          print("Findings by severity:", dict(counts))
+          print("Findings by severity and rule:", [
+              {"severity": sev, "rule": rule, "count": n}
+              for (sev, rule), n in sorted(rule_counts.items())
+          ])
+          print("Scanner errors:", len(errors))
+          if status != 0 or errors or counts["ERROR"] or counts["UNKNOWN"]:
+              raise SystemExit("SEMGREP_REVIEW_REQUIRED_OR_INCOMPLETE")
           PY
+      - name: Seal semgrep audit metadata for private review
+        if: always()
+        run: python3 scripts/ci/export_private_security_metadata.py semgrep
+      - name: Preserve encrypted semgrep metadata only
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nexus-semgrep-audit-encrypted
+          path: ${{ runner.temp }}/nexus-semgrep-audit.der
+          if-no-files-found: error
+          retention-days: 3
       - name: Remove raw scanner output
         if: always()
-        run: rm -f "$RUNNER_TEMP/semgrep-private.json" "$RUNNER_TEMP/semgrep-log"
+        run: rm -f "$RUNNER_TEMP/semgrep-private.json" "$RUNNER_TEMP/semgrep-log" "$RUNNER_TEMP/semgrep-status"

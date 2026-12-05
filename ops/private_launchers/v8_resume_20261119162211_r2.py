@@ -232,9 +232,11 @@ def normalize_new_directory():
     try:
         meta = os.fstat(fd)
         require(stat.S_ISDIR(meta.st_mode) and meta.st_uid == os.getuid() == os.geteuid()
-                and stat.S_IMODE(meta.st_mode) in (0o700, 0o2700),
+                and stat.S_IMODE(meta.st_mode) in (stat.S_IRWXU, stat.S_IRWXU | stat.S_ISGID),
                 'V8_NEW_DIRECTORY_NORMALIZATION_DENIED')
-        os.fchmod(fd, 0o700)
+        os.fchmod(fd, stat.S_IRWXU)
+        require(stat.S_IMODE(os.fstat(fd).st_mode) == stat.S_IRWXU,
+                'V8_NEW_DIRECTORY_NORMALIZATION_UNVERIFIED')
         os.fsync(fd)
     finally:
         os.close(fd)

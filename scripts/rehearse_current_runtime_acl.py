@@ -9,6 +9,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -113,8 +114,55 @@ def child(supplement, proposal=None):
     print('CURRENT_ACL_REHEARSAL_RESULT '+json.dumps({'tests':result.testsRun,'failures':len(result.failures),'errors':len(result.errors),'skips':len(result.skipped),'supplement':supplement,'connected_database_changed':False}), flush=True)
     return 0 if result.wasSuccessful() else 1
 
+PG_PROGRAMS = ('postgres', 'initdb', 'pg_ctl', 'createdb')
+
+
+def verified_pg_programs(directory):
+    """Accept only operator-selected, non-shared-writable PostgreSQL binaries."""
+    directory = directory.resolve(strict=True)
+    trusted_owners = {0, os.geteuid()}
+    for parent in (directory, *directory.parents):
+        meta = parent.stat()
+        shared_write = bool(meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH))
+        # A root-owned sticky ancestor (e.g. /tmp) protects entries owned by
+        # the operator. Never permit shared writes in the binary directory.
+        sticky_ancestor = (parent != directory and meta.st_uid == 0
+                           and bool(meta.st_mode & stat.S_ISVTX))
+        if (not stat.S_ISDIR(meta.st_mode) or meta.st_uid not in trusted_owners
+                or (shared_write and not sticky_ancestor)):
+            raise PermissionError('Untrusted PostgreSQL binary directory')
+    programs = {}
+    for name in PG_PROGRAMS:
+        executable = directory / name
+        meta = executable.lstat()
+        if (not stat.S_ISREG(meta.st_mode) or meta.st_uid not in trusted_owners
+                or meta.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+                or not os.access(executable, os.X_OK)):
+            raise PermissionError('Untrusted PostgreSQL executable')
+        programs[name] = str(executable)
+    return programs
+
+
+def disposable_child_environment(programs, directory, version):
+    """Build an allowlisted child environment, never inherit ambient secrets."""
+    if version not in ('16.15', '18.7'):
+        raise PermissionError('Unreviewed disposable PostgreSQL version')
+    directory = directory.resolve(strict=True)
+    meta = directory.stat()
+    if (not stat.S_ISDIR(meta.st_mode) or meta.st_uid != os.geteuid()
+            or stat.S_IMODE(meta.st_mode) != stat.S_IRWXU):
+        raise PermissionError('Private disposable working directory required')
+    return {
+        'PATH': str(Path(programs['postgres']).parent) + os.pathsep + os.defpath,
+        'HOME': str(directory),
+        'LANG': 'C.UTF-8',
+        'NEXUS_ALLOW_DISPOSABLE_PG': 'fictitious-local-service-only',
+        'NEXUS_DISPOSABLE_PG_VERSION': version,
+    }
+
+
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument('--pg-bin', type=Path)
     parser.add_argument('--postgres-version', choices=('16.15','18.7'), default='16.15')
     parser.add_argument('--supplement', type=Path)
@@ -190,66 +238,81 @@ def main():
         return child(supplement, args.proposal)
     if args.pg_bin is None:
         parser.error('--pg-bin is required')
-    pg = args.pg_bin.resolve()
-    env = {'PATH':str(pg)+os.pathsep+os.defpath,'HOME':os.environ.get('HOME','/tmp'),'LANG':'C.UTF-8','NEXUS_ALLOW_DISPOSABLE_PG':'fictitious-local-service-only','NEXUS_DISPOSABLE_PG_VERSION':args.postgres_version}
-    version = subprocess.check_output([str(pg/'postgres'),'--version'],env=env,text=True,timeout=10).strip()
-    if version != 'postgres (PostgreSQL) '+args.postgres_version:
-        raise PermissionError('Exact selected disposable PostgreSQL version required')
+    if os.geteuid() == 0:
+        raise PermissionError('Disposable PostgreSQL must run without root privileges')
+    programs = verified_pg_programs(args.pg_bin)
     with tempfile.TemporaryDirectory(prefix='nexus-acl-disposable-') as name:
         directory = Path(name)
+        env = disposable_child_environment(programs, directory, args.postgres_version)
+        # Fix argv[0] to the selected tool name and bind the actual executable
+        # to its separately verified absolute path. No PATH fallback at exec.
+        version = subprocess.check_output(['postgres','--version'],
+                                          executable=programs['postgres'],env=env,text=True,timeout=10).strip()
+        if version != 'postgres (PostgreSQL) '+args.postgres_version:
+            raise PermissionError('Exact selected disposable PostgreSQL version required')
         password = directory/'password'
         password.write_text('fixture-local-only\n')
         password.chmod(0o600)
         data = directory/'data'
-        subprocess.run([str(pg/'initdb'),'-D',str(data),'-U','agent','--auth=scram-sha-256','--pwfile='+str(password)],env=env,check=True,capture_output=True,timeout=40)
+        subprocess.run(['initdb','-D',str(data),'-U','agent','--auth=scram-sha-256','--pwfile='+str(password)],executable=programs['initdb'],env=env,check=True,capture_output=True,timeout=40)
         try:
-            subprocess.run([str(pg/'pg_ctl'),'-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],env=env,check=True,timeout=30)
-            subprocess.run([str(pg/'createdb'),'-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
-            command = [sys.executable,str(Path(__file__).resolve()),'--child']
+            subprocess.run(['pg_ctl','-D',str(data),'-l',str(directory/'postgres.log'),'-o',"-h 127.0.0.1 -p 55449 -k '' -c max_connections=20 -c shared_buffers=32MB",'-w','start'],executable=programs['pg_ctl'],env=env,check=True,timeout=30)
+            subprocess.run(['createdb','-h','127.0.0.1','-p','55449','-U','agent','nexus_test'],executable=programs['createdb'],env=dict(env,PGPASSWORD='fixture-local-only'),check=True,timeout=15)
+            options = []
             if args.supplement:
-                command += ['--supplement',str(args.supplement.resolve())]
+                options += ['--supplement='+str(args.supplement.resolve(strict=True))]
             if args.proposal:
-                command += ['--proposal',str(args.proposal.resolve())]
+                options += ['--proposal='+str(args.proposal.resolve(strict=True))]
             if args.private_structure:
-                command += ['--private-structure']
+                options += ['--private-structure']
             if args.connected_rehearsal_bundle:
-                command += ['--connected-rehearsal-bundle']
+                options += ['--connected-rehearsal-bundle']
             if args.real_test_acl:
-                command += ['--real-test-acl']
+                options += ['--real-test-acl']
             if args.config_approver_structure:
-                command += ['--config-approver-structure']
+                options += ['--config-approver-structure']
             if args.config_approver_activation:
-                command += ['--config-approver-activation']
+                options += ['--config-approver-activation']
             if args.config_approver_renewal:
-                command += ['--config-approver-renewal']
+                options += ['--config-approver-renewal']
             if args.write_scope_renewal:
-                command += ['--write-scope-renewal']
+                options += ['--write-scope-renewal']
             if args.write_scope_integrated:
-                command += ['--write-scope-integrated']
+                options += ['--write-scope-integrated']
             if args.write_scope_reconciliation:
-                command += ['--write-scope-reconciliation']
+                options += ['--write-scope-reconciliation']
             if args.current_test_pair_refresh:
-                command += ['--current-test-pair-refresh']
+                options += ['--current-test-pair-refresh']
             if args.current_test_finite_custody:
-                command += ['--current-test-finite-custody']
+                options += ['--current-test-finite-custody']
             if args.current_test_media:
-                command += ['--current-test-media']
+                options += ['--current-test-media']
             if args.existing_write_refresh:
-                command += ['--existing-write-refresh']
+                options += ['--existing-write-refresh']
             if args.solo_consent:
-                command += ['--solo-consent']
+                options += ['--solo-consent']
             if args.short_custody_structure:
-                command += ['--short-custody-structure']
+                options += ['--short-custody-structure']
             if args.short_gate_process:
-                command += ['--short-gate-process']
-            result = subprocess.run(command,env=env,timeout=180)
+                options += ['--short-gate-process']
+            # Use the current interpreter, not a command selected by CLI inputs.
+            # Keep the interpreter's environment private and preserve virtualenv
+            # discovery by giving argv[0] a fixed, trusted Python name.
+            python = Path(sys.executable)
+            if not python.is_absolute() or not python.is_file():
+                raise PermissionError('Absolute Python interpreter required')
+            if not (python.parent / 'python').exists() or not (python.parent / 'python').samefile(python):
+                raise PermissionError('Expected current interpreter alias')
+            child_env = dict(env, PATH=str(python.parent)+os.pathsep+env['PATH'])
+            result = subprocess.run(['python',str(Path(__file__).resolve()),'--child',*options],
+                                    executable=str(python),env=child_env,timeout=180)
             if result.returncode:
                 for line in (directory/'postgres.log').read_text().splitlines():
                     if 'ERROR:' in line and 'permission denied' in line:
                         print('DISPOSABLE_PERMISSION_ERROR '+line.split('ERROR:',1)[1].strip(), flush=True)
         finally:
             if (data/'postmaster.pid').exists():
-                subprocess.run([str(pg/'pg_ctl'),'-D',str(data),'-m','fast','-w','stop'],env=env,check=True,timeout=30)
+                subprocess.run(['pg_ctl','-D',str(data),'-m','fast','-w','stop'],executable=programs['pg_ctl'],env=env,check=True,timeout=30)
         print('DISPOSABLE_CLUSTER_STOPPED_AND_REMOVED_ON_EXIT', flush=True)
     return result.returncode
 
