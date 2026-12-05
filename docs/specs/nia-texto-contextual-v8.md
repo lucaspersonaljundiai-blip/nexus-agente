@@ -69,7 +69,7 @@ ganhe poder de confirmar respostas, mudar modo ou reservar horário.
 - [x] Evento antigo `TEXT_CONTEXT` reproduz com a regra antiga (`test_legacy_context_event_can_still_be_reduced_with_its_original_rules`).
 - [x] Assinatura inválida, replay antigo e áudio mantêm o comportamento anterior (`test_bad_signature_legacy_replay_and_audio_preserve_old_behavior`).
 - [x] Store recusa contexto que muda resposta ou aponta outro evento (`test_store_denies_context_with_answer_change_or_unrelated_evidence`).
-- [ ] Ensaio 4a com entrada real e Postgres com só os grants de produção.
+- [~] Ensaio 4a com entrada real e Postgres com só os grants de produção — feito em 05/12, mecânica PASS, mas **achado bloqueante** (ver "Ensaio 4a").
 - [ ] Revisão independente 4b.
 - [ ] Reteste no WhatsApp com o titular (só com autorização do Lucas, janela nova).
 
@@ -79,6 +79,40 @@ ganhe poder de confirmar respostas, mudar modo ou reservar horário.
 - Suíte `-k v8` sem nova falha em relação à base.
 - Ensaio 4a: gunicorn real + Postgres local com papel de runtime só com os grants de `migrations/`,
   webhooks assinados de números fictícios novos com texto livre durante a etapa de exames.
+
+## Ensaio 4a (05/12/2026, SHA fe966be, ambiente local descartável)
+Montagem: Postgres 16 local com TLS e SCRAM; dono `nexus_inbox_teste` **sem superusuário** aplicou
+as mesmas migrações do CI + `review/nexus-v6-write-isolation/SCHEMA_REVIEW_ONLY.sql`; receptor real
+(`gunicorn scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads) conectado como `nexus_v6_runtime`
+(LOGIN, NOINHERIT, só os grants das migrações, aprovado por `connect_v6_write`); worker com
+`owner_connection` real, `UnroutedDrain` + `MultiWorker` + `FreshIntakeCoordinator`. Envio Meta e
+Agenda substituídos por falsos (sem rede). Três números fictícios. O processo do worker
+(`scripts.v8_session_worker`) não foi iniciado inteiro: ele exige credenciais Meta/Google.
+
+Resultados:
+- PASS receptor: 200 para webhooks assinados; 403 para assinatura falsa (estado não mudou);
+  papel de runtime **não** consegue `UPDATE` em `v8_intake_states` (InsufficientPrivilege).
+- PASS mecânica V2 modo texto (atendimento preparado em V2 direto no store): `Eu gosto de manhã`
+  → `preference/manha`; `Não posso ir pela manhã` → `clarify` e período apagado; pergunta de valor
+  → `question`; pedir atendente → `human`; `blz` → `resume`. Em todos: etapa e respostas iguais,
+  mensagem nova com o prefixo certo, evento `TEXT_CONTEXT_V2`. Durante a confirmação de exames
+  (o caso do teste de 04/12) o prefixo veio antes da mesma pergunta e o botão continuou exigido.
+  Botão zera `reply` e mantém `period`. Texto livre não aparece no estado gravado. Nenhuma mensagem
+  foi para o número do profissional nem para outro paciente.
+- PASS replay: com o questionário completo, `verify_intake_evidence` aceita os 6 eventos
+  `TEXT_CONTEXT_V2` (desligando só a checagem do áudio de abertura, que o ensaio não tinha) e
+  recusa um evento de contexto adulterado.
+- **ACHADO 1 (bloqueante para o objetivo do #357):** no modo multipaciente, `V8MultiIngress._open_intake`
+  abre o atendimento com `protocol_version=1` (padrão de `prepare_once`), e o V2 só é preparado com
+  `NEXUS_V8_INTAKE_MODE_ENABLED=YES` (que deve ficar desligado) e exige o coordenador de mídia/áudio.
+  Resultado medido: paciente V1 que escreve `Eu gosto de manhã` no meio do questionário recebe
+  **zero mensagens** (evento `INPUT_QUERY`, estado igual). Ou seja, com a configuração permitida
+  hoje, este PR não muda nada do que o paciente vê.
+- **ACHADO 2 (já existia, fora deste PR):** primeira mensagem `Oi, quero agendar` (não é saudação
+  exata) abre o atendimento, mas fica em `WAIT_USER` com **zero mensagens** (`INPUT_QUERY`).
+  Só `Oi`, `Olá`, `agendar` etc. exatos iniciam o questionário.
+- Decisão necessária do Lucas: estender o texto contextual ao questionário V1 (e responder à
+  primeira mensagem não exata), ou manter este PR só para V2 e abrir outro item.
 
 ## Plano de rollback
 Redeploy do SHA anterior. Antes disso, conferir (somente leitura) se há intakes com a chave
