@@ -132,9 +132,18 @@ def _log(code):
         pass
 
 
+def _limited(start):
+    data = b'NOT_COMMITTED'
+    start('503 Service Unavailable', [('Content-Type','text/plain; charset=ascii'),
+        ('Content-Length',str(len(data))), ('Cache-Control','no-store'), ('Retry-After','60')])
+    return [data]
+
+
 class V8SessionApplication:
-    def __init__(self, *, factory, enabled=False, verify_token=None):
+    def __init__(self, *, factory, enabled=False, verify_token=None, guard=None):
         self.factory, self.enabled = factory, enabled is True
+        # Default-off abuse guard (spec #350). None keeps the legacy path exactly.
+        self.guard = guard
         # The original GET verification parser remains the only challenge path.
         self.verify = V7QuestionnaireApplication(ingress_factory=lambda: None,
             host=HOST, enabled=self.enabled, verify_token=verify_token)
@@ -158,7 +167,7 @@ class V8SessionApplication:
                 raise ValueError()
             length, signature = environ.get('CONTENT_LENGTH', ''), environ.get('HTTP_X_HUB_SIGNATURE_256', '')
             if re.fullmatch(r'[0-9]{1,18}',length) and int(length)>32768:
-                _log('V8_INGRESS_PAYLOAD_TOO_LARGE')
+                self._deny('V8_INGRESS_PAYLOAD_TOO_LARGE')
                 return response(start,'413 Payload Too Large','PAYLOAD_TOO_LARGE')
             if (not re.fullmatch(r'[0-9]{1,5}', length) or not 1 <= int(length) <= 32768
                     or not re.fullmatch(r'sha256=[0-9a-f]{64}', signature)):
@@ -167,8 +176,23 @@ class V8SessionApplication:
             if type(raw) is not bytes or len(raw) != int(length):
                 raise ValueError()
         except Exception:
-            _log('V8_INGRESS_DENIED_FORMAT')
+            self._deny('V8_INGRESS_DENIED_FORMAT')
             return response(start, '403 Forbidden', 'DENIED')
+        guard = self.guard
+        if guard is not None:
+            # G1: authenticate the original bytes before any store or database.
+            if not guard.signature_valid(raw, signature):
+                self._deny('V8_INGRESS_DENIED_AUTH')
+                return response(start, '403 Forbidden', 'DENIED')
+            # G3: identical signed bytes already durably committed by this process.
+            if guard.already_committed(raw):
+                _log('V8_INGRESS_REPLAY_CACHED')
+                return response(start, '200 OK', 'EVENT_COMMITTED')
+            # G4: nothing is written; the provider retries after Retry-After.
+            limited = guard.admit(raw)
+            if limited is not None:
+                _log('V8_INGRESS_RATE_LIMITED_' + limited)
+                return _limited(start)
         try:
             ingress = self.factory()
             from .v8_multi_ingress import V8MultiIngress
@@ -187,8 +211,17 @@ class V8SessionApplication:
         if result not in ('ENQUEUED', 'ALREADY_ENQUEUED'):
             _log('V8_INGRESS_NOT_COMMITTED_' + re.sub(r'[^A-Z0-9_]', '', str(result).upper())[:40])
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')
+        if guard is not None:
+            guard.remember_committed(raw)
         _log('V8_INGRESS_COMMITTED')
         return response(start, '200 OK', 'EVENT_COMMITTED')
+
+    def _deny(self, code):
+        if self.guard is None:
+            _log(code)
+            return
+        for line in self.guard.rejection_log_lines(code):
+            _log(line)
 
 
 def build_session_ingress(env):
@@ -223,5 +256,11 @@ def build_session_ingress(env):
 def build_session_application(env):
     enabled = (env.get('RENDER_SERVICE_ID') == RECEIVER
                and env.get('NEXUS_V8_SESSION_INGRESS_ENABLED') == 'YES')
+    guard = None
+    if enabled and env.get('NEXUS_V8_INGRESS_GUARD_ENABLED') == 'YES':
+        from .v8_ingress_guard import build_ingress_guard
+        guard = build_ingress_guard(env, app_secret=env['NEXUS_V6_META_APP_SECRET'].encode('ascii'),
+            digest_key=base64.b64decode(env['NEXUS_V6_INGRESS_DIGEST_KEY_B64'], validate=True))
     return V8SessionApplication(factory=lambda: build_session_ingress(dict(env)),
-        enabled=enabled, verify_token=env.get('NEXUS_V6_META_VERIFY_TOKEN') if enabled else None)
+        enabled=enabled, verify_token=env.get('NEXUS_V6_META_VERIFY_TOKEN') if enabled else None,
+        guard=guard)
