@@ -21,8 +21,10 @@ modo texto, falha de acesso à Agenda.
    podemos continuar de onde paramos." O paciente não precisa escrever nada antes.
 4. O aviso entra na mesma mensagem e no mesmo envio durável da oferta (mesmo outbox, mesma chave),
    então não há mensagem extra nem duplicata.
-5. Depois de oferecer, as marcas `calendar_recovery_pending` e `offer_after_calendar_recovery` são
-   apagadas; uma oferta seguinte sai sem o pedido de desculpas.
+5. Na oferta de retomada, `calendar_recovery_pending` é apagada. `offer_after_calendar_recovery`
+   fica no estado `OFFERED` de propósito (a mensagem é refeita a partir do estado ao reenviar/conferir,
+   então precisa continuar igual) e é apagada na próxima oferta; essa oferta seguinte sai sem o
+   pedido de desculpas. (Redação corrigida após o ensaio 4a.)
 6. As respostas do questionário ficam iguais; nada é reservado automaticamente.
 7. Sessão vencida durante a falha termina `EXPIRED`, sem ler a Agenda e sem oferta.
 8. Se o envio da oferta de retomada fica incerto (sem ACK), a sessão vai para `HOLD` (revisão) e
@@ -55,8 +57,36 @@ modo texto, falha de acesso à Agenda.
 - Vermelho antes: com `scripts/` da base (133cef5), os dois testes de comportamento falham; os dois
   de segurança (C7, C8) já passavam na base, como esperado para regressões de proteção.
 - CI: passo novo em `.github/workflows/v8-infrastructure-concurrency.yml` roda os três módulos.
-- Ensaio 4a (Postgres local só com grants de produção): pendente.
+- Ensaio 4a (Postgres local só com grants de produção): feito em 05/12, PASS (ver abaixo).
 - Revisão independente 4b: pendente (pacote Reversa ausente no ambiente do loop).
+
+## Ensaio 4a (05/12/2026, SHA 506dd8b, ambiente local descartável)
+Montagem: Postgres 16 local com SCRAM; dono `nexus_inbox_teste` **sem superusuário** aplicou as
+mesmas 9 migrações do CI; receptor = app WSGI real `V8SessionApplication` + `V8SessionIngress`
+(em processo, sem gunicorn) com `V8SessionStore` conectado como `nexus_v6_runtime` (LOGIN, NOINHERIT,
+só os grants das migrações: SELECT em sessions/outbox, INSERT+SELECT no inbox). Worker =
+`SessionCoordinator` real + `V8SessionStore` no dono, relógio do próprio banco (sem tempo
+adiantado: esperas reais de 61 s entre checagens). Meta e Agenda falsos, sem rede. Fixture
+sintética do `test_v8_session_integration_pg`.
+
+Resultados:
+- PASS receptor: webhook assinado → 200; assinatura falsa → 403 sem mudar a revisão; runtime
+  tentando `UPDATE` em `v8_session_sessions` → `InsufficientPrivilege`.
+- PASS falha da Agenda (`ACCESS_RENEWAL_REQUIRED`): 1 só `resume`; `calendar_recovery_pending=true`
+  gravado no banco; 2 reinícios do worker com a Agenda ainda fora → nenhuma mensagem nova,
+  respostas iguais.
+- Observado (comportamento já existente, não é desta mudança): se o paciente escreve durante a
+  falha, recebe 1 `status`: "Seu pedido está salvo. O acesso à agenda precisa ser restabelecido
+  para continuar." O C2 vale para ticks sem mensagem do paciente.
+- PASS Agenda volta: 1 só oferta, `ACCEPTED` no outbox, com o aviso "Consegui consultar a agenda
+  novamente"; `calendar_recovery_pending` apagada; respostas iguais; nenhuma reserva.
+- PASS reinício depois da oferta: nenhum reenvio. Runtime enxerga o outbox (3 linhas) só por SELECT.
+- Achado de redação: `offer_after_calendar_recovery` continua no estado `OFFERED` (o C5 foi corrigido
+  acima; o teste de unidade já cobria o que importa: oferta seguinte sem desculpas).
+- NÃO TESTADO: processo inteiro `scripts.v8_session_worker` e gunicorn (exigem credenciais
+  Meta/Google reais e o vínculo fixo do solo); modo multipaciente.
+- Fora desta mudança: `test_v8_session_integration_pg::test_image_plans_survive_restart...` falha
+  neste ambiente igual na base `review/v8-consolidated-release-20261204` (não está no CI).
 
 ## Plano de rollback
 Redeploy do SHA anterior. As marcas novas são campos opcionais no JSON de estado; código antigo
