@@ -226,16 +226,10 @@ class SlotWaitlist:
                                 break
                             slot=dict(slot_id=event['original_slot_id'],start=instant(event['starts_at']).isoformat(),
                                       end=instant(event['ends_at']).isoformat())
-                            # Persist attempt before availability or offer transition.
-                            attempt=review.begin(item) if review is not None else None
-                            if review is not None and attempt is None:
-                                break
                             available=self.calendar.availability([slot])
                             if available.get('status')!='AVAILABLE':
                                 return 0
                             if slot not in available.get('slots',[]):
-                                if review is not None:
-                                    review.finish(item,attempt)
                                 break
                             now=self.clock()
                             transition=offer_transition(snapshot,[slot],checked_at=available['checked_at'],now=now)
@@ -244,6 +238,11 @@ class SlotWaitlist:
                             transition['state']['waitlist_change_id']=change_id
                             transition['state']['offer_expires_at']=min(instant(transition['state']['offer_expires_at']),
                                 instant(slot['start'])-timedelta(minutes=5)).isoformat()
+                            # Availability is read-only. Journal the attempt before
+                            # committing the exclusive offer, once it can be made.
+                            attempt=review.begin(item) if review is not None else None
+                            if review is not None and attempt is None:
+                                break
                             result=self.store.commit_transition(sid,expected_revision=snapshot['revision'],
                                 **transition,event_ref=_hash(['slot-freed',change_id]),event_kind='FRESH_OFFER',
                                 release_change_id=change_id)
