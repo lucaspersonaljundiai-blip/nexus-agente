@@ -137,7 +137,7 @@ def _immutable(snapshot):
     return value
 
 
-def _transition(current, state, inbox_event_digest, at):
+def _transition(current, state, inbox_event_digest, at, *, event_kind=None):
     """Require a single fresh answer/review edge, without granting authenticity."""
     _state(state)
     old = current['state']
@@ -150,7 +150,22 @@ def _transition(current, state, inbox_event_digest, at):
     next_stages = ({'MODE'} if version == 2 and old['stage'] == 'WAIT_USER'
                    else {'MOTIVE'} if version == 2 and old['stage'] == 'MODE'
                    else _NEXT.get(old['stage'], set()))
-    _require(state['stage'] in next_stages, 'intake_stage_transition_denied')
+    context_only = event_kind in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2')
+    if context_only:
+        _require(version == 2 and old.get('mode') == 'text'
+            and old['stage'] not in ('WAIT_USER', 'MODE', 'COMPLETE')
+            and state.get('conversation') is not None
+            and state['conversation']['event_digest'] == inbox_event_digest
+            and state['conversation']['reply'] is not None
+            and {k: v for k, v in state.items() if k not in ('conversation', 'last_user_at')}
+                == {k: v for k, v in old.items() if k not in ('conversation', 'last_user_at')},
+            'context_cannot_change_questionnaire')
+    else:
+        _require(state['stage'] in next_stages, 'intake_stage_transition_denied')
+        previous = deepcopy(old.get('conversation'))
+        if previous is not None:
+            previous['reply'] = None
+        _require(state.get('conversation') == previous, 'context_requires_signed_text')
     if version == 2:
         if old['stage'] == 'MODE':
             _require(old['mode'] is None and state['mode'] in ('text', 'audio'),
@@ -166,7 +181,9 @@ def _transition(current, state, inbox_event_digest, at):
              'fresh_user_timestamp_required')
     expected_answers = deepcopy(old['answers'])
     old_stage, stage = old['stage'], state['stage']
-    if old_stage == 'FINAL_REVIEW' and stage == 'MOTIVE':
+    if context_only:
+        pass
+    elif old_stage == 'FINAL_REVIEW' and stage == 'MOTIVE':
         expected_answers = {}
     elif old_stage.startswith('REVIEW_') and stage != old_stage.removeprefix('REVIEW_'):
         field = old_stage.removeprefix('REVIEW_').lower()
@@ -467,7 +484,7 @@ class V8IntakeStore(V8SessionStore):
                 _require(cur.fetchone() == (inbox_event_digest,), 'inbox_evidence_missing')
             if current['revision'] != expected_revision:
                 return {'status': 'CONFLICT', 'intake': current}, False
-            changed = _transition(current, state, inbox_event_digest, self._now(cur))
+            changed = _transition(current, state, inbox_event_digest, self._now(cur), event_kind=event_kind)
             revision = expected_revision + int(changed)
             if changed:
                 cur.execute('UPDATE nexus_v7_test.v8_intake_states SET revision=%s,state_json=%s::jsonb,'

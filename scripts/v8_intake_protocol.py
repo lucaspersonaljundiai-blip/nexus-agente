@@ -19,6 +19,7 @@ import os
 import re
 import unicodedata
 
+from .v8_contextual_text import classify_text, response_prefix, validate_context
 from .v6_intake_sequence import QUESTIONS
 from .v7_conversation import QUESTION_LABELS, REVIEW_LABELS, review_text
 from .v8_session_image import validate_presentation
@@ -107,7 +108,7 @@ def validate_state(state):
     try:
         version = protocol_version(state)
         stages = _V1_STAGES if version == 1 else STAGES
-        if (type(state) is not dict or set(state) != set(initial_state(version))
+        if (type(state) is not dict or set(state) not in (set(initial_state(version)), set(initial_state(version)) | {"conversation"})
                 or type(state["stage"]) is not str or state["stage"] not in stages
                 or type(state["answers"]) is not dict):
             raise ValueError()
@@ -118,6 +119,10 @@ def validate_state(state):
                     raise ValueError()
             elif type(state["mode"]) is not str or state["mode"] not in ("text", "audio"):
                 raise ValueError()
+        if "conversation" in state:
+            if version != 2 or state["mode"] != "text" or stage in ("WAIT_USER", "MODE"):
+                raise ValueError()
+            validate_context(state["conversation"])
         if any(field not in QUESTIONS or type(value) is not str
                or value not in QUESTIONS[field][1] for field, value in answers.items()):
             raise ValueError()
@@ -276,6 +281,8 @@ def build_message(snapshot, *, digest_key, recipient, presentation=None):
         else:
             body = ("Respostas confirmadas. A consulta ainda depende da escolha do horário "
                     "e da aprovação do profissional.")
+        if state.get("conversation") and state["conversation"]["reply"] is not None:
+            body = response_prefix(state["conversation"]) + "\n\n" + body
         if (not 1 <= len(body) <= 1024 or any(ord(c) < 32 and c != "\n" for c in body)
                 or len(specs) > 3 or any(not 1 <= len(title) <= 20 for _, title in specs)):
             raise ValueError()
@@ -526,9 +533,27 @@ def transition(snapshot, event, *, choice=None, now):
         raise PermissionError("V8 intake transition unavailable") from None
 
 
+def transition_context(snapshot, event, text, *, now, negation_v2=True):
+    """Signed free text may update context, never an answer or booking authority."""
+    base = _snapshot(snapshot)
+    state = base["state"]
+    stamp = _event(event, base, now)
+    if (protocol_version(state) != 2 or state.get("mode") != "text"
+            or state["stage"] in ("WAIT_USER", "MODE", "COMPLETE")
+            or event["kind"] not in ("IGNORED", "QUERY", "START")
+            or event.get("token") is not None):
+        raise PermissionError("Contextual text unavailable")
+    state["conversation"] = classify_text(text, previous=state.get("conversation"),
+                                          event_digest=event["event_digest"], negation_v2=negation_v2)
+    state["last_user_at"] = _iso(stamp)
+    return validate_state(state)
+
+
 def _apply_choice(state, event, choice, stamp):
     stage = state["stage"]
     state["last_user_at"] = _iso(stamp)
+    if "conversation" in state:
+        state["conversation"]["reply"] = None
     if stage == "MODE":
         state.update(stage="MOTIVE", mode={"TEXT": "text", "AUDIO": "audio"}[choice])
     elif stage in _QUESTIONS:

@@ -9,9 +9,10 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import json
 
 from .v8_intake_protocol import (audio_enabled, build_message, initial_state, inspect_incoming,
-                                 protocol_version, transition, transition_voice, verify_reply)
+                                 protocol_version, transition, transition_context, transition_voice, verify_reply)
 from .v8_intake_voice_evidence import (
     _prompt, delivered_at, verify_audio_before_prompt, verify_audio_receipt, verify_voice_proof,
 )
@@ -48,7 +49,8 @@ def _reply(event, messages, snapshot, *, digest_key, now):
     return verify_reply(event, matches[0], snapshot, digest_key=digest_key, now=now)
 
 
-def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None):
+def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None,
+                contextual=False, negation_v2=True):
     """Authenticate, reduce and label an envelope; invalid input is a no-op."""
     state = deepcopy(snapshot['state'])
     try:
@@ -65,6 +67,17 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
                 return state, 'VOICE_UNCLEAR'
             state = transition_voice(snapshot, event, choice=proof['choice'], now=now)
             return state, 'VOICE_' + proof['choice']
+        if ((contextual or state.get('conversation') is not None)
+                and protocol_version(state) == 2 and state.get('mode') == 'text'
+                and state['stage'] not in ('WAIT_USER', 'MODE', 'COMPLETE')
+                and event['kind'] in ('IGNORED', 'QUERY', 'START')):
+            # Re-read only the exact authenticated envelope above. Persist bounded
+            # categories, not free text; no choice or action token is manufactured.
+            item = json.loads(bytes(row['raw']))['entry'][0]['changes'][0]['value']['messages'][0]
+            if item.get('type') == 'text':
+                state = transition_context(snapshot, event, item['text']['body'],
+                    now=now, negation_v2=negation_v2)
+                return state, 'TEXT_CONTEXT_V2' if negation_v2 else 'TEXT_CONTEXT'
         choice = (_reply(event, messages, snapshot, digest_key=digest_key, now=now)
                   if event['kind'] == 'ACTION' else None)
         state = transition(snapshot, event, choice=choice, now=now)
@@ -130,7 +143,9 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
             attestation = voice.get(digest)
             state, label = apply_input(replay, row, available, app_secret=app_secret,
                 digest_key=digest_key, now=processed, voice=attestation,
-                inbox=evidence['inbox'] if version == 2 else None)
+                inbox=evidence['inbox'] if version == 2 else None,
+                contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2'),
+                negation_v2=record['event_kind'] == 'TEXT_CONTEXT_V2')
             changed = state != replay['state']
             revision = replay['revision'] + int(changed)
             data = record['data']
@@ -255,7 +270,7 @@ class FreshIntakeCoordinator:
             except (PermissionError, ValueError, TypeError, KeyError):
                 pass
         state, label = apply_input(snapshot, row, messages,
-            app_secret=self.secret, digest_key=self.key, now=self.clock(), voice=voice, inbox=inbox)
+            app_secret=self.secret, digest_key=self.key, now=self.clock(), voice=voice, inbox=inbox, contextual=True)
         result = self.store.commit_state(self.intake_id, expected_revision=snapshot['revision'],
             state=state, event_ref='input:' + row['event_digest'], event_kind=label,
             inbox_event_digest=row['event_digest'])
