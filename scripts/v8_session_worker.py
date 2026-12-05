@@ -330,6 +330,10 @@ class SessionCoordinator:
         if status == 'HOLD':
             return self._hold(self.snapshot(), 'CALENDAR_EPOCH_REQUIRES_REVIEW')
         state = deepcopy(snapshot['state'])
+        if (snapshot['phase'] == 'NEEDS_OFFER'
+                and (status == 'ACCESS_RENEWAL_REQUIRED'
+                     or state.get('access_status') == 'ACCESS_RENEWAL_REQUIRED')):
+            state['calendar_recovery_pending'] = True
         state['access_status'] = status
         not_before = result.get('not_before')
         state['next_calendar_check_at'] = (now if status == 'REFRESHED' else
@@ -494,6 +498,12 @@ class SessionCoordinator:
                 checked_at=available.get('checked_at', started), now=self.clock())
             transition['state'].pop('next_calendar_check_at', None)
             transition['state'].pop('access_status', None)
+            # Voice offers retain the approved-narration path. The notice is
+            # folded into the text offer's existing durable send and token.
+            if snapshot.get('audio_enabled') is not True and (
+                    state.get('calendar_recovery_pending') is True
+                    or state.get('access_status') == 'ACCESS_RENEWAL_REQUIRED'):
+                transition['state']['offer_after_calendar_recovery'] = True
             snapshot = self._commit(snapshot, transition,
                 event_ref=_ref('offer', snapshot['revision'], transition['generation']), event_kind='FRESH_OFFER')
             self._send(snapshot, 'offer')

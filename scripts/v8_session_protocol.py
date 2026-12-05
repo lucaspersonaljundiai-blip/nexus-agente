@@ -311,6 +311,10 @@ def _message_request(session, kind, base):
             body = ("Horários disponíveis (horário de Brasília):\n\n"
                     + "\n".join(_when(row) for row in options)
                     + "\n\nEscolha uma opção para revisar.")
+            if state.get("offer_after_calendar_recovery") is True:
+                context["offer_after_calendar_recovery"] = True
+                body = ("Desculpe pela interrupção. Consegui consultar a agenda novamente. "
+                        "Suas respostas estão salvas e podemos continuar de onde paramos.\n\n" + body)
             specs = [("SELECT", row["slot_id"], _utc(row["start"]).astimezone(
                 _BRASILIA).strftime("%d/%m %H:%M")) for row in options]
         else:

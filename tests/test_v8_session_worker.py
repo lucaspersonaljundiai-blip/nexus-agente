@@ -157,6 +157,113 @@ class WorkerTest(unittest.TestCase):
         self.start(); self.assertEqual([c[0] for c in self.transport.calls],['resume','offer'])
         self.new_worker().tick(); self.assertEqual(len(self.transport.calls),2)
 
+    def test_calendar_access_recovery_resumes_without_new_input_or_duplicate_send(self):
+        self.add(text='continuar')
+        answers = deepcopy(self.store.view['answers'])
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(self.worker.tick(), 'ACCESS_RENEWAL_REQUIRED')
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume'])
+        self.assertTrue(self.store.view['state']['calendar_recovery_pending'])
+        # A previous version may have recorded only the access status.
+        self.store.view['state'].pop('calendar_recovery_pending')
+        self.calendar.availability = lambda _: {'status': 'AVAILABLE', 'slots': []}
+        self.clock.advance(minutes=2)
+        self.assertEqual(self.new_worker().tick(), 'NO_FREE_TEST_SLOTS')
+        self.assertEqual(len(self.transport.calls), 1)
+
+        self.calendar.availability = available
+        self.clock.advance(minutes=2)
+        self.assertEqual(self.new_worker().tick(), 'OFFERED')
+        kind, payload = self.transport.calls[-1]
+        self.assertEqual(kind, 'offer')
+        self.assertIn('Consegui consultar a agenda novamente', payload['interactive']['body']['text'])
+        self.assertEqual(self.store.view['answers'], answers)
+        self.assertEqual(self.calendar.books, [])
+        self.assertNotIn('calendar_recovery_pending', self.store.view['state'])
+        self.new_worker().tick()
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume', 'offer'])
+
+        self.clock.advance(minutes=6)
+        self.worker.tick()
+        self.add(action='RENEW', kind='renew')
+        self.worker.tick()
+        self.assertNotIn('Desculpe pela interrupção', self.transport.calls[-1][1]['interactive']['body']['text'])
+
+    def test_calendar_recovery_after_170_minutes_and_restarts(self):
+        self.add(text='continuar')
+        answers = deepcopy(self.store.view['answers'])
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(self.worker.tick(), 'ACCESS_RENEWAL_REQUIRED')
+        # Reproduce the observed pilot interruption, including worker restarts.
+        for _ in range(170):
+            self.clock.advance(minutes=1)
+            self.assertEqual(self.new_worker().tick(), 'ACCESS_RENEWAL_REQUIRED')
+            self.assertEqual(self.store.view['answers'], answers)
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume'])
+        self.assertEqual(self.calendar.books, [])
+        self.calendar.availability = available
+        self.clock.advance(minutes=1)
+        self.assertEqual(self.new_worker().tick(), 'OFFERED')
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume', 'offer'])
+        self.assertIn('Consegui consultar a agenda novamente',
+                      self.transport.calls[-1][1]['interactive']['body']['text'])
+        self.assertEqual(self.store.view['answers'], answers)
+        self.assertEqual(self.calendar.books, [])
+        self.new_worker().tick()
+        self.assertEqual(len(self.transport.calls), 2)
+
+    def test_expired_session_does_not_send_recovery_offer(self):
+        self.add(text='continuar')
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(self.worker.tick(), 'ACCESS_RENEWAL_REQUIRED')
+        self.calendar.availability = available
+        self.clock.advance(hours=24)
+        self.assertEqual(self.new_worker().tick(), 'EXPIRED')
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume'])
+        self.assertEqual(self.calendar.reads, 0)
+
+    def test_voice_session_recovery_offer_keeps_approved_narration_without_notice(self):
+        # C9: in voice mode the apology is not folded into the offer; the
+        # approved narration path stays byte-identical to a normal offer.
+        class ReadyMedia:
+            def session_blocked(self, snapshot): return None
+            def before_session(self, snapshot, kind): return 'READY'
+        self.store.view.update(audio_enabled=True, audio_protocol_version=2)
+        voice_worker = lambda: SessionCoordinator(store=self.store, session_id=BINDING['session_id'],
+            binding=BINDING, app_secret=SECRET, digest_key=KEY, transport=self.transport,
+            calendar=self.calendar, clock=self.clock, media=ReadyMedia())
+        self.add(text='continuar')
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(voice_worker().tick(), 'ACCESS_RENEWAL_REQUIRED')
+        self.assertTrue(self.store.view['state']['calendar_recovery_pending'])
+        self.calendar.availability = available
+        self.clock.advance(minutes=2)
+        self.assertEqual(voice_worker().tick(), 'OFFERED')
+        kind, payload = self.transport.calls[-1]
+        self.assertEqual(kind, 'offer')
+        self.assertNotIn('Desculpe pela interrupção', payload['interactive']['body']['text'])
+        self.assertNotIn('offer_after_calendar_recovery', self.store.view['state'])
+        self.assertNotIn('calendar_recovery_pending', self.store.view['state'])
+        self.assertEqual(self.calendar.books, [])
+
+    def test_unknown_recovery_send_holds_without_replay(self):
+        self.add(text='continuar')
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(self.worker.tick(), 'ACCESS_RENEWAL_REQUIRED')
+        self.calendar.availability = available
+        self.transport.outcome = 'UNKNOWN'
+        self.clock.advance(minutes=2)
+        with self.assertRaises(SessionHalted):
+            self.worker.tick()
+        self.assertEqual(self.new_worker().tick(), 'HOLD')
+        self.assertEqual([kind for kind, _ in self.transport.calls], ['resume', 'offer'])
+        self.assertEqual(self.calendar.books, [])
+
     def test_full_three_event_flow_only_books_after_explicit_professional_approval(self):
         self.pending(); self.assertEqual(self.store.view['phase'],'AWAITING_PROFESSIONAL')
         self.assertEqual(self.calendar.books,[])
