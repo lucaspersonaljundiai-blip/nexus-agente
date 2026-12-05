@@ -64,8 +64,38 @@ A leitura de disponibilidade não tem efeito externo. Só a gravação da oferta
 - Vermelho antes: o teste C1 com `scripts/v8_slot_waitlist.py` da base deve falhar.
 - CI no SHA exato do PR: `v8-infrastructure-concurrency` e `tlc`.
 - Ensaio 4a: worker da fila com o papel de runtime (só grants de produção), Agenda e Meta
-  falsas, números fictícios: falha de leitura → reinício → oferta única.
+  falsas, números fictícios: falha de leitura → reinício → oferta única. Feito em 05/12, PASS
+  (ver abaixo).
 - Revisão independente 4b (pacote Reversa), quando disponível.
+
+## Ensaio 4a (05/12/2026, SHA c401638, ambiente local descartável)
+Montagem: Postgres 16 local com TLS + SCRAM; banco `nexus_whatsapp_inbox_teste` com dono
+`nexus_inbox_teste` **sem superusuário** (aplicou as 9 migrações do CI + `v8_booking_changes.sql`).
+O worker da fila em produção usa a conexão do dono (`owner_connection` em
+`scripts/v8_multi_worker.py`), não o papel `nexus_v6_runtime` (que é do receptor; o receptor não
+muda neste PR). Por isso o ensaio usa o próprio `owner_connection` real (aprovou o DSN, TLS e a
+identidade) e confere em cada boot que o papel é `nexus_inbox_teste` com `rolsuper=false`.
+Cenário (dados fictícios, montado pelo arnês do `test_v8_slot_waitlist_pg`, também conectado como
+o dono sem superusuário): A reservou e cancelou (cancelamento verificado), B e C esperam na fila.
+Cada fase é **um processo novo** (= reinício) com `V8SessionStore`, `MessageReview`
+(`recover_orphans` no boot), `NativeCalendarLock` e `SlotWaitlist` montados como no worker
+multipaciente; Agenda falsa, sem rede; nenhum envio (o `tick` só grava a oferta).
+
+Resultados no código do PR:
+- PASS boot 1, Agenda falha: 2 ticks = 0; nenhuma tentativa pendente; B e C não bloqueados.
+- PASS boot 2 (reinício), Agenda ainda falha: igual; fila não congela.
+- PASS boot 3 (reinício), Agenda volta: tick = 1 e depois 0; uma linha em
+  `v8_slot_waitlist_offers` (só B); B `OFFERED`, C `NEEDS_OFFER`; 0 tentativas pendentes.
+- PASS boot 4 (reinício): ticks = 0, 0 leituras da Agenda, nenhuma oferta nova.
+
+Contraste com o código da base (133cef5), mesmo roteiro:
+- boot 1: a tentativa fica pendente e B fica bloqueado; do boot 2 em diante a Agenda nem é mais
+  lida, e **mesmo com a Agenda de volta (boots 3 e 4) nenhuma oferta sai**: a fila fica parada.
+  Confirma o defeito descrito no Contexto.
+
+NÃO TESTADO: processo inteiro `scripts.v8_session_worker` em modo multipaciente (exige
+credenciais Meta/Google reais) e o envio da oferta ao paciente (feito depois pelo coordenador
+de sessão, inalterado neste PR).
 
 ## Plano de rollback
 Redeploy do SHA anterior. Não há migração nem flag; o código volta a gravar a tentativa
