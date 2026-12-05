@@ -58,7 +58,7 @@ def source_candidate(item):
 def lookup(wanted):
     found = set()
     if not wanted:
-        return found, 0
+        return found, 0, {}
     # Enumerate reachable objects once, then hash each distinct blob's raw
     # bytes at most once. No text decoding or newline conversion.
     with tempfile.TemporaryFile() as objects, tempfile.TemporaryFile() as typed, tempfile.TemporaryFile() as blobs:
@@ -73,6 +73,7 @@ def lookup(wanted):
         )
         typed.seek(0)
         total = 0
+        other_git_objects = {}
         for line in typed:
             parts = line.split()
             if len(parts) != 2 or parts[1] not in (b"blob", b"commit", b"tree", b"tag"):
@@ -80,6 +81,8 @@ def lookup(wanted):
             oid, kind = parts
             if not re.fullmatch(rb"[0-9a-f]{40}", oid):
                 raise ValueError("unexpected object id")
+            if kind != b"blob" and oid in wanted:
+                other_git_objects[oid] = kind.decode("ascii")
             if kind == b"blob":
                 total += 1
                 if oid in wanted:
@@ -88,7 +91,7 @@ def lookup(wanted):
         if total == 0:
             raise ValueError("empty blob index")
         if not any(len(x) == 64 for x in wanted):
-            return found, total
+            return found, total, other_git_objects
         blobs.seek(0)
         with subprocess.Popen(
             ["git", "cat-file", "--batch"],
@@ -116,7 +119,7 @@ def lookup(wanted):
                     found.add(value)
             if stream.read(1) or proc.wait() != 0:
                 raise ValueError("unexpected blob stream")
-    return found, total
+    return found, total, other_git_objects
 
 
 def main(path):
@@ -132,9 +135,10 @@ def main(path):
             raise ValueError("invalid fingerprint")
         groups[fp].append(source_candidate(item))
     wanted = {v for items in groups.values() for v, _ in items if v is not None}
-    found, indexed = lookup(wanted)
+    found, indexed, other_git_objects = lookup(wanted)
     formats = collections.Counter()
     evidence = collections.Counter()
+    additional = collections.Counter()
     for items in groups.values():
         values = {v for v, _ in items if v is not None}
         if any(v is None for v, _ in items) or len({len(v) for v in values}) != 1:
@@ -148,10 +152,19 @@ def main(path):
                      else "global_match_source_candidate"] += 1
         else:
             evidence["unresolved"] += 1
+            # Object identity is not evidence of how the identifier is used.
+            # Report only fixed categories; never disclose object IDs or paths.
+            missing = values - found
+            if missing and missing <= other_git_objects.keys():
+                kinds = {other_git_objects[v] for v in missing}
+                additional["non_blob_git_" + (next(iter(kinds)) if len(kinds) == 1 else "mixed")] += 1
+            else:
+                additional["no_complete_git_object_match"] += 1
     print("GITLEAKS_GLOBAL_LOOKUP " + json.dumps({
         "historical_records": len(records), "distinct_fingerprints": len(groups),
         "reachable_blobs": indexed, "formats": dict(formats),
         "lookup_evidence_not_approval": dict(evidence),
+        "unresolved_additional_object_evidence_not_approval": dict(additional),
     }, sort_keys=True))
 
 
