@@ -225,6 +225,31 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual([kind for kind, _ in self.transport.calls], ['resume'])
         self.assertEqual(self.calendar.reads, 0)
 
+    def test_voice_session_recovery_offer_keeps_approved_narration_without_notice(self):
+        # C9: in voice mode the apology is not folded into the offer; the
+        # approved narration path stays byte-identical to a normal offer.
+        class ReadyMedia:
+            def session_blocked(self, snapshot): return None
+            def before_session(self, snapshot, kind): return 'READY'
+        self.store.view.update(audio_enabled=True, audio_protocol_version=2)
+        voice_worker = lambda: SessionCoordinator(store=self.store, session_id=BINDING['session_id'],
+            binding=BINDING, app_secret=SECRET, digest_key=KEY, transport=self.transport,
+            calendar=self.calendar, clock=self.clock, media=ReadyMedia())
+        self.add(text='continuar')
+        available = self.calendar.availability
+        self.calendar.availability = lambda _: {'status': 'ACCESS_RENEWAL_REQUIRED', 'slots': []}
+        self.assertEqual(voice_worker().tick(), 'ACCESS_RENEWAL_REQUIRED')
+        self.assertTrue(self.store.view['state']['calendar_recovery_pending'])
+        self.calendar.availability = available
+        self.clock.advance(minutes=2)
+        self.assertEqual(voice_worker().tick(), 'OFFERED')
+        kind, payload = self.transport.calls[-1]
+        self.assertEqual(kind, 'offer')
+        self.assertNotIn('Desculpe pela interrupção', payload['interactive']['body']['text'])
+        self.assertNotIn('offer_after_calendar_recovery', self.store.view['state'])
+        self.assertNotIn('calendar_recovery_pending', self.store.view['state'])
+        self.assertEqual(self.calendar.books, [])
+
     def test_unknown_recovery_send_holds_without_replay(self):
         self.add(text='continuar')
         available = self.calendar.availability

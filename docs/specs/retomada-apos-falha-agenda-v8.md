@@ -47,7 +47,7 @@ modo texto, falha de acesso à Agenda.
 - [x] C1, C2, C3, C6 com 170 min de falha e reinícios — `...::test_calendar_recovery_after_170_minutes_and_restarts`
 - [x] C7 — `...::test_expired_session_does_not_send_recovery_offer`
 - [x] C8 — `...::test_unknown_recovery_send_holds_without_replay`
-- [ ] C9 (voz sem aviso) — sem teste dedicado ainda.
+- [x] C9 (voz sem aviso) — `...::test_voice_session_recovery_offer_keeps_approved_narration_without_notice` (proteção: passa com o código do PR; falha se a guarda `audio_enabled is not True` for removida).
 - [x] Contrato congelado — `tests/test_v8_state_contract.py` continua passando.
 
 ## Plano de teste
