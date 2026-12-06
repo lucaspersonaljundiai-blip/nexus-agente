@@ -160,6 +160,15 @@ def sessions_of(who):
             (CLINIC, d)).fetchall()]
 
 
+def intakes_of(who):
+    """Todos os atendimentos (questionarios) do remetente, abertos ou nao: (id, ...) em ordem de criacao."""
+    d = sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=who)
+    with conn() as c:
+        return [r[0] for r in c.execute(
+            "select intake_id from nexus_v7_test.v8_intake_states where clinic_id=%s and sender_digest=%s "
+            "order by created_at, intake_id", (CLINIC, d)).fetchall()]
+
+
 def no_review(label):
     # INTAKE_REVIEW_<etapa> e etapa normal de confirmacao do questionario; revisao privada = HOLD/PRIVATE_REVIEW
     bad = [t for t in TICKS if any(k in str(t) for k in ('HOLD', 'PRIVATE_REVIEW', 'HALT'))]
@@ -228,9 +237,13 @@ if PHASE == 'open':
     ticks()
     say('A estado', view(A)); say('A mensagens', mine(A))
     check('A abertura composta recebe a 1a pergunta', len(mine(A)) == 1 and 'INPUT_START' in events(A), str(events(A)))
+    ids_a = intakes_of(A)
+    check('A abertura: exatamente 1 atendimento do remetente', len(ids_a) == 1 and ids_a == [iid(A)], str(len(ids_a)))
     check('A reentrega da abertura -> HTTP 200', redeliver() == 200)
     ticks()
-    check('A reentrega da abertura: sem 2a mensagem nem 2o atendimento', len(mine(A)) == 1)
+    check('A reentrega da abertura: sem 2a mensagem', len(mine(A)) == 1)
+    check('A reentrega da abertura: 1 atendimento, mesmo ID de antes', intakes_of(A) == ids_a and iid(A) == ids_a[0],
+          '%d atendimento(s)' % len(intakes_of(A)))
     before = view(A)
     check('A "Eu gosto de manhã" -> HTTP 200', post(A, text='Eu gosto de manhã') == 200)
     ticks()

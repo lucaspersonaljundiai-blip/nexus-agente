@@ -197,6 +197,21 @@ Agenda falsos, sem rede).
 - Continua fora: CI não roda este roteiro (exige Postgres com TLS/SCRAM e receptor real); a negação
   composta (`Oi, não quero agendar`) segue em silêncio, fora deste PR.
 
+### Ensaio 4a com contagem de atendimentos (06/12/2026, código 4a7bbf9, ambiente local descartável)
+Resposta ao parecer Codex P3 sobre `0e3e5a6`: o critério "reentrega da abertura sem 2º atendimento"
+só contava mensagens; um 2º registro sem envio passaria. O roteiro agora lê **todos** os atendimentos do
+remetente em `v8_intake_states` (abertos ou não) e confere: exatamente 1 atendimento depois da abertura e,
+depois da reentrega exata, a mesma lista com o **mesmo ID** de antes.
+Montagem nova, igual às anteriores (Postgres 16 local, TLS + SCRAM, dono `nexus_inbox_teste` sem
+superusuário aplicou as migrações do CI de infraestrutura + `SCHEMA_REVIEW_ONLY.sql`; `connect_v6_write` e
+`require_schema` aceitos como `nexus_v6_runtime`; receptor real `gunicorn==26.2.0
+scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads, multipaciente; Meta e Agenda falsos, sem rede;
+números fictícios).
+- PASS fase `open` (interruptor ligado): 26 de 26 critérios, código de saída 0 (inclui os 2 novos).
+- PASS fase `switchoff` (mesmo banco, interruptor desligado): 17 de 17 critérios, código de saída 0.
+- Conferência da consulta: ao fim, 6 atendimentos para 6 remetentes distintos no banco (1 por paciente).
+- Não feito: controle negativo específico (forçar um 2º atendimento do mesmo remetente).
+
 ## Interruptor da escrita V1 e retorno compatível (06/12/2026, rodada do loop)
 Problema do ensaio de rollback: voltar o **código** para o #358 deixa atendimentos V1 com
 `conversation` em revisão privada e o paciente sem resposta. Solução (expandir → contrair):
