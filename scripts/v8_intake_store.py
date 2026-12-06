@@ -12,7 +12,7 @@ from copy import deepcopy
 from datetime import timedelta
 import hashlib
 
-from .v8_intake_protocol import initial_state, validate_state
+from .v8_intake_protocol import allows_text_context, initial_state, validate_state
 from .v8_session_image import validate_presentation
 from .v8_session_presentation import presentation_event_ref
 from .v8_session_store import (
@@ -150,10 +150,9 @@ def _transition(current, state, inbox_event_digest, at, *, event_kind=None):
     next_stages = ({'MODE'} if version == 2 and old['stage'] == 'WAIT_USER'
                    else {'MOTIVE'} if version == 2 and old['stage'] == 'MODE'
                    else _NEXT.get(old['stage'], set()))
-    context_only = event_kind in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2')
+    context_only = event_kind in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V1', 'TEXT_CONTEXT_V2')
     if context_only:
-        _require(version == 2 and old.get('mode') == 'text'
-            and old['stage'] not in ('WAIT_USER', 'MODE', 'COMPLETE')
+        _require(allows_text_context(old) and (version == 1) == (event_kind == 'TEXT_CONTEXT_V1')
             and state.get('conversation') is not None
             and state['conversation']['event_digest'] == inbox_event_digest
             and state['conversation']['reply'] is not None
