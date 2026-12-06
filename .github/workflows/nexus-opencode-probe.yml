@@ -1,0 +1,38 @@
+name: NEXUS OpenCode isolated executor probe
+on:
+  push:
+    branches:
+      - skynet/opencode-executor-probe-20261206
+    paths:
+      - '.github/workflows/nexus-opencode-probe.yml'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: nexus-opencode-probe
+  cancel-in-progress: false
+jobs:
+  synthetic-repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install pinned CLI
+        run: npm install --global opencode-ai@1.18.32
+      - name: Reproduce synthetic defect and request repair
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          cd "$work"
+          printf 'def add(a, b):\n    return a - b\n' > sample.py
+          printf 'from sample import add\nassert add(2, 3) == 5\nassert add(-2, 3) == 1\n' > test_sample.py
+          if python test_sample.py; then
+            echo "Expected initial failure missing"
+            exit 1
+          fi
+          cp test_sample.py "$RUNNER_TEMP/nexus-original-test.py"
+          git init -q
+          printf '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","edit":"allow"}}\n' > opencode.json
+          timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Synthetic exercise only. Read sample.py and fix its add function. Modify only sample.py. Do not change tests or configuration. Do not access external files or use shell."
+          cmp test_sample.py "$RUNNER_TEMP/nexus-original-test.py"
+          python test_sample.py
+          echo "Synthetic executor repair and independent test passed."
