@@ -27,7 +27,7 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def _inspect(row, snapshot, *, app_secret, digest_key, now):
+def _inspect(row, snapshot, *, app_secret, digest_key, now, compound_start=True):
     raw = bytes(row['raw'])
     if (row.get('raw_sha256') is not None
             and not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row['raw_sha256'])):
@@ -35,7 +35,8 @@ def _inspect(row, snapshot, *, app_secret, digest_key, now):
     event = inspect_incoming(raw, row['signature'], app_secret=app_secret,
         digest_key=digest_key, clinic_id=snapshot['clinic_id'],
         phone_id=snapshot['phone_id'], sender=snapshot['patient_sender'], now=now,
-        protocol_version=protocol_version(snapshot['state']))
+        protocol_version=protocol_version(snapshot['state']),
+        compound_start=compound_start and snapshot['state']['stage'] == 'WAIT_USER')
     if not hmac.compare_digest(row['event_digest'], event['event_digest']):
         raise PermissionError('Intake event identity mismatch')
     return event
@@ -50,11 +51,12 @@ def _reply(event, messages, snapshot, *, digest_key, now):
 
 
 def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None,
-                contextual=False, negation_v2=True):
+                contextual=False, negation_v2=True, compound_start=True):
     """Authenticate, reduce and label an envelope; invalid input is a no-op."""
     state = deepcopy(snapshot['state'])
     try:
-        event = _inspect(row, snapshot, app_secret=app_secret, digest_key=digest_key, now=now)
+        event = _inspect(row, snapshot, app_secret=app_secret, digest_key=digest_key, now=now,
+                         compound_start=compound_start)
     except (PermissionError, ValueError, TypeError, KeyError):
         return state, 'INPUT_REJECTED'
     if event['kind'] == 'STATUS':
@@ -145,7 +147,8 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
                 digest_key=digest_key, now=processed, voice=attestation,
                 inbox=evidence['inbox'] if version == 2 else None,
                 contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V1', 'TEXT_CONTEXT_V2'),
-                negation_v2=record['event_kind'] != 'TEXT_CONTEXT')
+                negation_v2=record['event_kind'] != 'TEXT_CONTEXT',
+                compound_start=record['event_kind'] == 'INPUT_START')
             changed = state != replay['state']
             revision = replay['revision'] + int(changed)
             data = record['data']
