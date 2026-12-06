@@ -57,6 +57,7 @@ jobs:
           # raw secret reports, credentials, history, tests or workflow files.
           allowed=scripts/rehearse_current_runtime_acl.py
           test -f "$allowed"
+          feedback="Initial static analysis; no previous attempt."
           for attempt in 1 2 3; do
             if python - "$private/semgrep.json" <<'PY'
           import json,sys
@@ -69,16 +70,30 @@ jobs:
             work="$(mktemp -d "$private/candidate.XXXXXX")"
             mkdir -p "$work/scripts"
             cp "$allowed" "$work/$allowed"
+            python - "$private/semgrep.json" "$allowed" "$work/diagnosis.txt" <<'PY'
+          import json,sys,pathlib,re
+          report=json.load(open(sys.argv[1]))
+          rows=[]
+          for f in report["results"]:
+              if f.get("path") in (sys.argv[2], "./"+sys.argv[2]):
+                  rule=f.get("check_id","")
+                  line=f.get("start",{}).get("line")
+                  if re.fullmatch(r"[a-zA-Z0-9_.-]{1,200}",rule) and isinstance(line,int):
+                      rows.append(f"{rule}: line {line}")
+          pathlib.Path(sys.argv[3]).write_text("\n".join(rows)+"\n")
+          PY
             # Fail closed before sending any source to a remote model.
             (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/preflight.log" 2>&1)
             printf '%s\n' '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","edit":"allow"}}' > "$work/opencode.json"
-            if ! (cd "$work" && timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Repair unsafe subprocess argument/environment handling in scripts/rehearse_current_runtime_acl.py. Preserve behavior, validation, security boundaries and error handling. Only edit that source file. Do not suppress scanner rules or add ignores. Do not access external files or shell." >"$private/model.log" 2>&1); then
+            if ! (cd "$work" && timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Read diagnosis.txt for actual scanner rule IDs and line numbers. Inspect scripts/rehearse_current_runtime_acl.py and repair root causes of those findings, not the scanner. Previous attempt result: $feedback. Preserve behavior, validation, security boundaries and error handling. Only edit that source file. Do not suppress scanner rules or add ignores. Do not access external files or shell. Make an actual source edit, not a prose recommendation." >"$private/model.log" 2>&1); then
+              feedback="CLI failed or timed out; return a source edit within the permitted tools."
               echo "Repair attempt failed: $attempt"
               continue
             fi
             test -f "$work/$allowed" && test ! -L "$work/$allowed"
             (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/postflight.log" 2>&1)
             if cmp -s "$work/$allowed" "$allowed"; then
+              feedback="Previous attempt made no source edit; use edit tool."
               echo "No source change on attempt $attempt"
               continue
             fi
@@ -87,22 +102,26 @@ jobs:
             test "$(git diff --name-only)" = "$allowed"
             if git diff -- "$allowed" | grep -Ei '^\+[^+].*(nosemgrep|noqa|nosec|gitleaks:allow|pragma: *no cover)'; then
               git restore -- "$allowed"
+              feedback="Previous patch attempted scanner suppression; repair root cause instead."
               echo "Rejected suppression"
               continue
             fi
             scan
             if ! python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py >"$private/unit.log" 2>&1; then
+              feedback="Independent subprocess security tests rejected the previous patch; preserve executable and environment validation."
               echo "Independent security tests failed on attempt $attempt"
               git restore -- "$allowed"
               scan
               continue
             fi
             if ! (cd nexus_integrado && python scripts/run_test_shards.py) >"$private/regression.log" 2>&1; then
+              feedback="Independent regression suite rejected previous patch; preserve existing behavior and interfaces."
               echo "Independent regression tests failed on attempt $attempt"
               git restore -- "$allowed"
               scan
               continue
             fi
+            feedback="Tests passed but any remaining scanner findings must be fixed without regression."
             echo "Candidate tests passed on attempt $attempt"
           done
           scan
