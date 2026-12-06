@@ -53,11 +53,15 @@ jobs:
           PY
           }
           scan
+          history=0
+          gitleaks git . --log-opts="--all" --redact=100 --no-banner >"$private/history-initial.log" 2>&1 || history=$?
+          if [ "$history" -ne 0 ] && [ "$history" -ne 1 ]; then echo "Historical scan execution failed"; exit 1; fi
+          echo "Historical scan status=$history; historical findings require private review and credential rotation if confirmed"
           # Only explicit source files may be shared with the repair model, never
           # raw secret reports, credentials, history, tests or workflow files.
           allowed=""
           feedback="Initial static analysis; no previous attempt."
-          for attempt in 1 2 3; do
+          for attempt in $(seq 1 8); do
             if python - "$private/semgrep.json" <<'PY'
           import json,sys
           sys.exit(bool(json.load(open(sys.argv[1]))["results"]))
@@ -94,7 +98,10 @@ jobs:
           pathlib.Path(sys.argv[3]).write_text("\n".join(rows)+"\n")
           PY
             # Fail closed before sending any source to a remote model.
-            (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/preflight.log" 2>&1)
+            if ! (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/preflight.log" 2>&1); then
+              echo "BLOCKED: candidate contains possible credentials; private remediation required"
+              exit 1
+            fi
             printf '%s\n' '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","edit":"allow"}}' > "$work/opencode.json"
             if ! (cd "$work" && timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Read diagnosis.txt for actual scanner rule IDs and line numbers. Inspect $allowed and repair root causes of those findings, not the scanner. Previous attempt result: $feedback. Preserve behavior, validation, security boundaries and error handling. Only edit that source file. Do not suppress scanner rules or add ignores. Do not access external files or shell. Make an actual source edit, not a prose recommendation." >"$private/model.log" 2>&1); then
               feedback="CLI failed or timed out; return a source edit within the permitted tools."
@@ -102,7 +109,11 @@ jobs:
               continue
             fi
             test -f "$work/$allowed" && test ! -L "$work/$allowed"
-            (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/postflight.log" 2>&1)
+            if ! (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/postflight.log" 2>&1); then
+              feedback="Previous candidate failed independent credential scan; do not introduce sensitive literals."
+              echo "Candidate rejected by credential scan on attempt $attempt"
+              continue
+            fi
             if cmp -s "$work/$allowed" "$allowed"; then
               feedback="Previous attempt made no source edit; use edit tool."
               echo "No source change on attempt $attempt"
@@ -110,7 +121,11 @@ jobs:
             fi
             cp "$allowed" "$private/previous-source.py"
             cp "$work/$allowed" "$allowed"
-            git diff --check
+            if ! git diff --check; then
+              cp "$private/previous-source.py" "$allowed"
+              feedback="Previous patch failed diff validation."
+              continue
+            fi
             if git diff -- "$allowed" | grep -Ei '^\+[^+].*(nosemgrep|noqa|nosec|gitleaks:allow|pragma: *no cover)'; then
               cp "$private/previous-source.py" "$allowed"
               feedback="Previous patch attempted scanner suppression; repair root cause instead."
@@ -132,7 +147,19 @@ jobs:
               scan
               continue
             fi
-            feedback="Tests passed but any remaining scanner findings must be fixed without regression."
+            if ! python - "$private/semgrep.json" "$allowed" <<'PY'
+          import json,sys
+          findings=json.load(open(sys.argv[1]))["results"]
+          sys.exit(any(f.get("path") in (sys.argv[2], "./"+sys.argv[2]) for f in findings))
+          PY
+            then
+              cp "$private/previous-source.py" "$allowed"
+              scan
+              feedback="Previous patch passed tests but did not clear findings in the selected file; revise root cause."
+              echo "Candidate rejected by independent re-scan on attempt $attempt"
+              continue
+            fi
+            feedback="Tests and selected-file scan passed; fix remaining findings without regression."
             echo "Candidate tests passed on attempt $attempt"
           done
           scan
