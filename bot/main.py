@@ -10,7 +10,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Req
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
-from . import config, db, ia, instagram, whatsapp
+from . import config, db, ia, instagram, totem, whatsapp
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("bot")
@@ -60,6 +60,54 @@ WhatsApp do estúdio ou pessoalmente no endereço acima.</p>
 @app.get("/")
 def saude():
     return {"ok": True, "estudio": config.ESTUDIO.get("nome_estudio")}
+
+
+# ------------------------------ Totem do tablet ------------------------------
+def _totem_ok(k: str = Query("")):
+    if not totem.TOTEM_TOKEN or not secrets.compare_digest(k, totem.TOTEM_TOKEN):
+        raise HTTPException(404)
+
+
+@app.get("/totem", response_class=HTMLResponse, dependencies=[Depends(_totem_ok)])
+def totem_pagina():
+    return (config.RAIZ / "bot" / "totem.html").read_text(encoding="utf-8")
+
+
+@app.get("/totem/api/inicio", dependencies=[Depends(_totem_ok)])
+async def totem_inicio():
+    agenda, erro = [], None
+    if totem.nextfit_ativo():
+        try:
+            agenda = await totem.agenda_dia()
+        except Exception as e:
+            log.warning("totem agenda: %s", type(e).__name__)
+            erro = "agenda indisponível"
+    produtos = config.ESTUDIO.get("produtos") or totem.PRODUTOS_PADRAO
+    return {"estudio": config.ESTUDIO.get("nome_estudio"), "agenda": agenda, "erro": erro,
+            "nextfit": totem.nextfit_ativo(), "link_app": totem.NEXTFIT_LINK_APP,
+            "planos": totem.PLANOS, "produtos": produtos, "pix": bool(totem.PIX_CHAVE)}
+
+
+@app.get("/totem/api/aluno", dependencies=[Depends(_totem_ok)])
+async def totem_aluno(cpf: str = Query("")):
+    if not totem.nextfit_ativo():
+        raise HTTPException(503, "Next Fit não conectado")
+    try:
+        a = await totem.aluno_por_cpf(cpf)
+    except Exception as e:
+        log.warning("totem aluno: %s", type(e).__name__)
+        raise HTTPException(502, "Next Fit fora do ar")
+    if not a:
+        raise HTTPException(404, "CPF não encontrado")
+    return a
+
+
+@app.get("/totem/api/pix", dependencies=[Depends(_totem_ok)])
+def totem_pix(valor: float = Query(..., gt=0, le=10000), descricao: str = Query("")):
+    try:
+        return {"codigo": totem.pix_copia_e_cola(valor, descricao), "valor": valor}
+    except ValueError:
+        raise HTTPException(503, "Chave Pix não configurada")
 
 
 # ------------------------------ Webhook ------------------------------

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0d0d0d">
+<title>Totem — Time Sanguino</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0d0d0d;color:#f5f5f5;height:100vh;overflow:hidden;display:flex;flex-direction:column;user-select:none}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:3px solid #e63946}
+header h1{font-size:1.6rem;letter-spacing:.02em}header h1 b{color:#e63946}
+#relogio{font-size:1.8rem;font-variant-numeric:tabular-nums;font-weight:700}
+main{flex:1;display:grid;grid-template-columns:1.1fr 1fr;gap:22px;padding:22px 28px;min-height:0}
+.card{background:#1a1a1a;border-radius:18px;padding:22px;display:flex;flex-direction:column;min-height:0}
+h2{font-size:1.25rem;margin-bottom:14px;color:#ffb703}
+#agenda{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;overflow:auto}
+.slot{background:#262626;border-radius:12px;padding:12px;text-align:center}
+.slot .h{font-size:1.3rem;font-weight:700}.slot .n{font-size:.9rem;color:#aaa;margin-top:4px}
+.slot.agora{outline:3px solid #e63946}.slot.passou{opacity:.35}
+.col{display:flex;flex-direction:column;gap:22px;min-height:0}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+button{font:inherit;border:0;border-radius:14px;padding:22px 14px;font-size:1.2rem;font-weight:700;cursor:pointer;background:#262626;color:#fff}
+button.pri{background:#e63946}button.sec{background:#f77f00}
+button:active{transform:scale(.97)}
+.agendar{display:flex;gap:18px;align-items:center}
+.qrbox{background:#fff;padding:10px;border-radius:12px;display:inline-block}
+.msg{color:#aaa;font-size:.95rem}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:9}
+#modal.on{display:flex}
+#caixa{background:#1a1a1a;border-radius:22px;padding:30px;width:min(92vw,720px);max-height:90vh;overflow:auto;text-align:center}
+#caixa h3{font-size:1.6rem;margin-bottom:16px}
+.lista{display:grid;gap:10px;margin:12px 0;text-align:left}
+.item{display:flex;justify-content:space-between;align-items:center;background:#262626;border-radius:12px;padding:16px 18px;font-size:1.15rem;cursor:pointer}
+.item small{display:block;color:#aaa;font-size:.85rem}.item b{color:#ffb703}
+.teclado{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:380px;margin:14px auto}
+.teclado button{padding:20px;font-size:1.5rem}
+#cpf{font-size:2rem;letter-spacing:.08em;min-height:2.6rem;margin:6px 0}
+.fechar{margin-top:18px;background:#333;width:100%}
+.copiar{font-size:.75rem;word-break:break-all;color:#777;margin-top:10px}
+.valor{font-size:2.2rem;font-weight:800;color:#ffb703;margin:8px 0}
+.venc{color:#e63946}
+</style>
+</head>
+<body>
+<header><h1>Studio <b>Time Sanguino</b></h1><div id="relogio">--:--</div></header>
+<main>
+  <section class="card"><h2 id="tAgenda">Aulas de hoje</h2><div id="agenda"><p class="msg">Carregando…</p></div></section>
+  <div class="col">
+    <section class="card">
+      <h2>Sou aluno</h2>
+      <div class="btns">
+        <button class="pri" onclick="abrirCpf()">Minhas aulas e mensalidade</button>
+        <button class="sec" onclick="abrirPlanos()">Pagar plano (Pix)</button>
+      </div>
+    </section>
+    <section class="card">
+      <h2>Agendar aula</h2>
+      <div class="agendar"><div class="qrbox" id="qrApp"></div>
+        <p class="msg">Aponte a câmera do celular para o QR Code e marque sua aula no app <b>Next Fit</b>.</p></div>
+    </section>
+    <section class="card">
+      <h2>Lojinha</h2>
+      <button onclick="abrirLoja()">Ver camisetas e produtos</button>
+    </section>
+  </div>
+</main>
+<div id="modal"><div id="caixa"></div></div>
+<script>
+var K=new URLSearchParams(location.search).get("k")||"",D={},cpf="",timer;
+function api(p){return fetch("/totem/api/"+p+(p.indexOf("?")<0?"?":"&")+"k="+encodeURIComponent(K)).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||"Erro");return j})})}
+function brl(v){return v.toLocaleString("pt-BR",{style:"currency",currency:"BRL"})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function relogio(){var d=new Date();document.getElementById("relogio").textContent=d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})+" · "+d.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"})}
+setInterval(relogio,10000);relogio();
+function carregar(){api("inicio").then(function(j){D=j;var a=document.getElementById("agenda");
+  if(!j.nextfit){a.innerHTML='<p class="msg">Agenda do Next Fit ainda não conectada.</p>';}
+  else if(j.erro){a.innerHTML='<p class="msg">Agenda indisponível no momento.</p>';}
+  else if(!j.agenda.length){a.innerHTML='<p class="msg">Sem aulas na agenda hoje.</p>';}
+  else{var agora=new Date(),hm=agora.getHours()*60+agora.getMinutes();
+    a.innerHTML=j.agenda.map(function(s){var p=s.hora.split(":"),m=+p[0]*60+ +p[1],cls=m+60<=hm?"passou":(m<=hm?"agora":"");
+      return '<div class="slot '+cls+'"><div class="h">'+s.hora+'</div><div class="n">'+s.alunos+(s.alunos==1?" aluno":" alunos")+'</div></div>'}).join("")}
+  var q=document.getElementById("qrApp");if(!q.childNodes.length)new QRCode(q,{text:j.link_app,width:150,height:150});
+}).catch(function(){document.getElementById("agenda").innerHTML='<p class="msg">Sem conexão. Tentando de novo…</p>'})}
+carregar();setInterval(carregar,120000);
+function modal(h){clearTimeout(timer);document.getElementById("caixa").innerHTML=h+'<button class="fechar" onclick="fechar()">Voltar</button>';document.getElementById("modal").className="on";timer=setTimeout(fechar,90000)}
+function fechar(){clearTimeout(timer);cpf="";document.getElementById("modal").className=""}
+function abrirCpf(){cpf="";modal('<h3>Digite seu CPF</h3><div id="cpf">&nbsp;</div><div class="teclado">'+[1,2,3,4,5,6,7,8,9,"⌫",0,"OK"].map(function(t){return '<button onclick="tecla(\''+t+'\')">'+t+'</button>'}).join("")+'</div>')}
+function fmtCpf(c){return c.replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d)/,"$1.$2").replace(/(\d{3})(\d{1,2})$/,"$1-$2")}
+function tecla(t){if(t=="⌫")cpf=cpf.slice(0,-1);else if(t=="OK"){if(cpf.length==11)buscar();return}else if(cpf.length<11)cpf+=t;document.getElementById("cpf").innerHTML=cpf?fmtCpf(cpf):"&nbsp;"}
+function buscar(){modal('<h3>Buscando…</h3>');api("aluno?cpf="+cpf).then(function(a){
+  var h='<h3>Olá, '+esc(a.nome)+'! 💪</h3><h2>Próximas aulas</h2><div class="lista">'+(a.aulas.length?a.aulas.map(function(x){return '<div class="item">'+esc(x)+'</div>'}).join(""):'<p class="msg">Nenhuma aula marcada nos próximos 7 dias. Agende pelo app Next Fit.</p>')+'</div>';
+  h+='<h2>Mensalidade</h2><div class="lista">'+(a.contas.length?a.contas.map(function(c,i){return '<div class="item" onclick="pagar('+c.valor+',\'Mensalidade '+esc(a.nome)+'\')"><span>'+esc(c.descricao)+'<small class="'+(c.vencida?"venc":"")+'">'+(c.vencida?"Vencida em ":"Vence em ")+c.vencimento+'</small></span><b>'+brl(c.valor)+' ›</b></div>'}).join(""):'<p class="msg">Tudo em dia! ✅</p>')+'</div>';
+  modal(h)}).catch(function(e){modal('<h3>'+esc(e.message)+'</h3><p class="msg">Confira o CPF ou fale com o professor.</p>')})}
+function abrirPlanos(){modal('<h3>Escolha o plano</h3><div class="lista">'+D.planos.map(function(p){return '<div class="item" onclick="pagar('+p.valor+',\''+esc(p.nome)+'\')"><span>'+esc(p.nome)+'</span><b>'+brl(p.valor)+' ›</b></div>'}).join("")+'</div><p class="msg">Planos anuais: valor por mês.</p>')}
+function abrirLoja(){modal('<h3>Lojinha</h3><div class="lista">'+D.produtos.map(function(p){return '<div class="item" onclick="pagar('+p.valor+',\''+esc(p.nome)+'\')"><span>'+esc(p.nome)+(p.detalhe?'<small>'+esc(p.detalhe)+'</small>':'')+'</span><b>'+brl(p.valor)+' ›</b></div>'}).join("")+'</div>')}
+function pagar(v,desc){modal('<h3>Gerando Pix…</h3>');api("pix?valor="+v+"&descricao="+encodeURIComponent(desc)).then(function(p){
+  modal('<h3>Pague com Pix</h3><p>'+esc(desc)+'</p><div class="valor">'+brl(p.valor)+'</div><div class="qrbox" id="qrPix"></div><p class="msg" style="margin-top:12px">Abra o app do seu banco, escolha Pix › Ler QR Code. Depois mostre o comprovante ao professor.</p><div class="copiar">'+esc(p.codigo)+'</div>');
+  new QRCode(document.getElementById("qrPix"),{text:p.codigo,width:260,height:260,correctLevel:QRCode.CorrectLevel.M})}).catch(function(e){modal('<h3>'+esc(e.message)+'</h3>')})}
+// mantém a tela acesa
+function acesa(){try{navigator.wakeLock&&navigator.wakeLock.request("screen").catch(function(){})}catch(e){}}
+document.addEventListener("visibilitychange",function(){if(!document.hidden)acesa()});acesa();
+document.addEventListener("click",function once(){try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(function(){})}catch(e){};document.removeEventListener("click",once)});
+</script>
+</body>
+</html>
