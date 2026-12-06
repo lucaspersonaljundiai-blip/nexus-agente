@@ -223,10 +223,10 @@ class FreshIntakeWorkerTests(unittest.TestCase):
             clock=self.clock, image_authority=self.authority)
         self.worker = self.new_worker()
 
-    def new_worker(self):
+    def new_worker(self, *, v1_context=False):
         return FreshIntakeCoordinator(store=self.store, intake_id=BINDING["session_id"], binding=BINDING,
             app_secret=SECRET, digest_key=KEY, transport=self.transport, session_coordinator=self.session,
-            image_authority=self.authority, clock=self.clock)
+            image_authority=self.authority, clock=self.clock, v1_context=v1_context)
 
     def current_prompt(self):
         return deepcopy(list(self.store.messages.values())[-1])
@@ -381,6 +381,7 @@ class FreshIntakeWorkerTests(unittest.TestCase):
     def test_v1_free_text_gets_one_contextual_reply_without_answering(self):
         # Contrato V1 do #357/#364: texto livre não fica sem resposta. Cada texto
         # recebe exatamente uma resposta contextual; etapa e respostas não mudam.
+        self.worker = self.new_worker(v1_context=True)
         self.start()
         original, count = deepcopy(self.store.view), len(self.transport.intake_calls)
         for step, text in enumerate(("status", "qualquer texto", "continuar"), 1):
@@ -404,6 +405,74 @@ class FreshIntakeWorkerTests(unittest.TestCase):
         for choice in ("CONFIRM", "1", "CONFIRM", "2", "CONFIRM", "CONFIRM"):
             self.add(choice=choice); self.worker.tick()
         self.assertEqual(self.store.view["state"]["stage"], "COMPLETE")
+        self.assertTrue(self.verify())
+
+    def answer_all_by_buttons(self):
+        for choice in ("1", "CONFIRM", "1", "CONFIRM", "1", "CONFIRM", "1", "CONFIRM"):
+            self.add(choice=choice)
+            self.worker.tick()
+        self.assertEqual(self.store.view["state"]["stage"], "FINAL_REVIEW")
+        self.add(choice="CONFIRM")
+        self.assertEqual(self.worker.tick(), "OFFERED")
+        self.assertEqual(self.store.promotions, 1)
+
+    def test_v1_context_switch_is_off_by_default_and_keeps_358_behavior(self):
+        # Padrão desligado: abertura composta e texto livre V1 seguem como no #358.
+        self.add(text="Oi, quero agendar")
+        self.assertEqual(self.worker.tick(), "INTAKE_WAIT_USER_MESSAGE")
+        self.assertEqual(self.transport.intake_calls, [])
+        self.start()
+        before, sends = deepcopy(self.store.view), len(self.transport.intake_calls)
+        self.add(text="Prefiro manhã")
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.assertEqual(self.store.view, before)
+        self.assertEqual(len(self.transport.intake_calls), sends)
+        self.assertNotIn("conversation", self.store.view["state"])
+
+    def test_rollback_by_switch_off_keeps_active_v1_context_intake_answering_and_replayable(self):
+        # Ida (ligado) e volta (desligado) com atendimento em andamento: sem revisão
+        # privada, sem silêncio no próximo botão, replay e promoção aceitos.
+        self.worker = self.new_worker(v1_context=True)
+        self.add(text="Oi, quero agendar")
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.add(text="Prefiro manhã")
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.assertIsNotNone(self.store.view["state"]["conversation"]["reply"])
+        on_sends = len(self.transport.intake_calls)
+        self.worker = self.new_worker(v1_context=False)
+        before = deepcopy(self.store.view)
+        self.add(text="qualquer texto")
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.assertEqual(self.store.view, before)
+        self.assertEqual(len(self.transport.intake_calls), on_sends)
+        self.add(choice="1")
+        self.assertEqual(self.worker.tick(), "INTAKE_REVIEW_MOTIVE")
+        self.assertEqual(len(self.transport.intake_calls), on_sends + 1)
+        self.assertIsNone(self.store.view["state"]["conversation"]["reply"])
+        self.add(choice="CONFIRM")
+        self.worker.tick()
+        for choice in ("1", "CONFIRM", "1", "CONFIRM", "1", "CONFIRM"):
+            self.add(choice=choice)
+            self.worker.tick()
+        self.add(choice="CONFIRM")
+        self.assertEqual(self.worker.tick(), "OFFERED")
+        self.assertEqual(self.store.promotions, 1)
+        kinds = [r["event_kind"] for r in self.store.evidence()["events"]]
+        self.assertIn("INPUT_START", kinds)
+        self.assertIn("TEXT_CONTEXT_V1", kinds)
+        self.assertTrue(self.verify())
+
+    def test_switch_off_then_on_replays_mixed_history(self):
+        self.start()
+        self.add(text="Prefiro manhã")
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.worker = self.new_worker(v1_context=True)
+        self.add(text="prefiro à tarde")
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.assertIsNotNone(self.store.view["state"]["conversation"]["reply"])
+        self.answer_all_by_buttons()
+        kinds = [r["event_kind"] for r in self.store.evidence()["events"]]
+        self.assertIn("TEXT_CONTEXT_V1", kinds)
         self.assertTrue(self.verify())
 
     def test_duplicate_signed_input_and_accepted_prompt_survive_worker_restart(self):

@@ -51,8 +51,13 @@ def _reply(event, messages, snapshot, *, digest_key, now):
 
 
 def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None,
-                contextual=False, negation_v2=True, compound_start=True):
-    """Authenticate, reduce and label an envelope; invalid input is a no-op."""
+                contextual=False, negation_v2=True, compound_start=True, v1_context=False):
+    """Authenticate, reduce and label an envelope; invalid input is a no-op.
+
+    ``v1_context`` lets V1 free text receive a contextual reply (#357/#364). It is
+    a writer switch only: V1 states that already carry ``conversation`` stay valid
+    and replayable whatever its value, so turning it off is the rollback path.
+    """
     state = deepcopy(snapshot['state'])
     try:
         event = _inspect(row, snapshot, app_secret=app_secret, digest_key=digest_key, now=now,
@@ -70,6 +75,7 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
             state = transition_voice(snapshot, event, choice=proof['choice'], now=now)
             return state, 'VOICE_' + proof['choice']
         if (contextual and allows_text_context(state)
+                and (protocol_version(state) == 2 or v1_context)
                 and event['kind'] in ('IGNORED', 'QUERY', 'START')):
             # Re-read only the exact authenticated envelope above. Persist bounded
             # categories, not free text; no choice or action token is manufactured.
@@ -148,7 +154,8 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
                 inbox=evidence['inbox'] if version == 2 else None,
                 contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V1', 'TEXT_CONTEXT_V2'),
                 negation_v2=record['event_kind'] != 'TEXT_CONTEXT',
-                compound_start=record['event_kind'] == 'INPUT_START')
+                compound_start=record['event_kind'] == 'INPUT_START',
+                v1_context=record['event_kind'] == 'TEXT_CONTEXT_V1')
             changed = state != replay['state']
             revision = replay['revision'] + int(changed)
             data = record['data']
@@ -223,13 +230,16 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
 
 class FreshIntakeCoordinator:
     def __init__(self, *, store, intake_id, binding, app_secret, digest_key,
-                 transport, session_coordinator, image_authority, clock=utcnow, media=None):
+                 transport, session_coordinator, image_authority, clock=utcnow, media=None,
+                 v1_context=False):
         if image_authority is None:
             raise PermissionError('NIA image required for this new test')
         self.store, self.intake_id, self.binding = store, intake_id, dict(binding)
         self.secret, self.key, self.transport = app_secret, digest_key, transport
         self.session, self.image_authority, self.clock = session_coordinator, image_authority, clock
         self.media = media
+        # OFF by default: V1 contextual reply (#364) and compound opening (#365).
+        self.v1_context = v1_context is True
 
     def snapshot(self):
         value, b = self.store.snapshot(self.intake_id), self.binding
@@ -273,7 +283,8 @@ class FreshIntakeCoordinator:
             except (PermissionError, ValueError, TypeError, KeyError):
                 pass
         state, label = apply_input(snapshot, row, messages,
-            app_secret=self.secret, digest_key=self.key, now=self.clock(), voice=voice, inbox=inbox, contextual=True)
+            app_secret=self.secret, digest_key=self.key, now=self.clock(), voice=voice, inbox=inbox, contextual=True,
+            v1_context=self.v1_context, compound_start=self.v1_context)
         result = self.store.commit_state(self.intake_id, expected_revision=snapshot['revision'],
             state=state, event_ref='input:' + row['event_digest'], event_kind=label,
             inbox_event_digest=row['event_digest'])

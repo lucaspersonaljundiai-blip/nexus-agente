@@ -28,20 +28,32 @@ def test_multipatient_v1_free_text_keeps_the_pending_question_and_rejects_other_
     raw = raw_envelope(dict(item, **{"from": "15550100002"}))
     signature = "sha256=" + hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
     other, label = apply_input(value, dict(raw=raw, signature=signature, event_digest=event["event_digest"]),
-                               [], app_secret=SECRET, digest_key=KEY, now=NOW, contextual=True)
+                               [], app_secret=SECRET, digest_key=KEY, now=NOW, contextual=True,
+                               v1_context=True)
     assert other == value["state"] and label == "INPUT_REJECTED"
 
 
 def consume(value, item, *, contextual=True, messages=(), bad=False, negation_v2=True,
-            compound_start=True):
+            compound_start=True, v1_context=True):
     raw = raw_envelope(item)
     event = inspect_v2(item)
     signature = "sha256=" + ("0" * 64 if bad else hmac.new(SECRET, raw, hashlib.sha256).hexdigest())
     row = dict(raw=raw, signature=signature, event_digest=event["event_digest"])
     state, label = apply_input(value, row, messages, app_secret=SECRET, digest_key=KEY,
                                now=NOW, contextual=contextual, negation_v2=negation_v2,
-                               compound_start=compound_start)
+                               compound_start=compound_start, v1_context=v1_context)
     return state, label, event
+
+
+def test_v1_context_switch_off_keeps_v1_silent_and_v2_contextual():
+    # Interruptor desligado (padrão): texto livre em V1 volta ao comportamento do #358.
+    value = snapshot("REVIEW_EXAMS")
+    state, label, _ = consume(value, message("Prefiro manhã"), v1_context=False)
+    assert label == "INPUT_QUERY" and state == value["state"]
+    v2 = versioned("REVIEW_EXAMS", mode="text")
+    v2["state"]["pending_choice"] = "2"
+    _, label, _ = consume(v2, message("Prefiro manhã"), v1_context=False)
+    assert label == "TEXT_CONTEXT_V2"
 
 
 def test_compound_opening_keeps_historical_query_replay():

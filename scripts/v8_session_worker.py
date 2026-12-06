@@ -605,7 +605,8 @@ def build_worker(env):
             coordinator.media = media
         worker = FreshIntakeCoordinator(store=intake_store, intake_id=b['session_id'], binding=b,
             app_secret=secret, digest_key=key, transport=transport,
-            session_coordinator=coordinator, image_authority=image_authority, media=media)
+            session_coordinator=coordinator, image_authority=image_authority, media=media,
+            v1_context=env.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED') == 'YES')
     else:
         worker = coordinator
     return NativeSupervisor(worker, native) if native is not None else worker

@@ -68,8 +68,11 @@ def factory(item):
                             transport=Transport(p), calendar=Cal(), image_authority=Img())
     if item['kind'] == 'SESSION':
         return co
+    extra = {}
+    if 'v1_context' in __import__('inspect').signature(FreshIntakeCoordinator).parameters:
+        extra['v1_context'] = os.environ.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED') == 'YES'
     return FreshIntakeCoordinator(store=intake, intake_id=item['id'], binding=b, app_secret=SECRET, digest_key=KEY,
-                                  transport=Transport(p), session_coordinator=co, image_authority=Img())
+                                  transport=Transport(p), session_coordinator=co, image_authority=Img(), **extra)
 
 
 owner_ing = V8MultiIngress(store=sess, intake_store=intake, app_secret=SECRET, digest_key=KEY, open_new=True,

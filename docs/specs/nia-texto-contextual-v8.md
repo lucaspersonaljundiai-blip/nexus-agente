@@ -148,9 +148,30 @@ Resultados:
 - Voltando ao candidato: um desses atendimentos andou uma etapa e mandou 1 mensagem, depois voltou
   a ficar em revisão; o outro ficou em `INTAKE_HOLD_MESSAGE_REVIEW`. Causa não investigada.
 
+## Interruptor da escrita V1 e retorno compatível (06/12/2026, rodada do loop)
+Problema do ensaio de rollback: voltar o **código** para o #358 deixa atendimentos V1 com
+`conversation` em revisão privada e o paciente sem resposta. Solução (expandir → contrair):
+- O código do candidato passa a ser a **versão de retorno**: ele sempre **lê** e **refaz o replay**
+  de estado V1 com `conversation`, eventos `TEXT_CONTEXT_V1` e aberturas compostas `INPUT_START`.
+- O que **escreve** coisa nova em V1 (resposta contextual do #364 e abertura composta do #365) fica
+  atrás de `NEXUS_V8_NIA_V1_CONTEXT_ENABLED=YES`, **desligado por padrão** (regra 6 da skill).
+  Desligado = comportamento do #358 para eventos novos (texto livre em V1 fica sem resposta, como hoje;
+  `Oi, quero agendar` não abre o questionário). O V2 contextual do #358 não muda.
+- O replay usa o tipo gravado no evento, não o interruptor; por isso ligar/desligar no meio de um
+  atendimento não invalida o histórico.
+
+Critérios de aceite (testes automáticos, vermelho antes e verde depois):
+- CA-R1 padrão desligado mantém o #358 (`test_v1_context_switch_is_off_by_default_and_keeps_358_behavior`,
+  `test_v1_context_switch_off_keeps_v1_silent_and_v2_contextual`).
+- CA-R2 ida ligado → volta desligado com atendimento em andamento: sem revisão privada, o próximo botão
+  recebe a pergunta seguinte, termina, replay aceito e promoção única
+  (`test_rollback_by_switch_off_keeps_active_v1_context_intake_answering_and_replayable`).
+- CA-R3 desligado → ligado com histórico misto: replay aceito (`test_switch_off_then_on_replays_mixed_history`).
+
 ## Plano de rollback
-Redeploy do SHA anterior **só sem atendimento V1/V2 em andamento com a chave `conversation`**
-(conferir somente leitura antes). O ensaio de 06/12 mostrou que o código antigo põe esses
-atendimentos em revisão e o paciente fica sem resposta. Alternativas: esperar esses atendimentos
-terminarem/expirarem, ou preparar uma versão de retorno que aceite `conversation` em V1 e os
-eventos `TEXT_CONTEXT_V1`. Nenhum dado real envolvido.
+1. Retorno normal: desligar `NEXUS_V8_NIA_V1_CONTEXT_ENABLED` (o Lucas, na Render) e reiniciar o worker,
+   **mantendo este código**. Atendimentos em andamento continuam.
+2. Retorno de código para o #358 ou anterior: **só sem atendimento V1/V2 em andamento com a chave
+   `conversation`** e sem atendimento aberto por `INPUT_START` composto ainda não promovido
+   (conferir somente leitura antes). O ensaio de 06/12 mostrou que o código antigo põe esses
+   atendimentos em revisão e o paciente fica sem resposta. Nenhum dado real envolvido.
