@@ -89,9 +89,16 @@ mw = MultiWorker(lister=lambda: list_attendances(sess), factory=factory, clock=u
 N = [int(time.time())]
 
 
-def post(sender, *, text=None, token=None, context=None, forge=False):
+LAST = {}
+
+
+def post(sender, *, text=None, token=None, context=None, forge=False, wid=None, ts=None):
+    """Envia um webhook assinado. wid/ts fixos = reentrega exata do mesmo evento (Meta reenvia igual)."""
     N[0] += 1
-    ev = {'id': 'wamid.ensaio%d' % N[0], 'from': sender, 'timestamp': str(int(now().timestamp()))}
+    wid = wid or 'wamid.ensaio%s.%d' % (RUN, N[0])
+    ts = ts or str(int(now().timestamp()))
+    LAST.update(sender=sender, text=text, token=token, context=context, wid=wid, ts=ts)
+    ev = {'id': wid, 'from': sender, 'timestamp': ts}
     if text is not None:
         ev.update(type='text', text={'body': text})
     else:
@@ -109,11 +116,67 @@ def post(sender, *, text=None, token=None, context=None, forge=False):
         return e.code
 
 
+def redeliver():
+    """Reentrega exata do ultimo webhook (mesmo id, mesmo corpo, mesma assinatura)."""
+    l = dict(LAST)
+    return post(l['sender'], text=l['text'], token=l['token'], context=l['context'], wid=l['wid'], ts=l['ts'])
+
+
+TICKS = []
+FAILS = []
+
+
 def ticks(k=4):
     out = []
     for _ in range(k):
         out.append(mw.tick())
+    TICKS.extend(out)
     return out
+
+
+def check(label, ok, detail=''):
+    """Criterio assertivo: registra PASS/FAIL e o roteiro termina com codigo 1 se algum falhar."""
+    print('%-6s %-58s %s' % ('PASS' if ok else 'FAIL', label, detail), flush=True)
+    if not ok:
+        FAILS.append(label)
+
+
+def stuck_outbox():
+    """Mensagens que ficaram pela metade (viram revisao privada): ATTEMPTED/UNKNOWN/REJECTED."""
+    with conn() as c:
+        tabs = [r[0] for r in c.execute(
+            "select table_name from information_schema.columns where table_schema='nexus_v7_test' "
+            "and table_name like '%%outbox%%' and column_name='state'").fetchall()]
+        return {t: n for t in tabs for (n,) in [c.execute(
+            "select count(*) from nexus_v7_test.%s where state in ('ATTEMPTED','UNKNOWN','REJECTED')" % t
+        ).fetchone()] if n}
+
+
+def sessions_of(who):
+    d = sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=who)
+    with conn() as c:
+        return [r[0] for r in c.execute(
+            "select phase from nexus_v7_test.v8_session_sessions where clinic_id=%s and sender_digest=%s",
+            (CLINIC, d)).fetchall()]
+
+
+def no_review(label):
+    # INTAKE_REVIEW_<etapa> e etapa normal de confirmacao do questionario; revisao privada = HOLD/PRIVATE_REVIEW
+    bad = [t for t in TICKS if any(k in str(t) for k in ('HOLD', 'PRIVATE_REVIEW', 'HALT'))]
+    check(label + ': worker sem revisao/parada', not bad and not getattr(mw, 'halted', set())
+          and not getattr(mw, 'pending_reviews', {}), str(bad[:3]))
+    check(label + ': nenhuma mensagem pela metade no outbox', not stuck_outbox(), str(stuck_outbox()))
+
+
+def isolation(label, patients):
+    rec = {r for r, _, _ in sent}
+    check(label + ': nada para o profissional', PRO not in rec)
+    check(label + ': so pacientes ficticios esperados recebem', rec <= set(patients), str(sorted(rec)))
+
+
+def finish():
+    print('RESUMO %s: %d criterio(s) FAIL %s' % (PHASE, len(FAILS), FAILS), flush=True)
+    sys.exit(1 if FAILS else 0)
 
 
 def iid(who):
@@ -158,77 +221,104 @@ def say(label, value):
 
 
 if PHASE == 'open':
-    say('forjado -> HTTP', post(C, text='Oi', forge=True))
-    say('forjado: atendimento aberto?', iid(C))
+    check('forjado -> HTTP 403', post(C, text='Oi', forge=True) == 403)
+    check('forjado: nenhum atendimento aberto', iid(C) is None)
     # A: abertura composta + texto livre no meio do questionario V1
-    say('A "Oi, quero agendar" -> HTTP', post(A, text='Oi, quero agendar'))
-    say('A ticks', ticks())
+    check('A "Oi, quero agendar" -> HTTP 200', post(A, text='Oi, quero agendar') == 200)
+    ticks()
     say('A estado', view(A)); say('A mensagens', mine(A))
+    check('A abertura composta recebe a 1a pergunta', len(mine(A)) == 1 and 'INPUT_START' in events(A), str(events(A)))
+    check('A reentrega da abertura -> HTTP 200', redeliver() == 200)
+    ticks()
+    check('A reentrega da abertura: sem 2a mensagem nem 2o atendimento', len(mine(A)) == 1)
     before = view(A)
-    say('A "Eu gosto de manhã" -> HTTP', post(A, text='Eu gosto de manhã'))
-    say('A ticks', ticks())
+    check('A "Eu gosto de manhã" -> HTTP 200', post(A, text='Eu gosto de manhã') == 200)
+    ticks()
     after = view(A)
     say('A estado', after); say('A mensagens', mine(A))
     say('A ultima msg (trecho)', [t for r, k, t in sent if r == A][-1][:300])
-    say('A etapa e respostas iguais?', (before['stage'], before['answers']) == (after['stage'], after['answers']))
-    # A responde todo o questionario por botoes
-    for ch in ('1', 'CONFIRM', '1', 'CONFIRM', '1', 'CONFIRM', '1', 'CONFIRM', 'CONFIRM'):
+    check('A texto livre: exatamente 1 resposta contextual', len(mine(A)) == 2 and events(A).count('TEXT_CONTEXT_V1') == 1,
+          str(events(A)))
+    check('A texto livre: etapa e respostas iguais', (before['stage'], before['answers']) == (after['stage'], after['answers']))
+    rev = view(A)['revision']
+    check('A reentrega do texto livre -> HTTP 200', redeliver() == 200)
+    ticks()
+    check('A reentrega do texto livre: sem mensagem nem revisao nova',
+          len(mine(A)) == 2 and view(A)['revision'] == rev and events(A).count('TEXT_CONTEXT_V1') == 1)
+    # A responde todo o questionario por botoes (com reentrega do 1o botao)
+    tap(A, '1'); ticks(); n_a, rev = len(mine(A)), view(A)['revision']
+    check('A reentrega de botao -> HTTP 200', redeliver() == 200)
+    ticks()
+    check('A reentrega de botao: sem mensagem nem revisao nova', len(mine(A)) == n_a and view(A)['revision'] == rev)
+    for ch in ('CONFIRM', '1', 'CONFIRM', '1', 'CONFIRM', '1', 'CONFIRM', 'CONFIRM'):
         tap(A, ch); ticks()
     say('A estado final', view(A)); say('A eventos', events(A))
-    d = sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=A)
-    say('A sessao promovida (fase)', (sess.snapshot(sess.latest_for_sender(clinic_id=CLINIC, sender_digest=d,
-        calendar_id=CALENDAR)) or {}).get('phase'))
+    check('A promovido: exatamente 1 sessao, fase OFFERED', sessions_of(A) == ['OFFERED'], str(sessions_of(A)))
     # B: abertura simples + pergunta de valor
-    say('B "Oi" -> HTTP', post(B, text='Oi')); ticks()
-    say('B "Quanto custa a consulta?" -> HTTP', post(B, text='Quanto custa a consulta?')); ticks()
+    check('B "Oi" -> HTTP 200', post(B, text='Oi') == 200); ticks()
+    check('B "Quanto custa a consulta?" -> HTTP 200', post(B, text='Quanto custa a consulta?') == 200); ticks()
     say('B estado', view(B)); say('B mensagens', mine(B)); say('B eventos', events(B))
-    # C: negacao composta nao abre questionario
-    say('C "Oi, não quero agendar" -> HTTP', post(C, text='Oi, não quero agendar')); ticks()
-    say('C estado', view(C)); say('C mensagens', mine(C))
+    check('B pergunta de valor: 1a pergunta + 1 resposta contextual', len(mine(B)) == 2
+          and events(B).count('TEXT_CONTEXT_V1') == 1, str(events(B)))
+    # C: negacao composta nao abre questionario (comportamento conhecido, fora deste PR)
+    check('C "Oi, não quero agendar" -> HTTP 200', post(C, text='Oi, não quero agendar') == 200); ticks()
+    say('C estado', view(C)); say('C mensagens (conhecido: silencio, fora do PR)', mine(C))
     # D: fica aberto no meio do questionario com contexto V1 (para o rollback)
     post(D, text='Bom dia, gostaria de marcar uma consulta'); ticks()
     post(D, text='prefiro à tarde'); ticks()
     tap(D, '1'); ticks()
     say('D estado (deixado aberto)', view(D)); say('D mensagens', mine(D)); say('D eventos', events(D))
-    say('profissional recebeu algo?', PRO in [r for r, _, _ in sent])
-    say('destinatarios', sorted({r for r, _, _ in sent}))
+    check('D aberto com conversation V1 e sem sessao', view(D) is not None and view(D)['conversation'] is not None
+          and sessions_of(D) == [])
+    isolation('open', (A, B, C, D))
+    no_review('open')
     # runtime nao altera estado
     try:
         with psycopg.connect(os.environ['RT_DSN'], sslmode='require') as c:
             c.execute("update nexus_v7_test.v8_intake_states set revision=revision")
-        say('runtime UPDATE v8_intake_states', 'PERMITIDO (FALHA)')
+        check('runtime sem UPDATE em v8_intake_states', False, 'PERMITIDO')
     except psycopg.errors.InsufficientPrivilege:
-        say('runtime UPDATE v8_intake_states', 'negado (InsufficientPrivilege)')
+        check('runtime sem UPDATE em v8_intake_states', True, 'InsufficientPrivilege')
+    finish()
 elif PHASE == 'switchoff':
     assert os.environ.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED') != 'YES'
     say('interruptor V1 no worker', os.environ.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED', '(ausente)'))
     say('D antes (aberto com contexto V1)', view(D))
-    say('D proximo botao -> HTTP', tap(D, 'CONFIRM' if any(a['choice'] == 'CONFIRM' for a in last_prompt(D)['actions']) else '1'))
-    say('D ticks', ticks())
+    check('D antes: aberto com conversation V1', view(D) is not None and view(D)['conversation'] is not None)
+    rev0 = view(D)['revision']
+    check('D proximo botao -> HTTP 200',
+          tap(D, 'CONFIRM' if any(a['choice'] == 'CONFIRM' for a in last_prompt(D)['actions']) else '1') == 200)
+    ticks()
     say('D estado', view(D)); say('D mensagens novas', mine(D))
+    check('D desligado: botao anda 1 etapa e recebe 1 mensagem', len(mine(D)) == 1 and view(D)['revision'] > rev0)
+    n_d, rev = len(mine(D)), view(D)['revision']
+    check('D reentrega do botao -> HTTP 200', redeliver() == 200)
+    ticks()
+    check('D reentrega do botao: sem mensagem nem revisao nova', len(mine(D)) == n_d and view(D)['revision'] == rev)
     before = view(D)
-    say('D "prefiro de manhã" (desligado) -> HTTP', post(D, text='prefiro de manhã')); ticks()
+    check('D "prefiro de manhã" (desligado) -> HTTP 200', post(D, text='prefiro de manhã') == 200); ticks()
     after = view(D)
     say('D estado depois do texto livre', after); say('D mensagens novas', mine(D))
-    say('D texto livre sem mudanca?', before == after)
+    check('D desligado: texto livre sem mudanca e sem mensagem (= #358)', before == after and len(mine(D)) == n_d)
     for _ in range(14):
         v = view(D)
         if v is None:  # promovido: o atendimento sai da busca por remetente
             break
         acts = [a['choice'] for a in last_prompt(D)['actions']]
         tap(D, 'CONFIRM' if 'CONFIRM' in acts else acts[0]); ticks()
-    say('D estado final', view(D)); say('D eventos', events(D))
-    d = sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=D)
-    sid = sess.latest_for_sender(clinic_id=CLINIC, sender_digest=d, calendar_id=CALENDAR)
-    say('D sessao promovida (fase)', (sess.snapshot(sid) or {}).get('phase') if sid else None)
+    say('D estado final', view(D)); say('D eventos', events(D) if iid(D) else None)
+    check('D promovido apos desligar: exatamente 1 sessao, fase OFFERED', sessions_of(D) == ['OFFERED'], str(sessions_of(D)))
+    check('A (promovido na fase open) segue com 1 sessao', sessions_of(A) == ['OFFERED'], str(sessions_of(A)))
     F, E = '5511900004006', '5511900004005'
-    say('F "Oi, quero agendar" (desligado) -> HTTP', post(F, text='Oi, quero agendar')); ticks()
-    say('F estado', view(F)); say('F mensagens', mine(F)); say('F eventos', events(F) if iid(F) else None)
-    say('E "Oi" (desligado) -> HTTP', post(E, text='Oi')); ticks()
-    say('E estado', view(E)); say('E mensagens', mine(E))
-    say('worker halted/reviews', (getattr(mw, 'halted', None), getattr(mw, 'pending_reviews', None)))
-    say('profissional recebeu algo?', PRO in [r for r, _, _ in sent])
-    say('destinatarios', sorted({r for r, _, _ in sent}))
+    check('F "Oi, quero agendar" (desligado) -> HTTP 200', post(F, text='Oi, quero agendar') == 200); ticks()
+    say('F estado', view(F)); say('F eventos', events(F) if iid(F) else None)
+    check('F desligado: abertura composta sem mensagem (= #358)', mine(F) == [])
+    check('E "Oi" (desligado) -> HTTP 200', post(E, text='Oi') == 200); ticks()
+    say('E estado', view(E))
+    check('E desligado: "Oi" abre e recebe a 1a pergunta', len(mine(E)) == 1)
+    isolation('switchoff', (D, E, F))
+    no_review('switchoff')
+    finish()
 else:
     # rollback: codigo de <repo> abre o atendimento D criado pelo candidato
     try:

@@ -69,7 +69,7 @@ ganhe poder de confirmar respostas, mudar modo ou reservar horário.
 - [x] Evento antigo `TEXT_CONTEXT` reproduz com a regra antiga (`test_legacy_context_event_can_still_be_reduced_with_its_original_rules`).
 - [x] Assinatura inválida, replay antigo e áudio mantêm o comportamento anterior (`test_bad_signature_legacy_replay_and_audio_preserve_old_behavior`).
 - [x] Store recusa contexto que muda resposta ou aponta outro evento (`test_store_denies_context_with_answer_change_or_unrelated_evidence`).
-- [x] Ensaio 4a com entrada real e Postgres com só os grants de produção — 05/12 achado bloqueante (V1 sem resposta); 06/12 candidato 9cae180 PASS; 06/12 código 4a7bbf9 liga/desliga PASS (ver "Ensaio 4a liga/desliga").
+- [x] Ensaio 4a com entrada real e Postgres com só os grants de produção — 05/12 achado bloqueante (V1 sem resposta); 06/12 candidato 9cae180 PASS; 06/12 código 4a7bbf9 liga/desliga PASS (ver "Ensaio 4a liga/desliga"); 06/12 roteiro assertivo com reentrega e isolamento PASS (ver "Ensaio 4a assertivo").
 - [ ] Revisão independente 4b — BLOQUEADO: pacote Reversa ausente no ambiente do loop.
 - [ ] Reteste no WhatsApp com o titular (só com autorização do Lucas, janela nova).
 
@@ -173,6 +173,29 @@ worker **desligado**, sobre o mesmo banco.
   Isso explica o "andou uma etapa, mandou 1 mensagem e voltou à revisão" do ensaio anterior (causa
   antes não investigada): era do roteiro, não do código. Agora o `provider_id` leva o processo.
   O FAIL do retorno de **código** para 8b74e16 (PermissionError no código antigo) continua válido.
+
+### Ensaio 4a assertivo (06/12/2026, código 4a7bbf9, ambiente local descartável)
+Resposta ao limite apontado no parecer de 13:27Z (#348): o roteiro imprimia promoção, revisão e
+isolamento sem conferir. Agora cada critério é um `check` (PASS/FAIL) e o roteiro termina com código 1
+se qualquer um falhar. Novos critérios: **reentrega exata** do mesmo webhook (mesmo id, corpo e
+assinatura) para abertura, texto livre e botão não gera mensagem nem revisão nova; **promoção única**
+(exatamente 1 sessão por paciente, fase `OFFERED`, consultando `v8_session_sessions`); **sem revisão
+privada** (nenhum resultado `HOLD`/`PRIVATE_REVIEW`/`HALT` no worker, `halted` e `pending_reviews`
+vazios) e **nenhuma mensagem pela metade** (`ATTEMPTED`/`UNKNOWN`/`REJECTED` em qualquer outbox);
+**isolamento** (só os pacientes fictícios esperados recebem; nada para o profissional; o envio falso
+recusa destinatário diferente do dono do atendimento).
+Montagem nova, igual às anteriores (Postgres 16 local, TLS + SCRAM, dono sem superusuário, só os grants
+das migrações, `connect_v6_write` e `require_schema` aceitos como `nexus_v6_runtime`; receptor real
+`gunicorn==26.2.0 scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads, multipaciente; Meta e
+Agenda falsos, sem rede).
+- PASS fase `open` (interruptor ligado): 24 de 24 critérios, código de saída 0.
+- PASS fase `switchoff` (mesmo banco, interruptor desligado): 17 de 17 critérios, código de saída 0
+  (D termina e é promovido uma vez; reentrega do botão sem efeito; texto livre desligado = #358;
+  `Oi, quero agendar` desligado sem mensagem; `Oi` abre).
+- Controle negativo: a fase `open` com o interruptor **desligado** termina com FAIL (abertura composta
+  não recebe pergunta), ou seja, os critérios distinguem os dois comportamentos.
+- Continua fora: CI não roda este roteiro (exige Postgres com TLS/SCRAM e receptor real); a negação
+  composta (`Oi, não quero agendar`) segue em silêncio, fora deste PR.
 
 ## Interruptor da escrita V1 e retorno compatível (06/12/2026, rodada do loop)
 Problema do ensaio de rollback: voltar o **código** para o #358 deixa atendimentos V1 com
