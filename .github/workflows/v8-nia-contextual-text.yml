@@ -1,9 +1,9 @@
 name: V8 NIA contextual text regression
 on:
   push:
-    branches: [fix/v8-nia-contextual-text-20261204]
+    branches: [fix/v8-nia-contextual-text-20261204, fix/v8-multipatient-context-continuity]
   pull_request:
-    branches: [review/v8-consolidated-release-20261204, work/v8-stabilization-20261119]
+    branches: [review/v8-consolidated-release-20261204, work/v8-stabilization-20261119, fix/v8-nia-contextual-text-20261204]
 permissions:
   contents: read
 jobs:

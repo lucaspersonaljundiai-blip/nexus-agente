@@ -10,7 +10,26 @@ from scripts.v8_intake_worker import apply_input
 from scripts.v8_intake_store import _transition, _Denied
 from scripts.v8_contextual_text import classify_text
 from tests.test_v8_intake_mode import versioned, inspect_v2
-from tests.test_v8_intake_protocol import KEY, NOW, SECRET, message, raw_envelope, plan, receipt, reply
+from tests.test_v8_intake_protocol import KEY, NOW, SECRET, message, raw_envelope, plan, receipt, reply, snapshot
+
+
+def test_multipatient_v1_free_text_keeps_the_pending_question_and_rejects_other_sender():
+    value = snapshot("REVIEW_EXAMS")
+    item = message("Prefiro manhã")
+    state, label, event = consume(value, item)
+    assert label == "TEXT_CONTEXT_V1"
+    assert state["stage"] == value["state"]["stage"]
+    assert state["answers"] == value["state"]["answers"]
+    assert state["pending_choice"] == value["state"]["pending_choice"]
+    assert _transition(value, state, event["event_digest"], NOW, event_kind=label)
+    current = dict(value, state=state, revision=value["revision"] + 1)
+    assert "manhã" in plan(current)["payload"]["interactive"]["body"]["text"]
+
+    raw = raw_envelope(dict(item, **{"from": "15550100002"}))
+    signature = "sha256=" + hmac.new(SECRET, raw, hashlib.sha256).hexdigest()
+    other, label = apply_input(value, dict(raw=raw, signature=signature, event_digest=event["event_digest"]),
+                               [], app_secret=SECRET, digest_key=KEY, now=NOW, contextual=True)
+    assert other == value["state"] and label == "INPUT_REJECTED"
 
 
 def consume(value, item, *, contextual=True, messages=(), bad=False, negation_v2=True):

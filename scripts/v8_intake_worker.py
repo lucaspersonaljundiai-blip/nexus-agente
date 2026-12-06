@@ -11,7 +11,7 @@ import hashlib
 import hmac
 import json
 
-from .v8_intake_protocol import (audio_enabled, build_message, initial_state, inspect_incoming,
+from .v8_intake_protocol import (allows_text_context, audio_enabled, build_message, initial_state, inspect_incoming,
                                  protocol_version, transition, transition_context, transition_voice, verify_reply)
 from .v8_intake_voice_evidence import (
     _prompt, delivered_at, verify_audio_before_prompt, verify_audio_receipt, verify_voice_proof,
@@ -67,9 +67,7 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
                 return state, 'VOICE_UNCLEAR'
             state = transition_voice(snapshot, event, choice=proof['choice'], now=now)
             return state, 'VOICE_' + proof['choice']
-        if ((contextual or state.get('conversation') is not None)
-                and protocol_version(state) == 2 and state.get('mode') == 'text'
-                and state['stage'] not in ('WAIT_USER', 'MODE', 'COMPLETE')
+        if (contextual and allows_text_context(state)
                 and event['kind'] in ('IGNORED', 'QUERY', 'START')):
             # Re-read only the exact authenticated envelope above. Persist bounded
             # categories, not free text; no choice or action token is manufactured.
@@ -77,6 +75,8 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
             if item.get('type') == 'text':
                 state = transition_context(snapshot, event, item['text']['body'],
                     now=now, negation_v2=negation_v2)
+                if protocol_version(state) == 1:
+                    return state, 'TEXT_CONTEXT_V1'
                 return state, 'TEXT_CONTEXT_V2' if negation_v2 else 'TEXT_CONTEXT'
         choice = (_reply(event, messages, snapshot, digest_key=digest_key, now=now)
                   if event['kind'] == 'ACTION' else None)
@@ -144,8 +144,8 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
             state, label = apply_input(replay, row, available, app_secret=app_secret,
                 digest_key=digest_key, now=processed, voice=attestation,
                 inbox=evidence['inbox'] if version == 2 else None,
-                contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2'),
-                negation_v2=record['event_kind'] == 'TEXT_CONTEXT_V2')
+                contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V1', 'TEXT_CONTEXT_V2'),
+                negation_v2=record['event_kind'] != 'TEXT_CONTEXT')
             changed = state != replay['state']
             revision = replay['revision'] + int(changed)
             data = record['data']

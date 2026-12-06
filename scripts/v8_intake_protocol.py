@@ -103,6 +103,11 @@ def _same(left, right):
     return left == right
 
 
+def allows_text_context(state):
+    return (state["stage"] not in ("WAIT_USER", "MODE", "COMPLETE")
+            and (protocol_version(state) == 1 or state["mode"] == "text"))
+
+
 def validate_state(state):
     """Validate the exact confirmed-answer prefix and return a canonical copy."""
     try:
@@ -120,7 +125,7 @@ def validate_state(state):
             elif type(state["mode"]) is not str or state["mode"] not in ("text", "audio"):
                 raise ValueError()
         if "conversation" in state:
-            if version != 2 or state["mode"] != "text" or stage in ("WAIT_USER", "MODE"):
+            if stage in ("WAIT_USER", "MODE") or (version == 2 and state["mode"] != "text"):
                 raise ValueError()
             validate_context(state["conversation"])
         if any(field not in QUESTIONS or type(value) is not str
@@ -538,8 +543,7 @@ def transition_context(snapshot, event, text, *, now, negation_v2=True):
     base = _snapshot(snapshot)
     state = base["state"]
     stamp = _event(event, base, now)
-    if (protocol_version(state) != 2 or state.get("mode") != "text"
-            or state["stage"] in ("WAIT_USER", "MODE", "COMPLETE")
+    if (not allows_text_context(state)
             or event["kind"] not in ("IGNORED", "QUERY", "START")
             or event.get("token") is not None):
         raise PermissionError("Contextual text unavailable")
