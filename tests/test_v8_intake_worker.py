@@ -368,15 +368,36 @@ class FreshIntakeWorkerTests(unittest.TestCase):
         self.assertEqual(sum(kind == "confirmed" for kind, _ in self.transport.normal_calls), 1)
         self.assertEqual(self.normal.old_booked, old)
 
-    def test_observations_consume_inbox_without_changing_prompt_revision_or_sending(self):
+    def test_status_receipts_consume_inbox_without_changing_prompt_revision_or_sending(self):
         self.start()
         original, prompt, count = deepcopy(self.store.view), self.current_prompt(), len(self.transport.intake_calls)
-        for kwargs in ({"status": True}, {"text": "status"}, {"text": "qualquer texto"}, {"text": "continuar"}):
-            self.add(**kwargs)
+        for _ in range(2):
+            self.add(status=True)
             self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
             self.assertEqual(self.store.view, original)
             self.assertEqual(self.current_prompt(), prompt)
             self.assertEqual(len(self.transport.intake_calls), count)
+
+    def test_v1_free_text_gets_one_contextual_reply_without_answering(self):
+        # Contrato V1 do #357/#364: texto livre não fica sem resposta. Cada texto
+        # recebe exatamente uma resposta contextual; etapa e respostas não mudam.
+        self.start()
+        original, count = deepcopy(self.store.view), len(self.transport.intake_calls)
+        for step, text in enumerate(("status", "qualquer texto", "continuar"), 1):
+            self.add(text=text)
+            self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+            state = self.store.view["state"]
+            self.assertEqual(state["stage"], original["state"]["stage"])
+            self.assertEqual(state["answers"], original["state"]["answers"])
+            self.assertIsNotNone(state["conversation"]["reply"])
+            self.assertEqual(self.store.view["revision"], original["revision"] + step)
+            self.assertEqual(len(self.transport.intake_calls), count + step)
+        self.add(status=True)
+        before, sends = deepcopy(self.store.view), len(self.transport.intake_calls)
+        self.assertEqual(self.worker.tick(), "INTAKE_MOTIVE")
+        self.assertEqual(self.store.view, before)
+        self.assertEqual(len(self.transport.intake_calls), sends)
+        original = deepcopy(self.store.view)
         self.add(choice="1")
         self.assertEqual(self.worker.tick(), "INTAKE_REVIEW_MOTIVE")
         self.assertEqual(self.store.view["revision"], original["revision"] + 1)
