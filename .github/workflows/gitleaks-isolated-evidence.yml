@@ -7,7 +7,7 @@ permissions:
 jobs:
   evidence:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -15,35 +15,188 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32
         with:
-          go-version: '1.23'
+          go-version: '1.24.x'
           cache: false
-      - name: Scan and compare locally without publishing sensitive values
+      - name: Classify exact findings inside the isolated runner
         shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           umask 077
           work=$(mktemp -d)
-          trap 'rm -rf "$work"' EXIT
+          target=cb1bc198fe338d792ac5df5af06dba52f4e913d0
+          trap 'git worktree remove --force "$work/repo" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
           go install github.com/zricethezav/gitleaks/v8@v8.24.3 >"$work/install.log" 2>&1
+          git worktree add --detach "$work/repo" "$target" >"$work/checkout.log" 2>&1
           mkdir "$work/snapshot"
-          git archive cb1bc198fe338d792ac5df5af06dba52f4e913d0 | tar -x -C "$work/snapshot"
-          cd "$work/snapshot"
-          rc=0
-          "$(go env GOPATH)/bin/gitleaks" dir . --no-banner --redact=100 --exit-code=23 --report-format=json --report-path="$work/current.json" >"$work/scan.log" 2>&1 || rc=$?
-          if [[ "$rc" != 0 && "$rc" != 23 ]]; then echo "Scanner failed"; exit 1; fi
-          python3 - "$work/current.json" <<'PY'
-          import json,sys,collections
-          from pathlib import Path
-          report=Path(sys.argv[1])
-          if not report.is_file(): raise SystemExit("Report missing")
-          findings=json.loads(report.read_text()) or []
-          if not isinstance(findings,list): raise SystemExit("Invalid report")
-          rules=collections.Counter()
-          for f in findings:
-              rule=f.get("RuleID")
-              rules["generic-api-key" if rule=="generic-api-key" else "other"]+=1
-          print("Total findings:",len(findings))
-          print("Rule counts:",dict(rules))
-          print("No findings approved; sensitive fields deliberately withheld.")
-          if findings: raise SystemExit(23)
+          git archive "$target" | tar -x -C "$work/snapshot"
+          scanner="$(go env GOPATH)/bin/gitleaks"
+          h=0
+          c=0
+          (cd "$work/repo"; "$scanner" git . --log-opts="--all" --redact=0 --no-banner --exit-code=23 --report-format=json --report-path="$work/history.json") >"$work/history.log" 2>&1 || h=$?
+          (cd "$work/snapshot"; "$scanner" dir . --redact=0 --no-banner --exit-code=23 --report-format=json --report-path="$work/current.json") >"$work/current.log" 2>&1 || c=$?
+          # Full scanner reports are temporary, never uploaded or printed.
+          python3 - "$work" "$target" "$h" "$c" <<'PY'
+          import ast
+          import collections
+          import functools
+          import hashlib
+          import json
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path, PurePosixPath
+
+          work, target, h, c = sys.argv[1:]
+          work = Path(work)
+          oid = re.compile(r"[0-9a-f]{40}\Z")
+          hexval = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+          pins_file = "scripts/change_schema_source_pins.py"
+          manifest_file = "docs/evidence/change-migration-source-manifest-20261114.json"
+
+          def safe_path(value):
+              return (isinstance(value, str) and bool(value)
+                      and not value.startswith("/") and "\\" not in value
+                      and "\x00" not in value and ":" not in value
+                      and all(p not in ("", ".", "..") for p in value.split("/")))
+
+          @functools.lru_cache(maxsize=256)
+          def blob(commit, path):
+              if not isinstance(commit, str) or not oid.fullmatch(commit) or not safe_path(path):
+                  raise ValueError("invalid source")
+              return subprocess.run(["git", "cat-file", "blob", commit + ":" + path],
+                  cwd=work / "repo", stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                  check=True, timeout=20).stdout
+
+          def git_blob_id(data):
+              return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data,
+                                  usedforsecurity=False).hexdigest()
+
+          def verify_pair(source, path, sha1, sha256=None):
+              if not isinstance(sha1, str) or not oid.fullmatch(sha1):
+                  return False
+              data = blob(source, path)
+              return git_blob_id(data) == sha1 and (
+                  sha256 is None or (isinstance(sha256, str)
+                  and hashlib.sha256(data).hexdigest() == sha256))
+
+          def pin_proof(raw, first, last, secret):
+              tree = ast.parse(raw)
+              source = None
+              mapping = None
+              for node in tree.body:
+                  if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                      if node.targets[0].id == "SOURCE_COMMIT":
+                          source = ast.literal_eval(node.value)
+                      if node.targets[0].id == "PINS" and isinstance(node.value, ast.Dict):
+                          mapping = node.value
+              if not isinstance(source, str) or not oid.fullmatch(source) or mapping is None:
+                  return False
+              for key, val in zip(mapping.keys, mapping.values):
+                  if not isinstance(val, ast.Tuple) or len(val.elts) != 2:
+                      continue
+                  if not (first <= val.end_lineno and val.lineno <= last):
+                      continue
+                  path = ast.literal_eval(key)
+                  a, b = ast.literal_eval(val)
+                  if secret in (a, b) and verify_pair(source, path, a, b):
+                      return True
+              return False
+
+          def manifest_proof(raw, secret):
+              obj = json.loads(raw)
+              if not isinstance(obj, dict) or not isinstance(obj.get("files"), list):
+                  return False
+              for entry in obj["files"]:
+                  if (isinstance(entry, dict) and set(entry) == {"path", "git_blob"}
+                      and entry["git_blob"] == secret
+                      and verify_pair(obj.get("source_commit"), entry["path"], secret)):
+                      return True
+              return False
+
+          def classify(item, scope):
+              if not isinstance(item, dict):
+                  return "invalid_record"
+              if item.get("RuleID") != "generic-api-key":
+                  return "specialized_rule_requires_review"
+              secret = item.get("Secret")
+              if not isinstance(secret, str) or not secret or set(secret) == {"*"}:
+                  return "exact_match_unavailable"
+              path = item.get("File")
+              if scope == "current" and isinstance(path, str):
+                  path = path.removeprefix(str(work / "snapshot") + "/").removeprefix("./")
+              commit = item.get("Commit") if scope == "history" else target
+              first, last = item.get("StartLine"), item.get("EndLine")
+              if not safe_path(path) or type(first) is not int or type(last) is not int or not 1 <= first <= last <= first + 100:
+                  return "source_unavailable"
+              try:
+                  raw = blob(commit, path)
+                  lines = raw.split(b"\n")
+                  if last > len(lines) or secret.encode() not in b"\n".join(lines[first-1:last]):
+                      return "exact_match_not_bound"
+                  if not hexval.fullmatch(secret):
+                      return "non_hex_requires_review"
+                  if path == pins_file and pin_proof(raw, first, last, secret):
+                      return "integrity_pin_recalculated"
+                  if path == manifest_file and manifest_proof(raw, secret):
+                      return "manifest_blob_recalculated"
+                  return "hex_origin_or_purpose_unproven"
+              except (ValueError, TypeError, SyntaxError, OSError, subprocess.SubprocessError):
+                  return "source_or_proof_unavailable"
+
+          def load(path, status):
+              if status not in (0, 23) or not path.is_file():
+                  raise ValueError("scan incomplete")
+              data = json.loads(path.read_bytes())
+              if data is None:
+                  data = []
+              if not isinstance(data, list) or bool(data) != (status == 23):
+                  raise ValueError("inconsistent report")
+              return data
+
+          def self_test():
+              global blob
+              original = blob
+              payload = b"synthetic source bytes\n"
+              a = git_blob_id(payload)
+              b = hashlib.sha256(payload).hexdigest()
+              source = "1" * 40
+              code = ("SOURCE_COMMIT = " + repr(source) + "\nPINS = {\n"
+                      + repr("synthetic.py") + ": (" + repr(a) + ", " + repr(b) + "),\n}\n").encode()
+              def fixture(commit, path):
+                  if path == pins_file:
+                      return code
+                  if path == "synthetic.py" and commit == source:
+                      return payload
+                  raise ValueError("unexpected test source")
+              blob = fixture
+              try:
+                  item = {"RuleID": "generic-api-key", "File": pins_file, "StartLine": 3,
+                          "EndLine": 3, "Commit": source, "Secret": b}
+                  assert classify(item, "history") == "integrity_pin_recalculated"
+                  assert classify(dict(item, Secret="*" * 64), "history") == "exact_match_unavailable"
+                  assert classify(dict(item, StartLine=1, EndLine=1), "history") == "exact_match_not_bound"
+                  assert classify(dict(item, RuleID="specialized"), "history") == "specialized_rule_requires_review"
+                  assert classify(dict(item, File="../outside"), "history") == "source_unavailable"
+                  assert not verify_pair(source, "synthetic.py", a, "0" * 64)
+              finally:
+                  blob = original
+
+          try:
+              self_test()
+              print("Classifier synthetic regression: PASS")
+              blocked = False
+              for scope, status in (("history", int(h)), ("current", int(c))):
+                  records = load(work / (scope + ".json"), status)
+                  counts = collections.Counter(classify(item, scope) for item in records)
+                  if sum(counts.values()) != len(records):
+                      raise ValueError("classification accounting mismatch")
+                  print(scope, "total:", len(records), "evidence categories:", json.dumps(counts, sort_keys=True))
+                  print(scope, "recalculated integrity evidence:", counts["integrity_pin_recalculated"] + counts["manifest_blob_recalculated"])
+                  print(scope, "independent review still required:", len(records))
+                  blocked |= bool(records)
+              print("No suppression applied; no credentials tested; independent review required for findings.")
+              sys.exit(23 if blocked else 0)
+          except Exception:
+              print("ISOLATED_CLASSIFICATION_INCOMPLETE")
+              sys.exit(2)
           PY
