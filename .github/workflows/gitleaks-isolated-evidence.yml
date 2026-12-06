@@ -1,0 +1,49 @@
+name: Isolated Gitleaks evidence
+on:
+  push:
+    branches: [audit/gitleaks-evidence-20261206]
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@0a12ed9d6a96ab950c8f026ed9f722fe0da7ef32
+        with:
+          go-version: '1.23'
+          cache: false
+      - name: Scan and compare locally without publishing sensitive values
+        shell: bash
+        run: |
+          set -eu
+          umask 077
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          go install github.com/zricethezav/gitleaks/v8@v8.24.3 >"$work/install.log" 2>&1
+          mkdir "$work/snapshot"
+          git archive cb1bc198fe338d792ac5df5af06dba52f4e913d0 | tar -x -C "$work/snapshot"
+          cd "$work/snapshot"
+          rc=0
+          "$(go env GOPATH)/bin/gitleaks" dir . --no-banner --redact=100 --exit-code=23 --report-format=json --report-path="$work/current.json" >"$work/scan.log" 2>&1 || rc=$?
+          if [[ "$rc" != 0 && "$rc" != 23 ]]; then echo "Scanner failed"; exit 1; fi
+          python3 - "$work/current.json" <<'PY'
+          import json,sys,collections
+          from pathlib import Path
+          report=Path(sys.argv[1])
+          if not report.is_file(): raise SystemExit("Report missing")
+          findings=json.loads(report.read_text()) or []
+          if not isinstance(findings,list): raise SystemExit("Invalid report")
+          rules=collections.Counter()
+          for f in findings:
+              rule=f.get("RuleID")
+              rules["generic-api-key" if rule=="generic-api-key" else "other"]+=1
+          print("Total findings:",len(findings))
+          print("Rule counts:",dict(rules))
+          print("No findings approved; sensitive fields deliberately withheld.")
+          if findings: raise SystemExit(23)
+          PY
