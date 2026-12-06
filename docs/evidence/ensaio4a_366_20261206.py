@@ -1,8 +1,10 @@
 """Ensaio 4a do candidato #366 (local, descartavel, numeros ficticios, sem rede externa).
 
-Uso: python ensaio4a.py <repo_dir> <fase>  (fase: open | continue)
-- open:     receptor real (gunicorn, papel runtime) ja rodando; envia webhooks e roda o worker (dono).
-- continue: roda so o worker do codigo em <repo_dir> sobre o banco existente (ensaio de rollback).
+Uso: python ensaio4a.py <repo_dir> <fase>  (fase: open | continue | switchoff)
+- open:      receptor real (gunicorn, papel runtime) ja rodando; envia webhooks e roda o worker (dono).
+- continue:  roda so o worker do codigo em <repo_dir> sobre o banco existente (ensaio de rollback).
+- switchoff: mesmo codigo, worker com NEXUS_V8_NIA_V1_CONTEXT_ENABLED desligado sobre o banco
+             deixado pela fase open com o interruptor ligado (rollback por interruptor).
 """
 import base64, hashlib, hmac, json, os, sys, time, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
@@ -36,6 +38,9 @@ auth = lambda: True
 sess = V8SessionStore(conn, current_authority=auth, enabled=True)
 intake = V8IntakeStore(conn, current_authority=auth, enabled=True)
 sent = []
+# provider_id unico por processo: o ensaio roda fases em processos separados sobre o mesmo banco
+# e provider_id tem UNIQUE no outbox (um contador que recomeca do zero colide e vira revisao).
+RUN = '%d.%d' % (os.getpid(), int(time.time()))
 
 
 class Transport:
@@ -43,11 +48,11 @@ class Transport:
     def send_intake_once(self, payload, *, snapshot, digest_key, presentation):
         assert snapshot['patient_sender'] == self.patient
         sent.append((self.patient, 'intake', json.dumps(payload, ensure_ascii=False)[:4000]))
-        return SimpleNamespace(state='ACCEPTED', provider_id='wamid.out%d' % len(sent))
+        return SimpleNamespace(state='ACCEPTED', provider_id='wamid.out%s.%d' % (RUN, len(sent)))
     def send_session_once(self, payload, *, session, kind, digest_key, presentation=None):
         assert session['patient_sender'] == self.patient
         sent.append((self.patient, kind, ''))
-        return SimpleNamespace(state='ACCEPTED', provider_id='wamid.out%d' % len(sent))
+        return SimpleNamespace(state='ACCEPTED', provider_id='wamid.out%s.%d' % (RUN, len(sent)))
 
 
 class Img:
@@ -194,6 +199,36 @@ if PHASE == 'open':
         say('runtime UPDATE v8_intake_states', 'PERMITIDO (FALHA)')
     except psycopg.errors.InsufficientPrivilege:
         say('runtime UPDATE v8_intake_states', 'negado (InsufficientPrivilege)')
+elif PHASE == 'switchoff':
+    assert os.environ.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED') != 'YES'
+    say('interruptor V1 no worker', os.environ.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED', '(ausente)'))
+    say('D antes (aberto com contexto V1)', view(D))
+    say('D proximo botao -> HTTP', tap(D, 'CONFIRM' if any(a['choice'] == 'CONFIRM' for a in last_prompt(D)['actions']) else '1'))
+    say('D ticks', ticks())
+    say('D estado', view(D)); say('D mensagens novas', mine(D))
+    before = view(D)
+    say('D "prefiro de manhã" (desligado) -> HTTP', post(D, text='prefiro de manhã')); ticks()
+    after = view(D)
+    say('D estado depois do texto livre', after); say('D mensagens novas', mine(D))
+    say('D texto livre sem mudanca?', before == after)
+    for _ in range(14):
+        v = view(D)
+        if v is None:  # promovido: o atendimento sai da busca por remetente
+            break
+        acts = [a['choice'] for a in last_prompt(D)['actions']]
+        tap(D, 'CONFIRM' if 'CONFIRM' in acts else acts[0]); ticks()
+    say('D estado final', view(D)); say('D eventos', events(D))
+    d = sender_digest(digest_key=KEY, clinic_id=CLINIC, sender=D)
+    sid = sess.latest_for_sender(clinic_id=CLINIC, sender_digest=d, calendar_id=CALENDAR)
+    say('D sessao promovida (fase)', (sess.snapshot(sid) or {}).get('phase') if sid else None)
+    F, E = '5511900004006', '5511900004005'
+    say('F "Oi, quero agendar" (desligado) -> HTTP', post(F, text='Oi, quero agendar')); ticks()
+    say('F estado', view(F)); say('F mensagens', mine(F)); say('F eventos', events(F) if iid(F) else None)
+    say('E "Oi" (desligado) -> HTTP', post(E, text='Oi')); ticks()
+    say('E estado', view(E)); say('E mensagens', mine(E))
+    say('worker halted/reviews', (getattr(mw, 'halted', None), getattr(mw, 'pending_reviews', None)))
+    say('profissional recebeu algo?', PRO in [r for r, _, _ in sent])
+    say('destinatarios', sorted({r for r, _, _ in sent}))
 else:
     # rollback: codigo de <repo> abre o atendimento D criado pelo candidato
     try:
