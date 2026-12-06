@@ -13,14 +13,27 @@ from tests.test_v8_intake_mode import versioned, inspect_v2
 from tests.test_v8_intake_protocol import KEY, NOW, SECRET, message, raw_envelope, plan, receipt, reply
 
 
-def consume(value, item, *, contextual=True, messages=(), bad=False, negation_v2=True):
+def consume(value, item, *, contextual=True, messages=(), bad=False, negation_v2=True,
+            compound_start=True):
     raw = raw_envelope(item)
     event = inspect_v2(item)
     signature = "sha256=" + ("0" * 64 if bad else hmac.new(SECRET, raw, hashlib.sha256).hexdigest())
     row = dict(raw=raw, signature=signature, event_digest=event["event_digest"])
     state, label = apply_input(value, row, messages, app_secret=SECRET, digest_key=KEY,
-                               now=NOW, contextual=contextual, negation_v2=negation_v2)
+                               now=NOW, contextual=contextual, negation_v2=negation_v2,
+                               compound_start=compound_start)
     return state, label, event
+
+
+def test_compound_opening_keeps_historical_query_replay():
+    from tests.test_v8_intake_protocol import snapshot
+
+    waiting = snapshot("WAIT_USER")
+    item = message("Oi, quero agendar")
+    state, label, _ = consume(waiting, item)
+    assert label == "INPUT_START" and state["stage"] == "MOTIVE"
+    state, label, _ = consume(waiting, item, compound_start=False)
+    assert label == "INPUT_QUERY" and state == waiting["state"]
 
 
 def test_morning_during_exam_confirmation_and_explicit_button_still_required():
