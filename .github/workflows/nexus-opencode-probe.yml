@@ -55,20 +55,31 @@ jobs:
           scan
           # Only explicit source files may be shared with the repair model, never
           # raw secret reports, credentials, history, tests or workflow files.
-          allowed=scripts/rehearse_current_runtime_acl.py
-          test -f "$allowed"
+          allowed=""
           feedback="Initial static analysis; no previous attempt."
           for attempt in 1 2 3; do
             if python - "$private/semgrep.json" <<'PY'
           import json,sys
-          sys.exit(any(x["extra"]["severity"]=="ERROR" for x in json.load(open(sys.argv[1]))["results"]))
+          sys.exit(bool(json.load(open(sys.argv[1]))["results"]))
           PY
             then
-              echo "Semgrep has no blocking findings"
+              echo "Semgrep has zero findings"
               break
             fi
+            allowed="$(python - "$private/semgrep.json" <<'PY'
+          import json,sys,pathlib
+          paths=sorted({x.get("path","") for x in json.load(open(sys.argv[1]))["results"]})
+          for raw in paths:
+              p=pathlib.PurePosixPath(raw)
+              if not p.is_absolute() and ".." not in p.parts and len(p.parts)>1 and p.parts[0] in ("scripts","nexus_integrado") and p.suffix==".py" and not any(part in ("tests","fixtures") for part in p.parts) and not p.name.startswith("test_"):
+                  print(p); break
+          PY
+            )"
+            if [ -z "$allowed" ]; then echo "Remaining findings outside authorized source scope"; break; fi
+            git ls-files --error-unmatch -- "$allowed" >/dev/null
+            test -f "$allowed" && test ! -L "$allowed"
             work="$(mktemp -d "$private/candidate.XXXXXX")"
-            mkdir -p "$work/scripts"
+            mkdir -p "$work/$(dirname "$allowed")"
             cp "$allowed" "$work/$allowed"
             python - "$private/semgrep.json" "$allowed" "$work/diagnosis.txt" <<'PY'
           import json,sys,pathlib,re
@@ -85,7 +96,7 @@ jobs:
             # Fail closed before sending any source to a remote model.
             (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/preflight.log" 2>&1)
             printf '%s\n' '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","edit":"allow"}}' > "$work/opencode.json"
-            if ! (cd "$work" && timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Read diagnosis.txt for actual scanner rule IDs and line numbers. Inspect scripts/rehearse_current_runtime_acl.py and repair root causes of those findings, not the scanner. Previous attempt result: $feedback. Preserve behavior, validation, security boundaries and error handling. Only edit that source file. Do not suppress scanner rules or add ignores. Do not access external files or shell. Make an actual source edit, not a prose recommendation." >"$private/model.log" 2>&1); then
+            if ! (cd "$work" && timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Read diagnosis.txt for actual scanner rule IDs and line numbers. Inspect $allowed and repair root causes of those findings, not the scanner. Previous attempt result: $feedback. Preserve behavior, validation, security boundaries and error handling. Only edit that source file. Do not suppress scanner rules or add ignores. Do not access external files or shell. Make an actual source edit, not a prose recommendation." >"$private/model.log" 2>&1); then
               feedback="CLI failed or timed out; return a source edit within the permitted tools."
               echo "Repair attempt failed: $attempt"
               continue
@@ -97,11 +108,11 @@ jobs:
               echo "No source change on attempt $attempt"
               continue
             fi
+            cp "$allowed" "$private/previous-source.py"
             cp "$work/$allowed" "$allowed"
             git diff --check
-            test "$(git diff --name-only)" = "$allowed"
             if git diff -- "$allowed" | grep -Ei '^\+[^+].*(nosemgrep|noqa|nosec|gitleaks:allow|pragma: *no cover)'; then
-              git restore -- "$allowed"
+              cp "$private/previous-source.py" "$allowed"
               feedback="Previous patch attempted scanner suppression; repair root cause instead."
               echo "Rejected suppression"
               continue
@@ -110,14 +121,14 @@ jobs:
             if ! python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py >"$private/unit.log" 2>&1; then
               feedback="Independent subprocess security tests rejected the previous patch; preserve executable and environment validation."
               echo "Independent security tests failed on attempt $attempt"
-              git restore -- "$allowed"
+              cp "$private/previous-source.py" "$allowed"
               scan
               continue
             fi
             if ! (cd nexus_integrado && python scripts/run_test_shards.py) >"$private/regression.log" 2>&1; then
               feedback="Independent regression suite rejected previous patch; preserve existing behavior and interfaces."
               echo "Independent regression tests failed on attempt $attempt"
-              git restore -- "$allowed"
+              cp "$private/previous-source.py" "$allowed"
               scan
               continue
             fi
@@ -127,17 +138,17 @@ jobs:
           scan
           python - "$private/semgrep.json" <<'PY'
           import json,sys
-          assert not any(x["extra"]["severity"]=="ERROR" for x in json.load(open(sys.argv[1]))["results"]), "Remaining Semgrep blockers"
+          assert not json.load(open(sys.argv[1]))["results"], "Remaining Semgrep findings require remediation or independent review"
           PY
-          python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py >"$private/final-unit.log" 2>&1
-          (cd nexus_integrado && python scripts/run_test_shards.py) >"$private/final-regression.log" 2>&1
+          python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py >"$private/final-unit.log" 2>&1 || { echo "Final security unit tests failed"; exit 1; }
+          (cd nexus_integrado && python scripts/run_test_shards.py) >"$private/final-regression.log" 2>&1 || { echo "Final regression suite failed"; exit 1; }
           git diff --check
           # Scan the entire tracked candidate and history independently.
           git diff --binary > "$private/candidate.patch"
           snapshot="$private/snapshot"
           mkdir "$snapshot"
           git archive HEAD | tar -x -C "$snapshot"
-          cp "$allowed" "$snapshot/$allowed"
+          git diff --binary HEAD | (cd "$snapshot" && git apply --binary)
           current=0
           history=0
           gitleaks dir "$snapshot" --redact=100 --no-banner >"$private/current.log" 2>&1 || current=$?
