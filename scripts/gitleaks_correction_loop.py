@@ -28,6 +28,8 @@ def scan(mode, root, report):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--max-rounds", type=int, default=25)
+    p.add_argument("--test", nargs="+", required=True,
+                   help="Independent regression command; place before --repair.")
     p.add_argument("--repair", nargs=argparse.REMAINDER, required=True)
     a = p.parse_args()
     if not a.repair or not 1 <= a.max_rounds <= 100:
@@ -35,25 +37,31 @@ def main():
     root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.json"
-        previous = None
+        seen = set()
         for step in range(a.max_rounds + 1):
             current = scan("dir", root, report)
-            print(f"Round {step}: {len(current)} current findings", flush=True)
-            if not current:
-                history = scan("git", root, report)
-                print(f"History findings: {len(history)}", flush=True)
-                return 2 if history else 0
-            if previous is not None and not current < previous:
-                print("No verified strict improvement; operator review required.")
+            history = scan("git", root, report.with_name("history.json"))
+            print(f"Round {step}: {len(current)} current, {len(history)} history", flush=True)
+            state = (frozenset(current), frozenset(history))
+            if not current and not history:
+                return 0 if subprocess.run(a.test, cwd=root, check=False,
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0 else 2
+            if state in seen:
+                print("Repeated scanner state; operator review required.")
                 return 2
+            seen.add(state)
             if step == a.max_rounds:
                 break
-            previous = current
-            env = dict(os.environ, GITLEAKS_REDACTED_REPORT=str(report))
+            env = dict(os.environ, GITLEAKS_REDACTED_REPORT=str(report),
+                       GITLEAKS_REDACTED_HISTORY_REPORT=str(report.with_name("history.json")))
             result = subprocess.run(a.repair, cwd=root, env=env, check=False,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if result.returncode:
                 print("Repair command failed; operator review required.")
+                return 2
+            if subprocess.run(a.test, cwd=root, check=False, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode:
+                print("Regression test failed; no approval.")
                 return 2
         print("Round limit reached; unresolved.")
         return 2
