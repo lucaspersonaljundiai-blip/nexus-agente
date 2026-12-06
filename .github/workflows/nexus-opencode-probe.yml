@@ -1,44 +1,138 @@
-name: NEXUS OpenCode isolated executor probe
+name: NEXUS OpenCode real repair executor
 on:
   push:
-    branches:
-      - skynet/opencode-executor-probe-20261206
-    paths:
-      - '.github/workflows/nexus-opencode-probe.yml'
+    branches: [skynet/opencode-executor-probe-20261206]
+    paths: ['.github/workflows/nexus-opencode-probe.yml']
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
 concurrency:
   group: nexus-opencode-probe
   cancel-in-progress: false
 jobs:
-  synthetic-repair:
+  repair-candidate:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 45
     steps:
-      - name: Install pinned CLI
-        run: npm install --global opencode-ai@1.18.32
-      - name: Reproduce synthetic defect and request repair
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: fix/v8-semgrep-failclosed-report-20261204
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: Install pinned tools and existing dependencies
+        run: |
+          npm install --global opencode-ai@1.18.32
+          go install github.com/zricethezav/gitleaks/v8@v8.24.3
+          python -m pip install 'semgrep==1.128.0' 'setuptools==80.9.0' -r nexus_integrado/requirements-hosted-demo.txt
+      - name: Repair real source with independent checks and bounded retries
         shell: bash
+        env:
+          SEMGREP_SEND_METRICS: 'off'
         run: |
           set -euo pipefail
-          work="$(mktemp -d)"
-          cd "$work"
-          printf 'def add(a, b):\n    return a - b\n' > sample.py
-          printf 'from sample import add\nassert add(2, 3) == 5\nassert add(-2, 3) == 1\n' > test_sample.py
-          if python test_sample.py; then
-            echo "Expected initial failure missing"
-            exit 1
-          fi
-          cp test_sample.py "$RUNNER_TEMP/nexus-original-test.py"
-          git init -q
-          printf '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","edit":"allow"}}\n' > opencode.json
+          umask 077
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          base="$(git rev-parse HEAD)"
+          private="$(mktemp -d "$RUNNER_TEMP/nexus-private.XXXXXX")"
+          trap 'rm -rf "$private"' EXIT
+          scan() {
+            semgrep scan --config=p/python --config=p/owasp-top-ten --metrics=off --disable-version-check --json --output="$private/semgrep.json" . >"$private/semgrep.log" 2>&1
+            python - "$private/semgrep.json" <<'PY'
+          import json, sys
+          r=json.load(open(sys.argv[1]))
+          assert isinstance(r.get("results"),list) and isinstance(r.get("errors"),list) and not r["errors"], "Incomplete scan"
+          assert all(x.get("extra",{}).get("severity") in ("ERROR","WARNING","INFO","INVENTORY","EXPERIMENT") for x in r["results"]), "Unknown finding"
+          print("Semgrep findings:", len(r["results"]))
+          PY
+          }
+          scan
+          # Only explicit source files may be shared with the repair model, never
+          # raw secret reports, credentials, history, tests or workflow files.
+          allowed=scripts/rehearse_current_runtime_acl.py
+          test -f "$allowed"
           for attempt in 1 2 3; do
-            if timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Synthetic exercise only. Read sample.py and fix its add function. Modify only sample.py. Do not change tests or configuration. Do not access external files or use shell."; then
+            if python - "$private/semgrep.json" <<'PY'
+          import json,sys
+          sys.exit(any(x["extra"]["severity"]=="ERROR" for x in json.load(open(sys.argv[1]))["results"]))
+          PY
+            then
+              echo "Semgrep has no blocking findings"
               break
             fi
-            if [ "$attempt" -eq 3 ]; then exit 1; fi
-            sleep "$((attempt * 10))"
+            work="$(mktemp -d "$private/candidate.XXXXXX")"
+            mkdir -p "$work/scripts"
+            cp "$allowed" "$work/$allowed"
+            # Fail closed before sending any source to a remote model.
+            (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/preflight.log" 2>&1)
+            printf '%s\n' '{"$schema":"https://opencode.ai/config.json","permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow","edit":"allow"}}' > "$work/opencode.json"
+            if ! (cd "$work" && timeout 180 opencode run --model opencode/deepseek-v4.1-flash-free "Repair unsafe subprocess argument/environment handling in scripts/rehearse_current_runtime_acl.py. Preserve behavior, validation, security boundaries and error handling. Only edit that source file. Do not suppress scanner rules or add ignores. Do not access external files or shell." >"$private/model.log" 2>&1); then
+              echo "Repair attempt failed: $attempt"
+              continue
+            fi
+            test -f "$work/$allowed" && test ! -L "$work/$allowed"
+            (cd "$work" && gitleaks dir . --redact=100 --no-banner >"$private/postflight.log" 2>&1)
+            if cmp -s "$work/$allowed" "$allowed"; then
+              echo "No source change on attempt $attempt"
+              continue
+            fi
+            cp "$work/$allowed" "$allowed"
+            git diff --check
+            test "$(git diff --name-only)" = "$allowed"
+            if git diff -- "$allowed" | grep -Ei '^\+[^+].*(nosemgrep|noqa|nosec|gitleaks:allow|pragma: *no cover)'; then
+              git restore -- "$allowed"
+              echo "Rejected suppression"
+              continue
+            fi
+            scan
+            if ! python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py >"$private/unit.log" 2>&1; then
+              echo "Independent security tests failed on attempt $attempt"
+              git restore -- "$allowed"
+              scan
+              continue
+            fi
+            if ! (cd nexus_integrado && python scripts/run_test_shards.py) >"$private/regression.log" 2>&1; then
+              echo "Independent regression tests failed on attempt $attempt"
+              git restore -- "$allowed"
+              scan
+              continue
+            fi
+            echo "Candidate tests passed on attempt $attempt"
           done
-          cmp test_sample.py "$RUNNER_TEMP/nexus-original-test.py"
-          python test_sample.py
-          echo "Synthetic executor repair and independent test passed."
+          scan
+          python - "$private/semgrep.json" <<'PY'
+          import json,sys
+          assert not any(x["extra"]["severity"]=="ERROR" for x in json.load(open(sys.argv[1]))["results"]), "Remaining Semgrep blockers"
+          PY
+          python -m unittest discover -s tests -p test_rehearse_current_runtime_acl_security.py >"$private/final-unit.log" 2>&1
+          (cd nexus_integrado && python scripts/run_test_shards.py) >"$private/final-regression.log" 2>&1
+          git diff --check
+          # Scan the entire tracked candidate and history independently.
+          git diff --binary > "$private/candidate.patch"
+          snapshot="$private/snapshot"
+          mkdir "$snapshot"
+          git archive HEAD | tar -x -C "$snapshot"
+          cp "$allowed" "$snapshot/$allowed"
+          current=0
+          history=0
+          gitleaks dir "$snapshot" --redact=100 --no-banner >"$private/current.log" 2>&1 || current=$?
+          gitleaks git . --log-opts="--all" --redact=100 --no-banner >"$private/history.log" 2>&1 || history=$?
+          echo "Gitleaks current exit=$current history exit=$history"
+          test "$current" -eq 0 && test "$history" -eq 0
+          test -s "$private/candidate.patch"
+          mkdir -p "$RUNNER_TEMP/nexus-reviewed-candidate"
+          cp "$private/candidate.patch" "$RUNNER_TEMP/nexus-reviewed-candidate/"
+          printf '%s\n' "$base" > "$RUNNER_TEMP/nexus-reviewed-candidate/base-sha.txt"
+      - name: Preserve tested patch for independent human review, never auto-merge
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nexus-reviewed-candidate
+          path: ${{ runner.temp }}/nexus-reviewed-candidate/
+          if-no-files-found: error
+          retention-days: 3
