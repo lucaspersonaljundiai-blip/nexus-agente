@@ -56,7 +56,45 @@ jobs:
           history=0
           gitleaks git . --log-opts="--all" --redact=100 --no-banner >"$private/history-initial.log" 2>&1 || history=$?
           if [ "$history" -ne 0 ] && [ "$history" -ne 1 ]; then echo "Historical scan execution failed"; exit 1; fi
-          echo "Historical scan status=$history; historical findings require private review and credential rotation if confirmed"
+          # Historical findings are reviewed locally; never send raw matches to a model.
+          # A successful scan of a redacted report is not proof of remediation.
+          historical_review() {
+            local rc=0
+            gitleaks git . --log-opts="--all" --redact=100 --no-banner --report-format=json --report-path="$private/history-review.json" >"$private/history-review.log" 2>&1 || rc=$?
+            if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then echo "Historical review scanner failed"; return 2; fi
+            python - "$private/history-review.json" "$rc" <<'PY'
+          import json, sys, re, subprocess, hashlib
+          from collections import Counter
+          rows = json.load(open(sys.argv[1]))
+          if not isinstance(rows, list) or bool(rows) != (sys.argv[2] == "1"):
+              raise SystemExit("Historical report inconsistent with scanner status")
+          counts = Counter()
+          for row in rows:
+              commit, path = row.get("Commit"), row.get("File")
+              if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit) or not isinstance(path, str) or not path or "\x00" in path:
+                  counts["unresolved_metadata"] += 1
+                  continue
+              obj = subprocess.run(["git", "cat-file", "blob", commit + ":" + path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+              if obj.returncode:
+                  counts["unresolved_object"] += 1
+                  continue
+              # A historical object is bound to its exact Git identity. This
+              # establishes provenance, not whether a match is a real secret.
+              digest = hashlib.sha1(b"blob " + str(len(obj.stdout)).encode() + b"\x00" + obj.stdout, usedforsecurity=False).hexdigest()
+              actual = subprocess.run(["git", "rev-parse", "--verify", commit + ":" + path], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, check=False)
+              if actual.returncode or actual.stdout.strip() != digest.encode():
+                  counts["unresolved_object"] += 1
+              else:
+                  counts["provenance_verified_needs_classification"] += 1
+          print("Historical findings:", len(rows))
+          for key, count in sorted(counts.items()):
+              print(key, count)
+          # No automatic allowlisting or rewriting of published references.
+          # A confirmed credential requires provider-side rotation first.
+          PY
+          }
+          historical_review
+          echo "Historical scan status=$history; unresolved findings remain blocking"
           # Only explicit source files may be shared with the repair model, never
           # raw secret reports, credentials, history, tests or workflow files.
           allowed=""
@@ -180,6 +218,7 @@ jobs:
           history=0
           gitleaks dir "$snapshot" --redact=100 --no-banner >"$private/current.log" 2>&1 || current=$?
           gitleaks git . --log-opts="--all" --redact=100 --no-banner >"$private/history.log" 2>&1 || history=$?
+          historical_review
           echo "Gitleaks current exit=$current history exit=$history"
           test "$current" -eq 0 && test "$history" -eq 0
           test -s "$private/candidate.patch"
