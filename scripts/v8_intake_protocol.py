@@ -53,6 +53,11 @@ _V1_STAGES = frozenset({"WAIT_USER", "FINAL_REVIEW", "COMPLETE", *_QUESTIONS, *_
 STAGES = _V1_STAGES | {"MODE"}
 _START_WORDS = frozenset(("oi", "olá", "ola", "bom dia", "boa tarde", "boa noite",
                           "continuar", "agendar"))
+_COMPOUND_START = re.compile(
+    r"(?:oi|ol[áa]|bom dia|boa tarde|boa noite)[\s,.!]+"
+    r"(?:quero|gostaria de|preciso)\s+(?:agendar|marcar)"
+    r"(?:\s+(?:uma )?consulta)?[.!]?"
+)
 
 
 def initial_state(protocol_version=1):
@@ -103,6 +108,11 @@ def _same(left, right):
     return left == right
 
 
+def allows_text_context(state):
+    return (state["stage"] not in ("WAIT_USER", "MODE", "COMPLETE")
+            and (protocol_version(state) == 1 or state["mode"] == "text"))
+
+
 def validate_state(state):
     """Validate the exact confirmed-answer prefix and return a canonical copy."""
     try:
@@ -120,7 +130,7 @@ def validate_state(state):
             elif type(state["mode"]) is not str or state["mode"] not in ("text", "audio"):
                 raise ValueError()
         if "conversation" in state:
-            if version != 2 or state["mode"] != "text" or stage in ("WAIT_USER", "MODE"):
+            if stage in ("WAIT_USER", "MODE") or (version == 2 and state["mode"] != "text"):
                 raise ValueError()
             validate_context(state["conversation"])
         if any(field not in QUESTIONS or type(value) is not str
@@ -335,7 +345,7 @@ def validate_payload(payload, *, snapshot, digest_key, recipient, presentation=N
 
 
 def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone_id, sender, now,
-                     protocol_version=1):
+                     protocol_version=1, compound_start=True):
     """Use the established exact-byte Meta authentication before classifying."""
     try:
         if ((not (_number(sender) and type(phone_id) is str and re.fullmatch(r"[0-9]{8,20}", phone_id))
@@ -352,7 +362,7 @@ def inspect_incoming(raw, signature, *, app_secret, digest_key, clinic_id, phone
         result.update(kind="QUERY" if result["kind"] == "QUERY" else "IGNORED", token=None)
         if item.get("type") == "text":
             word = unicodedata.normalize("NFC", item["text"]["body"]).strip().casefold()
-            if word in _START_WORDS:
+            if word in _START_WORDS or (compound_start and _COMPOUND_START.fullmatch(word)):
                 result["kind"] = "START"
         elif item.get("type") == "interactive":
             interaction = item["interactive"]
@@ -538,8 +548,7 @@ def transition_context(snapshot, event, text, *, now, negation_v2=True):
     base = _snapshot(snapshot)
     state = base["state"]
     stamp = _event(event, base, now)
-    if (protocol_version(state) != 2 or state.get("mode") != "text"
-            or state["stage"] in ("WAIT_USER", "MODE", "COMPLETE")
+    if (not allows_text_context(state)
             or event["kind"] not in ("IGNORED", "QUERY", "START")
             or event.get("token") is not None):
         raise PermissionError("Contextual text unavailable")

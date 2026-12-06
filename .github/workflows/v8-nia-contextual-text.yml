@@ -1,9 +1,9 @@
 name: V8 NIA contextual text regression
 on:
   push:
-    branches: [fix/v8-nia-contextual-text-20261204]
+    branches: [fix/v8-nia-contextual-text-20261204, fix/v8-multipatient-context-continuity, fix/v8-compound-opening-continuity, candidate/v8-357-combinado-20261206]
   pull_request:
-    branches: [review/v8-consolidated-release-20261204, work/v8-stabilization-20261119]
+    branches: [review/v8-consolidated-release-20261204, work/v8-stabilization-20261119, fix/v8-nia-contextual-text-20261204]
 permissions:
   contents: read
 jobs:
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pytest "psycopg[binary]>=3.2,<4" cryptography requests
-      - run: python -m pytest -q tests/test_v8_contextual_text.py tests/test_v8_intake_protocol.py tests/test_v8_intake_mode.py --junitxml=nia-context.xml
+      - run: python -m pytest -q tests/test_v8_contextual_text.py tests/test_v8_intake_protocol.py tests/test_v8_intake_mode.py tests/test_v8_intake_worker.py --junitxml=nia-context.xml
       - run: |
           python - <<'PY'
           import xml.etree.ElementTree as ET

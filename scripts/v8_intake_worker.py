@@ -11,7 +11,7 @@ import hashlib
 import hmac
 import json
 
-from .v8_intake_protocol import (audio_enabled, build_message, initial_state, inspect_incoming,
+from .v8_intake_protocol import (allows_text_context, audio_enabled, build_message, initial_state, inspect_incoming,
                                  protocol_version, transition, transition_context, transition_voice, verify_reply)
 from .v8_intake_voice_evidence import (
     _prompt, delivered_at, verify_audio_before_prompt, verify_audio_receipt, verify_voice_proof,
@@ -27,7 +27,7 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
-def _inspect(row, snapshot, *, app_secret, digest_key, now):
+def _inspect(row, snapshot, *, app_secret, digest_key, now, compound_start=True):
     raw = bytes(row['raw'])
     if (row.get('raw_sha256') is not None
             and not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), row['raw_sha256'])):
@@ -35,7 +35,8 @@ def _inspect(row, snapshot, *, app_secret, digest_key, now):
     event = inspect_incoming(raw, row['signature'], app_secret=app_secret,
         digest_key=digest_key, clinic_id=snapshot['clinic_id'],
         phone_id=snapshot['phone_id'], sender=snapshot['patient_sender'], now=now,
-        protocol_version=protocol_version(snapshot['state']))
+        protocol_version=protocol_version(snapshot['state']),
+        compound_start=compound_start and snapshot['state']['stage'] == 'WAIT_USER')
     if not hmac.compare_digest(row['event_digest'], event['event_digest']):
         raise PermissionError('Intake event identity mismatch')
     return event
@@ -50,11 +51,17 @@ def _reply(event, messages, snapshot, *, digest_key, now):
 
 
 def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=None, inbox=None,
-                contextual=False, negation_v2=True):
-    """Authenticate, reduce and label an envelope; invalid input is a no-op."""
+                contextual=False, negation_v2=True, compound_start=True, v1_context=False):
+    """Authenticate, reduce and label an envelope; invalid input is a no-op.
+
+    ``v1_context`` lets V1 free text receive a contextual reply (#357/#364). It is
+    a writer switch only: V1 states that already carry ``conversation`` stay valid
+    and replayable whatever its value, so turning it off is the rollback path.
+    """
     state = deepcopy(snapshot['state'])
     try:
-        event = _inspect(row, snapshot, app_secret=app_secret, digest_key=digest_key, now=now)
+        event = _inspect(row, snapshot, app_secret=app_secret, digest_key=digest_key, now=now,
+                         compound_start=compound_start)
     except (PermissionError, ValueError, TypeError, KeyError):
         return state, 'INPUT_REJECTED'
     if event['kind'] == 'STATUS':
@@ -67,9 +74,8 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
                 return state, 'VOICE_UNCLEAR'
             state = transition_voice(snapshot, event, choice=proof['choice'], now=now)
             return state, 'VOICE_' + proof['choice']
-        if ((contextual or state.get('conversation') is not None)
-                and protocol_version(state) == 2 and state.get('mode') == 'text'
-                and state['stage'] not in ('WAIT_USER', 'MODE', 'COMPLETE')
+        if (contextual and allows_text_context(state)
+                and (protocol_version(state) == 2 or v1_context)
                 and event['kind'] in ('IGNORED', 'QUERY', 'START')):
             # Re-read only the exact authenticated envelope above. Persist bounded
             # categories, not free text; no choice or action token is manufactured.
@@ -77,6 +83,8 @@ def apply_input(snapshot, row, messages, *, app_secret, digest_key, now, voice=N
             if item.get('type') == 'text':
                 state = transition_context(snapshot, event, item['text']['body'],
                     now=now, negation_v2=negation_v2)
+                if protocol_version(state) == 1:
+                    return state, 'TEXT_CONTEXT_V1'
                 return state, 'TEXT_CONTEXT_V2' if negation_v2 else 'TEXT_CONTEXT'
         choice = (_reply(event, messages, snapshot, digest_key=digest_key, now=now)
                   if event['kind'] == 'ACTION' else None)
@@ -144,8 +152,10 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
             state, label = apply_input(replay, row, available, app_secret=app_secret,
                 digest_key=digest_key, now=processed, voice=attestation,
                 inbox=evidence['inbox'] if version == 2 else None,
-                contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V2'),
-                negation_v2=record['event_kind'] == 'TEXT_CONTEXT_V2')
+                contextual=record['event_kind'] in ('TEXT_CONTEXT', 'TEXT_CONTEXT_V1', 'TEXT_CONTEXT_V2'),
+                negation_v2=record['event_kind'] != 'TEXT_CONTEXT',
+                compound_start=record['event_kind'] == 'INPUT_START',
+                v1_context=record['event_kind'] == 'TEXT_CONTEXT_V1')
             changed = state != replay['state']
             revision = replay['revision'] + int(changed)
             data = record['data']
@@ -220,13 +230,16 @@ def verify_intake_evidence(snapshot, evidence, *, app_secret, digest_key, now):
 
 class FreshIntakeCoordinator:
     def __init__(self, *, store, intake_id, binding, app_secret, digest_key,
-                 transport, session_coordinator, image_authority, clock=utcnow, media=None):
+                 transport, session_coordinator, image_authority, clock=utcnow, media=None,
+                 v1_context=False):
         if image_authority is None:
             raise PermissionError('NIA image required for this new test')
         self.store, self.intake_id, self.binding = store, intake_id, dict(binding)
         self.secret, self.key, self.transport = app_secret, digest_key, transport
         self.session, self.image_authority, self.clock = session_coordinator, image_authority, clock
         self.media = media
+        # OFF by default: V1 contextual reply (#364) and compound opening (#365).
+        self.v1_context = v1_context is True
 
     def snapshot(self):
         value, b = self.store.snapshot(self.intake_id), self.binding
@@ -270,7 +283,8 @@ class FreshIntakeCoordinator:
             except (PermissionError, ValueError, TypeError, KeyError):
                 pass
         state, label = apply_input(snapshot, row, messages,
-            app_secret=self.secret, digest_key=self.key, now=self.clock(), voice=voice, inbox=inbox, contextual=True)
+            app_secret=self.secret, digest_key=self.key, now=self.clock(), voice=voice, inbox=inbox, contextual=True,
+            v1_context=self.v1_context, compound_start=self.v1_context)
         result = self.store.commit_state(self.intake_id, expected_revision=snapshot['revision'],
             state=state, event_ref='input:' + row['event_digest'], event_kind=label,
             inbox_event_digest=row['event_digest'])

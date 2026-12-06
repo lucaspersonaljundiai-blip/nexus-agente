@@ -69,8 +69,8 @@ ganhe poder de confirmar respostas, mudar modo ou reservar horário.
 - [x] Evento antigo `TEXT_CONTEXT` reproduz com a regra antiga (`test_legacy_context_event_can_still_be_reduced_with_its_original_rules`).
 - [x] Assinatura inválida, replay antigo e áudio mantêm o comportamento anterior (`test_bad_signature_legacy_replay_and_audio_preserve_old_behavior`).
 - [x] Store recusa contexto que muda resposta ou aponta outro evento (`test_store_denies_context_with_answer_change_or_unrelated_evidence`).
-- [~] Ensaio 4a com entrada real e Postgres com só os grants de produção — feito em 05/12, mecânica PASS, mas **achado bloqueante** (ver "Ensaio 4a").
-- [ ] Revisão independente 4b.
+- [x] Ensaio 4a com entrada real e Postgres com só os grants de produção — 05/12 achado bloqueante (V1 sem resposta); 06/12 candidato 9cae180 PASS; 06/12 código 4a7bbf9 liga/desliga PASS (ver "Ensaio 4a liga/desliga"); 06/12 roteiro assertivo com reentrega e isolamento PASS (ver "Ensaio 4a assertivo").
+- [ ] Revisão independente 4b — BLOQUEADO: pacote Reversa ausente no ambiente do loop.
 - [ ] Reteste no WhatsApp com o titular (só com autorização do Lucas, janela nova).
 
 ## Plano de teste
@@ -114,7 +114,128 @@ Resultados:
 - Decisão necessária do Lucas: estender o texto contextual ao questionário V1 (e responder à
   primeira mensagem não exata), ou manter este PR só para V2 e abrir outro item.
 
+## Ensaio 4a do candidato combinado (06/12/2026, SHA 9cae180, PR #366, ambiente local descartável)
+Montagem igual à de 05/12: Postgres 16 local com TLS e SCRAM, banco `nexus_whatsapp_inbox_teste`;
+dono `nexus_inbox_teste` **sem superusuário** aplicou as migrações do CI de infraestrutura +
+`SCHEMA_REVIEW_ONLY.sql`; o portão `v7_runtime_grants_allowed` aceitou os grants do papel de runtime.
+Receptor real (`gunicorn==26.2.0 scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads,
+modo multipaciente) conectado como `nexus_v6_runtime` por `connect_v6_write`. Worker com conexão
+de dono: `UnroutedDrain` + `MultiWorker` + `FreshIntakeCoordinator` (atendimentos abrem em V1).
+Envio Meta e Agenda falsos (sem rede). Cinco números fictícios. Roteiro: `docs/evidence/ensaio4a_366_20261206.py`.
+
+Resultados:
+- PASS receptor: 200 para webhooks assinados; 403 para assinatura falsa (nada aberto);
+  runtime **não** consegue `UPDATE` em `v8_intake_states` (InsufficientPrivilege).
+- PASS abertura composta (#365): `Oi, quero agendar` e `Bom dia, gostaria de marcar uma consulta`
+  abrem o questionário e recebem a primeira pergunta (evento `INPUT_START`).
+- PASS texto livre em V1 (#364): `Eu gosto de manhã` no meio do questionário → 1 mensagem
+  ("Anotei sua preferência pelo período da manhã. Vamos retomar a pergunta…") + a mesma pergunta;
+  etapa e respostas iguais; evento `TEXT_CONTEXT_V1`. `Quanto custa a consulta?` → `question`.
+  `prefiro à tarde` → período `tarde`, depois o botão segue normal.
+- PASS replay: paciente que fez texto livre e respondeu tudo por botão foi promovido a sessão
+  (`verify_intake_evidence` aceitou `TEXT_CONTEXT_V1`) e chegou a `OFFERED`.
+- PASS isolamento: mensagens só para o próprio paciente; nada para o número do profissional.
+- Observação (fora deste PR): `Oi, não quero agendar` abre o atendimento em `WAIT_USER` com
+  zero mensagens (negação fica fora do padrão de abertura, como o #365 pretende), ou seja, silêncio.
+
+### Ensaio de rollback (mesmo banco, código do #358 = 8b74e16)
+- Atendimentos **sem** contexto (em `WAIT_USER`) e um novo paciente aberto já no código antigo: seguem normais.
+- Sessão já promovida (`OFFERED`): seguiu sem alerta.
+- **FAIL (esperado pelo parecer Codex):** os 2 atendimentos que estavam no meio do questionário
+  com `conversation` em V1 vão para revisão privada (`HOLD_PRIVATE_REVIEW`, PermissionError /
+  SessionHalted) e o paciente que toca o próximo botão recebe **zero mensagens**. Não houve queda
+  do worker nem mensagem cruzada.
+- Voltando ao candidato: um desses atendimentos andou uma etapa e mandou 1 mensagem, depois voltou
+  a ficar em revisão; o outro ficou em `INTAKE_HOLD_MESSAGE_REVIEW`. Causa não investigada.
+
+### Ensaio 4a liga/desliga (06/12/2026, código 4a7bbf9, ambiente local descartável)
+Montagem igual à anterior (Postgres 16 local, TLS + SCRAM, dono sem superusuário, só os grants das
+migrações; `connect_v6_write` aceitou o papel `nexus_v6_runtime`; receptor real
+`gunicorn==26.2.0 scripts.v7_meta_host_wsgi:application` como runtime, modo multipaciente; worker com
+conexão de dono; envio Meta e Agenda falsos; números fictícios). Roteiro: fase `open` com o worker
+**ligado** (`NEXUS_V8_NIA_V1_CONTEXT_ENABLED=YES`) e depois fase `switchoff` com o **mesmo código** e o
+worker **desligado**, sobre o mesmo banco.
+- Ligado: mesmos resultados do ensaio de 9cae180 (403 para assinatura falsa; `Oi, quero agendar` abre e
+  recebe a 1ª pergunta; `Eu gosto de manhã` → 1 mensagem contextual, etapa e respostas iguais,
+  `TEXT_CONTEXT_V1`; `Quanto custa a consulta?` → `question`; paciente A promovido a `OFFERED`;
+  runtime sem `UPDATE` em `v8_intake_states`; nada para o profissional).
+- **PASS rollback por interruptor:** o atendimento D, deixado no meio do questionário com
+  `conversation` V1, recebe a próxima pergunta ao tocar o botão com o interruptor desligado (sem revisão),
+  termina o questionário por botões, o replay é aceito e a sessão é promovida (`OFFERED`).
+- PASS desligado = #358: texto livre de D (`prefiro de manhã`) não muda estado e não gera mensagem;
+  `Oi, quero agendar` de paciente novo fica em `WAIT_USER` sem mensagem (`INPUT_QUERY`); `Oi` exato
+  abre normalmente e recebe a 1ª pergunta. Nenhuma revisão privada no worker; mensagens só para o
+  próprio paciente.
+- Limite conhecido (por desenho): com o interruptor desligado, o silêncio do #358 para texto livre em V1
+  continua. O objetivo do #357 só aparece com o interruptor ligado, que depende do Lucas.
+- **Correção do roteiro:** o envio falso numerava `provider_id` a partir de 1 em cada processo; como
+  `provider_id` é único no outbox, a 2ª fase colidia com a 1ª e a mensagem ficava `ATTEMPTED` → revisão.
+  Isso explica o "andou uma etapa, mandou 1 mensagem e voltou à revisão" do ensaio anterior (causa
+  antes não investigada): era do roteiro, não do código. Agora o `provider_id` leva o processo.
+  O FAIL do retorno de **código** para 8b74e16 (PermissionError no código antigo) continua válido.
+
+### Ensaio 4a assertivo (06/12/2026, código 4a7bbf9, ambiente local descartável)
+Resposta ao limite apontado no parecer de 13:27Z (#348): o roteiro imprimia promoção, revisão e
+isolamento sem conferir. Agora cada critério é um `check` (PASS/FAIL) e o roteiro termina com código 1
+se qualquer um falhar. Novos critérios: **reentrega exata** do mesmo webhook (mesmo id, corpo e
+assinatura) para abertura, texto livre e botão não gera mensagem nem revisão nova; **promoção única**
+(exatamente 1 sessão por paciente, fase `OFFERED`, consultando `v8_session_sessions`); **sem revisão
+privada** (nenhum resultado `HOLD`/`PRIVATE_REVIEW`/`HALT` no worker, `halted` e `pending_reviews`
+vazios) e **nenhuma mensagem pela metade** (`ATTEMPTED`/`UNKNOWN`/`REJECTED` em qualquer outbox);
+**isolamento** (só os pacientes fictícios esperados recebem; nada para o profissional; o envio falso
+recusa destinatário diferente do dono do atendimento).
+Montagem nova, igual às anteriores (Postgres 16 local, TLS + SCRAM, dono sem superusuário, só os grants
+das migrações, `connect_v6_write` e `require_schema` aceitos como `nexus_v6_runtime`; receptor real
+`gunicorn==26.2.0 scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads, multipaciente; Meta e
+Agenda falsos, sem rede).
+- PASS fase `open` (interruptor ligado): 24 de 24 critérios, código de saída 0.
+- PASS fase `switchoff` (mesmo banco, interruptor desligado): 17 de 17 critérios, código de saída 0
+  (D termina e é promovido uma vez; reentrega do botão sem efeito; texto livre desligado = #358;
+  `Oi, quero agendar` desligado sem mensagem; `Oi` abre).
+- Controle negativo: a fase `open` com o interruptor **desligado** termina com FAIL (abertura composta
+  não recebe pergunta), ou seja, os critérios distinguem os dois comportamentos.
+- Continua fora: CI não roda este roteiro (exige Postgres com TLS/SCRAM e receptor real); a negação
+  composta (`Oi, não quero agendar`) segue em silêncio, fora deste PR.
+
+### Ensaio 4a com contagem de atendimentos (06/12/2026, código 4a7bbf9, ambiente local descartável)
+Resposta ao parecer Codex P3 sobre `0e3e5a6`: o critério "reentrega da abertura sem 2º atendimento"
+só contava mensagens; um 2º registro sem envio passaria. O roteiro agora lê **todos** os atendimentos do
+remetente em `v8_intake_states` (abertos ou não) e confere: exatamente 1 atendimento depois da abertura e,
+depois da reentrega exata, a mesma lista com o **mesmo ID** de antes.
+Montagem nova, igual às anteriores (Postgres 16 local, TLS + SCRAM, dono `nexus_inbox_teste` sem
+superusuário aplicou as migrações do CI de infraestrutura + `SCHEMA_REVIEW_ONLY.sql`; `connect_v6_write` e
+`require_schema` aceitos como `nexus_v6_runtime`; receptor real `gunicorn==26.2.0
+scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads, multipaciente; Meta e Agenda falsos, sem rede;
+números fictícios).
+- PASS fase `open` (interruptor ligado): 26 de 26 critérios, código de saída 0 (inclui os 2 novos).
+- PASS fase `switchoff` (mesmo banco, interruptor desligado): 17 de 17 critérios, código de saída 0.
+- Conferência da consulta: ao fim, 6 atendimentos para 6 remetentes distintos no banco (1 por paciente).
+- Não feito: controle negativo específico (forçar um 2º atendimento do mesmo remetente).
+
+## Interruptor da escrita V1 e retorno compatível (06/12/2026, rodada do loop)
+Problema do ensaio de rollback: voltar o **código** para o #358 deixa atendimentos V1 com
+`conversation` em revisão privada e o paciente sem resposta. Solução (expandir → contrair):
+- O código do candidato passa a ser a **versão de retorno**: ele sempre **lê** e **refaz o replay**
+  de estado V1 com `conversation`, eventos `TEXT_CONTEXT_V1` e aberturas compostas `INPUT_START`.
+- O que **escreve** coisa nova em V1 (resposta contextual do #364 e abertura composta do #365) fica
+  atrás de `NEXUS_V8_NIA_V1_CONTEXT_ENABLED=YES`, **desligado por padrão** (regra 6 da skill).
+  Desligado = comportamento do #358 para eventos novos (texto livre em V1 fica sem resposta, como hoje;
+  `Oi, quero agendar` não abre o questionário). O V2 contextual do #358 não muda.
+- O replay usa o tipo gravado no evento, não o interruptor; por isso ligar/desligar no meio de um
+  atendimento não invalida o histórico.
+
+Critérios de aceite (testes automáticos, vermelho antes e verde depois):
+- CA-R1 padrão desligado mantém o #358 (`test_v1_context_switch_is_off_by_default_and_keeps_358_behavior`,
+  `test_v1_context_switch_off_keeps_v1_silent_and_v2_contextual`).
+- CA-R2 ida ligado → volta desligado com atendimento em andamento: sem revisão privada, o próximo botão
+  recebe a pergunta seguinte, termina, replay aceito e promoção única
+  (`test_rollback_by_switch_off_keeps_active_v1_context_intake_answering_and_replayable`).
+- CA-R3 desligado → ligado com histórico misto: replay aceito (`test_switch_off_then_on_replays_mixed_history`).
+
 ## Plano de rollback
-Redeploy do SHA anterior. Antes disso, conferir (somente leitura) se há intakes com a chave
-`conversation`; se houver, o código antigo os rejeita na validação — tratar essas sessões de
-teste como encerradas ou manter este código até elas terminarem. Nenhum dado real envolvido.
+1. Retorno normal: desligar `NEXUS_V8_NIA_V1_CONTEXT_ENABLED` (o Lucas, na Render) e reiniciar o worker,
+   **mantendo este código**. Atendimentos em andamento continuam.
+2. Retorno de código para o #358 ou anterior: **só sem atendimento V1/V2 em andamento com a chave
+   `conversation`** e sem atendimento aberto por `INPUT_START` composto ainda não promovido
+   (conferir somente leitura antes). O ensaio de 06/12 mostrou que o código antigo põe esses
+   atendimentos em revisão e o paciente fica sem resposta. Nenhum dado real envolvido.

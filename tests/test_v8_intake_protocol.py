@@ -133,6 +133,21 @@ class FreshIntakeProtocolTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             inspect(message(), bad_signature=True)
 
+    def test_compound_opening_starts_only_the_questionnaire(self):
+        initial = snapshot("WAIT_USER")
+        for body in ("Oi, quero agendar", "Bom dia! Gostaria de marcar uma consulta."):
+            with self.subTest(body=body):
+                event = inspect(message(body))
+                self.assertEqual(event["kind"], "START")
+                state = transition(initial, event, now=NOW)
+                self.assertEqual(state["stage"], "MOTIVE")
+                self.assertEqual(state["answers"], {})
+                pending = snapshot("REVIEW_EXAMS")
+                self.assertEqual(transition(pending, event, now=NOW), pending["state"])
+        for body in ("Oi, não quero agendar", "Oi, quero cancelar", "Oi, quero agendar ou cancelar"):
+            with self.subTest(body=body):
+                self.assertEqual(transition(initial, inspect(message(body)), now=NOW), initial["state"])
+
     def test_signed_happy_path_preserves_individual_reviews_and_distinct_final_event(self):
         value = snapshot("WAIT_USER")
         start = inspect(message(timestamp=NOW - timedelta(seconds=20)), now=NOW)

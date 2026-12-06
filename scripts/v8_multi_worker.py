@@ -287,7 +287,7 @@ def build_multi_worker(env, *, stop_requested=lambda: False):
             return coordinator
         return FreshIntakeCoordinator(store=intake_store, intake_id=item['id'], binding=binding,
             app_secret=secret, digest_key=key, transport=transport, session_coordinator=coordinator,
-            image_authority=image_authority)
+            image_authority=image_authority, v1_context=env.get('NEXUS_V8_NIA_V1_CONTEXT_ENABLED') == 'YES')
     from .v8_multi_ingress import V8MultiIngress
     from .v8_multi_unrouted import UnroutedDrain, DEFAULT_DAILY_CAP
     owner_ingress = V8MultiIngress(store=store, intake_store=intake_store, app_secret=secret, digest_key=key,
