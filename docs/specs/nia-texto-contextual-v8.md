@@ -114,7 +114,43 @@ Resultados:
 - Decisão necessária do Lucas: estender o texto contextual ao questionário V1 (e responder à
   primeira mensagem não exata), ou manter este PR só para V2 e abrir outro item.
 
+## Ensaio 4a do candidato combinado (06/12/2026, SHA 9cae180, PR #366, ambiente local descartável)
+Montagem igual à de 05/12: Postgres 16 local com TLS e SCRAM, banco `nexus_whatsapp_inbox_teste`;
+dono `nexus_inbox_teste` **sem superusuário** aplicou as migrações do CI de infraestrutura +
+`SCHEMA_REVIEW_ONLY.sql`; o portão `v7_runtime_grants_allowed` aceitou os grants do papel de runtime.
+Receptor real (`gunicorn==26.2.0 scripts.v7_meta_host_wsgi:application`, 1 worker, 2 threads,
+modo multipaciente) conectado como `nexus_v6_runtime` por `connect_v6_write`. Worker com conexão
+de dono: `UnroutedDrain` + `MultiWorker` + `FreshIntakeCoordinator` (atendimentos abrem em V1).
+Envio Meta e Agenda falsos (sem rede). Cinco números fictícios. Roteiro: `docs/evidence/ensaio4a_366_20261206.py`.
+
+Resultados:
+- PASS receptor: 200 para webhooks assinados; 403 para assinatura falsa (nada aberto);
+  runtime **não** consegue `UPDATE` em `v8_intake_states` (InsufficientPrivilege).
+- PASS abertura composta (#365): `Oi, quero agendar` e `Bom dia, gostaria de marcar uma consulta`
+  abrem o questionário e recebem a primeira pergunta (evento `INPUT_START`).
+- PASS texto livre em V1 (#364): `Eu gosto de manhã` no meio do questionário → 1 mensagem
+  ("Anotei sua preferência pelo período da manhã. Vamos retomar a pergunta…") + a mesma pergunta;
+  etapa e respostas iguais; evento `TEXT_CONTEXT_V1`. `Quanto custa a consulta?` → `question`.
+  `prefiro à tarde` → período `tarde`, depois o botão segue normal.
+- PASS replay: paciente que fez texto livre e respondeu tudo por botão foi promovido a sessão
+  (`verify_intake_evidence` aceitou `TEXT_CONTEXT_V1`) e chegou a `OFFERED`.
+- PASS isolamento: mensagens só para o próprio paciente; nada para o número do profissional.
+- Observação (fora deste PR): `Oi, não quero agendar` abre o atendimento em `WAIT_USER` com
+  zero mensagens (negação fica fora do padrão de abertura, como o #365 pretende), ou seja, silêncio.
+
+### Ensaio de rollback (mesmo banco, código do #358 = 8b74e16)
+- Atendimentos **sem** contexto (em `WAIT_USER`) e um novo paciente aberto já no código antigo: seguem normais.
+- Sessão já promovida (`OFFERED`): seguiu sem alerta.
+- **FAIL (esperado pelo parecer Codex):** os 2 atendimentos que estavam no meio do questionário
+  com `conversation` em V1 vão para revisão privada (`HOLD_PRIVATE_REVIEW`, PermissionError /
+  SessionHalted) e o paciente que toca o próximo botão recebe **zero mensagens**. Não houve queda
+  do worker nem mensagem cruzada.
+- Voltando ao candidato: um desses atendimentos andou uma etapa e mandou 1 mensagem, depois voltou
+  a ficar em revisão; o outro ficou em `INTAKE_HOLD_MESSAGE_REVIEW`. Causa não investigada.
+
 ## Plano de rollback
-Redeploy do SHA anterior. Antes disso, conferir (somente leitura) se há intakes com a chave
-`conversation`; se houver, o código antigo os rejeita na validação — tratar essas sessões de
-teste como encerradas ou manter este código até elas terminarem. Nenhum dado real envolvido.
+Redeploy do SHA anterior **só sem atendimento V1/V2 em andamento com a chave `conversation`**
+(conferir somente leitura antes). O ensaio de 06/12 mostrou que o código antigo põe esses
+atendimentos em revisão e o paciente fica sem resposta. Alternativas: esperar esses atendimentos
+terminarem/expirarem, ou preparar uma versão de retorno que aceite `conversation` em V1 e os
+eventos `TEXT_CONTEXT_V1`. Nenhum dado real envolvido.
