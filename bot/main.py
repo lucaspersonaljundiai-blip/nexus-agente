@@ -68,12 +68,12 @@ def _totem_ok(k: str = Query("")):
         raise HTTPException(404)
 
 
-@app.get("/totem", response_class=HTMLResponse, dependencies=[Depends(_totem_ok)])
+@app.get("/totem", response_class=HTMLResponse)
 def totem_pagina():
     return (config.RAIZ / "bot" / "totem.html").read_text(encoding="utf-8")
 
 
-@app.get("/totem/api/inicio", dependencies=[Depends(_totem_ok)])
+@app.get("/totem/api/inicio")
 async def totem_inicio():
     agenda, erro = [], None
     if totem.nextfit_ativo():
@@ -102,7 +102,7 @@ async def totem_aluno(cpf: str = Query("")):
     return a
 
 
-@app.get("/totem/api/pix", dependencies=[Depends(_totem_ok)])
+@app.get("/totem/api/pix")
 def totem_pix(valor: float = Query(..., gt=0, le=10000), descricao: str = Query("")):
     try:
         return {"codigo": totem.pix_copia_e_cola(valor, descricao), "valor": valor}
