@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Fale com a Lara</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0d0d0d;color:#f5f5f5;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px;text-align:center;user-select:none}
+h1{font-size:2rem}h1 b{color:#e63946}
+#bola{width:200px;height:200px;border-radius:50%;background:#262626;display:flex;align-items:center;justify-content:center;font-size:4.5rem;cursor:pointer;transition:all .25s;border:0;color:#fff}
+#bola.ouvindo{background:#2a9d8f;box-shadow:0 0 0 18px rgba(42,157,143,.25)}
+#bola.pensando{background:#f77f00;animation:pulso 1s infinite}
+#bola.falando{background:#e63946;box-shadow:0 0 0 18px rgba(230,57,70,.25)}
+@keyframes pulso{50%{transform:scale(.93)}}
+#estado{font-size:1.3rem;color:#ffb703;min-height:1.6em}
+#voce{font-size:1.2rem;color:#aaa;min-height:1.5em;max-width:900px}
+#lara{font-size:1.5rem;max-width:900px;min-height:2em;line-height:1.35}
+#aviso{color:#e63946;font-size:1.1rem;max-width:700px}
+</style>
+</head>
+<body>
+<h1>Fale com a <b>Lara</b></h1>
+<button id="bola" aria-label="Começar conversa">🎤</button>
+<div id="estado">Toque no microfone para conversar</div>
+<div id="voce"></div>
+<div id="lara"></div>
+<div id="aviso"></div>
+<script>
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+var bola=document.getElementById("bola"),est=document.getElementById("estado"),voce=document.getElementById("voce"),lara=document.getElementById("lara"),aviso=document.getElementById("aviso");
+var hist=[],rec=null,ativo=false,falando=false,pensando=false,frase="",ultimoSom=0,timerSilencio,timerFim,vozPt=null;
+if(!SR){aviso.textContent="Este navegador não tem reconhecimento de voz. Abra esta página no Google Chrome.";bola.disabled=true}
+function carregarVoz(){var vs=speechSynthesis.getVoices().filter(function(v){return /pt[-_]BR/i.test(v.lang)});vozPt=vs.find(function(v){return /female|feminin|Francisca|Luciana|Google/i.test(v.name)})||vs[0]||null}
+speechSynthesis.onvoiceschanged=carregarVoz;carregarVoz();
+function estado(c,t){bola.className=c;est.textContent=t}
+function norm(s){return s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim()}
+var falaAtual="";
+// eco: se o que o microfone ouviu é parte do que a Lara está dizendo, ignora
+function ehEco(t){var n=norm(t);if(!n)return true;var f=norm(falaAtual);var p=n.split(" ").filter(function(w){return w.length>2});if(!p.length)return true;var em=p.filter(function(w){return f.indexOf(w)>=0}).length;return em/p.length>0.6}
+function iniciarRec(){
+  rec=new SR();rec.lang="pt-BR";rec.continuous=true;rec.interimResults=true;
+  rec.onresult=function(e){
+    var interino="",final="";
+    for(var i=e.resultIndex;i<e.results.length;i++){var t=e.results[i][0].transcript;if(e.results[i].isFinal)final+=t;else interino+=t}
+    var tudo=(final+" "+interino).trim();if(!tudo)return;
+    if(falando){ if(ehEco(tudo)||tudo.length<6)return; speechSynthesis.cancel();falando=false; } // aluno interrompeu
+    if(pensando&&ehEco(tudo))return;
+    if(final)frase=(frase+" "+final).trim();
+    voce.textContent="Você: "+(frase+" "+interino).trim();
+    ultimoSom=Date.now();estado("ouvindo","Ouvindo…");
+    clearTimeout(timerSilencio);timerSilencio=setTimeout(enviar,1300);
+    clearTimeout(timerFim);
+  };
+  rec.onerror=function(e){if(e.error==="not-allowed"){aviso.textContent="Libere o microfone para o navegador.";parar()}};
+  rec.onend=function(){if(ativo)try{rec.start()}catch(x){}};
+  try{rec.start()}catch(x){}
+}
+function enviar(){
+  var t=frase.trim();frase="";if(!t||!ativo)return;
+  hist.push({papel:"aluno",texto:t});pensando=true;estado("pensando","Pensando…");
+  fetch("/totem/api/conversa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({historico:hist})})
+  .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.detail||"erro");return j})})
+  .then(function(j){pensando=false;if(!j.texto){estado("ouvindo","Ouvindo…");return}hist.push({papel:"lara",texto:j.texto});falar(j.texto)})
+  .catch(function(e){pensando=false;falar("Desculpa, tive um probleminha. Pode repetir?")});
+}
+function falar(t){
+  lara.textContent=t;falaAtual=t;falando=true;estado("falando","Lara falando… (pode interromper)");
+  speechSynthesis.cancel();
+  var u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";if(vozPt)u.voice=vozPt;u.rate=1.05;
+  u.onend=function(){falando=false;falaAtual="";if(ativo){estado("ouvindo","Pode falar…");agendarFim()}};
+  speechSynthesis.speak(u);
+}
+function agendarFim(){clearTimeout(timerFim);timerFim=setTimeout(function(){if(!falando&&!pensando&&!frase)parar("Conversa encerrada. Toque para falar de novo.")},40000)}
+function comecar(){ativo=true;hist=[];voce.textContent="";lara.textContent="";aviso.textContent="";iniciarRec();falar("Oi, eu sou a Lara! Que bom que você veio. Como posso te ajudar?")}
+function parar(msg){ativo=false;falando=false;speechSynthesis.cancel();try{rec&&rec.stop()}catch(x){}estado("",msg||"Toque no microfone para conversar")}
+bola.onclick=function(){ativo?parar():comecar()};
+</script>
+</body>
+</html>

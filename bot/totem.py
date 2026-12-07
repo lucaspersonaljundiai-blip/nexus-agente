@@ -150,3 +150,59 @@ async def aluno_por_cpf(cpf: str) -> dict | None:
                             "vencimento": f"{venc[8:10]}/{venc[5:7]}", "vencida": venc < hoje.isoformat()})
     abertas.sort(key=lambda x: x["vencimento"])
     return {"nome": (p.get("nome") or "").split(" ")[0].title(), "aulas": [a["quando"] for a in aulas[:6]], "contas": abertas}
+
+
+# ---------------- Conversa por voz no totem ----------------
+import time as _time
+
+VOZ_REGRAS = """
+
+VOCÊ ESTÁ FALANDO EM VOZ ALTA, no totem (tablet) dentro do estúdio, com alguém que está na
+sua frente. Regras de fala:
+- Respostas curtas: 1 a 3 frases, como numa conversa falada. Nada de listas, emojis, asteriscos,
+  links ou formatação: tudo que você escrever será lido em voz alta.
+- Escreva números e horários do jeito que se fala ("cento e setenta e cinco reais", "seis e meia").
+- Não peça CPF nem dados pessoais. Se a pessoa quiser se matricular, diga que o professor Lucas
+  está ali no estúdio e pode fechar com ela, ou que ela pode pagar pelo Pix na tela do totem.
+- Para agendar aula: pelo app Next Fit (QR Code na tela do totem).
+"""
+
+_uso_ip: dict[str, list[float]] = {}
+
+
+def limite_ok(ip: str, max_por_hora: int = 120) -> bool:
+    agora = _time.time()
+    lst = [t for t in _uso_ip.get(ip, []) if agora - t < 3600]
+    if len(lst) >= max_por_hora:
+        _uso_ip[ip] = lst
+        return False
+    lst.append(agora)
+    _uso_ip[ip] = lst
+    return True
+
+
+async def conversar(historico: list[dict]) -> str:
+    from . import config, ia
+    msgs = []
+    for m in historico[-16:]:
+        papel = "assistant" if m.get("papel") == "lara" else "user"
+        texto = str(m.get("texto", ""))[:600].strip()
+        if not texto:
+            continue
+        if msgs and msgs[-1]["role"] == papel:
+            msgs[-1]["content"] += " " + texto
+        else:
+            msgs.append({"role": papel, "content": texto})
+    while msgs and msgs[0]["role"] != "user":
+        msgs.pop(0)
+    if not msgs or msgs[-1]["role"] != "user":
+        return ""
+    r = await ia.cliente().messages.create(
+        model=config.MODELO, max_tokens=300,
+        system=ia.prompt_sistema(None) + VOZ_REGRAS, messages=msgs,
+    )
+    try:
+        await ia._contabilizar(r)
+    except Exception:
+        pass
+    return "".join(b.text for b in r.content if getattr(b, "type", "") == "text").strip()

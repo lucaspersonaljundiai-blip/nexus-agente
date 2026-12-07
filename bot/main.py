@@ -102,6 +102,25 @@ async def totem_aluno(cpf: str = Query("")):
     return a
 
 
+@app.get("/totem/voz", response_class=HTMLResponse)
+def totem_voz():
+    return (config.RAIZ / "bot" / "totem_voz.html").read_text(encoding="utf-8")
+
+
+@app.post("/totem/api/conversa")
+async def totem_conversa(request: Request):
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "")).split(",")[0].strip()
+    if not totem.limite_ok(ip):
+        raise HTTPException(429, "Muitas mensagens, espere um pouco")
+    dados = await request.json()
+    try:
+        texto = await totem.conversar(dados.get("historico") or [])
+    except Exception as e:
+        log.warning("totem voz: %s", type(e).__name__)
+        raise HTTPException(502, "Lara indisponível")
+    return {"texto": texto}
+
+
 @app.get("/totem/api/pix")
 def totem_pix(valor: float = Query(..., gt=0, le=10000), descricao: str = Query("")):
     try:
