@@ -4,7 +4,11 @@ import html
 import logging
 import secrets
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+import os
+import time
+from collections import deque
+import httpx
 
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
@@ -63,6 +67,47 @@ def saude():
 
 
 # ------------------------------ Totem do tablet ------------------------------
+_tokens_ip = {}
+
+
+@app.get("/totem/api/gemini-token")
+async def gemini_token(request: Request):
+    # Render appends the actual client address to X-Forwarded-For.
+    ip = (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "unknown")).split(",")[-1].strip()
+    now_mono = time.monotonic()
+    for key, events in list(_tokens_ip.items()):
+        while events and events[0] <= now_mono - 3600:
+            events.popleft()
+        if not events:
+            del _tokens_ip[key]
+    events = _tokens_ip.setdefault(ip, deque())
+    if len(events) >= 30:
+        raise HTTPException(429, "Limite de sessões atingido")
+    events.append(now_mono)
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not key:
+        raise HTTPException(503, "Voz indisponível")
+    now = datetime.now(timezone.utc)
+    expires = now + timedelta(minutes=5)
+    setup = {
+        "model": "models/gemini-4-live",
+        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}}},
+        "systemInstruction": {"parts": [{"text": ia.prompt_sistema(None) + totem.VOZ_REGRAS + "\nVocê está no totem dentro do estúdio, fale como numa conversa presencial."}]},
+        "inputAudioTranscription": {}, "outputAudioTranscription": {},
+    }
+    body = {"uses": 1, "expireTime": expires.isoformat(), "newSessionExpireTime": (now + timedelta(minutes=1)).isoformat(), "bidiGenerateContentSetup": setup}
+    try:
+        async with httpx.AsyncClient(timeout=15) as client:
+            response = await client.post("https://generativelanguage.googleapis.com/v1beta/auth_tokens", headers={"x-goog-api-key": key}, json=body)
+            response.raise_for_status()
+            token = response.json()["name"]
+    except (httpx.HTTPError, KeyError, ValueError):
+        log.warning("Falha ao criar token Gemini")
+        raise HTTPException(502, "Voz indisponível")
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"token": token, "model": setup["model"], "setup": setup, "expires_at": expires.isoformat()}, headers={"Cache-Control": "no-store"})
+
+
 def _totem_ok(k: str = Query("")):
     if not totem.TOTEM_TOKEN or not secrets.compare_digest(k, totem.TOTEM_TOKEN):
         raise HTTPException(404)

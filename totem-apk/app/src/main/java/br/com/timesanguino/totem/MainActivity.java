@@ -1,12 +1,16 @@
 package br.com.timesanguino.totem;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -40,7 +44,16 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        setContentView(web);
+        FrameLayout layout = new FrameLayout(this);
+        layout.addView(web);
+        Button falar = new Button(this);
+        falar.setText("🎤 Falar com a Lara");
+        falar.setTextSize(20);
+        falar.setOnClickListener(v -> startActivity(new Intent(this, VoiceActivity.class)));
+        FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.RIGHT);
+        pos.setMargins(24, 24, 24, 24);
+        layout.addView(falar, pos);
+        setContentView(layout);
         telaCheia();
         web.loadUrl(URL);
         // recarrega a cada 30 min para pegar atualizações
