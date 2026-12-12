@@ -74,3 +74,25 @@ def test_chave_ligada_envia_e_marca(monkeypatch):
     with mock.patch.object(ca.whatsapp, "enviar_texto", new=mock.AsyncMock()) as envio:
         assert asyncio.run(ca.enviar_pendentes()) == 0
         envio.assert_not_called()
+
+
+def test_presenca_registra_uma_vez_por_dia():
+    from bot import presenca
+    assert presenca.registrar("5511", "aluno", date(2026, 12, 14), datetime(2026, 12, 14, 8, 0))
+    assert not presenca.registrar("5511", "dono", date(2026, 12, 14), datetime(2026, 12, 14, 9, 0))
+    assert presenca.datas_presentes("5511") == [date(2026, 12, 14)]
+
+
+def test_presenca_origem_invalida():
+    import pytest as _p
+    from bot import presenca
+    with _p.raises(ValueError):
+        presenca.registrar("5511", "outro", date(2026, 12, 14))
+
+
+def test_falta_usa_presencas_registradas():
+    from bot import presenca
+    presenca.registrar("5522", "dono", date(2026, 12, 16), datetime(2026, 12, 16, 8, 0))
+    presentes = presenca.datas_presentes("5522")
+    assert not ca.faltou_semana([date(2026, 12, 14), date(2026, 12, 16)], presentes, SEG)
+    assert ca.faltou_semana([date(2026, 12, 14)], presenca.datas_presentes("5533"), SEG)

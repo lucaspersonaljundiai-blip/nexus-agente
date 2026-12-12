@@ -316,6 +316,17 @@ async def painel_saldo(request: Request):
     return RedirectResponse("/painel", status_code=303)
 
 
+@app.post("/painel/checkin/{telefone}", dependencies=[Depends(_autenticar)])
+def painel_checkin(telefone: str):
+    """Lançamento de chegada pelo dono (check-in de hoje)."""
+    from . import presenca
+    tel = "".join(c for c in telefone if c.isdigit())
+    if not tel:
+        raise HTTPException(400, "Telefone inválido")
+    nova = presenca.registrar(tel, "dono")
+    return {"telefone": tel, "registrada": nova}
+
+
 @app.post("/painel/voltar/{telefone}", dependencies=[Depends(_autenticar)])
 def painel_voltar(telefone: str):
     db.pausar("".join(c for c in telefone if c.isdigit()), 0)
