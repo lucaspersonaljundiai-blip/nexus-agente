@@ -58,3 +58,9 @@ def carregar_estudio() -> dict:
 
 
 ESTUDIO = carregar_estudio()
+
+# Contato ativo (faltas e cobrança). Desligado por padrão: nenhum envio sai
+# enquanto CONTATO_ATIVO_ENVIO não for "1". Modelos de mensagem da Meta são
+# obrigatórios fora da janela de 24h antes de ligar.
+CONTATO_ATIVO_ENVIO = _env("CONTATO_ATIVO_ENVIO", "0") == "1"
+COBRANCA_DIAS_APOS = tuple(int(x) for x in _env("COBRANCA_DIAS_APOS", "3,6").split(",") if x.strip())
