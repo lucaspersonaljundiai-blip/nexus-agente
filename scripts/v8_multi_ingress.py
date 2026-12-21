@@ -15,6 +15,9 @@ from nexus_integrado.nexus_adaptacao.integration_envelope import inspect_signed_
 from .v8_session_protocol import booked_start, inspect_incoming, sender_digest
 
 _PAST_AFTER = timedelta(minutes=30)
+# A delivery status can arrive before its receipt is recorded, so it is retried for a while. After
+# this age it will not find an owner any more: acknowledge it, or Meta keeps redelivering it.
+_STATUS_ORPHAN_AFTER = timedelta(hours=1)
 
 
 def _why(code):
@@ -139,6 +142,9 @@ class V8MultiIngress:
             route = self.intake.receipt_route(event['provider_event_id'], clinic_id=b['clinic_id'],
                                               sender_digest=digest, phone_id=b['phone_id'])
             if route is None:
+                if self.clock() - event['timestamp'] >= _STATUS_ORPHAN_AFTER:
+                    _why('V8_MULTI_STATUS_ORPHAN_DROPPED')
+                    return 'DROPPED_ORPHAN_STATUS'    # never stored; a status authorizes nothing
                 _why('V8_MULTI_STATUS_NO_OWNER')
                 return 'NOT_COMMITTED'
             if route['kind'] not in ('INTAKE', 'SESSION'):

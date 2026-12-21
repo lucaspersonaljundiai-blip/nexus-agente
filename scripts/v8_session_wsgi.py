@@ -181,6 +181,8 @@ class V8SessionApplication:
         if result == 'DROPPED_INVALID':
             _log('V8_INGRESS_DROPPED_INVALID')   # never stored; 200 only so Meta stops retrying an unacceptable payload
             return response(start, '200 OK', 'EVENT_DROPPED')
+        if result == 'DROPPED_ORPHAN_STATUS':
+            return response(start, '200 OK', 'EVENT_DROPPED')   # old delivery status with no owner
         if result not in ('ENQUEUED', 'ALREADY_ENQUEUED'):
             _log('V8_INGRESS_NOT_COMMITTED_' + re.sub(r'[^A-Z0-9_]', '', str(result).upper())[:40])
             return response(start, '503 Service Unavailable', 'NOT_COMMITTED')

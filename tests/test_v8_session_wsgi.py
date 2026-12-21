@@ -133,6 +133,13 @@ class SessionReceiverTests(unittest.TestCase):
         self.assertEqual(result['body'], b'EVENT_DROPPED')
         self.assertEqual(self.store.queued, [])
 
+    def test_old_orphan_delivery_status_is_dropped_with_200(self):
+        self.ingress.receive = lambda raw, signature: 'DROPPED_ORPHAN_STATUS'
+        result = self.call()
+        self.assertEqual(result['status'], '200 OK')
+        self.assertEqual(result['body'], b'EVENT_DROPPED')
+        self.assertEqual(self.store.queued, [])
+
     def test_rejected_or_uncertain_persistence_never_gets_success_ack(self):
         for outcome in ('NOT_COMMITTED', 'COMMIT_UNKNOWN_NO_RETRY', 'CONFLICT', 'DENIED',
                         'COMMITTED', 'ALREADY_COMMITTED', None):
